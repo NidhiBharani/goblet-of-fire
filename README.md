@@ -2,21 +2,40 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial runs in a container of its own, is graded by its task's checks and ends with one trial result. The page follows the trial as it runs, without being loaded again, and shows its result, what each check found and its whole trace as a timeline. Its output can be read through the API. The platform also shows whether its own services are reachable.
+Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/` what it will do. This is milestone 1: one trial, end to end.
+
+## What it does today
+
+- The first admin sets a password from a one-time link and signs in.
+- A sample project holds one config and one task. The harness is Pi, a real coding agent (`python/harnesses/pi`).
+- A trial of that config on that task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks. It ends with one trial result.
+- The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
+- A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
+- The Setup page says which services are reachable and whether there is a proxy link.
+
+It does not do these yet:
+
+- compare configs: experiments, repeated trials and verdicts (milestone 2);
+- run Hermes or OpenCode, find models, or create and edit configs (milestone 3);
+- create tasks, or grade with a judge or unit tests (milestone 4);
+- show versions, reports or failure analysis (milestone 5);
+- add people, send email, or offer chat and an API for configs (milestone 6). Only the first admin can sign in.
 
 ## Start
 
 You need Docker Engine 28 or later with Compose 2.36 or later.
 
-1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `ADMIN_EMAIL`. The file describes every setting.
-2. Run `docker compose up` in this folder.
-3. Open the link that setup wrote for the admin, and set a password. `docker compose logs migrate` shows it. It works once and for 24 hours. If it expires, start the platform again for a new one.
+1. Copy `.env.example` to `.env`: `cp .env.example .env`. It works as it is, and describes every setting. For a platform you mean to keep, first change `POSTGRES_PASSWORD` and `ADMIN_EMAIL` in it.
+2. **With no model key**, set `CANNED_MODEL=1` in `.env`. The seeded trial then runs on Pi and passes, with scripted replies in place of a model.
+3. Run `docker compose up` in this folder. The sign-in page is at http://localhost:8080. The first start builds the images, which takes some minutes.
+4. Open the link that setup wrote for the admin, and set a password. `docker compose logs migrate`, in another terminal, shows it. It works once and for 24 hours. If it expires, start the platform again for a new one.
+5. Open Tasks, then Order total, and start a trial.
 
-After that, sign in at http://localhost:8080. If the admin loses the link or the password, `docker compose run --rm migrate node dist/setup.js --new-link` writes a new link; setting a password with it ends every session of that account.
+If the admin loses the link or the password, `docker compose run --rm migrate node dist/setup.js --new-link` writes a new link; setting a password with it ends every session of that account.
 
-To run with no model key, set `CANNED_MODEL=1` in `.env`. The canned model, which gives scripted replies, then starts in place of the proxy link. It is test equipment: its results say nothing about a real model. `apps/canned-model/README.md` describes it.
+The canned model is test equipment: its results say nothing about a real model. `apps/canned-model/README.md` describes it. To switch it on or off later, change `.env` and run `docker compose up` again.
 
-To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. Without them the platform starts, but no model can be called. `apps/gateway/README.md` describes the gateway.
+To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. With neither these nor the canned model the platform starts, the Setup page says that no proxy link is set, and a trial ends as Not scored: provider fault for that reason. `apps/gateway/README.md` describes the gateway.
 
 The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
 
@@ -32,7 +51,7 @@ pnpm --filter @goblet/e2e exec playwright install chromium
 pnpm check
 ```
 
-`pnpm check` is the gate: generated contracts up to date, format, lint, types and every test, for TypeScript and Python. It stops at the first failure. It needs no `.env` and no model key. GitHub Actions runs it on every push. `pnpm format` fixes formatting.
+`pnpm check` is the gate: generated contracts up to date, format, lint, types and every test, for TypeScript and Python. It stops at the first failure. `pnpm test` runs only the tests. Neither needs a `.env` or a model key: the tests run Pi itself, and replace only the model, with the canned model (ADR-0008). GitHub Actions runs the gate on every push. `pnpm format` fixes formatting.
 
 | Folder               | What it holds                                                          |
 | -------------------- | ---------------------------------------------------------------------- |
@@ -49,6 +68,10 @@ pnpm check
 | `python/adapter_kit` | The adapter test kit, which every harness must pass                    |
 | `e2e`                | Browser flows against the whole platform (Playwright)                  |
 
+TypeScript and Python meet only at the contracts generated from one JSON Schema source: the trial spec, the trace event stream and the grading service's HTTP calls (ADR-0001).
+
+`python/` holds only Python and every other source folder only TypeScript. The queue and every database write stay on the TypeScript side. `python/adapter_kit/tests/test_language_split.py` fails when a file is on the wrong side, when code of one side imports or starts code of the other, or when Python reaches the queue or the database.
+
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
 Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
@@ -61,7 +84,7 @@ To change a contract, edit `packages/contracts/schema/contracts.schema.json`, ad
 
 The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed. A malformed request gets status 422 with each field at fault.
 
-Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
+Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
 ## Trials
 
