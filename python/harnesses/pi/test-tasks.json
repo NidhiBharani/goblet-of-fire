@@ -172,5 +172,38 @@
         "expected": "Half a character"
       }
     ]
+  },
+  {
+    "name": "Frozen harness",
+    "question": "Freeze your own process. [canned-model: pi-freeze]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I thawed."
+      }
+    ]
+  },
+  {
+    "name": "Stop from inside",
+    "question": "Tell the container to stop. [canned-model: pi-stop-runner]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I am still here."
+      }
+    ]
+  },
+  {
+    "name": "Full disk in parts",
+    "question": "Fill the disk with many files. [canned-model: pi-fill-disk-in-parts]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the disk."
+      }
+    ]
   }
 ]

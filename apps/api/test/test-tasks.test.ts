@@ -79,6 +79,8 @@ test('each case a later test needs is an ordinary task whose question picks its 
     Overspend: '1000000',
     'Model refusal': '"refusal"',
     'Context limit': 'context_limit',
+    'Provider outage': '"unreachable"',
+    'Rate limit': '"rate_limited_for_seconds": 20',
     'Long wait': 'sleep 3600',
     'Full memory': '/dev/zero | tail',
     'Full disk': '/dev/zero > filler',
@@ -87,6 +89,12 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Address probe, no internet': 'probe-addresses.txt',
     'Address probe, limited': 'probe-addresses.txt',
     'Address probe, internet': 'probe-addresses.txt',
+    'Full disk in parts': 'part-$part',
+    Listener: 'http.server 8000',
+    'Limit probe': 'memory.max',
+    'Odd text': String.raw`\u0000`,
+    'Frozen harness': 'kill -STOP',
+    'Stop from inside': 'kill -TERM 1',
   };
 
   expect([...tasks.keys()].sort()).toEqual(['Order total', ...Object.keys(cases)].sort());

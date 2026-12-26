@@ -80,6 +80,7 @@ The scripts here fit any harness:
 | `wrong-answer` | Answers "The total is 41." |
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
 | `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |
+| `long-rate-limit` | The same for 20 seconds, to outlast a short time limit |
 | `unreachable` | Is down |
 | `refusal` | Refuses |
 | `context-limit` | Says that the conversation is past the context limit |
