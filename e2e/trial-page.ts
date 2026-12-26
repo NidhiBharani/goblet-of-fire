@@ -1,0 +1,49 @@
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/** The rows of the timeline, which each begin with the time and the kind of event. */
+export function rowsOf(page: Page): Locator {
+  return page.getByRole('region', { name: 'Timeline' }).getByRole('listitem');
+}
+
+/** Waits for the trial's result, which is the last thing that changes on its page. */
+export async function waitForEnd(page: Page, result: string): Promise<void> {
+  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(result, {
+    timeout: 90_000,
+  });
+}
+
+/** The value a page shows beside a name. */
+export function valueOf(page: Page, name: string): Locator {
+  return page
+    .getByRole('term')
+    .filter({ hasText: new RegExp(`^${name}$`) })
+    .locator('+ dd');
+}
+
+/** Reads the whole page of a trial of the seeded task that passed: its trace and its one check. */
+export async function readPassedOrderTotal(page: Page): Promise<void> {
+  await waitForEnd(page, 'Passed');
+
+  const kinds = [
+    'Session 1 started',
+    'Message\\s*From the harness',
+    'Message\\s*From the task',
+    'Model call',
+    'Message\\s*From the agent',
+    'Session 1 ended',
+  ];
+  const rows = rowsOf(page);
+  await expect(rows).toHaveText(kinds.map((kind) => new RegExp(`^\\s*\\d+:\\d\\d\\s*${kind}`)));
+  await expect(rows.nth(2)).toContainText('Reply with the total of its amount column.');
+  await expect(rows.nth(4)).toContainText('The total is 42.');
+
+  const checks = page.getByRole('region', { name: 'Check results' }).getByRole('listitem');
+  await expect(checks).toHaveCount(1);
+  await expect(checks).toContainText('Total stated');
+  await expect(checks).toContainText('Passed');
+  await expect(checks).toContainText('The final answer matches the pattern.');
+  await expect(checks).toContainText(/Type\s*Final answer matches/);
+  await expect(checks).toContainText(/Looked at\s*The final answer/);
+  await expect(checks).toContainText(/Expected\s*\\b42\\b/);
+  await expect(checks).toContainText(/Found\s*The total is 42\./);
+}

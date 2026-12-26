@@ -10,11 +10,18 @@ export default defineConfig({
   use: { baseURL: process.env['PLATFORM_URL'] ?? '', trace: 'retain-on-failure' },
   projects: [
     // Sets the admin's password, so it runs before anything that signs in as the admin.
-    { name: 'first admin', testMatch: 'first-admin.spec.ts', use: devices['Desktop Chrome'] },
+    {
+      name: 'admin journey',
+      testMatch: 'admin-journey.spec.ts',
+      teardown: 'left behind',
+      use: devices['Desktop Chrome'],
+    },
+    // Runs once every other test is over.
+    { name: 'left behind', testMatch: 'left-behind.spec.ts' },
     {
       name: 'chromium',
-      testIgnore: 'first-admin.spec.ts',
-      dependencies: ['first admin'],
+      testIgnore: ['admin-journey.spec.ts', 'left-behind.spec.ts'],
+      dependencies: ['admin journey'],
       use: devices['Desktop Chrome'],
     },
   ],
