@@ -1,0 +1,62 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
+
+const usage = z.strictObject({
+  prompt_tokens: z.int().nonnegative(),
+  completion_tokens: z.int().nonnegative(),
+});
+
+const toolCall = z.strictObject({ name: z.string(), arguments: z.record(z.string(), z.json()) });
+
+/** What every reply the model really gives carries, whatever it says. */
+const answered = {
+  usage,
+  /** Answer with a rate limit for this long before giving the reply. */
+  rate_limited_for_seconds: z.number().positive().optional(),
+};
+
+const reply = z.union([
+  z.strictObject({ text: z.string(), ...answered }),
+  z.strictObject({ tool_calls: z.array(toolCall).nonempty(), ...answered }),
+  z.strictObject({ refusal: z.string(), ...answered }),
+  z.strictObject({ fault: z.enum(['unreachable', 'context_limit']) }),
+]);
+
+const script = z.strictObject({
+  replies: z.array(reply).nonempty(),
+  /** Give the last reply again for ever, instead of ending. */
+  repeat_last: z.boolean().default(false),
+});
+
+export type Reply = z.infer<typeof reply>;
+export type Script = z.infer<typeof script>;
+
+/** Answers a session that names no script. */
+export const DEFAULT_SCRIPT = 'default';
+
+/** Reads every script in the folders. A script's name is its file name without `.json`. */
+export function loadScripts(folders: string[]): Map<string, Script> {
+  const scripts = new Map<string, Script>();
+  for (const folder of folders) {
+    for (const file of readdirSync(folder).filter((name) => name.endsWith('.json'))) {
+      const path = join(folder, file);
+      const name = file.slice(0, -'.json'.length);
+      if (scripts.has(name)) throw new Error(`Two scripts are named "${name}". One is ${path}`);
+      scripts.set(name, readScript(path));
+    }
+  }
+  if (!scripts.has(DEFAULT_SCRIPT)) {
+    throw new Error(`No folder holds the script "${DEFAULT_SCRIPT}"`);
+  }
+  return scripts;
+}
+
+function readScript(path: string): Script {
+  try {
+    return script.parse(JSON.parse(readFileSync(path, 'utf8')));
+  } catch (cause) {
+    const reason = cause instanceof z.ZodError ? z.prettifyError(cause) : String(cause);
+    throw new Error(`${path} is not a valid script: ${reason}`, { cause });
+  }
+}
