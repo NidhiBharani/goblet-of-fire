@@ -17,6 +17,7 @@ from runner.adapter import (
     Capability,
     Failed,
     Finished,
+    HarnessAdapter,
     Report,
     SessionEvent,
     SettingName,
@@ -119,7 +120,7 @@ _READ = {
 }
 
 
-class Adapter:
+class Adapter(HarnessAdapter):
     def __init__(self) -> None:
         self._process = HarnessProcess()
         self._answer: str | None = None

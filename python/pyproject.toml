@@ -44,4 +44,4 @@ include = ["adapter_kit", "contracts", "grading", "harnesses", "runner"]
 [tool.pytest]
 testpaths = ["contracts/tests", "grading/tests", "adapter_kit/tests", "harnesses"]
 # Gives every test the canned model and the runner images, and the option --harness.
-addopts = ["-p", "adapter_kit.plugin", "--import-mode=importlib"]
+addopts = ["-p", "adapter_kit.plugin"]
