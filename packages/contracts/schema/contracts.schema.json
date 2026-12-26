@@ -19,6 +19,12 @@
       "$ref": "#/$defs/GradeResult"
     },
     {
+      "$ref": "#/$defs/ComparisonRequest"
+    },
+    {
+      "$ref": "#/$defs/ComparisonResult"
+    },
+    {
       "$ref": "#/$defs/TrialOutput"
     },
     {
@@ -832,6 +838,417 @@
           "description": "Why, in plain words.",
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "ComparisonRequest": {
+      "description": "The trial results of one config and of the baseline on the same tasks, for the grading service to compare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tasks", "level", "seed"],
+      "properties": {
+        "tasks": {
+          "description": "Each task once: more trials of a task go in its lists and never make it a second task.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ComparedTask"
+          }
+        },
+        "level": {
+          "description": "The confidence level of the interval, such as 0.95. A verdict needs a p-value below 1 minus this level.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ComparedTask": {
+      "description": "One task, with every trial that each side had on it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "baseline", "config"],
+      "properties": {
+        "task": {
+          "description": "The task's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "description": "Whether it is one of the main tasks, which alone decide the verdict.",
+          "type": "boolean"
+        },
+        "baseline": {
+          "description": "The baseline's trials.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ComparedTrial"
+          }
+        },
+        "config": {
+          "description": "The trials of the config compared with it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ComparedTrial"
+          }
+        }
+      }
+    },
+    "ComparedTrial": {
+      "description": "What a comparison needs to know of one trial.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result"],
+      "properties": {
+        "result": {
+          "description": "How its trial result counts. Not scored is left out of the pass rate.",
+          "type": "string",
+          "enum": ["passed", "failed", "not_scored"]
+        }
+      }
+    },
+    "ComparisonResult": {
+      "description": "The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["main_tasks", "other_tasks", "tasks", "left_out", "method"],
+      "properties": {
+        "main_tasks": {
+          "description": "Null when every main task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MainTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "other_tasks": {
+          "description": "Null when every other task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtherTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tasks": {
+          "description": "The tasks that were compared, main and other, in the order of the request.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskDifference"
+          }
+        },
+        "left_out": {
+          "description": "The tasks left out of both sides, because one side had half or fewer of its trials scored.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskLeftOut"
+          }
+        },
+        "method": {
+          "$ref": "#/$defs/ComparisonMethod"
+        }
+      }
+    },
+    "MainTasksResult": {
+      "description": "What the main tasks show. Every task counts the same, however many trials it had.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "tasks",
+        "baseline_pass_rate",
+        "config_pass_rate",
+        "difference",
+        "points",
+        "failed_trials",
+        "interval",
+        "p_value",
+        "largest_hidden_gap"
+      ],
+      "properties": {
+        "verdict": {
+          "description": "Better or worse when the p-value is below 1 minus the level, otherwise inconclusive.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive"]
+        },
+        "tasks": {
+          "description": "How many main tasks were compared.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "baseline_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "config_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "difference": {
+          "description": "The headline: the mean of the tasks' differences.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "points": {
+          "description": "The headline in points.",
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "failed_trials": {
+          "$ref": "#/$defs/FailedTrials"
+        },
+        "interval": {
+          "$ref": "#/$defs/Interval"
+        },
+        "p_value": {
+          "description": "How often a difference at least this large, either way, comes up when each task's sign is flipped at random. The observed arrangement counts, so it is never zero.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "largest_hidden_gap": {
+          "description": "The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "FailedTrials": {
+      "description": "The same change, seen as failed trials of the main tasks compared.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "config", "ratio"],
+      "properties": {
+        "baseline": {
+          "$ref": "#/$defs/FailedCount"
+        },
+        "config": {
+          "$ref": "#/$defs/FailedCount"
+        },
+        "ratio": {
+          "description": "The baseline's failed trials for each failed trial of the config: 5 is five times fewer failures. Null when the config had none.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "FailedCount": {
+      "description": "How many of the scored trials failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["failed", "scored"],
+      "properties": {
+        "failed": {
+          "description": "Failed trials.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "description": "Scored trials.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Interval": {
+      "description": "The interval around the headline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level, such as 0.95.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "high": {
+          "description": "The upper limit.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "OtherTasksResult": {
+      "description": "The other tasks as one line. They only check that nothing else got worse, so they have no verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tasks", "baseline_pass_rate", "config_pass_rate", "difference"],
+      "properties": {
+        "tasks": {
+          "description": "How many other tasks were compared.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "baseline_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "config_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "difference": {
+          "description": "The mean of the tasks' differences.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "TaskDifference": {
+      "description": "How one task changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "baseline", "config", "difference"],
+      "properties": {
+        "task": {
+          "description": "The task's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "description": "Whether it is one of the main tasks, which alone decide the verdict.",
+          "type": "boolean"
+        },
+        "baseline": {
+          "$ref": "#/$defs/TaskPassRate"
+        },
+        "config": {
+          "$ref": "#/$defs/TaskPassRate"
+        },
+        "difference": {
+          "description": "The config's pass rate minus the baseline's.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "TaskPassRate": {
+      "description": "One side's pass rate on one task.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "scored", "pass_rate"],
+      "properties": {
+        "passed": {
+          "description": "Passed trials.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "description": "Scored trials.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "pass_rate": {
+          "description": "Passed trials divided by scored trials.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "TaskLeftOut": {
+      "description": "A task that was left out, and how many trials were scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "baseline", "config"],
+      "properties": {
+        "task": {
+          "description": "The task's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "description": "Whether it is one of the main tasks, which alone decide the verdict.",
+          "type": "boolean"
+        },
+        "baseline": {
+          "$ref": "#/$defs/ScoredCount"
+        },
+        "config": {
+          "$ref": "#/$defs/ScoredCount"
+        }
+      }
+    },
+    "ScoredCount": {
+      "description": "How many of one side's trials on one task were scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scored", "trials"],
+      "properties": {
+        "scored": {
+          "description": "Scored trials.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "trials": {
+          "description": "All its trials.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "ComparisonMethod": {
+      "description": "How the figures were worked out, so that they can be named and repeated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test", "arrangements", "every_arrangement", "resamples", "seed"],
+      "properties": {
+        "test": {
+          "description": "The test behind the p-value: two-sided, on the mean of the main tasks' differences.",
+          "type": "string",
+          "const": "paired_permutation"
+        },
+        "arrangements": {
+          "description": "How many arrangements of signs the test tried. Zero when there was no main task to compare.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "every_arrangement": {
+          "description": "Whether those were all there are, or a random choice of them.",
+          "type": "boolean"
+        },
+        "resamples": {
+          "description": "How many resamples of tasks, then of trials within each task, the interval comes from.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "description": "The seed of the request.",
+          "type": "integer",
+          "minimum": 0
         }
       }
     },

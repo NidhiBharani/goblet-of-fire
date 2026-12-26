@@ -6,6 +6,8 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from contracts import (
+    ComparisonRequest,
+    ComparisonResult,
     ExitCode,
     GatewayError,
     GradeRequest,
@@ -24,6 +26,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "TraceEvent": TraceEvent,
     "GradeRequest": GradeRequest,
     "GradeResult": GradeResult,
+    "ComparisonRequest": ComparisonRequest,
+    "ComparisonResult": ComparisonResult,
     "TrialOutput": TrialOutput,
     "GatewayError": GatewayError,
     "HarnessManifest": HarnessManifest,
@@ -46,6 +50,8 @@ FILES = [
     "TraceEvent/error",
     "GradeRequest",
     "GradeResult",
+    "ComparisonRequest",
+    "ComparisonResult",
     "TrialOutput",
     "GatewayError",
     "HarnessManifest",
