@@ -454,6 +454,8 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     const [container = ''] = await platform.trialContainers();
 
     await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+    // So much output that it is still being read when the orchestrator sees that the trial ended.
+    await docker(['exec', container, 'bash', '-c', 'seq 300000 > /proc/1/fd/1']);
     await docker(['wait', container]);
     expect(await platform.readTrial(id)).toMatchObject({ state: 'running' });
     await platform.compose('start', 'orchestrator');
