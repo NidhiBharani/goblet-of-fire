@@ -1,0 +1,13 @@
+{
+  "replies": [
+    {
+      "error": {
+        "status": 400,
+        "message": "The model refused the request.",
+        "type": "invalid_request_error",
+        "param": null,
+        "code": "model_refused"
+      }
+    }
+  ]
+}

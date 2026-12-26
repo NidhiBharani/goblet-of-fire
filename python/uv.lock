@@ -5,6 +5,7 @@ requires-python = "==3.14.*"
 [manifest]
 members = [
     "goblet",
+    "goblet-adapter-kit",
     "goblet-contracts",
     "goblet-grading",
     "goblet-runner",
@@ -142,6 +143,7 @@ name = "goblet"
 version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "goblet-adapter-kit" },
     { name = "goblet-contracts" },
     { name = "goblet-grading" },
     { name = "goblet-runner" },
@@ -158,6 +160,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "goblet-adapter-kit", editable = "adapter_kit" },
     { name = "goblet-contracts", editable = "contracts" },
     { name = "goblet-grading", editable = "grading" },
     { name = "goblet-runner", editable = "runner" },
@@ -170,6 +173,23 @@ dev = [
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "pytest", specifier = ">=9.2" },
     { name = "ruff", specifier = ">=0.17.8" },
+]
+
+[[package]]
+name = "goblet-adapter-kit"
+version = "0.0.0"
+source = { editable = "adapter_kit" }
+dependencies = [
+    { name = "goblet-contracts" },
+    { name = "goblet-runner" },
+    { name = "pytest" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "goblet-contracts", editable = "contracts" },
+    { name = "goblet-runner", editable = "runner" },
+    { name = "pytest", specifier = ">=9.2" },
 ]
 
 [[package]]
@@ -202,6 +222,12 @@ requires-dist = [
 name = "goblet-runner"
 version = "0.0.0"
 source = { editable = "runner" }
+dependencies = [
+    { name = "goblet-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "goblet-contracts", editable = "contracts" }]
 
 [[package]]
 name = "h11"
