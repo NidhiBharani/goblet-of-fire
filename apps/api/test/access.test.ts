@@ -65,7 +65,7 @@ class ProbeController {
 
 const sessionAnswer = z.object({
   account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
-  admin: z.boolean(),
+  roles: z.array(z.string()),
   permissions: z.record(z.string(), z.string()),
   projects: z.array(
     z.object({
@@ -134,7 +134,7 @@ test('an admin holds what every row of the sheet gives an Admin, on the whole pl
   const session = await sessionOf(admin);
 
   expect(sheet).toHaveLength(46);
-  expect(session.admin).toBe(true);
+  expect(session.roles).toEqual(['admin']);
   expect(session.permissions).toEqual(granted(sheet, 'admin'));
 });
 
@@ -143,7 +143,7 @@ test('an engineer holds what every row gives an Engineer, and project rows only 
   const everywhere = sheet.filter((row) => row.everywhere);
   const theirProjects = sheet.filter((row) => !row.everywhere);
 
-  expect(session.admin).toBe(false);
+  expect(session.roles).toEqual(['engineer']);
   expect(session.permissions).toEqual(granted(everywhere, 'engineer'));
   expect(session.projects.map(({ permissions }) => permissions)).toEqual([
     granted(theirProjects, 'engineer'),

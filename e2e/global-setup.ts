@@ -12,6 +12,10 @@ export default function globalSetup(): () => void {
     COMPOSE_DISABLE_ENV_FILE: '1',
     POSTGRES_PASSWORD: randomBytes(16).toString('hex'),
     WEB_PORT: '0',
+    ADMIN_EMAIL: 'mara@shop.example',
+    TEST_ACCOUNTS_PASSWORD: randomBytes(16).toString('hex'),
+    // Not a platform setting: the password the first test gives the admin.
+    ADMIN_PASSWORD: randomBytes(16).toString('hex'),
   });
 
   const remove = () => {

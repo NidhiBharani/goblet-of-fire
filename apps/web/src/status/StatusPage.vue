@@ -21,7 +21,7 @@ const states = {
 
 function detail(name: ServiceStatus['name'], state: ServiceState): string {
   if (state === 'not-reachable') return 'Did not answer the last check';
-  if (state === 'unknown') return 'Cannot be checked while the API is not reachable';
+  if (state === 'unknown') return 'Cannot be checked until the service above answers';
   return names[name].purpose;
 }
 

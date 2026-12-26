@@ -2,15 +2,17 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, and shows whether its own services are reachable.
+Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, and it shows whether its own services are reachable.
 
 ## Start
 
 You need Docker with Compose.
 
-1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD`. The file describes every setting.
+1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `ADMIN_EMAIL`. The file describes every setting.
 2. Run `docker compose up`.
-3. Open http://localhost:8080.
+3. Open the link that setup wrote for the admin, and set a password. `docker compose logs migrate` shows it. It works once and for 24 hours. If it expires, start the platform again for a new one.
+
+After that, sign in at http://localhost:8080. If the admin loses the link or the password, `docker compose run --rm migrate node dist/setup.js --new-link` writes a new link; setting a password with it ends every session of that account.
 
 A missing setting stops the start with a message that names it.
 
@@ -36,6 +38,8 @@ pnpm check
 | `python/runner`      | The runner that will start one harness for one trial                   |
 | `e2e`                | Browser flows against the whole platform (Playwright)                  |
 
+Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
+
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_health.py` and `e2e/tests/status.spec.ts`. The adapter contract gets its test with the first adapter.
 
 ## Versions
@@ -56,6 +60,8 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | TanStack Query |    | 5.108.10  |                                                |
 | ioredis      |      | 6.2.0     |                                                |
 | Zod          |      | 4.6.7     |                                                |
+| cookie       |      | 2.0.2     |                                                |
+| zxcvbn-ts    |      | 4.2.0     | `language-common`, only for its list of common passwords |
 | Vitest       |      | 5.1.2     |                                                |
 | Playwright   |      | 1.66.1    |                                                |
 | Python       |      | 3.14.11   |                                                |

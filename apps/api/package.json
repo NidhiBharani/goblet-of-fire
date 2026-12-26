@@ -8,6 +8,8 @@
     "prisma.config.ts"
   ],
   "exports": {
+    "./account": "./src/accounts/account.schema.ts",
+    "./permissions": "./src/access/permissions.ts",
     "./status": "./src/status/status.schema.ts"
   },
   "scripts": {

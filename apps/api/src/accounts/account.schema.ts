@@ -16,7 +16,10 @@ export const passwordLinkSchema = z.object({ token: z.string() });
 export type PasswordLink = z.infer<typeof passwordLinkSchema>;
 
 /** What `POST /api/password-link/read` answers. */
-export const passwordLinkOwnerSchema = z.object({ email: z.string() });
+export const passwordLinkOwnerSchema = z.object({
+  email: z.string(),
+  passwordMinLength: z.number(),
+});
 export type PasswordLinkOwner = z.infer<typeof passwordLinkOwnerSchema>;
 
 /** What `POST /api/password-link/use` takes. */
@@ -28,7 +31,8 @@ const grants = z.partialRecord(z.enum(permissionNames), z.enum(['yes', 'own', 'n
 /** What `GET /api/session` answers: who is signed in, and what they may do. */
 export const sessionSchema = z.object({
   account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
-  admin: z.boolean(),
+  /** Every role the person has anywhere. */
+  roles: z.array(z.enum(['admin', 'engineer'])),
   /** Held wherever the person is. An admin holds everything here. */
   permissions: grants,
   /** The projects the person can open, with what they hold only there. */

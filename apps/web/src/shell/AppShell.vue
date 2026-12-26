@@ -1,24 +1,57 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router';
+import { LogOut } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+import { signOut, useSession } from '../access/session';
+import { reasonOf } from '../api/call-api';
+import BrandMark from '../BrandMark.vue';
 import { navigation } from './navigation';
+
+const session = useSession();
+const router = useRouter();
+const signOutFailed = ref<string>();
+
+const roles = { admin: 'Admin', engineer: 'Engineer' };
+const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
+
+/** Named only when there is no doubt which project is meant. */
+const project = computed(() => {
+  const projects = session.value?.projects ?? [];
+  return projects.length === 1 ? projects[0]?.name : undefined;
+});
+
+/** A screen the person may not open is not offered. */
+const groups = computed(() =>
+  navigation.map((group) => ({
+    ...group,
+    items: group.items.filter(
+      ({ permission }) => !permission || session.value?.permissions[permission] === 'yes',
+    ),
+  })),
+);
+
+async function leave(): Promise<void> {
+  try {
+    await signOut();
+    await router.push({ name: 'sign-in' });
+  } catch (error) {
+    signOutFailed.value = reasonOf(error);
+  }
+}
 </script>
 
 <template>
   <div class="shell">
     <aside>
       <div class="brand">
-        <span class="mark">
-          <svg width="17" height="17" viewBox="0 0 460 460" aria-hidden="true">
-            <path
-              fill="#fff"
-              d="M231.2 0.5C247 45 204 94 32 107Q29.5 107 29 110C4 229 31 325 136 371C185 391 160 424 135 455.5Q133 458 136.5 460H323.5Q327 458 325 455.5C300 424 275 391 324 371C427 325 456 229 431 108.5Q430.5 105.5 428 105.5H308Q305.5 105.5 306.5 108C332 180 308 208 249 237C200 261 171 298 196.5 357.5C147 332 115 287 115 240C115 191 146 161 186 132C266 75 266 25 231.2 0.5Z"
-            />
-          </svg>
+        <BrandMark />
+        <span class="names">
+          <b>Goblet of Fire</b>
+          <span v-if="project">{{ project }}</span>
         </span>
-        <b>Goblet of Fire</b>
       </div>
       <nav aria-label="Main">
-        <template v-for="group in navigation" :key="group.label ?? ''">
+        <template v-for="group in groups" :key="group.label ?? ''">
           <div v-if="group.label" class="group">{{ group.label }}</div>
           <template v-for="item in group.items" :key="item.label">
             <RouterLink v-if="item.to" class="item" :to="item.to">
@@ -32,6 +65,17 @@ import { navigation } from './navigation';
           </template>
         </template>
       </nav>
+      <p v-if="signOutFailed" class="failed" role="alert">{{ signOutFailed }}</p>
+      <div v-if="session" class="me" role="group" aria-label="Account">
+        <span class="avatar" aria-hidden="true">{{ session.account.name.charAt(0) }}</span>
+        <span class="names">
+          <b>{{ session.account.name }}</b>
+          <span>{{ role }}</span>
+        </span>
+        <button type="button" aria-label="Sign out" title="Sign out" @click="leave">
+          <LogOut :size="15" :stroke-width="1.9" aria-hidden="true" />
+        </button>
+      </div>
     </aside>
     <main><slot /></main>
   </div>
@@ -70,22 +114,75 @@ aside :focus-visible {
   padding: 4px 8px;
 }
 
-.brand b {
+.names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.names > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.names b {
   font-weight: 600;
 }
 
-.mark {
+.names span {
+  color: var(--side-text);
+}
+
+.me {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 8px 2px;
+  border-top: 1px solid var(--side-current);
+}
+
+.avatar {
   display: grid;
   flex: none;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-weight: 600;
+  line-height: 1;
+  background: var(--avatar);
+}
+
+.me button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
   border-radius: 6px;
-  background: var(--brand);
+  color: var(--side-text);
+  background: none;
+  cursor: pointer;
+}
+
+.me button:hover {
+  color: #ffffff;
+  background: var(--side-hover);
+}
+
+.failed {
+  margin: 0;
+  padding: 0 8px;
 }
 
 nav {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 1px;
 }
@@ -154,6 +251,7 @@ main {
   }
 
   nav {
+    flex: none;
     flex-direction: row;
     gap: 4px;
     overflow-x: auto;
@@ -161,6 +259,16 @@ main {
 
   .item {
     min-height: 44px;
+  }
+
+  .me {
+    padding: 0 8px;
+    border: 0;
+  }
+
+  .me button {
+    width: 44px;
+    height: 44px;
   }
 
   .group {
