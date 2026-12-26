@@ -1,0 +1,45 @@
+{
+  "valid": {
+    "harness": {
+      "type": "error",
+      "time": "2026-12-26T10:00:00.000Z",
+      "fault": "harness",
+      "where": "session",
+      "message": "The process ended with code 1."
+    },
+    "provider": {
+      "type": "error",
+      "time": "2026-12-26T10:00:00.000Z",
+      "fault": "provider",
+      "where": "model call",
+      "message": "The model could not be reached."
+    },
+    "container": {
+      "type": "error",
+      "time": "2026-12-26T10:00:00.000Z",
+      "fault": "container",
+      "where": "workspace",
+      "message": "No space left on device."
+    }
+  },
+  "invalid": {
+    "no message": {
+      "remove": "message",
+      "fault": "message"
+    },
+    "does not say where": {
+      "remove": "where",
+      "fault": "where"
+    },
+    "does not say whose fault": {
+      "remove": "fault",
+      "fault": "fault"
+    },
+    "a fault that does not exist": {
+      "change": {
+        "fault": "judge"
+      },
+      "fault": "fault"
+    }
+  }
+}

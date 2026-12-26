@@ -1,0 +1,41 @@
+{
+  "valid": {
+    "steps": {
+      "type": "limit_reached",
+      "time": "2026-12-26T10:00:00.000Z",
+      "limit": "steps",
+      "value": 30,
+      "step": 30
+    },
+    "tokens": {
+      "type": "limit_reached",
+      "time": "2026-12-26T10:00:00.000Z",
+      "limit": "tokens",
+      "value": 200000,
+      "step": 12
+    },
+    "time": {
+      "type": "limit_reached",
+      "time": "2026-12-26T10:00:00.000Z",
+      "limit": "time",
+      "value": 600,
+      "step": 9
+    }
+  },
+  "invalid": {
+    "no value": {
+      "remove": "value",
+      "fault": "value"
+    },
+    "no step": {
+      "remove": "step",
+      "fault": "step"
+    },
+    "a limit that does not exist": {
+      "change": {
+        "limit": "patience"
+      },
+      "fault": "limit"
+    }
+  }
+}
