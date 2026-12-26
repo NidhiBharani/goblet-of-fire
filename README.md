@@ -2,7 +2,7 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, and it shows whether its own services are reachable.
+Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial is queued; nothing runs it yet. It also shows whether its own services are reachable.
 
 ## Start
 
@@ -17,6 +17,8 @@ After that, sign in at http://localhost:8080. If the admin loses the link or the
 To run with no model key, set `CANNED_MODEL=1` in `.env`. The canned model, which gives scripted replies, then starts in place of the proxy link. It is test equipment: its results say nothing about a real model. `apps/canned-model/README.md` describes it.
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. Without them the platform starts, but no model can be called. `apps/gateway/README.md` describes the gateway.
+
+The first start makes a sample project with one config and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused.
 
 A missing setting stops the start with a message that names it.
 
@@ -47,6 +49,10 @@ pnpm check
 | `e2e`                | Browser flows against the whole platform (Playwright)                  |
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
+
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
+
+Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; whoever takes jobs passes over it.
 
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
@@ -81,6 +87,7 @@ To add a harness, add one folder, `python/harnesses/NAME`, and one entry in `com
 - `adapter.py`: a class `Adapter(HarnessAdapter)` with every operation in `python/runner/src/runner/adapter.py`.
 - `Dockerfile`: `FROM runner`, the harness at the manifest's version, and the adapter in `/app/harnesses/NAME`.
 - `scripts/NAME-*.json`: canned-model scripts that name its tools (`apps/canned-model/README.md`). The kit needs three: `NAME-plant` writes "planted in the workspace" and a new line to `planted.txt`, and a memory to the harness home; `NAME-wait` runs a tool for an hour; `NAME-crash` ends the harness's own process.
+- `test-tasks.json`, if tests of trials need this harness's own tools: tasks that `TEST_TASKS=1` adds, each with a name and what its version holds (`taskContentSchema` in `apps/api/src/tasks/task-content.ts`).
 
 The API, the orchestrator, the model gateway, the canned model, the contracts, the runner and the kit never name a harness, and a test fails if one does.
 
@@ -100,6 +107,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | pnpm         |      | 11.0.4    |                                                |
 | Vue Router   |      | 5.7.7     |                                                |
 | TanStack Query |    | 5.108.10  |                                                |
+| BullMQ       |      | 6.9.1     | 6.9.2 is out, but too new for pnpm's release-age rule |
 | ioredis      |      | 6.2.0     |                                                |
 | Zod          |      | 4.6.7     |                                                |
 | cookie       |      | 2.0.2     |                                                |
@@ -123,4 +131,4 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | Mailpit      |      | 1.35.1    |                                                |
 | socket-proxy |      | 1.14.0    | `wollomatic/socket-proxy`, pinned by digest    |
 
-Pinia and BullMQ are in the agreed stack and arrive with the first ticket that uses them.
+Pinia is in the agreed stack and arrives with the first ticket that uses it.

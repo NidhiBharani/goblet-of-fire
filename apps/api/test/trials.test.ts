@@ -69,7 +69,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
       checkResults: [],
     },
   });
-  expect((await queue.getWaiting()).map(({ data }) => data as unknown)).toEqual([{ trialId: id }]);
+  expect(await queue.getWaiting()).toMatchObject([{ data: { trialId: id } }]);
 });
 
 test('trials of the same versions started at once each get an index of their own', async () => {

@@ -78,7 +78,8 @@ p {
 }
 
 button,
-input {
+input,
+select {
   color: inherit;
   font: inherit;
 }
@@ -145,6 +146,105 @@ input {
   margin-top: 4px;
 }
 
+/* The top of a page: where it is, its title and its actions. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 20px;
+}
+
+.page-title,
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.crumb {
+  margin-bottom: 2px;
+  color: var(--muted);
+}
+
+.link,
+.crumb a {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.link {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.link:hover,
+.crumb a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A wide column beside a narrow one. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Names and their values. */
+.values {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.values dt {
+  color: var(--muted);
+}
+
+.values dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Text that was written elsewhere, shown as it is. */
+.quoted {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--quiet);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.mono {
+  font-family: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+select {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
 /* A form, or a short notice, in one column. */
 .stack {
   display: flex;
@@ -158,8 +258,13 @@ input {
 
 @media (max-width: 860px) {
   .button,
-  .field input {
+  .field input,
+  select {
     min-height: 44px;
+  }
+
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

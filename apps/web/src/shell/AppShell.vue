@@ -1,34 +1,40 @@
 <script setup lang="ts">
 import { LogOut } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import { RouterLink, useRouter } from 'vue-router';
-import { signOut, useSession } from '../access/session';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { holds, signOut, useProject, useSession } from '../access/session';
 import { reasonOf } from '../api/call-api';
 import BrandMark from '../BrandMark.vue';
 import { navigation } from './navigation';
 
 const session = useSession();
+const project = useProject();
+const route = useRoute();
 const router = useRouter();
 const signOutFailed = ref<string>();
 
 const roles = { admin: 'Admin', engineer: 'Engineer' };
 const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
 
-/** Named only when there is no doubt which project is meant. */
-const project = computed(() => {
-  const projects = session.value?.projects ?? [];
-  return projects.length === 1 ? projects[0]?.name : undefined;
-});
-
 /** A screen the person may not open is not offered. */
 const groups = computed(() =>
   navigation.map((group) => ({
     ...group,
-    items: group.items.filter(
-      ({ permission }) => !permission || session.value?.permissions[permission] === 'yes',
-    ),
+    items: group.items
+      .filter(
+        ({ permission }) => !permission || holds(session.value, permission, project.value?.id),
+      )
+      .map(({ to, inProject, ...item }) => ({
+        ...item,
+        to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
+      })),
   })),
 );
+
+/** A page below a screen in the address belongs to that screen. */
+function isOpen(to: string): boolean {
+  return route.path === to || route.path.startsWith(`${to}/`);
+}
 
 async function leave(): Promise<void> {
   try {
@@ -47,14 +53,19 @@ async function leave(): Promise<void> {
         <BrandMark />
         <span class="names">
           <b>Goblet of Fire</b>
-          <span v-if="project">{{ project }}</span>
+          <span v-if="project">{{ project.name }}</span>
         </span>
       </div>
       <nav aria-label="Main">
         <template v-for="group in groups" :key="group.label ?? ''">
           <div v-if="group.label" class="group">{{ group.label }}</div>
           <template v-for="item in group.items" :key="item.label">
-            <RouterLink v-if="item.to" class="item" :to="item.to">
+            <RouterLink
+              v-if="item.to"
+              class="item"
+              :to="item.to"
+              :aria-current="isOpen(item.to) ? 'page' : undefined"
+            >
               <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
               {{ item.label }}
             </RouterLink>

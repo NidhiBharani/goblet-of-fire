@@ -80,10 +80,6 @@ h2 {
   margin-bottom: 10px;
 }
 
-.scroll {
-  overflow-x: auto;
-}
-
 table {
   min-width: 520px;
   table-layout: fixed;

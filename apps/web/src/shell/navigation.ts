@@ -1,4 +1,4 @@
-import type { PlatformPermission } from '@goblet/api/permissions';
+import type { Permission } from '@goblet/api/permissions';
 import {
   Bot,
   ClipboardCheck,
@@ -22,8 +22,10 @@ interface NavigationItem {
   icon: Component;
   /** The screen's address. An item without one is shown as not available until its screen exists. */
   to?: string;
+  /** The address is within the project the person is in. */
+  inProject?: true;
   /** What the person needs to open it. */
-  permission?: PlatformPermission;
+  permission?: Permission;
 }
 
 interface NavigationGroup {
@@ -43,7 +45,13 @@ export const navigation: NavigationGroup[] = [
   {
     label: 'Build',
     items: [
-      { label: 'Configs', icon: SlidersHorizontal },
+      {
+        label: 'Configs',
+        icon: SlidersHorizontal,
+        to: '/configs',
+        inProject: true,
+        permission: 'config.view',
+      },
       { label: 'Agent profiles', icon: Bot },
       { label: 'Chat and API', icon: MessageSquare },
     ],
@@ -51,7 +59,13 @@ export const navigation: NavigationGroup[] = [
   {
     label: 'Test content',
     items: [
-      { label: 'Tasks', icon: ListChecks },
+      {
+        label: 'Tasks',
+        icon: ListChecks,
+        to: '/tasks',
+        inProject: true,
+        permission: 'task.view',
+      },
       { label: 'Rubrics', icon: ClipboardList },
       { label: 'Reviews', icon: ClipboardCheck },
     ],

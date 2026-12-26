@@ -52,6 +52,7 @@ function onlyManifest(): unknown {
   return JSON.parse(readFileSync(manifests[0] ?? '', 'utf8'));
 }
 
+const anyId: unknown = expect.any(String);
 const hash: unknown = expect.stringMatching(/^[0-9a-f]{64}$/);
 
 test('the first start seeds one project with one config, on the harness its manifest names', async () => {
@@ -61,7 +62,7 @@ test('the first start seeds one project with one config, on the harness its mani
   const configs = await list('configs');
   expect(configs).toEqual([
     {
-      versionId: expect.any(String) as unknown,
+      versionId: anyId,
       name: 'House config',
       number: 1,
       harness,
@@ -88,7 +89,7 @@ test('the first start seeds one task, with its checks shown whole and no interne
   const tasks = await list('tasks');
   expect(tasks).toEqual([
     {
-      versionId: expect.any(String) as unknown,
+      versionId: anyId,
       name: 'Order total',
       number: 1,
       checkTypes: ['final_answer_matches'],
