@@ -164,13 +164,6 @@ services:
       CANNED_MODEL_SCRIPTS: scripts,harness-scripts
     networks: [control]
     restart: unless-stopped
-    healthcheck:
-      <<: *health
-      test:
-        - CMD
-        - node
-        - --eval
-        - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
 
   grading:
     build: { context: python, target: grading }

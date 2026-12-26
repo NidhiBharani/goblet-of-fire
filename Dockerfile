@@ -59,6 +59,9 @@ COPY --from=build /out/canned-model ./
 # Each harness's own scripts, in one folder: a script's name starts with its harness's.
 COPY python/harnesses/*/scripts/*.json ./harness-scripts/
 USER node
+# Here and not in compose.yaml, because the adapter test kit runs this image without Compose.
+HEALTHCHECK --interval=5s --timeout=3s --retries=12 --start-period=30s --start-interval=500ms \
+  CMD ["node", "--eval", "if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)"]
 CMD ["node", "dist/main.js"]
 
 FROM caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0 AS web
