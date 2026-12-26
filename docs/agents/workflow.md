@@ -29,6 +29,11 @@ Tests live only at these four seams.
 | Grading service over HTTP, against hand-worked examples | Wrong checks, judge handling, wrong statistics | Judge quality |
 | Browser flows (Playwright), one main journey per role | Broken screens and wiring | Slow, so few |
 
+Recorded exceptions, for what no seam can show yet:
+
+- "a saved version is never changed or removed, not even in the database" (`apps/api/test/trials.test.ts`) tries the change on PostgreSQL itself. No route changes or removes a version, so no request can show that the database refuses it.
+- "the timeline takes every type of event the contract has" (`e2e/tests/trial.spec.ts`) is a browser test, but it adds the contract's example events to the API's answer. No harness reports skill or memory events until milestone 3.
+
 ## Spending
 
 Automated tests run real harnesses against the canned model and cost nothing. Real model calls during the build are capped at 25 USD in total. The proxy link and key live in `.env`, never in chat, commits or issues.
