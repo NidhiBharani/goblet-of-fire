@@ -10,6 +10,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
+import { ExperimentLimitsModule } from './experiment-limits/experiment-limits.module.js';
 import { HealthController } from './health.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -30,6 +31,7 @@ class AppModule {
         AccountsModule,
         StatusModule,
         TrialsModule,
+        ExperimentLimitsModule,
       ],
       controllers: [
         HealthController,
