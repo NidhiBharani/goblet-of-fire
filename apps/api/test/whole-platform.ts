@@ -95,6 +95,7 @@ export class WholePlatform {
         DATABASE_URL: `postgresql://goblet:${this.password}@${await this.address('postgres', 5432)}/goblet`,
         REDIS_URL: 'redis://unused',
         GRADING_URL: 'http://unused',
+        GATEWAY_CONTROL_URL: 'http://unused',
         ADMIN_EMAIL: adminEmail,
       }),
     );

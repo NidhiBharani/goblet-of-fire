@@ -77,7 +77,7 @@ test.each([{ stream: false }, { stream: true }])(
       tokens: 930,
       rate_limit_wait_ms: 0,
       over_budget: null,
-      provider_fault: false,
+      provider_fault: null,
       stopped_by_model: null,
       calls: [
         {
@@ -179,7 +179,7 @@ test('records a call the harness wrote wrongly, and does not try it again', asyn
 
   expect(gateway.tries).toHaveLength(1);
   expect(await attempt.record()).toMatchObject({
-    provider_fault: false,
+    provider_fault: null,
     stopped_by_model: null,
     calls: [{ ending: 'invalid_request', retries: 0 }],
   });
@@ -197,7 +197,7 @@ test('ends a call when its caller goes away', async () => {
   await expect
     .poll(() => attempt.record())
     .toMatchObject({
-      provider_fault: false,
+      provider_fault: null,
       calls: [{ ending: 'cancelled' }],
     });
 });

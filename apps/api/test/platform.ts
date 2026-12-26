@@ -106,6 +106,7 @@ export class Platform {
       DATABASE_URL: postgres.url,
       REDIS_URL: redis.url,
       GRADING_URL: 'http://127.0.0.1:1',
+      GATEWAY_CONTROL_URL: 'http://127.0.0.1:1',
       ADMIN_EMAIL: adminEmail,
       HARNESSES_FOLDER: harnessesFolder,
       ...env,
