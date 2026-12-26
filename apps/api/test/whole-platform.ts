@@ -159,13 +159,35 @@ export class WholePlatform {
     return this.waitForTrial(id, ({ result }) => result !== null);
   }
 
-  /** The names of the trial containers and trial networks there are now. */
+  /** What there is of any trial now: containers, networks, gateway tokens and egress proxy rules. */
   async leftovers(): Promise<string[]> {
     const filter = ['--filter', `label=${PLATFORM_LABEL}=${this.name}`];
     return [
       ...lines(await docker(['ps', '--all', ...filter, '--format', '{{.Names}}'])),
       ...lines(await docker(['network', 'ls', ...filter, '--format', '{{.Name}}'])),
+      ...(await this.tokensAndRules()),
     ];
+  }
+
+  /** Each attempt that still has a token or a rule. Only the orchestrator reaches both services. */
+  private async tokensAndRules(): Promise<string[]> {
+    const psql = ['psql', '--username', 'goblet', '--tuples-only', '--no-align', '--command'];
+    const attempts = lines(
+      await this.compose('exec', '-T', 'postgres', ...psql, 'SELECT "id" FROM "Attempt"'),
+    );
+    const found = await this.runIn(
+      'orchestrator',
+      `const { GATEWAY_CONTROL_URL, EGRESS_CONTROL_URL } = process.env;
+      (async () => {
+        for (const id of ${JSON.stringify(attempts)}) {
+          const token = await fetch(GATEWAY_CONTROL_URL + '/attempts/' + id);
+          if (token.status !== 404) console.log('token of ' + id);
+          const rule = await fetch(EGRESS_CONTROL_URL + '/rules/' + id + '/requests');
+          if (rule.status !== 404) console.log('rule of ' + id);
+        }
+      })();`,
+    );
+    return lines(found);
   }
 
   /** Waits until nothing of any trial is left: it is removed just after the result is saved. */
