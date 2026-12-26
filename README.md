@@ -80,9 +80,11 @@ Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job 
 
 `GET /api/projects/:projectId/trials/:trialId/progress` is a stream of server-sent events for a screen that shows the trial. The first message says where the trial is, and each later one that this has changed: its state, its result, its last attempt and how many trace events that has. The screen then reads the trial itself again. Redis only says when to look; what is sent comes from PostgreSQL, which is also looked at every 5 seconds. When nothing has changed an event of the type `unchanged` is sent, so a silent stream is a broken one. The stream ends with the trial's result. `apps/web/src/api/use-changes.ts` follows it and connects again when it is lost.
 
+`@goblet/contracts` has an `is` and a `parse` function for each contract and for each of its parts, such as `isStartingFile`, so no part is ever written again by hand.
+
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
-The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed. A malformed request gets status 422 with each field at fault.
+The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed: the trial ends Failed: awaiting diagnosis (ADR-0011). A malformed request gets status 422 with each field at fault.
 
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
@@ -108,12 +110,14 @@ An attempt's result is the first of these that fits:
 | The gateway marked a budget as passed, or exit code 10 | Failed: out of steps, tokens or time | Completed, then Graded |
 | The model refused the last call, or it did not fit the context | Failed: model refused or ran out of context | Completed |
 | Exit code 20 | Failed: harness crash | Fault |
-| Exit code 0 | Left to grading: Passed, or Failed: wrong result | Completed, then Graded |
+| Exit code 0 | Left to grading: Passed, Failed: wrong result, or Failed: awaiting diagnosis | Completed, then Graded |
 | Anything else, and any failure of Docker or the gateway itself | Not scored: container fault | Fault |
 
 A result that is not scored adds a new attempt to the same trial, up to three times.
 
-Once the container is removed, the orchestrator sends the checks, the final answer and the files of a trial that finished or reached a limit to the grading service. The files are the whole workspace as the agent left it, unchanged starting files included. A trial that reached a limit stays failed whatever its checks say. No other ending is graded. While there is no grade to be had, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again, about every 5 seconds.
+Once the container is removed, the orchestrator sends the checks, the final answer and the files of a trial that finished or reached a limit to the grading service. The files are the whole workspace as the agent left it, unchanged starting files included. A trial that reached a limit stays failed whatever its checks say. No other ending is graded.
+
+The platform never says why a trial failed when it cannot know (ADR-0011). When a check could not run, the trial ends Failed: awaiting diagnosis, with the grader's own error as the reason. While the grading service gives no grade, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again: as many times as `PLATFORM_FAULT_RETRIES` says, after 5 seconds and then twice as long each time, up to a minute. After the last try the trial ends Failed: awaiting diagnosis too, with that error as the reason and no check results. One that reached a limit keeps that result, and its reason also says that it was not graded.
 
 The orchestrator can be stopped or killed at any time. Trials go on without it, and the next one takes them up within about 15 seconds. For the same reason `docker compose down` leaves trials that are still running, so let them end first. To remove them by hand:
 

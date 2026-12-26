@@ -1,4 +1,4 @@
-import type { CheckResult } from '@goblet/contracts';
+import { isCheckResult, isOutputFile, type OutputFile } from '@goblet/contracts';
 import { z } from 'zod';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
@@ -14,7 +14,7 @@ const attemptStates = ['running', 'completed', 'timed_out', 'fault', 'graded'] a
 const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
 export type TrialState = z.infer<typeof trialStateSchema>;
 
-/** The results in docs/prd/rules.md that the platform can give so far. */
+/** The results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds. */
 export const trialResultSchema = z.enum([
   'passed',
   'failed_wrong_result',
@@ -22,6 +22,7 @@ export const trialResultSchema = z.enum([
   'failed_harness_crash',
   'failed_broke_container',
   'failed_model_refused',
+  'failed_awaiting_diagnosis',
   'not_scored_provider_fault',
   'not_scored_container_fault',
 ]);
@@ -59,7 +60,7 @@ const attemptSchema = z.object({
     .object({
       finalAnswer: z.string().nullable(),
       /** New files, and those that differ from the task's. No content: not text, or too large. */
-      changedFiles: z.array(z.object({ path: z.string(), content: z.string().nullable() })),
+      changedFiles: z.array(z.custom<OutputFile>(isOutputFile)),
       /** The task's files that are gone. */
       removedFiles: z.array(z.string()),
     })
@@ -70,14 +71,14 @@ const attemptSchema = z.object({
   trace: z.array(z.looseObject({ type: z.string(), time: z.string() })),
 });
 
-export const checkResultSchema = z.object({
-  name: z.string(),
-  looked_at: z.string(),
-  expected: z.string(),
-  found: z.string().nullable(),
-  outcome: z.enum(['passed', 'failed', 'could_not_run']),
-  message: z.string(),
-}) satisfies z.ZodType<CheckResult>;
+/** A `CheckResult` of the contracts, and the type of its check. */
+const checkResultSchema = z
+  .looseObject({ type: checkTypeSchema })
+  .transform(({ type, ...result }, context) => {
+    if (isCheckResult(result)) return { ...result, type };
+    context.addIssue('Not a valid CheckResult.');
+    return z.NEVER;
+  });
 
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
 export const trialSchema = z.object({
@@ -96,7 +97,7 @@ export const trialSchema = z.object({
   /** In order. A retry is a new attempt, never a new trial. */
   attempts: z.array(attemptSchema),
   /** In the order of the task version's checks. Empty until the trial is graded. */
-  checkResults: z.array(checkResultSchema.extend({ type: checkTypeSchema })),
+  checkResults: z.array(checkResultSchema),
 });
 export type TrialAnswer = z.infer<typeof trialSchema>;
 

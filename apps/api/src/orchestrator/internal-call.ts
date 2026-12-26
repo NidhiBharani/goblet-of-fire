@@ -2,8 +2,9 @@ import { setTimeout } from 'node:timers/promises';
 
 /**
  * One of the platform's own services did not do what is needed. It says nothing about the agent, so
- * an attempt it ends is not scored. The grading service ends no attempt: only the grading is tried
- * again. The message is shown to people when it is the reason of an attempt.
+ * an attempt it ends is not scored. The grading service is the exception: only the grading is tried
+ * again, and a trial that gets no grade awaits a diagnosis (ADR-0011). The message is shown to
+ * people when it is the reason of an attempt.
  */
 export class PlatformFault extends Error {}
 

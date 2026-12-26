@@ -20,20 +20,50 @@ function describe({ instancePath, message, params }) {
   return `${instancePath}${field ? `/${field}` : ''}: ${message}`;
 }
 
-function parser(name) {
-  const validate = ajv.compile({ $ref: `contracts#/$defs/${name}` });
-  return (value) => {
-    if (validate(value)) return value;
-    throw new ContractError(`Not a valid ${name}. ${validate.errors.map(describe).join('; ')}`);
+function definition(name) {
+  // Compiled when first used: no caller needs them all.
+  let compiled;
+  const validate = () => (compiled ??= ajv.compile({ $ref: `contracts#/$defs/${name}` }));
+  const is = (value) => validate()(value);
+  const parse = (value) => {
+    if (is(value)) return value;
+    throw new ContractError(`Not a valid ${name}. ${validate().errors.map(describe).join('; ')}`);
   };
+  return [is, parse];
 }
 
 export const ExitCode = Object.freeze({ finished: 0, budget_reached: 10, harness_error: 20, cancelled: 143 });
-export const parseTrialSpec = parser('TrialSpec');
-export const parseTraceEvent = parser('TraceEvent');
-export const parseExitCode = parser('ExitCode');
-export const parseGradeRequest = parser('GradeRequest');
-export const parseGradeResult = parser('GradeResult');
-export const parseTrialOutput = parser('TrialOutput');
-export const parseGatewayError = parser('GatewayError');
-export const parseHarnessManifest = parser('HarnessManifest');
+export const [isWorkspacePath, parseWorkspacePath] = definition('WorkspacePath');
+export const [isTrialSpec, parseTrialSpec] = definition('TrialSpec');
+export const [isStartingFile, parseStartingFile] = definition('StartingFile');
+export const [isSettings, parseSettings] = definition('Settings');
+export const [isTraceEvent, parseTraceEvent] = definition('TraceEvent');
+export const [isTime, parseTime] = definition('Time');
+export const [isSkill, parseSkill] = definition('Skill');
+export const [isSessionStarted, parseSessionStarted] = definition('SessionStarted');
+export const [isSessionEnded, parseSessionEnded] = definition('SessionEnded');
+export const [isMessageEvent, parseMessageEvent] = definition('MessageEvent');
+export const [isModelCall, parseModelCall] = definition('ModelCall');
+export const [isToolCall, parseToolCall] = definition('ToolCall');
+export const [isToolResult, parseToolResult] = definition('ToolResult');
+export const [isMemoryLoaded, parseMemoryLoaded] = definition('MemoryLoaded');
+export const [isMemoryWritten, parseMemoryWritten] = definition('MemoryWritten');
+export const [isSkillOffered, parseSkillOffered] = definition('SkillOffered');
+export const [isSkillUsed, parseSkillUsed] = definition('SkillUsed');
+export const [isLimitReached, parseLimitReached] = definition('LimitReached');
+export const [isErrorEvent, parseErrorEvent] = definition('ErrorEvent');
+export const [isExitCode, parseExitCode] = definition('ExitCode');
+export const [isCheck, parseCheck] = definition('Check');
+export const [isFileExists, parseFileExists] = definition('FileExists');
+export const [isFileContentEquals, parseFileContentEquals] = definition('FileContentEquals');
+export const [isFileContentContains, parseFileContentContains] = definition('FileContentContains');
+export const [isFinalAnswerEquals, parseFinalAnswerEquals] = definition('FinalAnswerEquals');
+export const [isFinalAnswerContains, parseFinalAnswerContains] = definition('FinalAnswerContains');
+export const [isFinalAnswerMatches, parseFinalAnswerMatches] = definition('FinalAnswerMatches');
+export const [isGradeRequest, parseGradeRequest] = definition('GradeRequest');
+export const [isOutputFile, parseOutputFile] = definition('OutputFile');
+export const [isGradeResult, parseGradeResult] = definition('GradeResult');
+export const [isCheckResult, parseCheckResult] = definition('CheckResult');
+export const [isTrialOutput, parseTrialOutput] = definition('TrialOutput');
+export const [isGatewayError, parseGatewayError] = definition('GatewayError');
+export const [isHarnessManifest, parseHarnessManifest] = definition('HarnessManifest');

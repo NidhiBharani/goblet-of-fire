@@ -233,7 +233,7 @@ enum AttemptState {
   graded
 }
 
-/// The trial results in docs/prd/rules.md that the platform can give so far.
+/// The trial results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds.
 enum TrialResult {
   passed
   failed_wrong_result
@@ -241,6 +241,7 @@ enum TrialResult {
   failed_harness_crash
   failed_broke_container
   failed_model_refused
+  failed_awaiting_diagnosis
   not_scored_provider_fault
   not_scored_container_fault
 }

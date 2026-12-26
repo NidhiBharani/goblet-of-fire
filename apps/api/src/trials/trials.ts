@@ -7,7 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
+import { parseCheckResult, parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import type { Attempt, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -18,7 +18,6 @@ import { awaitsGrading } from './awaits-grading.js';
 import { TrialQueue } from './trial-queue.js';
 import { TrialStates } from './trial-states.js';
 import {
-  checkResultSchema,
   networkUseSchema,
   type NewTrial,
   type Progress,
@@ -152,7 +151,7 @@ export class Trials {
       })),
       checkResults: checkResults.flatMap(({ position, result }) => {
         const check = checks[position - 1];
-        return check ? [{ ...checkResultSchema.parse(result), type: check.type }] : [];
+        return check ? [{ ...parseCheckResult(result), type: check.type }] : [];
       }),
     };
   }
