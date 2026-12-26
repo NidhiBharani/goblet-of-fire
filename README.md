@@ -12,6 +12,8 @@ You need Docker with Compose.
 2. Run `docker compose up`.
 3. Open http://localhost:8080.
 
+To run with no model key, set `CANNED_MODEL=1` in `.env`. The canned model, which gives scripted replies, then starts in place of the proxy link. It is test equipment: its results say nothing about a real model. `apps/canned-model/README.md` describes it.
+
 A missing setting stops the start with a message that names it.
 
 ## Develop
@@ -30,6 +32,7 @@ pnpm check
 | -------------------- | ---------------------------------------------------------------------- |
 | `apps/api`           | The API, and the orchestrator as its second entry point (NestJS)       |
 | `apps/gateway`       | The model gateway (NestJS)                                             |
+| `apps/canned-model`  | The canned model: scripted replies in place of the proxy link, in tests |
 | `apps/web`           | The web UI (Vue), served by Caddy, which also passes `/api` to the API |
 | `packages/contracts` | The JSON Schema contracts between TypeScript and Python, and the TypeScript generated from them |
 | `python/contracts`   | The Pydantic models generated from the same contracts                  |

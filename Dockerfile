@@ -1,4 +1,4 @@
-# Every TypeScript service. Each has its own target: api, gateway and web.
+# Every TypeScript service. Each has its own target: api, gateway, canned-model and web.
 
 FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
@@ -10,6 +10,7 @@ RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 COPY apps/api/package.json apps/api/prisma.config.ts apps/api/
 COPY apps/api/prisma apps/api/prisma
 COPY apps/gateway/package.json apps/gateway/
+COPY apps/canned-model/package.json apps/canned-model/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
 RUN pnpm install --frozen-lockfile
@@ -18,7 +19,8 @@ COPY packages packages
 COPY apps apps
 RUN pnpm --recursive build \
   && pnpm --filter @goblet/api deploy --legacy --prod /out/api \
-  && pnpm --filter @goblet/gateway deploy --legacy --prod /out/gateway
+  && pnpm --filter @goblet/gateway deploy --legacy --prod /out/gateway \
+  && pnpm --filter @goblet/canned-model deploy --legacy --prod /out/canned-model
 
 FROM node AS api
 ENV NODE_ENV=production
@@ -31,6 +33,13 @@ FROM node AS gateway
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/gateway ./
+USER node
+CMD ["node", "dist/main.js"]
+
+FROM node AS canned-model
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out/canned-model ./
 USER node
 CMD ["node", "dist/main.js"]
 
