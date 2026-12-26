@@ -74,7 +74,7 @@ uv run --directory python pytest adapter_kit --harness NAME  # one
 To add a harness, add one folder, `python/harnesses/NAME`, and one entry in `compose.yaml` like `runner-pi`. Nothing else changes. The folder holds:
 
 - `manifest.json`: its name, exact version and image. The only place these are typed.
-- `adapter.py`: a class `Adapter` with the operations in `python/runner/src/runner/adapter.py`.
+- `adapter.py`: a class `Adapter(HarnessAdapter)` with every operation in `python/runner/src/runner/adapter.py`.
 - `Dockerfile`: `FROM runner`, the harness at the manifest's version, and the adapter in `/app/harnesses/NAME`.
 - `scripts/NAME-*.json`: canned-model scripts that name its tools (`apps/canned-model/README.md`). The kit needs three: `NAME-plant` writes "planted in the workspace" and a new line to `planted.txt`, and a memory to the harness home; `NAME-wait` runs a tool for an hour; `NAME-crash` ends the harness's own process.
 

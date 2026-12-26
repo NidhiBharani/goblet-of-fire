@@ -1,6 +1,6 @@
 """The one interface between the platform and a harness (HAR-01).
 
-A harness folder holds an `adapter.py` with a class named `Adapter` that satisfies `HarnessAdapter`.
+A harness folder holds an `adapter.py` with a class `Adapter(HarnessAdapter)`.
 The runner calls the operations in the order they are written here, and does everything that is the
 same for every harness: the workspace, the session, limit and error events, the output and the exit
 code.
