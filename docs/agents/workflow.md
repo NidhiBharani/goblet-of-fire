@@ -41,8 +41,6 @@ Checks that are not tests of behaviour are allowed beside the seams, and each ki
 - Test equipment is tested where a fault in it would hide a fault in the product: `python/adapter_kit/tests/test_contract.py` (the kit's own `check()`) and `apps/canned-model/test/smoke.test.ts`.
 - Platform checks run against the whole platform but open no browser, because what they show is outside every interface: `e2e/tests/runner-images.spec.ts`, `e2e/tests/left-behind.spec.ts` and "the trials left nothing behind" in `e2e/clean-clone/first-start.spec.ts`.
 
-One exception is temporary. Some tests in `apps/api/test/trials.test.ts` and `apps/api/test/trial-progress.test.ts` write the orchestrator's rows and publish on its channels themselves. Issue #19 moves them to the whole platform and removes this paragraph.
-
 ## Spending
 
 Automated tests run real harnesses against the canned model and cost nothing. Real model calls during the build are capped at 25 USD in total. The proxy link and key live in `.env`, never in chat, commits or issues.
