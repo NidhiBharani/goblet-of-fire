@@ -55,6 +55,10 @@ How memory carries over for a **Config**: on, on from seed, shared, or off. Off 
 One piece of work for an agent, with a question, reasoning, answer and scoring.
 _Avoid_: test case, sample, prompt
 
+**Tag**:
+What a **Task** is filed under, beside its **Agent**: its focus (the kind of work, such as file analysis) and what it measures (memory, skill or control).
+_Avoid_: label, category
+
 **Question**:
 The part of a **Task** the agent sees: its prompt, sessions and starting files.
 

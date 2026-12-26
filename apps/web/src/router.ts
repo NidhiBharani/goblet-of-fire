@@ -76,7 +76,10 @@ export const router = createRouter({
     {
       path: '/projects/:projectId/tasks',
       component: () => import('./tasks/TasksPage.vue'),
-      props: true,
+      props: ({ params, query }) => ({
+        ...params,
+        agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
+      }),
       meta: { opensTo: { permission: 'task.view' } },
     },
     {
