@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs
 import { Worker } from 'bullmq';
 import { Database } from '../database/database.js';
 import { BlockingRedisConnection } from '../redis/redis-connection.js';
+import { awaitingGrading } from '../trials/awaits-grading.js';
 import { TRIAL_QUEUE, TrialQueue, trialJobSchema } from '../trials/trial-queue.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { TrialRunner } from './trial-runner.js';
@@ -54,7 +55,12 @@ export class TrialWorker implements OnApplicationBootstrap {
   /** A trial already on the queue keeps its place. This is for a queue that lost some. */
   private async queueUnfinished(): Promise<void> {
     const unfinished = await this.database.trial.findMany({
-      where: { state: { in: ['planned', 'queued', 'running'] } },
+      where: {
+        OR: [
+          { state: { in: ['planned', 'queued', 'running'] } },
+          { attempts: { some: awaitingGrading } },
+        ],
+      },
       select: { id: true },
       orderBy: { createdAt: 'asc' },
     });

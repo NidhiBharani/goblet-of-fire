@@ -1,7 +1,9 @@
+import { setTimeout } from 'node:timers/promises';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import { z } from 'zod';
+import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import {
   fourAttempts,
   lastAttempt,
@@ -25,15 +27,30 @@ afterAll(async () => {
 });
 
 describe('with the default limits', () => {
-  test('a started trial runs in its own container and ends with its trace and output saved', async () => {
+  test('a started trial runs in its own container, is graded and passes', async () => {
     const trial = await platform.runTrial('Order total');
 
-    expect(trial).toMatchObject({ state: 'completed', result: null, networkPolicy: 'no_internet' });
+    expect(trial).toMatchObject({
+      state: 'graded',
+      result: 'passed',
+      networkPolicy: 'no_internet',
+    });
+    expect(trial.checkResults).toEqual([
+      {
+        name: 'Total stated',
+        type: 'final_answer_matches',
+        looked_at: 'The final answer',
+        expected: String.raw`\b42\b`,
+        found: 'The total is 42.',
+        outcome: 'passed',
+        message: 'The final answer matches the pattern.',
+      },
+    ]);
     expect(trial.attempts).toMatchObject([
       {
         number: 1,
-        state: 'completed',
-        ending: null,
+        state: 'graded',
+        ending: 'passed',
         reason: null,
         output: { finalAnswer: 'The total is 42.', changedFiles: [], removedFiles: [] },
       },
@@ -62,7 +79,9 @@ describe('with the default limits', () => {
 
     await expect
       .poll(() => changes)
-      .toEqual(['queued', 'running', 'completed'].map((state) => ({ trialId: id, state })));
+      .toEqual(
+        ['queued', 'running', 'completed', 'graded'].map((state) => ({ trialId: id, state })),
+      );
     redis.disconnect();
   });
 
@@ -75,7 +94,7 @@ describe('with the default limits', () => {
 
     const trial = await platform.runTrial('Order total');
 
-    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
     // In no state: a job that fails is taken again and again.
     const left = async () => (await queue.getJobs()).map(({ name }) => name);
     await expect.poll(left, { timeout: 5_000 }).toEqual([]);
@@ -156,7 +175,7 @@ describe('with the default limits', () => {
       ),
     );
     await docker(['exec', other, 'bash', '-c', stopListening]);
-    expect(outcome(await platform.waitForEnd(listener))).toEqual(oneAttempt('completed', null));
+    expect(outcome(await platform.waitForEnd(listener))).toEqual(oneAttempt('graded', 'passed'));
   });
 
   test('only the orchestrator reaches Docker, and only for containers of trials', async () => {
@@ -205,18 +224,30 @@ describe('with the default limits', () => {
   });
 
   test('a file and a message with characters that are not text are kept as they are', async () => {
-    const trial = await platform.runTrial('Odd text');
+    const { question } = await platform.readTask('Odd text');
+    const task = await platform.addTask({
+      question,
+      checks: [
+        { type: 'final_answer_contains', name: 'Report given', expected: 'Half a character' },
+        { type: 'file_content_equals', name: 'File kept', path: 'odd.txt', expected: 'a' },
+      ],
+    });
+    const trial = await platform.runTrial(task);
 
-    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_wrong_result'));
+    expect(trial.checkResults).toMatchObject([
+      { outcome: 'passed' },
+      { outcome: 'failed', found: 'a\0b\n' },
+    ]);
     const { output } = lastAttempt(trial);
     expect(output?.finalAnswer).toContain('Half a character');
     expect(output?.changedFiles).toEqual([{ path: 'odd.txt', content: 'a\0b\n' }]);
   });
 
   test.each([
-    ['Wrong answer', 'completed', null],
-    ['Overspend', 'completed', 'failed_out_of_budget'],
-    ['Endless loop', 'completed', 'failed_out_of_budget'],
+    ['Wrong answer', 'graded', 'failed_wrong_result'],
+    ['Overspend', 'graded', 'failed_out_of_budget'],
+    ['Endless loop', 'graded', 'failed_out_of_budget'],
     ['Model refusal', 'completed', 'failed_model_refused'],
     ['Context limit', 'completed', 'failed_model_refused'],
     ['Harness crash', 'fault', 'failed_harness_crash'],
@@ -224,13 +255,16 @@ describe('with the default limits', () => {
     const trial = await platform.runTrial(task);
 
     expect(outcome(trial)).toEqual(oneAttempt(state, result));
-    expect(lastAttempt(trial).reason === null).toBe(result === null);
+    expect(lastAttempt(trial).reason).not.toBeNull();
+    // Only a trial that finished or reached a limit is graded.
+    expect(trial.checkResults).toHaveLength(state === 'graded' ? 1 : 0);
   });
 
   test('a provider fault is not scored, and tried again three times', async () => {
     const trial = await platform.runTrial('Provider outage');
 
     expect(outcome(trial)).toEqual(fourAttempts('not_scored_provider_fault'));
+    expect(trial.checkResults).toEqual([]);
     for (const attempt of trial.attempts) {
       expect(attempt.trace).toContainEqual(
         expect.objectContaining({ type: 'model_call', ending: 'provider_fault' }),
@@ -243,6 +277,7 @@ describe('with the default limits', () => {
 
     expect(outcome(trial)).toEqual(fourAttempts('not_scored_container_fault'));
     expect(lastAttempt(trial).reason).toContain('143');
+    expect(trial.checkResults).toEqual([]);
   });
 });
 
@@ -264,6 +299,7 @@ describe('with small limits', () => {
 
       expect(outcome(trial)).toEqual(oneAttempt('fault', 'failed_broke_container'));
       expect(lastAttempt(trial).reason).toContain(task === 'Full memory' ? 'memory' : 'disk');
+      expect(trial.checkResults).toEqual([]);
     },
   );
 
@@ -281,7 +317,7 @@ describe('with small limits', () => {
   test('a trial past its time limit is killed when it does not stop in time', async () => {
     const trial = await platform.runTrial('Frozen harness');
 
-    expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
     // Killed, so it could not say that its session ended.
     expect(typesIn(lastAttempt(trial)).at(-1)).toBe('limit_reached');
     // Nor could it save its output, so the orchestrator reads what it left behind.
@@ -296,13 +332,45 @@ describe('with small limits', () => {
       ],
       removedFiles: ['removed.txt'],
     });
+    // It is still graded, on the workspace as it was left.
+    expect(trial.checkResults).toMatchObject([
+      { name: 'Report given', outcome: 'failed', found: 'I will change the files first.' },
+      { name: 'File changed', outcome: 'passed', found: 'after\n' },
+      { name: 'File kept', outcome: 'passed', found: 'kept\n' },
+      { name: 'File removed', outcome: 'failed', found: null },
+    ]);
     await platform.waitUntilClean();
+  });
+
+  test('a trial that reached a limit fails, even when all its checks pass', async () => {
+    const { question, startingFiles } = await platform.readTask('Frozen harness');
+    const task = await platform.addTask({
+      question,
+      startingFiles,
+      checks: [
+        { type: 'file_content_equals', name: 'Changed', path: 'changed.txt', expected: 'after\n' },
+      ],
+    });
+    const trial = await platform.runTrial(task);
+
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    expect(lastAttempt(trial).reason).toBe('The trial reached its time limit.');
+    expect(trial.checkResults).toMatchObject([{ outcome: 'passed' }]);
+  });
+
+  test('a trial whose answer holds half a character is graded too', async () => {
+    const trial = await platform.runTrial('Forged answer');
+
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    expect(trial.checkResults).toMatchObject([
+      { outcome: 'passed', found: 'Half a character: \ufffd' },
+    ]);
   });
 
   test('time spent waiting on a rate limit does not count', async () => {
     const trial = await platform.runTrial('Rate limit');
 
-    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
     const call = lastAttempt(trial).trace.find(({ type }) => type === 'model_call');
     // The time limit is 12 seconds.
     expect(call?.['rate_limit_wait_ms']).toBeGreaterThan(18_000);
@@ -322,7 +390,7 @@ describe('with a time limit of 12 seconds and time to stop', () => {
 
     const trial = await platform.waitForEnd(id);
 
-    expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
     const { trace, output } = lastAttempt(trial);
     expect(trace).toContainEqual(
       expect.objectContaining({ type: 'limit_reached', limit: 'time', value: 12, step: 1 }),
@@ -341,7 +409,7 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     await platform.compose('start', 'orchestrator');
     const trial = await platform.waitForEnd(id);
 
-    expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
     const types = typesIn(lastAttempt(trial));
     for (const type of ['session_started', 'model_call', 'tool_call', 'limit_reached']) {
       expect(
@@ -363,7 +431,7 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     await platform.compose('start', 'orchestrator');
     const trial = await platform.waitForEnd(id);
 
-    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
     expect(lastAttempt(trial).output).toMatchObject({ finalAnswer: 'The total is 42.' });
     expect(typesIn(lastAttempt(trial))).toEqual([
       'session_started',
@@ -390,14 +458,59 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     const trial = await platform.waitForEnd(id);
 
     expect(outcome(trial)).toEqual({
-      state: 'completed',
-      result: null,
+      state: 'graded',
+      result: 'passed',
       attempts: [
         { number: 1, state: 'fault', ending: 'not_scored_container_fault' },
-        { number: 2, state: 'completed', ending: null },
+        { number: 2, state: 'graded', ending: 'passed' },
       ],
     });
     await platform.waitUntilClean();
+  });
+});
+
+describe('while the grading service cannot be reached', () => {
+  beforeAll(async () => {
+    await platform.waitUntilClean();
+    await platform.restartOrchestrator({});
+  });
+
+  beforeEach(async () => {
+    await platform.compose('stop', '--timeout', '1', 'grading');
+  });
+
+  async function runUngraded(): Promise<TrialAnswer> {
+    const id = await platform.startTrial('Order total');
+    const trial = await platform.waitForTrial(id, ({ state }) => state === 'completed');
+    await platform.waitUntilClean();
+    return trial;
+  }
+
+  test('a trial stays completed with its output, and then is only graded', async () => {
+    const { id } = await runUngraded();
+
+    // Long enough for more than one try.
+    await setTimeout(8_000);
+    const ungraded = await platform.readTrial(id);
+    expect(outcome(ungraded)).toEqual(oneAttempt('completed', null));
+    expect(lastAttempt(ungraded).output?.finalAnswer).toBe('The total is 42.');
+    expect(ungraded.checkResults).toEqual([]);
+
+    await platform.compose('start', 'grading');
+    const trial = await platform.waitForEnd(id);
+
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
+    expect(lastAttempt(trial).trace).toEqual(lastAttempt(ungraded).trace);
+  });
+
+  test('a trial is still graded when the orchestrator and the queue are lost', async () => {
+    const { id } = await runUngraded();
+
+    await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+    await platform.compose('exec', '-T', 'redis', 'redis-cli', 'flushall');
+    await platform.compose('start', 'grading', 'orchestrator');
+
+    expect(outcome(await platform.waitForEnd(id))).toEqual(oneAttempt('graded', 'passed'));
   });
 });
 
@@ -408,6 +521,7 @@ test('a container that cannot be made is a fault of the platform, tried again th
 
   expect(outcome(trial)).toEqual(fourAttempts('not_scored_container_fault'));
   expect(lastAttempt(trial).reason).toContain('no-such-tag');
+  expect(trial.checkResults).toEqual([]);
   await platform.waitUntilClean();
 });
 

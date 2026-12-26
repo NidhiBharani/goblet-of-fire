@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "echo '{\"type\": \"message\", \"time\": \"2026-12-26T10:00:00.000Z\", \"sender\": \"assistant\", \"text\": \"Half a character: \\ud83d\", \"reasoning\": null}' > /proc/1/fd/1; kill -STOP $PPID; sleep 3600"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I thawed.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

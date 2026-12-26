@@ -2,7 +2,7 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial runs in a container of its own, and its state, trace and output can be read through the API; the page shows its state, and nothing grades it yet. It also shows whether its own services are reachable.
+Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial runs in a container of its own, is graded by its task's checks and ends with one trial result. The page shows its state, its result and what each check found; its trace and output can be read through the API. The platform also shows whether its own services are reachable.
 
 ## Start
 
@@ -79,14 +79,16 @@ An attempt's result is the first of these that fits:
 | ------------- | ------ | ----- |
 | A model call ended in a provider fault | Not scored: provider fault | Fault |
 | Something in the container was killed at the memory limit, or the disk limit was reached | Failed: broke its own container | Fault |
-| The time limit passed, without the time the gateway waited on rate limits | Failed: out of steps, tokens or time | Timed out |
-| The gateway marked a budget as passed, or exit code 10 | Failed: out of steps, tokens or time | Completed |
+| The time limit passed, without the time the gateway waited on rate limits | Failed: out of steps, tokens or time | Timed out, then Graded |
+| The gateway marked a budget as passed, or exit code 10 | Failed: out of steps, tokens or time | Completed, then Graded |
 | The model refused the last call, or it did not fit the context | Failed: model refused or ran out of context | Completed |
 | Exit code 20 | Failed: harness crash | Fault |
-| Exit code 0 | Left to grading | Completed |
+| Exit code 0 | Left to grading: Passed, or Failed: wrong result | Completed, then Graded |
 | Anything else, and any failure of Docker or the gateway itself | Not scored: container fault | Fault |
 
 A result that is not scored adds a new attempt to the same trial, up to three times.
+
+Once the container is removed, the orchestrator sends the checks, the final answer and the files of a trial that finished or reached a limit to the grading service. The files are the whole workspace as the agent left it, unchanged starting files included. A trial that reached a limit stays failed whatever its checks say. No other ending is graded. While there is no grade to be had, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again, about every 5 seconds.
 
 The orchestrator can be stopped or killed at any time. Trials go on without it, and the next one takes them up within about 15 seconds. For the same reason `docker compose down` leaves trials that are still running, so let them end first. To remove them by hand:
 

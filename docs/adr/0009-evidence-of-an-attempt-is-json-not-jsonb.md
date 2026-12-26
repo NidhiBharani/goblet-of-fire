@@ -1,6 +1,6 @@
 # Trace events and attempt output are stored as JSON, not JSONB
 
-A trace event and an attempt's output hold whatever a tool printed or a trial left in a file, and that may include a NUL character. PostgreSQL's JSONB refuses a NUL (`\u0000`), so one such character would lose the event or the output. These two columns are therefore of type JSON, which keeps the text as it was written. They stay in PostgreSQL (ADR-0003). Every other JSON column (settings, starting files, checks, check results) stays JSONB.
+A trace event and an attempt's output hold whatever a tool printed or a trial left in a file, and that may include a NUL character. PostgreSQL's JSONB refuses a NUL (`\u0000`), so one such character would lose the event or the output. These two columns are therefore of type JSON, which keeps the text as it was written. They stay in PostgreSQL (ADR-0003). Every other JSON column (settings, starting files, checks, check results) stays JSONB. ADR-0010 changes this for check results.
 
 ## Considered Options
 

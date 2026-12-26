@@ -17,9 +17,6 @@ const repo = resolve(import.meta.dirname, '../../..');
 const PLATFORM_LABEL = 'goblet.platform';
 const ATTEMPT_LABEL = 'goblet.attempt';
 
-type State = TrialAnswer['state'];
-const over: State[] = ['completed', 'timed_out', 'fault', 'graded'];
-
 /**
  * The platform as compose.yaml starts it, with the canned model in place of the proxy link. A trial
  * needs all of it: the queue, Docker behind its proxy, the model gateway and the real harness.
@@ -152,13 +149,13 @@ export class WholePlatform {
     }
   }
 
-  /** Runs a trial of a task until it is over. */
+  /** Runs a trial of a task until it has its result. */
   async runTrial(taskName: string): Promise<TrialAnswer> {
     return this.waitForEnd(await this.startTrial(taskName));
   }
 
   async waitForEnd(id: string): Promise<TrialAnswer> {
-    return this.waitForTrial(id, ({ state }) => over.includes(state));
+    return this.waitForTrial(id, ({ result }) => result !== null);
   }
 
   /** The names of the trial containers and trial networks there are now. */

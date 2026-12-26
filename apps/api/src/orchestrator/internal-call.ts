@@ -1,8 +1,9 @@
 import { setTimeout } from 'node:timers/promises';
 
 /**
- * Docker or the model gateway did not do what the platform needs. It says nothing about the agent,
- * so an attempt it ends is not scored. The message is shown to people.
+ * One of the platform's own services did not do what is needed. It says nothing about the agent, so
+ * an attempt it ends is not scored. The grading service ends no attempt: only the grading is tried
+ * again. The message is shown to people when it is the reason of an attempt.
  */
 export class PlatformFault extends Error {}
 
