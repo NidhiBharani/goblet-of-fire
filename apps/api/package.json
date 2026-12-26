@@ -10,6 +10,7 @@
   "exports": {
     "./account": "./src/accounts/account.schema.ts",
     "./config": "./src/configs/config.schema.ts",
+    "./experiment-limits": "./src/experiment-limits/experiment-limits.schema.ts",
     "./permissions": "./src/access/permissions.ts",
     "./status": "./src/status/status.schema.ts",
     "./task": "./src/tasks/task.schema.ts",
