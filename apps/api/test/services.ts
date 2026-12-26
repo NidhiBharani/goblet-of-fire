@@ -1,0 +1,102 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type Socket } from 'node:net';
+import { resolve } from 'node:path';
+import { GenericContainer, Wait } from 'testcontainers';
+
+/** A dependency running for a test, at the address the API is given for it. */
+export interface RunningService {
+  url: string;
+  stop: () => Promise<void>;
+}
+
+export async function startPostgres(): Promise<RunningService> {
+  const container = await new GenericContainer('postgres:18.7-alpine')
+    .withEnvironment({ POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'goblet' })
+    .withExposedPorts(5432)
+    // PostgreSQL starts once to create the database, stops, then starts for good.
+    .withWaitStrategy(Wait.forLogMessage(/ready to accept connections/, 2))
+    .start();
+  const address = `${container.getHost()}:${String(container.getMappedPort(5432))}`;
+  return {
+    url: `postgresql://postgres:test@${address}/goblet`,
+    stop: async () => {
+      await container.stop();
+    },
+  };
+}
+
+export async function startRedis(): Promise<RunningService> {
+  const container = await new GenericContainer('redis:8.12.2-alpine')
+    .withExposedPorts(6379)
+    .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
+    .start();
+  return {
+    url: `redis://${container.getHost()}:${String(container.getMappedPort(6379))}`,
+    stop: async () => {
+      await container.stop();
+    },
+  };
+}
+
+/** Starts the real grading service from this repo. */
+export async function startGradingService(): Promise<RunningService> {
+  const port = String(await freePort());
+  const python = resolve(import.meta.dirname, '../../../python');
+  const args = ['run', '--directory', python, 'uvicorn', 'grading.app:app', '--port', port];
+  const child = spawn('uv', args, { stdio: 'ignore' });
+  const exited = once(child, 'exit');
+  const url = `http://127.0.0.1:${port}`;
+  await waitUntilAnswering(`${url}/health`);
+  return {
+    url,
+    stop: async () => {
+      child.kill();
+      await exited;
+    },
+  };
+}
+
+/** A local port with nothing listening on it. */
+export async function freePort(): Promise<number> {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  server.close();
+  await once(server, 'close');
+  if (address === null || typeof address === 'string') throw new Error('No port was assigned');
+  return address.port;
+}
+
+/** A server that accepts connections and never says anything. */
+export async function startSilentServer(): Promise<{ port: number; stop: () => Promise<void> }> {
+  const sockets = new Set<Socket>();
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => sockets.delete(socket));
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('No port was assigned');
+  return {
+    port: address.port,
+    stop: async () => {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+      await once(server, 'close');
+    },
+  };
+}
+
+async function waitUntilAnswering(url: string): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    try {
+      await fetch(url);
+      return;
+    } catch {
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
+  throw new Error(`Nothing answered at ${url}`);
+}

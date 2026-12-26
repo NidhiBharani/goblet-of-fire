@@ -1,0 +1,34 @@
+[project]
+name = "goblet"
+version = "0.0.0"
+requires-python = "==3.14.*"
+dependencies = ["goblet-grading", "goblet-runner"]
+
+[dependency-groups]
+dev = ["httpx2>=2.18", "pyright>=1.1.414", "pytest>=9.2", "ruff>=0.17.8"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["grading", "runner"]
+
+[tool.uv.sources]
+goblet-grading = { workspace = true }
+goblet-runner = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "ANN", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["grading", "runner"]
+
+[tool.pytest]
+testpaths = ["grading/tests"]

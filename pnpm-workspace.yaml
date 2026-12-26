@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+
+# Prisma fetches its migration engine when it installs. Nothing else may run a script.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
