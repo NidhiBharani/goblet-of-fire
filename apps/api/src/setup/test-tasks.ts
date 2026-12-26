@@ -17,7 +17,7 @@ const forAnyHarness = {
 };
 
 /**
- * Tasks for tests of how a trial can end. Each is an ordinary task whose question holds the marker
+ * Tasks for tests of how a trial can end, under an agent of their own. Each is an ordinary task whose question holds the marker
  * that picks a canned-model script (apps/canned-model/README.md). Cases that need a harness's own
  * tools are in that harness's folder. Setup calls this only when TEST_TASKS is 1.
  */
@@ -39,9 +39,17 @@ export async function prepareTestTasks(
   ];
   const stored = await database.task.findMany({ where: { projectId }, select: { name: true } });
   const names = new Set(stored.map(({ name }) => name));
+  const agent = { projectId, name: 'Platform tester' };
+  const { id: agentId } = await database.agent.upsert({
+    where: { projectId_name: agent },
+    create: { ...agent, createdById: adminId },
+    update: {},
+  });
   for (const { name, content } of tasks.filter((task) => !names.has(task.name))) {
     await createTask(database, {
       projectId,
+      agentId,
+      tags: { focus: 'Platform tests', measures: 'control' },
       createdById: adminId,
       name,
       note: 'Made by setup for tests',

@@ -18,7 +18,7 @@ export async function prepareSampleProject(
   return createProjectToRun(database, 'Sample project', adminId, harnessesFolder);
 }
 
-/** Makes a project that holds one config and one task, so there is something to run. */
+/** Makes a project that holds one config, and one agent with one task, so there is something to run. */
 export async function createProjectToRun(
   database: Prisma.TransactionClient,
   name: string,
@@ -49,9 +49,14 @@ export async function createProjectToRun(
       tokenBudget: 200_000,
     },
   });
+  const agent = await database.agent.create({
+    data: { projectId: project.id, createdById: adminId, name: 'File analyst' },
+  });
   // The canned model's default script answers it: "The total is 42."
   await createTask(database, {
     ...bySetup,
+    agentId: agent.id,
+    tags: { focus: 'File analysis', measures: 'control' },
     name: 'Order total',
     content: {
       question:

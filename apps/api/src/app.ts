@@ -8,6 +8,7 @@ import {
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
+import { AgentsController } from './agents/agents.controller.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health.controller.js';
@@ -34,6 +35,7 @@ class AppModule {
       controllers: [
         HealthController,
         ProjectsController,
+        AgentsController,
         ConfigsController,
         TasksController,
         ...controllers,

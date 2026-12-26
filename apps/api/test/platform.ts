@@ -86,6 +86,14 @@ export const adminEmail = 'mara@shop.example';
 /** Where this repo keeps its harnesses. */
 export const harnessesFolder = resolve(import.meta.dirname, '../../../python/harnesses');
 
+export function runPrisma(databaseUrl: string, ...args: string[]): void {
+  execFileSync('node_modules/.bin/prisma', args, {
+    cwd: resolve(import.meta.dirname, '..'),
+    env: { ...process.env, DATABASE_URL: databaseUrl },
+    stdio: 'pipe',
+  });
+}
+
 /** A platform with its own empty PostgreSQL and Redis. */
 export class Platform {
   private constructor(
@@ -94,14 +102,14 @@ export class Platform {
     private readonly env: Record<string, string>,
   ) {}
 
-  static async start(env: Record<string, string> = {}): Promise<Platform> {
+  /** `prepare` gets the empty database first, to put in it what an earlier platform left. */
+  static async start(
+    env: Record<string, string> = {},
+    prepare?: (databaseUrl: string) => void,
+  ): Promise<Platform> {
     const [postgres, redis] = await Promise.all([startPostgres(), startRedis()]);
-    const api = resolve(import.meta.dirname, '..');
-    execFileSync('node_modules/.bin/prisma', ['migrate', 'deploy'], {
-      cwd: api,
-      env: { ...process.env, DATABASE_URL: postgres.url },
-      stdio: 'pipe',
-    });
+    prepare?.(postgres.url);
+    runPrisma(postgres.url, 'migrate', 'deploy');
     return new Platform(postgres, redis, {
       DATABASE_URL: postgres.url,
       REDIS_URL: redis.url,
