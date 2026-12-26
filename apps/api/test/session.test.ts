@@ -32,7 +32,7 @@ async function isSignedIn(who: Visitor): Promise<boolean> {
   return (await who.call('GET', '/api/session')).status === 200;
 }
 
-test('no script can read the session cookie, and no other site can send it', async () => {
+test('no script can read the session cookie, and no other site can send it', () => {
   expect(visitor.setCookie).toContain('HttpOnly');
   expect(visitor.setCookie).toContain('SameSite=Strict');
   // 7 days in seconds.

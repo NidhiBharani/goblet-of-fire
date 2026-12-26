@@ -15,8 +15,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { CurrentCaller, type Caller } from '../access/caller.js';
-import { NeedsNoSignIn, NeedsOnlySignIn } from '../access/needs.js';
+import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
+import { IN_ANY_PROJECT, Needs, NeedsNoSignIn, NeedsOnlySignIn } from '../access/needs.js';
+import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import {
   newPasswordSchema,
@@ -36,6 +37,7 @@ import { SignInLimit } from './sign-in-limit.js';
 @Controller()
 export class AccountsController {
   constructor(
+    @Inject(Database) private readonly database: Database,
     @Inject(Accounts) private readonly accounts: Accounts,
     @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(SignInLimit) private readonly limit: SignInLimit,
@@ -68,9 +70,25 @@ export class AccountsController {
     await this.sessions.start(account, response);
   }
 
+  /** Refused to an account with no role, which may only sign out. */
   @Get('session')
-  readSession(@CurrentCaller() { id, name, email, admin }: Caller): SessionAnswer {
-    return { account: { id, name, email }, admin };
+  @Needs('project.view', IN_ANY_PROJECT)
+  async readSession(@CurrentCaller() caller: Caller): Promise<SessionAnswer> {
+    const { id, name, email, admin, roles } = caller;
+    const projects = await this.database.project.findMany({
+      where: admin ? {} : { id: { in: roles.map(({ projectId }) => projectId) } },
+      select: { id: true, name: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      account: { id, name, email },
+      admin,
+      permissions: platformGrants(caller),
+      projects: projects.map((project) => ({
+        ...project,
+        permissions: projectGrants(caller, project.id),
+      })),
+    };
   }
 
   @Delete('session')

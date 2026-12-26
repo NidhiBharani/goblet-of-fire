@@ -19,6 +19,7 @@ const environment = z
     SIGN_IN_TRIES_PER_ADDRESS: optional(z.coerce.number().int().positive().default(10)),
     SIGN_IN_PAUSE_MINUTES: optional(z.coerce.number().positive().default(15)),
     SESSION_DAYS: optional(z.coerce.number().positive().default(7)),
+    TEST_ACCOUNTS_PASSWORD: optional(z.string().optional()),
   })
   .transform((env) => ({
     databaseUrl: env.DATABASE_URL,
@@ -32,6 +33,8 @@ const environment = z
     signInTriesPerAddress: env.SIGN_IN_TRIES_PER_ADDRESS,
     signInPauseMinutes: env.SIGN_IN_PAUSE_MINUTES,
     sessionDays: env.SESSION_DAYS,
+    /** Off unless set: setup then makes accounts for tests. */
+    testAccountsPassword: env.TEST_ACCOUNTS_PASSWORD,
   }));
 
 export type Settings = z.infer<typeof environment>;

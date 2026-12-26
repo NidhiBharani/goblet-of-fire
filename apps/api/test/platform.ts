@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { INestApplication, Type } from '@nestjs/common';
+import type { Type } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readSettingsOrExit, type Settings } from '../src/settings.js';
@@ -97,7 +98,7 @@ export class Platform {
 
   async startApi(
     options: { env?: Record<string, string>; controllers?: Type[] } = {},
-  ): Promise<{ app: INestApplication; origin: string }> {
+  ): Promise<{ app: NestExpressApplication; origin: string }> {
     const app = await createApp(this.settings(options.env), options.controllers);
     await app.listen(0, '127.0.0.1');
     return { app, origin: await app.getUrl() };
