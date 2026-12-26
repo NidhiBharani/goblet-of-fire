@@ -17,6 +17,13 @@ const repo = resolve(import.meta.dirname, '../../..');
 const PLATFORM_LABEL = 'goblet.platform';
 const ATTEMPT_LABEL = 'goblet.attempt';
 
+export interface FollowedTrial {
+  /** What the stream has sent until now. */
+  events: { type: string; data: unknown; at: number }[];
+  /** Resolves when the API ends the stream. */
+  ended: Promise<void>;
+}
+
 /**
  * The platform as compose.yaml starts it, with the canned model in place of the proxy link. A trial
  * needs all of it: the queue, Docker behind its proxy, the model gateway and the real harness.
@@ -28,7 +35,10 @@ export class WholePlatform {
   private orchestratorEnv: Record<string, string> = {};
   private readonly standInNetwork = pickStandInNetwork();
   private readonly password = randomBytes(16).toString('hex');
+  private readonly testAccountsPassword = newPassword();
   admin = new Visitor('');
+  /** Someone whose only role is Engineer, in the same project. */
+  engineer = new Visitor('');
   project = '';
   taskCount = 0;
 
@@ -46,7 +56,9 @@ export class WholePlatform {
   }
 
   private async signIn(): Promise<void> {
-    this.admin = new Visitor(`http://${await this.address('api', 3000)}`);
+    const origin = `http://${await this.address('api', 3000)}`;
+    this.admin = new Visitor(origin);
+    this.engineer = new Visitor(origin);
     await usePasswordLink(
       this.admin,
       await this.compose('logs', '--no-log-prefix', 'migrate'),
@@ -55,6 +67,7 @@ export class WholePlatform {
     const { body } = await this.admin.call('GET', '/api/session');
     const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
     this.project = projects[0]?.id ?? '';
+    await this.engineer.signIn('engineer@test.example', this.testAccountsPassword);
   }
 
   /** Runs Docker Compose on this platform and returns what it printed. */
@@ -71,6 +84,7 @@ export class WholePlatform {
       WEB_PORT: '0',
       CANNED_MODEL: '1',
       TEST_TASKS: '1',
+      TEST_ACCOUNTS_PASSWORD: this.testAccountsPassword,
       STAND_IN_NETWORK: this.standInNetwork,
       ...this.env,
       ...this.orchestratorEnv,
@@ -88,9 +102,8 @@ export class WholePlatform {
     return (await this.compose('port', service, String(port))).trim();
   }
 
-  /** Makes a task no route can make yet. It returns the task's name. */
-  async addTask(content: NewTaskContent): Promise<string> {
-    const database = new Database(
+  private async openDatabase(): Promise<Database> {
+    return new Database(
       readSettingsOrExit({
         DATABASE_URL: `postgresql://goblet:${this.password}@${await this.address('postgres', 5432)}/goblet`,
         REDIS_URL: 'redis://unused',
@@ -99,6 +112,11 @@ export class WholePlatform {
         ADMIN_EMAIL: adminEmail,
       }),
     );
+  }
+
+  /** Makes a task no route can make yet. It returns the task's name. */
+  async addTask(content: NewTaskContent): Promise<string> {
+    const database = await this.openDatabase();
     const { id: createdById } = await database.account.findFirstOrThrow();
     this.taskCount += 1;
     const name = `Task ${String(this.taskCount)} of the tests`;
@@ -111,6 +129,39 @@ export class WholePlatform {
     });
     await database.$disconnect();
     return name;
+  }
+
+  /**
+   * Reads a trial and holds the read up half way, where it comes to the config version, until
+   * `meanwhile` is over. It locks that table, and writes nothing.
+   */
+  async readTrialDuring(id: string, meanwhile: () => Promise<void>): Promise<TrialAnswer> {
+    const database = await this.openDatabase();
+    try {
+      const reading = await database.$transaction(
+        async (transaction) => {
+          await transaction.$executeRaw`LOCK TABLE "ConfigVersion" IN ACCESS EXCLUSIVE MODE`;
+          const read = this.readTrial(id);
+          // Its failure is for whoever waits for it below.
+          read.catch(() => undefined);
+          const deadline = Date.now() + 4_000;
+          for (;;) {
+            const waiting = await transaction.$queryRaw<unknown[]>`
+              SELECT 1 FROM pg_locks
+              WHERE "relation" = '"ConfigVersion"'::regclass AND NOT "granted"`;
+            if (waiting.length > 0) break;
+            if (Date.now() > deadline) throw new Error('The read never came to the lock');
+            await setTimeout(20);
+          }
+          await meanwhile();
+          return { read };
+        },
+        { timeout: 30_000 },
+      );
+      return await reading.read;
+    } finally {
+      await database.$disconnect();
+    }
   }
 
   async readTask(name: string) {
@@ -128,9 +179,21 @@ export class WholePlatform {
     return z.object({ id: z.string() }).parse(body).id;
   }
 
-  async readTrial(id: string): Promise<TrialAnswer> {
+  async readTrial(id: string, visitor = this.admin): Promise<TrialAnswer> {
     const address = `/api/projects/${this.project}/trials/${id}`;
-    return trialSchema.parse((await this.admin.call('GET', address)).body);
+    return trialSchema.parse((await visitor.call('GET', address)).body);
+  }
+
+  /** Follows a trial's progress, and keeps each event with the time it came. */
+  followTrial(id: string): FollowedTrial {
+    const events: FollowedTrial['events'] = [];
+    const address = `/api/projects/${this.project}/trials/${id}/progress`;
+    const ended = (async () => {
+      for await (const event of this.admin.follow(address)) {
+        events.push({ ...event, at: Date.now() });
+      }
+    })();
+    return { events, ended };
   }
 
   async waitForTrial(
