@@ -2,6 +2,14 @@
   "name": "@goblet/api",
   "private": true,
   "type": "module",
+  "files": [
+    "dist",
+    "prisma",
+    "prisma.config.ts"
+  ],
+  "exports": {
+    "./status": "./src/status/status.schema.ts"
+  },
   "scripts": {
     "postinstall": "prisma generate",
     "build": "tsc -p tsconfig.build.json",

@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type Socket } from 'node:net';
 import { resolve } from 'node:path';
@@ -10,8 +10,18 @@ export interface RunningService {
   stop: () => Promise<void>;
 }
 
+const repo = resolve(import.meta.dirname, '../../..');
+
+/** The image compose.yaml pins for a service, so tests run on what the platform runs on. */
+function composeImage(service: string): string {
+  const args = ['compose', 'config', '--images', service];
+  // Compose reads the whole file, so it needs the required setting even though nothing uses it here.
+  const env = { ...process.env, POSTGRES_PASSWORD: 'unused' };
+  return execFileSync('docker', args, { cwd: repo, encoding: 'utf8', env }).trim();
+}
+
 export async function startPostgres(): Promise<RunningService> {
-  const container = await new GenericContainer('postgres:18.7-alpine')
+  const container = await new GenericContainer(composeImage('postgres'))
     .withEnvironment({ POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'goblet' })
     .withExposedPorts(5432)
     // PostgreSQL starts once to create the database, stops, then starts for good.
@@ -27,7 +37,7 @@ export async function startPostgres(): Promise<RunningService> {
 }
 
 export async function startRedis(): Promise<RunningService> {
-  const container = await new GenericContainer('redis:8.12.2-alpine')
+  const container = await new GenericContainer(composeImage('redis'))
     .withExposedPorts(6379)
     .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
     .start();
@@ -42,7 +52,7 @@ export async function startRedis(): Promise<RunningService> {
 /** Starts the real grading service from this repo. */
 export async function startGradingService(): Promise<RunningService> {
   const port = String(await freePort());
-  const python = resolve(import.meta.dirname, '../../../python');
+  const python = resolve(repo, 'python');
   const args = ['run', '--directory', python, 'uvicorn', 'grading.app:app', '--port', port];
   const child = spawn('uv', args, { stdio: 'ignore' });
   const exited = once(child, 'exit');

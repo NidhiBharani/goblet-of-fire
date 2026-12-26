@@ -1,12 +1,13 @@
 import { Controller, Get, Inject } from '@nestjs/common';
-import { StatusService, type DependencyStatus } from './status.service.js';
+import type { Status } from './status.schema.js';
+import { StatusService } from './status.service.js';
 
 @Controller('status')
 export class StatusController {
   constructor(@Inject(StatusService) private readonly status: StatusService) {}
 
   @Get()
-  async read(): Promise<{ dependencies: DependencyStatus[] }> {
-    return { dependencies: await this.status.dependencies() };
+  async read(): Promise<Status> {
+    return this.status.read();
   }
 }
