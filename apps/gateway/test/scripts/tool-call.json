@@ -1,0 +1,28 @@
+{
+  "replies": [
+    {
+      "real_model": "deepseek/deepseek-v4-pro-1201",
+      "cost_usd": 0.0004,
+      "tool_calls": [
+        {
+          "name": "write",
+          "arguments": {
+            "path": "total.txt",
+            "content": "42"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 900,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I wrote the file.",
+      "usage": {
+        "prompt_tokens": 950,
+        "completion_tokens": 8
+      }
+    }
+  ]
+}
