@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "for name in 1 2 3 4 5 6; do head -c 4000000 /dev/zero | tr '\\0' a > \"$name.txt\"; done"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I wrote six files.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

@@ -9,6 +9,10 @@ from contracts import OutputFile, StartingFile
 _LARGEST_FILE = 5_000_000
 """In bytes. The output carries no content for a larger file, only its name."""
 
+_LARGEST_OUTPUT = 20_000_000
+"""In bytes, over all files. An agent may leave behind far more than the platform can save, such as
+every package it installed. The files past this are only named too."""
+
 
 class Workspace:
     def __init__(self, root: Path, starting_files: Sequence[StartingFile]) -> None:
@@ -23,11 +27,15 @@ class Workspace:
 
     def changed_files(self) -> list[OutputFile]:
         """Files that are new or differ from the starting files."""
-        return [
-            OutputFile(path=_as_name(path), content=_as_text(content))
-            for path, content in self._read()
-            if content is None or content != self._starting.get(path)
-        ]
+        changed: list[OutputFile] = []
+        room = _LARGEST_OUTPUT
+        for path, content in self._read():
+            if content is not None and content == self._starting.get(path):
+                continue
+            carried = content if content is not None and len(content) <= room else None
+            room -= len(carried or b"")
+            changed.append(OutputFile(path=_as_name(path), content=_as_text(carried)))
+        return changed
 
     def removed_files(self) -> list[str]:
         """Starting files that are gone."""

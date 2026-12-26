@@ -188,7 +188,8 @@ model TaskVersion {
   @@unique([taskId, number])
 }
 
-/// `fault` is a harness, provider or container fault. The last attempt says which.
+/// `completed` is a container that ended by itself, whatever the result. `fault` is a harness,
+/// provider or container fault. The last attempt says which.
 enum TrialState {
   planned
   queued
@@ -210,6 +211,8 @@ model Trial {
   /// Counts the trials of one config version on one task version, from 1.
   index           Int
   state           TrialState    @default(planned)
+  /// The policy it ran under. Empty until its first attempt.
+  networkPolicy   NetworkPolicy?
   createdById     String        @db.Uuid
   createdBy       Account       @relation(fields: [createdById], references: [id])
   createdAt       DateTime      @default(now()) @db.Timestamptz(3)
@@ -252,6 +255,9 @@ model Attempt {
   ending  TrialResult?
   /// Why it ended so, in plain words.
   reason  String?
+  /// `TrialOutput` in the contracts, or empty when the container left none. JSONB takes no NUL, and a
+  /// file may hold one.
+  output  Json?        @db.Json
   trace   TraceEvent[]
 
   @@unique([trialId, number])
@@ -262,8 +268,8 @@ model TraceEvent {
   attempt   Attempt @relation(fields: [attemptId], references: [id])
   /// Its place in the trace.
   position  Int
-  /// `TraceEvent` in the contracts.
-  event     Json
+  /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
+  event     Json    @db.Json
 
   @@id([attemptId, position])
 }

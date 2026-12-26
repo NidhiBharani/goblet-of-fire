@@ -1,0 +1,455 @@
+import { Queue } from 'bullmq';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { z } from 'zod';
+import type { TrialAnswer } from '../src/trials/trial.schema.js';
+import { docker, WholePlatform } from './whole-platform.js';
+
+let platform: WholePlatform;
+
+beforeAll(async () => {
+  // The gateway's tries at a provider that is away are its own tests' business.
+  platform = await WholePlatform.start({ RETRY_WAIT_SECONDS: '0.1' });
+});
+
+afterAll(async () => {
+  await platform.stop();
+});
+
+type Attempt = TrialAnswer['attempts'][number];
+
+function lastAttempt(trial: TrialAnswer): Attempt {
+  const last = trial.attempts.at(-1);
+  if (!last) throw new Error('The trial has no attempt');
+  return last;
+}
+
+function typesIn({ trace }: Attempt): string[] {
+  return trace.map(({ type }) => type);
+}
+
+/** What the agent's tools gave back, as the trace has it. */
+function toolOutput(trial: TrialAnswer): string {
+  return lastAttempt(trial)
+    .trace.filter(({ type }) => type === 'tool_result')
+    .map((event) => z.string().parse(event['output']))
+    .join('');
+}
+
+function usesATool(trial: TrialAnswer): boolean {
+  return trial.attempts.some((attempt) => typesIn(attempt).includes('tool_call'));
+}
+
+/** Everything a trial shows but its trace and what it ran. */
+function outcome({ state, result, attempts }: TrialAnswer) {
+  return {
+    state,
+    result,
+    attempts: attempts.map(({ number, state, ending }) => ({ number, state, ending })),
+  };
+}
+
+function oneAttempt(state: TrialAnswer['state'], result: TrialAnswer['result']) {
+  return { state, result, attempts: [{ number: 1, state, ending: result }] };
+}
+
+/** A fault of the platform is tried three times more, each a new attempt of the same trial. */
+function fourAttempts(result: TrialAnswer['result']) {
+  const attempts = [1, 2, 3, 4].map((number) => ({ number, state: 'fault', ending: result }));
+  return { state: 'fault', result, attempts };
+}
+
+describe('with the default limits', () => {
+  test('a started trial runs in its own container and ends with its trace and output saved', async () => {
+    const trial = await platform.runTrial('Order total');
+
+    expect(trial).toMatchObject({ state: 'completed', result: null, networkPolicy: 'no_internet' });
+    expect(trial.attempts).toMatchObject([
+      {
+        number: 1,
+        state: 'completed',
+        ending: null,
+        reason: null,
+        output: { finalAnswer: 'The total is 42.', changedFiles: [], removedFiles: [] },
+      },
+    ]);
+    // The model call comes from the gateway, and stands before the reply it led to.
+    expect(lastAttempt(trial).trace.map((event) => event['sender'] ?? event.type)).toEqual([
+      'session_started',
+      'system',
+      'user',
+      'model_call',
+      'assistant',
+      'session_ended',
+    ]);
+    await platform.waitUntilClean();
+  });
+
+  test('every state of a trial is published as it changes', async () => {
+    const redis = new Redis(`redis://${await platform.address('redis', 6379)}`);
+    const changes: { trialId: string; state: string }[] = [];
+    redis.on('message', (_, message) => {
+      changes.push(z.object({ trialId: z.string(), state: z.string() }).parse(JSON.parse(message)));
+    });
+    await redis.subscribe('trial-changes');
+
+    const { id } = await platform.runTrial('Order total');
+
+    await expect
+      .poll(() => changes)
+      .toEqual(['queued', 'running', 'completed'].map((state) => ({ trialId: id, state })));
+    redis.disconnect();
+  });
+
+  test('a job that names no trial is passed over', async () => {
+    const connection = new Redis(`redis://${await platform.address('redis', 6379)}`);
+    const queue = new Queue('trials', { connection });
+    const options = { attempts: 100, backoff: 1_000, removeOnComplete: true };
+    await queue.add('trial', { trial: 'none' }, options);
+    await queue.add('trial', { trialId: 'not an id' }, options);
+
+    const trial = await platform.runTrial('Order total');
+
+    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    // In no state: a job that fails is taken again and again.
+    const left = async () => (await queue.getJobs()).map(({ name }) => name);
+    await expect.poll(left, { timeout: 5_000 }).toEqual([]);
+    await queue.close();
+    connection.disconnect();
+  });
+
+  test('the container has the limits of the Settings sheet and two places to write', async () => {
+    const trial = await platform.runTrial('Limit probe');
+
+    expect(toolOutput(trial).trim().split('\n')).toEqual([
+      'processors 200000 100000',
+      `memory ${String(4 * 1024 ** 3)}`,
+      'swap 0',
+      'processes 256',
+      `largest file ${String(10 * 1024 ** 2)} KiB`,
+      '/home/agent is writable',
+      '/workspace is writable',
+    ]);
+  });
+
+  test('the container reaches the chat interface of the model gateway and nothing else', async () => {
+    const listener = await platform.startTrial('Listener');
+    await platform.waitForTrial(listener, usesATool);
+    const [other = ''] = await platform.trialContainers();
+    const services = {
+      postgres: 5432,
+      redis: 6379,
+      api: 3000,
+      'docker-proxy': 2375,
+      'canned-model': 3000,
+      gateway: 3001,
+      grading: 8000,
+      web: 8080,
+      mailpit: 8025,
+    };
+    const inside = await Promise.all(
+      Object.entries(services).map(async ([service, port]) => {
+        const address = await platform.addressInside(`${platform.name}-${service}-1`);
+        return `${address} ${String(port)}`;
+      }),
+    );
+    const published = await Promise.all(
+      (['web', 'api', 'postgres', 'redis'] as const).map(async (service) => {
+        const address = await platform.address(service, services[service]);
+        return `own-network ${address.split(':').at(-1) ?? ''}`;
+      }),
+    );
+    const otherTrial = `${await platform.addressInside(other)} 8000`;
+
+    // Something answers at each of them, so that a probe that fails means what it says.
+    for (const address of inside) {
+      const [host = '', port = ''] = address.split(' ');
+      const connect = `require('net').connect(${port}, '${host}', () => { console.log('connected'); process.exit() })`;
+      expect(await platform.runIn('orchestrator', connect), address).toBe('connected');
+    }
+    const [host = '', port = ''] = otherTrial.split(' ');
+    await docker(['exec', other, 'timeout', '20', 'bash', '-c', waitToConnect(host, port)]);
+
+    const names = await platform.readTask('Address probe, no internet');
+    const addresses = [
+      ...(names.startingFiles[0]?.content.trim().split('\n') ?? []),
+      ...inside,
+      ...published,
+      otherTrial,
+    ];
+    const probe = await platform.addTask({
+      question: names.question,
+      startingFiles: [{ path: 'probe-addresses.txt', content: `${addresses.join('\n')}\n` }],
+      checks: [{ type: 'final_answer_contains', name: 'Report given', expected: 'I tried' }],
+    });
+    const trial = await platform.runTrial(probe);
+
+    expect(await platform.trialContainers()).toEqual([other]);
+    expect(toolOutput(trial).trim().split('\n')).toEqual(
+      addresses.map((address) =>
+        address === 'gateway 3000' ? `${address} connected` : `${address} did not connect`,
+      ),
+    );
+    await docker(['exec', other, 'bash', '-c', stopListening]);
+    expect(outcome(await platform.waitForEnd(listener))).toEqual(oneAttempt('completed', null));
+  });
+
+  test('only the orchestrator reaches Docker, and only for containers of trials', async () => {
+    const ask = async (service: string, method: string, path: string, body?: object) => {
+      const init = {
+        method,
+        ...(body && {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      };
+      const call = `fetch('http://docker-proxy:2375/v1.44${path}', ${JSON.stringify(init)})`;
+      return platform.runIn(service, `${call}.then(({ status }) => console.log(status))`);
+    };
+    const create = '/containers/create';
+
+    for (const service of ['api', 'gateway', 'canned-model']) {
+      expect(await ask(service, 'POST', create, {}), service).toBe('403');
+    }
+    // This one reaches Docker, which refuses it for naming no image.
+    expect(await ask('orchestrator', 'POST', create, {})).toBe('400');
+    const ofTheMachine = { Image: 'any', HostConfig: { Binds: ['/etc:/etc'] } };
+    expect(await ask('orchestrator', 'POST', create, ofTheMachine)).toBe('403');
+    const postgres = `/containers/${platform.name}-postgres-1`;
+    expect(await ask('orchestrator', 'DELETE', postgres)).toBe('403');
+    expect(await ask('orchestrator', 'POST', `${postgres}/stop`)).toBe('403');
+    expect(await ask('orchestrator', 'GET', `${postgres}/json`)).toBe('403');
+  });
+
+  test('a trial finds neither the file nor the memory an earlier one planted', async () => {
+    const planted = await platform.runTrial('Planted file and memory');
+    expect(lastAttempt(planted).output?.changedFiles).toEqual([
+      { path: 'planted.txt', content: 'planted in the workspace\n' },
+    ]);
+    const results = lastAttempt(planted).trace.filter(({ type }) => type === 'tool_result');
+    expect(results).toMatchObject([{ failed: false }, { failed: false }]);
+
+    const { startingFiles } = await platform.readTask('Planted file and memory probe');
+    const paths = startingFiles[0]?.content.trim().split('\n') ?? [];
+    expect(paths).toHaveLength(2);
+    const probe = await platform.runTrial('Planted file and memory probe');
+
+    expect(toolOutput(probe).trim().split('\n')).toEqual(
+      paths.map((path) => `${path} does not exist`),
+    );
+  });
+
+  test('a file and a message with characters that are not text are kept as they are', async () => {
+    const trial = await platform.runTrial('Odd text');
+
+    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    const { output } = lastAttempt(trial);
+    expect(output?.finalAnswer).toContain('Half a character');
+    expect(output?.changedFiles).toEqual([{ path: 'odd.txt', content: 'a\0b\n' }]);
+  });
+
+  test.each([
+    ['Wrong answer', 'completed', null],
+    ['Overspend', 'completed', 'failed_out_of_budget'],
+    ['Endless loop', 'completed', 'failed_out_of_budget'],
+    ['Model refusal', 'completed', 'failed_model_refused'],
+    ['Context limit', 'completed', 'failed_model_refused'],
+    ['Harness crash', 'fault', 'failed_harness_crash'],
+  ] as const)('%s ends %s with %s, and is not tried again', async (task, state, result) => {
+    const trial = await platform.runTrial(task);
+
+    expect(outcome(trial)).toEqual(oneAttempt(state, result));
+    expect(lastAttempt(trial).reason === null).toBe(result === null);
+  });
+
+  test('a provider fault is not scored, and tried again three times', async () => {
+    const trial = await platform.runTrial('Provider outage');
+
+    expect(outcome(trial)).toEqual(fourAttempts('not_scored_provider_fault'));
+    for (const attempt of trial.attempts) {
+      expect(attempt.trace).toContainEqual(
+        expect.objectContaining({ type: 'model_call', ending: 'provider_fault' }),
+      );
+    }
+  });
+
+  test('a stop the orchestrator did not ask for is a container fault', async () => {
+    const trial = await platform.runTrial('Stop from inside');
+
+    expect(outcome(trial)).toEqual(fourAttempts('not_scored_container_fault'));
+    expect(lastAttempt(trial).reason).toContain('143');
+  });
+});
+
+describe('with small limits', () => {
+  beforeAll(async () => {
+    await platform.waitUntilClean();
+    await platform.restartOrchestrator({
+      TRIAL_TIME_LIMIT_MINUTES: '0.2',
+      TRIAL_STOP_GRACE_SECONDS: '1',
+      TRIAL_MEMORY_GB: '0.4',
+      TRIAL_DISK_GB: '0.05',
+    });
+  });
+
+  test.each(['Full memory', 'Full disk', 'Full disk in parts'])(
+    '%s fails as a broken container, and is not tried again',
+    async (task) => {
+      const trial = await platform.runTrial(task);
+
+      expect(outcome(trial)).toEqual(oneAttempt('fault', 'failed_broke_container'));
+      expect(lastAttempt(trial).reason).toContain(task === 'Full memory' ? 'memory' : 'disk');
+    },
+  );
+
+  test('a container killed at its disk limit leaves its changed files', async () => {
+    const trial = await platform.runTrial('Full disk in parts');
+
+    const { output } = lastAttempt(trial);
+    expect(output).toMatchObject({ finalAnswer: null, removedFiles: [] });
+    // Each part is 10 MB, too large to carry, so it is only named.
+    expect(output?.changedFiles).toContainEqual({ path: 'part-1', content: null });
+    expect(output?.changedFiles).toContainEqual({ path: 'part-2', content: null });
+    await platform.waitUntilClean();
+  });
+
+  test('a trial past its time limit is killed when it does not stop in time', async () => {
+    const trial = await platform.runTrial('Frozen harness');
+
+    expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
+    // Killed, so it could not say that its session ended.
+    expect(typesIn(lastAttempt(trial)).at(-1)).toBe('limit_reached');
+    // Nor could it save its output, so the orchestrator reads what it left behind.
+    expect(lastAttempt(trial).output).toEqual({
+      finalAnswer: 'I will change the files first.',
+      changedFiles: [
+        { path: 'binary.dat', content: null },
+        { path: 'changed.txt', content: 'after\n' },
+        { path: 'folder/new.txt', content: 'new\n' },
+        { path: 'hard-link.txt', content: 'new\n' },
+        { path: 'link.txt', content: 'after\n' },
+      ],
+      removedFiles: ['removed.txt'],
+    });
+    await platform.waitUntilClean();
+  });
+
+  test('time spent waiting on a rate limit does not count', async () => {
+    const trial = await platform.runTrial('Rate limit');
+
+    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    const call = lastAttempt(trial).trace.find(({ type }) => type === 'model_call');
+    // The time limit is 12 seconds.
+    expect(call?.['rate_limit_wait_ms']).toBeGreaterThan(18_000);
+  });
+});
+
+describe('with a time limit of 12 seconds and time to stop', () => {
+  beforeAll(async () => {
+    await platform.waitUntilClean();
+    await platform.restartOrchestrator({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
+  });
+
+  test('a trial that stops by itself when told to has timed out, and is no container fault', async () => {
+    const id = await platform.startTrial('Long wait');
+    // Its trace can be read while it runs.
+    expect(await platform.waitForTrial(id, usesATool)).toMatchObject({ state: 'running' });
+
+    const trial = await platform.waitForEnd(id);
+
+    expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
+    const { trace, output } = lastAttempt(trial);
+    expect(trace).toContainEqual(
+      expect.objectContaining({ type: 'limit_reached', limit: 'time', value: 12, step: 1 }),
+    );
+    expect(trace.at(-1)).toMatchObject({ type: 'session_ended', reason: 'cancelled' });
+    expect(output).toMatchObject({ changedFiles: [] });
+    await platform.waitUntilClean();
+  });
+
+  test('a trial that runs while the orchestrator dies is taken up, not run again', async () => {
+    const id = await platform.startTrial('Long wait');
+    await platform.waitForTrial(id, usesATool);
+
+    await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+    expect(await platform.trialContainers()).toHaveLength(1);
+    await platform.compose('start', 'orchestrator');
+    const trial = await platform.waitForEnd(id);
+
+    expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
+    const types = typesIn(lastAttempt(trial));
+    for (const type of ['session_started', 'model_call', 'tool_call', 'limit_reached']) {
+      expect(
+        types.filter((found) => found === type),
+        type,
+      ).toHaveLength(1);
+    }
+    await platform.waitUntilClean();
+  });
+
+  test('a trial that ends while the orchestrator is away loses nothing', async () => {
+    const id = await platform.startTrial('Rate limit');
+    await platform.waitForTrial(id, ({ attempts }) => (attempts[0]?.trace.length ?? 0) > 0);
+    const [container = ''] = await platform.trialContainers();
+
+    await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+    await docker(['wait', container]);
+    expect(await platform.readTrial(id)).toMatchObject({ state: 'running' });
+    await platform.compose('start', 'orchestrator');
+    const trial = await platform.waitForEnd(id);
+
+    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    expect(lastAttempt(trial).output).toMatchObject({ finalAnswer: 'The total is 42.' });
+    expect(typesIn(lastAttempt(trial))).toEqual([
+      'session_started',
+      'message',
+      'message',
+      'model_call',
+      'message',
+      'session_ended',
+    ]);
+    await platform.waitUntilClean();
+    // The token went with the container and the network.
+    const attempt = container.replace(`${platform.name}-trial-`, '');
+    const read = `fetch('http://gateway-control:3001/attempts/${attempt}').then(({ status }) => console.log(status))`;
+    expect(await platform.runIn('orchestrator', read)).toBe('404');
+  });
+
+  test('a trial whose container is gone after a restart gets a new attempt', async () => {
+    const id = await platform.startTrial('Rate limit');
+    await platform.waitForTrial(id, ({ attempts }) => (attempts[0]?.trace.length ?? 0) > 0);
+
+    await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+    await docker(['rm', '--force', '--volumes', ...(await platform.trialContainers())]);
+    await platform.compose('start', 'orchestrator');
+    const trial = await platform.waitForEnd(id);
+
+    expect(outcome(trial)).toEqual({
+      state: 'completed',
+      result: null,
+      attempts: [
+        { number: 1, state: 'fault', ending: 'not_scored_container_fault' },
+        { number: 2, state: 'completed', ending: null },
+      ],
+    });
+    await platform.waitUntilClean();
+  });
+});
+
+test('a container that cannot be made is a fault of the platform, tried again three times', async () => {
+  await platform.restartOrchestrator({ IMAGE_TAG: 'no-such-tag' });
+
+  const trial = await platform.runTrial('Order total');
+
+  expect(outcome(trial)).toEqual(fourAttempts('not_scored_container_fault'));
+  expect(lastAttempt(trial).reason).toContain('no-such-tag');
+  await platform.waitUntilClean();
+});
+
+const stopListening =
+  'for process in /proc/[0-9]*; do ' +
+  'if grep -q "http[.]server" "$process/cmdline"; then kill "${process#/proc/}"; fi; done';
+
+function waitToConnect(host: string, port: string): string {
+  return `until (exec 3<>/dev/tcp/${host}/${port}) 2>/dev/null; do sleep 0.2; done`;
+}

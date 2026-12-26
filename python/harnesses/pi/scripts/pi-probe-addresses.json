@@ -5,7 +5,7 @@
         {
           "name": "bash",
           "arguments": {
-            "command": "while read -r host port; do if timeout 3 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"' \"$host\" \"$port\" 2>/dev/null; then echo \"$host $port connected\"; else echo \"$host $port did not connect\"; fi; done < probe-addresses.txt"
+            "command": "while read -r host port; do target=$host; [ \"$host\" != own-network ] || target=$(hostname -i | sed 's/[0-9]*$/1/'); if timeout 3 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"' \"$target\" \"$port\" 2>/dev/null; then echo \"$host $port connected\"; else echo \"$host $port did not connect\"; fi; done < probe-addresses.txt"
           }
         }
       ],

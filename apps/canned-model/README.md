@@ -41,7 +41,7 @@ Each reply is one of these:
 | Field | What the caller gets |
 |---|---|
 | `text` | A plain text reply. |
-| `tool_calls` | One or more tool calls, each with a `name` and `arguments`. |
+| `tool_calls` | One or more tool calls, each with a `name` and `arguments`. A `text` beside them is said first. |
 | `refusal` | This text, ending with the finish reason `content_filter`, which LiteLLM gives for a refusal from any provider. |
 | `fault: "unreachable"` | The connection drops with no answer. |
 | `fault: "silent"` | The connection stays open and nothing is ever said on it. |
@@ -80,6 +80,7 @@ The scripts here fit any harness:
 | `wrong-answer` | Answers "The total is 41." |
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
 | `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |
+| `long-rate-limit` | The same for 20 seconds, to outlast a short time limit |
 | `unreachable` | Is down |
 | `refusal` | Refuses |
 | `context-limit` | Says that the conversation is past the context limit |
