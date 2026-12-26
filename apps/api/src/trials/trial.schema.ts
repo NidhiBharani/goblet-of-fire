@@ -1,5 +1,6 @@
 import type { CheckResult } from '@goblet/contracts';
 import { z } from 'zod';
+import { networkPolicySchema } from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
 export const newTrialSchema = z.object({ configVersionId: z.guid(), taskVersionId: z.guid() });
@@ -35,6 +36,16 @@ const attemptSchema = z.object({
   ending: trialResultSchema.nullable(),
   /** Why it ended so, in plain words. */
   reason: z.string().nullable(),
+  /** What it left behind, or null while it runs and when the container left nothing. */
+  output: z
+    .object({
+      finalAnswer: z.string().nullable(),
+      /** New files, and those that differ from the task's. No content: not text, or too large. */
+      changedFiles: z.array(z.object({ path: z.string(), content: z.string().nullable() })),
+      /** The task's files that are gone. */
+      removedFiles: z.array(z.string()),
+    })
+    .nullable(),
   /** `TraceEvent`s of the contracts, in order. */
   trace: z.array(z.looseObject({ type: z.string(), time: z.string() })),
 });
@@ -56,6 +67,8 @@ export const trialSchema = z.object({
   state: trialStateSchema,
   /** Null until the last attempt has ended and, if it is graded, has its grade. */
   result: trialResultSchema.nullable(),
+  /** What its container could reach, or null until its first attempt. */
+  networkPolicy: networkPolicySchema.nullable(),
   config: versionSchema,
   task: versionSchema,
   /** In order. A retry is a new attempt, never a new trial. */

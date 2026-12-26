@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { compose, publishedAddress, removeRunnerImages } from './compose.js';
+import { compose, publishedAddress, removeRunnerImages, removeTrials } from './compose.js';
 
 /**
  * Starts the whole platform from the Compose file, as a person would. Each run has its own project
@@ -26,6 +26,7 @@ export default function globalSetup(): () => void {
 
   const remove = () => {
     compose('down', '--volumes', '--rmi', 'local', '--timeout', '5');
+    removeTrials(project);
     removeRunnerImages(project);
   };
   try {

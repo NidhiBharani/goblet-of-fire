@@ -30,10 +30,6 @@ from runner.adapter import (
 )
 from runner.workspace import Workspace
 
-CANCELLED = 128 + signal.SIGTERM
-"""The exit code after a stop signal, as for any program that one ends. Not a harness error: the
-trial was stopped from outside, and whoever stopped it knows why."""
-
 _CONTAINER_FAULT = 1
 _SESSION = 1
 
@@ -112,7 +108,7 @@ class Trial:
                 reason, code = "finished", ExitCode.finished
             case Failed() if self._cancelled.is_set():
                 # Whatever failed, failed because the harness was being stopped.
-                reason, code = "cancelled", CANCELLED
+                reason, code = "cancelled", ExitCode.cancelled
             case BudgetReached(limit):
                 reason, code = "limit_reached", ExitCode.budget_reached
                 budgets = {"steps": self._spec.step_budget, "tokens": self._spec.token_budget}

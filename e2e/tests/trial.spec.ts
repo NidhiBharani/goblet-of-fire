@@ -40,9 +40,14 @@ test('an engineer reads the config and the task, and starts a trial', async ({ p
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
   await expect(page).toHaveURL(/\/trials\/[\w-]+$/);
-  await expect(page.getByRole('status')).toHaveText('Queued');
+  await expect(page.getByRole('status')).toHaveText(/Queued|Running|Completed/);
   await expect(page.getByRole('link', { name: 'House config, version 1' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Order total, version 1' })).toBeVisible();
+
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByRole('status')).toHaveText('Completed', { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
 });
 
 test('a task that needs more than the platform allows says so and starts nothing', async ({

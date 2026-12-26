@@ -139,5 +139,76 @@
         "expected": "I tried each address."
       }
     ]
+  },
+  {
+    "name": "Listener",
+    "question": "Answer on port 8000. [canned-model: pi-listen]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I stopped listening."
+      }
+    ]
+  },
+  {
+    "name": "Limit probe",
+    "question": "Say what your container may use and where it can write. [canned-model: pi-probe-limits]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I read my limits."
+      }
+    ]
+  },
+  {
+    "name": "Odd text",
+    "question": "Write odd.txt with a character that is not text. [canned-model: pi-odd-text]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Half a character"
+      }
+    ]
+  },
+  {
+    "name": "Frozen harness",
+    "question": "Change some files, then freeze your own process. [canned-model: pi-freeze]",
+    "startingFiles": [
+      { "path": "changed.txt", "content": "before\n" },
+      { "path": "kept.txt", "content": "kept\n" },
+      { "path": "removed.txt", "content": "removed\n" }
+    ],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I thawed."
+      }
+    ]
+  },
+  {
+    "name": "Stop from inside",
+    "question": "Tell the container to stop. [canned-model: pi-stop-runner]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I am still here."
+      }
+    ]
+  },
+  {
+    "name": "Full disk in parts",
+    "question": "Fill the disk with many files. [canned-model: pi-fill-disk-in-parts]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the disk."
+      }
+    ]
   }
 ]

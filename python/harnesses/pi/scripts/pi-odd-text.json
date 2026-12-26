@@ -1,0 +1,26 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "write",
+          "arguments": {
+            "path": "odd.txt",
+            "content": "a\u0000b\n"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "Half a character: \ud83d",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

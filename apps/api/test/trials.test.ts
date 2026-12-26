@@ -12,7 +12,7 @@ let app: NestExpressApplication;
 let admin: Visitor;
 let project: string;
 let redis: Redis;
-/** The queue as the orchestrator will see it. */
+/** The queue as the orchestrator sees it. */
 let queue: Queue;
 
 beforeAll(async () => {
@@ -63,6 +63,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
       index: 1,
       state: 'queued',
       result: null,
+      networkPolicy: null,
       config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
       task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
       attempts: [],
@@ -172,7 +173,7 @@ const checkResult = {
 
 test('a retry is an attempt of the same trial, and only the last decides the result', async () => {
   const id = await startedId();
-  // Only the orchestrator writes these, and nothing runs a trial yet, so the test writes them.
+  // Only the orchestrator writes these, and there is none here, so the test writes them.
   const database = new Database(platform.settings());
   await database.attempt.create({
     data: {
@@ -188,6 +189,7 @@ test('a retry is an attempt of the same trial, and only the last decides the res
     state: 'fault',
     ending: 'not_scored_container_fault',
     reason: 'The container did not start.',
+    output: null,
     trace: [],
   };
   // It waits for its next attempt.

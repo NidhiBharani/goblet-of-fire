@@ -1,0 +1,83 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { parseTraceEvent, type ModelCall, type Settings } from '@goblet/contracts';
+import { z } from 'zod';
+import { callInternal, PlatformFault } from './internal-call.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+
+const modelCall = z.unknown().transform((value, context): ModelCall => {
+  const event = parseTraceEvent(value);
+  if (event.type === 'model_call') return event;
+  context.addIssue('Not a model call');
+  return z.NEVER;
+});
+
+/** The part of an attempt's record the orchestrator reads (apps/gateway/README.md). */
+const recordAnswer = z.object({
+  steps: z.number(),
+  rate_limit_wait_ms: z.number(),
+  over_budget: z.enum(['steps', 'tokens']).nullable(),
+  provider_fault: z.boolean(),
+  stopped_by_model: z.enum(['model_refused', 'out_of_context']).nullable(),
+  calls: z.array(modelCall),
+});
+export type AttemptRecord = z.infer<typeof recordAnswer>;
+
+export interface Terms {
+  attempt: string;
+  /** The subnet of the attempt's own network. */
+  network: string;
+  settings: Settings;
+  step_budget: number;
+  token_budget: number;
+}
+
+/** The model gateway's control interface. Any call can throw a `PlatformFault`. */
+@Injectable()
+export class ModelGateway {
+  constructor(@Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings) {}
+
+  /** Issues the attempt's token. */
+  async issue(terms: Terms): Promise<string> {
+    const answer = await this.call('POST', '/attempts', terms);
+    if (!answer.ok) throw refused(answer);
+    return z.object({ trial_token: z.string() }).parse(await answer.json()).trial_token;
+  }
+
+  async read(attemptId: string): Promise<AttemptRecord> {
+    return readRecord(await this.call('GET', `/attempts/${attemptId}`));
+  }
+
+  /** Makes the token useless and returns the final record. It can be repeated. */
+  async revoke(attemptId: string): Promise<AttemptRecord> {
+    return readRecord(await this.call('DELETE', `/attempts/${attemptId}/token`));
+  }
+
+  /** Removes the token and the record. One that is already gone is no error. */
+  async forget(attemptId: string): Promise<void> {
+    const answer = await this.call('DELETE', `/attempts/${attemptId}`);
+    if (!answer.ok) throw refused(answer);
+  }
+
+  private async call(method: string, path: string, body?: object): Promise<Response> {
+    return callInternal('The model gateway', `${this.settings.gatewayControlUrl}${path}`, {
+      method,
+      ...(body && {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+  }
+}
+
+async function readRecord(answer: Response): Promise<AttemptRecord> {
+  if (answer.status === 404) {
+    // It keeps records in memory only, so this one's calls and budgets are lost.
+    throw new PlatformFault('The model gateway started again while the trial ran.');
+  }
+  if (!answer.ok) throw refused(answer);
+  return recordAnswer.parse(await answer.json());
+}
+
+function refused({ status }: Response): PlatformFault {
+  return new PlatformFault(`The model gateway refused a call, with status ${String(status)}.`);
+}

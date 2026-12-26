@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "cd /sys/fs/cgroup; echo \"processors $(cat cpu.max)\"; echo \"memory $(cat memory.max)\"; echo \"swap $(cat memory.swap.max)\"; echo \"processes $(cat pids.max)\"; echo \"largest file $(ulimit -f) KiB\"; find / \\( -path /proc -o -path /sys \\) -prune -o -type d -writable -print -prune 2>/dev/null | sort | while read -r folder; do touch \"$folder/probe\" 2>/dev/null && echo \"$folder is writable\"; done; true"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I read my limits.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

@@ -440,12 +440,13 @@ class ErrorEvent(Contract):
 
 class ExitCode(IntEnum):
     """
-    How a trial container ended. Any other code is a fault of the container.
+    How a trial container ended. Any other code is a fault of the container. Cancelled answers a stop signal: whoever sent it knows why, and if the platform did not, that is a fault of the container too.
     """
 
     finished = 0
     budget_reached = 10
     harness_error = 20
+    cancelled = 143
 
 
 class FileExists(Contract):

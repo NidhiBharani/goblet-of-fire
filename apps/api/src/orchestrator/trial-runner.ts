@@ -1,0 +1,148 @@
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { configSettingsSchema } from '../configs/config.schema.js';
+import { Database } from '../database/database.js';
+import { toJson } from '../database/to-json.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { readTaskParts } from '../tasks/task-content.js';
+import { TrialStates } from '../trials/trial-states.js';
+import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+import { TrialContainers } from './trial-containers.js';
+
+const withVersions = {
+  configVersion: { include: { harnessBuild: true, modelEntry: true } },
+  taskVersion: true,
+  attempts: { orderBy: { number: 'asc' } },
+} satisfies Prisma.TrialInclude;
+type TrialToRun = Prisma.TrialGetPayload<{ include: typeof withVersions }>;
+
+/** Takes a trial from the queue to its end, however many attempts that needs. */
+@Injectable()
+export class TrialRunner {
+  private readonly logger = new Logger(TrialRunner.name);
+  private readonly going = new Map<string, Promise<void>>();
+
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(TrialStates) private readonly states: TrialStates,
+    @Inject(AttemptRunner) private readonly attempts: AttemptRunner,
+    @Inject(TrialContainers) private readonly containers: TrialContainers,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
+  ) {}
+
+  /**
+   * Runs a trial until it is over. It goes on from what the database and Docker hold, so it can be
+   * called again for a trial that was left at any point, and does nothing for one that is over.
+   */
+  async run(trialId: string): Promise<void> {
+    // The queue gives a trial out again when it has not heard of it for a while.
+    const going = this.going.get(trialId) ?? this.runToEnd(trialId);
+    this.going.set(trialId, going);
+    try {
+      await going;
+    } finally {
+      this.going.delete(trialId);
+    }
+  }
+
+  /** Removes what attempts that are over, or never existed, have left on this machine. */
+  async removeLeftovers(): Promise<void> {
+    try {
+      const left = await this.containers.attemptsLeft();
+      const inUse = await this.database.attempt.findMany({
+        where: {
+          id: { in: left },
+          // A trial that is going on removes its own.
+          OR: [{ state: 'running' }, { trialId: { in: [...this.going.keys()] } }],
+        },
+        select: { id: true },
+      });
+      const keep = new Set(inUse.map(({ id }) => id));
+      for (const id of left.filter((id) => !keep.has(id))) await this.cleanUp(id);
+    } catch (error) {
+      this.logger.warn(`Cannot look for what earlier trials left: ${String(error)}`);
+    }
+  }
+
+  private async runToEnd(trialId: string): Promise<void> {
+    await this.removeLeftovers();
+    await this.states.move(trialId, 'planned', 'queued');
+    for (;;) {
+      const trial = await this.database.trial.findUnique({
+        where: { id: trialId },
+        include: withVersions,
+      });
+      if (!trial || (trial.state !== 'queued' && trial.state !== 'running')) return;
+      const attempt = await this.currentAttempt(trial);
+      const ended = await this.attempts.run(describeAttempt(trial, attempt.id));
+      await this.save(trial.id, attempt, ended);
+      await this.cleanUp(attempt.id);
+    }
+  }
+
+  /** The attempt that was left running, or else a new one. */
+  private async currentAttempt(trial: TrialToRun): Promise<{ id: string; number: number }> {
+    const last = trial.attempts.at(-1);
+    if (last?.state === 'running') return last;
+    const [attempt] = await this.database.$transaction([
+      this.database.attempt.create({
+        data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
+      }),
+      this.database.trial.update({
+        where: { id: trial.id },
+        data: { state: 'running', networkPolicy: trial.taskVersion.networkPolicy },
+      }),
+    ]);
+    await this.states.publish(trial.id, 'running');
+    return attempt;
+  }
+
+  /** Saves how an attempt ended, and with it whether the trial is over or waits for another. */
+  private async save(
+    trialId: string,
+    { id, number }: { id: string; number: number },
+    { ending, output }: Ended,
+  ): Promise<void> {
+    const { state, result, reason } = ending;
+    const notScored = result?.startsWith('not_scored_') ?? false;
+    const next = notScored && number <= this.settings.platformFaultRetries ? 'queued' : state;
+    await this.database.$transaction([
+      this.database.attempt.update({
+        where: { id },
+        data: { state, ending: result, reason, output: output ? toJson(output) : Prisma.DbNull },
+      }),
+      this.database.trial.update({ where: { id: trialId }, data: { state: next } }),
+    ]);
+    await this.states.publish(trialId, next);
+  }
+
+  /** What stays behind when this fails is removed before the next trial starts. */
+  private async cleanUp(attemptId: string): Promise<void> {
+    try {
+      await this.attempts.cleanUp(attemptId);
+    } catch (error) {
+      this.logger.warn(`Attempt ${attemptId} is not removed yet: ${String(error)}`);
+    }
+  }
+}
+
+function describeAttempt({ configVersion, taskVersion }: TrialToRun, id: string): AttemptToRun {
+  const settings = configSettingsSchema.parse(configVersion.settings);
+  return {
+    id,
+    image: configVersion.harnessBuild.image,
+    networkPolicy: taskVersion.networkPolicy,
+    terms: {
+      question: taskVersion.question,
+      starting_files: readTaskParts(taskVersion).startingFiles,
+      settings: {
+        model: configVersion.modelEntry.name,
+        temperature: settings.temperature,
+        thinking_effort: settings.thinkingEffort,
+        max_output_tokens: settings.maxOutputTokens,
+      },
+      step_budget: settings.stepBudget,
+      token_budget: settings.tokenBudget,
+    },
+  };
+}

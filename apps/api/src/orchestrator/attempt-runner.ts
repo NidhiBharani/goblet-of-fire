@@ -1,0 +1,219 @@
+import { setTimeout } from 'node:timers/promises';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { TrialOutput, TrialSpec } from '@goblet/contracts';
+import { Database } from '../database/database.js';
+import { networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
+import { AttemptTrace } from './attempt-trace.js';
+import { containerFault, decideEnding, type Ending } from './ending.js';
+import { PlatformFault } from './internal-call.js';
+import { ModelGateway, type AttemptRecord } from './model-gateway.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+import { GATEWAY_ADDRESS, TrialContainers, type ContainerState } from './trial-containers.js';
+
+/** What a trial gives its container, but for what belongs to one attempt. */
+export type TrialTerms = Pick<
+  TrialSpec,
+  'question' | 'starting_files' | 'settings' | 'step_budget' | 'token_budget'
+>;
+
+export interface AttemptToRun {
+  id: string;
+  image: string;
+  networkPolicy: NetworkPolicy;
+  terms: TrialTerms;
+}
+
+export interface Ended {
+  ending: Ending;
+  output: TrialOutput | null;
+}
+
+/** How often a container is looked at while it prints nothing. */
+const LOOK_EVERY_MS = 1_000;
+
+/** Runs one attempt of a trial in a container of its own. */
+@Injectable()
+export class AttemptRunner {
+  private readonly logger = new Logger(AttemptRunner.name);
+
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(TrialContainers) private readonly containers: TrialContainers,
+    @Inject(ModelGateway) private readonly gateway: ModelGateway,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
+  ) {}
+
+  /**
+   * Runs the attempt to its end and stores its trace. An attempt whose container was started
+   * already, before the orchestrator started again, is taken up where it is. Nothing is removed
+   * here: save what this returns, and then call `cleanUp`.
+   *
+   * It throws only when the database fails. Calling it again then goes on from there.
+   */
+  async run(attempt: AttemptToRun): Promise<Ended> {
+    const trace = await AttemptTrace.open(this.database, attempt.id);
+    try {
+      if (!(await this.containers.find(attempt.id))) {
+        if (!trace.isEmpty) throw new PlatformFault('The container is gone.');
+        await this.start(attempt);
+      }
+      return await this.watch(attempt, trace);
+    } catch (error) {
+      if (!(error instanceof PlatformFault)) throw error;
+      this.logger.warn(`Attempt ${attempt.id}: ${error.message}`);
+      return { ending: containerFault(error.message), output: null };
+    }
+  }
+
+  /** Removes the attempt's container, its token and its network. It can be repeated. */
+  async cleanUp(attemptId: string): Promise<void> {
+    await this.containers.remove(attemptId);
+    await this.gateway.forget(attemptId);
+    await this.containers.removeNetwork(attemptId);
+  }
+
+  private async start({ id, image, networkPolicy, terms }: AttemptToRun): Promise<void> {
+    if (networkPolicy !== 'no_internet') {
+      const name = networkPolicyNames[networkPolicy];
+      throw new PlatformFault(`The platform cannot run the network policy ${name} yet.`);
+    }
+    // An orchestrator that stopped half way through this may have left some of it.
+    await this.cleanUp(id);
+    const network = await this.containers.createNetwork(id);
+    const { settings, step_budget, token_budget } = terms;
+    const trialToken = await this.gateway.issue({
+      attempt: id,
+      network,
+      settings,
+      step_budget,
+      token_budget,
+    });
+    await this.containers.start(id, image, {
+      ...terms,
+      time_limit_seconds: this.settings.timeLimitSeconds,
+      gateway_address: GATEWAY_ADDRESS,
+      trial_token: trialToken,
+    });
+  }
+
+  /** Stores the trace as it comes and keeps the limits, until the container has ended. */
+  private async watch(attempt: AttemptToRun, trace: AttemptTrace): Promise<Ended> {
+    const { id } = attempt;
+    const { timeLimitSeconds, diskBytes } = this.settings;
+    let stopped: 'at the time limit' | 'at the disk limit' | undefined;
+    let printed = this.follow(id, trace);
+    try {
+      for (;;) {
+        const container = await this.containers.find(id);
+        if (!container) throw new PlatformFault('The container is gone.');
+        if (!container.running) return await this.finish(attempt, trace, container, stopped);
+        if (printed.isOver()) {
+          printed.stop();
+          printed = this.follow(id, trace);
+        }
+
+        const lookAgainAt = Date.now() + LOOK_EVERY_MS;
+        do {
+          await printed.next(lookAgainAt - Date.now());
+          if (trace.hasWaiting) await trace.store((await this.gateway.read(id)).calls);
+        } while (Date.now() < lookAgainAt && !printed.isOver());
+
+        const record = await this.gateway.read(id);
+        await trace.store(record.calls);
+        if (stopped) continue;
+        if ((await this.containers.diskUse(container)) >= diskBytes) {
+          stopped = 'at the disk limit';
+          await this.containers.kill(id);
+        } else if (activeSeconds(container, record) >= timeLimitSeconds) {
+          stopped = 'at the time limit';
+          await trace.storeTimeLimit(timeLimitSeconds, record.steps);
+          // Not waited for: what the container prints as it ends is stored as it comes.
+          this.containers.stop(id).catch((error: unknown) => {
+            this.logger.warn(`Attempt ${id} was not stopped: ${String(error)}`);
+            stopped = undefined;
+          });
+        }
+      }
+    } finally {
+      printed.stop();
+    }
+  }
+
+  private async finish(
+    { id, terms }: AttemptToRun,
+    trace: AttemptTrace,
+    seen: ContainerState,
+    stopped: string | undefined,
+  ): Promise<Ended> {
+    const record = await this.gateway.revoke(id);
+    trace.startOver();
+    for await (const line of this.containers.readLines(id)) trace.add(line);
+    await trace.store(record.calls);
+
+    const container = (await this.containers.find(id)) ?? seen;
+    const output = await this.containers.readOutput(id);
+    const ending = decideEnding({
+      record,
+      exitCode: container.exitCode,
+      outOfMemory: container.outOfMemory,
+      diskFull:
+        stopped === 'at the disk limit' ||
+        (await this.containers.diskUse(container)) >= this.settings.diskBytes,
+      // Worked out again from the times, for an orchestrator that started again since.
+      timeLimitPassed:
+        stopped === 'at the time limit' ||
+        activeSeconds(container, record) >= this.settings.timeLimitSeconds,
+      hasOutput: output !== null,
+    });
+    return { ending, output: output ?? (await this.readLeftBehind(id, terms, trace)) };
+  }
+
+  /** Makes the output of a runner that was killed before it could save one. */
+  private async readLeftBehind(
+    id: string,
+    { starting_files }: TrialTerms,
+    { finalAnswer }: AttemptTrace,
+  ): Promise<TrialOutput | null> {
+    const files = await this.containers.readChanges(id, starting_files);
+    return files && { final_answer: finalAnswer, ...files };
+  }
+
+  /** Reads the container's lines into the trace, from the first, in the background. */
+  private follow(id: string, trace: AttemptTrace) {
+    const end = new AbortController();
+    let over = false;
+    let wake = Promise.withResolvers<undefined>();
+    trace.startOver();
+    void (async () => {
+      try {
+        for await (const line of this.containers.readLines(id, end.signal)) {
+          if (end.signal.aborted) return;
+          trace.add(line);
+          wake.resolve(undefined);
+        }
+      } catch (error) {
+        // The connection ended before the container did. The next look at it starts another.
+        if (!end.signal.aborted) this.logger.warn(`Attempt ${id}: ${String(error)}`);
+      } finally {
+        over = true;
+        wake.resolve(undefined);
+      }
+    })();
+    return {
+      isOver: () => over,
+      /** Waits for a line, the end, or this long. */
+      next: async (ms: number) => {
+        await Promise.race([wake.promise, setTimeout(Math.max(ms, 0))]);
+        if (!over) wake = Promise.withResolvers();
+      },
+      stop: () => {
+        end.abort();
+      },
+    };
+  }
+}
+
+/** The time the attempt has had, without what it spent waiting on a rate limit. */
+function activeSeconds({ startedAt, endedAt }: ContainerState, record: AttemptRecord): number {
+  return (endedAt - startedAt - record.rate_limit_wait_ms) / 1000;
+}

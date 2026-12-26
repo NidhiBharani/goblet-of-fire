@@ -132,13 +132,13 @@ function complete(
 ): Completion {
   const { usage, real_model: realModel, cost_usd: costUsd } = reply;
   const shared = { model, usage, realModel, costUsd };
-  if ('text' in reply) {
-    return { ...shared, content: reply.text, toolCalls: [], finishReason: 'stop' };
-  }
   if ('refusal' in reply) {
     // LiteLLM, which the proxy link runs, gives every provider's refusal this finish reason.
     const content = reply.refusal;
     return { ...shared, content, toolCalls: [], finishReason: 'content_filter' };
+  }
+  if (!('tool_calls' in reply)) {
+    return { ...shared, content: reply.text, toolCalls: [], finishReason: 'stop' };
   }
   const toolCalls = reply.tool_calls.map((call, index) => ({
     // Unique in the conversation, and the same when the same call is made again.
@@ -146,5 +146,5 @@ function complete(
     type: 'function' as const,
     function: { name: call.name, arguments: JSON.stringify(call.arguments) },
   }));
-  return { ...shared, content: null, toolCalls, finishReason: 'tool_calls' };
+  return { ...shared, content: reply.text ?? null, toolCalls, finishReason: 'tool_calls' };
 }

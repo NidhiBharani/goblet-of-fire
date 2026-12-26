@@ -2,11 +2,11 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial is queued; nothing runs it yet. It also shows whether its own services are reachable.
+Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial runs in a container of its own, and its state, trace and output can be read through the API; the page shows its state, and nothing grades it yet. It also shows whether its own services are reachable.
 
 ## Start
 
-You need Docker with Compose 2.36 or later.
+You need Docker Engine 28 or later with Compose 2.36 or later.
 
 1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `ADMIN_EMAIL`. The file describes every setting.
 2. Run `docker compose up` in this folder.
@@ -52,13 +52,49 @@ Every API route names a permission from `docs/prd/permissions.md` with `@Needs`;
 
 Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
 
-Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; whoever takes jobs passes over it.
+Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`.
 
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
 The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed. A malformed request gets status 422 with each field at fault.
 
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
+
+## Trials
+
+The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and is the only service that reaches Docker, through `docker-proxy`, which lets it touch only this platform's trials. Each attempt of a trial gets:
+
+- a network of its own, which only its container and the model gateway join. The machine has no address on it, or a trial could reach every port the machine publishes;
+- a token at the model gateway;
+- a container with limits on processors, memory, disk, processes and time, no capabilities and a read-only root. It can write only to the workspace and the harness home.
+
+`.env.example` has the limits. When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
+
+Memory, processors and processes are limited by the kernel. Docker cannot limit the size of a volume on every machine, so the disk limit is kept in two ways: no single file can pass it, and the orchestrator adds up all files about once a second and kills a container that is over. A trial can therefore go over for a moment by writing many files.
+
+An attempt's result is the first of these that fits:
+
+| What happened | Result | State |
+| ------------- | ------ | ----- |
+| A model call ended in a provider fault | Not scored: provider fault | Fault |
+| Something in the container was killed at the memory limit, or the disk limit was reached | Failed: broke its own container | Fault |
+| The time limit passed, without the time the gateway waited on rate limits | Failed: out of steps, tokens or time | Timed out |
+| The gateway marked a budget as passed, or exit code 10 | Failed: out of steps, tokens or time | Completed |
+| The model refused the last call, or it did not fit the context | Failed: model refused or ran out of context | Completed |
+| Exit code 20 | Failed: harness crash | Fault |
+| Exit code 0 | Left to grading | Completed |
+| Anything else, and any failure of Docker or the gateway itself | Not scored: container fault | Fault |
+
+A result that is not scored adds a new attempt to the same trial, up to three times.
+
+The orchestrator can be stopped or killed at any time. Trials go on without it, and the next one takes them up within about 15 seconds. For the same reason `docker compose down` leaves trials that are still running, so let them end first. To remove them by hand:
+
+```sh
+docker ps --all --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker rm --force --volumes
+docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker network rm
+```
+
+`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone: `pnpm --filter @goblet/api exec vitest run --project trials`.
 
 ## Harnesses
 
@@ -117,6 +153,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | TanStack Query |    | 5.108.10  |                                                |
 | BullMQ       |      | 6.9.1     | 6.9.2 is out, but too new for pnpm's release-age rule |
 | ioredis      |      | 6.2.0     |                                                |
+| tar-stream   |      | 3.3.0     | Docker takes and gives files as tar archives   |
 | Zod          |      | 4.6.7     |                                                |
 | cookie       |      | 2.0.2     |                                                |
 | zxcvbn-ts    |      | 4.2.0     | `language-common`, only for its list of common passwords |

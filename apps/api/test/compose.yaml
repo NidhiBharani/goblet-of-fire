@@ -1,0 +1,9 @@
+# Added to compose.yaml by tests that run the whole platform: ports for what the tests call, each on
+# a port Docker picks.
+services:
+  api:
+    ports: ['127.0.0.1::3000']
+  postgres:
+    ports: ['127.0.0.1::5432']
+  redis:
+    ports: ['127.0.0.1::6379']

@@ -104,3 +104,14 @@ def test_fills_what_it_is_given(trials: Trials, script: str, limits: list[str], 
     run = trials.run(PI.manifest, trials.spec(PI.script(script)), limits=limits)
 
     assert says in "".join(run.lines)
+
+
+def test_carries_no_more_than_an_output_holds(trials: Trials) -> None:
+    run = trials.run(PI.manifest, trials.spec(PI.script("test-many-files")))
+
+    check(run, PI.manifest, Finished())
+    assert run.output
+    sizes = {file.path: len(file.content or "") for file in run.output.changed_files}
+    # 20 MB in all. A file past that is still named.
+    whole = {f"{name}.txt": 4_000_000 for name in range(1, 6)}
+    assert sizes == {**whole, "6.txt": 0}
