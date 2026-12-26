@@ -67,8 +67,10 @@ services:
       PLATFORM_NAME: ${COMPOSE_PROJECT_NAME}
       DOCKER_PROXY_URL: http://docker-proxy:2375
       GATEWAY_CONTROL_URL: http://gateway-control:3001
-      # It joins each trial's network.
+      EGRESS_CONTROL_URL: http://egress-control:3001
+      # The first joins every trial's network, the second those of trials that may go further.
       GATEWAY_CONTAINER: ${COMPOSE_PROJECT_NAME}-gateway-1
+      EGRESS_PROXY_CONTAINER: ${COMPOSE_PROJECT_NAME}-egress-proxy-1
       RUNNER_IMAGE_TAG: ${IMAGE_TAG:-local}
       # Left out of .env, these keep the values .env.example shows.
       CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
@@ -79,10 +81,12 @@ services:
       TRIAL_MEMORY_GB: ${TRIAL_MEMORY_GB:-}
       TRIAL_DISK_GB: ${TRIAL_DISK_GB:-}
       TRIAL_PROCESSES: ${TRIAL_PROCESSES:-}
+    networks: [control, egress-control]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
       gateway: { condition: service_healthy }
+      egress-proxy: { condition: service_healthy }
       docker-proxy: { condition: service_healthy }
       runner-images: { condition: service_started }
 
@@ -120,6 +124,35 @@ services:
         - node
         - --eval
         - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
+
+  # The only way out of a trial's network, for a trial whose network policy is Limited or Internet
+  # (ADR-0007). It is never on the control network, so nothing here is within its reach. The
+  # orchestrator joins it to such a trial's network and sets the trial's rule.
+  egress-proxy:
+    build: { context: ., target: egress-proxy }
+    environment:
+      # Set on the egress control network only. The interface that sets the rules listens there
+      # alone, on port 3001. Trials reach the proxy, on port 3128.
+      CONTROL_HOST: egress-control
+      # No trial may reach the platform where people do.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      EGRESS_REFUSED_ADDRESSES: ${EGRESS_REFUSED_ADDRESSES:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    # It passes on requests, never packets.
+    sysctls: { net.ipv4.ip_forward: 0 }
+    networks:
+      egress:
+      egress-control: { aliases: [egress-control] }
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://egress-control:3001/health')).ok) process.exit(1)
 
   # Test equipment: scripted replies in place of the proxy link. CANNED_MODEL=1 starts it. It holds no
   # key, and only the model gateway calls it. Never join it to a trial's network.
@@ -219,7 +252,15 @@ services:
 
 # Each trial's own network is created by the orchestrator (ADR-0007), so it is not listed here.
 networks:
+  # The platform's own services. No trial's traffic is ever passed on to it.
   control:
+  # The way out for trials, joined by the egress proxy alone.
+  egress:
+  # Where the orchestrator sets the egress proxy's rules. No other service joins it.
+  egress-control:
+    internal: true
+    # The machine has no address on it either, so it passes nothing on from another network.
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
 
 volumes:
   postgres:

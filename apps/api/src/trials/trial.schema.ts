@@ -28,6 +28,23 @@ const trialResultSchema = z.enum([
 
 const versionSchema = z.object({ versionId: z.string(), name: z.string(), number: z.number() });
 
+/** What an attempt asked the egress proxy for. */
+export const networkUseSchema = z.object({
+  /** In order. */
+  requests: z.array(
+    z.object({
+      time: z.string(),
+      /** HOST:PORT, as the trial named them. */
+      address: z.string(),
+      /** Whether its policy let it through. The site may still not have answered. */
+      allowed: z.boolean(),
+    }),
+  ),
+  /** How many more there were, past the most that are kept. */
+  leftOut: z.number(),
+});
+export type NetworkUse = z.infer<typeof networkUseSchema>;
+
 const attemptSchema = z.object({
   /** From 1. */
   number: z.number(),
@@ -46,6 +63,8 @@ const attemptSchema = z.object({
       removedFiles: z.array(z.string()),
     })
     .nullable(),
+  /** Null while it runs, and when its policy is No internet: it then has no egress proxy to ask. */
+  networkUse: networkUseSchema.nullable(),
   /** `TraceEvent`s of the contracts, in order. */
   trace: z.array(z.looseObject({ type: z.string(), time: z.string() })),
 });
@@ -69,6 +88,8 @@ export const trialSchema = z.object({
   result: trialResultSchema.nullable(),
   /** What its container could reach, or null until its first attempt. */
   networkPolicy: networkPolicySchema.nullable(),
+  /** The domains it could reach under Limited. Empty under any other policy. */
+  allowedDomains: z.array(z.string()),
   config: versionSchema,
   task: versionSchema,
   /** In order. A retry is a new attempt, never a new trial. */
