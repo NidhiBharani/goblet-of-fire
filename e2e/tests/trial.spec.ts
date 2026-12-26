@@ -130,8 +130,9 @@ test('the timeline tells a session from its question to its answer', async ({ pa
     'Model call',
     'Tool call 1',
     'Tool call 2',
-    'Tool result 1',
-    'Tool result 2',
+    // The harness runs the two calls at once, so their results come in the order they finished.
+    'Tool result [12]',
+    'Tool result [12]',
     'Model call',
     'Message\\s*From the agent',
     'Session 1 ended',
@@ -152,9 +153,13 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await expect(call).toContainText('Files');
   await expect(call).toContainText('planted.txt');
   await expect(call).toContainText('planted in the workspace');
-  await expect(rows.nth(6)).toContainText('Succeeded');
-  await expect(rows.nth(6)).toContainText(/\d m?s/);
-  await expect(rows.nth(6)).toContainText('Successfully wrote to planted.txt');
+  // Each result carries the number of its own call, whichever came first. The memory is at home.
+  for (const [number, path] of ['planted.txt', '~/'].entries()) {
+    const result = rows.filter({ hasText: `Tool result ${String(number + 1)}` });
+    await expect(result).toContainText('Succeeded');
+    await expect(result).toContainText(/\d m?s/);
+    await expect(result).toContainText(`Successfully wrote to ${path}`);
+  }
   await expect(rows.nth(10)).toContainText('Finished');
 });
 
