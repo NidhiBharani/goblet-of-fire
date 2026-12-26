@@ -1,0 +1,53 @@
+import { z } from 'zod';
+
+const ANSWER_LIMIT_MS = 10_000;
+const refusalSchema = z.object({
+  message: z.string().optional().catch(undefined),
+  /** The dependency the API itself could not reach. */
+  notReachable: z.string().optional().catch(undefined),
+});
+
+/** The API answered, and the answer was no. */
+export class Refusal extends Error {
+  constructor(
+    readonly status: number,
+    /** What the API says is wrong, in words for the person. */
+    message: string,
+    readonly notReachable: string | undefined,
+  ) {
+    super(message);
+  }
+}
+
+/** Calls the API and checks what it answers. Throws a `Refusal` when the answer is no. */
+export async function callApi<T extends z.ZodType>(
+  method: 'GET' | 'POST' | 'DELETE',
+  path: string,
+  options: { body?: unknown; answer: T; limitMs?: number },
+): Promise<z.output<T>> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    signal: AbortSignal.timeout(options.limitMs ?? ANSWER_LIMIT_MS),
+    ...(options.body === undefined
+      ? {}
+      : {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(options.body),
+        }),
+  });
+  if (!response.ok) {
+    const answer: unknown = await response.json().catch(() => ({}));
+    const { message, notReachable } = refusalSchema.catch({}).parse(answer);
+    // A fault inside the platform has no message for the person.
+    const words = response.status < 500 || notReachable ? message : undefined;
+    throw new Refusal(response.status, words ?? noAnswer, notReachable);
+  }
+  return options.answer.parse(response.status === 204 ? undefined : await response.json());
+}
+
+const noAnswer = 'The platform did not answer. Try again in a moment.';
+
+/** What to tell the person when a call fails. */
+export function reasonOf(error: unknown): string {
+  return error instanceof Refusal ? error.message : noAnswer;
+}

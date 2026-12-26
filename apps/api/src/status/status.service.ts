@@ -1,11 +1,9 @@
-import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ANSWER_LIMIT_MS, answerInTime } from '../answer-in-time.js';
 import { Database } from '../database/database.js';
 import { RedisConnection } from '../redis/redis-connection.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import type { DependencyStatus, Status } from './status.schema.js';
-
-const ANSWER_LIMIT_MS = 2_000;
 
 @Injectable()
 export class StatusService {
@@ -45,20 +43,5 @@ export class StatusService {
       signal: AbortSignal.timeout(ANSWER_LIMIT_MS),
     });
     if (!response.ok) throw new Error(`it answered ${String(response.status)}`);
-  }
-}
-
-/** A dependency that accepts a connection and then says nothing is not reachable either. */
-async function answerInTime(answer: Promise<unknown>): Promise<void> {
-  const limit = new AbortController();
-  try {
-    await Promise.race([
-      answer,
-      setTimeout(ANSWER_LIMIT_MS, undefined, { signal: limit.signal }).then(() => {
-        throw new Error(`no answer in ${String(ANSWER_LIMIT_MS)} ms`);
-      }),
-    ]);
-  } finally {
-    limit.abort();
   }
 }

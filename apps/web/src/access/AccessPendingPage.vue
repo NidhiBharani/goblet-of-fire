@@ -1,0 +1,33 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useRouter } from 'vue-router';
+import { reasonOf } from '../api/call-api';
+import AuthLayout from './AuthLayout.vue';
+import ErrorNote from './ErrorNote.vue';
+import { signOut } from './session';
+
+const router = useRouter();
+const failure = ref<string>();
+
+async function leave(): Promise<void> {
+  try {
+    await signOut();
+    await router.push({ name: 'sign-in' });
+  } catch (error) {
+    failure.value = reasonOf(error);
+  }
+}
+</script>
+
+<template>
+  <AuthLayout>
+    <div class="stack">
+      <div>
+        <h1>Access pending</h1>
+        <p class="muted">Your account has no role yet. An admin assigns it.</p>
+      </div>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <button class="button" type="button" @click="leave">Sign out</button>
+    </div>
+  </AuthLayout>
+</template>

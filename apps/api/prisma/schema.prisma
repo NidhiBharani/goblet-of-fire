@@ -8,3 +8,76 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+/// A person who can sign in.
+model Account {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  /// Always lower case.
+  email           String        @unique
+  name            String
+  /// Covers the whole platform. Every other role is given per project.
+  admin           Boolean       @default(false)
+  /// Argon2id with its parameters and salt. Empty until the person sets a password.
+  passwordHash    String?
+  /// Goes up each time the password changes, which ends every session of an earlier one.
+  passwordVersion Int           @default(0)
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  sessions        Session[]
+  passwordLink    PasswordLink?
+  roles           ProjectRole[]
+  projects        Project[]
+}
+
+/// A one-time link to set a password. An account has at most one, and using it removes it.
+model PasswordLink {
+  accountId String   @id @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id])
+  /// SHA-256 of the token, so the database never holds a link that works.
+  tokenHash String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+}
+
+/// One signed-in browser.
+model Session {
+  /// SHA-256 of the token in the cookie.
+  tokenHash       String   @id
+  accountId       String   @db.Uuid
+  account         Account  @relation(fields: [accountId], references: [id])
+  passwordVersion Int
+  expiresAt       DateTime @db.Timestamptz(3)
+
+  @@index([accountId])
+}
+
+/// Recent tries to sign in to one account or from one address.
+model SignInTries {
+  /// SHA-256 of what is counted. People type passwords into the wrong field, so it is never kept.
+  subjectHash String   @id
+  tries       Int
+  lastAt      DateTime @db.Timestamptz(3)
+}
+
+model Project {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  name        String
+  createdBy   Account       @relation(fields: [createdById], references: [id])
+  createdById String        @db.Uuid
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  roles       ProjectRole[]
+}
+
+/// The roles a person can have in a project. Admin is not one: it is on the account.
+enum Role {
+  engineer
+}
+
+model ProjectRole {
+  accountId String  @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id])
+  projectId String  @db.Uuid
+  project   Project @relation(fields: [projectId], references: [id])
+  role      Role
+
+  @@id([accountId, projectId, role])
+  @@index([projectId])
+}

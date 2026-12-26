@@ -14,3 +14,9 @@ export function publishedAddress(): string {
   const address = execFileSync('docker', args, { cwd: root, encoding: 'utf8' }).trim();
   return `http://127.0.0.1:${address.slice(address.lastIndexOf(':') + 1)}`;
 }
+
+/** What setup wrote when the platform started. */
+export function setupLog(): string {
+  const args = ['compose', 'logs', '--no-log-prefix', 'migrate'];
+  return execFileSync('docker', args, { cwd: root, encoding: 'utf8' });
+}

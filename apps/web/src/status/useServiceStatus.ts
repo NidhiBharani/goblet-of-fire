@@ -1,6 +1,7 @@
 import { statusSchema, type DependencyStatus, type Status } from '@goblet/api/status';
 import { useQuery } from '@tanstack/vue-query';
 import { computed, type ComputedRef } from 'vue';
+import { callApi, Refusal } from '../api/call-api';
 
 export type ServiceState = 'checking' | 'reachable' | 'not-reachable' | 'unknown';
 
@@ -13,15 +14,13 @@ const CHECK_EVERY_MS = 5_000;
 const ANSWER_LIMIT_MS = 5_000;
 const dependencies = ['postgresql', 'redis', 'grading-service'] as const;
 
-async function readStatus(): Promise<Status> {
-  const response = await fetch('/api/status', { signal: AbortSignal.timeout(ANSWER_LIMIT_MS) });
-  if (!response.ok) throw new Error(`The API answered ${String(response.status)}`);
-  return statusSchema.parse(await response.json());
+function readStatus(): Promise<Status> {
+  return callApi('GET', '/status', { answer: statusSchema, limitMs: ANSWER_LIMIT_MS });
 }
 
 /** The state of the API and of everything it depends on, checked again every few seconds. */
 export function useServiceStatus(): ComputedRef<ServiceStatus[]> {
-  const { data, status } = useQuery({
+  const { data, error, status } = useQuery({
     queryKey: ['status'],
     queryFn: readStatus,
     refetchInterval: CHECK_EVERY_MS,
@@ -38,6 +37,10 @@ export function useServiceStatus(): ComputedRef<ServiceStatus[]> {
 
     if (status.value === 'pending') return all('checking', () => 'checking');
     // Only the API can say how the others are, so an older answer is not shown as current.
+    if (error.value instanceof Refusal && error.value.notReachable) {
+      const { notReachable } = error.value;
+      return all('reachable', (name) => (name === notReachable ? 'not-reachable' : 'unknown'));
+    }
     if (status.value === 'error') return all('not-reachable', () => 'unknown');
     return all('reachable', (name) => {
       const dependency = data.value?.dependencies.find((one) => one.name === name);

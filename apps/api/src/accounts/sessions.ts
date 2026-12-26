@@ -1,0 +1,85 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { parseCookie } from 'cookie';
+import type { CookieOptions, Request, Response } from 'express';
+import type { Caller } from '../access/caller.js';
+import { Database } from '../database/database.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import { newToken, sha256 } from './secret-token.js';
+
+const COOKIE = 'goblet_session';
+const DAY_MS = 86_400_000;
+
+/** Who is signed in, held in PostgreSQL and named by a cookie no script can read. */
+@Injectable()
+export class Sessions {
+  private readonly cookie: CookieOptions;
+
+  constructor(
+    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(Database) private readonly database: Database,
+  ) {
+    this.cookie = {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: settings.publicUrl.startsWith('https:'),
+      path: '/',
+    };
+  }
+
+  /** Signs the browser in. The session holds only while the account keeps this password version. */
+  async start(account: { id: string; passwordVersion: number }, response: Response): Promise<void> {
+    const token = newToken();
+    await this.removeEndedSessions(account);
+    const maxAge = this.settings.sessionDays * DAY_MS;
+    await this.database.session.create({
+      data: {
+        tokenHash: sha256(token),
+        accountId: account.id,
+        passwordVersion: account.passwordVersion,
+        expiresAt: new Date(Date.now() + maxAge),
+      },
+    });
+    response.cookie(COOKIE, token, { ...this.cookie, maxAge });
+  }
+
+  async find(request: Request): Promise<Caller | undefined> {
+    const token = tokenIn(request);
+    if (!token) return undefined;
+    const session = await this.database.session.findUnique({
+      where: { tokenHash: sha256(token) },
+      include: { account: { include: { roles: true } } },
+    });
+    if (!session || session.expiresAt <= new Date()) return undefined;
+    if (session.passwordVersion !== session.account.passwordVersion) return undefined;
+    const { id, name, email, admin, roles } = session.account;
+    return { id, name, email, admin, roles };
+  }
+
+  /** Signs the browser out. */
+  async end(request: Request, response: Response): Promise<void> {
+    await this.database.session.deleteMany({
+      where: { tokenHash: sha256(tokenIn(request) ?? '') },
+    });
+    response.clearCookie(COOKIE, this.cookie);
+  }
+
+  /** They no longer work. This only keeps the table small. */
+  private async removeEndedSessions(account: {
+    id: string;
+    passwordVersion: number;
+  }): Promise<void> {
+    await this.database.session.deleteMany({
+      where: {
+        accountId: account.id,
+        OR: [
+          { expiresAt: { lte: new Date() } },
+          { passwordVersion: { lt: account.passwordVersion } },
+        ],
+      },
+    });
+  }
+}
+
+function tokenIn(request: Request): string | undefined {
+  return parseCookie(request.headers.cookie ?? '')[COOKIE];
+}

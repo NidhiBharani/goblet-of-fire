@@ -1,0 +1,48 @@
+import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
+import type { Request } from 'express';
+import type { Role } from '../generated/prisma/client.js';
+import { grantsOf, type Grants } from './permissions.js';
+
+/** The signed-in person making a request. */
+export interface Caller {
+  id: string;
+  name: string;
+  email: string;
+  /** An admin covers the whole platform, every project included. */
+  admin: boolean;
+  /** Every other role is given in one project. */
+  roles: { projectId: string; role: Role }[];
+}
+
+/** What the caller holds wherever they are. */
+export function platformGrants(caller: Caller): Grants {
+  if (caller.admin) {
+    return { ...grantsOf(['admin'], 'everywhere'), ...grantsOf(['admin'], 'their-projects') };
+  }
+  return grantsOf(
+    caller.roles.map(({ role }) => role),
+    'everywhere',
+  );
+}
+
+/** What the caller's roles in one project add to that. */
+export function projectGrants(caller: Caller, projectId: string): Grants {
+  const there = caller.roles.filter((role) => role.projectId === projectId);
+  return grantsOf(
+    there.map(({ role }) => role),
+    'their-projects',
+  );
+}
+
+const callers = new WeakMap<Request, Caller>();
+
+export function rememberCaller(request: Request, caller: Caller): void {
+  callers.set(request, caller);
+}
+
+/** Gives a route handler the person calling it. */
+export const CurrentCaller = createParamDecorator((_: unknown, context: ExecutionContext) => {
+  const caller = callers.get(context.switchToHttp().getRequest<Request>());
+  if (!caller) throw new Error('This route is open without sign-in, so it has no caller');
+  return caller;
+});

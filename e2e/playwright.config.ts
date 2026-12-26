@@ -8,5 +8,14 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
   use: { baseURL: process.env['PLATFORM_URL'] ?? '', trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    // Sets the admin's password, so it runs before anything that signs in as the admin.
+    { name: 'first admin', testMatch: 'first-admin.spec.ts', use: devices['Desktop Chrome'] },
+    {
+      name: 'chromium',
+      testIgnore: 'first-admin.spec.ts',
+      dependencies: ['first admin'],
+      use: devices['Desktop Chrome'],
+    },
+  ],
 });
