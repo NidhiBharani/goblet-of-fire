@@ -4,15 +4,19 @@ import { networkPolicyNames } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
+import { useChanges } from '../api/use-changes';
 import StateBadge from '../StateBadge.vue';
 import { checkTypeNames } from '../tasks/check-types';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import { checkOutcomes, trialResults } from './trial-results';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
-const { data: trial, failure } = useAnswer(
-  () => `/projects/${props.projectId}/trials/${props.trialId}`,
-  trialSchema,
+const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
+const { data: trial, failure, refused, readAgain } = useAnswer(address, trialSchema);
+// Once it has its result, nothing about it changes.
+useChanges(
+  () => (trial.value?.result === null && !refused.value ? `${address()}/progress` : undefined),
+  readAgain,
 );
 
 const states: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {

@@ -1,5 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
+
+/** Real trials, some of them long. */
+test.setTimeout(120_000);
+
+/** Signs in as an Engineer and starts a trial of a task, which leaves its page open. */
+async function startTrial(page: Page, taskName: string): Promise<void> {
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: taskName, exact: true }).click();
+  await page.getByRole('button', { name: 'Start trial' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
+}
 
 test('an engineer reads the config and the task, and starts a trial', async ({ page }) => {
   const heading = (name: string) => page.getByRole('heading', { level: 1, name });
@@ -37,17 +50,21 @@ test('an engineer reads the config and the task, and starts a trial', async ({ p
   await expect(check).toContainText(String.raw`\b42\b`);
   await expect(valueOf('Policy')).toHaveText('No internet');
 
-  await page.getByRole('button', { name: 'Start trial' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
-  await expect(page).toHaveURL(/\/trials\/[\w-]+$/);
-  await expect(page.getByRole('status')).toHaveText(/Queued|Running|Completed|Graded/);
+  // Queued for as long as nothing takes trials.
+  compose('pause', 'orchestrator');
+  try {
+    await page.getByRole('button', { name: 'Start trial' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
+    await expect(page).toHaveURL(/\/trials\/[\w-]+$/);
+    await expect(page.getByRole('status')).toHaveText('Queued');
+  } finally {
+    compose('unpause', 'orchestrator');
+  }
   await expect(page.getByRole('link', { name: 'House config, version 1' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Order total, version 1' })).toBeVisible();
-
-  await expect(async () => {
-    await page.reload();
-    await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  // Nothing loads the page again.
+  await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
+  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 30_000 });
   await expect(valueOf('Result')).toHaveText('Passed');
   const result = page.getByRole('row').filter({ hasText: 'Total stated' });
   await expect(result).toContainText('Final answer matches');
@@ -58,17 +75,10 @@ test('an engineer reads the config and the task, and starts a trial', async ({ p
 });
 
 test('a trial under Limited shows its policy, its domains and what they mean', async ({ page }) => {
-  await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Tasks' }).click();
-  await page.getByRole('link', { name: 'Address probe, limited' }).click();
-  await page.getByRole('button', { name: 'Start trial' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
+  await startTrial(page, 'Address probe, limited');
 
   const network = page.getByRole('region', { name: 'Network policy' });
-  await expect(async () => {
-    await page.reload();
-    await expect(network).toContainText('Limited', { timeout: 2_000 });
-  }).toPass({ timeout: 30_000 });
+  await expect(network).toContainText('Limited', { timeout: 30_000 });
   await expect(network.getByText('allowed.example', { exact: true })).toBeVisible();
   await expect(network).toContainText(
     'A result under Limited is less repeatable: the sites it reaches can change.',
@@ -90,4 +100,16 @@ test('a task that needs more than the platform allows says so and starts nothing
   await expect(
     page.getByRole('heading', { level: 1, name: 'Address probe, internet' }),
   ).toBeVisible();
+});
+
+test('the screen goes on following a trial after the API was away', async ({ page }) => {
+  await startTrial(page, 'Rate limit');
+  await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
+
+  compose('stop', 'api');
+  await expect(page.getByRole('alert')).toContainText('did not answer', { timeout: 20_000 });
+  compose('start', 'api');
+
+  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 60_000 });
+  await expect(page.getByRole('alert')).toBeHidden();
 });
