@@ -126,6 +126,20 @@ def test_more_trials_of_the_same_tasks_leave_the_p_value_unchanged() -> None:
     assert twice["main_tasks"]["p_value"] == once["main_tasks"]["p_value"] == 0.125
 
 
+def test_arrangements_that_tie_on_paper_are_counted_as_ties() -> None:
+    main = compare(
+        task("a", "fffff", "pffff"),
+        task("b", "fffff", "ppfff"),
+        task("c", "fffff", "pppff"),
+        task("d", "pppff", "fffff"),
+    )["main_tasks"]
+
+    # In fifths the differences are 1, 2, 3 and -3, and their sum is 3. With the two threes alike
+    # every arrangement is as far from zero (2 x 4), and with them unlike only those with the 1 and
+    # the 2 alike are (2 x 2): 12 / 16. As decimals 0.2 + 0.4 is a little more than 0.6.
+    assert main["p_value"] == 0.75
+
+
 def test_twenty_tasks_are_tested_with_every_arrangement() -> None:
     result = compare(*up(20))
 
