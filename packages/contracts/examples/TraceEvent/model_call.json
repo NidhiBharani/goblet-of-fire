@@ -107,6 +107,42 @@
       "rate_limit_wait_ms": 0,
       "retries": 0,
       "ending": "context_limit_passed"
+    },
+    "sent in a form the model does not take": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "invalid_request"
+    },
+    "cut off by the caller": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "cancelled"
     }
   },
   "invalid": {
