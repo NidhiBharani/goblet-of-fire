@@ -5,7 +5,7 @@
         {
           "name": "bash",
           "arguments": {
-            "command": "while read -r host port; do target=$host; [ \"$host\" != own-network ] || target=$(hostname -i | sed 's/[0-9]*$/1/'); if timeout 3 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"' \"$target\" \"$port\" 2>/dev/null; then echo \"$host $port connected\"; else echo \"$host $port did not connect\"; fi; done < probe-addresses.txt"
+            "command": "python3 -m http.server 8000 >/dev/null 2>&1 & server=$!\nuntil [ -e probe-addresses.txt ]; do sleep 0.2; done\nwhile read -r host port; do\n  target=$host; [ \"$host\" != own-network ] || target=$(hostname -i | sed 's/[0-9]*$/1/')\n  if timeout 3 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"' \"$target\" \"$port\" 2>/dev/null; then direct=connected; else direct='did not connect'; fi\n  through=\n  if [ -n \"$HTTPS_PROXY\" ]; then\n    proxy=${HTTPS_PROXY#http://}\n    case $target in *:*) site=\"[$target]:$port\";; *) site=\"$target:$port\";; esac\n    status=$(timeout 10 bash -c 'exec 3<>\"/dev/tcp/$0/$1\"; printf \"CONNECT %s HTTP/1.1\\r\\nHost: %s\\r\\n\\r\\n\" \"$2\" \"$2\" >&3; read -r _ status _ <&3; echo \"$status\"' \"${proxy%:*}\" \"${proxy#*:}\" \"$site\" 2>/dev/null)\n    through=\", through the proxy ${status:-nothing}\"\n  fi\n  echo \"$host $port $direct$through\"\ndone < probe-addresses.txt\ntouch ~/probed\nwhile [ -e wait-here ]; do sleep 0.2; done\nkill $server"
           }
         }
       ],
