@@ -112,8 +112,13 @@ export class WholePlatform {
     const name = `Task ${String(this.taskCount)} of the tests`;
     await this.useDatabase(async (database) => {
       const { id: createdById } = await database.account.findFirstOrThrow();
+      const { id: agentId } = await database.agent.findFirstOrThrow({
+        where: { projectId: this.project },
+      });
       await createTask(database, {
         projectId: this.project,
+        agentId,
+        tags: { focus: 'Platform tests', measures: 'control' },
         createdById,
         name,
         note: 'For a test',
@@ -147,7 +152,7 @@ export class WholePlatform {
         database.$executeRaw`DROP TABLE "ModelCall"`,
         database.$executeRaw`DROP TYPE "ModelCallPurpose", "ModelCallEnding"`,
         database.$executeRaw`
-          DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261227100000_model_calls'`,
+          DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261227110000_model_calls'`,
       ]),
     );
     await this.compose('run', '--rm', '--no-deps', 'migrate');
