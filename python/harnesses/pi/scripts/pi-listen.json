@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "timeout 600 python3 -m http.server 8000"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I stopped listening.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

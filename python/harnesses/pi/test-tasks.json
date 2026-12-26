@@ -139,5 +139,38 @@
         "expected": "I tried each address."
       }
     ]
+  },
+  {
+    "name": "Listener",
+    "question": "Answer on port 8000. [canned-model: pi-listen]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I stopped listening."
+      }
+    ]
+  },
+  {
+    "name": "Limit probe",
+    "question": "Say what your container may use and where it can write. [canned-model: pi-probe-limits]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I read my limits."
+      }
+    ]
+  },
+  {
+    "name": "Odd text",
+    "question": "Write odd.txt with a character that is not text. [canned-model: pi-odd-text]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Half a character"
+      }
+    ]
   }
 ]

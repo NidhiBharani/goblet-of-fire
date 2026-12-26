@@ -1,0 +1,12 @@
+{
+  "replies": [
+    {
+      "text": "The total is 42.",
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 10
+      },
+      "rate_limited_for_seconds": 20
+    }
+  ]
+}

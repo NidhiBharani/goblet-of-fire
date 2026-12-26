@@ -105,5 +105,10 @@ describe.each(files)('%s', (file) => {
 });
 
 test('names the exit codes', () => {
-  expect(contracts.ExitCode).toEqual({ finished: 0, budget_reached: 10, harness_error: 20 });
+  expect(contracts.ExitCode).toEqual({
+    finished: 0,
+    budget_reached: 10,
+    harness_error: 20,
+    cancelled: 143,
+  });
 });

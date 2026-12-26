@@ -29,9 +29,9 @@ export type TraceEvent =
  */
 export type Time = string;
 /**
- * How a trial container ended. Any other code is a fault of the container.
+ * How a trial container ended. Any other code is a fault of the container. Cancelled answers a stop signal: whoever sent it knows why, and if the platform did not, that is a fault of the container too.
  */
-export type ExitCode = 0 | 10 | 20;
+export type ExitCode = 0 | 10 | 20 | 143;
 /**
  * A deterministic grader on a task. A new type joins by adding its definition to this list.
  */
@@ -504,7 +504,7 @@ export interface HarnessManifest {
   image: string;
 }
 
-export declare const ExitCode: { readonly finished: 0; readonly budget_reached: 10; readonly harness_error: 20 };
+export declare const ExitCode: { readonly finished: 0; readonly budget_reached: 10; readonly harness_error: 20; readonly cancelled: 143 };
 export declare class ContractError extends Error {}
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialSpec(value: unknown): TrialSpec;

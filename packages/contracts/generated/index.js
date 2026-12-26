@@ -28,7 +28,7 @@ function parser(name) {
   };
 }
 
-export const ExitCode = Object.freeze({ finished: 0, budget_reached: 10, harness_error: 20 });
+export const ExitCode = Object.freeze({ finished: 0, budget_reached: 10, harness_error: 20, cancelled: 143 });
 export const parseTrialSpec = parser('TrialSpec');
 export const parseTraceEvent = parser('TraceEvent');
 export const parseExitCode = parser('ExitCode');
