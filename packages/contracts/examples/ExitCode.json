@@ -2,7 +2,8 @@
   "valid": {
     "finished": 0,
     "budget reached": 10,
-    "harness error": 20
+    "harness error": 20,
+    "stopped from outside": 143
   },
   "invalid": {
     "killed": {

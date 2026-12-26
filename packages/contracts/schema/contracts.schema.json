@@ -576,10 +576,10 @@
       }
     },
     "ExitCode": {
-      "description": "How a trial container ended. Any other code is a fault of the container.",
+      "description": "How a trial container ended. Any other code is a fault of the container. Cancelled answers a stop signal: whoever sent it knows why, and if the platform did not, that is a fault of the container too.",
       "type": "integer",
-      "enum": [0, 10, 20],
-      "x-enum-varnames": ["finished", "budget_reached", "harness_error"]
+      "enum": [0, 10, 20, 143],
+      "x-enum-varnames": ["finished", "budget_reached", "harness_error", "cancelled"]
     },
     "Check": {
       "description": "A deterministic grader on a task. A new type joins by adding its definition to this list.",

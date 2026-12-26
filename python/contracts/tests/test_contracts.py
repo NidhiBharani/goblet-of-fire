@@ -101,7 +101,7 @@ def test_refuses(model: type[BaseModel], example: object, fault: str) -> None:
 def test_names_the_exit_codes() -> None:
     codes = {code.name: code.value for code in ExitCode}
 
-    assert codes == {"finished": 0, "budget_reached": 10, "harness_error": 20}
+    assert codes == {"finished": 0, "budget_reached": 10, "harness_error": 20, "cancelled": 143}
 
 
 @pytest.mark.parametrize("code", read("ExitCode")["valid"].values())

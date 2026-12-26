@@ -24,7 +24,6 @@ from contracts import (
     TrialOutput,
     TrialSpec,
 )
-from runner.trial import CANCELLED
 
 type Event = (
     SessionStarted
@@ -149,7 +148,7 @@ def _check_ending(run: Run, events: list[Event], ending: Ending) -> None:
         Finished: ("finished", 0),
         Budget: ("limit_reached", 10),
         Fault: ("error", 20),
-        Cancelled: ("cancelled", CANCELLED),
+        Cancelled: ("cancelled", 143),
     }[type(ending)]
     last = events[-1]
     if isinstance(last, SessionEnded) and last.reason != reason:
