@@ -82,6 +82,10 @@ _Avoid_: eval, job, study
 **Plan**:
 The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** per task and the hypothesis, fixed before the first **Trial**.
 
+**Comparison**:
+One **Config version** set against the **Baseline** on the same **Tasks**. One planned before the **Run** gets a **Verdict**.
+_Avoid_: matchup, contrast
+
 **Run**:
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
