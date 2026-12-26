@@ -13,6 +13,7 @@ import AttemptList from './AttemptList.vue';
 import CheckResults from './CheckResults.vue';
 import { addUp, showCost, showCount, showDuration } from './trace-figures';
 import { trialResults, trialStates } from './trial-results';
+import TrialTermsCard from './TrialTermsCard.vue';
 import TrialTimeline from './TrialTimeline.vue';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
@@ -112,6 +113,7 @@ const figures = computed(() => {
             </dd>
           </dl>
         </section>
+        <TrialTermsCard v-if="trial.terms" :terms="trial.terms" />
         <NetworkPolicyCard
           v-if="trial.networkPolicy"
           :policy="trial.networkPolicy"

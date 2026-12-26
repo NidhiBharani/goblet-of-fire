@@ -96,7 +96,9 @@ The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and i
 - a token at the model gateway;
 - a container with limits on processors, memory, disk, processes and time, no capabilities and a read-only root. It can write only to the workspace and the harness home.
 
-`.env.example` has the limits. When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token, the rule at the egress proxy and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
+The time limit, the processors, the memory, the disk and the number of retries are the trial's terms. They are saved with the trial when it is made, its page shows them, and the orchestrator reads them from there. A trial started from a task's page gets the platform defaults, which `.env.example` has. A trial made before terms were kept has none: its page shows none, and if it still has to run it runs under the defaults of that moment.
+
+When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token, the rule at the egress proxy and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
 
 Memory, processors and processes are limited by the kernel. Docker cannot limit the size of a volume on every machine, so the disk limit is kept in two ways: no single file can pass it, and the orchestrator adds up all files about once a second and kills a container that is over. A trial can therefore go over for a moment by writing many files.
 
@@ -113,11 +115,11 @@ An attempt's result is the first of these that fits:
 | Exit code 0 | Left to grading: Passed, Failed: wrong result, or Failed: awaiting diagnosis | Completed, then Graded |
 | Anything else, and any failure of Docker or the gateway itself | Not scored: container fault | Fault |
 
-A result that is not scored adds a new attempt to the same trial, up to three times.
+A result that is not scored adds a new attempt to the same trial, up to as many times as its terms allow: three by default.
 
 Once the container is removed, the orchestrator sends the checks, the final answer and the files of a trial that finished or reached a limit to the grading service. The files are the whole workspace as the agent left it, unchanged starting files included. A trial that reached a limit stays failed whatever its checks say. No other ending is graded.
 
-The platform never says why a trial failed when it cannot know (ADR-0011). When a check could not run, the trial ends Failed: awaiting diagnosis, with the grader's own error as the reason. While the grading service gives no grade, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again: as many times as `PLATFORM_FAULT_RETRIES` says, after 5 seconds and then twice as long each time, up to a minute. After the last try the trial ends Failed: awaiting diagnosis too, with that error as the reason and no check results. One that reached a limit keeps that result, and its reason also says that it was not graded.
+The platform never says why a trial failed when it cannot know (ADR-0011). When a check could not run, the trial ends Failed: awaiting diagnosis, with the grader's own error as the reason. While the grading service gives no grade, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again: as many times as the trial's terms allow retries, after 5 seconds and then twice as long each time, up to a minute. After the last try the trial ends Failed: awaiting diagnosis too, with that error as the reason and no check results. One that reached a limit keeps that result, and its reason also says that it was not graded.
 
 The orchestrator can be stopped or killed at any time. Trials go on without it, and the next one takes them up within about 15 seconds. For the same reason `docker compose down` leaves trials that are still running, so let them end first. To remove them by hand:
 
