@@ -1,11 +1,13 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { z } from 'zod';
 import { Database } from '../src/database/database.js';
 import { readSettingsOrExit } from '../src/settings.js';
 import { createTask, type NewTaskContent } from '../src/tasks/task-content.js';
+import { taskVersionSchema } from '../src/tasks/task.schema.js';
 import { trialSchema, type TrialAnswer } from '../src/trials/trial.schema.js';
 import { adminEmail, newPassword, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 
@@ -26,6 +28,7 @@ export class WholePlatform {
   /** No other platform on this machine has this name, nor do its images. */
   readonly name = `gof-api-${randomBytes(4).toString('hex')}`;
   private env: Record<string, string> = {};
+  private orchestratorEnv: Record<string, string> = {};
   private readonly password = randomBytes(16).toString('hex');
   admin = new Visitor('');
   project = '';
@@ -35,7 +38,7 @@ export class WholePlatform {
     const platform = new WholePlatform();
     platform.env = env;
     try {
-      platform.compose('up', '--build', '--wait', '--wait-timeout', '180');
+      await platform.compose('up', '--build', '--wait', '--wait-timeout', '180');
       await platform.signIn();
     } catch (error) {
       await platform.stop();
@@ -45,10 +48,10 @@ export class WholePlatform {
   }
 
   private async signIn(): Promise<void> {
-    this.admin = new Visitor(`http://${this.address('api', 3000)}`);
+    this.admin = new Visitor(`http://${await this.address('api', 3000)}`);
     await usePasswordLink(
       this.admin,
-      this.compose('logs', '--no-log-prefix', 'migrate'),
+      await this.compose('logs', '--no-log-prefix', 'migrate'),
       newPassword(),
     );
     const { body } = await this.admin.call('GET', '/api/session');
@@ -57,7 +60,7 @@ export class WholePlatform {
   }
 
   /** Runs Docker Compose on this platform and returns what it printed. */
-  compose(...args: string[]): string {
+  async compose(...args: string[]): Promise<string> {
     const files = ['--file', 'compose.yaml', '--file', 'apps/api/test/compose.yaml'];
     return docker(['compose', ...files, ...args], {
       COMPOSE_PROJECT_NAME: this.name,
@@ -71,25 +74,26 @@ export class WholePlatform {
       CANNED_MODEL: '1',
       TEST_TASKS: '1',
       ...this.env,
+      ...this.orchestratorEnv,
     });
   }
 
   /** Starts the orchestrator again with these settings in place of any earlier ones. */
-  restartOrchestrator(env: Record<string, string>): void {
-    this.env = env;
-    this.compose('up', '--detach', '--no-deps', '--force-recreate', 'orchestrator');
+  async restartOrchestrator(env: Record<string, string>): Promise<void> {
+    this.orchestratorEnv = env;
+    await this.compose('up', '--detach', '--no-deps', '--force-recreate', 'orchestrator');
   }
 
   /** Where a published port of a service is. */
-  address(service: string, port: number): string {
-    return this.compose('port', service, String(port)).trim();
+  async address(service: string, port: number): Promise<string> {
+    return (await this.compose('port', service, String(port))).trim();
   }
 
   /** Makes a task no route can make yet. It returns the task's name. */
   async addTask(content: NewTaskContent): Promise<string> {
     const database = new Database(
       readSettingsOrExit({
-        DATABASE_URL: `postgresql://goblet:${this.password}@${this.address('postgres', 5432)}/goblet`,
+        DATABASE_URL: `postgresql://goblet:${this.password}@${await this.address('postgres', 5432)}/goblet`,
         REDIS_URL: 'redis://unused',
         GRADING_URL: 'http://unused',
         ADMIN_EMAIL: adminEmail,
@@ -107,6 +111,12 @@ export class WholePlatform {
     });
     await database.$disconnect();
     return name;
+  }
+
+  async readTask(name: string) {
+    const { taskVersionId } = await versionsToRun(this.admin, this.project, name);
+    const address = `/api/projects/${this.project}/task-versions/${taskVersionId}`;
+    return taskVersionSchema.parse((await this.admin.call('GET', address)).body);
   }
 
   /** Starts a trial of a task through the API and returns its id. */
@@ -133,7 +143,7 @@ export class WholePlatform {
       const trial = await this.readTrial(id);
       if (until(trial)) return trial;
       if (Date.now() > deadline) {
-        const log = this.compose('logs', '--tail', '40', 'orchestrator');
+        const log = await this.compose('logs', '--tail', '40', 'orchestrator');
         throw new Error(`Still waiting for the trial:\n${JSON.stringify(trial)}\n${log}`);
       }
       await setTimeout(200);
@@ -150,58 +160,73 @@ export class WholePlatform {
   }
 
   /** The names of the trial containers and trial networks there are now. */
-  leftovers(): string[] {
+  async leftovers(): Promise<string[]> {
     const filter = ['--filter', `label=${PLATFORM_LABEL}=${this.name}`];
     return [
-      ...lines(docker(['ps', '--all', ...filter, '--format', '{{.Names}}'])),
-      ...lines(docker(['network', 'ls', ...filter, '--format', '{{.Name}}'])),
+      ...lines(await docker(['ps', '--all', ...filter, '--format', '{{.Names}}'])),
+      ...lines(await docker(['network', 'ls', ...filter, '--format', '{{.Name}}'])),
     ];
   }
 
   /** Waits until nothing of any trial is left: it is removed just after the result is saved. */
   async waitUntilClean(): Promise<void> {
     const deadline = Date.now() + 20_000;
-    while (this.leftovers().length > 0) {
-      if (Date.now() > deadline) throw new Error(`Left behind: ${this.leftovers().join(', ')}`);
+    for (;;) {
+      const left = await this.leftovers();
+      if (left.length === 0) return;
+      if (Date.now() > deadline) throw new Error(`Left behind: ${left.join(', ')}`);
       await setTimeout(200);
     }
   }
 
+  /** The address of a service on the control network, or of a trial's container on its own. */
+  async addressInside(container: string): Promise<string> {
+    const format = '{{json .NetworkSettings.Networks}}';
+    const networks = z
+      .record(z.string(), z.object({ IPAddress: z.string() }))
+      .parse(JSON.parse(await docker(['inspect', '--format', format, container])));
+    return (networks[`${this.name}_control`] ?? networks[container])?.IPAddress ?? '';
+  }
+
+  /** Runs JavaScript in a service's container, and returns what it printed. */
+  async runIn(service: string, script: string): Promise<string> {
+    return (await this.compose('exec', '-T', service, 'node', '--eval', script)).trim();
+  }
+
   /** The containers of trials that are running now. */
-  trialContainers(): string[] {
+  async trialContainers(): Promise<string[]> {
     const filters = [`label=${PLATFORM_LABEL}=${this.name}`, `label=${ATTEMPT_LABEL}`];
     const args = filters.flatMap((filter) => ['--filter', filter]);
-    return lines(docker(['ps', ...args, '--format', '{{.Names}}']));
+    return lines(await docker(['ps', ...args, '--format', '{{.Names}}']));
   }
 
   async stop(): Promise<void> {
-    this.compose('kill', 'orchestrator');
+    await this.compose('kill', 'orchestrator');
     const filter = ['--filter', `label=${PLATFORM_LABEL}=${this.name}`];
-    const containers = lines(docker(['ps', '--all', '--quiet', ...filter]));
-    if (containers.length > 0) docker(['rm', '--force', '--volumes', ...containers]);
-    const networks = lines(docker(['network', 'ls', '--quiet', ...filter]));
-    this.compose('down', '--volumes', '--rmi', 'local', '--timeout', '5');
-    if (networks.length > 0) docker(['network', 'rm', ...networks]);
+    const containers = lines(await docker(['ps', '--all', '--quiet', ...filter]));
+    if (containers.length > 0) await docker(['rm', '--force', '--volumes', ...containers]);
+    const networks = lines(await docker(['network', 'ls', '--quiet', ...filter]));
+    await this.compose('down', '--volumes', '--rmi', 'local', '--timeout', '5');
+    if (networks.length > 0) await docker(['network', 'rm', ...networks]);
     const filters = [`*:${this.name}`, `*/*:${this.name}`].flatMap((name) => [
       '--filter',
       `reference=${name}`,
     ]);
     const images = lines(
-      docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]),
+      await docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]),
     );
-    if (images.length > 0) docker(['image', 'rm', ...images]);
-    return Promise.resolve();
+    if (images.length > 0) await docker(['image', 'rm', ...images]);
   }
 }
 
-export function docker(args: string[], env: Record<string, string> = {}): string {
-  return execFileSync('docker', args, {
+/** Not in a blocking way: the connections a test holds open would go stale unnoticed. */
+export async function docker(args: string[], env: Record<string, string> = {}): Promise<string> {
+  const { stdout } = await promisify(execFile)('docker', args, {
     cwd: repo,
-    encoding: 'utf8',
     env: { ...process.env, ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 50_000_000,
   });
+  return stdout;
 }
 
 function lines(text: string): string[] {

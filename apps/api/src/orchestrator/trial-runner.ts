@@ -49,11 +49,15 @@ export class TrialRunner {
   async removeLeftovers(): Promise<void> {
     try {
       const left = await this.containers.attemptsLeft();
-      const running = await this.database.attempt.findMany({
-        where: { id: { in: left }, state: 'running' },
+      const inUse = await this.database.attempt.findMany({
+        where: {
+          id: { in: left },
+          // A trial that is going on removes its own.
+          OR: [{ state: 'running' }, { trialId: { in: [...this.going.keys()] } }],
+        },
         select: { id: true },
       });
-      const keep = new Set(running.map(({ id }) => id));
+      const keep = new Set(inUse.map(({ id }) => id));
       for (const id of left.filter((id) => !keep.has(id))) await this.cleanUp(id);
     } catch (error) {
       this.logger.warn(`Cannot look for what earlier trials left: ${String(error)}`);

@@ -29,6 +29,19 @@ export function runnerImages(tag: string): string[] {
   return execFileSync('docker', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
 }
 
+/** Removes the containers and networks of trials, which are not in the Compose file. */
+export function removeTrials(project: string): void {
+  const filter = ['--quiet', '--filter', `label=goblet.platform=${project}`];
+  const list = (...args: string[]) =>
+    execFileSync('docker', [...args, ...filter], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+  const containers = list('ps', '--all');
+  if (containers.length > 0) execFileSync('docker', ['rm', '--force', '--volumes', ...containers]);
+  const networks = list('network', 'ls');
+  if (networks.length > 0) execFileSync('docker', ['network', 'rm', ...networks]);
+}
+
 /** Removes the runner images. `down --rmi local` leaves them, as they belong to no service. */
 export function removeRunnerImages(tag: string): void {
   const images = runnerImages(tag);

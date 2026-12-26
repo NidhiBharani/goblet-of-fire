@@ -11,6 +11,8 @@ const forAnyHarness = {
   Overspend: 'overspend',
   'Model refusal': 'refusal',
   'Context limit': 'context-limit',
+  'Provider outage': 'unreachable',
+  'Rate limit': 'long-rate-limit',
 };
 
 /**
