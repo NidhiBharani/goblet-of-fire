@@ -82,6 +82,10 @@ _Avoid_: eval, job, study
 **Plan**:
 The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** per task and the hypothesis, fixed before the first **Trial**.
 
+**Experiment limit**:
+The most any **Experiment** may use of one thing: time, tokens, **Trials** at once, container size or outside addresses. An admin sets it for the whole platform.
+_Avoid_: quota, budget, cap
+
 **Run**:
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
