@@ -18,7 +18,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await platform.stop();
+  try {
+    await platform.waitUntilClean();
+  } finally {
+    await platform.stop();
+  }
 });
 
 test('under Limited the harness fetches pages of an allowed domain with its own tools', async () => {
