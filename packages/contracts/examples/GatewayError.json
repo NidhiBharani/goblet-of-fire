@@ -1,0 +1,26 @@
+{
+  "valid": {
+    "the step budget is spent": {
+      "message": "The trial has made all 30 of its model calls.",
+      "type": "budget_error",
+      "param": null,
+      "code": "step_budget_reached"
+    },
+    "past the model's context limit": {
+      "message": "This model's maximum context length is 128000 tokens.",
+      "type": "invalid_request_error",
+      "param": "messages",
+      "code": "context_length_exceeded"
+    }
+  },
+  "invalid": {
+    "a code that does not exist": {
+      "change": { "code": "bored" },
+      "fault": "code"
+    },
+    "no message": {
+      "remove": "message",
+      "fault": "message"
+    }
+  }
+}

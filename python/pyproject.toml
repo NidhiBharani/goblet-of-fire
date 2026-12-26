@@ -2,7 +2,7 @@
 name = "goblet"
 version = "0.0.0"
 requires-python = "==3.14.*"
-dependencies = ["goblet-contracts", "goblet-grading", "goblet-runner"]
+dependencies = ["goblet-adapter-kit", "goblet-contracts", "goblet-grading", "goblet-runner"]
 
 [dependency-groups]
 dev = [
@@ -19,16 +19,17 @@ dev = [
 package = false
 
 [tool.uv.workspace]
-members = ["contracts", "grading", "runner"]
+members = ["adapter_kit", "contracts", "grading", "runner"]
 
 [tool.uv.sources]
+goblet-adapter-kit = { workspace = true }
 goblet-contracts = { workspace = true }
 goblet-grading = { workspace = true }
 goblet-runner = { workspace = true }
 
 [tool.ruff]
 line-length = 100
-src = ["contracts/src", "grading/src", "runner/src"]
+src = ["adapter_kit/src", "contracts/src", "grading/src", "runner/src"]
 # Generated from the JSON Schema.
 extend-exclude = ["contracts/src/contracts/__init__.py"]
 
@@ -40,7 +41,9 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "ANN", "S", "SIM", "RUF"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["contracts", "grading", "runner"]
+include = ["adapter_kit", "contracts", "grading", "harnesses", "runner"]
 
 [tool.pytest]
-testpaths = ["contracts/tests", "grading/tests"]
+testpaths = ["contracts/tests", "grading/tests", "adapter_kit/tests", "harnesses"]
+# Gives every test the canned model and the runner images, and the option --harness.
+addopts = ["-p", "adapter_kit.plugin"]

@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "no_such_tool",
+          "arguments": {}
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "error": {
+        "status": 402,
+        "message": "The trial has spent its budget of 200000 tokens.",
+        "type": "budget_error",
+        "param": null,
+        "code": "token_budget_reached"
+      }
+    }
+  ]
+}

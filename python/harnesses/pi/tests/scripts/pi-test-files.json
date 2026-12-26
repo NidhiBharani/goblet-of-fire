@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "rm gone.txt; printf '\\377' > binary; head -c 6000000 /dev/zero > large; ln -s binary link; ln -s /etc/passwd outside; mkfifo pipe; mkdir empty deep; echo new > deep/new.txt; touch \"$(printf 'odd\\377')\"; (setsid sleep 600 &) ; echo done"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "Done.",
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    }
+  ]
+}

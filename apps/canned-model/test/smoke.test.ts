@@ -116,3 +116,17 @@ test('refuses a call for a rate-limited reply that does not name its session', a
   expect(response.status).toBe(400);
   expect(await response.json()).toMatchObject({ error: { code: 'session_required' } });
 });
+
+test('answers with the error a script spells out', async () => {
+  const response = await chat('What is the total? [canned-model: gateway-error]');
+
+  expect(response.status).toBe(402);
+  expect(await response.json()).toEqual({
+    error: {
+      message: 'The trial has made all 30 of its model calls.',
+      type: 'budget_error',
+      param: null,
+      code: 'step_budget_reached',
+    },
+  });
+});

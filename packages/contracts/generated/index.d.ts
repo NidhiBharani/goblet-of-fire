@@ -2,7 +2,8 @@
 /**
  * What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.
  */
-export type Contract = TrialSpec | TraceEvent | ExitCode | GradeRequest | GradeResult;
+export type Contract =
+  TrialSpec | TraceEvent | ExitCode | GradeRequest | GradeResult | TrialOutput | GatewayError | HarnessManifest;
 /**
  * A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
  */
@@ -411,7 +412,7 @@ export interface FinalAnswerMatches {
 export interface OutputFile {
   path: WorkspacePath;
   /**
-   * The file's text, or null when it is not UTF-8 text.
+   * The file's text, or null when it is not UTF-8 text or is too large to carry.
    */
   content: string | null;
 }
@@ -459,6 +460,49 @@ export interface CheckResult {
    */
   message: string;
 }
+/**
+ * What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
+ */
+export interface TrialOutput {
+  /**
+   * The agent's last message, or null when it gave none.
+   */
+  final_answer: string | null;
+  /**
+   * Files in the workspace that are new or differ from the starting files.
+   */
+  changed_files: OutputFile[];
+  /**
+   * Starting files that are gone.
+   */
+  removed_files: WorkspacePath[];
+}
+/**
+ * Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
+ */
+export interface GatewayError {
+  message: string;
+  type: string;
+  param: string | null;
+  code: "step_budget_reached" | "token_budget_reached" | "provider_fault" | "model_refused" | "context_length_exceeded";
+}
+/**
+ * What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.
+ */
+export interface HarnessManifest {
+  /**
+   * The name of its folder too.
+   */
+  name: string;
+  /**
+   * The exact version its image installs.
+   */
+  version: string;
+  /**
+   * Its runner image, without a tag.
+   */
+  image: string;
+}
 
 export declare const ExitCode: { readonly finished: 0; readonly budget_reached: 10; readonly harness_error: 20 };
 export declare class ContractError extends Error {}
@@ -472,3 +516,9 @@ export declare function parseExitCode(value: unknown): ExitCode;
 export declare function parseGradeRequest(value: unknown): GradeRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGradeResult(value: unknown): GradeResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTrialOutput(value: unknown): TrialOutput;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGatewayError(value: unknown): GatewayError;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseHarnessManifest(value: unknown): HarnessManifest;
