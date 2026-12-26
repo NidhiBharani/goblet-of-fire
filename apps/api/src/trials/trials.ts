@@ -1,0 +1,146 @@
+import {
+  ConflictException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { parseTraceEvent } from '@goblet/contracts';
+import { Database } from '../database/database.js';
+import { isId } from '../is-id.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import { networkPolicies, networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
+import { TrialQueue } from './trial-queue.js';
+import { checkResultSchema, type NewTrial, type TrialAnswer } from './trial.schema.js';
+
+@Injectable()
+export class Trials {
+  private readonly logger = new Logger(Trials.name);
+
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(TrialQueue) private readonly queue: TrialQueue,
+  ) {}
+
+  /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
+  async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
+    await this.checkVersions(projectId, versions);
+    const { id } = await this.plan(projectId, versions, startedById);
+    try {
+      await this.queue.add(id);
+    } catch (error) {
+      // Nothing would ever run it. It has no attempt yet, so nothing is lost with it.
+      await this.database.trial.deleteMany({ where: { id, state: 'planned' } });
+      this.logger.error(`Cannot queue a trial: ${String(error)}`);
+      throw new ServiceUnavailableException({
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+        message: 'The trial was not started: Redis, which holds the queue, is not reachable.',
+        notReachable: 'redis',
+      });
+    }
+    // The orchestrator may already have taken it further.
+    await this.database.trial.updateMany({
+      where: { id, state: 'planned' },
+      data: { state: 'queued' },
+    });
+    return { id };
+  }
+
+  private async checkVersions(
+    projectId: string,
+    { configVersionId, taskVersionId }: NewTrial,
+  ): Promise<void> {
+    const [config, task] = await Promise.all([
+      this.database.configVersion.findUnique({
+        where: { id: configVersionId, config: { projectId } },
+        select: { id: true },
+      }),
+      this.database.taskVersion.findUnique({
+        where: { id: taskVersionId, task: { projectId } },
+        select: { networkPolicy: true },
+      }),
+    ]);
+    if (!config) throw new NotFoundException('This project has no such config version.');
+    if (!task) throw new NotFoundException('This project has no such task version.');
+
+    const widest = this.settings.widestNetworkPolicy;
+    if (isWider(task.networkPolicy, widest)) {
+      throw new ConflictException(
+        `The trial was not started: the task needs the network policy ${networkPolicyNames[task.networkPolicy]}, and the widest this platform allows is ${networkPolicyNames[widest]}.`,
+      );
+    }
+  }
+
+  private async plan(
+    projectId: string,
+    { configVersionId, taskVersionId }: NewTrial,
+    createdById: string,
+  ): Promise<{ id: string }> {
+    return this.database.$transaction(async (transaction) => {
+      // Starts of the same task version take turns, so no two get the same index.
+      await transaction.$queryRaw`
+        SELECT "id" FROM "TaskVersion" WHERE "id" = ${taskVersionId}::uuid FOR NO KEY UPDATE`;
+      const { _max: last } = await transaction.trial.aggregate({
+        where: { configVersionId, taskVersionId },
+        _max: { index: true },
+      });
+      const index = (last.index ?? 0) + 1;
+      return transaction.trial.create({
+        data: { projectId, configVersionId, taskVersionId, index, createdById },
+        select: { id: true },
+      });
+    });
+  }
+
+  async read(projectId: string, id: string): Promise<TrialAnswer> {
+    const trial = isId(id)
+      ? await this.database.trial.findUnique({
+          where: { id, projectId },
+          include: {
+            configVersion: { include: { config: true } },
+            taskVersion: { include: { task: true } },
+            attempts: {
+              include: { trace: { orderBy: { position: 'asc' } } },
+              orderBy: { number: 'asc' },
+            },
+            checkResults: { orderBy: { position: 'asc' } },
+          },
+        })
+      : null;
+    if (!trial) throw new NotFoundException('This project has no such trial.');
+    const { index, state, configVersion, taskVersion, attempts, checkResults } = trial;
+    // A trial that waits for another attempt has no result yet, whatever its last one ended with.
+    const over = state !== 'planned' && state !== 'queued' && state !== 'running';
+    return {
+      id,
+      index,
+      state,
+      result: over ? (attempts.at(-1)?.ending ?? null) : null,
+      config: {
+        versionId: configVersion.id,
+        name: configVersion.config.name,
+        number: configVersion.number,
+      },
+      task: {
+        versionId: taskVersion.id,
+        name: taskVersion.task.name,
+        number: taskVersion.number,
+      },
+      attempts: attempts.map(({ number, state, ending, reason, trace }) => ({
+        number,
+        state,
+        ending,
+        reason,
+        trace: trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
+      })),
+      checkResults: checkResults.map(({ result }) => checkResultSchema.parse(result)),
+    };
+  }
+}
+
+function isWider(policy: NetworkPolicy, than: NetworkPolicy): boolean {
+  return networkPolicies.indexOf(policy) > networkPolicies.indexOf(than);
+}

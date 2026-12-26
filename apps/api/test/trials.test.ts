@@ -1,0 +1,248 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { Queue } from 'bullmq';
+import { Redis } from 'ioredis';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { z } from 'zod';
+import { Database } from '../src/database/database.js';
+import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import { freePort } from './services.js';
+
+let platform: Platform;
+let app: NestExpressApplication;
+let admin: Visitor;
+let project: string;
+let redis: Redis;
+/** The queue as the orchestrator will see it. */
+let queue: Queue;
+
+beforeAll(async () => {
+  platform = await Platform.start({ TEST_TASKS: '1' });
+  const started = await platform.startApi();
+  ({ app } = started);
+  admin = new Visitor(started.origin);
+  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  const session = z
+    .object({ projects: z.array(z.object({ id: z.string() })) })
+    .parse((await admin.call('GET', '/api/session')).body);
+  project = session.projects[0]?.id ?? '';
+  redis = new Redis(platform.settings().redisUrl);
+  queue = new Queue('trials', { connection: redis });
+});
+
+afterAll(async () => {
+  await queue.close();
+  redis.disconnect();
+  await app.close();
+  await platform.stop();
+});
+
+async function start(taskName?: string, visitor = admin) {
+  const versions = await versionsToRun(visitor, project, taskName);
+  return visitor.call('POST', `/api/projects/${project}/trials`, versions);
+}
+
+async function startedId(taskName?: string): Promise<string> {
+  const { status, body } = await start(taskName);
+  expect(status).toBe(202);
+  return z.object({ id: z.string() }).parse(body).id;
+}
+
+async function read(id: string) {
+  return admin.call('GET', `/api/projects/${project}/trials/${id}`);
+}
+
+test('a started trial is queued, and names the exact versions it runs with', async () => {
+  const versions = await versionsToRun(admin, project);
+
+  const id = await startedId();
+
+  expect(await read(id)).toEqual({
+    status: 200,
+    body: {
+      id,
+      index: 1,
+      state: 'queued',
+      result: null,
+      config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
+      task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
+      attempts: [],
+      checkResults: [],
+    },
+  });
+  expect((await queue.getWaiting()).map(({ data }) => data as unknown)).toEqual([{ trialId: id }]);
+});
+
+test('trials of the same versions started at once each get an index of their own', async () => {
+  const ids = await Promise.all(Array.from({ length: 5 }, () => startedId('Wrong answer')));
+
+  const answers = await Promise.all(ids.map(read));
+  const indexes = answers.map(({ body }) => z.object({ index: z.number() }).parse(body).index);
+  expect(indexes.sort()).toEqual([1, 2, 3, 4, 5]);
+});
+
+const limitedTask = 'Address probe, limited';
+const internetTask = 'Address probe, internet';
+
+test.each([
+  { widest: '', refused: { [limitedTask]: 'Limited', [internetTask]: 'Internet' } },
+  { widest: 'limited', refused: { [internetTask]: 'Internet' } },
+  { widest: 'internet', refused: {} },
+])('with the widest network policy "$widest" a wider task is refused', async (allowed) => {
+  const names: Record<string, string> = { limited: 'Limited' };
+  const other = await platform.startApi({ env: { WIDEST_NETWORK_POLICY: allowed.widest } });
+  const visitor = new Visitor(other.origin);
+  visitor.cookie = admin.cookie;
+  const refused: Record<string, string | undefined> = allowed.refused;
+  const queued = await queue.count();
+
+  for (const task of [limitedTask, internetTask]) {
+    const policy = refused[task];
+    const answer = await start(task, visitor);
+    if (policy === undefined) {
+      expect(answer.status, task).toBe(202);
+    } else {
+      const widest = names[allowed.widest] ?? 'No internet';
+      expect(answer, task).toMatchObject({
+        status: 409,
+        body: {
+          message: `The trial was not started: the task needs the network policy ${policy}, and the widest this platform allows is ${widest}.`,
+        },
+      });
+    }
+  }
+  expect((await queue.count()) - queued).toBe(2 - Object.keys(refused).length);
+  await other.app.close();
+});
+
+test('only versions of the project can be started', async () => {
+  const versions = await versionsToRun(admin, project);
+  const nothing = '00000000-0000-7000-8000-000000000000';
+  const post = async (body: object) =>
+    (await admin.call('POST', `/api/projects/${project}/trials`, body)).status;
+
+  expect(await post({ ...versions, configVersionId: nothing })).toBe(404);
+  expect(await post({ ...versions, taskVersionId: nothing })).toBe(404);
+  expect(await post({ configVersionId: versions.configVersionId })).toBe(400);
+  expect((await read(nothing)).status).toBe(404);
+  expect((await read('not-an-id')).status).toBe(404);
+});
+
+test('without Redis the start is refused with the reason, and leaves no trial behind', async () => {
+  const redisUrl = `redis://127.0.0.1:${String(await freePort())}`;
+  const other = await platform.startApi({ env: { REDIS_URL: redisUrl } });
+  const visitor = new Visitor(other.origin);
+  visitor.cookie = admin.cookie;
+
+  expect(await start('Long wait', visitor)).toMatchObject({
+    status: 503,
+    body: { notReachable: 'redis' },
+  });
+
+  // The next one is still the first.
+  expect((await read(await startedId('Long wait'))).body).toMatchObject({ index: 1 });
+  await other.app.close();
+});
+
+const started = {
+  type: 'session_started',
+  time: '2026-12-26T10:00:00.000Z',
+  session: 1,
+  harness_version: '1.0.0',
+  settings: {
+    model: 'deepseek-v4-pro',
+    temperature: null,
+    thinking_effort: null,
+    max_output_tokens: null,
+  },
+};
+const ended = {
+  type: 'session_ended',
+  time: '2026-12-26T10:00:09.000Z',
+  session: 1,
+  reason: 'finished',
+};
+const checkResult = {
+  name: 'Total stated',
+  looked_at: 'The final answer',
+  expected: String.raw`\b42\b`,
+  found: 'The total is 42.',
+  outcome: 'passed',
+  message: 'The pattern is in the final answer.',
+};
+
+test('a retry is an attempt of the same trial, and only the last decides the result', async () => {
+  const id = await startedId();
+  // Only the orchestrator writes these, and nothing runs a trial yet, so the test writes them.
+  const database = new Database(platform.settings());
+  await database.attempt.create({
+    data: {
+      trialId: id,
+      number: 1,
+      state: 'fault',
+      ending: 'not_scored_container_fault',
+      reason: 'The container did not start.',
+    },
+  });
+  const first = {
+    number: 1,
+    state: 'fault',
+    ending: 'not_scored_container_fault',
+    reason: 'The container did not start.',
+    trace: [],
+  };
+  // It waits for its next attempt.
+  expect((await read(id)).body).toMatchObject({
+    state: 'queued',
+    result: null,
+    attempts: [first],
+  });
+
+  await database.attempt.create({
+    data: {
+      trialId: id,
+      number: 2,
+      state: 'graded',
+      ending: 'passed',
+      trace: {
+        create: [
+          { position: 2, event: ended },
+          { position: 1, event: started },
+        ],
+      },
+    },
+  });
+  await database.trial.update({
+    where: { id },
+    data: { state: 'graded', checkResults: { create: { position: 1, result: checkResult } } },
+  });
+  await database.$disconnect();
+
+  expect((await read(id)).body).toMatchObject({
+    id,
+    state: 'graded',
+    result: 'passed',
+    attempts: [
+      first,
+      { number: 2, state: 'graded', ending: 'passed', reason: null, trace: [started, ended] },
+    ],
+    checkResults: [checkResult],
+  });
+});
+
+test('a saved version is never changed or removed, not even in the database', async () => {
+  const versions = await versionsToRun(admin, project);
+  const database = new Database(platform.settings());
+  const config = { where: { id: versions.configVersionId } };
+  const task = { where: { id: versions.taskVersionId } };
+
+  const refusal = /never changed or deleted/;
+  await expect(database.configVersion.update({ ...config, data: { note: 'x' } })).rejects.toThrow(
+    refusal,
+  );
+  await expect(database.taskVersion.update({ ...task, data: { note: 'x' } })).rejects.toThrow(
+    refusal,
+  );
+  await expect(database.configVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.taskVersion.deleteMany()).rejects.toThrow(refusal);
+  await database.$disconnect();
+});

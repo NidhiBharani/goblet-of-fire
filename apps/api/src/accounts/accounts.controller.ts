@@ -78,7 +78,7 @@ export class AccountsController {
     const projects = await this.database.project.findMany({
       where: admin ? {} : { id: { in: roles.map(({ projectId }) => projectId) } },
       select: { id: true, name: true },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return {
       account: { id, name, email },

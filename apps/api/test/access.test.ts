@@ -5,7 +5,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 
 type Grant = 'yes' | 'own' | 'not-own' | undefined;
 
@@ -24,8 +24,24 @@ type Access =
   | 'open'
   /** Any account, even one with no role. */
   | 'any account'
-  /** The row of the sheet the route follows, and the address to call where it is not the route's own. */
-  | { permission: string; at?: (project: string) => string };
+  /**
+   * The row of the sheet the route follows, the address to call where it is not the route's own, and
+   * what to send.
+   */
+  | { permission: string; at?: (project: Project) => string; body?: (project: Project) => object };
+
+/** A project with something in it to call each route about. */
+interface Project {
+  id: string;
+  configVersionId: string;
+  taskVersionId: string;
+  trialId: string;
+}
+
+const inProject =
+  (rest: (project: Project) => string) =>
+  (project: Project): string =>
+    `/api/projects/${project.id}/${rest(project)}`;
 
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
@@ -37,7 +53,32 @@ const routes: Record<string, Access> = {
   'GET /api/session': { permission: 'project.view' },
   'GET /api/projects/:projectId': {
     permission: 'project.view',
-    at: (project: string) => `/api/projects/${project}`,
+    at: ({ id }: Project) => `/api/projects/${id}`,
+  },
+  'GET /api/projects/:projectId/configs': {
+    permission: 'config.view',
+    at: inProject(() => 'configs'),
+  },
+  'GET /api/projects/:projectId/config-versions/:versionId': {
+    permission: 'config.view',
+    at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
+  },
+  'GET /api/projects/:projectId/tasks': {
+    permission: 'task.view',
+    at: inProject(() => 'tasks'),
+  },
+  'GET /api/projects/:projectId/task-versions/:versionId': {
+    permission: 'task.view',
+    at: inProject(({ taskVersionId }) => `task-versions/${taskVersionId}`),
+  },
+  'POST /api/projects/:projectId/trials': {
+    permission: 'experiment.run',
+    at: inProject(() => 'trials'),
+    body: ({ configVersionId, taskVersionId }) => ({ configVersionId, taskVersionId }),
+  },
+  'GET /api/projects/:projectId/trials/:trialId': {
+    permission: 'experiment.view',
+    at: inProject(({ trialId }) => `trials/${trialId}`),
   },
   'GET /api/status': { permission: 'status.view' },
 };
@@ -84,8 +125,8 @@ let probe: { app: NestExpressApplication; origin: string };
 let admin: Visitor;
 let engineer: Visitor;
 let noRole: Visitor;
-let engineersProject: string;
-let otherProject: string;
+let engineersProject: Project;
+let otherProject: Project;
 
 beforeAll(async () => {
   platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword });
@@ -101,16 +142,24 @@ beforeAll(async () => {
 
   const engineers = (await sessionOf(engineer)).projects;
   expect(engineers).toHaveLength(1);
-  engineersProject = engineers[0]?.id ?? '';
-  const others = (await sessionOf(admin)).projects.filter(({ id }) => id !== engineersProject);
-  otherProject = others[0]?.id ?? '';
-  expect(otherProject).not.toBe('');
+  engineersProject = await projectToCall(engineers[0]?.id ?? '');
+  const others = (await sessionOf(admin)).projects.filter(({ id }) => id !== engineersProject.id);
+  expect(others).toHaveLength(1);
+  otherProject = await projectToCall(others[0]?.id ?? '');
 });
 
 afterAll(async () => {
   await Promise.all([app.close(), probe.app.close()]);
   await platform.stop();
 });
+
+/** Starts a trial as the admin, so that there is one to read. */
+async function projectToCall(id: string): Promise<Project> {
+  const versions = await versionsToRun(admin, id);
+  const { status, body } = await admin.call('POST', `/api/projects/${id}/trials`, versions);
+  expect(status).toBe(202);
+  return { id, ...versions, trialId: z.object({ id: z.string() }).parse(body).id };
+}
 
 async function sessionOf(visitor: Visitor) {
   const { status, body } = await visitor.call('GET', '/api/session');
@@ -165,9 +214,9 @@ test('every route allows and refuses each role as its row says', async () => {
       expect([200, 400], route).toContain(status);
       continue;
     }
-    const call = async (visitor: Visitor, project: string) => {
-      const path = access === 'any account' ? pattern : (access.at?.(project) ?? pattern);
-      return visitor.call(method, path);
+    const call = async (visitor: Visitor, project: Project) => {
+      if (access === 'any account') return visitor.call(method, pattern);
+      return visitor.call(method, access.at?.(project) ?? pattern, access.body?.(project));
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
     if (access === 'any account') continue;
@@ -200,11 +249,11 @@ test('an account with no role can only sign out', async () => {
 });
 
 test('a project shows its name to those with a role in it', async () => {
-  const address = `/api/projects/${engineersProject}`;
+  const address = `/api/projects/${engineersProject.id}`;
 
   expect((await engineer.call('GET', address)).body).toEqual({
-    id: engineersProject,
-    name: 'Engineer project',
+    id: engineersProject.id,
+    name: 'Sample project',
   });
 });
 
@@ -216,6 +265,30 @@ test.each(['not-an-id', '00000000-0000-7000-8000-000000000000'])(
   },
 );
 
+test('an engineer sees the expected value of every check, as an admin does', async () => {
+  const { id, taskVersionId } = engineersProject;
+  const address = `/api/projects/${id}/task-versions/${taskVersionId}`;
+  const seen = await engineer.call('GET', address);
+
+  expect(seen.body).toMatchObject({ checks: [{ expected: String.raw`\b42\b` }] });
+  expect(seen).toEqual(await admin.call('GET', address));
+});
+
+test("nothing of one project is reached through another project's address", async () => {
+  const { id } = engineersProject;
+  const { configVersionId, taskVersionId, trialId } = otherProject;
+  for (const path of [
+    `config-versions/${configVersionId}`,
+    `task-versions/${taskVersionId}`,
+    `trials/${trialId}`,
+  ]) {
+    expect((await engineer.call('GET', `/api/projects/${id}/${path}`)).status, path).toBe(404);
+  }
+  const versions = { configVersionId, taskVersionId };
+  const start = await engineer.call('POST', `/api/projects/${id}/trials`, versions);
+  expect(start.status).toBe(404);
+});
+
 test('a route that names no permission is refused, even for an admin', async () => {
   expect((await onProbe(admin).call('GET', '/api/probe/unnamed')).status).toBe(403);
   expect((await onProbe(engineer).call('GET', '/api/probe/unnamed')).status).toBe(403);
@@ -224,8 +297,8 @@ test('a route that names no permission is refused, even for an admin', async () 
 test('Own opens only what the person created, in a project they have a role in', async () => {
   const me = (await sessionOf(engineer)).account.id;
   const someoneElse = (await sessionOf(admin)).account.id;
-  const statusOf = async (visitor: Visitor, kind: string, project: string, owner: string) =>
-    (await onProbe(visitor).call('GET', `/api/probe/${kind}/${project}/${owner}`)).status;
+  const statusOf = async (visitor: Visitor, kind: string, project: Project, owner: string) =>
+    (await onProbe(visitor).call('GET', `/api/probe/${kind}/${project.id}/${owner}`)).status;
 
   expect(await statusOf(engineer, 'own', engineersProject, me)).toBe(200);
   expect(await statusOf(engineer, 'own', engineersProject, someoneElse)).toBe(403);
@@ -236,7 +309,7 @@ test('Own opens only what the person created, in a project they have a role in',
   expect(await statusOf(admin, 'not-own', otherProject, someoneElse)).toBe(403);
 });
 
-test('a default start makes no test account and no project', async () => {
+test('a default start makes no test account and only the sample project', async () => {
   const plain = await Platform.start();
   const started = await plain.startApi();
   const log = await plain.setUp();
@@ -244,7 +317,7 @@ test('a default start makes no test account and no project', async () => {
   await usePasswordLink(owner, log, newPassword());
 
   expect(log).not.toContain('test.example');
-  expect((await sessionOf(owner)).projects).toEqual([]);
+  expect((await sessionOf(owner)).projects.map(({ name }) => name)).toEqual(['Sample project']);
   const other = await new Visitor(started.origin).signIn('engineer@test.example', testPassword);
   expect(other.status).toBe(401);
   await started.app.close();

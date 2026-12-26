@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import type { Type } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { vi } from 'vitest';
+import { z } from 'zod';
 import { createApp } from '../src/app.js';
 import { readSettingsOrExit, type Settings } from '../src/settings.js';
 import { setUp } from '../src/setup/set-up.js';
@@ -57,6 +58,9 @@ export class Visitor {
 
 export const adminEmail = 'mara@shop.example';
 
+/** Where this repo keeps its harnesses. */
+export const harnessesFolder = resolve(import.meta.dirname, '../../../python/harnesses');
+
 /** A platform with its own empty PostgreSQL and Redis. */
 export class Platform {
   private constructor(
@@ -78,6 +82,7 @@ export class Platform {
       REDIS_URL: redis.url,
       GRADING_URL: 'http://127.0.0.1:1',
       ADMIN_EMAIL: adminEmail,
+      HARNESSES_FOLDER: harnessesFolder,
       ...env,
     });
   }
@@ -121,6 +126,22 @@ export async function usePasswordLink(
   password: string,
 ): Promise<Answer> {
   return visitor.call('POST', '/api/password-link/use', { token: linkToken(setupLog), password });
+}
+
+const versionsSchema = z.array(z.object({ versionId: z.string(), name: z.string() }));
+
+/** The first config version of a project, and its task version with this name. */
+export async function versionsToRun(
+  visitor: Visitor,
+  projectId: string,
+  taskName = 'Order total',
+): Promise<{ configVersionId: string; taskVersionId: string }> {
+  const list = async (kind: string) =>
+    versionsSchema.parse((await visitor.call('GET', `/api/projects/${projectId}/${kind}`)).body);
+  const [config] = await list('configs');
+  const task = (await list('tasks')).find(({ name }) => name === taskName);
+  if (!config || !task) throw new Error(`The project has no config, or no task "${taskName}"`);
+  return { configVersionId: config.versionId, taskVersionId: task.versionId };
 }
 
 const HOUR_MS = 3_600_000;

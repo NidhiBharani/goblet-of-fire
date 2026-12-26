@@ -26,6 +26,9 @@ model Account {
   passwordLink    PasswordLink?
   roles           ProjectRole[]
   projects        Project[]
+  configs         Config[]
+  tasks           Task[]
+  trials          Trial[]
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -64,6 +67,9 @@ model Project {
   createdById String        @db.Uuid
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   roles       ProjectRole[]
+  configs     Config[]
+  tasks       Task[]
+  trials      Trial[]
 }
 
 /// The roles a person can have in a project. Admin is not one: it is on the account.
@@ -80,4 +86,195 @@ model ProjectRole {
 
   @@id([accountId, projectId, role])
   @@index([projectId])
+}
+
+/// An installed version of a harness. Insert-only: a trigger refuses any change.
+model HarnessBuild {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  name           String
+  version        String
+  /// The runner image, without a tag.
+  image          String
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  configVersions ConfigVersion[]
+
+  @@unique([name, version])
+}
+
+/// A model name on the proxy link. Insert-only: a trigger refuses any change.
+model ModelEntry {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  name           String
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  configVersions ConfigVersion[]
+}
+
+model Config {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  projectId   String          @db.Uuid
+  project     Project         @relation(fields: [projectId], references: [id])
+  name        String
+  createdById String          @db.Uuid
+  createdBy   Account         @relation(fields: [createdById], references: [id])
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  versions    ConfigVersion[]
+
+  @@index([projectId])
+}
+
+/// Insert-only: a trigger refuses any change.
+model ConfigVersion {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  configId       String       @db.Uuid
+  config         Config       @relation(fields: [configId], references: [id])
+  number         Int
+  /// Why it was made.
+  note           String
+  harnessBuildId String       @db.Uuid
+  harnessBuild   HarnessBuild @relation(fields: [harnessBuildId], references: [id])
+  modelEntryId   String       @db.Uuid
+  modelEntry     ModelEntry   @relation(fields: [modelEntryId], references: [id])
+  /// `configSettingsSchema` in src/configs/config.schema.ts.
+  settings       Json
+  /// SHA-256 of what the version holds. Equal hashes mean equal content.
+  contentHash    String
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  trials         Trial[]
+
+  @@unique([configId, number])
+}
+
+model Task {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  projectId   String        @db.Uuid
+  project     Project       @relation(fields: [projectId], references: [id])
+  name        String
+  createdById String        @db.Uuid
+  createdBy   Account       @relation(fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  versions    TaskVersion[]
+
+  @@index([projectId])
+}
+
+/// What a trial's container may reach (ADR-0007), narrowest first.
+enum NetworkPolicy {
+  no_internet
+  limited
+  internet
+}
+
+/// Insert-only: a trigger refuses any change.
+model TaskVersion {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  taskId         String        @db.Uuid
+  task           Task          @relation(fields: [taskId], references: [id])
+  number         Int
+  /// Why it was made.
+  note           String
+  question       String
+  /// `StartingFile[]` in the contracts.
+  startingFiles  Json
+  /// `Check[]` in the contracts.
+  checks         Json
+  networkPolicy  NetworkPolicy @default(no_internet)
+  /// Empty unless the policy is limited.
+  allowedDomains String[]
+  /// SHA-256 of what the version holds. Equal hashes mean equal content.
+  contentHash    String
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  trials         Trial[]
+
+  @@unique([taskId, number])
+}
+
+/// `fault` is a harness, provider or container fault. The last attempt says which.
+enum TrialState {
+  planned
+  queued
+  running
+  completed
+  timed_out
+  fault
+  graded
+}
+
+model Trial {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  projectId       String        @db.Uuid
+  project         Project       @relation(fields: [projectId], references: [id])
+  configVersionId String        @db.Uuid
+  configVersion   ConfigVersion @relation(fields: [configVersionId], references: [id])
+  taskVersionId   String        @db.Uuid
+  taskVersion     TaskVersion   @relation(fields: [taskVersionId], references: [id])
+  /// Counts the trials of one config version on one task version, from 1.
+  index           Int
+  state           TrialState    @default(planned)
+  createdById     String        @db.Uuid
+  createdBy       Account       @relation(fields: [createdById], references: [id])
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  attempts        Attempt[]
+  checkResults    CheckResult[]
+
+  @@unique([configVersionId, taskVersionId, index])
+  @@index([projectId])
+}
+
+enum AttemptState {
+  running
+  completed
+  timed_out
+  fault
+  graded
+}
+
+/// The trial results in docs/prd/rules.md that the platform can give so far.
+enum TrialResult {
+  passed
+  failed_wrong_result
+  failed_out_of_budget
+  failed_harness_crash
+  failed_broke_container
+  failed_model_refused
+  not_scored_provider_fault
+  not_scored_container_fault
+}
+
+/// One execution of a trial in its own container. A retry adds one to the same trial.
+model Attempt {
+  id      String       @id @default(uuid(7)) @db.Uuid
+  trialId String       @db.Uuid
+  trial   Trial        @relation(fields: [trialId], references: [id])
+  /// From 1.
+  number  Int
+  state   AttemptState @default(running)
+  /// Which trial result it ended with. Only the last attempt decides the trial's.
+  ending  TrialResult?
+  /// Why it ended so, in plain words.
+  reason  String?
+  trace   TraceEvent[]
+
+  @@unique([trialId, number])
+}
+
+model TraceEvent {
+  attemptId String  @db.Uuid
+  attempt   Attempt @relation(fields: [attemptId], references: [id])
+  /// Its place in the trace.
+  position  Int
+  /// `TraceEvent` in the contracts.
+  event     Json
+
+  @@id([attemptId, position])
+}
+
+model CheckResult {
+  trialId  String @db.Uuid
+  trial    Trial  @relation(fields: [trialId], references: [id])
+  /// The place of its check in the task version.
+  position Int
+  /// `CheckResult` in the contracts.
+  result   Json
+
+  @@id([trialId, position])
 }
