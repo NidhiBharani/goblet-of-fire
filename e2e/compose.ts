@@ -8,6 +8,13 @@ export function compose(...args: string[]): void {
   execFileSync('docker', ['compose', ...args], { cwd: root, stdio: 'inherit' });
 }
 
+/** Runs SQL on the platform's database, for what no route can make yet. */
+export function query(sql: string): void {
+  const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--quiet'];
+  const args = ['compose', 'exec', '--no-tty', 'postgres', ...psql];
+  execFileSync('docker', args, { cwd: root, input: sql, stdio: ['pipe', 'inherit', 'inherit'] });
+}
+
 /** The address of the one published port. */
 export function publishedAddress(): string {
   const args = ['compose', 'port', 'web', '8080'];
