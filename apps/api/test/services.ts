@@ -1,4 +1,5 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type Socket } from 'node:net';
 import { resolve } from 'node:path';
@@ -49,20 +50,29 @@ export async function startRedis(): Promise<RunningService> {
   };
 }
 
-/** Starts the real grading service from this repo. */
+/** Starts the real grading service from this repo, in its own image. */
 export async function startGradingService(): Promise<RunningService> {
-  const port = String(await freePort());
-  const python = resolve(repo, 'python');
-  const args = ['run', '--directory', python, 'uvicorn', 'grading.app:app', '--port', port];
-  const child = spawn('uv', args, { stdio: 'ignore' });
-  const exited = once(child, 'exit');
-  const url = `http://127.0.0.1:${port}`;
-  await waitUntilAnswering(`${url}/health`);
+  // Runs on one machine never share an image, so each can remove its own.
+  const image = `gof-test-grading-${randomBytes(4).toString('hex')}`;
+  const build = [
+    'build',
+    '--quiet',
+    '--target',
+    'grading',
+    '--tag',
+    image,
+    resolve(repo, 'python/'),
+  ];
+  execFileSync('docker', build, { stdio: 'pipe' });
+  const container = await new GenericContainer(image)
+    .withExposedPorts(8000)
+    .withWaitStrategy(Wait.forHttp('/health', 8000))
+    .start();
   return {
-    url,
+    url: `http://${container.getHost()}:${String(container.getMappedPort(8000))}`,
     stop: async () => {
-      child.kill();
-      await exited;
+      await container.stop();
+      execFileSync('docker', ['image', 'rm', image], { stdio: 'pipe' });
     },
   };
 }
@@ -96,17 +106,4 @@ export async function startSilentServer(): Promise<{ port: number; stop: () => P
       await once(server, 'close');
     },
   };
-}
-
-async function waitUntilAnswering(url: string): Promise<void> {
-  const deadline = Date.now() + 20_000;
-  while (Date.now() < deadline) {
-    try {
-      await fetch(url);
-      return;
-    } catch {
-      await new Promise((done) => setTimeout(done, 100));
-    }
-  }
-  throw new Error(`Nothing answered at ${url}`);
 }

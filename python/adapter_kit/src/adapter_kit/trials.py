@@ -192,9 +192,10 @@ class Trials:
 
 
 def _wait_until_healthy(container: str) -> None:
-    ask = "if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)"
+    # The image says how to ask it.
+    state = ("inspect", "--format", "{{.State.Health.Status}}", container)
     deadline = time.monotonic() + 30
-    while docker("exec", container, "node", "--eval", ask, check=False).returncode != 0:
+    while docker(*state).stdout.strip() != "healthy":
         if time.monotonic() > deadline:
             raise RuntimeError(docker("logs", container).stdout)
         time.sleep(0.2)
