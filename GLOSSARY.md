@@ -142,6 +142,14 @@ _Avoid_: result, outcome, winner
 **Failure category**:
 The kind of failure a failed **Trial** shows, such as a loop or a limit reached.
 
+**Cross-check**:
+The same **Task** version run on other **Configs**, started by a person from a failed **Trial** to test a hypothesis. Its trials never enter a **Verdict**.
+_Avoid_: retry, rerun
+
+**Diagnosis**:
+The cause a person assigns to a failed **Trial**: model, harness, config, task or platform. The platform never assigns one.
+_Avoid_: root cause, auto-label
+
 ### Review
 
 **Review mode**:
