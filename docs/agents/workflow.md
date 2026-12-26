@@ -13,8 +13,8 @@ How work moves in this repo. It follows Matt Pocock's skills in `.claude/skills`
 
 1. One trial end to end.
 2. Experiments: plan, queue, trials, limits, retries, verdict.
-3. Models, adapters, capability map, both real harnesses.
-4. Tasks, rubrics, judge calibration, task review.
+3. Models, adapters, capability map, both real harnesses, creating and editing configs.
+4. Tasks, the unit-test check, rubrics, judge calibration, task review.
 5. Versions, trail, run history, reports, export, failure analysis.
 6. Chat and API, accounts and email in full, then the Should list.
 
@@ -25,10 +25,10 @@ Tests live only at these four seams.
 | Seam | Catches | Misses |
 |---|---|---|
 | API over HTTP, against real PostgreSQL and Redis | Rules, permissions, state changes | How the UI looks |
-| Adapter contract: trial spec in, trace events and exit code out | Adapter drift, on the fake harness and each real one | Model quality |
+| Adapter contract: trial spec in, trace events and exit code out | Adapter drift, on every real harness run against the canned model | Model quality |
 | Grading service over HTTP, against hand-worked examples | Wrong checks, judge handling, wrong statistics | Judge quality |
 | Browser flows (Playwright), one main journey per role | Broken screens and wiring | Slow, so few |
 
 ## Spending
 
-Automated tests use the fake harness and canned model replies and cost nothing. Real model calls during the build are capped at 25 USD in total. The proxy link and key live in `.env`, never in chat, commits or issues.
+Automated tests run real harnesses against the canned model and cost nothing. Real model calls during the build are capped at 25 USD in total. The proxy link and key live in `.env`, never in chat, commits or issues.

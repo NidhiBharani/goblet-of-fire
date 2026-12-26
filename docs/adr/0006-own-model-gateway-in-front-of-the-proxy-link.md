@@ -8,4 +8,4 @@ Trial containers never call LiteLLM directly. They call a small gateway service 
 
 ## Consequences
 
-The gateway is the only service on both the sandbox network and the control network. Model call events in a trace come from the gateway, not from the adapter.
+The gateway is the only service on both the control network and the trial networks; it is joined to each trial's own network (ADR-0007). The egress proxy joins trial networks too, but never the control network. Model call events in a trace come from the gateway, not from the adapter.
