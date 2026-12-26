@@ -1,14 +1,14 @@
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { Queue } from 'bullmq';
+import { z } from 'zod';
 import { answerInTime } from '../answer-in-time.js';
 import { RedisConnection } from '../redis/redis-connection.js';
 
 /** The queue between the API and the orchestrator. */
 export const TRIAL_QUEUE = 'trials';
 
-export interface TrialJob {
-  trialId: string;
-}
+export const trialJobSchema = z.object({ trialId: z.uuid() });
+type TrialJob = z.infer<typeof trialJobSchema>;
 
 @Injectable()
 export class TrialQueue implements OnApplicationShutdown {

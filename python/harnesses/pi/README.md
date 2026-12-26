@@ -20,7 +20,7 @@ Canned-model scripts that drive the real Pi through its own tools. A question pi
 | `pi-probe-limits` | Says what the container may use, and the folders where it can write |
 | `pi-listen` | Serves HTTP on port 8000 for up to 10 minutes |
 | `pi-odd-text` | Writes a file with a NUL in it, and answers with half a character |
-| `pi-freeze` | Stops the Pi process without ending it, so that it does not answer a stop signal |
+| `pi-freeze` | Changes, removes and links files in the workspace, then stops the Pi process without ending it, so that it does not answer a stop signal |
 | `pi-stop-runner` | Sends the stop signal to the container's first process, as only the platform should |
 | `pi-loop` | Lists the workspace, again and again, for ever |
 | `pi-crash` | Kills the Pi process |
