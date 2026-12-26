@@ -10,6 +10,8 @@ export type Contract =
   | GradeResult
   | ComparisonRequest
   | ComparisonResult
+  | SampleSizeRequest
+  | SampleSizeResult
   | TrialOutput
   | GatewayError
   | HarnessManifest;
@@ -735,6 +737,143 @@ export interface ComparisonMethod {
   seed: number;
 }
 /**
+ * The size of a plan and the two pass rates it should tell apart, for the grading service to say how many main tasks that takes.
+ */
+export interface SampleSizeRequest {
+  /**
+   * The main tasks the plan has. Zero while none is chosen. The most is also the most the planner tries.
+   */
+  tasks: number;
+  /**
+   * Trials per main task, for each config.
+   */
+  trials: number;
+  /**
+   * The configs that run, the baseline included.
+   */
+  configs: number;
+  /**
+   * The planned comparisons. Each one more raises the bar for a verdict.
+   */
+  comparisons: number;
+  /**
+   * The mean pass rate of the baseline over the main tasks, such as 0.95.
+   */
+  baseline_pass_rate: number;
+  /**
+   * The mean pass rate expected of the config compared with it, such as 0.99.
+   */
+  expected_pass_rate: number;
+  /**
+   * How much the change varies between tasks, as a standard deviation. Zero when every task changes by the same amount.
+   */
+  variation: number;
+  /**
+   * The confidence level of the experiment, such as 0.95.
+   */
+  level: number;
+  /**
+   * Where the random numbers start. The same request with the same seed gives the same result.
+   */
+  seed: number;
+}
+/**
+ * The grading service's answer to a sample size request. Differences are fractions: 0.04 is 4 points.
+ */
+export interface SampleSizeResult {
+  /**
+   * Tasks x trials x configs, before retries.
+   */
+  trials_to_run: number;
+  simulated: SimulatedSampleSize;
+  approximation: SampleSizeApproximation;
+  method: SampleSizeMethod;
+}
+/**
+ * The answer: how often simulated runs of the platform's own test find the gap, at the strictest step of the Holm method and with the 10 main tasks a verdict needs.
+ */
+export interface SimulatedSampleSize {
+  /**
+   * Whether the plan's main tasks are enough. no_gap when the two pass rates are equal.
+   */
+  main_tasks: "sufficient" | "too_few" | "no_gap";
+  /**
+   * The main tasks it takes. no_gap when the two pass rates are equal, too_many when it takes more than the planner tries.
+   */
+  tasks_required: number | ("no_gap" | "too_many");
+  /**
+   * What the plan's main tasks could detect when they are too few. Null when they are not, and when no gap at all would get a verdict, as with fewer than 10 main tasks.
+   */
+  detectable_gap: DetectableGap | null;
+}
+/**
+ * The smallest change from the baseline pass rate that a plan would find, to a whole point. It goes the way of the expected pass rate, or the other way when the pass rate has no room left on that side.
+ */
+export interface DetectableGap {
+  /**
+   * The pass rate the other config would need.
+   */
+  pass_rate: number;
+  /**
+   * That pass rate minus the baseline's.
+   */
+  difference: number;
+}
+/**
+ * The figures of the Run size sheet (docs/prd/run-size.md), from formulas and not from simulated runs. They stand beside the answer and never replace it.
+ */
+export interface SampleSizeApproximation {
+  /**
+   * How far the interval would reach either side of the measured difference, at the strictest step of the Holm method. Null with no main task.
+   */
+  interval_half_width: number | null;
+  /**
+   * Whether the plan's main tasks would show the gap at least 80% of the time.
+   */
+  detectable: boolean;
+  /**
+   * The main tasks it takes, or no_gap when the two pass rates are equal.
+   */
+  tasks_required: number | "no_gap";
+  /**
+   * The same with twice the trials per task.
+   */
+  tasks_required_with_twice_the_trials: number | "no_gap";
+  /**
+   * The same with the change spread more evenly: half the variation.
+   */
+  tasks_required_with_half_the_variation: number | "no_gap";
+  /**
+   * The difference that could still be hidden when no task differs: 3 / tasks. Null with no main task.
+   */
+  largest_hidden_difference: number | null;
+}
+/**
+ * How the simulated answer was worked out, so that it can be named and repeated.
+ */
+export interface SampleSizeMethod {
+  /**
+   * The test that each simulated run applies: two-sided, on the mean of the main tasks' differences.
+   */
+  test: "paired_permutation";
+  /**
+   * The share of runs that must find the gap, in its own direction.
+   */
+  power: number;
+  /**
+   * Simulated runs for each number of tasks tried.
+   */
+  runs: number;
+  /**
+   * The most main tasks tried.
+   */
+  most_tasks: number;
+  /**
+   * The seed of the request.
+   */
+  seed: number;
+}
+/**
  * What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
  */
 export interface TrialOutput {
@@ -915,6 +1054,24 @@ export declare function parseScoredCount(value: unknown): ScoredCount;
 export declare function isComparisonMethod(value: unknown): value is ComparisonMethod;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseComparisonMethod(value: unknown): ComparisonMethod;
+export declare function isSampleSizeRequest(value: unknown): value is SampleSizeRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSampleSizeRequest(value: unknown): SampleSizeRequest;
+export declare function isSampleSizeResult(value: unknown): value is SampleSizeResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSampleSizeResult(value: unknown): SampleSizeResult;
+export declare function isSimulatedSampleSize(value: unknown): value is SimulatedSampleSize;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSimulatedSampleSize(value: unknown): SimulatedSampleSize;
+export declare function isDetectableGap(value: unknown): value is DetectableGap;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseDetectableGap(value: unknown): DetectableGap;
+export declare function isSampleSizeApproximation(value: unknown): value is SampleSizeApproximation;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSampleSizeApproximation(value: unknown): SampleSizeApproximation;
+export declare function isSampleSizeMethod(value: unknown): value is SampleSizeMethod;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSampleSizeMethod(value: unknown): SampleSizeMethod;
 export declare function isTrialOutput(value: unknown): value is TrialOutput;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialOutput(value: unknown): TrialOutput;
