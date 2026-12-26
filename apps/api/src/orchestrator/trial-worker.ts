@@ -1,8 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { Worker } from 'bullmq';
-import { Redis } from 'ioredis';
 import { Database } from '../database/database.js';
-import { SETTINGS, type Settings } from '../settings.js';
+import { BlockingRedisConnection } from '../redis/redis-connection.js';
 import { TRIAL_QUEUE, TrialQueue, trialJobSchema } from '../trials/trial-queue.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { TrialRunner } from './trial-runner.js';
@@ -16,7 +15,7 @@ export class TrialWorker implements OnApplicationBootstrap {
   private readonly logger = new Logger(TrialWorker.name);
 
   constructor(
-    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(BlockingRedisConnection) private readonly redis: BlockingRedisConnection,
     @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
     @Inject(Database) private readonly database: Database,
     @Inject(TrialQueue) private readonly queue: TrialQueue,
@@ -35,8 +34,7 @@ export class TrialWorker implements OnApplicationBootstrap {
         else this.logger.error(`Job ${id ?? ''} names no trial, and is passed over`);
       },
       {
-        // It waits for jobs without end, so its connection must too.
-        connection: new Redis(this.settings.redisUrl, { maxRetriesPerRequest: null }),
+        connection: this.redis,
         concurrency: this.orchestrator.concurrentTrials,
         lockDuration: LOCK_MS,
         stalledInterval: LOCK_MS / 2,
