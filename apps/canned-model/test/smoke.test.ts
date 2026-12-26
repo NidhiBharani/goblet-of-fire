@@ -157,7 +157,8 @@ test('answers by the model name asked for, where the script says so', async () =
   const question = { role: 'user', content: 'Who are you? [canned-model: two-models]' };
   const ask = async (model: string, ...earlier: object[]) => {
     const response = await chat('', { model, messages: [question, ...earlier] });
-    return { status: response.status, body: await response.json() };
+    const body: unknown = await response.json();
+    return { status: response.status, body };
   };
   const said = (content: string) => ({
     status: 200,
