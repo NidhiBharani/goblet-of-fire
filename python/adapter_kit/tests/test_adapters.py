@@ -108,7 +108,7 @@ def test_says_so_when_the_gateway_is_not_there(harness: Harness, trials: Trials)
 
 
 def test_declares_every_setting(harness: Harness, trials: Trials) -> None:
-    declared = json.loads(trials.start(harness.manifest, harness.manifest.name, "--capabilities"))
+    declared = json.loads(trials.start(harness.manifest, "--capabilities"))
 
     assert set(declared) == set(get_args(SettingName.__value__))
     assert all(setting["reason"] for setting in declared.values())

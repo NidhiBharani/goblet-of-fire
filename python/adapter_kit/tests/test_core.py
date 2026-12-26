@@ -1,4 +1,5 @@
-"""The platform core names no harness (HAR-01)."""
+"""No file outside a harness's folder names it: not the platform core (HAR-01), and not the files
+that build, start and test the platform, where a list of harnesses could stand (HAR-05)."""
 
 import re
 import subprocess
@@ -17,10 +18,23 @@ CORE = [
     "python/contracts",
     "python/runner",
 ]
+AROUND = [
+    ".dockerignore",
+    ".env.example",
+    ".github",
+    "Dockerfile",
+    "compose.yaml",
+    "e2e",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "python/.dockerignore",
+    "python/Dockerfile",
+    "python/pyproject.toml",
+]
 
 
-def core_files() -> list[str]:
-    listed = ["git", "ls-files", "--cached", "--others", "--exclude-standard", *CORE]
+def shared_files() -> list[str]:
+    listed = ["git", "ls-files", "--cached", "--others", "--exclude-standard", *CORE, *AROUND]
     files = subprocess.run(  # noqa: S603
         listed, cwd=REPO, capture_output=True, text=True, check=True
     ).stdout.splitlines()
@@ -42,8 +56,8 @@ def naming(name: str) -> re.Pattern[str]:
     )
 
 
-def test_core_names_no_harness() -> None:
-    files = core_files()
+def test_no_shared_file_names_a_harness() -> None:
+    files = shared_files()
     assert len(files) > 50
     found = [
         f"{file}:{number}: {line.strip()}"
