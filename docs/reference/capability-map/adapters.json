@@ -1,0 +1,149 @@
+[
+  {
+    "kind": "adapter",
+    "name": "hermes",
+    "label": "Hermes Agent",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "harness_versions": [],
+    "settings": {
+      "memory_mode": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "on",
+          "on_from_seed",
+          "shared",
+          "off"
+        ],
+        "default": "on",
+        "applied_by": "adapter",
+        "how": "memory.memory_enabled and memory.user_profile_enabled, in a home folder that belongs to one trial",
+        "source": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/memory.md",
+        "reason": "Loaded once when a session starts. Off must also switch off past-conversation search."
+      },
+      "skills": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "own_and_profile",
+          "profile_only",
+          "off"
+        ],
+        "default": "own_and_profile",
+        "applied_by": "adapter",
+        "how": "SKILL.md folders in the harness home folder",
+        "source": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/user-guide/features/skills.md",
+        "reason": "A fresh install copies in its own skills, and the agent can write new ones."
+      },
+      "tools": {
+        "support": "yes",
+        "type": "list",
+        "applied_by": "adapter",
+        "how": "toolsets",
+        "source": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/cli-commands.md"
+      },
+      "step_budget": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "default": 30,
+        "applied_by": "adapter",
+        "how": "--max-turns",
+        "source": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/cli-commands.md",
+        "reason": "Unlimited unless it is set."
+      },
+      "temperature": {
+        "support": "yes",
+        "applied_by": "gateway",
+        "source": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/cli-commands.md",
+        "reason": "Set on the call, so every harness is treated the same."
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "applied_by": "gateway",
+        "source": "https://github.com/NousResearch/hermes-agent/blob/main/apps/docs/content/en/reference/cli-commands.md",
+        "reason": "Set on the call, so every harness is treated the same."
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "applied_by": "gateway",
+        "source": "https://docs.litellm.ai/docs/completion/input",
+        "reason": "Set on the call, so every harness is treated the same. The model's own maximum still applies."
+      }
+    },
+    "note": "Fill harness_versions when a version is installed. Not yet confirmed with a real run."
+  },
+  {
+    "kind": "adapter",
+    "name": "opencode",
+    "label": "OpenCode",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "harness_versions": [],
+    "settings": {
+      "memory_mode": {
+        "support": "no",
+        "source": "https://opencode.ai/docs/instructions",
+        "reason": "OpenCode has no built-in memory"
+      },
+      "skills": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "own_and_profile",
+          "profile_only",
+          "off"
+        ],
+        "default": "own_and_profile",
+        "applied_by": "adapter",
+        "how": ".opencode/skills/<skill-id>/SKILL.md",
+        "source": "https://opencode.ai/docs/skills"
+      },
+      "tools": {
+        "support": "yes",
+        "type": "list",
+        "applied_by": "adapter",
+        "how": "permissions",
+        "source": "https://opencode.ai/docs/permissions"
+      },
+      "step_budget": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "default": 30,
+        "applied_by": "adapter",
+        "how": "steps",
+        "source": "https://opencode.ai/docs/agents",
+        "reason": "On the last step it removes tools and asks for a summary."
+      },
+      "temperature": {
+        "support": "yes",
+        "applied_by": "gateway",
+        "source": "https://opencode.ai/docs/agents",
+        "reason": "An agent-level temperature is saved but not yet sent to the model, so it is set on the call."
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "applied_by": "gateway",
+        "source": "https://opencode.ai/docs/agents",
+        "reason": "Set on the call, so every harness is treated the same."
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "applied_by": "gateway",
+        "source": "https://docs.litellm.ai/docs/completion/input",
+        "reason": "Set on the call, so every harness is treated the same. The model's own maximum still applies."
+      }
+    },
+    "note": "Fill harness_versions when a version is installed. Not yet confirmed with a real run."
+  }
+]

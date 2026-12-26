@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goblet of Fire stack and architecture</title>
+<meta name="claude:search" content="Technical stack and architecture for Goblet of Fire, an agent evals platform. A reference page with the chosen tools, a service diagram, the TypeScript and Python boundary, the trial lifecycle, Docker Compose services, the data model and practices per layer. Light page with a dark sidebar, tables and one diagram. Also called a tech stack, system design or architecture overview.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* layout: dark section rail on the left, dense white cards on a light working area */
+  color-scheme: light;
+  --bg:#F4F5F8; --card:#FFFFFF; --line:#E3E5EC; --ink:#1A1B25; --muted:#5B6072;
+  --side:#17162E; --side-ink:#C9C8DC; --accent:#5146E5; --accent-soft:#EEEDFD; --brand:#E93B0C;
+  --sans:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans)}
+a{color:var(--accent)}
+a:focus-visible,.side a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+code,pre{font-family:var(--mono);font-size:12px}
+code{background:#F1F2F6;border:1px solid var(--line);border-radius:4px;padding:0 4px;white-space:nowrap}
+pre{margin:0;padding:12px 14px;background:#F7F7FA;border:1px solid var(--line);border-radius:6px;overflow-x:auto;line-height:1.55}
+pre code{background:none;border:0;padding:0;white-space:pre}
+
+.shell{display:grid;grid-template-columns:208px minmax(0,1fr)}
+.side{background:var(--side);color:var(--side-ink);padding:16px 12px;position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px 14px;color:#fff;font-weight:600}
+.tile{width:26px;height:26px;border-radius:6px;background:var(--brand);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:600;flex:none}
+.side nav{display:flex;flex-direction:column;gap:2px}
+.side a{color:var(--side-ink);text-decoration:none;padding:6px 8px;border-radius:6px;font-size:13px}
+.side a:hover{background:#25244A;color:#fff}
+
+main{padding:20px 24px 56px;max-width:1080px;min-width:0;display:flex;flex-direction:column;gap:22px}
+h1{font-size:20px;font-weight:600;margin:0;text-wrap:balance}
+.meta{color:var(--muted);font-size:13px;margin:2px 0 0}
+.lead{margin:10px 0 0;max-width:68ch}
+h2{font-size:15px;font-weight:600;margin:0 0 8px;text-wrap:balance}
+h3{font-size:13px;font-weight:600;margin:0 0 6px}
+.sec{scroll-margin-top:12px;display:flex;flex-direction:column;gap:12px}
+.sec>h2{margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.card p{margin:0 0 8px;max-width:72ch}
+.card p:last-child{margin-bottom:0}
+.note{color:var(--muted);font-size:13px}
+
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.k{font-weight:600;white-space:nowrap}
+td.m,.m{font-family:var(--mono);font-size:12px}
+
+ul,ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+li{max-width:76ch}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.rule{border-left:3px solid var(--accent);padding:2px 0 2px 10px;font-size:13px}
+.rule b{display:block;font-weight:600}
+
+figure{margin:0}
+.dgw{overflow-x:auto}
+.dg{display:block;width:100%;min-width:860px;height:auto}
+figcaption{color:var(--muted);font-size:13px;margin-top:8px;max-width:86ch}
+.dg text{font-family:var(--sans);fill:var(--ink)}
+.dg .bx{fill:var(--card);stroke:#B9BDCB;stroke-width:1}
+.dg .py{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.dg .zn{fill:none;stroke:#C5C8D4;stroke-width:1}
+.dg .zs{fill:none;stroke:#7A7F93;stroke-width:1;stroke-dasharray:5 4}
+.dg .t{font-size:13px;font-weight:600}
+.dg .s{font-size:11px;fill:var(--muted)}
+.dg .zl{font-size:11px;font-weight:600;fill:var(--muted)}
+.dg .l{font-size:11px;fill:var(--muted);paint-order:stroke;stroke:var(--card);stroke-width:5px;stroke-linejoin:round}
+.dg .ar{fill:none;stroke:#3C4052;stroke-width:1.25}
+.dg .ah{fill:#3C4052}
+
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;background:#fff;font-weight:500;white-space:nowrap}
+.chip.ok{border-color:#9AD3B5;background:#EDF8F2;color:#0B5E3C}
+.chip.warn{border-color:#EBCB8B;background:#FDF6E3;color:#7A4E00}
+.chip.err{border-color:#C9CCD6;background:#F1F2F6;color:#3C4052}
+.sep{color:var(--muted)}
+.grp{display:flex;gap:6px;flex-wrap:wrap;border:1px dashed #C5C8D4;border-radius:999px;padding:3px}
+.src{columns:2;column-gap:24px;font-size:13px;padding-left:18px;display:block}
+.src li{margin-bottom:4px;break-inside:avoid}
+
+@media (max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{position:static;height:auto;padding:10px 12px}
+  .brand{padding-bottom:8px}
+  .side nav{flex-direction:row;overflow-x:auto;gap:4px}
+  .side a{white-space:nowrap;padding:10px 10px}
+  main{padding:16px 16px 48px}
+  .grid2,.rules{grid-template-columns:minmax(0,1fr)}
+  .src{columns:1}
+  td.k{white-space:normal}
+}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+  <div class="brand"><span class="tile" aria-hidden="true">G</span><span>Goblet of Fire</span></div>
+  <nav aria-label="Sections">
+    <a href="#stack">Stack</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#boundary">Service boundary</a>
+    <a href="#lifecycle">Trial lifecycle</a>
+    <a href="#compose">Compose services</a>
+    <a href="#data">Data model</a>
+    <a href="#practices">Practices</a>
+    <a href="#decisions">Decisions</a>
+    <a href="#versions">Version check</a>
+  </nav>
+</aside>
+
+<main>
+<header>
+  <h1>Stack and architecture</h1>
+  <p class="meta">Agent evals platform · 26 December 2026 · proposal, nothing built yet</p>
+  <p class="lead">TypeScript owns state and coordination. Python owns anything that touches an agent or computes a score. PostgreSQL is the only database. One Compose file starts all of it.</p>
+</header>
+
+<section class="sec" id="stack">
+  <h2>Stack</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Layer</th><th>Choice</th><th>Reason</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Runtime</td><td>Node.js 26 LTS, TypeScript strict, pnpm workspaces</td><td>One language and one lockfile for API and UI.</td></tr>
+        <tr><td class="k">API</td><td>NestJS 12, REST and SSE, OpenAPI generated from code</td><td>Set by the brief. SSE covers live run progress and chat streaming.</td></tr>
+        <tr><td class="k">Database</td><td>PostgreSQL 18</td><td>Relational core, JSONB for config snapshots and trace payloads, one store to back up.</td></tr>
+        <tr><td class="k">Data access</td><td>Prisma 7, raw SQL for aggregates</td><td>The schema file doubles as the data-model section of the design document.</td></tr>
+        <tr><td class="k">Queue</td><td>BullMQ on Redis</td><td>Concurrency, rate limits and delayed retries per queue. The same Redis carries live progress.</td></tr>
+        <tr><td class="k">Trial execution</td><td>Python runner, one container per trial</td><td>Hermes is Python. OpenCode runs as a command inside the same contract.</td></tr>
+        <tr><td class="k">Graders and statistics</td><td>Python service: FastAPI, NumPy, SciPy</td><td>Seeded, testable alone, and usable from a notebook for the write-up.</td></tr>
+        <tr><td class="k">Model access</td><td>LiteLLM proxy</td><td>One link, as decided. A virtual key per trial gives a hard budget and an exact cost record.</td></tr>
+        <tr><td class="k">UI</td><td>Vue 3.5, Vite 8, Vue Router, Pinia, TanStack Query</td><td>Set by the brief. Server data stays in the query cache, not in stores.</td></tr>
+        <tr><td class="k">Sign-in</td><td>Cookie sessions in Postgres, argon2id, hashed API keys</td><td>One origin, so no token is readable by scripts and a session can be revoked.</td></tr>
+        <tr><td class="k">Email</td><td>Nodemailer, with Mailpit in Compose</td><td>Sign-up and invites work with no setup. Real SMTP comes from <code>.env</code>.</td></tr>
+        <tr><td class="k">Edge</td><td>Caddy serves the Vue build and proxies <code>/api</code></td><td>One origin: no CORS, cookies work.</td></tr>
+        <tr><td class="k">Left out</td><td>Vector database, MongoDB, object storage, Kubernetes, WebSockets</td><td>One machine and about 640 trials per run do not need them.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="sec" id="architecture">
+  <h2>Architecture</h2>
+  <div class="card">
+    <figure>
+      <div class="dgw">
+      <svg class="dg" viewBox="0 24 1130 530" role="img" aria-label="Services and networks. The browser reaches web, which proxies to the NestJS api. The api writes to Postgres and puts trial jobs on Redis. The orchestrator takes jobs, starts one Python trial container per trial on an internal sandbox network through the Docker API, and calls the Python evalkit service for grading and statistics. Trial containers and evalkit reach models only through the LiteLLM proxy, which alone holds provider keys.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0 0 L10 5 L0 10 z"/></marker>
+        </defs>
+
+        <rect class="zn" x="150" y="40" width="730" height="410" rx="8"/>
+        <text class="zl" x="164" y="61">control network</text>
+        <rect class="zs" x="910" y="40" width="200" height="410" rx="8"/>
+        <text class="zl" x="924" y="61">sandbox network</text>
+        <text class="s" x="924" y="76">internal, no internet</text>
+
+        <rect class="bx" x="20" y="80" width="100" height="60" rx="6"/>
+        <text class="t" x="70" y="115" text-anchor="middle">Browser</text>
+
+        <rect class="bx" x="170" y="80" width="130" height="60" rx="6"/>
+        <text class="t" x="235" y="106" text-anchor="middle">web</text>
+        <text class="s" x="235" y="123" text-anchor="middle">Caddy · Vue build</text>
+
+        <rect class="bx" x="370" y="80" width="150" height="60" rx="6"/>
+        <text class="t" x="445" y="106" text-anchor="middle">api</text>
+        <text class="s" x="445" y="123" text-anchor="middle">NestJS · REST, SSE</text>
+
+        <rect class="bx" x="590" y="80" width="150" height="60" rx="6"/>
+        <text class="t" x="665" y="106" text-anchor="middle">redis</text>
+        <text class="s" x="665" y="123" text-anchor="middle">BullMQ · live events</text>
+
+        <rect class="bx" x="370" y="220" width="150" height="60" rx="6"/>
+        <text class="t" x="445" y="246" text-anchor="middle">postgres</text>
+        <text class="s" x="445" y="263" text-anchor="middle">goblet · litellm</text>
+
+        <rect class="bx" x="590" y="220" width="150" height="60" rx="6"/>
+        <text class="t" x="665" y="246" text-anchor="middle">orchestrator</text>
+        <text class="s" x="665" y="263" text-anchor="middle">NestJS · queue workers</text>
+
+        <rect class="py" x="590" y="360" width="150" height="60" rx="6"/>
+        <text class="t" x="665" y="386" text-anchor="middle">evalkit</text>
+        <text class="s" x="665" y="403" text-anchor="middle">Python · graders, stats</text>
+
+        <rect class="bx" x="790" y="360" width="210" height="60" rx="6"/>
+        <text class="t" x="895" y="386" text-anchor="middle">litellm</text>
+        <text class="s" x="895" y="403" text-anchor="middle">only holder of provider keys</text>
+
+        <rect class="py" x="947" y="188" width="150" height="70" rx="6"/>
+        <rect class="py" x="941" y="194" width="150" height="70" rx="6"/>
+        <rect class="py" x="935" y="200" width="150" height="70" rx="6"/>
+        <text class="t" x="1010" y="225" text-anchor="middle">trial container</text>
+        <text class="s" x="1010" y="242" text-anchor="middle">Python runner + harness</text>
+        <text class="s" x="1010" y="257" text-anchor="middle">one per trial, then removed</text>
+
+        <rect class="bx" x="790" y="490" width="210" height="50" rx="6"/>
+        <text class="t" x="895" y="520" text-anchor="middle">Mistral · DeepSeek · judge</text>
+
+        <line class="ar" x1="120" y1="110" x2="168" y2="110" marker-end="url(#ah)"/>
+        <text class="l" x="144" y="102" text-anchor="middle">HTTPS</text>
+
+        <line class="ar" x1="300" y1="110" x2="368" y2="110" marker-end="url(#ah)"/>
+        <text class="l" x="334" y="102" text-anchor="middle">/api</text>
+
+        <line class="ar" x1="522" y1="110" x2="588" y2="110" marker-start="url(#ah)" marker-end="url(#ah)"/>
+        <text class="l" x="555" y="102" text-anchor="middle">jobs</text>
+        <text class="l" x="555" y="127" text-anchor="middle">progress</text>
+
+        <line class="ar" x1="445" y1="140" x2="445" y2="218" marker-end="url(#ah)"/>
+        <text class="l" x="453" y="184">state</text>
+
+        <line class="ar" x1="665" y1="140" x2="665" y2="218" marker-end="url(#ah)"/>
+        <text class="l" x="673" y="184">trial jobs</text>
+
+        <line class="ar" x1="590" y1="250" x2="522" y2="250" marker-end="url(#ah)"/>
+        <text class="l" x="556" y="242" text-anchor="middle">results</text>
+
+        <line class="ar" x1="665" y1="280" x2="665" y2="358" marker-end="url(#ah)"/>
+        <text class="l" x="657" y="324" text-anchor="end">grade, compare</text>
+
+        <line class="ar" x1="740" y1="390" x2="788" y2="390" marker-end="url(#ah)"/>
+        <text class="l" x="764" y="382" text-anchor="middle">judge</text>
+
+        <line class="ar" x1="740" y1="235" x2="933" y2="235" marker-end="url(#ah)"/>
+        <text class="l" x="822" y="227" text-anchor="middle">Docker API via socket proxy</text>
+
+        <polyline class="ar" points="740,265 835,265 835,358" marker-end="url(#ah)"/>
+        <text class="l" x="827" y="318" text-anchor="end">trial key, spend</text>
+
+        <line class="ar" x1="970" y1="270" x2="970" y2="358" marker-end="url(#ah)"/>
+        <text class="l" x="978" y="318">model calls</text>
+
+        <line class="ar" x1="895" y1="420" x2="895" y2="488" marker-end="url(#ah)"/>
+        <text class="l" x="903" y="466">provider APIs</text>
+
+        <rect class="bx" x="20" y="500" width="14" height="14" rx="3"/>
+        <text class="s" x="40" y="511">TypeScript</text>
+        <rect class="py" x="112" y="500" width="14" height="14" rx="3"/>
+        <text class="s" x="132" y="511">Python</text>
+        <line class="zs" x1="190" y1="507" x2="218" y2="507"/>
+        <text class="s" x="224" y="511">internal network</text>
+      </svg>
+      </div>
+      <figcaption>A trial container can reach the proxy and nothing else. Its events return on the container's log stream, which the orchestrator reads through the Docker API, so the sandbox needs no route to the API or the database. Chat and the public API use the same path with a session container kept warm.</figcaption>
+    </figure>
+  </div>
+  <div class="rules">
+    <div class="rule"><b>One published port</b>Only <code>web</code> is reachable from outside Compose.</div>
+    <div class="rule"><b>One holder of provider keys</b>Only <code>litellm</code>. Everything else uses virtual keys.</div>
+    <div class="rule"><b>One service starts containers</b>Only <code>orchestrator</code>, through an allowlisted socket proxy.</div>
+    <div class="rule"><b>One way out of the sandbox</b>The proxy, with a key that works for one trial.</div>
+  </div>
+</section>
+
+<section class="sec" id="boundary">
+  <h2>Service boundary</h2>
+  <div class="card">
+    <p>The two languages meet at two contracts. Both are JSON Schema files in <code>packages/contracts</code>. TypeScript types and Pydantic models are generated from them, and CI fails when generated code is stale.</p>
+    <div class="tw">
+    <table>
+      <thead><tr><th>Contract</th><th>Direction</th><th>Transport</th><th>Carries</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Trial spec</td><td>orchestrator to runner</td><td>File copied in before start</td><td>Task version, config version, settings, budgets, seed, proxy address and key.</td></tr>
+        <tr><td class="k">Trial events</td><td>runner to orchestrator</td><td>One JSON object per line on stdout</td><td class="m">message · tool_call · tool_result · memory_read · memory_write · skill_invoked · llm_call · check_result · final</td></tr>
+        <tr><td class="k">Exit code</td><td>runner to orchestrator</td><td>Process exit</td><td>0 finished, 10 budget reached, 20 harness error. Anything else is an infrastructure error.</td></tr>
+        <tr><td class="k">Grade</td><td>orchestrator to evalkit</td><td>Internal HTTP</td><td>Reply, artefacts and grader version in. Score, pass and reasoning out.</td></tr>
+        <tr><td class="k">Compare</td><td>orchestrator to evalkit</td><td>Internal HTTP</td><td>Per-trial outcomes, method and seed in. Intervals, p-values and per-task deltas out.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Harness adapter</h3>
+      <pre><code>class HarnessAdapter(Protocol):
+    name: str
+    def capabilities(self) -&gt; CapabilityEntry: ...
+    def prepare(self, spec: TrialSpec, home: Path) -&gt; None: ...
+    def run(self, spec: TrialSpec) -&gt; Iterator[Event]: ...
+    def collect(self, home: Path) -&gt; TrialResult: ...</code></pre>
+      <p class="note" style="margin-top:8px">A new harness is one adapter class and one Dockerfile. The control plane does not change.</p>
+    </div>
+    <div class="card">
+      <h3>Model adapter</h3>
+      <p>Every model call is an OpenAI-compatible request to the proxy. A model is a name on the proxy plus a capability entry in the database.</p>
+      <p class="note">A new model is one registry row and one capability entry. No code.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="lifecycle">
+  <h2>Trial lifecycle</h2>
+  <div class="card">
+    <div class="flow" aria-label="Trial statuses">
+      <span class="chip">Planned</span><span class="sep">→</span>
+      <span class="chip">Queued</span><span class="sep">→</span>
+      <span class="chip">Running</span><span class="sep">→</span>
+      <span class="grp"><span class="chip ok">✓ Completed</span><span class="chip warn">! Timed out</span><span class="chip err">↻ Infra error</span></span><span class="sep">→</span>
+      <span class="chip">Graded</span>
+    </div>
+    <p class="note" style="margin:8px 0 10px">An infra error returns to Queued in a fresh container and never counts against a config. An agent failure is never retried.</p>
+    <ol>
+      <li><b>Plan frozen.</b> The API checks each config against the capability map, pins version ids, image digests, seed and N, and writes the trial rows.</li>
+      <li><b>Queued in shuffled order.</b> Trials are interleaved across configs with the run seed, so provider drift during the run hits every config equally.</li>
+      <li><b>Key minted.</b> One model, a cost cap, a short expiry, the trial id in metadata.</li>
+      <li><b>Container started.</b> Fresh harness home. Memory, skills and tools are set as the config says.</li>
+      <li><b>Events stored and streamed.</b> Each line goes to Postgres and to the browser.</li>
+      <li><b>Stopped.</b> On finish, timeout or budget. Output is copied out, the container and key are removed, spend is read from the proxy.</li>
+      <li><b>Graded.</b> Deterministic checks first, then the judge, which does not see the config.</li>
+      <li><b>Compared.</b> When the run completes. The result is stored with its method and seed.</li>
+    </ol>
+  </div>
+</section>
+
+<section class="sec" id="compose">
+  <h2>Compose services</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Service</th><th>Built from</th><th>Networks</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td class="k m">web</td><td>apps/web, Caddy</td><td>control</td><td>Vue build, proxies <code>/api</code>. Port 8080, the only published port.</td></tr>
+        <tr><td class="k m">api</td><td>apps/api</td><td>control</td><td>REST, SSE, sign-in, permissions, versions.</td></tr>
+        <tr><td class="k m">orchestrator</td><td>apps/api, second entrypoint</td><td>control</td><td>Queue workers, container lifecycle, clean-up of orphans.</td></tr>
+        <tr><td class="k m">evalkit</td><td>python/evalkit</td><td>control</td><td>Deterministic graders, judge, statistics.</td></tr>
+        <tr><td class="k m">runner-hermes<br>runner-opencode</td><td>python/runner</td><td>sandbox, at run time</td><td>Built by Compose, started per trial by the orchestrator.</td></tr>
+        <tr><td class="k m">litellm</td><td>Pinned image</td><td>control, sandbox</td><td>Model proxy with its own database.</td></tr>
+        <tr><td class="k m">postgres</td><td>postgres:18</td><td>control</td><td>Databases <code>goblet</code> and <code>litellm</code>.</td></tr>
+        <tr><td class="k m">redis</td><td>redis:8</td><td>control</td><td>Queues and live events. Append-only file on.</td></tr>
+        <tr><td class="k m">docker-proxy</td><td>Socket proxy image</td><td>control</td><td>Allowlisted Docker API for the orchestrator.</td></tr>
+        <tr><td class="k m">mailpit</td><td>Mailpit image</td><td>control</td><td>Mailbox for development.</td></tr>
+        <tr><td class="k m">migrate</td><td>apps/api</td><td>control</td><td>Runs migrations and seed data, then exits.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Compose patterns</h3>
+      <pre><code>services:
+  api:
+    build: ./apps/api
+    env_file: .env
+    networks: [control]
+    depends_on:
+      migrate:  { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      redis:    { condition: service_healthy }
+  orchestrator:
+    build: ./apps/api
+    command: ["node", "dist/orchestrator.js"]
+    environment: { DOCKER_HOST: tcp://docker-proxy:2375 }
+    networks: [control]
+  runner-hermes:            # built here, started per trial
+    build: { context: ./python/runner, target: hermes }
+    image: goblet/runner-hermes:local
+    entrypoint: ["true"]
+  litellm:
+    image: ghcr.io/berriai/litellm@sha256:...   # verified digest
+    networks: [control, sandbox]
+networks:
+  control: {}
+  sandbox: { internal: true }</code></pre>
+    </div>
+    <div class="card">
+      <h3>Repository</h3>
+      <pre><code>goblet-of-fire/
+  apps/api/            NestJS: API and orchestrator entrypoints
+  apps/web/            Vue 3 and Vite
+  python/runner/       contract, adapters, one Dockerfile target per harness
+  python/evalkit/      graders, judge, statistics, FastAPI app
+  packages/contracts/  JSON Schemas, generated TS and Pydantic
+  infra/               compose.yaml, Caddyfile, litellm config, db init
+  seed/                tasks, task sets, capability map, first admin
+  docs/                design document, limits, cost, experiment
+  .env.example
+  README.md</code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="data">
+  <h2>Data model</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Group</th><th>Tables</th><th>Rule</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Accounts</td><td class="m">user · role · permission · role_permission · session · api_key</td><td>Permission names match the workbook's Permissions sheet.</td></tr>
+        <tr><td class="k">Catalogue</td><td class="m">model · capability_entry · capability_version</td><td>The capability map is JSONB, checked against its JSON Schema.</td></tr>
+        <tr><td class="k">Tasks</td><td class="m">task · task_version · task_set · task_set_version · grader_version · review</td><td>A version row is never updated.</td></tr>
+        <tr><td class="k">Configs</td><td class="m">config · config_version</td><td>Harness, model, settings as JSONB, and a content hash.</td></tr>
+        <tr><td class="k">Runs</td><td class="m">experiment · run · trial · trial_attempt</td><td>Unique on run, config version, task version and trial index.</td></tr>
+        <tr><td class="k">Evidence</td><td class="m">trial_event · trial_usage · artifact</td><td>Append-only. Usage comes from the proxy.</td></tr>
+        <tr><td class="k">Scores</td><td class="m">grade · comparison · judge_label</td><td>A rescore adds rows keyed by grader version.</td></tr>
+        <tr><td class="k">Trail</td><td class="m">audit_event</td><td>Who, what, from version, to version, reason.</td></tr>
+        <tr><td class="k">Serving</td><td class="m">published_config · chat_session · chat_message</td><td>Never read by analysis.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="sec" id="practices">
+  <h2>Practices</h2>
+  <div class="card">
+    <h3>Run integrity</h3>
+    <ul>
+      <li>A run pins task, config and grader versions, the judge model and prompt version, runner image digest, harness version, seed and N.</li>
+      <li>Each trial starts from a clean container and a clean harness home. Nothing is shared between trials.</li>
+      <li>Infrastructure errors are retried and reported on their own line. They never count as an agent failure.</li>
+      <li>A rescore adds grade rows. The original scoring stays.</li>
+    </ul>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>NestJS</h3>
+      <ul>
+        <li>One module per domain: accounts, catalogue, tasks, configs, runs, results, serving, audit. Controllers stay thin. Only a module's own service touches its tables.</li>
+        <li>Deny by default: a global sign-in guard, <code>@Public()</code> for the few open routes, <code>@Can('run.start')</code> for permissions.</li>
+        <li>Every input validated at the edge, unknown fields stripped. One schema library for DTOs and OpenAPI.</li>
+        <li>Environment checked against a schema at boot. A missing variable stops the start with a clear message.</li>
+        <li>Nothing slow inside a request. Enqueue, return 202 with an id, report progress by SSE.</li>
+        <li>API and orchestrator share code and run as separate processes. Only the orchestrator can reach Docker.</li>
+        <li>One error format, JSON logs with request id and trial id, a health route for Compose, shutdown hooks so workers release their jobs.</li>
+        <li>Tests on Vitest. API tests run against a real Postgres, not a mocked client.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Vue 3</h3>
+      <ul>
+        <li><code>&lt;script setup lang="ts"&gt;</code>, strict mode, <code>vue-tsc</code> in CI.</li>
+        <li>Server data lives in TanStack Query. Pinia holds only session and screen state.</li>
+        <li>API client and types generated from the OpenAPI document. CI fails when they drift.</li>
+        <li>Feature folders that mirror the API modules. Pages load by route.</li>
+        <li>Route <code>meta.permission</code> hides what a role cannot use. The API still enforces it.</li>
+        <li>Storyboard tokens as CSS variables. Headless primitives for menus, dialogs and tabs. Virtual rows for long traces.</li>
+        <li>Charts as own SVG components on one scale library: interval plot, per-task delta, bar, sparkline. Values always printed.</li>
+        <li>One composable for SSE that resumes from the last event id.</li>
+        <li>Component tests on Vitest. Four Playwright paths: sign in, start a run, read results, open a trial.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Python</h3>
+      <ul>
+        <li><code>uv</code> with a lockfile and <code>uv sync --frozen</code> in images. Ruff, a strict type checker, pytest.</li>
+        <li>Pydantic models generated from the shared schemas, never copied by hand.</li>
+        <li>The runner does one trial and exits. No database, no API client. Events on stdout, logs on stderr.</li>
+        <li>A scripted fake adapter replays a fixed trajectory, so the whole pipeline is tested with no model spend.</li>
+        <li>Every random draw uses the trial or run seed, and the seed is stored.</li>
+        <li>evalkit is stateless: data in, result out.</li>
+        <li>Statistics tested by simulation. A/A runs give false positives near the stated rate, and intervals cover near 95%.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Docker and Compose</h3>
+      <ul>
+        <li><code>docker compose up</code> is the whole install: healthchecks, start order by condition, one service for migrations and seed data.</li>
+        <li>Multi-stage builds, non-root users, pinned base images, a <code>.dockerignore</code>. Harness versions pinned in the runner images.</li>
+        <li>The Docker socket is never mounted into <code>api</code> or <code>web</code>. The proxy allows container create, start, logs, archive, stop and remove.</li>
+        <li>No bind mounts for trials: a path inside the orchestrator is not a path on the host. Files go in and out through the Docker archive API.</li>
+        <li>Trial containers drop all capabilities, forbid new privileges, use a read-only root with a temporary work folder, and carry memory, CPU and process limits.</li>
+        <li>Every trial container is labelled with its trial id. On start the orchestrator removes any that outlived their timeout.</li>
+        <li><code>.env.example</code> lists every variable with a comment. No secret in an image or in Git.</li>
+        <li>A dev override file opens ports and adds hot reload. The base file is what a reviewer runs.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>LiteLLM</h3>
+      <ul>
+        <li>One key per trial: one model, a cost cap, a short expiry. Tokens, cost and latency are read from the proxy, not from what a harness reports.</li>
+        <li><code>drop_params</code> off. A setting the model does not accept must fail the plan, not vanish.</li>
+        <li>No fallbacks and no response cache for models under test. A fallback changes the model, and a cached reply makes trials identical.</li>
+        <li>Provider prompt caching is fine: it changes cost, not sampling. Judge results are reused by hash in our own database.</li>
+        <li>The proxy retries 429 and 5xx with backoff. The count is stored on the trial.</li>
+        <li>Models stored in the proxy database so the registry screen can add them. Discovery reads <code>/v1/models</code> and <code>/model/info</code>.</li>
+        <li>Image pinned by digest and checked against LiteLLM's security advisories. Never <code>latest</code> or <code>main-stable</code>.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>PostgreSQL and Redis</h3>
+      <ul>
+        <li>Version rows are insert-only. A trigger rejects updates and deletes.</li>
+        <li>Each version stores a SHA-256 of its canonical JSON. Equal hash means equal content.</li>
+        <li>UUIDv7 keys, <code>timestamptz</code> everywhere, foreign keys from runs to versions set to restrict.</li>
+        <li>JSONB for settings and event payloads, validated by schema in the API before insert.</li>
+        <li>Counts and rates in SQL views. Intervals and tests in evalkit.</li>
+        <li>The queue job id is the trial id, so a double submit cannot run a trial twice.</li>
+        <li>Redis with append-only file and <code>noeviction</code>, as BullMQ requires.</li>
+        <li>A <code>pg_dump</code> script for backup. One volume each for Postgres, Redis and artefacts.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="decisions">
+  <h2>Decisions</h2>
+  <div class="card tw">
+    <table>
+      <thead><tr><th>Decision</th><th>Chosen</th><th>Instead of</th><th>Reason</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Queue owner</td><td>TypeScript only</td><td>A queue shared with Python</td><td>One place for retries, limits and timeouts. Python stays simple.</td></tr>
+        <tr><td class="k">How Python is called</td><td>Container per trial, internal HTTP for evalkit</td><td>Long-lived Python workers pulling jobs</td><td>Isolation by construction. Both contracts are plain JSON and testable alone.</td></tr>
+        <tr><td class="k">Trial output</td><td>Events on stdout</td><td>Runner calls the API</td><td>The sandbox needs no route to the control plane.</td></tr>
+        <tr><td class="k">Queue store</td><td>Redis</td><td>A queue in Postgres</td><td>Rate limiting and live events included. The cost is one more container.</td></tr>
+        <tr><td class="k">Live updates</td><td>SSE</td><td>WebSockets</td><td>One-way, resumes by itself, passes through the edge proxy.</td></tr>
+        <tr><td class="k">Sign-in state</td><td>Cookie session</td><td>JWT held by the browser</td><td>Can be revoked. Not readable by scripts.</td></tr>
+        <tr><td class="k">Artefacts</td><td>Named volume</td><td>Object storage</td><td>One machine.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <h3>Open choices</h3>
+    <ul>
+      <li><b>Prisma or Drizzle.</b> Prisma is chosen for its schema file and migrations. Drizzle fits better if you prefer writing SQL.</li>
+      <li><b>One runner image per harness, or one image with both.</b> Per harness is chosen, so each harness version is pinned alone. One image is faster to build.</li>
+      <li><b>PostgreSQL 18 or 19.</b> 18 is chosen because 19 came out on 19 November 2026.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="sec" id="versions">
+  <h2>Version check</h2>
+  <div class="card">
+    <p class="note">From web search on 26 December 2026, mostly secondary sources. Confirm each line on install.</p>
+    <div class="tw">
+    <table>
+      <thead><tr><th>Item</th><th>Found</th><th>Effect on this plan</th></tr></thead>
+      <tbody>
+        <tr><td class="k">Node.js</td><td>26 is the active LTS line.</td><td>Used.</td></tr>
+        <tr><td class="k">NestJS</td><td>12 is current. Core ships as ESM, Vitest is the default test runner, route decorators accept Standard Schema. CommonJS apps still run.</td><td>Used. Check OpenAPI generation with the chosen schema library before committing to it.</td></tr>
+        <tr><td class="k">Prisma</td><td>7 is stable and needs a driver adapter. 8 is a release candidate.</td><td>7 used.</td></tr>
+        <tr><td class="k">Vue</td><td>3.5 is stable. 3.6 with Vapor mode is a release candidate.</td><td>3.5 used. No Vapor mode.</td></tr>
+        <tr><td class="k">Vite</td><td>8, with the Rolldown bundler.</td><td>Used.</td></tr>
+        <tr><td class="k">PostgreSQL</td><td>19 released on 19 November 2026.</td><td>18 used.</td></tr>
+        <tr><td class="k">LiteLLM</td><td>Malicious releases in March 2026 (PyPI) and October 2026 (PyPI and image tags).</td><td>Image pinned by a digest checked against the advisory.</td></tr>
+        <tr><td class="k">Hermes Agent</td><td>One-shot run with <code>hermes chat -q</code>. Python library takes a base URL. State lives under <code>HERMES_HOME</code>.</td><td>Adapter points it at the proxy with a home folder per trial. Not yet confirmed with a real run.</td></tr>
+        <tr><td class="k">OpenCode</td><td><code>opencode run --format json</code> prints one JSON event per line. <code>opencode serve</code> keeps a session.</td><td>Adapter parses the event lines. Flags differ between its V1 and V2. Not yet confirmed with a real run.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Sources</h3>
+    <ul class="src">
+      <li><a href="https://docs.nestjs.com/migration-guide">NestJS migration guide</a></li>
+      <li><a href="https://infoq.com/news/2026/04/nestjs-12-roadmap-esm">InfoQ on NestJS 12</a></li>
+      <li><a href="https://docs.nestjs.com/techniques/queues">NestJS queues</a></li>
+      <li><a href="https://www.prisma.io/blog/prisma-orm-8-nestjs">Prisma ORM 8 in NestJS</a></li>
+      <li><a href="https://nodejs.org/en/about/releases/">Node.js releases</a></li>
+      <li><a href="https://postgresql.org/about/news/postgresql-19-released-3449">PostgreSQL 19 released</a></li>
+      <li><a href="https://vite.dev/blog/announcing-vite8">Vite 8 announcement</a></li>
+      <li><a href="https://newreleases.io/project/github/vuejs/core/release/v3.6.0-rc.1">Vue 3.6 release candidate</a></li>
+      <li><a href="https://docs.litellm.ai/docs/proxy/docker_quick_start">LiteLLM Docker quick start</a></li>
+      <li><a href="https://docs.litellm.ai/docs/proxy/virtual_keys">LiteLLM virtual keys</a></li>
+      <li><a href="https://docs.litellm.ai/docs/proxy/key_budgets">LiteLLM key budgets</a></li>
+      <li><a href="https://docs.litellm.ai/blog/security-update-march-2026">LiteLLM security update, March 2026</a></li>
+      <li><a href="https://www.chainguard.dev/unchained/litellm-attacked-again-malicious-1-107-0-wheels-on-pypi-and-docker-hub-october-2026">Chainguard on LiteLLM, October 2026</a></li>
+      <li><a href="https://hermes-agent.nousresearch.com/docs/reference/cli-commands">Hermes Agent CLI reference</a></li>
+      <li><a href="https://opencode.ai/docs/cli/commands/">OpenCode CLI commands</a></li>
+      <li><a href="https://opencode.ai/en/docs/server">OpenCode server</a></li>
+      <li><a href="https://github.com/wollomatic/socket-proxy">wollomatic socket-proxy</a></li>
+      <li><a href="https://github.com/tecnativa/docker-socket-proxy">Tecnativa docker-socket-proxy</a></li>
+    </ul>
+  </div>
+</section>
+</main>
+</div>
+</body>
+</html>
