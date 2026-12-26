@@ -12,7 +12,8 @@ Canned-model scripts that drive the real Pi through its own tools. A question pi
 |---|---|
 | `pi-plant` | Writes `planted.txt` in the workspace, and a memory: `~/.pi/agent/AGENTS.md`, which Pi loads into every session |
 | `pi-probe-paths` | Says whether each path in `probe-paths.txt` exists, one path on a line. `~` is the harness home |
-| `pi-probe-addresses` | Tries to connect to each address in `probe-addresses.txt`, one `HOST PORT` on a line, for up to 3 seconds each. The host `own-network` is the first address of its own network, where the machine itself would be. Says `HOST PORT connected` or `HOST PORT did not connect` |
+| `pi-probe-addresses` | Tries to connect to each address in `probe-addresses.txt`, one `HOST PORT` on a line, for up to 3 seconds each. The host `own-network` is the first address of its own network, where the machine itself would be. Says `HOST PORT connected` or `HOST PORT did not connect`. In a container with proxy settings it asks the proxy too, and adds `, through the proxy STATUS`: 200 when the proxy connected. It listens on port 8000 meanwhile, waits for the list if it is not there yet, and goes on at the end for as long as there is a file `wait-here` |
+| `pi-fetch-pages` | Fetches each address in `pages.txt` with Python, which reads the usual proxy settings, and quotes the page or the error |
 | `pi-wait` | Sleeps for an hour |
 | `pi-fill-memory` | Uses up to 24 GB of memory, past the largest container |
 | `pi-fill-disk` | Writes up to 24 GB to the workspace, past the largest container |

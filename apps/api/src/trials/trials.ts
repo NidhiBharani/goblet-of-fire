@@ -14,7 +14,12 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { networkPolicies, networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
 import { TrialQueue } from './trial-queue.js';
 import { TrialStates } from './trial-states.js';
-import { checkResultSchema, type NewTrial, type TrialAnswer } from './trial.schema.js';
+import {
+  checkResultSchema,
+  networkUseSchema,
+  type NewTrial,
+  type TrialAnswer,
+} from './trial.schema.js';
 
 @Injectable()
 export class Trials {
@@ -110,8 +115,7 @@ export class Trials {
         })
       : null;
     if (!trial) throw new NotFoundException('This project has no such trial.');
-    const { index, state, networkPolicy, configVersion, taskVersion, attempts, checkResults } =
-      trial;
+    const { index, state, configVersion, taskVersion, attempts, checkResults } = trial;
     // A trial that waits for another attempt has no result yet, whatever its last one ended with.
     const over = state !== 'planned' && state !== 'queued' && state !== 'running';
     return {
@@ -119,7 +123,8 @@ export class Trials {
       index,
       state,
       result: over ? (attempts.at(-1)?.ending ?? null) : null,
-      networkPolicy,
+      networkPolicy: trial.networkPolicy,
+      allowedDomains: trial.allowedDomains,
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,
@@ -130,12 +135,13 @@ export class Trials {
         name: taskVersion.task.name,
         number: taskVersion.number,
       },
-      attempts: attempts.map(({ number, state, ending, reason, output, trace }) => ({
+      attempts: attempts.map(({ number, state, ending, reason, output, networkUse, trace }) => ({
         number,
         state,
         ending,
         reason,
         output: output === null ? null : describeOutput(output),
+        networkUse: networkUseSchema.nullable().parse(networkUse),
         trace: trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
       checkResults: checkResults.map(({ result }) => checkResultSchema.parse(result)),

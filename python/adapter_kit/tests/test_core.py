@@ -12,6 +12,7 @@ from adapter_kit.trials import REPO
 CORE = [
     "apps/api",
     "apps/gateway",
+    "apps/egress-proxy",
     "apps/canned-model",
     "packages/contracts",
     "python/adapter_kit",
