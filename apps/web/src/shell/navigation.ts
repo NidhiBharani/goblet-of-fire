@@ -1,3 +1,4 @@
+import type { PlatformPermission } from '@goblet/api/permissions';
 import {
   Bot,
   ClipboardCheck,
@@ -21,6 +22,8 @@ interface NavigationItem {
   icon: Component;
   /** The screen's address. An item without one is shown as not available until its screen exists. */
   to?: string;
+  /** What the person needs to open it. */
+  permission?: PlatformPermission;
 }
 
 interface NavigationGroup {
@@ -60,7 +63,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'Harness adapters', icon: Plug },
       { label: 'People', icon: Users },
       { label: 'Project settings', icon: Settings },
-      { label: 'Setup', icon: Server, to: '/setup' },
+      { label: 'Setup', icon: Server, to: '/setup', permission: 'status.view' },
     ],
   },
 ];

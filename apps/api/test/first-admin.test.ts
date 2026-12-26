@@ -33,14 +33,14 @@ test('the first admin sets a password from the link in the setup log and is sign
   expect(log).toContain(adminEmail);
   expect(await visitor.call('POST', '/api/password-link/read', { token })).toEqual({
     status: 200,
-    body: { email: adminEmail },
+    body: { email: adminEmail, passwordMinLength: 12 },
   });
 
   const password = newPassword();
   expect((await usePasswordLink(visitor, log, password)).status).toBe(204);
   expect(await visitor.call('GET', '/api/session')).toMatchObject({
     status: 200,
-    body: { account: { name: 'Mara', email: adminEmail }, admin: true },
+    body: { account: { name: 'Mara', email: adminEmail }, roles: ['admin'] },
   });
 
   const elsewhere = new Visitor(origin);

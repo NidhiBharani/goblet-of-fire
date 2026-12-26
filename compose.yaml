@@ -8,6 +8,16 @@ x-api: &api
     DATABASE_URL: postgresql://goblet:${POSTGRES_PASSWORD:?set it in .env, .env.example describes it}@postgres:5432/goblet
     REDIS_URL: redis://redis:6379
     GRADING_URL: http://grading:8000
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?set it in .env, .env.example describes it}
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
+    # Left out of .env, these keep the values .env.example shows.
+    FIRST_ADMIN_LINK_HOURS: ${FIRST_ADMIN_LINK_HOURS:-}
+    PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH:-}
+    SIGN_IN_TRIES_PER_ACCOUNT: ${SIGN_IN_TRIES_PER_ACCOUNT:-}
+    SIGN_IN_TRIES_PER_ADDRESS: ${SIGN_IN_TRIES_PER_ADDRESS:-}
+    SIGN_IN_PAUSE_MINUTES: ${SIGN_IN_PAUSE_MINUTES:-}
+    SESSION_DAYS: ${SESSION_DAYS:-}
+    TEST_ACCOUNTS_PASSWORD: ${TEST_ACCOUNTS_PASSWORD:-}
   networks: [control]
   restart: unless-stopped
   depends_on:
@@ -49,10 +59,11 @@ services:
     <<: *api
     command: [node, dist/orchestrator.js]
 
-  # Brings the database up to date, then exits.
+  # Brings the database up to date and makes the first admin account, then exits. Its output is the
+  # setup log, the only place the link to set the admin's password appears.
   migrate:
     <<: *api
-    command: [node_modules/.bin/prisma, migrate, deploy]
+    command: [sh, -c, node_modules/.bin/prisma migrate deploy && exec node dist/setup.js]
     restart: 'no'
     depends_on:
       postgres: { condition: service_healthy }

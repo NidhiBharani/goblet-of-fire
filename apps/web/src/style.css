@@ -13,6 +13,13 @@
   --bad-bg: #ffe4ea;
   --warn: #8a5300;
   --warn-bg: #fdefc8;
+  --border-strong: #cbd0da;
+  --accent-hover: #4338ca;
+  --bad-solid: #e5294f;
+  --bad-line: #f3c3ce;
+  --bad-surface: #fff4f6;
+  --quiet: #fafbfc;
+  --avatar: #0b6e78;
   --brand: #e93b0c;
   --side: #17162e;
   --side-text: #bdbbd8;
@@ -64,6 +71,96 @@ h1 {
 
 h2 {
   font-size: 13px;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input {
+  color: inherit;
+  font: inherit;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--bg);
+}
+
+.button.primary {
+  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.button.primary:hover {
+  background: var(--accent-hover);
+}
+
+.button:disabled {
+  color: #626a7d;
+  background: var(--track);
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+
+.field input {
+  width: 100%;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.field input:read-only {
+  background: var(--quiet);
+}
+
+.field .muted {
+  margin-top: 4px;
+}
+
+/* A form, or a short notice, in one column. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stack > .button {
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .button,
+  .field input {
+    min-height: 44px;
+  }
 }
 
 .card {

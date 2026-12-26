@@ -82,7 +82,7 @@ export class AccountsController {
     });
     return {
       account: { id, name, email },
-      admin,
+      roles: admin ? ['admin'] : [...new Set(roles.map(({ role }) => role))],
       permissions: platformGrants(caller),
       projects: projects.map((project) => ({
         ...project,
@@ -110,7 +110,7 @@ export class AccountsController {
   ): Promise<PasswordLinkOwner> {
     const owner = await this.accounts.ownerOfLink(token);
     if (!owner) throw linkIsGone();
-    return owner;
+    return { email: owner.email, passwordMinLength: this.settings.passwordMinLength };
   }
 
   @Post('password-link/use')

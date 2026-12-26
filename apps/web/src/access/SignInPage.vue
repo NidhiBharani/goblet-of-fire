@@ -1,0 +1,60 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { reasonOf } from '../api/call-api';
+import AuthLayout from './AuthLayout.vue';
+import ErrorNote from './ErrorNote.vue';
+import ExampleResult from './ExampleResult.vue';
+import { signIn } from './session';
+
+const route = useRoute();
+const router = useRouter();
+const email = ref('');
+const password = ref('');
+const failure = ref<string>();
+const busy = ref(false);
+
+/** The page the person asked for. Only a page of this site is followed. */
+const next = typeof route.query['next'] === 'string' ? route.query['next'] : '/';
+
+async function submit(): Promise<void> {
+  busy.value = true;
+  failure.value = undefined;
+  try {
+    await signIn({ email: email.value, password: password.value });
+    await router.push(/^\/(?![/\\])/.test(next) ? next : '/');
+  } catch (error) {
+    failure.value = reasonOf(error);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <AuthLayout>
+    <form class="stack" @submit.prevent="submit">
+      <div>
+        <h1>Sign in</h1>
+        <p v-if="next !== '/'" class="muted">You will return to the page you requested.</p>
+      </div>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" v-model="email" type="email" autocomplete="username" required />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input
+          id="password"
+          v-model="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+      </div>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <button class="button primary" type="submit" :disabled="busy">Sign in</button>
+    </form>
+    <template #after><ExampleResult /></template>
+  </AuthLayout>
+</template>

@@ -51,7 +51,8 @@ async function prepareFirstAdmin(
       const lines = [
         `${existing.email} has not set a password yet.`,
         `The link written to this log earlier works until ${expiresAt.toISOString()}.`,
-        'If it is lost, run setup with --new-link for another one.',
+        'If it is lost, this command writes another one:',
+        '  docker compose run --rm migrate node dist/setup.js --new-link',
       ];
       return { id: existing.id, lines };
     }
