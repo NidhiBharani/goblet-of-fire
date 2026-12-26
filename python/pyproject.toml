@@ -11,6 +11,8 @@ dev = [
     "pyright>=1.1.414",
     "pytest>=9.2",
     "ruff>=0.17.8",
+    # Later stubs use a type that the typeshed inside pyright 1.1.414 does not have.
+    "types-regex==2026.11.19.20261119",
 ]
 
 [tool.uv]
