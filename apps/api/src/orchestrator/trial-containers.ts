@@ -1,10 +1,16 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { parseTrialOutput, type TrialOutput, type TrialSpec } from '@goblet/contracts';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  parseTrialOutput,
+  type StartingFile,
+  type TrialOutput,
+  type TrialSpec,
+} from '@goblet/contracts';
 import { extract, pack } from 'tar-stream';
 import { z } from 'zod';
 import { readStdoutLines } from './docker-logs.js';
 import { callInternal, PlatformFault } from './internal-call.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+import { findChanges, type Changes } from './workspace-changes.js';
 
 /** The Docker API version every call names, so that a newer Docker answers in the same form. */
 const API = '/v1.44';
@@ -12,10 +18,13 @@ const API = '/v1.44';
 const HOME = '/home/agent';
 const SPEC_FILE = 'trial-spec.json';
 const OUTPUT_FILE = 'trial-output.json';
+const WORKSPACE = '/workspace';
 /** The name a trial's container finds the model gateway by. */
 export const GATEWAY_ADDRESS = 'http://gateway:3000/v1';
 /** The runner keeps what an output carries far below this. */
 const LARGEST_OUTPUT = 100_000_000;
+/** Time enough to read a workspace that fills the disk limit. */
+const WORKSPACE_READ_LIMIT_MS = 5 * 60_000;
 
 const PLATFORM_LABEL = 'goblet.platform';
 const ATTEMPT_LABEL = 'goblet.attempt';
@@ -60,6 +69,8 @@ export interface ContainerState {
  */
 @Injectable()
 export class TrialContainers {
+  private readonly logger = new Logger(TrialContainers.name);
+
   constructor(@Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings) {}
 
   /** Makes the attempt's own network, with the model gateway on it, and returns its subnet. */
@@ -179,6 +190,23 @@ export class TrialContainers {
     try {
       return text ? parseTrialOutput(JSON.parse(text)) : null;
     } catch {
+      return null;
+    }
+  }
+
+  /**
+   * What differs in the workspace of a container that has ended from the files it started with. Null
+   * when the agent left more than can be read, which is no fault of the platform.
+   */
+  async readChanges(attemptId: string, startingFiles: StartingFile[]): Promise<Changes | null> {
+    const address = `/containers/${this.nameOf(attemptId)}/archive?path=${WORKSPACE}`;
+    const signal = AbortSignal.timeout(WORKSPACE_READ_LIMIT_MS);
+    const { body } = await this.expect('GET', address, undefined, { signal });
+    if (!body) return null;
+    try {
+      return await findChanges(body, WORKSPACE, startingFiles);
+    } catch (error) {
+      this.logger.warn(`Attempt ${attemptId}: its workspace was not read: ${String(error)}`);
       return null;
     }
   }

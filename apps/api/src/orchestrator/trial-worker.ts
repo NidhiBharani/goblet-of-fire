@@ -3,7 +3,7 @@ import { Worker } from 'bullmq';
 import { Redis } from 'ioredis';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { TRIAL_QUEUE, TrialQueue, type TrialJob } from '../trials/trial-queue.js';
+import { TRIAL_QUEUE, TrialQueue, trialJobSchema } from '../trials/trial-queue.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { TrialRunner } from './trial-runner.js';
 
@@ -26,10 +26,13 @@ export class TrialWorker implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     await this.runner.removeLeftovers();
     await this.queueUnfinished();
-    const worker = new Worker<TrialJob>(
+    const worker = new Worker<unknown>(
       TRIAL_QUEUE,
-      async ({ data }) => {
-        await this.runner.run(data.trialId);
+      async ({ id, data }) => {
+        const job = trialJobSchema.safeParse(data);
+        if (job.success) await this.runner.run(job.data.trialId);
+        // Trying it again would not mend it.
+        else this.logger.error(`Job ${id ?? ''} names no trial, and is passed over`);
       },
       {
         // It waits for jobs without end, so its connection must too.
@@ -44,8 +47,9 @@ export class TrialWorker implements OnApplicationBootstrap {
     worker.on('error', (error) => {
       this.logger.warn(error.message);
     });
+    // A job has the id of its trial.
     worker.on('failed', (job, error) => {
-      this.logger.error(`Trial ${job?.data.trialId ?? ''} is tried again soon: ${error.message}`);
+      this.logger.error(`Trial ${job?.id ?? ''} is tried again soon: ${error.message}`);
     });
   }
 

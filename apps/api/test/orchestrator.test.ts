@@ -1,3 +1,4 @@
+import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -98,6 +99,23 @@ describe('with the default limits', () => {
       .poll(() => changes)
       .toEqual(['queued', 'running', 'completed'].map((state) => ({ trialId: id, state })));
     redis.disconnect();
+  });
+
+  test('a job that names no trial is passed over', async () => {
+    const connection = new Redis(`redis://${await platform.address('redis', 6379)}`);
+    const queue = new Queue('trials', { connection });
+    const options = { attempts: 100, backoff: 1_000, removeOnComplete: true };
+    await queue.add('trial', { trial: 'none' }, options);
+    await queue.add('trial', { trialId: 'not an id' }, options);
+
+    const trial = await platform.runTrial('Order total');
+
+    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    // In no state: a job that fails is taken again and again.
+    const left = async () => (await queue.getJobs()).map(({ name }) => name);
+    await expect.poll(left, { timeout: 5_000 }).toEqual([]);
+    await queue.close();
+    connection.disconnect();
   });
 
   test('the container has the limits of the Settings sheet and two places to write', async () => {
@@ -284,13 +302,35 @@ describe('with small limits', () => {
     },
   );
 
+  test('a container killed at its disk limit leaves its changed files', async () => {
+    const trial = await platform.runTrial('Full disk in parts');
+
+    const { output } = lastAttempt(trial);
+    expect(output).toMatchObject({ finalAnswer: null, removedFiles: [] });
+    // Each part is 10 MB, too large to carry, so it is only named.
+    expect(output?.changedFiles).toContainEqual({ path: 'part-1', content: null });
+    expect(output?.changedFiles).toContainEqual({ path: 'part-2', content: null });
+    await platform.waitUntilClean();
+  });
+
   test('a trial past its time limit is killed when it does not stop in time', async () => {
     const trial = await platform.runTrial('Frozen harness');
 
     expect(outcome(trial)).toEqual(oneAttempt('timed_out', 'failed_out_of_budget'));
     // Killed, so it could not say that its session ended.
     expect(typesIn(lastAttempt(trial)).at(-1)).toBe('limit_reached');
-    expect(lastAttempt(trial).output).toBeNull();
+    // Nor could it save its output, so the orchestrator reads what it left behind.
+    expect(lastAttempt(trial).output).toEqual({
+      finalAnswer: 'I will change the files first.',
+      changedFiles: [
+        { path: 'binary.dat', content: null },
+        { path: 'changed.txt', content: 'after\n' },
+        { path: 'folder/new.txt', content: 'new\n' },
+        { path: 'hard-link.txt', content: 'new\n' },
+        { path: 'link.txt', content: 'after\n' },
+      ],
+      removedFiles: ['removed.txt'],
+    });
     await platform.waitUntilClean();
   });
 

@@ -175,7 +175,12 @@
   },
   {
     "name": "Frozen harness",
-    "question": "Freeze your own process. [canned-model: pi-freeze]",
+    "question": "Change some files, then freeze your own process. [canned-model: pi-freeze]",
+    "startingFiles": [
+      { "path": "changed.txt", "content": "before\n" },
+      { "path": "kept.txt", "content": "kept\n" },
+      { "path": "removed.txt", "content": "removed\n" }
+    ],
     "checks": [
       {
         "type": "final_answer_contains",

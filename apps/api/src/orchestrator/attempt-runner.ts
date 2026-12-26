@@ -3,11 +3,11 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { TrialOutput, TrialSpec } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import { networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
+import { AttemptTrace } from './attempt-trace.js';
 import { containerFault, decideEnding, type Ending } from './ending.js';
 import { PlatformFault } from './internal-call.js';
 import { ModelGateway, type AttemptRecord } from './model-gateway.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
-import { TraceLog } from './trace-log.js';
 import { GATEWAY_ADDRESS, TrialContainers, type ContainerState } from './trial-containers.js';
 
 /** What a trial gives its container, but for what belongs to one attempt. */
@@ -51,13 +51,13 @@ export class AttemptRunner {
    * It throws only when the database fails. Calling it again then goes on from there.
    */
   async run(attempt: AttemptToRun): Promise<Ended> {
-    const trace = await TraceLog.open(this.database, attempt.id);
+    const trace = await AttemptTrace.open(this.database, attempt.id);
     try {
       if (!(await this.containers.find(attempt.id))) {
         if (!trace.isEmpty) throw new PlatformFault('The container is gone.');
         await this.start(attempt);
       }
-      return await this.watch(attempt.id, trace);
+      return await this.watch(attempt, trace);
     } catch (error) {
       if (!(error instanceof PlatformFault)) throw error;
       this.logger.warn(`Attempt ${attempt.id}: ${error.message}`);
@@ -97,7 +97,8 @@ export class AttemptRunner {
   }
 
   /** Stores the trace as it comes and keeps the limits, until the container has ended. */
-  private async watch(id: string, trace: TraceLog): Promise<Ended> {
+  private async watch(attempt: AttemptToRun, trace: AttemptTrace): Promise<Ended> {
+    const { id } = attempt;
     const { timeLimitSeconds, diskBytes } = this.settings;
     let stopped: 'at the time limit' | 'at the disk limit' | undefined;
     let printed = this.follow(id, trace);
@@ -105,7 +106,7 @@ export class AttemptRunner {
       for (;;) {
         const container = await this.containers.find(id);
         if (!container) throw new PlatformFault('The container is gone.');
-        if (!container.running) return await this.finish(id, trace, container, stopped);
+        if (!container.running) return await this.finish(attempt, trace, container, stopped);
         if (printed.isOver()) {
           printed.stop();
           printed = this.follow(id, trace);
@@ -139,8 +140,8 @@ export class AttemptRunner {
   }
 
   private async finish(
-    id: string,
-    trace: TraceLog,
+    { id, terms }: AttemptToRun,
+    trace: AttemptTrace,
     seen: ContainerState,
     stopped: string | undefined,
   ): Promise<Ended> {
@@ -164,11 +165,21 @@ export class AttemptRunner {
         activeSeconds(container, record) >= this.settings.timeLimitSeconds,
       hasOutput: output !== null,
     });
-    return { ending, output };
+    return { ending, output: output ?? (await this.readLeftBehind(id, terms, trace)) };
+  }
+
+  /** Makes the output of a runner that was killed before it could save one. */
+  private async readLeftBehind(
+    id: string,
+    { starting_files }: TrialTerms,
+    { finalAnswer }: AttemptTrace,
+  ): Promise<TrialOutput | null> {
+    const files = await this.containers.readChanges(id, starting_files);
+    return files && { final_answer: finalAnswer, ...files };
   }
 
   /** Reads the container's lines into the trace, from the first, in the background. */
-  private follow(id: string, trace: TraceLog) {
+  private follow(id: string, trace: AttemptTrace) {
     const end = new AbortController();
     let over = false;
     let wake = Promise.withResolvers<undefined>();

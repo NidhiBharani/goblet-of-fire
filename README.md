@@ -68,7 +68,7 @@ The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and i
 - a token at the model gateway;
 - a container with limits on processors, memory, disk, processes and time, no capabilities and a read-only root. It can write only to the workspace and the harness home.
 
-`.env.example` has the limits. When the container has ended, its trace and output are saved, and then the container, the token and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
+`.env.example` has the limits. When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
 
 Memory, processors and processes are limited by the kernel. Docker cannot limit the size of a volume on every machine, so the disk limit is kept in two ways: no single file can pass it, and the orchestrator adds up all files about once a second and kills a container that is over. A trial can therefore go over for a moment by writing many files.
 

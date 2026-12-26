@@ -7,11 +7,12 @@ import { toJson } from '../database/to-json.js';
  * gateway records, and knows how much of each it holds, so an orchestrator that starts again goes
  * on where the last one stopped.
  */
-export class TraceLog {
+export class AttemptTrace {
   /** Lines waiting to be stored. */
   private waiting: TraceEvent[] = [];
   /** Printed events to pass over, because they are stored already. */
   private toSkip = 0;
+  private lastMessage: string | null = null;
 
   private constructor(
     private readonly database: Database,
@@ -21,29 +22,36 @@ export class TraceLog {
     private timeLimit: boolean,
   ) {}
 
-  static async open(database: Database, attemptId: string): Promise<TraceLog> {
+  static async open(database: Database, attemptId: string): Promise<AttemptTrace> {
     const stored = await database.traceEvent.findMany({ where: { attemptId } });
     const events = stored.map(({ event }) => parseTraceEvent(event));
     const calls = events.filter(({ type }) => type === 'model_call').length;
     const timeLimit = events.some(isTimeLimit);
     const printed = events.length - calls - (timeLimit ? 1 : 0);
-    return new TraceLog(database, attemptId, printed, calls, timeLimit);
+    return new AttemptTrace(database, attemptId, printed, calls, timeLimit);
   }
 
   get isEmpty(): boolean {
     return this.printed + this.calls === 0;
   }
 
+  /** The agent's last message, or null when it gave none. */
+  get finalAnswer(): string | null {
+    return this.lastMessage;
+  }
+
   /** Call this before the container's lines are read again from the first. */
   startOver(): void {
     this.waiting = [];
     this.toSkip = this.printed;
+    this.lastMessage = null;
   }
 
   /** Takes a line the container printed. Anything in it can print, so not every line is an event. */
   add(line: string): void {
     const event = readEvent(line);
     if (!event) return;
+    if (event.type === 'message' && event.sender === 'assistant') this.lastMessage = event.text;
     if (this.toSkip > 0) this.toSkip -= 1;
     else this.waiting.push(event);
   }
