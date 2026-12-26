@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { taskVersionSchema } from '@goblet/api/task';
+import { measureNames, taskVersionSchema } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
@@ -69,6 +69,17 @@ const { data: task, failure } = useAnswer(
             </table>
           </div>
           <p class="muted">The task passes when all checks pass.</p>
+        </section>
+        <section class="card stack" aria-labelledby="agent">
+          <h2 id="agent">Agent and tags</h2>
+          <dl class="values">
+            <dt>Agent</dt>
+            <dd>{{ task.agent.name }}</dd>
+            <dt>Focus</dt>
+            <dd>{{ task.tags.focus }}</dd>
+            <dt>Measures</dt>
+            <dd>{{ measureNames[task.tags.measures] }}</dd>
+          </dl>
         </section>
         <NetworkPolicyCard :policy="task.networkPolicy" :allowed-domains="task.allowedDomains" />
       </div>
