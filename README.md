@@ -74,7 +74,7 @@ TypeScript and Python meet only at the contracts generated from one JSON Schema 
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
-Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for two Engineers of the sample project and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names. It also adds what tests of experiments run: two agents with 12 tasks each, whose results differ between two model entries in a known pattern, and a config for each pair of those models and two builds of the same harness. `apps/api/src/setup/test-experiments.ts` has the pattern. `.env.example` describes both settings.
 
 Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 

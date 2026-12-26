@@ -44,8 +44,10 @@ async function readTasks() {
     .parse(session.body);
   project = `/api/projects/${projects[0]?.id ?? ''}`;
   const list = z
-    .array(z.object({ versionId: z.string() }))
-    .parse((await admin.call('GET', `${project}/tasks`)).body);
+    .array(z.object({ versionId: z.string(), agent: z.object({ name: z.string() }) }))
+    .parse((await admin.call('GET', `${project}/tasks`)).body)
+    // Those that experiments run are in test-experiments.test.ts.
+    .filter(({ agent }) => ['File analyst', 'Platform tester'].includes(agent.name));
   const versions = await Promise.all(
     list.map(async ({ versionId }) => {
       const { body } = await admin.call('GET', `${project}/task-versions/${versionId}`);
@@ -83,6 +85,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Context limit': 'context_limit',
     'Provider outage': '"unreachable"',
     'Rate limit': '"rate_limited_for_seconds": 20',
+    'Slow check': 'The total is 41.',
     'Long wait': 'sleep 3600',
     'Full memory': '/dev/zero | tail',
     'Full disk': '/dev/zero > filler',
@@ -110,10 +113,12 @@ test('each case a later test needs is an ordinary task whose question picks its 
 test('they have an agent of their own, beside the seeded one', async () => {
   const { body } = await admin.call('GET', `${project}/agents`);
 
-  expect(body).toEqual([
-    expect.objectContaining({ name: 'File analyst', taskCount: 1 }),
-    expect.objectContaining({ name: 'Platform tester', taskCount: tasks.size - 1 }),
-  ]);
+  expect(body).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: 'File analyst', taskCount: 1 }),
+      expect.objectContaining({ name: 'Platform tester', taskCount: tasks.size - 1 }),
+    ]),
+  );
 });
 
 test('only the tasks that try a network policy have more than no internet', () => {
