@@ -2,4 +2,72 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do.
+Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, and shows whether its own services are reachable.
+
+## Start
+
+You need Docker with Compose.
+
+1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD`. The file describes every setting.
+2. Run `docker compose up`.
+3. Open http://localhost:8080.
+
+A missing setting stops the start with a message that names it.
+
+## Develop
+
+You need Docker, Node.js 26, pnpm 11 and uv.
+
+```sh
+pnpm install
+pnpm --filter @goblet/e2e exec playwright install chromium
+pnpm check
+```
+
+`pnpm check` is the gate: format, lint, types and every test, for TypeScript and Python. It stops at the first failure. It needs no `.env` and no model key. GitHub Actions runs it on every push. `pnpm format` fixes formatting.
+
+| Folder               | What it holds                                                          |
+| -------------------- | ---------------------------------------------------------------------- |
+| `apps/api`           | The API, and the orchestrator as its second entry point (NestJS)       |
+| `apps/gateway`       | The model gateway (NestJS)                                             |
+| `apps/web`           | The web UI (Vue), served by Caddy, which also passes `/api` to the API |
+| `packages/contracts` | The JSON Schema contracts between TypeScript and Python                |
+| `python/grading`     | The grading service (FastAPI)                                          |
+| `python/runner`      | The runner that will start one harness for one trial                   |
+| `e2e`                | Browser flows against the whole platform (Playwright)                  |
+
+Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_health.py` and `e2e/tests/status.spec.ts`. The adapter contract gets its test with the first adapter.
+
+## Versions
+
+What is installed, from the lockfiles and the pinned images. The spec names a version for the first six; none differs.
+
+| Item         | Spec | Installed | Note                                           |
+| ------------ | ---- | --------- | ---------------------------------------------- |
+| Node.js      | 26   | 26.15.1   | In the images. Development accepts any 26      |
+| NestJS       | 12   | 12.7.6    |                                                |
+| PostgreSQL   | 18   | 18.7      |                                                |
+| Prisma       | 7    | 7.10.1    |                                                |
+| Vue          | 3.5  | 3.5.48    |                                                |
+| Vite         | 8    | 8.4.6     |                                                |
+| TypeScript   |      | 6.0.3     | 7 is out, but typescript-eslint 8.77 supports only versions below 6.1 |
+| pnpm         |      | 11.0.4    |                                                |
+| Vue Router   |      | 5.7.7     |                                                |
+| TanStack Query |    | 5.108.10  |                                                |
+| ioredis      |      | 6.2.0     |                                                |
+| Zod          |      | 4.6.7     |                                                |
+| Vitest       |      | 5.1.2     |                                                |
+| Playwright   |      | 1.66.1    |                                                |
+| Python       |      | 3.14.11   |                                                |
+| uv           |      | 0.14.0    |                                                |
+| FastAPI      |      | 0.168.5   |                                                |
+| Pydantic     |      | 2.14.4    |                                                |
+| Ruff         |      | 0.17.8    |                                                |
+| Pyright      |      | 1.1.414   |                                                |
+| pytest       |      | 9.2.0     |                                                |
+| Redis        |      | 8.12.2    |                                                |
+| Caddy        |      | 2.11.9    |                                                |
+| Mailpit      |      | 1.35.1    |                                                |
+| socket-proxy |      | 1.14.0    | `wollomatic/socket-proxy`, pinned by digest    |
+
+Pinia and BullMQ are in the agreed stack and arrive with the first ticket that uses them.

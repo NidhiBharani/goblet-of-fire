@@ -1,0 +1,12 @@
+{
+  "name": "@goblet/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "tsc --noEmit",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
+  }
+}
