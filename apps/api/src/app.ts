@@ -1,25 +1,44 @@
 import 'reflect-metadata';
-import { Module, type DynamicModule, type INestApplication } from '@nestjs/common';
+import {
+  Module,
+  StandardSchemaValidationPipe,
+  type DynamicModule,
+  type Type,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AccountsModule } from './accounts/accounts.module.js';
+import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health.controller.js';
 import { SettingsModule, type Settings } from './settings.js';
 import { StatusModule } from './status/status.module.js';
 
 @Module({})
 class AppModule {
-  static with(settings: Settings): DynamicModule {
+  static with(settings: Settings, controllers: Type[]): DynamicModule {
     return {
       module: AppModule,
-      imports: [SettingsModule.with(settings), StatusModule],
-      controllers: [HealthController],
+      imports: [SettingsModule.with(settings), DatabaseModule, AccountsModule, StatusModule],
+      controllers: [HealthController, ...controllers],
     };
   }
 }
 
-/** Builds the API without listening, so tests and the entry point start it the same way. */
-export async function createApp(settings: Settings): Promise<INestApplication> {
-  const app = await NestFactory.create(AppModule.with(settings));
+/**
+ * Builds the API without listening, so tests and the entry point start it the same way. Tests may
+ * add controllers of their own, to call the access rules on routes that do not exist yet.
+ */
+export async function createApp(
+  settings: Settings,
+  controllers: Type[] = [],
+): Promise<NestExpressApplication> {
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule.with(settings, controllers),
+  );
+  // Only Caddy reaches the API, and it reports the visitor's own address.
+  app.set('trust proxy', 1);
   app.setGlobalPrefix('api');
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableShutdownHooks();
   return app;
 }

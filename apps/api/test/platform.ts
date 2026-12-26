@@ -1,0 +1,130 @@
+import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
+import type { INestApplication, Type } from '@nestjs/common';
+import { vi } from 'vitest';
+import { createApp } from '../src/app.js';
+import { readSettingsOrExit, type Settings } from '../src/settings.js';
+import { setUp } from '../src/setup/set-up.js';
+import { startPostgres, startRedis, type RunningService } from './services.js';
+
+/** Made for one test run, so no password is ever committed. */
+export function newPassword(): string {
+  return randomBytes(12).toString('hex');
+}
+
+export interface Answer {
+  status: number;
+  body: unknown;
+}
+
+/** One person's browser: it keeps the session cookie the API gives it. */
+export class Visitor {
+  cookie = '';
+  /** What the last answer set, with its attributes. */
+  setCookie = '';
+
+  constructor(
+    private readonly origin: string,
+    /** The network address Caddy would report for this visitor. */
+    private readonly address = '192.0.2.1',
+  ) {}
+
+  async call(method: string, path: string, body?: unknown): Promise<Answer> {
+    const response = await fetch(`${this.origin}${path}`, {
+      method,
+      headers: {
+        'content-type': 'application/json',
+        'x-forwarded-for': this.address,
+        cookie: this.cookie,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const [setCookie] = response.headers.getSetCookie();
+    if (setCookie !== undefined) {
+      this.setCookie = setCookie;
+      this.cookie = setCookie.split(';')[0] ?? '';
+    }
+    const text = await response.text();
+    return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
+  }
+
+  async signIn(email: string, password: string): Promise<Answer> {
+    return this.call('POST', '/api/session', { email, password });
+  }
+}
+
+export const adminEmail = 'mara@shop.example';
+
+/** A platform with its own empty PostgreSQL and Redis. */
+export class Platform {
+  private constructor(
+    private readonly postgres: RunningService,
+    private readonly redis: RunningService,
+    private readonly env: Record<string, string>,
+  ) {}
+
+  static async start(env: Record<string, string> = {}): Promise<Platform> {
+    const [postgres, redis] = await Promise.all([startPostgres(), startRedis()]);
+    const api = resolve(import.meta.dirname, '..');
+    execFileSync('node_modules/.bin/prisma', ['migrate', 'deploy'], {
+      cwd: api,
+      env: { ...process.env, DATABASE_URL: postgres.url },
+      stdio: 'pipe',
+    });
+    return new Platform(postgres, redis, {
+      DATABASE_URL: postgres.url,
+      REDIS_URL: redis.url,
+      GRADING_URL: 'http://127.0.0.1:1',
+      ADMIN_EMAIL: adminEmail,
+      ...env,
+    });
+  }
+
+  settings(env: Record<string, string> = {}): Settings {
+    return readSettingsOrExit({ ...this.env, ...env });
+  }
+
+  /** Runs setup, as every start of the platform does, and returns what it wrote to the setup log. */
+  async setUp(options: { newLink?: boolean; env?: Record<string, string> } = {}): Promise<string> {
+    const log: string[] = [];
+    await setUp(this.settings(options.env), {
+      newLink: options.newLink ?? false,
+      write: (line) => log.push(line),
+    });
+    return log.join('\n');
+  }
+
+  async startApi(
+    options: { env?: Record<string, string>; controllers?: Type[] } = {},
+  ): Promise<{ app: INestApplication; origin: string }> {
+    const app = await createApp(this.settings(options.env), options.controllers);
+    await app.listen(0, '127.0.0.1');
+    return { app, origin: await app.getUrl() };
+  }
+
+  async stop(): Promise<void> {
+    await Promise.all([this.postgres.stop(), this.redis.stop()]);
+  }
+}
+
+/** The one-time link's token, as the setup log shows it. */
+export function linkToken(setupLog: string): string | undefined {
+  return /http:\/\/localhost:8080\/start\/([\w-]+)/.exec(setupLog)?.[1];
+}
+
+/** Uses a one-time link to set a password and leaves the visitor signed in. */
+export async function usePasswordLink(
+  visitor: Visitor,
+  setupLog: string,
+  password: string,
+): Promise<Answer> {
+  return visitor.call('POST', '/api/password-link/use', { token: linkToken(setupLog), password });
+}
+
+const HOUR_MS = 3_600_000;
+
+/** Moves the clock of the API and of setup, which run in this process. */
+export function hoursLater(hours: number): void {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + hours * HOUR_MS });
+}
