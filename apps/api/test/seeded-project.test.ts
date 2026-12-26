@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -44,19 +44,17 @@ async function read(path: string): Promise<unknown> {
   return body;
 }
 
-/** The one place a harness's name and version are typed. */
-function onlyManifest(): unknown {
-  const manifests = readdirSync(harnessesFolder)
-    .sort()
-    .map((folder) => join(harnessesFolder, folder, 'manifest.json'));
-  return JSON.parse(readFileSync(manifests[0] ?? '', 'utf8'));
+/** The first harness by name, from the one place its name and version are typed. */
+function firstManifest(): unknown {
+  const [first = ''] = globSync('*/manifest.json', { cwd: harnessesFolder }).sort();
+  return JSON.parse(readFileSync(join(harnessesFolder, first), 'utf8'));
 }
 
 const anyId: unknown = expect.any(String);
 const hash: unknown = expect.stringMatching(/^[0-9a-f]{64}$/);
 
 test('the first start seeds one project with one config, on the harness its manifest names', async () => {
-  const harness = z.object({ name: z.string(), version: z.string() }).parse(onlyManifest());
+  const harness = z.object({ name: z.string(), version: z.string() }).parse(firstManifest());
 
   expect((await projects()).map(({ name }) => name)).toEqual(['Sample project']);
   const configs = await list('configs');

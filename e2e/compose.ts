@@ -21,14 +21,16 @@ export function setupLog(): string {
   return execFileSync('docker', args, { cwd: root, encoding: 'utf8' });
 }
 
-/**
- * Removes the images of services that never start, which a test run tags with its project name.
- * `down --rmi local` leaves them.
- */
-export function removeUnstartedImages(project: string): void {
-  const references = [`${project}-*`, `goblet-runner-*:${project}`];
-  const filters = references.flatMap((reference) => ['--filter', `reference=${reference}`]);
+/** The runner images the start built, which carry the tag this test run gave them. */
+export function runnerImages(tag: string): string[] {
+  // An image's name is whatever its harness's manifest says, with or without a slash.
+  const filters = [`*:${tag}`, `*/*:${tag}`].flatMap((name) => ['--filter', `reference=${name}`]);
   const args = ['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters];
-  const images = execFileSync('docker', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
+  return execFileSync('docker', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
+}
+
+/** Removes the runner images. `down --rmi local` leaves them, as they belong to no service. */
+export function removeRunnerImages(tag: string): void {
+  const images = runnerImages(tag);
   if (images.length > 0) execFileSync('docker', ['image', 'rm', ...images], { stdio: 'inherit' });
 }
