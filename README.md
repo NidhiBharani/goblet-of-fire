@@ -2,7 +2,7 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial runs in a container of its own, is graded by its task's checks and ends with one trial result. The page shows its state, its result and what each check found; its trace and output can be read through the API. The platform also shows whether its own services are reachable.
+Under construction. See `docs/agents/workflow.md` for how it is being built and `docs/prd/` for what it will do. Today it starts, the first admin can sign in, see the sample project's config and task, and start a trial. The trial runs in a container of its own, is graded by its task's checks and ends with one trial result. The page follows the trial as it runs, without being loaded again, and shows its result, what each check found and its whole trace as a timeline. Its output can be read through the API. The platform also shows whether its own services are reachable.
 
 ## Start
 
@@ -53,7 +53,9 @@ Every API route names a permission from `docs/prd/permissions.md` with `@Needs`;
 
 Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
 
-Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`.
+Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
+
+`GET /api/projects/:projectId/trials/:trialId/progress` is a stream of server-sent events for a screen that shows the trial. The first message says where the trial is, and each later one that this has changed: its state, its result, its last attempt and how many trace events that has. The screen then reads the trial itself again. Redis only says when to look; what is sent comes from PostgreSQL, which is also looked at every 5 seconds. When nothing has changed an event of the type `unchanged` is sent, so a silent stream is a broken one. The stream ends with the trial's result. `apps/web/src/api/use-changes.ts` follows it and connects again when it is lost.
 
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 

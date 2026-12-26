@@ -12,6 +12,8 @@ const toolCall = z.strictObject({ name: z.string(), arguments: z.record(z.string
 /** What every reply the model really gives carries, whatever it says. */
 const answered = {
   usage,
+  /** The visible reasoning that came before it. Left out, the provider returns none. */
+  reasoning: z.string().min(1).optional(),
   /** Answer with a rate limit for this long before giving the reply. */
   rate_limited_for_seconds: z.number().positive().optional(),
   /** The model behind the name asked for, as LiteLLM reports it. */

@@ -55,6 +55,8 @@ All but a fault and an error need `usage`, the tokens to report. A stream report
 
 All but a fault and an error can set `real_model`, the model behind the name asked for, and `cost_usd`. Both are reported as LiteLLM does: the model in the header `x-litellm-model-name`, and the cost in the header `x-litellm-response-cost`, or for a stream in `usage.cost`.
 
+All but a fault and an error can set `reasoning`, the model's visible reasoning. It comes before the text as `reasoning_content`, the name LiteLLM gives it for every provider.
+
 All but a fault and an error can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
 
 A caller must name its session to get a reply that has a rate limit, because sessions can send the very same request, as repeated trials of one task version do. There are two ways:
@@ -77,6 +79,7 @@ The scripts here fit any harness:
 | Script | What it does |
 |---|---|
 | `default` | Answers "The total is 42.", the correct answer |
+| `reasoning` | Shows its reasoning, then answers correctly |
 | `wrong-answer` | Answers "The total is 41." |
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
 | `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |

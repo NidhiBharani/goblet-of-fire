@@ -11,6 +11,7 @@
     "@fontsource-variable/geist": "^6.0.0",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@goblet/api": "workspace:*",
+    "@goblet/contracts": "workspace:*",
     "@lucide/vue": "^1.96.0",
     "@tanstack/vue-query": "^5.108.10",
     "vue": "~3.5.48",

@@ -7,6 +7,7 @@ const totalStated = { type: 'final_answer_matches', name: 'Total stated', patter
 
 /** Cases that any harness reaches, by the canned model's own scripts. */
 const forAnyHarness = {
+  'Visible reasoning': 'reasoning',
   'Wrong answer': 'wrong-answer',
   Overspend: 'overspend',
   'Model refusal': 'refusal',

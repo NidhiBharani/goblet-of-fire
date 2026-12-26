@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
+import type { Attempt, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readChecks } from '../tasks/task-content.js';
@@ -20,7 +21,10 @@ import {
   checkResultSchema,
   networkUseSchema,
   type NewTrial,
+  type Progress,
   type TrialAnswer,
+  type TrialResult,
+  type TrialState,
 } from './trial.schema.js';
 
 @Injectable()
@@ -103,35 +107,28 @@ export class Trials {
 
   async read(projectId: string, id: string): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
-    const trial = await this.database.$transaction(
-      (transaction) =>
-        transaction.trial.findUnique({
-          where: { id, projectId },
-          include: {
-            configVersion: { include: { config: true } },
-            taskVersion: { include: { task: true } },
-            attempts: {
-              include: { trace: { orderBy: { position: 'asc' } } },
-              orderBy: { number: 'asc' },
-            },
-            checkResults: { orderBy: { position: 'asc' } },
+    const trial = await this.atOneMoment((transaction) =>
+      transaction.trial.findUnique({
+        where: { id, projectId },
+        include: {
+          configVersion: { include: { config: true } },
+          taskVersion: { include: { task: true } },
+          attempts: {
+            include: { trace: { orderBy: { position: 'asc' } } },
+            orderBy: { number: 'asc' },
           },
-        }),
-      // This is several queries. All must see one moment, or a trial that is being graded could
-      // have its result and not yet its state. Prisma opens no transaction for a list of one.
-      { isolationLevel: 'RepeatableRead' },
+          checkResults: { orderBy: { position: 'asc' } },
+        },
+      }),
     );
     if (!trial) throw noSuchTrial();
     const { index, state, configVersion, taskVersion, attempts, checkResults } = trial;
-    // A trial that waits for another attempt has no result yet, whatever its last one ended with.
-    const ended = state !== 'planned' && state !== 'queued' && state !== 'running';
-    const last = attempts.at(-1);
     const checks = readChecks(taskVersion.checks);
     return {
       id,
       index,
       state,
-      result: ended && last && !awaitsGrading(last) ? last.ending : null,
+      result: resultOf(state, attempts.at(-1)),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
       config: {
@@ -159,6 +156,53 @@ export class Trials {
       }),
     };
   }
+
+  /** Where a trial is, without what it holds. */
+  async readProgress(projectId: string, id: string): Promise<Progress> {
+    if (!isId(id)) throw noSuchTrial();
+    const trial = await this.atOneMoment((transaction) =>
+      transaction.trial.findUnique({
+        where: { id, projectId },
+        select: {
+          state: true,
+          attempts: {
+            include: { _count: { select: { trace: true } } },
+            omit: { output: true, networkUse: true },
+            orderBy: { number: 'desc' },
+            take: 1,
+          },
+        },
+      }),
+    );
+    if (!trial) throw noSuchTrial();
+    const [last] = trial.attempts;
+    return {
+      state: trial.state,
+      result: resultOf(trial.state, last),
+      attempt: last?.number ?? null,
+      traceEvents: last?._count.trace ?? 0,
+    };
+  }
+
+  /**
+   * Reading a trial is several queries. All must see one moment, or one that is being graded could
+   * have its result and not yet its state. Prisma opens no transaction for a list of one.
+   */
+  private async atOneMoment<T>(
+    read: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ): Promise<T> {
+    return this.database.$transaction(read, { isolationLevel: 'RepeatableRead' });
+  }
+}
+
+/** The trial's result, or null until it is over. */
+function resultOf(
+  state: TrialState,
+  last: Pick<Attempt, 'state' | 'ending'> | undefined,
+): TrialResult | null {
+  // A trial that waits for another attempt has no result yet, whatever its last one ended with.
+  const ended = state !== 'planned' && state !== 'queued' && state !== 'running';
+  return ended && last && !awaitsGrading(last) ? last.ending : null;
 }
 
 function noSuchTrial(): NotFoundException {
