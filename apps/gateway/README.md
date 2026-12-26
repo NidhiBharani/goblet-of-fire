@@ -39,7 +39,7 @@ In the record:
 - `calls` holds `model_call` trace events, added at the end as each call ends.
 - `rate_limit_wait_ms` counts up during a wait. Time in which several calls waited at once counts once.
 - `over_budget` is `steps` or `tokens` once a call was refused, or once a reply took the tokens past the budget. The caller still gets that reply, because its size is known only at its end.
-- `provider_fault` stays true once a call ended in one.
+- `provider_fault` says why, once a call ended in one: `proxy_link_not_set` or `proxy_link_failed`.
 - `stopped_by_model` is `model_refused` or `out_of_context` while the last call ended that way.
 
 The tokens of a call that was cancelled are not known, and do not count.

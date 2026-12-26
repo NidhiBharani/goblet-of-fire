@@ -1,12 +1,84 @@
-import { expect, test } from '@playwright/test';
-import { setupLog, services } from '../compose.js';
+import { randomBytes } from 'node:crypto';
+import { appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { compose, services, setupLog } from '../compose.js';
+
+/** Real trials, tried again after each provider fault. */
+test.setTimeout(180_000);
+
+const admin = 'admin@example.com';
+const password = randomBytes(16).toString('hex');
+
+const heading = (page: Page, name: string | RegExp) =>
+  page.getByRole('heading', { level: 1, name });
+
+async function signIn(page: Page, email: string): Promise<void> {
+  await page.goto('/');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+async function runSeededTrial(page: Page, result: string): Promise<void> {
+  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Order total' }).click();
+  await page.getByRole('button', { name: 'Start trial' }).click();
+  await expect(heading(page, /^Trial \d+$/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(result, {
+    timeout: 120_000,
+  });
+}
+
+const proxyLink = (page: Page) =>
+  page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'Proxy link' }) });
 
 test('the platform starts from .env.example as it is, and shows the sign-in page', async ({
   page,
 }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
-  expect(setupLog()).toMatch(/http:\/\/localhost:\d+\/start\/\S+/);
+  await expect(heading(page, 'Sign in')).toBeVisible();
+});
+
+test('a default start has one account, one task and no canned model', async ({ page }) => {
+  const link = /http:\/\/localhost:\d+(\/start\/\S+)/.exec(setupLog())?.[1] ?? '';
+  await page.goto(link);
+  await expect(page.getByLabel('Email')).toHaveValue(admin);
+  await page.getByLabel('New password').fill(password);
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(heading(page, 'Setup')).toBeVisible();
+
+  await page.getByRole('link', { name: 'Tasks' }).click();
+  await expect(page.getByRole('main').getByRole('link')).toHaveText(['Order total']);
+
+  // Setup names every account made for tests. No route lists accounts yet.
+  expect(setupLog()).not.toContain('test.example');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'engineer@test.example');
+  await expect(page.getByRole('alert')).toContainText('Incorrect email or password.');
   expect(services()).not.toContain('canned-model');
+});
+
+test('with no proxy link the setup page says so, and a trial is not scored for that reason', async ({
+  page,
+}) => {
+  await signIn(page, admin);
+
+  await expect(proxyLink(page)).toContainText('Not set');
+  await expect(proxyLink(page)).toContainText('No proxy link is set');
+  await expect(page.getByRole('status')).toHaveText('1 item needs action');
+
+  await runSeededTrial(page, 'Not scored: provider fault');
+  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('No proxy link is set');
+});
+
+test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+  appendFileSync(join(process.env['PLATFORM_FOLDER'] ?? '', '.env'), '\nCANNED_MODEL=1\n');
+  compose('up', '--wait', '--wait-timeout', '180');
+
+  await signIn(page, admin);
+
+  await expect(proxyLink(page)).toContainText('Canned model');
+  await runSeededTrial(page, 'Passed');
 });

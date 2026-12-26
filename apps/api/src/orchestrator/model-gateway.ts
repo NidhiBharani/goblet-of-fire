@@ -16,7 +16,7 @@ const recordAnswer = z.object({
   steps: z.number(),
   rate_limit_wait_ms: z.number(),
   over_budget: z.enum(['steps', 'tokens']).nullable(),
-  provider_fault: z.boolean(),
+  provider_fault: z.enum(['proxy_link_not_set', 'proxy_link_failed']).nullable(),
   stopped_by_model: z.enum(['model_refused', 'out_of_context']).nullable(),
   calls: z.array(modelCall),
 });
