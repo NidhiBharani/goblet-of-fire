@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import StateBadge from '../StateBadge.vue';
-import { useServiceStatus, type ServiceState, type ServiceStatus } from './useServiceStatus';
+import {
+  useServiceStatus,
+  type ProxyLinkState,
+  type ServiceState,
+  type ServiceStatus,
+} from './useServiceStatus';
 
-const services = useServiceStatus();
+const { services, proxyLink } = useServiceStatus();
 
 const names: Record<ServiceStatus['name'], { label: string; purpose: string }> = {
   api: { label: 'API', purpose: 'Serves this interface' },
@@ -19,6 +24,26 @@ const states = {
   unknown: { tone: 'neutral', label: 'Unknown' },
 } as const;
 
+const proxyLinkStates: Record<
+  ProxyLinkState,
+  { tone: 'good' | 'warn' | 'neutral'; label: string; detail: string }
+> = {
+  checking: { tone: 'neutral', label: 'Checking', detail: 'Reaches every model' },
+  set: { tone: 'good', label: 'Set', detail: 'The first model call shows whether it answers' },
+  not_set: {
+    tone: 'warn',
+    label: 'Not set',
+    detail:
+      'No proxy link is set, so no model can be called. Set PROXY_LINK_URL and PROXY_LINK_KEY in .env',
+  },
+  canned_model: {
+    tone: 'neutral',
+    label: 'Canned model',
+    detail: 'Scripted replies stand in for the proxy link. Results say nothing about a model',
+  },
+  unknown: { tone: 'neutral', label: 'Unknown', detail: 'The model gateway could not be asked' },
+};
+
 function detail(name: ServiceStatus['name'], state: ServiceState): string {
   if (state === 'not-reachable') return 'Did not answer the last check';
   if (state === 'unknown') return 'Cannot be checked until the service above answers';
@@ -28,6 +53,9 @@ function detail(name: ServiceStatus['name'], state: ServiceState): string {
 const summary = computed(() => {
   if (services.value.some(({ state }) => state === 'checking')) return undefined;
   const down = services.value.filter(({ state }) => state === 'not-reachable').length;
+  if (down === 0 && proxyLink.value === 'not_set') {
+    return { tone: 'warn', label: '1 item needs action' } as const;
+  }
   if (down === 0) return { tone: 'good', label: 'All services reachable' } as const;
   return {
     tone: 'warn',
@@ -43,6 +71,31 @@ const summary = computed(() => {
       <StateBadge v-if="summary" :tone="summary.tone">{{ summary.label }}</StateBadge>
     </span>
   </header>
+  <section class="card" aria-labelledby="checklist">
+    <h2 id="checklist">Setup checklist</h2>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col" class="service">Component</th>
+            <th scope="col" class="state">Status</th>
+            <th scope="col">Detail</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Proxy link</th>
+            <td>
+              <StateBadge :tone="proxyLinkStates[proxyLink].tone">
+                {{ proxyLinkStates[proxyLink].label }}
+              </StateBadge>
+            </td>
+            <td>{{ proxyLinkStates[proxyLink].detail }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
   <section class="card" aria-labelledby="services">
     <h2 id="services">Services</h2>
     <div class="scroll">

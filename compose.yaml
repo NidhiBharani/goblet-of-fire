@@ -8,6 +8,7 @@ x-api: &api
     DATABASE_URL: postgresql://goblet:${POSTGRES_PASSWORD:?set it in .env, .env.example describes it}@postgres:5432/goblet
     REDIS_URL: redis://redis:6379
     GRADING_URL: http://grading:8000
+    GATEWAY_CONTROL_URL: http://gateway-control:3001
     ADMIN_EMAIL: ${ADMIN_EMAIL:?set it in .env, .env.example describes it}
     PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
     # Left out of .env, these keep the values .env.example shows.
@@ -66,7 +67,6 @@ services:
       # Also in the names of the trial containers and networks, which docker-proxy checks.
       PLATFORM_NAME: ${COMPOSE_PROJECT_NAME}
       DOCKER_PROXY_URL: http://docker-proxy:2375
-      GATEWAY_CONTROL_URL: http://gateway-control:3001
       EGRESS_CONTROL_URL: http://egress-control:3001
       # The first joins every trial's network, the second those of trials that may go further.
       GATEWAY_CONTAINER: ${COMPOSE_PROJECT_NAME}-gateway-1
@@ -164,13 +164,6 @@ services:
       CANNED_MODEL_SCRIPTS: scripts,harness-scripts
     networks: [control]
     restart: unless-stopped
-    healthcheck:
-      <<: *health
-      test:
-        - CMD
-        - node
-        - --eval
-        - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
 
   grading:
     build: { context: python, target: grading }

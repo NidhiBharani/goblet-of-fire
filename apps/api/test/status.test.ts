@@ -48,6 +48,8 @@ test('reports every dependency as reachable when all are running', async () => {
         { name: 'redis', reachable: true },
         { name: 'grading-service', reachable: true },
       ],
+      // No model gateway runs here, and only it knows. The browser flows read its answers.
+      proxyLink: null,
     },
   });
 });
@@ -66,6 +68,7 @@ test.each([
       name,
       reachable: name !== dependency.down,
     })),
+    proxyLink: null,
   });
 });
 
@@ -96,7 +99,7 @@ test('answers within a few seconds when every dependency accepts but never repli
   await silent.stop();
 });
 
-test('answers within a few seconds when Redis and the grading service never reply', async () => {
+test('answers within a few seconds when nothing but PostgreSQL ever replies', async () => {
   const silent = await startSilentServer();
   const address = `127.0.0.1:${String(silent.port)}`;
   const started = Date.now();
@@ -104,6 +107,7 @@ test('answers within a few seconds when Redis and the grading service never repl
   const { body } = await readStatus({
     REDIS_URL: `redis://${address}`,
     GRADING_URL: `http://${address}`,
+    GATEWAY_CONTROL_URL: `http://${address}`,
   });
 
   expect(body).toEqual({
@@ -112,6 +116,7 @@ test('answers within a few seconds when Redis and the grading service never repl
       { name: 'redis', reachable: false },
       { name: 'grading-service', reachable: false },
     ],
+    proxyLink: null,
   });
   expect(Date.now() - started).toBeLessThan(5_000);
   await silent.stop();

@@ -30,8 +30,8 @@ export interface AttemptRecord {
   rate_limit_wait_ms: number;
   /** The first budget the attempt passed. */
   over_budget: 'steps' | 'tokens' | null;
-  /** Whether any call ended in a provider fault. */
-  provider_fault: boolean;
+  /** Why a call ended in a provider fault, once any did. */
+  provider_fault: 'proxy_link_not_set' | 'proxy_link_failed' | null;
   /** Set while the attempt's last model call is one the model refused, or did not fit its context. */
   stopped_by_model: 'model_refused' | 'out_of_context' | null;
   /** The calls that have ended, in the order they ended. */

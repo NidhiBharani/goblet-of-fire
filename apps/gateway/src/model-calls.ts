@@ -55,7 +55,7 @@ export class ModelCalls {
       attempt.endCall(call, result);
     };
     if (!this.proxyLink) {
-      end(noReply('provider_fault'));
+      attempt.endCall(call, noReply('provider_fault'), 'proxy_link_not_set');
       sendError(response, proxyLinkNotSet);
       return;
     }

@@ -23,7 +23,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await platform.stop();
+  try {
+    await platform.waitUntilClean();
+  } finally {
+    await platform.stop();
+  }
 });
 
 describe('with the default limits', () => {

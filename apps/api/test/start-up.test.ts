@@ -6,6 +6,7 @@ const complete = {
   DATABASE_URL: 'postgresql://postgres:test@127.0.0.1:1/goblet',
   REDIS_URL: 'redis://127.0.0.1:1',
   GRADING_URL: 'http://127.0.0.1:1',
+  GATEWAY_CONTROL_URL: 'http://127.0.0.1:1',
   ADMIN_EMAIL: 'mara@shop.example',
 };
 

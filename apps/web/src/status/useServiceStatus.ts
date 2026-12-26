@@ -10,6 +10,9 @@ export interface ServiceStatus {
   state: ServiceState;
 }
 
+/** Where model calls go. Unknown when nobody who knows can say. */
+export type ProxyLinkState = NonNullable<Status['proxyLink']> | 'checking' | 'unknown';
+
 const CHECK_EVERY_MS = 5_000;
 const ANSWER_LIMIT_MS = 5_000;
 const dependencies = ['postgresql', 'redis', 'grading-service'] as const;
@@ -18,8 +21,14 @@ function readStatus(): Promise<Status> {
   return callApi('GET', '/status', { answer: statusSchema, limitMs: ANSWER_LIMIT_MS });
 }
 
-/** The state of the API and of everything it depends on, checked again every few seconds. */
-export function useServiceStatus(): ComputedRef<ServiceStatus[]> {
+/**
+ * The state of the API and of everything it depends on, and whether there is a proxy link, checked
+ * again every few seconds.
+ */
+export function useServiceStatus(): {
+  services: ComputedRef<ServiceStatus[]>;
+  proxyLink: ComputedRef<ProxyLinkState>;
+} {
   const { data, error, status } = useQuery({
     queryKey: ['status'],
     queryFn: readStatus,
@@ -29,7 +38,7 @@ export function useServiceStatus(): ComputedRef<ServiceStatus[]> {
     networkMode: 'always',
   });
 
-  return computed(() => {
+  const services = computed(() => {
     const all = (api: ServiceState, others: (name: DependencyStatus['name']) => ServiceState) => [
       { name: 'api' as const, state: api },
       ...dependencies.map((name) => ({ name, state: others(name) })),
@@ -48,4 +57,13 @@ export function useServiceStatus(): ComputedRef<ServiceStatus[]> {
       return dependency.reachable ? 'reachable' : 'not-reachable';
     });
   });
+
+  const proxyLink = computed(() => {
+    if (status.value === 'pending') return 'checking';
+    // As above, an older answer is not shown as current.
+    if (status.value === 'error') return 'unknown';
+    return data.value?.proxyLink ?? 'unknown';
+  });
+
+  return { services, proxyLink };
 }

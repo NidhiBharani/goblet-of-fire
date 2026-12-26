@@ -8,6 +8,8 @@ export const statusSchema = z.object({
       reachable: z.boolean(),
     }),
   ),
+  /** Where model calls go. Null when the model gateway, which alone knows, did not answer. */
+  proxyLink: z.enum(['set', 'not_set', 'canned_model']).nullable(),
 });
 
 export type Status = z.infer<typeof statusSchema>;
