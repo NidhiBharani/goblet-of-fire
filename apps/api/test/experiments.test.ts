@@ -63,13 +63,14 @@ async function agentsOf(inProject: string) {
   return new Map(list.map(({ name, id }) => [name, id]));
 }
 
-/** Configs that each differ from the seeded one in a known way. No route makes a config yet. */
+/** Configs beside the two of setup, each different in a known way. No route makes a config yet. */
 async function addConfigs(): Promise<void> {
   const database = new Database(platform.settings());
   try {
     const seeded = await database.configVersion.findFirstOrThrow({
       where: { config: { projectId: project.split('/').at(-1) ?? '' } },
       include: { config: true, harnessBuild: true, modelEntry: true },
+      orderBy: { createdAt: 'asc' },
     });
     const { harnessBuild, modelEntry } = seeded;
     const { name: harness, image } = harnessBuild;
@@ -100,7 +101,6 @@ async function addConfigs(): Promise<void> {
       { ...same, name: 'Newer build', harnessBuild: newerBuild },
       { ...same, name: 'Other harness', harnessBuild: otherHarness },
       { ...same, name: 'Other model', modelEntry: otherModel },
-      { ...same, name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
       {
         ...same,
         name: 'All settings',
