@@ -1,0 +1,267 @@
+{
+  "valid": {
+    "main and other tasks, with a trial not scored": {
+      "tasks": [
+        {
+          "task": "order-total",
+          "main": true,
+          "baseline": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "failed"
+            }
+          ],
+          "config": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "passed"
+            }
+          ]
+        },
+        {
+          "task": "refund-limit",
+          "main": true,
+          "baseline": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "passed"
+            }
+          ],
+          "config": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "passed"
+            }
+          ]
+        },
+        {
+          "task": "due-date",
+          "main": true,
+          "baseline": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "passed"
+            }
+          ],
+          "config": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "not_scored"
+            }
+          ]
+        },
+        {
+          "task": "tag-file",
+          "main": false,
+          "baseline": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "passed"
+            }
+          ],
+          "config": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "failed"
+            }
+          ]
+        }
+      ],
+      "level": 0.95,
+      "seed": 2208
+    },
+    "one main task at another level": {
+      "tasks": [
+        {
+          "task": "order-total",
+          "main": true,
+          "baseline": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "failed"
+            }
+          ],
+          "config": [
+            {
+              "result": "passed"
+            },
+            {
+              "result": "passed"
+            }
+          ]
+        }
+      ],
+      "level": 0.9,
+      "seed": 0
+    }
+  },
+  "invalid": {
+    "no tasks": {
+      "change": {
+        "tasks": []
+      },
+      "fault": "tasks"
+    },
+    "a task with no name": {
+      "change": {
+        "tasks": [
+          {
+            "main": true,
+            "baseline": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "failed"
+              }
+            ],
+            "config": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "passed"
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "task"
+    },
+    "a task that does not say whether it is a main task": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "baseline": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "failed"
+              }
+            ],
+            "config": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "passed"
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "main"
+    },
+    "a task with no trials of the baseline": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "baseline": [],
+            "config": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "passed"
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "baseline"
+    },
+    "a task with no trials of the config": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "baseline": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "failed"
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "config"
+    },
+    "a trial result that does not exist": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "baseline": [
+              {
+                "result": "passed"
+              },
+              {
+                "result": "failed"
+              }
+            ],
+            "config": [
+              {
+                "result": "skipped"
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "result"
+    },
+    "a level of 95 in place of 0.95": {
+      "change": {
+        "level": 95
+      },
+      "fault": "level"
+    },
+    "a level of 1, which no interval can have": {
+      "change": {
+        "level": 1
+      },
+      "fault": "level"
+    },
+    "no seed": {
+      "remove": "seed",
+      "fault": "seed"
+    },
+    "a seed below zero": {
+      "change": {
+        "seed": -1
+      },
+      "fault": "seed"
+    },
+    "the trials per task": {
+      "change": {
+        "trials_per_task": 2
+      },
+      "fault": "trials_per_task"
+    }
+  }
+}

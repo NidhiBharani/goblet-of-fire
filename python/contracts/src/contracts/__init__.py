@@ -607,6 +607,156 @@ class CheckResult(Contract):
     """
 
 
+class ComparedTrial(Contract):
+    """
+    What a comparison needs to know of one trial.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    result: Literal["passed", "failed", "not_scored"]
+    """
+    How its trial result counts. Not scored is left out of the pass rate.
+    """
+
+
+class FailedCount(Contract):
+    """
+    How many of the scored trials failed.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    failed: Annotated[int, Field(ge=0)]
+    """
+    Failed trials.
+    """
+    scored: Annotated[int, Field(ge=1)]
+    """
+    Scored trials.
+    """
+
+
+class Interval(Contract):
+    """
+    The interval around the headline.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level, such as 0.95.
+    """
+    low: Annotated[float, Field(ge=-1.0, le=1.0)]
+    """
+    The lower limit.
+    """
+    high: Annotated[float, Field(ge=-1.0, le=1.0)]
+    """
+    The upper limit.
+    """
+
+
+class OtherTasksResult(Contract):
+    """
+    The other tasks as one line. They only check that nothing else got worse, so they have no verdict.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tasks: Annotated[int, Field(ge=1)]
+    """
+    How many other tasks were compared.
+    """
+    baseline_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
+    """
+    config_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
+    """
+    difference: Annotated[float, Field(ge=-1.0, le=1.0)]
+    """
+    The mean of the tasks' differences.
+    """
+
+
+class TaskPassRate(Contract):
+    """
+    One side's pass rate on one task.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    passed: Annotated[int, Field(ge=0)]
+    """
+    Passed trials.
+    """
+    scored: Annotated[int, Field(ge=1)]
+    """
+    Scored trials.
+    """
+    pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    Passed trials divided by scored trials.
+    """
+
+
+class ScoredCount(Contract):
+    """
+    How many of one side's trials on one task were scored.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    scored: Annotated[int, Field(ge=0)]
+    """
+    Scored trials.
+    """
+    trials: Annotated[int, Field(ge=1)]
+    """
+    All its trials.
+    """
+
+
+class ComparisonMethod(Contract):
+    """
+    How the figures were worked out, so that they can be named and repeated.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    test: Literal["paired_permutation"]
+    """
+    The test behind the p-value: two-sided, on the mean of the main tasks' differences.
+    """
+    arrangements: Annotated[int, Field(ge=0)]
+    """
+    How many arrangements of signs the test tried. Zero when there was no main task to compare.
+    """
+    every_arrangement: bool
+    """
+    Whether those were all there are, or a random choice of them.
+    """
+    resamples: Annotated[int, Field(ge=1)]
+    """
+    How many resamples of tasks, then of trials within each task, the interval comes from.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    The seed of the request.
+    """
+
+
 class TrialOutput(Contract):
     """
     What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
@@ -791,3 +941,182 @@ class GradeResult(Contract):
     """
     One for each check, in the order of the request.
     """
+
+
+class ComparedTask(Contract):
+    """
+    One task, with every trial that each side had on it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    task: Annotated[str, Field(min_length=1)]
+    """
+    The task's id, given back with its figures.
+    """
+    main: bool
+    """
+    Whether it is one of the main tasks, which alone decide the verdict.
+    """
+    baseline: Annotated[list[ComparedTrial], Field(min_length=1)]
+    """
+    The baseline's trials.
+    """
+    config: Annotated[list[ComparedTrial], Field(min_length=1)]
+    """
+    The trials of the config compared with it.
+    """
+
+
+class FailedTrials(Contract):
+    """
+    The same change, seen as failed trials of the main tasks compared.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    baseline: FailedCount
+    config: FailedCount
+    ratio: Annotated[float | None, Field(ge=0.0)]
+    """
+    The baseline's failed trials for each failed trial of the config: 5 is five times fewer failures. Null when the config had none.
+    """
+
+
+class TaskDifference(Contract):
+    """
+    How one task changed.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    task: Annotated[str, Field(min_length=1)]
+    """
+    The task's id, given back with its figures.
+    """
+    main: bool
+    """
+    Whether it is one of the main tasks, which alone decide the verdict.
+    """
+    baseline: TaskPassRate
+    config: TaskPassRate
+    difference: Annotated[float, Field(ge=-1.0, le=1.0)]
+    """
+    The config's pass rate minus the baseline's.
+    """
+
+
+class TaskLeftOut(Contract):
+    """
+    A task that was left out, and how many trials were scored.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    task: Annotated[str, Field(min_length=1)]
+    """
+    The task's id, given back with its figures.
+    """
+    main: bool
+    """
+    Whether it is one of the main tasks, which alone decide the verdict.
+    """
+    baseline: ScoredCount
+    config: ScoredCount
+
+
+class ComparisonRequest(Contract):
+    """
+    The trial results of one config and of the baseline on the same tasks, for the grading service to compare.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tasks: Annotated[list[ComparedTask], Field(min_length=1)]
+    """
+    Each task once: more trials of a task go in its lists and never make it a second task.
+    """
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level of the interval, such as 0.95. A verdict needs a p-value below 1 minus this level.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    Where the random numbers start. The same request with the same seed gives the same result.
+    """
+
+
+class MainTasksResult(Contract):
+    """
+    What the main tasks show. Every task counts the same, however many trials it had.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    verdict: Literal["better", "worse", "inconclusive"]
+    """
+    Better or worse when the p-value is below 1 minus the level, otherwise inconclusive.
+    """
+    tasks: Annotated[int, Field(ge=1)]
+    """
+    How many main tasks were compared.
+    """
+    baseline_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
+    """
+    config_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
+    """
+    difference: Annotated[float, Field(ge=-1.0, le=1.0)]
+    """
+    The headline: the mean of the tasks' differences.
+    """
+    points: Annotated[float, Field(ge=-100.0, le=100.0)]
+    """
+    The headline in points.
+    """
+    failed_trials: FailedTrials
+    interval: Interval
+    p_value: Annotated[float, Field(gt=0.0, le=1.0)]
+    """
+    How often a difference at least this large, either way, comes up when each task's sign is flipped at random. The observed arrangement counts, so it is never zero.
+    """
+    largest_hidden_gap: Annotated[float | None, Field(ge=0.0, le=1.0)]
+    """
+    The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.
+    """
+
+
+class ComparisonResult(Contract):
+    """
+    The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    main_tasks: MainTasksResult | None
+    """
+    Null when every main task was left out, or there was none.
+    """
+    other_tasks: OtherTasksResult | None
+    """
+    Null when every other task was left out, or there was none.
+    """
+    tasks: list[TaskDifference]
+    """
+    The tasks that were compared, main and other, in the order of the request.
+    """
+    left_out: list[TaskLeftOut]
+    """
+    The tasks left out of both sides, because one side had half or fewer of its trials scored.
+    """
+    method: ComparisonMethod
