@@ -1,10 +1,10 @@
 import { ServerResponse } from 'node:http';
 import { Body, Controller, Headers, Inject, Param, Post, Res } from '@nestjs/common';
 import { z } from 'zod';
-import { sendError, sendStream, sendWhole, type Completion } from './completion.js';
+import { sendError, sendPart, sendStream, sendWhole, type Completion } from './completion.js';
 import { chatRequest, readConversation } from './conversation.js';
 import { RateLimits } from './rate-limits.js';
-import type { Reply, Script } from './scripts.js';
+import type { Fault, Reply, Script } from './scripts.js';
 
 export const SCRIPTS = Symbol('SCRIPTS');
 
@@ -42,7 +42,7 @@ export class ChatController {
     }
 
     if ('fault' in reply) {
-      fail(response, reply.fault);
+      fail(response, reply.fault, model);
       return;
     }
     const seconds = reply.rate_limited_for_seconds;
@@ -73,20 +73,46 @@ const rateLimited = {
   code: 'rate_limit_exceeded',
 };
 
-function fail(response: ServerResponse, fault: 'unreachable' | 'context_limit'): void {
-  if (fault === 'unreachable') {
-    // The connection drops with no answer, as it does when nothing is there.
-    response.destroy();
-    return;
+function fail(response: ServerResponse, fault: Fault, model: string): void {
+  switch (fault) {
+    case 'unreachable':
+      // The connection drops with no answer, as it does when nothing is there.
+      response.destroy();
+      return;
+    case 'silent':
+      // The connection stays open, and nothing is ever said on it.
+      return;
+    case 'cut_off':
+      sendPart(response, model);
+      return;
+    case 'bad_key':
+      sendError(response, 401, {
+        message: 'litellm.AuthenticationError: Incorrect API key provided.',
+        type: 'invalid_request_error',
+        param: null,
+        code: '401',
+      });
+      return;
+    case 'context_limit':
+      sendError(response, 400, {
+        message:
+          "This model's maximum context length is 128000 tokens. However, your messages resulted " +
+          'in 140000 tokens. Please reduce the length of the messages.',
+        type: 'invalid_request_error',
+        param: 'messages',
+        code: 'context_length_exceeded',
+      });
+      return;
+    case 'against_rules':
+      // LiteLLM names the kind of error in the message; its code is only the status.
+      sendError(response, 400, {
+        message:
+          'litellm.ContentPolicyViolationError: Your request was rejected by the safety system.',
+        type: 'invalid_request_error',
+        param: null,
+        code: '400',
+      });
   }
-  sendError(response, 400, {
-    message:
-      "This model's maximum context length is 128000 tokens. However, your messages resulted in " +
-      '140000 tokens. Please reduce the length of the messages.',
-    type: 'invalid_request_error',
-    param: 'messages',
-    code: 'context_length_exceeded',
-  });
 }
 
 /** A mistake in a test: no real model says this, so it is never one of the scripted replies. */
@@ -99,14 +125,15 @@ function complete(
   reply: Exclude<Reply, { fault: string }>,
   position: number,
 ): Completion {
-  const { usage } = reply;
+  const { usage, real_model: realModel, cost_usd: costUsd } = reply;
+  const shared = { model, usage, realModel, costUsd };
   if ('text' in reply) {
-    return { model, content: reply.text, toolCalls: [], finishReason: 'stop', usage };
+    return { ...shared, content: reply.text, toolCalls: [], finishReason: 'stop' };
   }
   if ('refusal' in reply) {
     // LiteLLM, which the proxy link runs, gives every provider's refusal this finish reason.
     const content = reply.refusal;
-    return { model, content, toolCalls: [], finishReason: 'content_filter', usage };
+    return { ...shared, content, toolCalls: [], finishReason: 'content_filter' };
   }
   const toolCalls = reply.tool_calls.map((call, index) => ({
     // Unique in the conversation, and the same when the same call is made again.
@@ -114,5 +141,5 @@ function complete(
     type: 'function' as const,
     function: { name: call.name, arguments: JSON.stringify(call.arguments) },
   }));
-  return { model, content: null, toolCalls, finishReason: 'tool_calls', usage };
+  return { ...shared, content: null, toolCalls, finishReason: 'tool_calls' };
 }

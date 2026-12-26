@@ -1,4 +1,4 @@
-import { createApp } from './app.js';
+import { startGateway } from './gateway.js';
+import { readSettingsOrExit } from './settings.js';
 
-const app = await createApp();
-await app.listen(3000);
+await startGateway(readSettingsOrExit(process.env), { chat: 3000, control: 3001 });

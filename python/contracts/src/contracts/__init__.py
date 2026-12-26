@@ -184,9 +184,11 @@ class ModelCall(Contract):
         "provider_fault",
         "refused_by_model",
         "context_limit_passed",
+        "invalid_request",
+        "cancelled",
     ]
     """
-    How the call ended. A call refused over a budget never reached the model.
+    How the call ended. A call refused over a budget never reached the model. An invalid request is one the harness wrote wrongly. A cancelled call was cut off by the harness, or by the end of the trial, before the reply was complete.
     """
 
 

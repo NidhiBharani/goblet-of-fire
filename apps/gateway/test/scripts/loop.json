@@ -1,0 +1,19 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "read",
+          "arguments": {
+            "path": "total.txt"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 60,
+        "completion_tokens": 40
+      }
+    }
+  ],
+  "repeat_last": true
+}
