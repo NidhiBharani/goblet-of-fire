@@ -11,7 +11,7 @@ export function compose(...args: string[]): void {
   execFileSync('docker', ['compose', ...args], { cwd: root(), stdio: 'inherit' });
 }
 
-/** Runs SQL on the platform's database, for what no route can make or list. It returns the rows. */
+/** Runs SQL on the platform's database, for what no route lists. It returns the rows. */
 export function query(sql: string): string[] {
   const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--quiet'];
   const args = ['compose', 'exec', '--no-tty', 'postgres', ...psql, '--tuples-only', '--no-align'];

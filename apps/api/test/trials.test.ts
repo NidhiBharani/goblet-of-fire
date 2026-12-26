@@ -310,6 +310,7 @@ test('a trial read while it is graded shows its state and its result of one mome
 });
 
 test('a saved version is never changed or removed, not even in the database', async () => {
+  // No route changes a version, so this goes past the API: see Test seams in docs/agents/workflow.md.
   const versions = await versionsToRun(admin, project);
   const database = new Database(platform.settings());
   const config = { where: { id: versions.configVersionId } };
