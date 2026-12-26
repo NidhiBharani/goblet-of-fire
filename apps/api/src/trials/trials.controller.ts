@@ -1,7 +1,19 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  Post,
+  Sse,
+  type MessageEvent,
+} from '@nestjs/common';
+import type { Observable } from 'rxjs';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { TrialProgress } from './trial-progress.js';
 import {
   newTrialSchema,
   type NewTrial,
@@ -12,7 +24,10 @@ import { Trials } from './trials.js';
 
 @Controller('projects/:projectId/trials')
 export class TrialsController {
-  constructor(@Inject(Trials) private readonly trials: Trials) {}
+  constructor(
+    @Inject(Trials) private readonly trials: Trials,
+    @Inject(TrialProgress) private readonly progress: TrialProgress,
+  ) {}
 
   @Post()
   @Needs('experiment.run', projectInAddress)
@@ -32,5 +47,15 @@ export class TrialsController {
     @Param('trialId') id: string,
   ): Promise<TrialAnswer> {
     return this.trials.read(projectId, id);
+  }
+
+  /** Server-sent events, each a `Progress`. */
+  @Sse(':trialId/progress')
+  @Needs('experiment.view', projectInAddress)
+  async follow(
+    @Param('projectId') projectId: string,
+    @Param('trialId') id: string,
+  ): Promise<Observable<MessageEvent>> {
+    return this.progress.follow(projectId, id);
   }
 }

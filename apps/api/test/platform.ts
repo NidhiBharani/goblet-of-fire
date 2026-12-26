@@ -32,8 +32,8 @@ export class Visitor {
     private readonly address = '192.0.2.1',
   ) {}
 
-  async call(method: string, path: string, body?: unknown): Promise<Answer> {
-    const response = await fetch(`${this.origin}${path}`, {
+  private async send(method: string, path: string, body?: unknown): Promise<Response> {
+    return fetch(`${this.origin}${path}`, {
       method,
       headers: {
         'content-type': 'application/json',
@@ -42,13 +42,38 @@ export class Visitor {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
+  }
+
+  /** An answer that is a stream has no body here, and is not read further. `follow` reads one. */
+  async call(method: string, path: string, body?: unknown): Promise<Answer> {
+    const response = await this.send(method, path, body);
     const [setCookie] = response.headers.getSetCookie();
     if (setCookie !== undefined) {
       this.setCookie = setCookie;
       this.cookie = setCookie.split(';')[0] ?? '';
     }
+    if (response.headers.get('content-type')?.startsWith('text/event-stream')) {
+      await response.body?.cancel();
+      return { status: response.status, body: undefined };
+    }
     const text = await response.text();
     return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
+  }
+
+  /** Each server-sent event of a stream, with its type as a browser gives it, until the API ends it. */
+  async *follow(path: string): AsyncGenerator<{ type: string; data: unknown }> {
+    const { status, body } = await this.send('GET', path);
+    if (status !== 200 || !body) throw new Error(`No stream: status ${String(status)}`);
+    let pending = '';
+    for await (const chunk of body.pipeThrough(new TextDecoderStream())) {
+      const events = (pending + chunk).split('\n\n');
+      pending = events.pop() ?? '';
+      for (const event of events) {
+        const data = /^data: (.*)$/m.exec(event)?.[1];
+        const type = /^event: (.*)$/m.exec(event)?.[1] ?? 'message';
+        if (data !== undefined) yield { type, data: JSON.parse(data) };
+      }
+    }
   }
 
   async signIn(email: string, password: string): Promise<Answer> {

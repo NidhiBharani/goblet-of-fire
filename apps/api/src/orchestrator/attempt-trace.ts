@@ -20,15 +20,21 @@ export class AttemptTrace {
     private printed: number,
     private calls: number,
     private timeLimit: boolean,
+    private readonly hasGrown: () => Promise<void>,
   ) {}
 
-  static async open(database: Database, attemptId: string): Promise<AttemptTrace> {
+  /** `hasGrown` is called each time more of the trace can be read. It is not waited for. */
+  static async open(
+    database: Database,
+    attemptId: string,
+    hasGrown: () => Promise<void>,
+  ): Promise<AttemptTrace> {
     const stored = await database.traceEvent.findMany({ where: { attemptId } });
     const events = stored.map(({ event }) => parseTraceEvent(event));
     const calls = events.filter(({ type }) => type === 'model_call').length;
     const timeLimit = events.some(isTimeLimit);
     const printed = events.length - calls - (timeLimit ? 1 : 0);
-    return new AttemptTrace(database, attemptId, printed, calls, timeLimit);
+    return new AttemptTrace(database, attemptId, printed, calls, timeLimit, hasGrown);
   }
 
   get isEmpty(): boolean {
@@ -92,6 +98,7 @@ export class AttemptTrace {
         event: toJson(event),
       })),
     });
+    void this.hasGrown();
   }
 }
 

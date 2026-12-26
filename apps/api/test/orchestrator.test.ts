@@ -67,20 +67,24 @@ describe('with the default limits', () => {
     await platform.waitUntilClean();
   });
 
-  test('every state of a trial is published as it changes', async () => {
+  test('every state of a trial is published as it changes, and its trace as it grows', async () => {
     const redis = new Redis(`redis://${await platform.address('redis', 6379)}`);
-    const changes: { trialId: string; state: string }[] = [];
+    const published: string[] = [];
+    const changeSchema = z.object({ trialId: z.string(), state: z.string().default('trace') });
     redis.on('message', (_, message) => {
-      changes.push(z.object({ trialId: z.string(), state: z.string() }).parse(JSON.parse(message)));
+      const { trialId, state } = changeSchema.parse(JSON.parse(message));
+      published.push(`${trialId} ${state}`);
     });
-    await redis.subscribe('trial-changes');
+    await redis.subscribe('trial-changes', 'trace-changes');
 
     const { id } = await platform.runTrial('Order total');
 
+    // However many events are stored at a time.
+    const inTurn = () => published.filter((one, index) => one !== published[index - 1]);
     await expect
-      .poll(() => changes)
+      .poll(inTurn)
       .toEqual(
-        ['queued', 'running', 'completed', 'graded'].map((state) => ({ trialId: id, state })),
+        ['queued', 'running', 'trace', 'completed', 'graded'].map((change) => `${id} ${change}`),
       );
     redis.disconnect();
   });
