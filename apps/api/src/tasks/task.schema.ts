@@ -26,6 +26,12 @@ export type CheckType = Check['type'];
 export const measureSchema = z.enum(['memory', 'skill', 'control']);
 export type Measure = z.infer<typeof measureSchema>;
 
+export const measureNames: Record<Measure, string> = {
+  memory: 'Memory',
+  skill: 'Skill',
+  control: 'Control',
+};
+
 const taskTagsSchema = z.object({
   /** Its kind of work, such as File analysis. */
   focus: z.string(),
