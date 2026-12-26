@@ -116,7 +116,11 @@ export class AttemptRunner {
       for (;;) {
         const container = await this.containers.find(id);
         if (!container) throw new PlatformFault('The container is gone.');
-        if (!container.running) return await this.finish(attempt, trace, container, stopped);
+        if (!container.running) {
+          // `finish` reads every line again. Two readers would each add the same events.
+          printed.stop();
+          return await this.finish(attempt, trace, container, stopped);
+        }
         if (printed.isOver()) {
           printed.stop();
           printed = this.follow(id, trace);
