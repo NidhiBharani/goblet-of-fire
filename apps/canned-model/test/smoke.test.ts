@@ -18,11 +18,15 @@ afterAll(async () => {
 async function chat(
   question: string,
   options: Record<string, unknown> = {},
-  headers: Record<string, string> = {},
+  session: { header?: string; address?: string } = {},
 ): Promise<Response> {
-  return fetch(`${await app.getUrl()}/v1/chat/completions`, {
+  const prefix = session.address ? `/sessions/${session.address}` : '';
+  return fetch(`${await app.getUrl()}${prefix}/v1/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', ...headers },
+    headers: {
+      'content-type': 'application/json',
+      ...(session.header && { 'x-session-id': session.header }),
+    },
     body: JSON.stringify({
       model: 'any-model',
       messages: [{ role: 'user', content: question }],
@@ -73,45 +77,42 @@ test('follows the script the question names, and streams its tool call', async (
   ]);
 });
 
-test('answers with a rate limit until it clears, for each session', async () => {
-  const question = 'What is the total? [canned-model: short-rate-limit]';
+const rateLimited = 'What is the total? [canned-model: short-rate-limit]';
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-  const limited = await chat(question);
+test('answers with a rate limit until it clears', async () => {
+  const session = { header: 'one-session' };
+
+  const limited = await chat(rateLimited, {}, session);
   expect(limited.status).toBe(429);
   expect(limited.headers.get('retry-after')).toBe('1');
   expect(await limited.json()).toMatchObject({ error: { code: 'rate_limit_exceeded' } });
 
-  await new Promise((done) => setTimeout(done, 1100));
-  expect((await chat(question)).status).toBe(200);
-
-  // The next session starts the script again.
-  expect((await chat(question)).status).toBe(429);
+  await wait(1100);
+  expect((await chat(rateLimited, {}, session)).status).toBe(200);
+  // The limit is over: the same call made again gets the same reply.
+  expect((await chat(rateLimited, {}, session)).status).toBe(200);
 });
 
-test('clears the rate limit of each session that asks the same question at once', async () => {
-  const question = 'Two at once. [canned-model: short-rate-limit]';
+test('rate limits a session whatever the timing of another that sends the same request', async () => {
+  const first = { address: 'first' };
+  const second = { address: 'second' };
 
-  expect((await chat(question)).status).toBe(429);
-  expect((await chat(question)).status).toBe(429);
+  expect((await chat(rateLimited, {}, first)).status).toBe(429);
+  await wait(300);
+  // Trying again too soon neither lengthens the limit nor leaves one for another session.
+  expect((await chat(rateLimited, {}, first)).status).toBe(429);
+  await wait(800);
+  expect((await chat(rateLimited, {}, first)).status).toBe(200);
 
-  await new Promise((done) => setTimeout(done, 1100));
-  expect((await chat(question)).status).toBe(200);
-  expect((await chat(question)).status).toBe(200);
+  expect((await chat(rateLimited, {}, second)).status).toBe(429);
+  await wait(1100);
+  expect((await chat(rateLimited, {}, second)).status).toBe(200);
 });
 
-test('keeps the rate limits of named sessions apart when one starts as another clears', async () => {
-  const question = 'One after another. [canned-model: short-rate-limit]';
-  const first = { 'x-session-id': 'first' };
-  const second = { 'x-session-id': 'second' };
+test('refuses a call for a rate-limited reply that does not name its session', async () => {
+  const response = await chat(rateLimited);
 
-  expect((await chat(question, {}, first)).status).toBe(429);
-  await new Promise((done) => setTimeout(done, 1100));
-
-  expect((await chat(question, {}, second)).status).toBe(429);
-  expect((await chat(question, {}, first)).status).toBe(200);
-  // Trying again too soon does not start another limit.
-  expect((await chat(question, {}, second)).status).toBe(429);
-  await new Promise((done) => setTimeout(done, 1100));
-  expect((await chat(question, {}, second)).status).toBe(200);
-  expect((await chat(question, {}, second)).status).toBe(429);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ error: { code: 'session_required' } });
 });
