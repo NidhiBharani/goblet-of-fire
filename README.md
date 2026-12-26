@@ -115,6 +115,8 @@ An attempt's result is the first of these that fits:
 
 A result that is not scored adds a new attempt to the same trial, up to three times.
 
+Each model call in a trace also has a row of its own, `ModelCall`, for sums and filters; the trace event is the evidence (ADR-0012). A trial in the API has `totals`, its model calls, tokens and cost over every attempt, and each attempt has its own. The calls of all but the last attempt are the trial's retries. A figure is null, and the page says Unknown, when a call did not report it. A call refused over a budget never reached the model, so it counts as a call that used nothing.
+
 Once the container is removed, the orchestrator sends the checks, the final answer and the files of a trial that finished or reached a limit to the grading service. The files are the whole workspace as the agent left it, unchanged starting files included. A trial that reached a limit stays failed whatever its checks say. No other ending is graded.
 
 The platform never says why a trial failed when it cannot know (ADR-0011). When a check could not run, the trial ends Failed: awaiting diagnosis, with the grader's own error as the reason. While the grading service gives no grade, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again: as many times as `PLATFORM_FAULT_RETRIES` says, after 5 seconds and then twice as long each time, up to a minute. After the last try the trial ends Failed: awaiting diagnosis too, with that error as the reason and no check results. One that reached a limit keeps that result, and its reason also says that it was not graded.
@@ -126,7 +128,7 @@ docker ps --all --quiet --filter label=goblet.platform=goblet-of-fire | xargs do
 docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker network rm
 ```
 
-`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone, with the tests of network policies: `pnpm --filter @goblet/api exec vitest run --project trials`.
+`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone, with the tests of network policies and of model calls: `pnpm --filter @goblet/api exec vitest run --project trials`.
 
 ### Network policies
 
