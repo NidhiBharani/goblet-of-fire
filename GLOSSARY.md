@@ -94,6 +94,10 @@ _Avoid_: sample, episode, rollout
 One execution of a **Trial** in its own container. A **Trial** has one, plus a new one each time a **Not scored** result is retried. Only the last decides the **Trial result**. Never a word for the **Trial** itself.
 _Avoid_: retry (as a noun), rerun
 
+**Trial terms**:
+What one **Trial** may use, saved with it when it is made: its time limit, processors, memory, disk and retries after platform faults.
+_Avoid_: quota, resource config
+
 **Trial result**:
 The single outcome of a **Trial**: passed, one of the failed results, or one of the not scored results.
 
