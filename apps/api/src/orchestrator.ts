@@ -12,6 +12,7 @@ import {
 import { TrialContainers } from './orchestrator/trial-containers.js';
 import { TrialRunner } from './orchestrator/trial-runner.js';
 import { TrialWorker } from './orchestrator/trial-worker.js';
+import { BlockingRedisConnection } from './redis/redis-connection.js';
 import { RedisModule } from './redis/redis.module.js';
 import { readSettingsOrExit, SettingsModule, type Settings } from './settings.js';
 import { TrialQueue } from './trials/trial-queue.js';
@@ -31,6 +32,8 @@ class OrchestratorModule {
         TrialStates,
         TrialRunner,
         TrialQueue,
+        // Here and not in RedisModule, since the API takes no jobs.
+        BlockingRedisConnection,
         TrialWorker,
       ],
     };
