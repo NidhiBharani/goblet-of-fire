@@ -249,7 +249,14 @@ for (const width of [1280, 768, 390]) {
 
     const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
     expect(await pageWidth()).toBeLessThanOrEqual(width);
-    for (const name of ['Outcome', 'Timeline', 'Check results', 'Versions', 'Network policy']) {
+    for (const name of [
+      'Outcome',
+      'Timeline',
+      'Check results',
+      'Versions',
+      'Trial terms',
+      'Network policy',
+    ]) {
       const box = await page.getByRole('region', { name }).boundingBox();
       expect(box?.x, name).toBeGreaterThanOrEqual(0);
       expect((box?.x ?? 0) + (box?.width ?? width), name).toBeLessThanOrEqual(width);
