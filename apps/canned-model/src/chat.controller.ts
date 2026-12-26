@@ -1,5 +1,5 @@
 import { ServerResponse } from 'node:http';
-import { Body, Controller, Headers, Inject, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, Inject, Param, Post, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { sendError, sendStream, sendWhole, type Completion } from './completion.js';
 import { chatRequest, readConversation } from './conversation.js';
@@ -8,16 +8,17 @@ import type { Reply, Script } from './scripts.js';
 
 export const SCRIPTS = Symbol('SCRIPTS');
 
-@Controller('v1/chat/completions')
+@Controller()
 export class ChatController {
   private readonly rateLimits = new RateLimits();
 
   constructor(@Inject(SCRIPTS) private readonly scripts: Map<string, Script>) {}
 
-  @Post()
+  @Post(['v1/chat/completions', 'sessions/:session/v1/chat/completions'])
   answer(
     @Body() body: unknown,
-    @Headers('x-session-id') session: string | undefined,
+    @Param('session') sessionInAddress: string | undefined,
+    @Headers('x-session-id') sessionInHeader: string | undefined,
     @Res() response: ServerResponse,
   ): void {
     const request = chatRequest.safeParse(body);
@@ -45,10 +46,18 @@ export class ChatController {
       return;
     }
     const seconds = reply.rate_limited_for_seconds;
-    const wait = seconds ? this.rateLimits.secondsLeft(JSON.stringify(body), seconds, session) : 0;
-    if (wait > 0) {
-      sendError(response, 429, rateLimited, { 'retry-after': String(Math.ceil(wait)) });
-      return;
+    if (seconds) {
+      const session = sessionInAddress ?? sessionInHeader;
+      if (!session) {
+        // Without a name, a call that tries again cannot be told from another session's first.
+        refuse(response, 'session_required', `"${name}" has a rate limit: name the session.`);
+        return;
+      }
+      const wait = this.rateLimits.secondsLeft(session, name, repliesGiven, seconds);
+      if (wait > 0) {
+        sendError(response, 429, rateLimited, { 'retry-after': String(Math.ceil(wait)) });
+        return;
+      }
     }
 
     const completion = complete(model, reply, repliesGiven);

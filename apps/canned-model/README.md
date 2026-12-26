@@ -1,6 +1,6 @@
 # Canned model
 
-A stand-in for the proxy link that gives scripted replies, so tests run a real harness for free and the same way each time (ADR-0008). It answers `POST /v1/chat/completions` as an OpenAI-compatible provider does, streamed or not, and `GET /health`. It replaces the model only, never the harness. It needs no key and ignores any it is sent.
+A stand-in for the proxy link that gives scripted replies, so tests run a real harness for free and the same way each time (ADR-0008). It answers `POST /v1/chat/completions` (or the same under `/sessions/SESSION`, see Scripts) as an OpenAI-compatible provider does, streamed or not, and `GET /health`. It replaces the model only, never the harness. It needs no key and ignores any it is sent.
 
 ## The marker
 
@@ -48,9 +48,14 @@ Each reply is one of these:
 
 All but a fault need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
 
-All but a fault can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. When the time has passed, its next call gets the reply, and the limit is over.
+All but a fault can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
 
-Sessions that send the very same request, such as repeated trials of one task version, each wait out a limit of their own. A caller can name its session in the header `x-session-id`, and then only calls with that name count towards its limit. The name can be any text that no other session uses. Without the header, calls with the same body cannot be told apart: each refused call starts a limit, and each limit that clears lets one call through. That is right for sessions that wait as long as `retry-after` says and then call at once. A caller that tries again sooner, or much later, while others send the same request, needs the header.
+A caller must name its session to get a reply that has a rate limit, because sessions can send the very same request, as repeated trials of one task version do. There are two ways:
+
+- In the address: `POST /sessions/SESSION/v1/chat/completions`. A harness pointed straight at the canned model gets the base address `http://canned-model:PORT/sessions/SESSION/v1`, and needs no setting of its own.
+- In the header `x-session-id`, for a caller that serves many sessions from one address, as the model gateway does. The address wins when both are there.
+
+`SESSION` is any text that no other session uses while the canned model runs, so each attempt of a trial needs its own. Without a name the call gets status 400 with the code `session_required`. Replies with no rate limit need no name and ignore one.
 
 `repeat_last: true` gives the last reply again for ever: a loop.
 
@@ -65,7 +70,7 @@ The scripts here fit any harness:
 | `default` | Answers "The total is 42.", the correct answer |
 | `wrong-answer` | Answers "The total is 41." |
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
-| `rate-limit` | Is rate limited for 5 seconds, then answers correctly |
+| `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |
 | `unreachable` | Is down |
 | `refusal` | Refuses |
 | `context-limit` | Says that the conversation is past the context limit |
