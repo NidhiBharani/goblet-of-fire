@@ -1,16 +1,23 @@
-import type { PlatformPermission } from '@goblet/api/permissions';
+import type { SessionAnswer } from '@goblet/api/account';
+import type { Permission } from '@goblet/api/permissions';
 import { ref } from 'vue';
-import { createRouter, createWebHistory, type RouteLocationRaw } from 'vue-router';
-import { readSession } from './access/session';
+import {
+  createRouter,
+  createWebHistory,
+  type RouteLocationNormalized,
+  type RouteLocationRaw,
+} from 'vue-router';
+import { holds, readSession } from './access/session';
 import { reasonOf, Refusal } from './api/call-api';
 
 declare module 'vue-router' {
   interface RouteMeta {
     /**
      * Who may open the page. Left out, anyone with a role. `signed-out` is only for signing in,
-     * and `no-role` only for the page that says so.
+     * and `no-role` only for the page that says so. A permission is looked for in the project the
+     * address names, too.
      */
-    opensTo?: 'signed-out' | 'no-role' | { permission: PlatformPermission };
+    opensTo?: 'signed-out' | 'no-role' | { permission: Permission };
     /** The page stands alone, without the sidebar. */
     bare?: true;
   }
@@ -19,7 +26,12 @@ declare module 'vue-router' {
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/setup' },
+    // The guard sends everyone on from here.
+    {
+      path: '/',
+      name: 'home',
+      component: () => import('./access/PermissionRequiredPage.vue'),
+    },
     {
       path: '/sign-in',
       name: 'sign-in',
@@ -48,6 +60,39 @@ export const router = createRouter({
       component: () => import('./status/StatusPage.vue'),
       meta: { opensTo: { permission: 'status.view' } },
     },
+    {
+      path: '/projects/:projectId/configs',
+      component: () => import('./configs/ConfigsPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'config.view' } },
+    },
+    {
+      path: '/projects/:projectId/configs/:versionId',
+      name: 'config',
+      component: () => import('./configs/ConfigPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'config.view' } },
+    },
+    {
+      path: '/projects/:projectId/tasks',
+      component: () => import('./tasks/TasksPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'task.view' } },
+    },
+    {
+      path: '/projects/:projectId/tasks/:versionId',
+      name: 'task',
+      component: () => import('./tasks/TaskPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'task.view' } },
+    },
+    {
+      path: '/projects/:projectId/trials/:trialId',
+      name: 'trial',
+      component: () => import('./trials/TrialPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
     { path: '/:unknown(.*)*', redirect: '/' },
   ],
 });
@@ -59,13 +104,24 @@ export function toSignIn(next: string): RouteLocationRaw {
   return { name: 'sign-in', query: next === '/' ? {} : { next } };
 }
 
+/** The first page a person sees: the platform's state for an admin, their project for the rest. */
+function homeOf(session: SessionAnswer): RouteLocationRaw {
+  if (holds(session, 'status.view')) return '/setup';
+  const [project] = session.projects;
+  return project ? `/projects/${project.id}/configs` : { name: 'permission-required' };
+}
+
+function projectIn({ params }: RouteLocationNormalized): string | undefined {
+  return typeof params['projectId'] === 'string' ? params['projectId'] : undefined;
+}
+
 router.beforeEach(async (to) => {
   const { opensTo } = to.meta;
   if (opensTo === 'signed-out') return true;
   try {
-    const { permissions } = await readSession();
-    if (opensTo === 'no-role') return '/';
-    if (opensTo && permissions[opensTo.permission] !== 'yes') {
+    const session = await readSession();
+    if (opensTo === 'no-role' || to.name === 'home') return homeOf(session);
+    if (opensTo && !holds(session, opensTo.permission, projectIn(to))) {
       return { name: 'permission-required' };
     }
     return true;

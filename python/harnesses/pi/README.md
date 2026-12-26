@@ -21,4 +21,6 @@ Canned-model scripts that drive the real Pi through its own tools. A question pi
 
 The probes read their lists from starting files of the task, and what they found is in the tool result.
 
+`test-tasks.json` holds a task for each, which setup adds to the sample project when `TEST_TASKS=1`.
+
 Run `pi-fill-memory` and `pi-fill-disk` only in a container with limits.

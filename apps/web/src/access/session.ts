@@ -6,8 +6,10 @@ import {
   type SessionAnswer,
   type SignIn,
 } from '@goblet/api/account';
+import type { Permission } from '@goblet/api/permissions';
 import { queryOptions, useQuery } from '@tanstack/vue-query';
-import type { Ref } from 'vue';
+import { computed, type ComputedRef, type Ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
 import { queryClient } from '../api/query-client';
@@ -32,6 +34,26 @@ export function readSession(): Promise<SessionAnswer> {
 /** The signed-in person, for a screen that is already open. */
 export function useSession(): Ref<SessionAnswer | undefined> {
   return useQuery(sessionQuery).data;
+}
+
+/** Whether the person holds a permission everywhere, or in the project. */
+export function holds(
+  session: SessionAnswer | undefined,
+  permission: Permission,
+  projectId?: string,
+): boolean {
+  const project = session?.projects.find(({ id }) => id === projectId);
+  return [session?.permissions, project?.permissions].some((held) => held?.[permission] === 'yes');
+}
+
+/** The project the open page is about, or the person's first one. */
+export function useProject(): ComputedRef<SessionAnswer['projects'][number] | undefined> {
+  const route = useRoute();
+  const session = useSession();
+  return computed(() => {
+    const projects = session.value?.projects ?? [];
+    return projects.find(({ id }) => id === route.params['projectId']) ?? projects[0];
+  });
 }
 
 export async function signIn(body: SignIn): Promise<void> {
