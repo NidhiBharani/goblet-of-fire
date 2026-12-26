@@ -18,7 +18,7 @@ To run with no model key, set `CANNED_MODEL=1` in `.env`. The canned model, whic
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. Without them the platform starts, but no model can be called. `apps/gateway/README.md` describes the gateway.
 
-The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused.
+The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
 
 A missing setting stops the start with a message that names it.
 
@@ -38,6 +38,7 @@ pnpm check
 | -------------------- | ---------------------------------------------------------------------- |
 | `apps/api`           | The API, and the orchestrator as its second entry point (NestJS)       |
 | `apps/gateway`       | The model gateway (NestJS)                                             |
+| `apps/egress-proxy`  | The egress proxy: the only way out of a trial's network (NestJS)        |
 | `apps/canned-model`  | The canned model: scripted replies in place of the proxy link, in tests |
 | `apps/web`           | The web UI (Vue), served by Caddy, which also passes `/api` to the API |
 | `packages/contracts` | The JSON Schema contracts between TypeScript and Python, and the TypeScript generated from them |
@@ -64,11 +65,11 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and is the only service that reaches Docker, through `docker-proxy`, which lets it touch only this platform's trials. Each attempt of a trial gets:
 
-- a network of its own, which only its container and the model gateway join. The machine has no address on it, or a trial could reach every port the machine publishes;
+- a network of its own, which only its container, the model gateway and, if its network policy needs it, the egress proxy join. The machine has no address on it, or a trial could reach every port the machine publishes;
 - a token at the model gateway;
 - a container with limits on processors, memory, disk, processes and time, no capabilities and a read-only root. It can write only to the workspace and the harness home.
 
-`.env.example` has the limits. When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
+`.env.example` has the limits. When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token, the rule at the egress proxy and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
 
 Memory, processors and processes are limited by the kernel. Docker cannot limit the size of a volume on every machine, so the disk limit is kept in two ways: no single file can pass it, and the orchestrator adds up all files about once a second and kills a container that is over. A trial can therefore go over for a moment by writing many files.
 
@@ -94,7 +95,28 @@ docker ps --all --quiet --filter label=goblet.platform=goblet-of-fire | xargs do
 docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker network rm
 ```
 
-`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone: `pnpm --filter @goblet/api exec vitest run --project trials`.
+`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone, with the tests of network policies: `pnpm --filter @goblet/api exec vitest run --project trials`.
+
+### Network policies
+
+A trial runs under the network policy its task version states (ADR-0007). The trial shows the policy, and under Limited the domains. A result under Limited or Internet is less repeatable.
+
+| Policy | What the container reaches |
+| ------ | -------------------------- |
+| No internet | The model gateway's chat interface. The egress proxy is not on its network |
+| Limited | That, and through the egress proxy the domains the task version lists, by exact name |
+| Internet | That, and through the egress proxy any public address |
+
+- **The network has no other way out.** It is internal, and the machine has no address on it. No two trials share one, so no trial reaches another.
+- **The orchestrator decides.** For Limited and Internet it joins the egress proxy to the trial's network and sets a rule there before the container starts. If it cannot, the container is not started and the attempt is Not scored: container fault. It does this over the egress control network, which nothing else joins.
+- **The egress proxy enforces.** It knows a trial by the network a request comes on. It looks each name up itself and connects only to a public address, so the machine, the platform's services, other trials and private networks are refused under every policy, whatever name leads there. It is never on the platform's control network.
+- **The harness does not know.** The container gets the usual `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`. Model calls go straight to the gateway. A program that ignores these settings reaches nothing.
+
+The proxy cannot find out by itself which public addresses belong to this machine. It refuses the host in `PUBLIC_URL`; name any others in `EGRESS_REFUSED_ADDRESSES`.
+
+Each attempt of a trial in the API has `networkUse`: what it asked the egress proxy for, when, and whether that was allowed. `apps/egress-proxy/README.md` has the details.
+
+`apps/api/test/network-policies.test.ts` tries each policy with real trials and stand-in sites. It does not use the internet.
 
 ## Harnesses
 
