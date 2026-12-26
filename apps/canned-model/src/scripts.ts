@@ -14,13 +14,25 @@ const answered = {
   usage,
   /** Answer with a rate limit for this long before giving the reply. */
   rate_limited_for_seconds: z.number().positive().optional(),
+  /** The model behind the name asked for, as LiteLLM reports it. */
+  real_model: z.string().min(1).optional(),
+  cost_usd: z.number().nonnegative().optional(),
 };
+
+const fault = z.enum([
+  'unreachable',
+  'silent',
+  'cut_off',
+  'bad_key',
+  'context_limit',
+  'against_rules',
+]);
 
 const reply = z.union([
   z.strictObject({ text: z.string(), ...answered }),
   z.strictObject({ tool_calls: z.array(toolCall).nonempty(), ...answered }),
   z.strictObject({ refusal: z.string(), ...answered }),
-  z.strictObject({ fault: z.enum(['unreachable', 'context_limit']) }),
+  z.strictObject({ fault }),
 ]);
 
 const script = z.strictObject({
@@ -29,6 +41,7 @@ const script = z.strictObject({
   repeat_last: z.boolean().default(false),
 });
 
+export type Fault = z.infer<typeof fault>;
 export type Reply = z.infer<typeof reply>;
 export type Script = z.infer<typeof script>;
 
