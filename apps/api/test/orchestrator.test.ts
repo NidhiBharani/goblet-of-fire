@@ -252,6 +252,26 @@ describe('with the default limits', () => {
     expect(output?.changedFiles).toEqual([{ path: 'odd.txt', content: 'a\0b\n' }]);
   });
 
+  test('a trial with a check that could not run awaits a diagnosis, for the reason the grader gives', async () => {
+    const { question } = await platform.readTask('Wrong answer');
+    const task = await platform.addTask({
+      question,
+      checks: [
+        // On this answer it tries every way to take each character, which would take days.
+        { type: 'final_answer_matches', name: 'Slow', pattern: String.raw`^(?:.|.|.|.|.|.)*\d$` },
+        { type: 'final_answer_contains', name: 'Total stated', expected: '42' },
+      ],
+    });
+    const trial = await platform.runTrial(task);
+
+    // Also with a check that failed: the one that could not run leaves the cause open.
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_awaiting_diagnosis'));
+    expect(lastAttempt(trial).reason).toBe(
+      'The check "Slow" could not run: The pattern took too long to match.',
+    );
+    expect(trial.checkResults).toMatchObject([{ outcome: 'could_not_run' }, { outcome: 'failed' }]);
+  });
+
   test.each([
     ['Wrong answer', 'graded', 'failed_wrong_result'],
     ['Overspend', 'graded', 'failed_out_of_budget'],
@@ -509,6 +529,28 @@ describe('while the grading service cannot be reached', () => {
 
     expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
     expect(lastAttempt(trial).trace).toEqual(lastAttempt(ungraded).trace);
+  });
+
+  test('a trial that gets no grade in four tries awaits a diagnosis, unless it reached a limit', async () => {
+    const ids = [await platform.startTrial('Order total'), await platform.startTrial('Overspend')];
+    const [finished, overspent] = await Promise.all(ids.map((id) => platform.waitForEnd(id)));
+    if (!finished || !overspent) throw new Error('Two trials were started');
+
+    expect(outcome(finished)).toEqual(oneAttempt('graded', 'failed_awaiting_diagnosis'));
+    expect(lastAttempt(finished).reason).toMatch(/^The grading service did not answer: /);
+    expect(lastAttempt(finished).output?.finalAnswer).toBe('The total is 42.');
+    expect(finished.checkResults).toEqual([]);
+    // Why this one failed is known without a grade.
+    expect(outcome(overspent)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    expect(lastAttempt(overspent).reason).toMatch(
+      /^The trial reached its budget of tokens\. It was not graded\. The grading service did not answer: /,
+    );
+    expect(overspent.checkResults).toEqual([]);
+
+    // The result stands once it is given.
+    await platform.compose('start', 'grading');
+    await setTimeout(8_000);
+    expect(await platform.readTrial(finished.id)).toEqual(finished);
   });
 
   test('a trial is still graded when the orchestrator and the queue are lost', async () => {
