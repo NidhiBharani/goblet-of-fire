@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { RouterView } from 'vue-router';
+import { RouterView, useRoute } from 'vue-router';
+import UnavailablePage from './access/UnavailablePage.vue';
+import { unavailable } from './router';
 import AppShell from './shell/AppShell.vue';
+
+const route = useRoute();
 </script>
 
 <template>
-  <AppShell><RouterView /></AppShell>
+  <UnavailablePage v-if="unavailable" :reason="unavailable" />
+  <RouterView v-else-if="route.meta.bare" />
+  <AppShell v-else><RouterView /></AppShell>
 </template>

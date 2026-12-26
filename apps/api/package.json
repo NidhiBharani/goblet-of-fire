@@ -8,6 +8,8 @@
     "prisma.config.ts"
   ],
   "exports": {
+    "./account": "./src/accounts/account.schema.ts",
+    "./permissions": "./src/access/permissions.ts",
     "./status": "./src/status/status.schema.ts"
   },
   "scripts": {
@@ -22,6 +24,8 @@
     "@nestjs/platform-express": "^12.7.6",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "@zxcvbn-ts/language-common": "^4.2.0",
+    "cookie": "^2.0.2",
     "ioredis": "^6.2.0",
     "prisma": "^7.10.1",
     "reflect-metadata": "^0.2.2",
@@ -29,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/express": "^5.0.6",
     "testcontainers": "^12.2.3",
     "vitest": "^5.1.2"
   }

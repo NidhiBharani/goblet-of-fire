@@ -14,6 +14,10 @@ export default function globalSetup(): () => void {
     WEB_PORT: '0',
     // No test calls a real model.
     CANNED_MODEL: '1',
+    ADMIN_EMAIL: 'mara@shop.example',
+    TEST_ACCOUNTS_PASSWORD: randomBytes(16).toString('hex'),
+    // Not a platform setting: the password the first test gives the admin.
+    ADMIN_PASSWORD: randomBytes(16).toString('hex'),
   });
 
   const remove = () => {

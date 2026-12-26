@@ -1,81 +1,67 @@
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
-import { createApp } from '../src/app.js';
+import { newPassword, Platform, usePasswordLink, Visitor, type Answer } from './platform.js';
 import {
   freePort,
   startGradingService,
-  startPostgres,
-  startRedis,
   startSilentServer,
   type RunningService,
 } from './services.js';
 
-let postgres: RunningService;
-let redis: RunningService;
+let platform: Platform;
 let grading: RunningService;
 let app: INestApplication | undefined;
+let adminCookie: string;
 
 beforeAll(async () => {
-  [postgres, redis, grading] = await Promise.all([
-    startPostgres(),
-    startRedis(),
-    startGradingService(),
-  ]);
+  [platform, grading] = await Promise.all([Platform.start(), startGradingService()]);
+  const started = await platform.startApi();
+  const admin = new Visitor(started.origin);
+  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  adminCookie = admin.cookie;
+  await started.app.close();
 }, 120_000);
 
 afterAll(async () => {
-  await Promise.all([postgres.stop(), redis.stop(), grading.stop()]);
+  await Promise.all([platform.stop(), grading.stop()]);
 });
 
 afterEach(async () => {
   await app?.close();
 });
 
-async function readStatus(addresses: {
-  databaseUrl: string;
-  redisUrl: string;
-  gradingUrl: string;
-}): Promise<unknown> {
-  app = await createApp(addresses);
-  await app.listen(0, '127.0.0.1');
-  const response = await fetch(`${await app.getUrl()}/api/status`);
-  expect(response.status).toBe(200);
-  return response.json();
+/** Asks as the signed-in admin, on an API that is given these addresses. */
+async function readStatus(addresses: Record<string, string>): Promise<Answer> {
+  const started = await platform.startApi({ env: { GRADING_URL: grading.url, ...addresses } });
+  app = started.app;
+  const admin = new Visitor(started.origin);
+  admin.cookie = adminCookie;
+  return admin.call('GET', '/api/status');
 }
 
 test('reports every dependency as reachable when all are running', async () => {
-  const status = await readStatus({
-    databaseUrl: postgres.url,
-    redisUrl: redis.url,
-    gradingUrl: grading.url,
-  });
-
-  expect(status).toEqual({
-    dependencies: [
-      { name: 'postgresql', reachable: true },
-      { name: 'redis', reachable: true },
-      { name: 'grading-service', reachable: true },
-    ],
+  expect(await readStatus({})).toEqual({
+    status: 200,
+    body: {
+      dependencies: [
+        { name: 'postgresql', reachable: true },
+        { name: 'redis', reachable: true },
+        { name: 'grading-service', reachable: true },
+      ],
+    },
   });
 });
 
 test.each([
-  {
-    down: 'postgresql',
-    address: 'databaseUrl',
-    url: 'postgresql://postgres:test@127.0.0.1:PORT/goblet',
-  },
-  { down: 'redis', address: 'redisUrl', url: 'redis://127.0.0.1:PORT' },
-  { down: 'grading-service', address: 'gradingUrl', url: 'http://127.0.0.1:PORT' },
+  { down: 'redis', setting: 'REDIS_URL', url: 'redis://127.0.0.1:PORT' },
+  { down: 'grading-service', setting: 'GRADING_URL', url: 'http://127.0.0.1:PORT' },
 ])('reports only $down as not reachable when nothing listens there', async (dependency) => {
-  const status = await readStatus({
-    databaseUrl: postgres.url,
-    redisUrl: redis.url,
-    gradingUrl: grading.url,
-    [dependency.address]: dependency.url.replace('PORT', String(await freePort())),
+  const { status, body } = await readStatus({
+    [dependency.setting]: dependency.url.replace('PORT', String(await freePort())),
   });
 
-  expect(status).toEqual({
+  expect(status).toBe(200);
+  expect(body).toEqual({
     dependencies: ['postgresql', 'redis', 'grading-service'].map((name) => ({
       name,
       reachable: name !== dependency.down,
@@ -83,20 +69,46 @@ test.each([
   });
 });
 
+// Without PostgreSQL nobody's session can be checked, so all the API may say is that it is away.
+const databaseIsAway = { status: 503, body: { notReachable: 'postgresql' } };
+
+test('says that PostgreSQL is not reachable when nothing listens there', async () => {
+  const address = `127.0.0.1:${String(await freePort())}`;
+
+  expect(
+    await readStatus({ DATABASE_URL: `postgresql://postgres:test@${address}/goblet` }),
+  ).toMatchObject(databaseIsAway);
+});
+
 test('answers within a few seconds when every dependency accepts but never replies', async () => {
   const silent = await startSilentServer();
   const address = `127.0.0.1:${String(silent.port)}`;
   const started = Date.now();
 
-  const status = await readStatus({
-    databaseUrl: `postgresql://postgres:test@${address}/goblet`,
-    redisUrl: `redis://${address}`,
-    gradingUrl: `http://${address}`,
+  const answer = await readStatus({
+    DATABASE_URL: `postgresql://postgres:test@${address}/goblet`,
+    REDIS_URL: `redis://${address}`,
+    GRADING_URL: `http://${address}`,
   });
 
-  expect(status).toEqual({
+  expect(answer).toMatchObject(databaseIsAway);
+  expect(Date.now() - started).toBeLessThan(5_000);
+  await silent.stop();
+});
+
+test('answers within a few seconds when Redis and the grading service never reply', async () => {
+  const silent = await startSilentServer();
+  const address = `127.0.0.1:${String(silent.port)}`;
+  const started = Date.now();
+
+  const { body } = await readStatus({
+    REDIS_URL: `redis://${address}`,
+    GRADING_URL: `http://${address}`,
+  });
+
+  expect(body).toEqual({
     dependencies: [
-      { name: 'postgresql', reachable: false },
+      { name: 'postgresql', reachable: true },
       { name: 'redis', reachable: false },
       { name: 'grading-service', reachable: false },
     ],

@@ -15,8 +15,8 @@ const repo = resolve(import.meta.dirname, '../../..');
 /** The image compose.yaml pins for a service, so tests run on what the platform runs on. */
 function composeImage(service: string): string {
   const args = ['compose', 'config', '--images', service];
-  // Compose reads the whole file, so it needs the required setting even though nothing uses it here.
-  const env = { ...process.env, POSTGRES_PASSWORD: 'unused' };
+  // Compose reads the whole file, so it needs the required settings even though nothing uses them here.
+  const env = { ...process.env, POSTGRES_PASSWORD: 'unused', ADMIN_EMAIL: 'unused' };
   return execFileSync('docker', args, { cwd: repo, encoding: 'utf8', env }).trim();
 }
 

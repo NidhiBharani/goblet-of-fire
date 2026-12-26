@@ -2,7 +2,22 @@ import '@fontsource-variable/geist/index.css';
 import './style.css';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createApp } from 'vue';
+import { Refusal } from './api/call-api';
+import { queryClient } from './api/query-client';
 import App from './App.vue';
-import { router } from './router';
+import { router, toSignIn } from './router';
 
-createApp(App).use(router).use(VueQueryPlugin).mount('#app');
+// A session can end while a page is open, for example when the password changes elsewhere. The
+// router asks for the session itself, before it opens a page.
+queryClient.getQueryCache().config.onError = (error, query) => {
+  if (query.queryKey[0] === 'session') return;
+  if (!(error instanceof Refusal) || error.status !== 401) return;
+  void router.push(toSignIn(router.currentRoute.value.fullPath)).then(() => {
+    queryClient.clear();
+  });
+};
+
+const app = createApp(App).use(router).use(VueQueryPlugin, { queryClient });
+// Nothing is drawn before it is known who is signed in.
+await router.isReady();
+app.mount('#app');
