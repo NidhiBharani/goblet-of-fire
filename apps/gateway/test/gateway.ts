@@ -5,7 +5,7 @@ import { parseTraceEvent } from '@goblet/contracts';
 import { createApp as createCannedModel } from '@goblet/canned-model/app';
 import { z } from 'zod';
 import { startGateway, type Gateway } from '../src/gateway.js';
-import { readSettingsOrExit } from '../src/settings.js';
+import { readSettingsOrExit, type Settings } from '../src/settings.js';
 
 /** The platform's key for the proxy link. The canned model ignores it; it must never come back. */
 export const platformKey = 'platform-key-for-tests';
@@ -50,7 +50,7 @@ export class TestGateway {
       RETRY_WAIT_SECONDS: '0.01',
       ...env,
     });
-    const gateway = await startGateway(settings, { chat: 0, control: 0 });
+    const gateway = await startReachable(settings);
     return new TestGateway(gateway, tries, async () => {
       await wire.close();
       await model.close();
@@ -166,6 +166,29 @@ export class Attempt {
 
   async revoke(): Promise<Answer> {
     return this.gateway.control('DELETE', `/attempts/${this.id}/token`);
+  }
+}
+
+/**
+ * Starts the model gateway on a port where 127.0.0.1 reaches it. The chat interface listens on
+ * every address, and the system may give it a port another program already holds on 127.0.0.1
+ * alone. That program would then answer the test's calls in the gateway's place.
+ */
+async function startReachable(settings: Settings): Promise<Gateway> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const gateway = await startGateway(settings, { chat: 0, control: 0 });
+    if (await answersHealth(gateway.chatPort)) return gateway;
+    await gateway.close();
+  }
+  throw new Error('No port was found where 127.0.0.1 reaches the model gateway');
+}
+
+async function answersHealth(port: number): Promise<boolean> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${String(port)}/health`);
+    return (await response.text()) === JSON.stringify({ status: 'ok' });
+  } catch {
+    return false;
   }
 }
 
