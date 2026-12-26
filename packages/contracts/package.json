@@ -1,0 +1,8 @@
+{
+  "name": "@goblet/contracts",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "tsc --noEmit"
+  }
+}

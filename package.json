@@ -1,0 +1,27 @@
+{
+  "name": "goblet-of-fire",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.0.4",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "check": "pnpm format:check && pnpm lint && pnpm types && pnpm test",
+    "format": "prettier --write . && uv run --project python ruff format python",
+    "format:check": "prettier --check . && uv run --project python ruff format --check python",
+    "lint": "eslint . && uv run --project python ruff check python",
+    "types": "pnpm -r types && uv run --directory python pyright",
+    "test": "uv run --directory python pytest && pnpm -r --workspace-concurrency=1 test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "^10.14.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

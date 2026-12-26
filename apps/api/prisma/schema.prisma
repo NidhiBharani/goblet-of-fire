@@ -1,0 +1,10 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Named, because Prisma otherwise guesses it from a tsconfig that the image build does not have yet.
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}

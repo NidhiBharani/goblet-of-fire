@@ -1,0 +1,17 @@
+{
+	admin off
+	persist_config off
+	auto_https off
+}
+
+:8080 {
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		root * /srv
+		encode
+		try_files {path} /index.html
+		file_server
+	}
+}
