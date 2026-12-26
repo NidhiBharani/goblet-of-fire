@@ -63,6 +63,10 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
   },
+  'GET /api/projects/:projectId/agents': {
+    permission: 'agent.view',
+    at: inProject(() => 'agents'),
+  },
   'GET /api/projects/:projectId/tasks': {
     permission: 'task.view',
     at: inProject(() => 'tasks'),

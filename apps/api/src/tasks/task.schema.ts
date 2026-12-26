@@ -22,10 +22,23 @@ export const checkTypeSchema = z.enum([
 ] satisfies Check['type'][]);
 export type CheckType = Check['type'];
 
+/** What a task is there to show. */
+export const measureSchema = z.enum(['memory', 'skill', 'control']);
+export type Measure = z.infer<typeof measureSchema>;
+
+const taskTagsSchema = z.object({
+  /** Its kind of work, such as File analysis. */
+  focus: z.string(),
+  measures: measureSchema,
+});
+export type TaskTags = z.infer<typeof taskTagsSchema>;
+
 const taskSummarySchema = z.object({
   versionId: z.string(),
   name: z.string(),
   number: z.number(),
+  agent: z.object({ id: z.string(), name: z.string() }),
+  tags: taskTagsSchema,
   /** One for each check, in order. */
   checkTypes: z.array(checkTypeSchema),
   networkPolicy: networkPolicySchema,
