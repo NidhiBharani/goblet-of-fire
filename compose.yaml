@@ -124,19 +124,13 @@ services:
         - -c
         - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)
 
-  # What every runner image starts from. Never started.
-  runner:
-    build: { context: python, target: runner }
-    scale: 0
-
-  # One runner image for each harness, built here and started by the orchestrator, one container per
-  # trial. A new harness needs its folder in python/harnesses and one entry like this.
-  runner-pi:
-    build:
-      context: python/harnesses/pi
-      additional_contexts: { runner: 'service:runner' }
-    image: goblet-runner-pi:${IMAGE_TAG:-local}
-    scale: 0
+  # Builds the runner image of every harness folder in python/harnesses, under the name in its
+  # manifest. This is no container: Compose runs the program itself, as whoever ran Compose, so no
+  # service gets a way to Docker. The orchestrator starts the images, one container per trial.
+  runner-images:
+    provider:
+      type: ./python/runner/build-images
+      options: { tag: '${IMAGE_TAG:-local}' }
 
   postgres:
     image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5

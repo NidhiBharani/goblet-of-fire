@@ -1,4 +1,4 @@
-"""`python -m runner NAME` runs the trial whose spec was copied in, with the harness of that name.
+"""`python -m runner` runs the trial whose spec was copied in, with the harness in this image.
 With `--capabilities` it prints which settings the harness supports, and runs nothing."""
 
 import argparse
@@ -14,11 +14,10 @@ from runner.trial import Trial
 
 def main() -> int:
     arguments = argparse.ArgumentParser(prog="runner")
-    arguments.add_argument("harness", help="the name in the harness's manifest")
     arguments.add_argument("--capabilities", action="store_true")
     asked = arguments.parse_args()
 
-    manifest, adapter = find_harness(asked.harness)
+    manifest, adapter = find_harness()
     if asked.capabilities:
         settings = adapter.capabilities().items()
         print(json.dumps({name: dataclasses.asdict(setting) for name, setting in settings}))
