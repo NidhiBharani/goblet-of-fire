@@ -17,6 +17,7 @@ const taskSchema = z.object({
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
+let project: string;
 let tasks: Map<string, z.infer<typeof taskSchema>>;
 
 beforeAll(async () => {
@@ -41,7 +42,7 @@ async function readTasks() {
   const { projects } = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
     .parse(session.body);
-  const project = `/api/projects/${projects[0]?.id ?? ''}`;
+  project = `/api/projects/${projects[0]?.id ?? ''}`;
   const list = z
     .array(z.object({ versionId: z.string() }))
     .parse((await admin.call('GET', `${project}/tasks`)).body);
@@ -106,6 +107,15 @@ test('each case a later test needs is an ordinary task whose question picks its 
   for (const [name, words] of Object.entries(cases)) {
     expect(scripts.get(scriptOf(name) ?? ''), name).toContain(words);
   }
+});
+
+test('they have an agent of their own, beside the seeded one', async () => {
+  const { body } = await admin.call('GET', `${project}/agents`);
+
+  expect(body).toEqual([
+    expect.objectContaining({ name: 'File analyst', taskCount: 1 }),
+    expect.objectContaining({ name: 'Platform tester', taskCount: tasks.size - 1 }),
+  ]);
 });
 
 test('only the tasks that try a network policy have more than no internet', () => {

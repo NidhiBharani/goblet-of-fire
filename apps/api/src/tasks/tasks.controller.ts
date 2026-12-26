@@ -2,6 +2,7 @@ import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/commo
 import type { Check } from '@goblet/contracts';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
+import type { Agent, Task } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { readChecks, readTaskParts } from './task-content.js';
@@ -17,14 +18,14 @@ export class TasksController {
   async list(@Param('projectId') projectId: string): Promise<TaskSummary[]> {
     const tasks = await this.database.task.findMany({
       where: { projectId },
-      include: { versions: { orderBy: { number: 'desc' }, take: 1 } },
+      include: { agent: true, versions: { orderBy: { number: 'desc' }, take: 1 } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    return tasks.flatMap(({ name, versions }) =>
+    return tasks.flatMap(({ versions, ...task }) =>
       versions.map(({ id, number, checks, networkPolicy }) => ({
         versionId: id,
-        name,
         number,
+        ...describeTask(task),
         checkTypes: readChecks(checks).map(({ type }) => type),
         networkPolicy,
       })),
@@ -40,15 +41,15 @@ export class TasksController {
     const version = isId(id)
       ? await this.database.taskVersion.findUnique({
           where: { id, task: { projectId } },
-          include: { task: true },
+          include: { task: { include: { agent: true } } },
         })
       : null;
     if (!version) throw new NotFoundException('This project has no such task version.');
     const { startingFiles, checks } = readTaskParts(version);
     return {
       versionId: version.id,
-      name: version.task.name,
       number: version.number,
+      ...describeTask(version.task),
       note: version.note,
       contentHash: version.contentHash,
       question: version.question,
@@ -58,6 +59,11 @@ export class TasksController {
       allowedDomains: version.allowedDomains,
     };
   }
+}
+
+/** What every version of a task shares. */
+function describeTask({ name, agent, focus, measures }: Task & { agent: Agent }) {
+  return { name, agent: { id: agent.id, name: agent.name }, tags: { focus, measures } };
 }
 
 function describe(check: Check): CheckAnswer {
