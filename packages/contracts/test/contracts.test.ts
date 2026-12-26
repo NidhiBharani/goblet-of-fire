@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { describe, expect, test } from 'vitest';
 import * as contracts from '../generated/index.js';
 
@@ -44,10 +45,35 @@ const files = [
   'GradeResult',
 ];
 
+const isExamples = new Ajv2020().compile<Examples>({
+  type: 'object',
+  required: ['valid', 'invalid'],
+  additionalProperties: false,
+  properties: {
+    valid: { type: 'object', minProperties: 1 },
+    invalid: {
+      type: 'object',
+      minProperties: 1,
+      additionalProperties: {
+        type: 'object',
+        required: ['fault'],
+        additionalProperties: false,
+        properties: {
+          value: {},
+          change: { type: 'object' },
+          remove: { type: 'string' },
+          fault: { type: 'string', minLength: 1 },
+        },
+      },
+    },
+  },
+});
+
 function readExamples(file: string): Examples {
   const text = readFileSync(new URL(`../examples/${file}.json`, import.meta.url), 'utf8');
-  // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- this package's own file
-  return JSON.parse(text) as Examples;
+  const examples: unknown = JSON.parse(text);
+  if (!isExamples(examples)) throw new Error(`${file}.json is not a set of examples`);
+  return examples;
 }
 
 function makeInvalid(valid: Examples['valid'], { value, change, remove }: Mistake): unknown {
