@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { compose, services, setupLog } from '../compose.js';
+import { compose, leftBehind, services, setupLog } from '../compose.js';
 
 /** Real trials, tried again after each provider fault. */
 test.setTimeout(180_000);
@@ -81,4 +81,8 @@ test('with the canned model switched on in .env, the seeded trial passes', async
 
   await expect(proxyLink(page)).toContainText('Canned model');
   await runSeededTrial(page, 'Passed');
+});
+
+test('the trials left nothing behind', async () => {
+  await expect.poll(leftBehind, { timeout: 60_000 }).toEqual([]);
 });
