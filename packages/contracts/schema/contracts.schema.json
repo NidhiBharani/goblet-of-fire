@@ -8,6 +8,15 @@
     },
     {
       "$ref": "#/$defs/TraceEvent"
+    },
+    {
+      "$ref": "#/$defs/ExitCode"
+    },
+    {
+      "$ref": "#/$defs/GradeRequest"
+    },
+    {
+      "$ref": "#/$defs/GradeResult"
     }
   ],
   "$defs": {
@@ -550,6 +559,266 @@
         },
         "message": {
           "description": "What failed, in plain words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ExitCode": {
+      "description": "How a trial container ended. Any other code is a fault of the container.",
+      "type": "integer",
+      "enum": [0, 10, 20],
+      "x-enum-varnames": ["finished", "budget_reached", "harness_error"]
+    },
+    "Check": {
+      "description": "A deterministic grader on a task. A new type joins by adding its definition to this list.",
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "type": "object",
+      "required": ["type"],
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FileExists"
+        },
+        {
+          "$ref": "#/$defs/FileContentEquals"
+        },
+        {
+          "$ref": "#/$defs/FileContentContains"
+        },
+        {
+          "$ref": "#/$defs/FinalAnswerEquals"
+        },
+        {
+          "$ref": "#/$defs/FinalAnswerContains"
+        },
+        {
+          "$ref": "#/$defs/FinalAnswerMatches"
+        }
+      ]
+    },
+    "FileExists": {
+      "description": "Passes when the file is there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_exists"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        }
+      }
+    },
+    "FileContentEquals": {
+      "description": "Passes when the file holds exactly the expected text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_content_equals"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "expected": {
+          "type": "string"
+        }
+      }
+    },
+    "FileContentContains": {
+      "description": "Passes when the expected text is somewhere in the file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_content_contains"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "expected": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "FinalAnswerEquals": {
+      "description": "Passes when the final answer is exactly the expected text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "final_answer_equals"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "type": "string"
+        }
+      }
+    },
+    "FinalAnswerContains": {
+      "description": "Passes when the expected text is somewhere in the final answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "final_answer_contains"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "FinalAnswerMatches": {
+      "description": "Passes when the pattern is found in the final answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "pattern"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "final_answer_matches"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pattern": {
+          "description": "A regular expression.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "GradeRequest": {
+      "description": "A task version's checks, and what a trial left behind for them to look at.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checks", "final_answer", "files"],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "final_answer": {
+          "description": "Null when the trial ended without one.",
+          "type": ["string", "null"]
+        },
+        "files": {
+          "description": "The files in the workspace that the checks may look at.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          }
+        }
+      }
+    },
+    "OutputFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "content": {
+          "description": "The file's text, or null when it is not UTF-8 text.",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "GradeResult": {
+      "description": "The grading service's answer to a grade request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "checks"],
+      "properties": {
+        "passed": {
+          "description": "Whether the task's scoring rule was met: every check passed.",
+          "type": "boolean"
+        },
+        "checks": {
+          "description": "One for each check, in the order of the request.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          }
+        }
+      }
+    },
+    "CheckResult": {
+      "description": "What one check found. It is shown to an Engineer, the expected value included, and never enters a container.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "looked_at", "expected", "found", "outcome", "message"],
+      "properties": {
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "looked_at": {
+          "description": "The file or answer it looked at.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "description": "What it expected.",
+          "type": "string"
+        },
+        "found": {
+          "description": "What it found, or null when there was nothing to look at.",
+          "type": ["string", "null"]
+        },
+        "outcome": {
+          "description": "A check that could not run, such as one with a bad pattern, is an error in the check and not a failure of the agent.",
+          "type": "string",
+          "enum": ["passed", "failed", "could_not_run"]
+        },
+        "message": {
+          "description": "Why, in plain words.",
           "type": "string",
           "minLength": 1
         }

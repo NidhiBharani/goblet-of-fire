@@ -2,7 +2,7 @@
 /**
  * What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.
  */
-export type Contract = TrialSpec | TraceEvent;
+export type Contract = TrialSpec | TraceEvent | ExitCode | GradeRequest | GradeResult;
 /**
  * A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
  */
@@ -27,6 +27,15 @@ export type TraceEvent =
  * When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
  */
 export type Time = string;
+/**
+ * How a trial container ended. Any other code is a fault of the container.
+ */
+export type ExitCode = 0 | 10 | 20;
+/**
+ * A deterministic grader on a task. A new type joins by adding its definition to this list.
+ */
+export type Check =
+  FileExists | FileContentEquals | FileContentContains | FinalAnswerEquals | FinalAnswerContains | FinalAnswerMatches;
 
 /**
  * Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -304,9 +313,155 @@ export interface ErrorEvent {
    */
   message: string;
 }
+/**
+ * A task version's checks, and what a trial left behind for them to look at.
+ */
+export interface GradeRequest {
+  /**
+   * @minItems 1
+   */
+  checks: Check[];
+  /**
+   * Null when the trial ended without one.
+   */
+  final_answer: string | null;
+  /**
+   * The files in the workspace that the checks may look at.
+   */
+  files: OutputFile[];
+}
+/**
+ * Passes when the file is there.
+ */
+export interface FileExists {
+  type: "file_exists";
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  path: WorkspacePath;
+}
+/**
+ * Passes when the file holds exactly the expected text.
+ */
+export interface FileContentEquals {
+  type: "file_content_equals";
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  path: WorkspacePath;
+  expected: string;
+}
+/**
+ * Passes when the expected text is somewhere in the file.
+ */
+export interface FileContentContains {
+  type: "file_content_contains";
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  path: WorkspacePath;
+  expected: string;
+}
+/**
+ * Passes when the final answer is exactly the expected text.
+ */
+export interface FinalAnswerEquals {
+  type: "final_answer_equals";
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  expected: string;
+}
+/**
+ * Passes when the expected text is somewhere in the final answer.
+ */
+export interface FinalAnswerContains {
+  type: "final_answer_contains";
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  expected: string;
+}
+/**
+ * Passes when the pattern is found in the final answer.
+ */
+export interface FinalAnswerMatches {
+  type: "final_answer_matches";
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  /**
+   * A regular expression.
+   */
+  pattern: string;
+}
+export interface OutputFile {
+  path: WorkspacePath;
+  /**
+   * The file's text, or null when it is not UTF-8 text.
+   */
+  content: string | null;
+}
+/**
+ * The grading service's answer to a grade request.
+ */
+export interface GradeResult {
+  /**
+   * Whether the task's scoring rule was met: every check passed.
+   */
+  passed: boolean;
+  /**
+   * One for each check, in the order of the request.
+   *
+   * @minItems 1
+   */
+  checks: CheckResult[];
+}
+/**
+ * What one check found. It is shown to an Engineer, the expected value included, and never enters a container.
+ */
+export interface CheckResult {
+  /**
+   * What an author calls the check.
+   */
+  name: string;
+  /**
+   * The file or answer it looked at.
+   */
+  looked_at: string;
+  /**
+   * What it expected.
+   */
+  expected: string;
+  /**
+   * What it found, or null when there was nothing to look at.
+   */
+  found: string | null;
+  /**
+   * A check that could not run, such as one with a bad pattern, is an error in the check and not a failure of the agent.
+   */
+  outcome: "passed" | "failed" | "could_not_run";
+  /**
+   * Why, in plain words.
+   */
+  message: string;
+}
 
+export declare const ExitCode: { readonly finished: 0; readonly budget_reached: 10; readonly harness_error: 20 };
 export declare class ContractError extends Error {}
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialSpec(value: unknown): TrialSpec;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTraceEvent(value: unknown): TraceEvent;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseExitCode(value: unknown): ExitCode;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGradeRequest(value: unknown): GradeRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGradeResult(value: unknown): GradeResult;

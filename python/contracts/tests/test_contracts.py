@@ -5,12 +5,17 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from contracts import TraceEvent, TrialSpec
+from contracts import ExitCode, GradeRequest, GradeResult, TraceEvent, TrialSpec
 
 # packages/contracts/test/contracts.test.ts reads the same files, so the outcomes must agree.
 EXAMPLES = Path(__file__).parents[3] / "packages" / "contracts" / "examples"
 
-MODELS: dict[str, type[BaseModel]] = {"TrialSpec": TrialSpec, "TraceEvent": TraceEvent}
+MODELS: dict[str, type[BaseModel]] = {
+    "TrialSpec": TrialSpec,
+    "TraceEvent": TraceEvent,
+    "GradeRequest": GradeRequest,
+    "GradeResult": GradeResult,
+}
 
 FILES = [
     "TrialSpec",
@@ -27,6 +32,8 @@ FILES = [
     "TraceEvent/skill_used",
     "TraceEvent/limit_reached",
     "TraceEvent/error",
+    "GradeRequest",
+    "GradeResult",
 ]
 
 
@@ -74,3 +81,22 @@ def test_refuses(model: type[BaseModel], example: object, fault: str) -> None:
         model.model_validate(example)
 
     assert fault in named(refusal.value)
+
+
+def test_names_the_exit_codes() -> None:
+    codes = {code.name: code.value for code in ExitCode}
+
+    assert codes == {"finished": 0, "budget_reached": 10, "harness_error": 20}
+
+
+@pytest.mark.parametrize("code", read("ExitCode")["valid"].values())
+def test_accepts_exit_code(code: int) -> None:
+    assert ExitCode(code) == code
+
+
+@pytest.mark.parametrize(
+    "code", [mistake["value"] for mistake in read("ExitCode")["invalid"].values()]
+)
+def test_refuses_exit_code(code: object) -> None:
+    with pytest.raises(ValueError, match="ExitCode"):
+        ExitCode(code)

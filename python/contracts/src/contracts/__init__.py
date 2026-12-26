@@ -3,6 +3,7 @@
 from typing import Annotated, Any, Literal
 from pydantic import ConfigDict, Field, RootModel
 from contracts.base import Contract
+from enum import IntEnum
 
 
 class StartingFile(Contract):
@@ -428,6 +429,174 @@ class ErrorEvent(Contract):
     """
 
 
+class ExitCode(IntEnum):
+    """
+    How a trial container ended. Any other code is a fault of the container.
+    """
+
+    finished = 0
+    budget_reached = 10
+    harness_error = 20
+
+
+class FileExists(Contract):
+    """
+    Passes when the file is there.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["file_exists"]
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    path: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+
+
+class FileContentEquals(Contract):
+    """
+    Passes when the file holds exactly the expected text.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["file_content_equals"]
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    path: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+    expected: str
+
+
+class FileContentContains(Contract):
+    """
+    Passes when the expected text is somewhere in the file.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["file_content_contains"]
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    path: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+    expected: Annotated[str, Field(min_length=1)]
+
+
+class FinalAnswerEquals(Contract):
+    """
+    Passes when the final answer is exactly the expected text.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["final_answer_equals"]
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    expected: str
+
+
+class FinalAnswerContains(Contract):
+    """
+    Passes when the expected text is somewhere in the final answer.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["final_answer_contains"]
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    expected: Annotated[str, Field(min_length=1)]
+
+
+class FinalAnswerMatches(Contract):
+    """
+    Passes when the pattern is found in the final answer.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["final_answer_matches"]
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    pattern: Annotated[str, Field(min_length=1)]
+    """
+    A regular expression.
+    """
+
+
+class OutputFile(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    path: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+    content: str | None
+    """
+    The file's text, or null when it is not UTF-8 text.
+    """
+
+
+class CheckResult(Contract):
+    """
+    What one check found. It is shown to an Engineer, the expected value included, and never enters a container.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(min_length=1)]
+    """
+    What an author calls the check.
+    """
+    looked_at: Annotated[str, Field(min_length=1)]
+    """
+    The file or answer it looked at.
+    """
+    expected: str
+    """
+    What it expected.
+    """
+    found: str | None
+    """
+    What it found, or null when there was nothing to look at.
+    """
+    outcome: Literal["passed", "failed", "could_not_run"]
+    """
+    A check that could not run, such as one with a bad pattern, is an error in the check and not a failure of the agent.
+    """
+    message: Annotated[str, Field(min_length=1)]
+    """
+    Why, in plain words.
+    """
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -497,4 +666,54 @@ class TraceEvent(
     ]
     """
     One entry in a trace. A container prints them as JSON lines on standard output (ADR-0004).
+    """
+
+
+class GradeRequest(Contract):
+    """
+    A task version's checks, and what a trial left behind for them to look at.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    checks: Annotated[
+        list[
+            Annotated[
+                FileExists
+                | FileContentEquals
+                | FileContentContains
+                | FinalAnswerEquals
+                | FinalAnswerContains
+                | FinalAnswerMatches,
+                Field(discriminator="type"),
+            ]
+        ],
+        Field(min_length=1),
+    ]
+    final_answer: str | None
+    """
+    Null when the trial ended without one.
+    """
+    files: list[OutputFile]
+    """
+    The files in the workspace that the checks may look at.
+    """
+
+
+class GradeResult(Contract):
+    """
+    The grading service's answer to a grade request.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    passed: bool
+    """
+    Whether the task's scoring rule was met: every check passed.
+    """
+    checks: Annotated[list[CheckResult], Field(min_length=1)]
+    """
+    One for each check, in the order of the request.
     """

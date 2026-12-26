@@ -1,0 +1,21 @@
+{
+  "valid": {
+    "finished": 0,
+    "budget reached": 10,
+    "harness error": 20
+  },
+  "invalid": {
+    "killed": {
+      "value": 137,
+      "fault": "ExitCode"
+    },
+    "a general failure": {
+      "value": 1,
+      "fault": "ExitCode"
+    },
+    "a code sent as text": {
+      "value": "10",
+      "fault": "ExitCode"
+    }
+  }
+}
