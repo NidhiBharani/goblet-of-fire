@@ -13,8 +13,8 @@ How work moves in this repo. It follows Matt Pocock's skills in `.claude/skills`
 
 1. One trial end to end.
 2. Experiments: plan, queue, trials, limits, retries, verdict.
-3. Models, adapters, capability map, both real harnesses.
-4. Tasks, rubrics, judge calibration, task review.
+3. Models, adapters, capability map, both real harnesses, creating and editing configs.
+4. Tasks, the unit-test check, rubrics, judge calibration, task review.
 5. Versions, trail, run history, reports, export, failure analysis.
 6. Chat and API, accounts and email in full, then the Should list.
 
