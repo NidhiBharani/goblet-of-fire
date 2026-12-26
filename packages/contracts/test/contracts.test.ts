@@ -23,6 +23,9 @@ const parsers: Record<string, (value: unknown) => unknown> = {
   ExitCode: contracts.parseExitCode,
   GradeRequest: contracts.parseGradeRequest,
   GradeResult: contracts.parseGradeResult,
+  TrialOutput: contracts.parseTrialOutput,
+  GatewayError: contracts.parseGatewayError,
+  HarnessManifest: contracts.parseHarnessManifest,
 };
 
 const files = [
@@ -43,6 +46,9 @@ const files = [
   'ExitCode',
   'GradeRequest',
   'GradeResult',
+  'TrialOutput',
+  'GatewayError',
+  'HarnessManifest',
 ];
 
 const isExamples = new Ajv2020().compile<Examples>({

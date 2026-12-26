@@ -34,3 +34,6 @@ export const parseTraceEvent = parser('TraceEvent');
 export const parseExitCode = parser('ExitCode');
 export const parseGradeRequest = parser('GradeRequest');
 export const parseGradeResult = parser('GradeResult');
+export const parseTrialOutput = parser('TrialOutput');
+export const parseGatewayError = parser('GatewayError');
+export const parseHarnessManifest = parser('HarnessManifest');

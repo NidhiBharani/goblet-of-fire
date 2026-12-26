@@ -5,7 +5,16 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from contracts import ExitCode, GradeRequest, GradeResult, TraceEvent, TrialSpec
+from contracts import (
+    ExitCode,
+    GatewayError,
+    GradeRequest,
+    GradeResult,
+    HarnessManifest,
+    TraceEvent,
+    TrialOutput,
+    TrialSpec,
+)
 
 # packages/contracts/test/contracts.test.ts reads the same files, so the outcomes must agree.
 EXAMPLES = Path(__file__).parents[3] / "packages" / "contracts" / "examples"
@@ -15,6 +24,9 @@ MODELS: dict[str, type[BaseModel]] = {
     "TraceEvent": TraceEvent,
     "GradeRequest": GradeRequest,
     "GradeResult": GradeResult,
+    "TrialOutput": TrialOutput,
+    "GatewayError": GatewayError,
+    "HarnessManifest": HarnessManifest,
 }
 
 FILES = [
@@ -34,6 +46,9 @@ FILES = [
     "TraceEvent/error",
     "GradeRequest",
     "GradeResult",
+    "TrialOutput",
+    "GatewayError",
+    "HarnessManifest",
 ]
 
 
