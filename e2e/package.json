@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "types": "tsc --noEmit",
-    "test": "playwright test"
+    "test": "playwright test --config clean-clone.config.ts && playwright test"
   },
   "devDependencies": {
     "@goblet/contracts": "workspace:*",

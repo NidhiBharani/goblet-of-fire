@@ -1,31 +1,38 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
-const root = resolve(import.meta.dirname, '..');
+/** Where the platform's Compose file is: this repo, or the copy of it a test run started. */
+const root = () => process.env['PLATFORM_FOLDER'] ?? resolve(import.meta.dirname, '..');
 
 /** Runs Docker Compose on the platform this test run started. The environment names the project. */
 export function compose(...args: string[]): void {
-  execFileSync('docker', ['compose', ...args], { cwd: root, stdio: 'inherit' });
+  execFileSync('docker', ['compose', ...args], { cwd: root(), stdio: 'inherit' });
 }
 
 /** Runs SQL on the platform's database, for what no route can make yet. */
 export function query(sql: string): void {
   const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--quiet'];
   const args = ['compose', 'exec', '--no-tty', 'postgres', ...psql];
-  execFileSync('docker', args, { cwd: root, input: sql, stdio: ['pipe', 'inherit', 'inherit'] });
+  execFileSync('docker', args, { cwd: root(), input: sql, stdio: ['pipe', 'inherit', 'inherit'] });
 }
 
 /** The address of the one published port. */
 export function publishedAddress(): string {
   const args = ['compose', 'port', 'web', '8080'];
-  const address = execFileSync('docker', args, { cwd: root, encoding: 'utf8' }).trim();
+  const address = execFileSync('docker', args, { cwd: root(), encoding: 'utf8' }).trim();
   return `http://127.0.0.1:${address.slice(address.lastIndexOf(':') + 1)}`;
+}
+
+/** The services that have a container, running or not. */
+export function services(): string[] {
+  const args = ['compose', 'ps', '--all', '--format', '{{.Service}}'];
+  return execFileSync('docker', args, { cwd: root(), encoding: 'utf8' }).split('\n').filter(Boolean);
 }
 
 /** What setup wrote when the platform started. */
 export function setupLog(): string {
   const args = ['compose', 'logs', '--no-log-prefix', 'migrate'];
-  return execFileSync('docker', args, { cwd: root, encoding: 'utf8' });
+  return execFileSync('docker', args, { cwd: root(), encoding: 'utf8' });
 }
 
 /** The runner images the start built, which carry the tag this test run gave them. */
