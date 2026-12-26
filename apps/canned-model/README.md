@@ -48,7 +48,9 @@ Each reply is one of these:
 
 All but a fault need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
 
-All but a fault can set `rate_limited_for_seconds`. The first call for that reply starts the time. Until it ends, calls get status 429 with `retry-after`; the next call gets the reply, and the limit is over. Calls with the very same body share one limit, so two sessions that must not share one need different questions.
+All but a fault can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. When the time has passed, its next call gets the reply, and the limit is over.
+
+Sessions that send the very same request, such as repeated trials of one task version, each wait out a limit of their own. A caller can name its session in the header `x-session-id`, and then only calls with that name count towards its limit. The name can be any text that no other session uses. Without the header, calls with the same body cannot be told apart: each refused call starts a limit, and each limit that clears lets one call through. That is right for sessions that wait as long as `retry-after` says and then call at once. A caller that tries again sooner, or much later, while others send the same request, needs the header.
 
 `repeat_last: true` gives the last reply again for ever: a loop.
 
