@@ -7,12 +7,13 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { parseTraceEvent } from '@goblet/contracts';
+import { parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { networkPolicies, networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
 import { TrialQueue } from './trial-queue.js';
+import { TrialStates } from './trial-states.js';
 import { checkResultSchema, type NewTrial, type TrialAnswer } from './trial.schema.js';
 
 @Injectable()
@@ -23,6 +24,7 @@ export class Trials {
     @Inject(Database) private readonly database: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(TrialQueue) private readonly queue: TrialQueue,
+    @Inject(TrialStates) private readonly states: TrialStates,
   ) {}
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
@@ -42,10 +44,7 @@ export class Trials {
       });
     }
     // The orchestrator may already have taken it further.
-    await this.database.trial.updateMany({
-      where: { id, state: 'planned' },
-      data: { state: 'queued' },
-    });
+    await this.states.move(id, 'planned', 'queued');
     return { id };
   }
 
@@ -111,7 +110,8 @@ export class Trials {
         })
       : null;
     if (!trial) throw new NotFoundException('This project has no such trial.');
-    const { index, state, configVersion, taskVersion, attempts, checkResults } = trial;
+    const { index, state, networkPolicy, configVersion, taskVersion, attempts, checkResults } =
+      trial;
     // A trial that waits for another attempt has no result yet, whatever its last one ended with.
     const over = state !== 'planned' && state !== 'queued' && state !== 'running';
     return {
@@ -119,6 +119,7 @@ export class Trials {
       index,
       state,
       result: over ? (attempts.at(-1)?.ending ?? null) : null,
+      networkPolicy,
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,
@@ -129,16 +130,22 @@ export class Trials {
         name: taskVersion.task.name,
         number: taskVersion.number,
       },
-      attempts: attempts.map(({ number, state, ending, reason, trace }) => ({
+      attempts: attempts.map(({ number, state, ending, reason, output, trace }) => ({
         number,
         state,
         ending,
         reason,
+        output: output === null ? null : describeOutput(output),
         trace: trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
       checkResults: checkResults.map(({ result }) => checkResultSchema.parse(result)),
     };
   }
+}
+
+function describeOutput(stored: unknown): TrialAnswer['attempts'][number]['output'] {
+  const { final_answer, changed_files, removed_files } = parseTrialOutput(stored);
+  return { finalAnswer: final_answer, changedFiles: changed_files, removedFiles: removed_files };
 }
 
 function isWider(policy: NetworkPolicy, than: NetworkPolicy): boolean {
