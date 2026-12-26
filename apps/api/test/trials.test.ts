@@ -4,26 +4,34 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Database } from '../src/database/database.js';
+import { trialSchema } from '../src/trials/trial.schema.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 import { freePort } from './services.js';
 
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
+let engineer: Visitor;
+const testPassword = newPassword();
 let project: string;
 let redis: Redis;
 /** The queue as the orchestrator sees it. */
 let queue: Queue;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_TASKS: '1' });
+  platform = await Platform.start({
+    TEST_TASKS: '1',
+    TEST_ACCOUNTS_PASSWORD: testPassword,
+  });
   const started = await platform.startApi();
   ({ app } = started);
   admin = new Visitor(started.origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
+  engineer = new Visitor(started.origin);
+  await engineer.signIn('engineer@test.example', testPassword);
   const session = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
-    .parse((await admin.call('GET', '/api/session')).body);
+    .parse((await engineer.call('GET', '/api/session')).body);
   project = session.projects[0]?.id ?? '';
   redis = new Redis(platform.settings().redisUrl);
   queue = new Queue('trials', { connection: redis });
@@ -47,8 +55,8 @@ async function startedId(taskName?: string): Promise<string> {
   return z.object({ id: z.string() }).parse(body).id;
 }
 
-async function read(id: string) {
-  return admin.call('GET', `/api/projects/${project}/trials/${id}`);
+async function read(id: string, visitor = admin) {
+  return visitor.call('GET', `/api/projects/${project}/trials/${id}`);
 }
 
 test('a started trial is queued, and names the exact versions it runs with', async () => {
@@ -77,7 +85,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
 test('trials of the same versions started at once each get an index of their own', async () => {
   const ids = await Promise.all(Array.from({ length: 5 }, () => startedId('Wrong answer')));
 
-  const answers = await Promise.all(ids.map(read));
+  const answers = await Promise.all(ids.map((id) => read(id)));
   const indexes = answers.map(({ body }) => z.object({ index: z.number() }).parse(body).index);
   expect(indexes.sort()).toEqual([1, 2, 3, 4, 5]);
 });
@@ -229,8 +237,76 @@ test('a retry is an attempt of the same trial, and only the last decides the res
       first,
       { number: 2, state: 'graded', ending: 'passed', reason: null, trace: [started, ended] },
     ],
-    checkResults: [checkResult],
+    checkResults: [{ ...checkResult, type: 'final_answer_matches' }],
   });
+});
+
+test('an engineer and an admin read what each check looked at, expected and found', async () => {
+  const id = await startedId();
+  // A file may hold any character, and a check shows what it found.
+  const result = { ...checkResult, outcome: 'failed', found: 'a\0b' };
+  const database = new Database(platform.settings());
+  await database.attempt.create({
+    data: { trialId: id, number: 1, state: 'graded', ending: 'failed_wrong_result' },
+  });
+  await database.trial.update({
+    where: { id },
+    data: { state: 'graded', checkResults: { create: { position: 1, result } } },
+  });
+  await database.$disconnect();
+
+  for (const visitor of [engineer, admin]) {
+    expect(await read(id, visitor)).toMatchObject({
+      status: 200,
+      body: { checkResults: [{ ...result, type: 'final_answer_matches' }] },
+    });
+  }
+});
+
+test.each([
+  ['completed', null],
+  ['timed_out', 'failed_out_of_budget'],
+] as const)('a trial that is %s has no result until it is graded', async (state, ending) => {
+  const id = await startedId();
+  const database = new Database(platform.settings());
+  await database.attempt.create({ data: { trialId: id, number: 1, state, ending } });
+  await database.trial.update({ where: { id }, data: { state } });
+  await database.$disconnect();
+
+  expect((await read(id)).body).toMatchObject({ state, result: null, attempts: [{ ending }] });
+});
+
+test('a trial read while it is graded shows its state and its result of one moment', async () => {
+  const id = await startedId();
+  const database = new Database(platform.settings());
+  const attempt = await database.attempt.create({
+    data: { trialId: id, number: 1, state: 'completed' },
+  });
+  const save = async (state: 'completed' | 'graded') =>
+    database.$transaction([
+      database.attempt.update({
+        where: { id: attempt.id },
+        data: { state, ending: state === 'graded' ? 'passed' : null },
+      }),
+      database.trial.update({ where: { id }, data: { state } }),
+    ]);
+  await save('completed');
+  const saves = (async () => {
+    for (let turn = 0; turn < 200; turn += 1) {
+      await save('graded');
+      await save('completed');
+    }
+    return 'saved';
+  })();
+
+  const seen = new Set<string>();
+  do {
+    const { state, result } = trialSchema.parse((await read(id)).body);
+    seen.add(`${state} ${String(result)}`);
+  } while ((await Promise.race([saves, Promise.resolve('saving')])) === 'saving');
+  await database.$disconnect();
+
+  expect([...seen].sort()).toEqual(['completed null', 'graded passed']);
 });
 
 test('a saved version is never changed or removed, not even in the database', async () => {

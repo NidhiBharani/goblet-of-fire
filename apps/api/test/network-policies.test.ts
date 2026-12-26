@@ -24,7 +24,7 @@ afterAll(async () => {
 test('under Limited the harness fetches pages of an allowed domain with its own tools', async () => {
   const trial = await platform.runTrial('Page fetch');
 
-  expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+  expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
   expect(toolOutput(trial).trim().split('\n')).toEqual([
     'http://allowed.example/ This is allowed.example.',
     'https://allowed.example/ This is allowed.example.',
@@ -385,10 +385,10 @@ test('without a rule the container is not started, and the attempt is a containe
     expect({ trace, networkUse }).toEqual({ trace: [], networkUse: null });
   }
   // A trial that needs no way out does without the proxy.
-  expect(outcome(await platform.runTrial('Order total'))).toEqual(oneAttempt('completed', null));
+  expect(outcome(await platform.runTrial('Order total'))).toEqual(oneAttempt('graded', 'passed'));
 
   await platform.compose('up', '--no-recreate', '--no-deps', '--wait', 'egress-proxy');
-  expect(outcome(await platform.runTrial('Page fetch'))).toEqual(oneAttempt('completed', null));
+  expect(outcome(await platform.runTrial('Page fetch'))).toEqual(oneAttempt('graded', 'passed'));
   await platform.waitUntilClean();
 });
 
@@ -425,7 +425,7 @@ describe('with a time limit of 12 seconds', () => {
 
     expect(await platform.waitForEnd(id)).toMatchObject({
       result: 'failed_out_of_budget',
-      attempts: [{ state: 'timed_out', networkUse: { requests: [], leftOut: 0 } }],
+      attempts: [{ state: 'graded', networkUse: { requests: [], leftOut: 0 } }],
     });
     await platform.waitUntilClean();
     expect(await ruleOf(container)).toBe('404');

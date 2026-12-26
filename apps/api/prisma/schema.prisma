@@ -284,8 +284,8 @@ model CheckResult {
   trial    Trial  @relation(fields: [trialId], references: [id])
   /// The place of its check in the task version.
   position Int
-  /// `CheckResult` in the contracts.
-  result   Json
+  /// `CheckResult` in the contracts. JSONB takes no NUL, and what a check found may hold one.
+  result   Json   @db.Json
 
   @@id([trialId, position])
 }
