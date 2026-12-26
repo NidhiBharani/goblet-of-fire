@@ -87,6 +87,10 @@ Defined in `docs/json.md` and `docs/message-types.md`. The first line is a `sess
 
 So the error's `code` reaches the adapter whole. Pi also reads the text: a message such as "token limit exceeded" or "too many tokens" counts as a passed context limit and starts a summary call (`@earendil-works/pi-ai`, `dist/utils/overflow.js`). A budget error must not use those words.
 
+## What it connects to
+
+One session in the runner image was traced with `strace -e trace=connect` on a network that could reach the internet, with the flags above. Pi and everything it started made two connections: Docker's own name server, and the gateway's address and port. The gateway received the token and the model name exactly as written, with `!` and `$` in the one and `:high` in the other. Questions that began with `/`, `-` and `@` arrived unchanged.
+
 ## Stopping
 
 SIGTERM ends JSON mode with status 143, after Pi has killed the commands its `bash` tool started (`dist/modes/print-mode.js`). Each of those runs in a process group of its own (`dist/core/tools/bash.js`), so killing only Pi's group would miss them. After SIGKILL nothing cleans them up.
