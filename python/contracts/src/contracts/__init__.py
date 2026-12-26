@@ -1,7 +1,7 @@
 # Generated from contracts.schema.json by `pnpm contracts:generate`. Do not edit.
 
-from typing import Annotated
-from pydantic import ConfigDict, Field
+from typing import Annotated, Any, Literal
+from pydantic import ConfigDict, Field, RootModel
 from contracts.base import Contract
 
 
@@ -39,6 +39,395 @@ class Settings(Contract):
     max_output_tokens: Annotated[int | None, Field(ge=1)]
 
 
+class Skill(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(min_length=1)]
+    version: Annotated[str | None, Field(min_length=1)]
+    """
+    Null when the skill states none.
+    """
+
+
+class SessionStarted(Contract):
+    """
+    The first event of every session.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["session_started"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    session: Annotated[int, Field(ge=1)]
+    """
+    1 for the trial's first session.
+    """
+    harness_version: Annotated[str, Field(min_length=1)]
+    """
+    The version the harness itself reports.
+    """
+    settings: Settings
+
+
+class SessionEnded(Contract):
+    """
+    The last event of every session.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["session_ended"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    session: Annotated[int, Field(ge=1)]
+    """
+    1 for the trial's first session.
+    """
+    reason: Literal["finished", "limit_reached", "error", "cancelled"]
+    """
+    A limit_reached or error event says more.
+    """
+
+
+class MessageEvent(Contract):
+    """
+    Something said in the conversation.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["message"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    sender: Literal["system", "user", "assistant"]
+    """
+    Who sent it: the harness's own instructions, the question, or the agent.
+    """
+    text: str
+    """
+    The full text.
+    """
+    reasoning: str | None
+    """
+    The model's visible reasoning, or null when the provider returned none.
+    """
+
+
+class ModelCall(Contract):
+    """
+    Written by the model gateway, never by an adapter. A token count or cost that is not known is null, never zero.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["model_call"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    settings_sent: Settings
+    real_model: Annotated[str | None, Field(min_length=1)]
+    """
+    The model the proxy link says answered.
+    """
+    input_tokens: Annotated[int | None, Field(ge=0)]
+    output_tokens: Annotated[int | None, Field(ge=0)]
+    cost_usd: Annotated[float | None, Field(ge=0.0)]
+    duration_ms: Annotated[int, Field(ge=0)]
+    """
+    The whole call, with its retries and its rate-limit wait.
+    """
+    rate_limit_wait_ms: Annotated[int, Field(ge=0)]
+    """
+    The part of the duration spent waiting on a rate limit.
+    """
+    retries: Annotated[int, Field(ge=0)]
+    """
+    Tries after the first.
+    """
+    ending: Literal[
+        "answered",
+        "refused_over_budget",
+        "provider_fault",
+        "refused_by_model",
+        "context_limit_passed",
+    ]
+    """
+    How the call ended. A call refused over a budget never reached the model.
+    """
+
+
+class ToolCall(Contract):
+    """
+    The agent used a tool.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["tool_call"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    call_id: Annotated[str, Field(min_length=1)]
+    """
+    Joins the call to its result. The adapter makes one up when the harness has none.
+    """
+    tool: Annotated[str, Field(min_length=1)]
+    """
+    The harness's own name for the tool.
+    """
+    purpose_group: Literal["files", "terminal", "web_search", "code_execution", "other"]
+    """
+    What the tool is for, because names differ between harnesses.
+    """
+    arguments: Any
+    """
+    As the model gave them: usually an object, but any JSON value, such as text that could not be read as arguments.
+    """
+
+
+class ToolResult(Contract):
+    """
+    What a tool call gave back.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["tool_result"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    call_id: Annotated[str, Field(min_length=1)]
+    """
+    The call_id of its tool call.
+    """
+    tool: Annotated[str, Field(min_length=1)]
+    """
+    The harness's own name for the tool.
+    """
+    output: str
+    """
+    What the agent was shown.
+    """
+    failed: bool
+    duration_ms: Annotated[int | None, Field(ge=0)]
+    """
+    Null when the harness does not report it.
+    """
+
+
+class MemoryLoaded(Contract):
+    """
+    Memory the harness gave the agent as a session started.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["memory_loaded"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    source: Annotated[str, Field(min_length=1)]
+    """
+    Where the harness keeps it, such as a file name.
+    """
+    text: str
+    """
+    The exact text loaded.
+    """
+
+
+class MemoryWritten(Contract):
+    """
+    One change to the harness's memory.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["memory_written"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    source: Annotated[str, Field(min_length=1)]
+    """
+    Where the harness keeps it, such as a file name.
+    """
+    before: str | None
+    """
+    Null when it is new.
+    """
+    after: str | None
+    """
+    Null when it was removed.
+    """
+
+
+class SkillOffered(Contract):
+    """
+    The skills the agent could see.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["skill_offered"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    skills: list[Skill]
+
+
+class SkillUsed(Contract):
+    """
+    The agent opened a skill.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["skill_used"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    skill: Skill
+
+
+class LimitReached(Contract):
+    """
+    The trial ran out of steps, tokens or time.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["limit_reached"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    limit: Literal["steps", "tokens", "time"]
+    """
+    Which limit.
+    """
+    value: Annotated[int, Field(ge=1)]
+    """
+    The limit itself: a number of steps, tokens or seconds.
+    """
+    step: Annotated[int, Field(ge=0)]
+    """
+    The step it happened on, counted in model calls.
+    """
+
+
+class ErrorEvent(Contract):
+    """
+    Something failed. A tool that fails is a tool_result, not an error.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["error"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    fault: Literal["harness", "provider", "container"]
+    """
+    Whose fault it was.
+    """
+    where: Annotated[str, Field(min_length=1)]
+    """
+    The part that failed, such as a model call or the workspace.
+    """
+    message: Annotated[str, Field(min_length=1)]
+    """
+    What failed, in plain words.
+    """
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -72,4 +461,40 @@ class TrialSpec(Contract):
     trial_token: Annotated[str, Field(min_length=1)]
     """
     The key for the model gateway. It works for this trial only.
+    """
+
+
+class TraceEvent(
+    RootModel[
+        SessionStarted
+        | SessionEnded
+        | MessageEvent
+        | ModelCall
+        | ToolCall
+        | ToolResult
+        | MemoryLoaded
+        | MemoryWritten
+        | SkillOffered
+        | SkillUsed
+        | LimitReached
+        | ErrorEvent
+    ]
+):
+    root: Annotated[
+        SessionStarted
+        | SessionEnded
+        | MessageEvent
+        | ModelCall
+        | ToolCall
+        | ToolResult
+        | MemoryLoaded
+        | MemoryWritten
+        | SkillOffered
+        | SkillUsed
+        | LimitReached
+        | ErrorEvent,
+        Field(discriminator="type"),
+    ]
+    """
+    One entry in a trace. A container prints them as JSON lines on standard output (ADR-0004).
     """

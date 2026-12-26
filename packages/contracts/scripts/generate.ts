@@ -33,11 +33,11 @@ const contracts = source.anyOf.map(({ $ref }) => $ref.replace('#/$defs/', ''));
  * JSON Schema refuses. So every field is required, and one that can be empty says so with null.
  */
 function requireClosedObjects(): void {
-  for (const [name, { type, properties, required, additionalProperties }] of Object.entries(
+  for (const [name, { properties, required, additionalProperties }] of Object.entries(
     source.$defs,
   )) {
-    if (type !== 'object') continue;
-    const fields = Object.keys(properties ?? {});
+    if (!properties) continue;
+    const fields = Object.keys(properties);
     const optional = fields.filter(
       (field) => !Array.isArray(required) || !required.includes(field),
     );
@@ -55,7 +55,7 @@ const ajv = new Ajv2020({
   allErrors: true,
   allowUnionTypes: true,
   discriminator: true,
-  keywords: ['x-enum-varnames'],
+  keywords: ['tsType', 'x-enum-varnames'],
 });
 ajv.addSchema(schema, 'contracts');
 

@@ -1,0 +1,26 @@
+{
+  "valid": {
+    "a memory file": {
+      "type": "memory_loaded",
+      "time": "2026-12-26T10:00:00.000Z",
+      "source": "MEMORY.md",
+      "text": "Harlow and Co. have 45 days to pay."
+    },
+    "nothing saved yet": {
+      "type": "memory_loaded",
+      "time": "2026-12-26T10:00:00.000Z",
+      "source": "MEMORY.md",
+      "text": ""
+    }
+  },
+  "invalid": {
+    "no text": {
+      "remove": "text",
+      "fault": "text"
+    },
+    "no source": {
+      "remove": "source",
+      "fault": "source"
+    }
+  }
+}

@@ -6,7 +6,7 @@ const ajv = new Ajv2020({
   allErrors: true,
   allowUnionTypes: true,
   discriminator: true,
-  keywords: ['x-enum-varnames'],
+  keywords: ['tsType', 'x-enum-varnames'],
 });
 ajv.addSchema(schema, 'contracts');
 
@@ -29,3 +29,4 @@ function parser(name) {
 }
 
 export const parseTrialSpec = parser('TrialSpec');
+export const parseTraceEvent = parser('TraceEvent');

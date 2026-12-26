@@ -1,0 +1,39 @@
+{
+  "valid": {
+    "two skills": {
+      "type": "skill_offered",
+      "time": "2026-12-26T10:00:00.000Z",
+      "skills": [
+        {
+          "name": "refund-policy",
+          "version": "3"
+        },
+        {
+          "name": "shop-tone",
+          "version": null
+        }
+      ]
+    },
+    "none": {
+      "type": "skill_offered",
+      "time": "2026-12-26T10:00:00.000Z",
+      "skills": []
+    }
+  },
+  "invalid": {
+    "no list": {
+      "remove": "skills",
+      "fault": "skills"
+    },
+    "a skill with no version field": {
+      "change": {
+        "skills": [
+          {
+            "name": "refund-policy"
+          }
+        ]
+      },
+      "fault": "version"
+    }
+  }
+}
