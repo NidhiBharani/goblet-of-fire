@@ -1,6 +1,8 @@
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from contracts import GradeRequest, GradeResult
@@ -11,7 +13,25 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
 
 
+class Fault(BaseModel):
+    loc: list[str | int]
+    msg: str
+    type: str
+
+
 app = FastAPI(title="Grading service")
+
+
+@app.exception_handler(RequestValidationError)
+def refuse(_: Request, refusal: RequestValidationError) -> JSONResponse:
+    """Names each field at fault in FastAPI's own shape, without the trial's output it would add."""
+    faults: list[Fault] = []
+    for error in refusal.errors():
+        # Pydantic blames the whole check when its type is unknown or missing.
+        discriminator = error.get("ctx", {}).get("discriminator")
+        field = (discriminator.strip("'"),) if discriminator else ()
+        faults.append(Fault(loc=[*error["loc"], *field], msg=error["msg"], type=error["type"]))
+    return JSONResponse({"detail": [fault.model_dump() for fault in faults]}, status_code=422)
 
 
 @app.get("/health")

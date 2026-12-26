@@ -360,3 +360,61 @@ def test_a_trial_with_no_final_answer_still_passes_a_check_on_its_files() -> Non
     )
 
     assert result["passed"] is True
+
+
+def refuse(**change: object) -> list[dict[str, Any]]:
+    """The faults of a request that is right except for the change."""
+    request = {"checks": [ANSWER_EQUALS], "final_answer": "$1,116.00", "files": [], **change}
+    response = TestClient(app).post("/grade", json=request)
+    assert response.status_code == 422, response.text
+    return response.json()["detail"]
+
+
+def test_a_check_type_that_does_not_exist_is_refused() -> None:
+    faults = refuse(checks=[ANSWER_EQUALS, {**ANSWER_EQUALS, "type": "unit_tests"}])
+
+    assert [fault["loc"] for fault in faults] == [["body", "checks", 1, "type"]]
+
+
+def test_a_check_with_no_type_is_refused() -> None:
+    faults = refuse(checks=[{"name": "Answer", "expected": "$1,116.00"}])
+
+    assert [fault["loc"] for fault in faults] == [["body", "checks", 0, "type"]]
+
+
+def test_a_task_with_no_checks_is_refused() -> None:
+    faults = refuse(checks=[])
+
+    assert [fault["loc"] for fault in faults] == [["body", "checks"]]
+
+
+def test_a_refusal_names_every_field_at_fault_and_leaves_out_what_it_held() -> None:
+    faults = refuse(
+        checks=[{"type": "file_exists", "name": "Passwords", "path": "../passwd"}],
+        final_answer=1116,
+        config="House config v4",
+    )
+
+    assert [fault["loc"] for fault in faults] == [
+        ["body", "checks", 0, "file_exists", "path"],
+        ["body", "final_answer"],
+        ["body", "config"],
+    ]
+    assert "House config v4" not in str(faults)
+    assert "../passwd" not in str(faults)
+
+
+def test_a_request_that_leaves_out_the_final_answer_is_refused() -> None:
+    response = TestClient(app).post("/grade", json={"checks": [ANSWER_EQUALS], "files": []})
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "final_answer"]
+
+
+def test_a_request_that_is_not_json_is_refused() -> None:
+    response = TestClient(app).post(
+        "/grade", content="{", headers={"content-type": "application/json"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"][0] == "body"
