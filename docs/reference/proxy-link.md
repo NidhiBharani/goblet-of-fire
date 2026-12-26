@@ -6,7 +6,7 @@ The proxy link runs LiteLLM. These are the facts `apps/gateway` depends on, read
 |---|---|
 | The `model` in a reply repeats the name asked for. The deployment behind it is in the header `x-litellm-model-name`. | `litellm/proxy/common_request_processing.py`, `_override_openai_response_model` and `_get_deployment_model_name` |
 | The cost in USD is in the header `x-litellm-response-cost`, empty when it is not known. | the same file, `cost_headers` |
-| A stream sends its headers before its cost is known. The setting `include_cost_in_streaming_usage`, off by default, makes the proxy report it with the stream's usage. The gateway reads `usage.cost`; with the setting off, a streamed call has no recorded cost. | `litellm/__init__.py` |
+| A stream sends its headers before its cost is known, so its cost comes as `usage.cost` with the usage. | `litellm/litellm_core_utils/streaming_handler.py`, `_stamp_usage_cost` |
 | A passed context limit is status 400. The code is `context_length_exceeded` or `400`, and the message then holds `ContextWindowExceededError`. | `litellm/exceptions.py`; `litellm/proxy/_types.py`, `openai_error_body_code` |
 | A request against the provider's rules is status 400 with the code `400`. Only the message names it, with `ContentPolicyViolationError`. | the same two files |
 | A key over its own budget is status 422 with the type `budget_exceeded`. A model name the proxy does not know is status 400, "Invalid model name". Neither is the harness's doing, so both are provider faults. | `litellm/__init__.py`, `budget_exceeded_status_code`; `litellm/proxy/route_llm_request.py` |

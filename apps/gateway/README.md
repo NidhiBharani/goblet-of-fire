@@ -10,13 +10,13 @@ The model, temperature, thinking effort and max output tokens sent on are the on
 
 A caller can get these errors, besides the proxy link's own for a request it rejects:
 
-| Status | Code                                          | When                                                                                   |
-| ------ | --------------------------------------------- | -------------------------------------------------------------------------------------- |
-| 401    | `invalid_trial_token`                         | The token is missing, unknown or revoked, or comes from a network that is not its own  |
-| 400    | `invalid_request`                             | The body is not a chat request                                                         |
-| 403    | `step_budget_reached`, `token_budget_reached` | The call would pass that budget                                                        |
-| 502    | `provider_fault`                              | The proxy link failed, for a reason that is not in the request, and so did the retries |
-| 503    | `proxy_link_not_set`                          | The platform has no proxy link address or key                                          |
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_trial_token` | The token is missing, unknown or revoked, or comes from a network that is not its own |
+| 400 | `invalid_request` | The body is not a chat request |
+| 403 | `step_budget_reached`, `token_budget_reached` | The call would pass that budget |
+| 502 | `provider_fault` | The proxy link failed, for a reason that is not in the request, and so did the retries |
+| 503 | `proxy_link_not_set` | The platform has no proxy link address or key |
 
 A stream that fails part way ends with an event that holds the error.
 
@@ -24,13 +24,13 @@ A stream that fails part way ends with an event that holds the error.
 
 For the orchestrator. It listens only at `CONTROL_HOST`, the service's name on the control network, and refuses a caller from any other network.
 
-| Call                             | What it does                                                                                                                                                                                                                                               |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /attempts`                 | Issues a token for one attempt of a trial. `src/attempts.schema.ts` has the body. `network` is the subnet of the attempt's own network, and the token works from nowhere else. Answers `{ "trial_token": "..." }`, or 409 when the attempt already has one |
-| `GET /attempts/ATTEMPT`          | The attempt's record so far, at any time                                                                                                                                                                                                                   |
-| `DELETE /attempts/ATTEMPT/token` | Revokes the token, ends the calls still open and answers with the final record                                                                                                                                                                             |
-| `DELETE /attempts/ATTEMPT`       | Forgets the attempt, once its record is saved. It also revokes the token, and can be repeated                                                                                                                                                              |
-| `GET /status`                    | `{ "proxy_link": "set" }`, or `not_set`, or `canned_model`                                                                                                                                                                                                 |
+| Call | What it does |
+|---|---|
+| `POST /attempts` | Issues a token for one attempt of a trial. `src/attempts.schema.ts` has the body. `network` is the subnet of the attempt's own network, and the token works from nowhere else. Answers `{ "trial_token": "..." }`, or 409 when the attempt already has one |
+| `GET /attempts/ATTEMPT` | The attempt's record so far, at any time |
+| `DELETE /attempts/ATTEMPT/token` | Revokes the token, ends the calls still open and answers with the final record |
+| `DELETE /attempts/ATTEMPT` | Forgets the attempt, once its record is saved. It also revokes the token, and can be repeated |
+| `GET /status` | `{ "proxy_link": "set" }`, or `not_set`, or `canned_model` |
 
 A retried trial needs a new name and token for each attempt, so that each has its own budgets and marks.
 
