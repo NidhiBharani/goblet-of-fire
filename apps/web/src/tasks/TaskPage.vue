@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { networkPolicyNames, taskVersionSchema } from '@goblet/api/task';
+import { taskVersionSchema } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import StartTrial from '../trials/StartTrial.vue';
 import { checkTypeNames } from './check-types';
+import NetworkPolicyCard from './NetworkPolicyCard.vue';
 
 const props = defineProps<{ projectId: string; versionId: string }>();
 const { data: task, failure } = useAnswer(
@@ -69,19 +70,7 @@ const { data: task, failure } = useAnswer(
           </div>
           <p class="muted">The task passes when all checks pass.</p>
         </section>
-        <section class="card stack" aria-labelledby="network">
-          <h2 id="network">Network policy</h2>
-          <dl class="values">
-            <dt>Policy</dt>
-            <dd>{{ networkPolicyNames[task.networkPolicy] }}</dd>
-            <template v-if="task.networkPolicy === 'limited'">
-              <dt>Allowed domains</dt>
-              <dd v-for="domain in task.allowedDomains" :key="domain" class="domain">
-                {{ domain }}
-              </dd>
-            </template>
-          </dl>
-        </section>
+        <NetworkPolicyCard :policy="task.networkPolicy" :allowed-domains="task.allowedDomains" />
       </div>
     </div>
   </template>
@@ -97,9 +86,5 @@ const { data: task, failure } = useAnswer(
 .expected {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-}
-
-.domain {
-  grid-column: 2;
 }
 </style>

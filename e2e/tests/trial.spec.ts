@@ -50,20 +50,37 @@ test('an engineer reads the config and the task, and starts a trial', async ({ p
   }).toPass({ timeout: 30_000 });
 });
 
+test('a trial under Limited shows its policy, its domains and what they mean', async ({ page }) => {
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Address probe, limited' }).click();
+  await page.getByRole('button', { name: 'Start trial' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
+
+  const network = page.getByRole('region', { name: 'Network policy' });
+  await expect(async () => {
+    await page.reload();
+    await expect(network).toContainText('Limited', { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expect(network.getByText('allowed.example', { exact: true })).toBeVisible();
+  await expect(network).toContainText(
+    'A result under Limited is less repeatable: the sites it reaches can change.',
+  );
+});
+
 test('a task that needs more than the platform allows says so and starts nothing', async ({
   page,
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Tasks' }).click();
-  await page.getByRole('link', { name: 'Address probe, limited' }).click();
-  await expect(page.getByText('allowed.example', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Address probe, internet' }).click();
 
   await page.getByRole('button', { name: 'Start trial' }).click();
 
   await expect(page.getByRole('alert')).toContainText(
-    'the task needs the network policy Limited, and the widest this platform allows is No internet',
+    'the task needs the network policy Internet, and the widest this platform allows is Limited',
   );
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Address probe, limited' }),
+    page.getByRole('heading', { level: 1, name: 'Address probe, internet' }),
   ).toBeVisible();
 });

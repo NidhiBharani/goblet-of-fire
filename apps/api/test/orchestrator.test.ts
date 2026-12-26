@@ -2,8 +2,16 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { z } from 'zod';
-import type { TrialAnswer } from '../src/trials/trial.schema.js';
-import { docker, WholePlatform } from './whole-platform.js';
+import {
+  fourAttempts,
+  lastAttempt,
+  oneAttempt,
+  outcome,
+  toolOutput,
+  typesIn,
+  usesATool,
+} from './trial-answers.js';
+import { docker, waitToConnect, WholePlatform } from './whole-platform.js';
 
 let platform: WholePlatform;
 
@@ -15,49 +23,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await platform.stop();
 });
-
-type Attempt = TrialAnswer['attempts'][number];
-
-function lastAttempt(trial: TrialAnswer): Attempt {
-  const last = trial.attempts.at(-1);
-  if (!last) throw new Error('The trial has no attempt');
-  return last;
-}
-
-function typesIn({ trace }: Attempt): string[] {
-  return trace.map(({ type }) => type);
-}
-
-/** What the agent's tools gave back, as the trace has it. */
-function toolOutput(trial: TrialAnswer): string {
-  return lastAttempt(trial)
-    .trace.filter(({ type }) => type === 'tool_result')
-    .map((event) => z.string().parse(event['output']))
-    .join('');
-}
-
-function usesATool(trial: TrialAnswer): boolean {
-  return trial.attempts.some((attempt) => typesIn(attempt).includes('tool_call'));
-}
-
-/** Everything a trial shows but its trace and what it ran. */
-function outcome({ state, result, attempts }: TrialAnswer) {
-  return {
-    state,
-    result,
-    attempts: attempts.map(({ number, state, ending }) => ({ number, state, ending })),
-  };
-}
-
-function oneAttempt(state: TrialAnswer['state'], result: TrialAnswer['result']) {
-  return { state, result, attempts: [{ number: 1, state, ending: result }] };
-}
-
-/** A fault of the platform is tried three times more, each a new attempt of the same trial. */
-function fourAttempts(result: TrialAnswer['result']) {
-  const attempts = [1, 2, 3, 4].map((number) => ({ number, state: 'fault', ending: result }));
-  return { state: 'fault', result, attempts };
-}
 
 describe('with the default limits', () => {
   test('a started trial runs in its own container and ends with its trace and output saved', async () => {
@@ -449,7 +414,3 @@ test('a container that cannot be made is a fault of the platform, tried again th
 const stopListening =
   'for process in /proc/[0-9]*; do ' +
   'if grep -q "http[.]server" "$process/cmdline"; then kill "${process#/proc/}"; fi; done';
-
-function waitToConnect(host: string, port: string): string {
-  return `until (exec 3<>/dev/tcp/${host}/${port}) 2>/dev/null; do sleep 0.2; done`;
-}

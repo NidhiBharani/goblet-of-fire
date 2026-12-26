@@ -157,6 +157,10 @@ _Avoid_: audit, grading review
 What a **Trial's** container may reach: No internet, Limited (a list of allowed domains) or Internet. It never allows one trial container to reach another.
 _Avoid_: sandbox mode, firewall setting
 
+**Egress proxy**:
+The only way out of a **Trial's** network under Limited or Internet. It applies that **Trial's** **Network policy** and records what was asked for.
+_Avoid_: firewall, outbound gateway
+
 **Canned model**:
 A stand-in for the **Proxy link** that returns scripted replies, used only in tests. The **Harness** in a test is always real.
 _Avoid_: fake harness, mock agent

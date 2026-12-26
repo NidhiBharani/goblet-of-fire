@@ -20,6 +20,6 @@ The proxy tells trials apart by the trial network a request arrives on. It refus
 
 ## Consequences
 
-An internal Docker network still gives the machine itself an address, and through it a container reaches every port the machine publishes, the platform's own included. So each trial's network uses the gateway mode `isolated`, which leaves the machine off it. That needs Docker Engine 28.
+An internal Docker network still gives the machine itself an address, and through it a container reaches every port the machine publishes, the platform's own included. So each trial's network uses the gateway mode `isolated`, which leaves the machine off it. That needs Docker Engine 28. The egress control network uses it too: some Docker installations pass packets between their networks, and a service on the control network would otherwise appear there with the machine's address.
 
 The task version states the policy it needs. The platform sets the widest policy allowed, and a task asking for more cannot run. The policy a trial ran with is recorded with its result. Anything other than No internet makes a result less repeatable, and the report says so.

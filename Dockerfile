@@ -1,4 +1,5 @@
-# Every TypeScript service. Each has its own target: api, gateway, canned-model and web.
+# Every TypeScript service. Each has its own target: api, gateway, egress-proxy,
+# canned-model and web.
 
 FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
@@ -10,6 +11,7 @@ RUN npm install --global "$(node -p "require('./package.json').packageManager")"
 COPY apps/api/package.json apps/api/prisma.config.ts apps/api/
 COPY apps/api/prisma apps/api/prisma
 COPY apps/gateway/package.json apps/gateway/
+COPY apps/egress-proxy/package.json apps/egress-proxy/
 COPY apps/canned-model/package.json apps/canned-model/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
@@ -20,6 +22,7 @@ COPY apps apps
 RUN pnpm --recursive build \
   && pnpm --filter @goblet/api deploy --legacy --prod /out/api \
   && pnpm --filter @goblet/gateway deploy --legacy --prod /out/gateway \
+  && pnpm --filter @goblet/egress-proxy deploy --legacy --prod /out/egress-proxy \
   && pnpm --filter @goblet/canned-model deploy --legacy --prod /out/canned-model
 
 # What setup reads of each harness's folder: its manifest, and the tasks tests drive it with.
@@ -39,6 +42,13 @@ FROM node AS gateway
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/gateway ./
+USER node
+CMD ["node", "dist/main.js"]
+
+FROM node AS egress-proxy
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=build /out/egress-proxy ./
 USER node
 CMD ["node", "dist/main.js"]
 
