@@ -10,8 +10,9 @@ import { useChanges } from '../api/use-changes';
 import StateBadge from '../StateBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
+import CallTotals from './CallTotals.vue';
 import CheckResults from './CheckResults.vue';
-import { addUp, showCost, showCount, showDuration } from './trace-figures';
+import { measureTime, showCost, showCount, showDuration } from './trace-figures';
 import { trialResults, trialStates } from './trial-results';
 import TrialTimeline from './TrialTimeline.vue';
 
@@ -33,10 +34,14 @@ const shown = computed(() => {
 });
 const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTraceEvent(event)));
 const figures = computed(() => {
-  const { ownMs, waitMs, tokens, costUsd } = addUp(trace.value);
+  if (!shown.value) return '';
+  const { ownMs, waitMs } = measureTime(trace.value);
+  const { inputTokens, outputTokens, costUsd } = shown.value.totals;
   return [
     showDuration(ownMs),
-    ...(tokens === null ? [] : [`${showCount(tokens)} tokens`]),
+    ...(inputTokens === null || outputTokens === null
+      ? []
+      : [`${showCount(inputTokens + outputTokens)} tokens`]),
     ...(costUsd === null ? [] : [showCost(costUsd)]),
     ...(waitMs === 0 ? [] : [`and ${showDuration(waitMs)} waiting on a rate limit`]),
   ].join(', ');
@@ -89,6 +94,7 @@ const figures = computed(() => {
       </div>
       <div class="column">
         <CheckResults v-if="trial.checkResults.length > 0" :results="trial.checkResults" />
+        <CallTotals :trial="trial" />
         <section class="card stack" aria-labelledby="versions">
           <h2 id="versions">Versions</h2>
           <dl class="values">

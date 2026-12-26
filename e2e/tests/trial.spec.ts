@@ -195,6 +195,9 @@ test('a retried trial shows each attempt, with its own result and trace', async 
     /^\s*Attempt 4, last\s*1\s*1,000\s*30\s*Unknown\s*$/,
     /^\s*Trial\s*4\s*4,000\s*120\s*Unknown\s*$/,
   ]);
+  // Where the page still has two columns, the table keeps to its card.
+  await page.setViewportSize({ width: 870, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(870);
   const button = (number: number) =>
     page.getByRole('button', { name: `Attempt ${String(number)}` });
   await expect(button(4)).toHaveAttribute('aria-pressed', 'true');
