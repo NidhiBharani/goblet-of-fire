@@ -149,6 +149,14 @@ _Avoid_: audit, grading review
 
 ### Platform
 
+**Network policy**:
+What a **Trial's** container may reach: No internet, Limited (a list of allowed domains) or Internet. It never allows one trial container to reach another.
+_Avoid_: sandbox mode, firewall setting
+
+**Canned model**:
+A stand-in for the **Proxy link** that returns scripted replies, used only in tests. The **Harness** in a test is always real.
+_Avoid_: fake harness, mock agent
+
 **Proxy link**:
 The one LiteLLM address the platform reaches every model through.
 _Avoid_: provider, LiteLLM endpoint
