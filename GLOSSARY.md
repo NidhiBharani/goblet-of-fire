@@ -90,6 +90,10 @@ The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** 
 One **Config version** set against the **Baseline** on the same **Tasks**. One planned before the **Run** gets a **Verdict**.
 _Avoid_: matchup, contrast
 
+**Experiment limit**:
+The most any **Experiment** may use of one thing: time, tokens, **Trials** at once, container size or outside addresses. An admin sets it for the whole platform.
+_Avoid_: quota, budget, cap
+
 **Run**:
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
