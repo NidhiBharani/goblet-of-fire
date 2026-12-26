@@ -5,7 +5,7 @@ e2e
 **/.env*
 **/node_modules
 **/dist
-**/generated
+apps/api/src/generated
 **/.venv
 **/__pycache__
 **/.*_cache

@@ -10,7 +10,7 @@ __pycache__/
 coverage/
 .DS_Store
 .scratch/
-**/generated/
+apps/api/src/generated/
 test-results/
 playwright-report/
 .ruff_cache/
