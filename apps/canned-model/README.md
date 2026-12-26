@@ -52,7 +52,7 @@ All but a fault can set `rate_limited_for_seconds`. A session's first call for t
 
 A caller must name its session to get a reply that has a rate limit, because sessions can send the very same request, as repeated trials of one task version do. There are two ways:
 
-- In the address: `POST /sessions/SESSION/v1/chat/completions`. A harness pointed straight at the canned model gets the base address `http://canned-model:PORT/sessions/SESSION/v1`, and needs no setting of its own.
+- In the address: `POST /sessions/SESSION/v1/chat/completions`. A harness pointed straight at the canned model gets the base address `http://canned-model:3000/sessions/SESSION/v1`, and needs no setting of its own.
 - In the header `x-session-id`, for a caller that serves many sessions from one address, as the model gateway does. The address wins when both are there.
 
 `SESSION` is any text that no other session uses while the canned model runs, so each attempt of a trial needs its own. Without a name the call gets status 400 with the code `session_required`. Replies with no rate limit need no name and ignore one.
