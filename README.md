@@ -39,14 +39,46 @@ pnpm check
 | `packages/contracts` | The JSON Schema contracts between TypeScript and Python, and the TypeScript generated from them |
 | `python/contracts`   | The Pydantic models generated from the same contracts                  |
 | `python/grading`     | The grading service (FastAPI)                                          |
-| `python/runner`      | The runner that will start one harness for one trial                   |
+| `python/runner`      | The runner: runs one harness for one trial, inside its container       |
+| `python/harnesses`   | One folder for each harness: its adapter, manifest, scripts and image  |
+| `python/adapter_kit` | The adapter test kit, which every harness must pass                    |
 | `e2e`                | Browser flows against the whole platform (Playwright)                  |
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
-Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_health.py` and `e2e/tests/status.spec.ts`. The adapter contract gets its test with the first adapter.
+Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_health.py` and `e2e/tests/status.spec.ts`. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
+
+## Harnesses
+
+A trial container runs `python -m runner NAME`. Whoever starts it copies the trial spec to `/home/agent/trial-spec.json` first. The runner prints trace events on standard output and its log on standard error, writes the trial output (`TrialOutput` in the contracts) to `/home/agent/trial-output.json`, and ends with one of these codes:
+
+| Code | Ending |
+| ---- | ------ |
+| 0    | The harness finished |
+| 10   | A budget was reached |
+| 20   | An error of the harness or the provider. The error event says which |
+| 143  | It was sent a stop signal. It ends within about 4 seconds |
+| Other | The container failed |
+
+The container needs no root and no writable root file system: only `/home/agent` (the harness home) and `/workspace`, both volumes of the image.
+
+To run the adapter test kit, which builds the images and starts the canned model in place of the model gateway:
+
+```sh
+uv run --directory python pytest adapter_kit                 # every harness
+uv run --directory python pytest adapter_kit --harness NAME  # one
+```
+
+To add a harness, add one folder, `python/harnesses/NAME`, and one entry in `compose.yaml` like `runner-pi`. Nothing else changes. The folder holds:
+
+- `manifest.json`: its name, exact version and image. The only place these are typed.
+- `adapter.py`: a class `Adapter` with the operations in `python/runner/src/runner/adapter.py`.
+- `Dockerfile`: `FROM runner`, the harness at the manifest's version, and the adapter in `/app/harnesses/NAME`.
+- `scripts/NAME-*.json`: canned-model scripts that name its tools (`apps/canned-model/README.md`). The kit needs three: `NAME-plant` writes "planted in the workspace" and a new line to `planted.txt`, and a memory to the harness home; `NAME-wait` runs a tool for an hour; `NAME-crash` ends the harness's own process.
+
+The API, the orchestrator, the model gateway, the canned model, the contracts, the runner and the kit never name a harness, and a test fails if one does.
 
 ## Versions
 
@@ -73,6 +105,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | Python       |      | 3.14.11   |                                                |
 | uv           |      | 0.14.0    |                                                |
 | FastAPI      |      | 0.168.5   |                                                |
+| Pi           |      | 1.11.0    | `@earendil-works/pi-coding-agent`, from its manifest. 1.12.0 was one day old |
 | Pydantic     |      | 2.14.4    |                                                |
 | Ajv          |      | 8.20.0    |                                                |
 | json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |
