@@ -20,8 +20,6 @@ interface Definition extends JSONSchema {
 }
 
 interface Source {
-  /** The contracts themselves. The other definitions are their parts. */
-  anyOf: { $ref: string }[];
   $defs: Record<string, Definition>;
 }
 
@@ -30,19 +28,11 @@ const ajv = new Ajv2020();
 /** What this script itself reads from the schema. The generators check the rest. */
 const isSource = ajv.compile<Source>({
   type: 'object',
-  required: ['anyOf', '$defs'],
+  required: ['$defs'],
   properties: {
-    anyOf: {
-      type: 'array',
-      minItems: 1,
-      items: {
-        type: 'object',
-        required: ['$ref'],
-        properties: { $ref: { type: 'string', pattern: '^#/[$]defs/[A-Za-z]+$' } },
-      },
-    },
     $defs: {
       type: 'object',
+      propertyNames: { pattern: '^[A-Za-z]+$' },
       additionalProperties: {
         type: 'object',
         properties: {
@@ -62,7 +52,8 @@ function readSource(): Source {
 }
 
 const source = readSource();
-const contracts = source.anyOf.map(({ $ref }) => $ref.replace('#/$defs/', ''));
+/** The contracts and their parts, so that whoever needs one part never writes it again. */
+const names = Object.keys(source.$defs);
 
 /**
  * An optional field is read differently in the two languages: Pydantic would accept a null that
@@ -119,16 +110,20 @@ function describe({ instancePath, message, params }) {
   return \`\${instancePath}\${field ? \`/\${field}\` : ''}: \${message}\`;
 }
 
-function parser(name) {
-  const validate = ajv.compile({ $ref: \`contracts#/$defs/\${name}\` });
-  return (value) => {
-    if (validate(value)) return value;
-    throw new ContractError(\`Not a valid \${name}. \${validate.errors.map(describe).join('; ')}\`);
+function definition(name) {
+  // Compiled when first used: no caller needs them all.
+  let compiled;
+  const validate = () => (compiled ??= ajv.compile({ $ref: \`contracts#/$defs/\${name}\` }));
+  const is = (value) => validate()(value);
+  const parse = (value) => {
+    if (is(value)) return value;
+    throw new ContractError(\`Not a valid \${name}. \${validate().errors.map(describe).join('; ')}\`);
   };
+  return [is, parse];
 }
 
 ${namedEnums.map(({ name, members }) => `export const ${name} = Object.freeze({ ${members.join(', ')} });`).join('\n')}
-${contracts.map((name) => `export const parse${name} = parser('${name}');`).join('\n')}
+${names.map((name) => `export const [is${name}, parse${name}] = definition('${name}');`).join('\n')}
 `;
 }
 
@@ -140,8 +135,9 @@ async function declarations(): Promise<string> {
     ignoreMinAndMaxItems: true,
     unreachableDefinitions: true,
   });
-  const parsers = contracts.map(
-    (name) => `/** Returns the value, or throws a ContractError that names each field at fault. */
+  const parsers = names.map(
+    (name) => `export declare function is${name}(value: unknown): value is ${name};
+/** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parse${name}(value: unknown): ${name};`,
   );
   return `// ${NOTICE}
