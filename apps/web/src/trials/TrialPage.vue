@@ -4,6 +4,8 @@ import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import StateBadge from '../StateBadge.vue';
+import { checkTypeNames } from '../tasks/check-types';
+import { checkOutcomes, trialResults } from './trial-results';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
 const { data: trial, failure } = useAnswer(
@@ -41,6 +43,63 @@ const states: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
         </span>
       </div>
     </header>
+    <section v-if="trial.result !== null" class="card stack" aria-labelledby="outcome">
+      <h2 id="outcome">Outcome</h2>
+      <dl class="values">
+        <dt>Result</dt>
+        <dd>
+          <StateBadge :tone="trialResults[trial.result].tone">{{
+            trialResults[trial.result].label
+          }}</StateBadge>
+        </dd>
+        <template v-if="trial.attempts.at(-1)?.reason">
+          <dt>Reason</dt>
+          <dd>{{ trial.attempts.at(-1)?.reason }}</dd>
+        </template>
+      </dl>
+    </section>
+    <section
+      v-if="trial.checkResults.length > 0"
+      class="card stack"
+      aria-labelledby="check-results"
+    >
+      <h2 id="check-results">Check results</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Check</th>
+              <th scope="col">Looked at</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Found</th>
+              <th scope="col">Outcome</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(check, index) in trial.checkResults" :key="index">
+              <th scope="row">
+                {{ check.name }}
+                <span class="muted type">{{ checkTypeNames[check.type] }}</span>
+              </th>
+              <td class="text">{{ check.looked_at }}</td>
+              <td>
+                <div class="mono text">{{ check.expected }}</div>
+              </td>
+              <td>
+                <span v-if="check.found === null" class="muted">Nothing</span>
+                <div v-else class="mono text">{{ check.found }}</div>
+              </td>
+              <td>
+                <StateBadge :tone="checkOutcomes[check.outcome].tone">{{
+                  checkOutcomes[check.outcome].label
+                }}</StateBadge>
+                <span class="message">{{ check.message }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
     <section class="card stack" aria-labelledby="versions">
       <h2 id="versions">Versions</h2>
       <dl class="values">
@@ -66,3 +125,21 @@ const states: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
     </section>
   </template>
 </template>
+
+<style scoped>
+.type,
+.message {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+
+/* A check can find a whole file. */
+.text {
+  min-width: 100px;
+  max-height: 240px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+</style>
