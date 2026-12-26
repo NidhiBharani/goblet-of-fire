@@ -4,10 +4,12 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { readTaskParts } from '../tasks/task-content.js';
+import { awaitsGrading } from '../trials/awaits-grading.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { TrialContainers } from './trial-containers.js';
+import { TrialGrader } from './trial-grader.js';
 
 const withVersions = {
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
@@ -26,6 +28,7 @@ export class TrialRunner {
     @Inject(Database) private readonly database: Database,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(AttemptRunner) private readonly attempts: AttemptRunner,
+    @Inject(TrialGrader) private readonly grader: TrialGrader,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
   ) {}
@@ -33,6 +36,9 @@ export class TrialRunner {
   /**
    * Runs a trial until it is over. It goes on from what the database and Docker hold, so it can be
    * called again for a trial that was left at any point, and does nothing for one that is over.
+   *
+   * It throws when the database or the grading service fails. A trial that has run is then only
+   * graded by the next call, never run again.
    */
   async run(trialId: string): Promise<void> {
     // The queue gives a trial out again when it has not heard of it for a while.
@@ -72,7 +78,10 @@ export class TrialRunner {
         where: { id: trialId },
         include: withVersions,
       });
-      if (!trial || (trial.state !== 'queued' && trial.state !== 'running')) return;
+      if (!trial) return;
+      const last = trial.attempts.at(-1);
+      if (last && awaitsGrading(last)) return this.grader.grade(last, trial.taskVersion);
+      if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial);
       const ended = await this.attempts.run(describeAttempt(trial, attempt.id));
       await this.save(trial.id, attempt, ended);

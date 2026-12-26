@@ -94,6 +94,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Limit probe': 'memory.max',
     'Odd text': String.raw`\u0000`,
     'Frozen harness': 'kill -STOP',
+    'Forged answer': String.raw`\\ud83d`,
     'Stop from inside': 'kill -TERM 1',
   };
 
