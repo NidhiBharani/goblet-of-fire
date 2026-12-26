@@ -1,0 +1,292 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { parseTrialOutput, type TrialOutput, type TrialSpec } from '@goblet/contracts';
+import { extract, pack } from 'tar-stream';
+import { z } from 'zod';
+import { readStdoutLines } from './docker-logs.js';
+import { callInternal, PlatformFault } from './internal-call.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+
+/** The Docker API version every call names, so that a newer Docker answers in the same form. */
+const API = '/v1.44';
+/** Where the runner reads the trial spec and leaves the trial output (README.md, Harnesses). */
+const HOME = '/home/agent';
+const SPEC_FILE = 'trial-spec.json';
+const OUTPUT_FILE = 'trial-output.json';
+/** The name a trial's container finds the model gateway by. */
+export const GATEWAY_ADDRESS = 'http://gateway:3000/v1';
+/** The runner keeps what an output carries far below this. */
+const LARGEST_OUTPUT = 100_000_000;
+
+const PLATFORM_LABEL = 'goblet.platform';
+const ATTEMPT_LABEL = 'goblet.attempt';
+
+const containerAnswer = z.object({
+  State: z.object({
+    Status: z.string(),
+    Running: z.boolean(),
+    ExitCode: z.number(),
+    OOMKilled: z.boolean(),
+    StartedAt: z.string(),
+    FinishedAt: z.string(),
+  }),
+  Mounts: z.array(z.object({ Type: z.string(), Name: z.string().optional() })),
+});
+const networkAnswer = z.object({
+  IPAM: z.object({ Config: z.tuple([z.object({ Subnet: z.string() })], z.unknown()) }),
+});
+const labelled = z.array(z.object({ Labels: z.record(z.string(), z.string()).nullable() }));
+const volumesAnswer = z.object({
+  Volumes: z
+    .array(z.object({ Name: z.string(), UsageData: z.object({ Size: z.number() }).nullish() }))
+    .nullable(),
+});
+
+/** A trial's container that has been started. */
+export interface ContainerState {
+  running: boolean;
+  startedAt: number;
+  /** Now, while it runs. */
+  endedAt: number;
+  exitCode: number;
+  /** Whether the kernel killed anything in it for passing the memory limit. */
+  outOfMemory: boolean;
+  volumes: string[];
+}
+
+/**
+ * The container and the network of each attempt, and the only code that calls Docker. An attempt's
+ * id names both, so whoever knows the id can find them after a restart. Any call can throw a
+ * `PlatformFault`.
+ */
+@Injectable()
+export class TrialContainers {
+  constructor(@Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings) {}
+
+  /** Makes the attempt's own network, with the model gateway on it, and returns its subnet. */
+  async createNetwork(attemptId: string): Promise<string> {
+    const name = this.nameOf(attemptId);
+    await this.expect('POST', '/networks/create', {
+      Name: name,
+      Internal: true,
+      // Without this the machine itself has an address on the network, and through it every port the
+      // machine publishes can be reached, the platform's own included.
+      Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' },
+      Labels: this.labels(attemptId),
+    });
+    await this.expect('POST', `/networks/${name}/connect`, {
+      Container: this.settings.gatewayContainer,
+      EndpointConfig: { Aliases: ['gateway'] },
+    });
+    const answer = await this.expect('GET', `/networks/${name}`);
+    return networkAnswer.parse(await answer.json()).IPAM.Config[0].Subnet;
+  }
+
+  /** Starts the runner of an image on the attempt's network, with the trial spec copied in. */
+  async start(attemptId: string, image: string, spec: TrialSpec): Promise<void> {
+    const { memoryBytes, diskBytes, processes, processors, runnerImageTag } = this.settings;
+    const name = this.nameOf(attemptId);
+    await this.expect('POST', `/containers/create?name=${name}`, {
+      Image: `${image}:${runnerImageTag}`,
+      Labels: this.labels(attemptId),
+      HostConfig: {
+        NetworkMode: name,
+        NanoCpus: Math.round(processors * 1e9),
+        Memory: memoryBytes,
+        // The same as the memory: no swap.
+        MemorySwap: memoryBytes,
+        PidsLimit: processes,
+        // Only the image's two volumes can be written, the harness home and the workspace.
+        ReadonlyRootfs: true,
+        IpcMode: 'none',
+        Ulimits: [
+          // One file can never pass the disk limit. `diskUse` watches all of them together.
+          { Name: 'fsize', Soft: diskBytes, Hard: diskBytes },
+          { Name: 'msgqueue', Soft: 0, Hard: 0 },
+          { Name: 'core', Soft: 0, Hard: 0 },
+        ],
+        CapDrop: ['ALL'],
+        SecurityOpt: ['no-new-privileges'],
+        // The trace is read back from this log, whatever the machine's own choice is.
+        LogConfig: { Type: 'json-file', Config: {} },
+      },
+    });
+    await this.expect(
+      'PUT',
+      `/containers/${name}/archive?path=${HOME}`,
+      await packFile(SPEC_FILE, JSON.stringify(spec)),
+    );
+    await this.expect('POST', `/containers/${name}/start`);
+  }
+
+  /** Nothing when the attempt has no container, or one that was never started. */
+  async find(attemptId: string): Promise<ContainerState | undefined> {
+    const answer = await this.call('GET', `/containers/${this.nameOf(attemptId)}/json`);
+    if (answer.status === 404) return undefined;
+    const { State: state, Mounts: mounts } = containerAnswer.parse(
+      await (await checked(answer)).json(),
+    );
+    if (state.Status === 'created') return undefined;
+    return {
+      running: state.Running,
+      startedAt: Date.parse(state.StartedAt),
+      endedAt: state.Running ? Date.now() : Date.parse(state.FinishedAt),
+      exitCode: state.ExitCode,
+      outOfMemory: state.OOMKilled,
+      volumes: mounts.flatMap(({ Type, Name }) => (Type === 'volume' && Name ? [Name] : [])),
+    };
+  }
+
+  /** The bytes in the container's volumes: the workspace and the harness home. */
+  async diskUse({ volumes }: ContainerState): Promise<number> {
+    const answer = await this.expect('GET', '/system/df?type=volume');
+    const all = volumesAnswer.parse(await answer.json()).Volumes ?? [];
+    return all
+      .filter(({ Name }) => volumes.includes(Name))
+      .reduce((sum, { UsageData }) => sum + Math.max(UsageData?.Size ?? 0, 0), 0);
+  }
+
+  /** Every line the container printed so far. With a signal it waits for more until it aborts. */
+  async *readLines(attemptId: string, follow?: AbortSignal): AsyncGenerator<string, void> {
+    const address = `/containers/${this.nameOf(attemptId)}/logs?stdout=1&follow=${follow ? '1' : '0'}`;
+    const { body } = await checked(
+      await this.call('GET', address, undefined, follow && { signal: follow }),
+    );
+    if (body) yield* readStdoutLines(body);
+  }
+
+  /** Sends the stop signal, and kills the container when the grace period is over. */
+  async stop(attemptId: string): Promise<void> {
+    const { stopGraceSeconds } = this.settings;
+    const address = `/containers/${this.nameOf(attemptId)}/stop?t=${String(stopGraceSeconds)}`;
+    // Docker answers when the container has ended.
+    const signal = AbortSignal.timeout((stopGraceSeconds + 30) * 1000);
+    await this.expect('POST', address, undefined, { signal });
+  }
+
+  async kill(attemptId: string): Promise<void> {
+    // 409: it has just ended by itself.
+    await checked(await this.call('POST', `/containers/${this.nameOf(attemptId)}/kill`), [409]);
+  }
+
+  /** What the runner saved, or null when it saved nothing that can be read. */
+  async readOutput(attemptId: string): Promise<TrialOutput | null> {
+    const path = `${HOME}/${OUTPUT_FILE}`;
+    const address = `/containers/${this.nameOf(attemptId)}/archive?path=${path}`;
+    const answer = await this.call('GET', address);
+    if (answer.status === 404) return null;
+    const { body } = await checked(answer);
+    const text = body && (await unpackFile(body, LARGEST_OUTPUT));
+    try {
+      return text ? parseTrialOutput(JSON.parse(text)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Removes the container with its volumes. One that is already gone is no error. */
+  async remove(attemptId: string): Promise<void> {
+    const address = `/containers/${this.nameOf(attemptId)}?force=1&v=1`;
+    await checked(await this.call('DELETE', address), [404]);
+  }
+
+  /** Removes the network. Do this last: while there is one, `attemptsLeft` names the attempt. */
+  async removeNetwork(attemptId: string): Promise<void> {
+    const name = this.nameOf(attemptId);
+    const gateway = { Container: this.settings.gatewayContainer, Force: true };
+    // It may have left already, or never have joined. If it is still there, the removal fails.
+    await this.call('POST', `/networks/${name}/disconnect`, gateway);
+    await checked(await this.call('DELETE', `/networks/${name}`), [404]);
+  }
+
+  /** The attempts that have a container or a network now. */
+  async attemptsLeft(): Promise<string[]> {
+    const label = `${PLATFORM_LABEL}=${this.settings.platformName}`;
+    const filters = encodeURIComponent(JSON.stringify({ label: [label] }));
+    const lists = await Promise.all(
+      [`/containers/json?all=1&filters=${filters}`, `/networks?filters=${filters}`].map(
+        async (address) => labelled.parse(await (await this.expect('GET', address)).json()),
+      ),
+    );
+    return [...new Set(lists.flat().flatMap(({ Labels }) => Labels?.[ATTEMPT_LABEL] ?? []))];
+  }
+
+  private nameOf(attemptId: string): string {
+    // The Docker proxy lets the orchestrator touch only names of this form (compose.yaml).
+    return `${this.settings.platformName}-trial-${attemptId}`;
+  }
+
+  private labels(attemptId: string): Record<string, string> {
+    return { [PLATFORM_LABEL]: this.settings.platformName, [ATTEMPT_LABEL]: attemptId };
+  }
+
+  private async expect(
+    method: string,
+    path: string,
+    body?: object,
+    init?: RequestInit,
+  ): Promise<Response> {
+    return checked(await this.call(method, path, body, init));
+  }
+
+  private async call(
+    method: string,
+    path: string,
+    body?: object,
+    init?: RequestInit,
+  ): Promise<Response> {
+    const isTar = body instanceof Uint8Array;
+    return callInternal('Docker', `${this.settings.dockerProxyUrl}${API}${path}`, {
+      method,
+      ...(body && {
+        headers: { 'content-type': isTar ? 'application/x-tar' : 'application/json' },
+        body: isTar ? new Uint8Array(body) : JSON.stringify(body),
+      }),
+      ...init,
+    });
+  }
+}
+
+/** Refuses an answer that is an error, unless its status is one of these. */
+async function checked(answer: Response, allowed: number[] = []): Promise<Response> {
+  if (answer.ok || answer.status === 304 || allowed.includes(answer.status)) return answer;
+  const text = await answer.text();
+  let message = text.trim();
+  try {
+    message = z.object({ message: z.string() }).parse(JSON.parse(text)).message;
+  } catch {
+    // The proxy in front of Docker answers in plain text.
+  }
+  throw new PlatformFault(`Docker refused: ${message}`);
+}
+
+async function packFile(name: string, content: string): Promise<Uint8Array> {
+  const archive = pack();
+  archive.entry({ name }, content);
+  archive.finalize();
+  const parts: Uint8Array[] = [];
+  for await (const part of archive) parts.push(z.instanceof(Uint8Array).parse(part));
+  return Buffer.concat(parts);
+}
+
+/** The text of the one file in an archive, or nothing when it is not a file, or too large. */
+async function unpackFile(
+  stream: ReadableStream<Uint8Array>,
+  largest: number,
+): Promise<string | undefined> {
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  for await (const chunk of stream) {
+    length += chunk.length;
+    if (length > largest) return undefined;
+    chunks.push(chunk);
+  }
+  const archive = extract();
+  archive.end(Buffer.concat(chunks));
+  for await (const entry of archive) {
+    if (entry.header.type !== 'file') return undefined;
+    const parts: Uint8Array[] = [];
+    for await (const part of entry) parts.push(z.instanceof(Uint8Array).parse(part));
+    return Buffer.concat(parts).toString('utf8');
+  }
+  return undefined;
+}

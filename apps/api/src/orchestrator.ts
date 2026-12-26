@@ -1,22 +1,49 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { RedisConnection } from './redis/redis-connection.js';
+import { DatabaseModule } from './database/database.module.js';
+import { AttemptRunner } from './orchestrator/attempt-runner.js';
+import { ModelGateway } from './orchestrator/model-gateway.js';
+import {
+  ORCHESTRATOR_SETTINGS,
+  readOrchestratorSettingsOrExit,
+  type OrchestratorSettings,
+} from './orchestrator/orchestrator-settings.js';
+import { TrialContainers } from './orchestrator/trial-containers.js';
+import { TrialRunner } from './orchestrator/trial-runner.js';
+import { TrialWorker } from './orchestrator/trial-worker.js';
+import { RedisModule } from './redis/redis.module.js';
 import { readSettingsOrExit, SettingsModule, type Settings } from './settings.js';
+import { TrialQueue } from './trials/trial-queue.js';
+import { TrialStates } from './trials/trial-states.js';
 
 @Module({})
 class OrchestratorModule {
-  static with(settings: Settings): DynamicModule {
+  static with(settings: Settings, orchestratorSettings: OrchestratorSettings): DynamicModule {
     return {
       module: OrchestratorModule,
-      imports: [SettingsModule.with(settings)],
-      providers: [RedisConnection],
+      imports: [SettingsModule.with(settings), DatabaseModule, RedisModule],
+      providers: [
+        { provide: ORCHESTRATOR_SETTINGS, useValue: orchestratorSettings },
+        TrialContainers,
+        ModelGateway,
+        AttemptRunner,
+        TrialStates,
+        TrialRunner,
+        TrialQueue,
+        TrialWorker,
+      ],
     };
   }
 }
 
-// It takes no trials yet. The open Redis connection keeps it running.
-const orchestrator = await NestFactory.createApplicationContext(
-  OrchestratorModule.with(readSettingsOrExit(process.env)),
+// Stopping it is the same as losing it: the trials that run go on, and the next orchestrator takes
+// them up from what the database, Docker and the model gateway hold.
+for (const signal of ['SIGTERM', 'SIGINT']) process.once(signal, () => process.exit(0));
+
+await NestFactory.createApplicationContext(
+  OrchestratorModule.with(
+    readSettingsOrExit(process.env),
+    readOrchestratorSettingsOrExit(process.env),
+  ),
 );
-orchestrator.enableShutdownHooks();

@@ -56,10 +56,35 @@ services:
         - --eval
         - if (!(await fetch('http://127.0.0.1:3000/api/health')).ok) process.exit(1)
 
-  # The API's code with a second entry point.
+  # The API's code with a second entry point. It runs the trials, each in a container of its own that
+  # is not in this file.
   orchestrator:
     <<: *api
     command: [node, dist/orchestrator.js]
+    environment:
+      <<: *api-settings
+      # Also in the names of the trial containers and networks, which docker-proxy checks.
+      PLATFORM_NAME: ${COMPOSE_PROJECT_NAME}
+      DOCKER_PROXY_URL: http://docker-proxy:2375
+      GATEWAY_CONTROL_URL: http://gateway-control:3001
+      # It joins each trial's network.
+      GATEWAY_CONTAINER: ${COMPOSE_PROJECT_NAME}-gateway-1
+      RUNNER_IMAGE_TAG: ${IMAGE_TAG:-local}
+      # Left out of .env, these keep the values .env.example shows.
+      CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
+      PLATFORM_FAULT_RETRIES: ${PLATFORM_FAULT_RETRIES:-}
+      TRIAL_TIME_LIMIT_MINUTES: ${TRIAL_TIME_LIMIT_MINUTES:-}
+      TRIAL_STOP_GRACE_SECONDS: ${TRIAL_STOP_GRACE_SECONDS:-}
+      TRIAL_PROCESSORS: ${TRIAL_PROCESSORS:-}
+      TRIAL_MEMORY_GB: ${TRIAL_MEMORY_GB:-}
+      TRIAL_DISK_GB: ${TRIAL_DISK_GB:-}
+      TRIAL_PROCESSES: ${TRIAL_PROCESSES:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      gateway: { condition: service_healthy }
+      docker-proxy: { condition: service_healthy }
+      runner-images: { condition: service_started }
 
   # Brings the database up to date and makes the first admin account, then exits. Its output is the
   # setup log, the only place the link to set the admin's password appears.
@@ -160,13 +185,19 @@ services:
       test: [CMD, redis-cli, ping]
 
   # The only way to Docker (ADR-0002). It answers the orchestrator alone, and refuses every request
-  # not allowed here. Starting containers is allowed when the orchestrator learns to do it.
+  # not allowed here. Only names of this platform's trials can be touched: never a service, nor another
+  # platform on the machine.
   docker-proxy:
     image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
     command:
       - -listenip=0.0.0.0
       - -allowfrom=orchestrator
-      - -allowGET=/version
+      - -allowGET=/v1\.44/(containers/(json|${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/(json|logs|archive))|networks|networks/${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}|system/df)
+      - -allowPOST=/v1\.44/(containers/(create|${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/(start|stop|kill))|networks/(create|${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/(connect|disconnect)))
+      - -allowPUT=/v1\.44/containers/${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/archive
+      - -allowDELETE=/v1\.44/(containers|networks)/${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}
+      # No container may be given a folder of the machine.
+      - -allowbindmountfrom=/none
       - -allowhealthcheck
     # Root owns the socket on every platform. It gets no other privilege.
     user: '0:0'

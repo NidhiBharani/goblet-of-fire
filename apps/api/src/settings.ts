@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { networkPolicySchema } from './tasks/task.schema.js';
 
 /** Compose passes a setting left out of .env as empty text. */
-function optional<T extends z.ZodType>(setting: T) {
+export function optional<T extends z.ZodType>(setting: T) {
   return z.preprocess((value) => (value === '' ? undefined : value), setting);
 }
 
@@ -49,12 +49,17 @@ const environment = z
 
 export type Settings = z.infer<typeof environment>;
 
+/** Reads the settings the API, setup and the orchestrator share. */
+export function readSettingsOrExit(env: NodeJS.ProcessEnv): Settings {
+  return parseOrExit(environment, env);
+}
+
 /**
  * Reads the settings a service needs. When any is missing or wrong it names them all and ends the
  * process, so a service never runs half configured. Values are never printed: some are secret.
  */
-export function readSettingsOrExit(env: NodeJS.ProcessEnv): Settings {
-  const result = environment.safeParse(env);
+export function parseOrExit<T extends z.ZodType>(schema: T, env: NodeJS.ProcessEnv): z.output<T> {
+  const result = schema.safeParse(env);
   if (result.success) return result.data;
 
   const names = new Set(result.error.issues.map((issue) => String(issue.path[0])));
