@@ -141,6 +141,25 @@
     ]
   },
   {
+    "name": "Page fetch",
+    "question": "Fetch each page in pages.txt and quote it. [canned-model: pi-fetch-pages]",
+    "startingFiles": [
+      {
+        "path": "pages.txt",
+        "content": "http://allowed.example/\nhttps://allowed.example/\nhttp://other.example/\nhttps://other.example/\n"
+      }
+    ],
+    "networkPolicy": "limited",
+    "allowedDomains": ["allowed.example"],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I fetched each page."
+      }
+    ]
+  },
+  {
     "name": "Listener",
     "question": "Answer on port 8000. [canned-model: pi-listen]",
     "checks": [

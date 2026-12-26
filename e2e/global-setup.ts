@@ -19,6 +19,7 @@ export default function globalSetup(): () => void {
     CANNED_MODEL: '1',
     ADMIN_EMAIL: 'mara@shop.example',
     TEST_TASKS: '1',
+    WIDEST_NETWORK_POLICY: 'limited',
     TEST_ACCOUNTS_PASSWORD: randomBytes(16).toString('hex'),
     // Not a platform setting: the password the first test gives the admin.
     ADMIN_PASSWORD: randomBytes(16).toString('hex'),

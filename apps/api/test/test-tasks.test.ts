@@ -90,6 +90,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Address probe, limited': 'probe-addresses.txt',
     'Address probe, internet': 'probe-addresses.txt',
     'Full disk in parts': 'part-$part',
+    'Page fetch': 'pages.txt',
     Listener: 'http.server 8000',
     'Limit probe': 'memory.max',
     'Odd text': String.raw`\u0000`,
@@ -104,7 +105,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
   }
 });
 
-test('the addresses are probed under each network policy, and all else has no internet', () => {
+test('only the tasks that try a network policy have more than no internet', () => {
   const policies = [...tasks.values()]
     .filter(({ networkPolicy }) => networkPolicy !== 'no_internet')
     .map(({ name, networkPolicy, allowedDomains }) => ({ name, networkPolicy, allowedDomains }));
@@ -117,9 +118,10 @@ test('the addresses are probed under each network policy, and all else has no in
         allowedDomains: ['allowed.example'],
       },
       { name: 'Address probe, internet', networkPolicy: 'internet', allowedDomains: [] },
+      { name: 'Page fetch', networkPolicy: 'limited', allowedDomains: ['allowed.example'] },
     ]),
   );
-  expect(policies).toHaveLength(2);
+  expect(policies).toHaveLength(3);
 });
 
 test('the probes carry the list they read', () => {

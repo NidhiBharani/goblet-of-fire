@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "python3 - <<'END'\nimport ssl, urllib.request\n# The stand-in sites sign their own certificates.\ntrusting = urllib.request.HTTPSHandler(context=ssl._create_unverified_context())\nopener = urllib.request.build_opener(trusting)\nfor address in open('pages.txt').read().split():\n    try:\n        print(address, opener.open(address, timeout=20).read().decode())\n    except OSError as error:\n        print(address, error)\nEND"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I fetched each page.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

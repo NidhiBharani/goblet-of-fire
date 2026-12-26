@@ -72,6 +72,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
       state: 'queued',
       result: null,
       networkPolicy: null,
+      allowedDomains: [],
       config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
       task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
       attempts: [],
@@ -198,6 +199,7 @@ test('a retry is an attempt of the same trial, and only the last decides the res
     ending: 'not_scored_container_fault',
     reason: 'The container did not start.',
     output: null,
+    networkUse: null,
     trace: [],
   };
   // It waits for its next attempt.

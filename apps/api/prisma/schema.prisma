@@ -201,21 +201,23 @@ enum TrialState {
 }
 
 model Trial {
-  id              String        @id @default(uuid(7)) @db.Uuid
-  projectId       String        @db.Uuid
-  project         Project       @relation(fields: [projectId], references: [id])
-  configVersionId String        @db.Uuid
-  configVersion   ConfigVersion @relation(fields: [configVersionId], references: [id])
-  taskVersionId   String        @db.Uuid
-  taskVersion     TaskVersion   @relation(fields: [taskVersionId], references: [id])
+  id              String         @id @default(uuid(7)) @db.Uuid
+  projectId       String         @db.Uuid
+  project         Project        @relation(fields: [projectId], references: [id])
+  configVersionId String         @db.Uuid
+  configVersion   ConfigVersion  @relation(fields: [configVersionId], references: [id])
+  taskVersionId   String         @db.Uuid
+  taskVersion     TaskVersion    @relation(fields: [taskVersionId], references: [id])
   /// Counts the trials of one config version on one task version, from 1.
   index           Int
-  state           TrialState    @default(planned)
+  state           TrialState     @default(planned)
   /// The policy it ran under. Empty until its first attempt.
   networkPolicy   NetworkPolicy?
-  createdById     String        @db.Uuid
-  createdBy       Account       @relation(fields: [createdById], references: [id])
-  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  /// The domains it could reach. Empty unless the policy is limited.
+  allowedDomains  String[]
+  createdById     String         @db.Uuid
+  createdBy       Account        @relation(fields: [createdById], references: [id])
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
   attempts        Attempt[]
   checkResults    CheckResult[]
 
@@ -245,20 +247,23 @@ enum TrialResult {
 
 /// One execution of a trial in its own container. A retry adds one to the same trial.
 model Attempt {
-  id      String       @id @default(uuid(7)) @db.Uuid
-  trialId String       @db.Uuid
-  trial   Trial        @relation(fields: [trialId], references: [id])
+  id         String       @id @default(uuid(7)) @db.Uuid
+  trialId    String       @db.Uuid
+  trial      Trial        @relation(fields: [trialId], references: [id])
   /// From 1.
-  number  Int
-  state   AttemptState @default(running)
+  number     Int
+  state      AttemptState @default(running)
   /// Which trial result it ended with. Only the last attempt decides the trial's.
-  ending  TrialResult?
+  ending     TrialResult?
   /// Why it ended so, in plain words.
-  reason  String?
+  reason     String?
   /// `TrialOutput` in the contracts, or empty when the container left none. JSONB takes no NUL, and a
   /// file may hold one.
-  output  Json?        @db.Json
-  trace   TraceEvent[]
+  output     Json?        @db.Json
+  /// `networkUseSchema` in src/trials/trial.schema.ts. Empty without an egress proxy, or when its
+  /// record was lost.
+  networkUse Json?
+  trace      TraceEvent[]
 
   @@unique([trialId, number])
 }

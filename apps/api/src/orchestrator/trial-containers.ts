@@ -21,6 +21,15 @@ const OUTPUT_FILE = 'trial-output.json';
 const WORKSPACE = '/workspace';
 /** The name a trial's container finds the model gateway by. */
 export const GATEWAY_ADDRESS = 'http://gateway:3000/v1';
+/** The name it finds the egress proxy by, when its network policy lets it go further. */
+const EGRESS_PROXY_ADDRESS = 'http://egress-proxy:3128';
+/** The settings programs read to find a proxy. Each is read in both cases. */
+const PROXY_SETTINGS = Object.entries({
+  HTTP_PROXY: EGRESS_PROXY_ADDRESS,
+  HTTPS_PROXY: EGRESS_PROXY_ADDRESS,
+  // A model call goes straight to the model gateway.
+  NO_PROXY: `${new URL(GATEWAY_ADDRESS).hostname},localhost,127.0.0.1`,
+}).flatMap(([name, value]) => [`${name}=${value}`, `${name.toLowerCase()}=${value}`]);
 /** The runner keeps what an output carries far below this. */
 const LARGEST_OUTPUT = 100_000_000;
 /** Time enough to read a workspace that fills the disk limit. */
@@ -28,6 +37,8 @@ const WORKSPACE_READ_LIMIT_MS = 5 * 60_000;
 
 const PLATFORM_LABEL = 'goblet.platform';
 const ATTEMPT_LABEL = 'goblet.attempt';
+/** On the network of an attempt that the egress proxy joins. */
+const EGRESS_LABEL = 'goblet.egress';
 
 const containerAnswer = z.object({
   State: z.object({
@@ -41,6 +52,7 @@ const containerAnswer = z.object({
   Mounts: z.array(z.object({ Type: z.string(), Name: z.string().optional() })),
 });
 const networkAnswer = z.object({
+  Labels: z.record(z.string(), z.string()).nullable(),
   IPAM: z.object({ Config: z.tuple([z.object({ Subnet: z.string() })], z.unknown()) }),
 });
 const labelled = z.array(z.object({ Labels: z.record(z.string(), z.string()).nullable() }));
@@ -73,8 +85,11 @@ export class TrialContainers {
 
   constructor(@Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings) {}
 
-  /** Makes the attempt's own network, with the model gateway on it, and returns its subnet. */
-  async createNetwork(attemptId: string): Promise<string> {
+  /**
+   * Makes the attempt's own network and returns its subnet. The model gateway joins it, and the
+   * egress proxy when the attempt may go further.
+   */
+  async createNetwork(attemptId: string, { egress }: { egress: boolean }): Promise<string> {
     const name = this.nameOf(attemptId);
     await this.expect('POST', '/networks/create', {
       Name: name,
@@ -82,22 +97,45 @@ export class TrialContainers {
       // Without this the machine itself has an address on the network, and through it every port the
       // machine publishes can be reached, the platform's own included.
       Options: { 'com.docker.network.bridge.gateway_mode_ipv4': 'isolated' },
-      Labels: this.labels(attemptId),
+      Labels: { ...this.labels(attemptId), ...(egress && { [EGRESS_LABEL]: 'yes' }) },
     });
     await this.expect('POST', `/networks/${name}/connect`, {
       Container: this.settings.gatewayContainer,
       EndpointConfig: { Aliases: ['gateway'] },
     });
+    if (egress) {
+      await this.expect('POST', `/networks/${name}/connect`, {
+        Container: this.settings.egressProxyContainer,
+        EndpointConfig: { Aliases: [new URL(EGRESS_PROXY_ADDRESS).hostname] },
+      });
+    }
     const answer = await this.expect('GET', `/networks/${name}`);
     return networkAnswer.parse(await answer.json()).IPAM.Config[0].Subnet;
   }
 
-  /** Starts the runner of an image on the attempt's network, with the trial spec copied in. */
-  async start(attemptId: string, image: string, spec: TrialSpec): Promise<void> {
+  /** Whether the attempt has a network that was made for the egress proxy to join. */
+  async hasEgress(attemptId: string): Promise<boolean> {
+    const answer = await this.call('GET', `/networks/${this.nameOf(attemptId)}`);
+    if (answer.status === 404) return false;
+    const { Labels } = networkAnswer.parse(await (await checked(answer)).json());
+    return Labels?.[EGRESS_LABEL] !== undefined;
+  }
+
+  /**
+   * Starts the runner of an image on the attempt's network, with the trial spec copied in. With
+   * egress, programs in it are told of the egress proxy in the way they all know.
+   */
+  async start(
+    attemptId: string,
+    image: string,
+    spec: TrialSpec,
+    { egress }: { egress: boolean },
+  ): Promise<void> {
     const { memoryBytes, diskBytes, processes, processors, runnerImageTag } = this.settings;
     const name = this.nameOf(attemptId);
     await this.expect('POST', `/containers/create?name=${name}`, {
       Image: `${image}:${runnerImageTag}`,
+      Env: egress ? PROXY_SETTINGS : [],
       Labels: this.labels(attemptId),
       HostConfig: {
         NetworkMode: name,
@@ -220,9 +258,10 @@ export class TrialContainers {
   /** Removes the network. Do this last: while there is one, `attemptsLeft` names the attempt. */
   async removeNetwork(attemptId: string): Promise<void> {
     const name = this.nameOf(attemptId);
-    const gateway = { Container: this.settings.gatewayContainer, Force: true };
-    // It may have left already, or never have joined. If it is still there, the removal fails.
-    await this.call('POST', `/networks/${name}/disconnect`, gateway);
+    // Each may have left already, or never have joined. If one is still there, the removal fails.
+    for (const Container of [this.settings.gatewayContainer, this.settings.egressProxyContainer]) {
+      await this.call('POST', `/networks/${name}/disconnect`, { Container, Force: true });
+    }
     await checked(await this.call('DELETE', `/networks/${name}`), [404]);
   }
 

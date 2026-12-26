@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { trialSchema, type TrialState } from '@goblet/api/trial';
+import { networkPolicyNames } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import StateBadge from '../StateBadge.vue';
 import { checkTypeNames } from '../tasks/check-types';
+import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import { checkOutcomes, trialResults } from './trial-results';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
@@ -123,6 +125,16 @@ const states: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
         </dd>
       </dl>
     </section>
+    <NetworkPolicyCard
+      v-if="trial.networkPolicy"
+      :policy="trial.networkPolicy"
+      :allowed-domains="trial.allowedDomains"
+    >
+      <p v-if="trial.networkPolicy !== 'no_internet'" class="muted">
+        A result under {{ networkPolicyNames[trial.networkPolicy] }} is less repeatable: the sites
+        it reaches can change.
+      </p>
+    </NetworkPolicyCard>
   </template>
 </template>
 
