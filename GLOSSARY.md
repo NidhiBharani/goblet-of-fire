@@ -87,8 +87,12 @@ One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
 
 **Trial**:
-One attempt at one **Task** by one **Config version**, in its own container.
-_Avoid_: attempt, sample, episode, rollout
+One go at one **Task** by one **Config version**. It has one **Trial result**, however many **Attempts** it took.
+_Avoid_: sample, episode, rollout
+
+**Attempt**:
+One execution of a **Trial** in its own container. A **Trial** has one, plus a new one each time a **Not scored** result is retried. Only the last decides the **Trial result**. Never a word for the **Trial** itself.
+_Avoid_: retry (as a noun), rerun
 
 **Trial result**:
 The single outcome of a **Trial**: passed, one of the failed results, or one of the not scored results.
