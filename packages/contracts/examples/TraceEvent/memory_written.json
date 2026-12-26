@@ -1,0 +1,35 @@
+{
+  "valid": {
+    "changed": {
+      "type": "memory_written",
+      "time": "2026-12-26T10:00:00.000Z",
+      "source": "MEMORY.md",
+      "before": "30 days to pay.",
+      "after": "45 days to pay."
+    },
+    "created": {
+      "type": "memory_written",
+      "time": "2026-12-26T10:00:00.000Z",
+      "source": "MEMORY.md",
+      "before": null,
+      "after": "45 days to pay."
+    },
+    "removed": {
+      "type": "memory_written",
+      "time": "2026-12-26T10:00:00.000Z",
+      "source": "MEMORY.md",
+      "before": "45 days to pay.",
+      "after": null
+    }
+  },
+  "invalid": {
+    "no before": {
+      "remove": "before",
+      "fault": "before"
+    },
+    "no after": {
+      "remove": "after",
+      "fault": "after"
+    }
+  }
+}

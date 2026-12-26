@@ -1,0 +1,44 @@
+{
+  "valid": {
+    "the agent finished": {
+      "type": "session_ended",
+      "time": "2026-12-26T10:00:00.000Z",
+      "session": 1,
+      "reason": "finished"
+    },
+    "a limit was reached": {
+      "type": "session_ended",
+      "time": "2026-12-26T10:00:00.000Z",
+      "session": 1,
+      "reason": "limit_reached"
+    },
+    "something failed": {
+      "type": "session_ended",
+      "time": "2026-12-26T10:00:00.000Z",
+      "session": 1,
+      "reason": "error"
+    },
+    "it was cancelled": {
+      "type": "session_ended",
+      "time": "2026-12-26T10:00:00.000Z",
+      "session": 1,
+      "reason": "cancelled"
+    }
+  },
+  "invalid": {
+    "no reason": {
+      "remove": "reason",
+      "fault": "reason"
+    },
+    "a reason that does not exist": {
+      "change": {
+        "reason": "bored"
+      },
+      "fault": "reason"
+    },
+    "no session number": {
+      "remove": "session",
+      "fault": "session"
+    }
+  }
+}

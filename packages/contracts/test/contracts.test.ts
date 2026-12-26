@@ -17,9 +17,25 @@ interface Mistake {
 
 const parsers: Record<string, (value: unknown) => unknown> = {
   TrialSpec: contracts.parseTrialSpec,
+  TraceEvent: contracts.parseTraceEvent,
 };
 
-const files = ['TrialSpec'];
+const files = [
+  'TrialSpec',
+  // Every trace event in docs/prd/rules.md.
+  'TraceEvent/session_started',
+  'TraceEvent/session_ended',
+  'TraceEvent/message',
+  'TraceEvent/model_call',
+  'TraceEvent/tool_call',
+  'TraceEvent/tool_result',
+  'TraceEvent/memory_loaded',
+  'TraceEvent/memory_written',
+  'TraceEvent/skill_offered',
+  'TraceEvent/skill_used',
+  'TraceEvent/limit_reached',
+  'TraceEvent/error',
+];
 
 function readExamples(file: string): Examples {
   const text = readFileSync(new URL(`../examples/${file}.json`, import.meta.url), 'utf8');
