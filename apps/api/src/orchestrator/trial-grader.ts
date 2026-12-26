@@ -1,4 +1,5 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { setTimeout } from 'node:timers/promises';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   parseGradeResult,
   parseTrialOutput,
@@ -13,29 +14,37 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { readTaskParts } from '../tasks/task-content.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { callInternal, PlatformFault } from './internal-call.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+
+/** The wait before the grading is first tried again. Each later one is twice as long, to a limit. */
+const FIRST_WAIT_MS = 5_000;
+const LONGEST_WAIT_MS = 60_000;
 
 /** Has the grading service grade what an attempt left behind, and gives the trial its result. */
 @Injectable()
 export class TrialGrader {
+  private readonly logger = new Logger(TrialGrader.name);
+
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
   ) {}
 
   /**
    * Grades an attempt that `awaitsGrading`, and saves the check results, the ending and the state
-   * together. When there is no grade to be had it throws a `PlatformFault` and changes nothing, so
-   * it can be called again.
+   * together. When the grading service gives no grade, however often it is asked, the trial ends
+   * without one. It throws only when the database fails, and can then be called again.
    */
   async grade(attempt: Attempt, taskVersion: TaskVersion): Promise<void> {
     const { startingFiles, checks } = readTaskParts(taskVersion);
-    const grade = await this.ask({ checks, ...leftBehind(attempt.output, startingFiles) });
+    const grade = await this.askAgain({ checks, ...leftBehind(attempt.output, startingFiles) });
     const { ending, reason } = decideResult(attempt, grade);
     const { trialId } = attempt;
     await this.database.$transaction([
       this.database.checkResult.createMany({
-        data: grade.checks.map((result, index) => ({
+        data: checksOf(grade).map((result, index) => ({
           trialId,
           position: index + 1,
           result: toJson(result),
@@ -48,6 +57,22 @@ export class TrialGrader {
       this.database.trial.update({ where: { id: trialId }, data: { state: 'graded' } }),
     ]);
     await this.states.publish(trialId, 'graded');
+  }
+
+  /** The grade, or the fault of the last try when none gave one. */
+  private async askAgain(request: GradeRequest): Promise<GradeResult | PlatformFault> {
+    let wait = FIRST_WAIT_MS;
+    for (let retriesLeft = this.orchestrator.platformFaultRetries; ; retriesLeft -= 1) {
+      try {
+        return await this.ask(request);
+      } catch (error) {
+        if (!(error instanceof PlatformFault)) throw error;
+        this.logger.warn(error.message);
+        if (retriesLeft === 0) return error;
+      }
+      await setTimeout(wait);
+      wait = Math.min(wait * 2, LONGEST_WAIT_MS);
+    }
   }
 
   private async ask(request: GradeRequest): Promise<GradeResult> {
@@ -64,12 +89,24 @@ export class TrialGrader {
       const status = String(answer.status);
       throw new PlatformFault(`The grading service refused a call, with status ${status}.`);
     }
-    const grade = parseGradeResult(await answer.json());
+    const grade = await readGrade(answer);
     if (grade.checks.length !== request.checks.length) {
       throw new PlatformFault('The grading service did not answer for every check.');
     }
     return grade;
   }
+}
+
+async function readGrade(answer: Response): Promise<GradeResult> {
+  try {
+    return parseGradeResult(await answer.json());
+  } catch (error) {
+    throw new PlatformFault(`The grading service gave no valid answer: ${String(error)}`);
+  }
+}
+
+function checksOf(grade: GradeResult | PlatformFault): GradeResult['checks'] {
+  return grade instanceof PlatformFault ? [] : grade.checks;
 }
 
 /** The final answer and the workspace as the agent left it. Nothing when none of it could be read. */
@@ -84,12 +121,30 @@ function leftBehind(
   return { final_answer, files: [...unchanged, ...changed_files] };
 }
 
-/** A trial that reached a limit has failed already, whatever its checks say. */
+/**
+ * A trial that reached a limit has failed already, whatever its checks say. When a check could not
+ * run, or there is no grade, nobody can tell yet why the trial failed (ADR-0011): the reason is the
+ * grader's own error, and a person finds the cause.
+ */
 function decideResult(
   { ending, reason }: Attempt,
-  { passed, checks }: GradeResult,
+  grade: GradeResult | PlatformFault,
 ): { ending: TrialResult; reason: string | null } {
+  if (grade instanceof PlatformFault) {
+    if (ending === null) return { ending: 'failed_awaiting_diagnosis', reason: grade.message };
+    return { ending, reason: `${reason ?? ''} It was not graded. ${grade.message}`.trim() };
+  }
   if (ending !== null) return { ending, reason };
+  const { passed, checks } = grade;
+  const notRun = checks.filter(({ outcome }) => outcome === 'could_not_run');
+  if (notRun.length > 0) {
+    return {
+      ending: 'failed_awaiting_diagnosis',
+      reason: notRun
+        .map(({ name, message }) => `The check "${name}" could not run: ${message}`)
+        .join(' '),
+    };
+  }
   if (passed) return { ending: 'passed', reason: null };
   const count = checks.filter(({ outcome }) => outcome !== 'passed').length;
   return {

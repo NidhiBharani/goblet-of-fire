@@ -1,12 +1,5 @@
-import type { ModelCall, Settings } from '@goblet/contracts';
+import { isSettings, type ModelCall, type Settings } from '@goblet/contracts';
 import { z } from 'zod';
-
-const settings = z.strictObject({
-  model: z.string().min(1),
-  temperature: z.number().nonnegative().nullable(),
-  thinking_effort: z.string().min(1).nullable(),
-  max_output_tokens: z.int().positive().nullable(),
-}) satisfies z.ZodType<Settings>;
 
 /** What `POST /attempts` takes: the terms one attempt of a trial runs on. */
 export const termsSchema = z.strictObject({
@@ -14,7 +7,7 @@ export const termsSchema = z.strictObject({
   attempt: z.string().regex(/^[\w.:-]{1,200}$/),
   /** The attempt's own network, as Docker gives its subnet. The token works from nowhere else. */
   network: z.union([z.cidrv4(), z.cidrv6()]),
-  settings,
+  settings: z.custom<Settings>(isSettings, 'Not valid Settings'),
   step_budget: z.int().positive(),
   token_budget: z.int().positive(),
 });

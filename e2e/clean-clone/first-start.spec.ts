@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { compose, leftBehind, services, setupLog } from '../compose.js';
+import { compose, leftBehind, publishedAddress, services, setupLog } from '../compose.js';
 
 /** Real trials, tried again after each provider fault. */
 test.setTimeout(180_000);
@@ -14,7 +14,8 @@ const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name });
 
 async function signIn(page: Page, email: string): Promise<void> {
-  await page.goto('/');
+  // Compose may replace the web container when it is started again, and Docker then picks a new port.
+  await page.goto(publishedAddress());
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();

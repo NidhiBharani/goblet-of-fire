@@ -37,8 +37,8 @@ export class TrialRunner {
    * Runs a trial until it is over. It goes on from what the database and Docker hold, so it can be
    * called again for a trial that was left at any point, and does nothing for one that is over.
    *
-   * It throws when the database or the grading service fails. A trial that has run is then only
-   * graded by the next call, never run again.
+   * It throws when the database fails. A trial that has run is then only graded by the next call,
+   * never run again.
    */
   async run(trialId: string): Promise<void> {
     // The queue gives a trial out again when it has not heard of it for a while.

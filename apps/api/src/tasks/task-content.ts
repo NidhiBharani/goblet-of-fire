@@ -1,4 +1,9 @@
-import { parseGradeRequest, type Check } from '@goblet/contracts';
+import {
+  isStartingFile,
+  parseGradeRequest,
+  type Check,
+  type StartingFile,
+} from '@goblet/contracts';
 import { z } from 'zod';
 import { contentHash } from '../content-hash.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -9,7 +14,9 @@ function parseParts(files: unknown, checks: unknown) {
   return parseGradeRequest({ checks, files, final_answer: null });
 }
 
-const startingFilesSchema = z.array(z.strictObject({ path: z.string(), content: z.string() }));
+const startingFilesSchema = z.array(
+  z.custom<StartingFile>(isStartingFile, 'Not a valid StartingFile'),
+);
 
 /** What a task version holds. Whatever makes one, from a file or in code, is checked by this. */
 export const taskContentSchema = z
@@ -45,7 +52,7 @@ export async function createTask(
   database: Prisma.TransactionClient,
   { projectId, createdById, name, note, content }: NewTask,
 ): Promise<void> {
-  const { checks, ...rest } = taskContentSchema.parse(content);
+  const { checks, startingFiles, ...rest } = taskContentSchema.parse(content);
   await database.task.create({
     data: {
       projectId,
@@ -56,8 +63,9 @@ export async function createTask(
           number: 1,
           note,
           ...rest,
+          startingFiles: startingFiles.map((file) => ({ ...file })),
           checks: checks.map((check) => ({ ...check })),
-          contentHash: contentHash({ ...rest, checks }),
+          contentHash: contentHash({ ...rest, startingFiles, checks }),
         },
       },
     },
