@@ -19,8 +19,11 @@ export default function globalSetup(): () => void {
     const listed = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
     const files = execFileSync('git', listed, { cwd: repo, encoding: 'utf8' }).split('\0');
     for (const file of files) {
+      // Git lists another checkout inside this one, such as a ticket's worktree, as a folder. It is
+      // no part of a clone.
+      if (!file || file.endsWith('/')) continue;
       // Git still lists a file that was deleted and not yet committed.
-      if (file && existsSync(join(repo, file))) cpSync(join(repo, file), join(clone, file));
+      if (existsSync(join(repo, file))) cpSync(join(repo, file), join(clone, file));
     }
     copyFileSync(join(clone, '.env.example'), join(clone, '.env'));
     // Only the file may give the settings, not the environment the tests run in.
