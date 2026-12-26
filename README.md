@@ -48,7 +48,9 @@ Every API route names a permission from `docs/prd/permissions.md` with `@Needs`;
 
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
-Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_health.py` and `e2e/tests/status.spec.ts`. The adapter contract gets its test with the first adapter.
+The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed. A malformed request gets status 422 with each field at fault.
+
+Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. The adapter contract gets its test with the first adapter.
 
 ## Versions
 
@@ -76,6 +78,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | uv           |      | 0.14.0    |                                                |
 | FastAPI      |      | 0.168.5   |                                                |
 | Pydantic     |      | 2.14.4    |                                                |
+| regex        |      | 2026.12.10 | Runs a check's pattern: unlike `re`, it can stop one that takes too long |
 | Ajv          |      | 8.20.0    |                                                |
 | json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |
 | datamodel-code-generator | | 0.117.0 |                                             |
