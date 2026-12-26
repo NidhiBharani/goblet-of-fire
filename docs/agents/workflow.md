@@ -33,6 +33,7 @@ Recorded exceptions, for what no seam can show yet:
 
 - "a saved version is never changed or removed, not even in the database" (`apps/api/test/trials.test.ts`) tries the change on PostgreSQL itself. No route changes or removes a version, so no request can show that the database refuses it.
 - "the timeline takes every type of event the contract has" (`e2e/tests/trial.spec.ts`) is a browser test, but it adds the contract's example events to the API's answer. No harness reports skill or memory events until milestone 3.
+- "each model call has one row, with the figures of its trace event" and "trials from before the table have their rows after the migration" (`apps/api/test/model-calls.test.ts`) read the rows from PostgreSQL. The API gives only what they add up to. The trials are real, and the test writes no row.
 
 Checks that are not tests of behaviour are allowed beside the seams, and each kind is named here:
 
