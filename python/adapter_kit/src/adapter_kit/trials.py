@@ -1,6 +1,5 @@
 """Runs trials in the real runner images, with the canned model in place of the model gateway."""
 
-import json
 import os
 import subprocess
 import tempfile
@@ -12,13 +11,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from adapter_kit.contract import ContractBreachError, Run
+from adapter_kit.contract import Run
 from contracts import HarnessManifest, Settings, StartingFile, TrialOutput, TrialSpec
 from runner import OUTPUT_FILE, SPEC_FILE
 
 REPO = Path(__file__).parents[4]
 HARNESSES = REPO / "python" / "harnesses"
 _KIT_SCRIPTS = REPO / "python" / "adapter_kit" / "scripts"
+_BUILD_IMAGES = REPO / "python" / "runner" / "build-images"
 
 GRACE_SECONDS = 10
 """How long a cancelled run has to end. Docker's own default."""
@@ -53,14 +53,15 @@ def read_manifests() -> dict[str, HarnessManifest]:
 
 
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return _run("docker", *args, check=check)
+
+
+def _run(*command: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(  # noqa: S603
-        ["docker", *args],  # noqa: S607
-        capture_output=True,
-        text=True,
-        env=_environment(),
+        command, capture_output=True, text=True, env=_environment()
     )
     if check and result.returncode != 0:
-        raise RuntimeError(f"docker {' '.join(args)} failed:\n{result.stdout}{result.stderr}")
+        raise RuntimeError(f"{' '.join(command)} failed:\n{result.stdout}{result.stderr}")
     return result
 
 
@@ -81,13 +82,13 @@ class Trials:
     def started(cls, harnesses: Sequence[HarnessManifest]) -> Generator[Trials]:
         # Runs on one machine at once never meet: each has its own images, network and containers.
         name = f"gof-kit-{uuid4().hex[:8]}"
-        os.environ["IMAGE_TAG"] = name
         images = [f"{name}-canned-model", *(f"{manifest.image}:{name}" for manifest in harnesses)]
         tests = [_KIT_SCRIPTS, *HARNESSES.glob("*/tests/scripts")]
         folders = ["scripts", "harness-scripts", *(f"/{f.relative_to(REPO)}" for f in tests)]
         try:
             compose = ["compose", "--project-directory", str(REPO), "--project-name", name]
-            docker(*compose, "build", "canned-model", *_services(compose, images[1:]))
+            docker(*compose, "build", "canned-model")
+            _run(str(_BUILD_IMAGES), name, *(manifest.name for manifest in harnesses))
             docker("network", "create", "--internal", name)
             docker(
                 *("run", "--detach", "--name", name, "--network", name),
@@ -101,7 +102,7 @@ class Trials:
         finally:
             docker("rm", "--force", "--volumes", name, check=False)
             docker("network", "rm", name, check=False)
-            docker("image", "rm", *images, f"{name}-runner", check=False)
+            docker("image", "rm", *images, check=False)
 
     def spec(self, question: str, starting_files: dict[str, str] | None = None) -> TrialSpec:
         files = (starting_files or {}).items()
@@ -188,16 +189,6 @@ class Trials:
             if copied.returncode != 0:
                 return None
             return TrialOutput.model_validate_json(file.read_text())
-
-
-def _services(compose: list[str], images: list[str]) -> list[str]:
-    """The Compose services that build these images."""
-    config = json.loads(docker(*compose, "config", "--format", "json").stdout)
-    services = {service.get("image"): name for name, service in config["services"].items()}
-    missing = [image for image in images if image not in services]
-    if missing:
-        raise ContractBreachError(f"compose.yaml has no service that builds {', '.join(missing)}")
-    return [services[image] for image in images]
 
 
 def _wait_until_healthy(container: str) -> None:
