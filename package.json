@@ -7,7 +7,9 @@
     "node": ">=26"
   },
   "scripts": {
-    "check": "pnpm format:check && pnpm lint && pnpm types && pnpm test",
+    "check": "pnpm contracts:check && pnpm format:check && pnpm lint && pnpm types && pnpm test",
+    "contracts:check": "pnpm --filter @goblet/contracts generate --check",
+    "contracts:generate": "pnpm --filter @goblet/contracts generate",
     "format": "prettier --write . && uv run --project python ruff format python",
     "format:check": "prettier --check . && uv run --project python ruff format --check python",
     "lint": "eslint . && uv run --project python ruff check python",

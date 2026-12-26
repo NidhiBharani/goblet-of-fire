@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Contract",
+  "description": "What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.",
+  "anyOf": [{ "$ref": "#/$defs/TrialSpec" }],
+  "$defs": {
+    "WorkspacePath": {
+      "description": "A file inside the workspace: relative, with / between folders, and never . or .. as a folder.",
+      "type": "string",
+      "pattern": "^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$"
+    },
+    "TrialSpec": {
+      "description": "Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "starting_files",
+        "settings",
+        "step_budget",
+        "token_budget",
+        "time_limit_seconds",
+        "gateway_address",
+        "trial_token"
+      ],
+      "properties": {
+        "question": {
+          "description": "The prompt the agent is given.",
+          "type": "string",
+          "minLength": 1
+        },
+        "starting_files": {
+          "description": "The task version's files, written into the workspace before the session starts.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/StartingFile" }
+        },
+        "settings": { "$ref": "#/$defs/Settings" },
+        "step_budget": {
+          "description": "The most model calls the trial may make.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "token_budget": {
+          "description": "The most tokens the trial may use, over all its model calls.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "time_limit_seconds": { "type": "integer", "minimum": 1 },
+        "gateway_address": {
+          "description": "The base address of the model gateway's OpenAI-compatible chat API.",
+          "type": "string",
+          "pattern": "^https?://[^/]"
+        },
+        "trial_token": {
+          "description": "The key for the model gateway. It works for this trial only.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "StartingFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content"],
+      "properties": {
+        "path": { "$ref": "#/$defs/WorkspacePath" },
+        "content": { "description": "The file's text, written as UTF-8.", "type": "string" }
+      }
+    },
+    "Settings": {
+      "description": "What the model gateway applies to every model call of a trial. Null leaves the model's own default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "temperature", "thinking_effort", "max_output_tokens"],
+      "properties": {
+        "model": {
+          "description": "The model name asked for on the proxy link.",
+          "type": "string",
+          "minLength": 1
+        },
+        "temperature": { "type": ["number", "null"], "minimum": 0 },
+        "thinking_effort": {
+          "description": "One of the model's own levels, such as low or high.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "max_output_tokens": { "type": ["integer", "null"], "minimum": 1 }
+      }
+    }
+  }
+}
