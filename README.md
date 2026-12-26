@@ -11,6 +11,7 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - A trial of that config on that task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks. It ends with one trial result.
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
+- An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:

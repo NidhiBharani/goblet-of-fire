@@ -93,6 +93,11 @@ export const router = createRouter({
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
+    {
+      path: '/projects/:projectId/settings',
+      component: () => import('./project-settings/ProjectSettingsPage.vue'),
+      meta: { opensTo: { permission: 'limits.configure' } },
+    },
     { path: '/:unknown(.*)*', redirect: '/' },
   ],
 });
