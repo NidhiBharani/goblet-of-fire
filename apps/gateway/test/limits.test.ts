@@ -36,7 +36,7 @@ test('refuses the call that would pass the step budget', async () => {
   expect(await attempt.record()).toMatchObject({
     steps: 2,
     over_budget: 'steps',
-    provider_fault: false,
+    provider_fault: null,
     calls: [{}, {}, { ending: 'refused_over_budget', input_tokens: null, retries: 0 }],
   });
 });
@@ -101,7 +101,7 @@ test('waits out a rate limit, and shows the wait while it lasts', async () => {
 
   expect(await call).toMatchObject(correct);
   const record = await attempt.record();
-  expect(record).toMatchObject({ steps: 1, provider_fault: false, calls: [{ retries: 1 }] });
+  expect(record).toMatchObject({ steps: 1, provider_fault: null, calls: [{ retries: 1 }] });
   expect(record.rate_limit_wait_ms).toBeGreaterThanOrEqual(990);
   const [recorded] = record.calls;
   expect(recorded?.rate_limit_wait_ms).toBeGreaterThanOrEqual(990);
@@ -132,7 +132,7 @@ test('takes a rate limit that does not clear in time for a provider fault', asyn
   expect(await attempt.askAndRead('long-limit')).toMatchObject(providerFault);
 
   expect(await attempt.record()).toMatchObject({
-    provider_fault: true,
+    provider_fault: 'proxy_link_failed',
     over_budget: null,
     calls: [{ ending: 'provider_fault', rate_limit_wait_ms: 0 }],
   });
@@ -149,7 +149,7 @@ test.each(['unreachable', 'bad-key'])(
     // The first try, and the three retries of the default setting.
     expect(gateway.tries).toHaveLength(4);
     expect(await attempt.record()).toMatchObject({
-      provider_fault: true,
+      provider_fault: 'proxy_link_failed',
       over_budget: null,
       stopped_by_model: null,
       calls: [{ ending: 'provider_fault', retries: 3, real_model: null }],
@@ -177,7 +177,7 @@ test('keeps the provider fault mark when a later call is answered', async () => 
   await attempt.askAndRead('unreachable');
   expect(await attempt.askAndRead('default')).toMatchObject(correct);
 
-  expect(await attempt.record()).toMatchObject({ provider_fault: true });
+  expect(await attempt.record()).toMatchObject({ provider_fault: 'proxy_link_failed' });
 });
 
 test('gives up on a proxy link that takes a call and says nothing', async () => {
@@ -187,7 +187,7 @@ test('gives up on a proxy link that takes a call and says nothing', async () => 
   expect(await attempt.askAndRead('silent')).toMatchObject(providerFault);
 
   expect(gateway.tries).toHaveLength(1);
-  expect(await attempt.record()).toMatchObject({ provider_fault: true });
+  expect(await attempt.record()).toMatchObject({ provider_fault: 'proxy_link_failed' });
 });
 
 test('ends a reply that is cut off part way with a provider error', async () => {
@@ -202,7 +202,7 @@ test('ends a reply that is cut off part way with a provider error', async () => 
   expect(stream).not.toContain('[DONE]');
   expect(gateway.tries).toHaveLength(1);
   expect(await attempt.record()).toMatchObject({
-    provider_fault: true,
+    provider_fault: 'proxy_link_failed',
     calls: [{ ending: 'provider_fault' }],
   });
 });
@@ -219,7 +219,7 @@ test.each([{ stream: false }, { stream: true }])(
     expect(gateway.tries).toHaveLength(1);
     expect(await attempt.record()).toMatchObject({
       stopped_by_model: 'model_refused',
-      provider_fault: false,
+      provider_fault: null,
       calls: [{ ending: 'refused_by_model', input_tokens: 1000, output_tokens: 8, retries: 0 }],
     });
 
@@ -252,7 +252,7 @@ test.each([
   expect(gateway.tries).toHaveLength(1);
   expect(await attempt.record()).toMatchObject({
     stopped_by_model: mark,
-    provider_fault: false,
+    provider_fault: null,
     calls: [{ ending, retries: 0 }],
   });
 });
@@ -290,7 +290,7 @@ test('starts with no proxy link key, says so, and answers a call with a clear er
   });
   expect(gateway.tries).toEqual([]);
   expect(await attempt.record()).toMatchObject({
-    provider_fault: true,
+    provider_fault: 'proxy_link_not_set',
     calls: [{ ending: 'provider_fault', retries: 0 }],
   });
 });

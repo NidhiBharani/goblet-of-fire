@@ -17,6 +17,7 @@ test('says only that the API is up, even when every dependency is down', async (
       DATABASE_URL: `postgresql://postgres:test@${nothing}/goblet`,
       REDIS_URL: `redis://${nothing}`,
       GRADING_URL: `http://${nothing}`,
+      GATEWAY_CONTROL_URL: `http://${nothing}`,
       ADMIN_EMAIL: 'mara@shop.example',
     }),
   );

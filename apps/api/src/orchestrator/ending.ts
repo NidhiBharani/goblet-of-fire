@@ -28,11 +28,14 @@ export function containerFault(reason: string): Ending {
 /** Reads the trial result from the evidence. The order matters: the first cause that holds wins. */
 export function decideEnding(evidence: Evidence): Ending {
   const { record, exitCode, outOfMemory, diskFull, timeLimitPassed, hasOutput } = evidence;
-  if (record.provider_fault) {
+  if (record.provider_fault !== null) {
     return {
       state: 'fault',
       result: 'not_scored_provider_fault',
-      reason: 'The model could not be reached, for a reason that is not in the request.',
+      reason:
+        record.provider_fault === 'proxy_link_not_set'
+          ? 'No proxy link is set, so no model can be called.'
+          : 'The model could not be reached, for a reason that is not in the request.',
     };
   }
   if (outOfMemory || diskFull) {

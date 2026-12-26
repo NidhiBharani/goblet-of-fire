@@ -33,7 +33,7 @@ export class Attempt {
   private steps = 0;
   private tokens = 0;
   private overBudget: AttemptRecord['over_budget'] = null;
-  private providerFault = false;
+  private providerFault: AttemptRecord['provider_fault'] = null;
   /** The latest call to begin, of those that ended after reaching for the model. */
   private last: { step: number; ending: Ending } | undefined;
 
@@ -64,13 +64,20 @@ export class Attempt {
     return call;
   }
 
-  /** Ends a call. Its tokens count from here on, so do this before the caller has the reply. */
-  endCall(call: OpenCall, result: CallResult): void {
+  /**
+   * Ends a call. Its tokens count from here on, so do this before the caller has the reply. `fault`
+   * is why, if the call ended in a provider fault.
+   */
+  endCall(
+    call: OpenCall,
+    result: CallResult,
+    fault: NonNullable<AttemptRecord['provider_fault']> = 'proxy_link_failed',
+  ): void {
     this.open.delete(call);
     this.calls.push(call.toRecord(result));
     this.tokens += (result.input_tokens ?? 0) + (result.output_tokens ?? 0);
     if (this.tokens > this.terms.token_budget) this.overBudget ??= 'tokens';
-    if (result.ending === 'provider_fault') this.providerFault = true;
+    if (result.ending === 'provider_fault') this.providerFault ??= fault;
     if (!this.last || call.step > this.last.step) {
       this.last = { step: call.step, ending: result.ending };
     }
