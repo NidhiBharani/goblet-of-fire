@@ -1,16 +1,37 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { z } from 'zod';
 
+/** Compose passes a setting left out of .env as empty text. */
+function optional<T extends z.ZodType>(setting: T) {
+  return z.preprocess((value) => (value === '' ? undefined : value), setting);
+}
+
 const environment = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     GRADING_URL: z.url({ protocol: /^https?$/ }),
+    ADMIN_EMAIL: z.email().toLowerCase(),
+    PUBLIC_URL: optional(z.url({ protocol: /^https?$/ }).default('http://localhost:8080')),
+    FIRST_ADMIN_LINK_HOURS: optional(z.coerce.number().positive().default(24)),
+    PASSWORD_MIN_LENGTH: optional(z.coerce.number().int().min(8).default(12)),
+    SIGN_IN_TRIES_PER_ACCOUNT: optional(z.coerce.number().int().positive().default(10)),
+    SIGN_IN_TRIES_PER_ADDRESS: optional(z.coerce.number().int().positive().default(10)),
+    SIGN_IN_PAUSE_MINUTES: optional(z.coerce.number().positive().default(15)),
+    SESSION_DAYS: optional(z.coerce.number().positive().default(7)),
   })
   .transform((env) => ({
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
     gradingUrl: env.GRADING_URL,
+    adminEmail: env.ADMIN_EMAIL,
+    publicUrl: env.PUBLIC_URL,
+    firstAdminLinkHours: env.FIRST_ADMIN_LINK_HOURS,
+    passwordMinLength: env.PASSWORD_MIN_LENGTH,
+    signInTriesPerAccount: env.SIGN_IN_TRIES_PER_ACCOUNT,
+    signInTriesPerAddress: env.SIGN_IN_TRIES_PER_ADDRESS,
+    signInPauseMinutes: env.SIGN_IN_PAUSE_MINUTES,
+    sessionDays: env.SESSION_DAYS,
   }));
 
 export type Settings = z.infer<typeof environment>;
