@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -26,6 +26,7 @@ export class WholePlatform {
   readonly name = `gof-api-${randomBytes(4).toString('hex')}`;
   private env: Record<string, string> = {};
   private orchestratorEnv: Record<string, string> = {};
+  private readonly standInNetwork = pickStandInNetwork();
   private readonly password = randomBytes(16).toString('hex');
   admin = new Visitor('');
   project = '';
@@ -70,6 +71,7 @@ export class WholePlatform {
       WEB_PORT: '0',
       CANNED_MODEL: '1',
       TEST_TASKS: '1',
+      STAND_IN_NETWORK: this.standInNetwork,
       ...this.env,
       ...this.orchestratorEnv,
     });
@@ -176,13 +178,19 @@ export class WholePlatform {
     }
   }
 
-  /** The address of a service on the control network, or of a trial's container on its own. */
-  async addressInside(container: string): Promise<string> {
+  /** The address of a service on a fixed network, or of a trial's container on its own. */
+  async addressInside(container: string, network = 'control'): Promise<string> {
+    const fixed = await this.addressOn(container, `${this.name}_${network}`);
+    return fixed || this.addressOn(container, container);
+  }
+
+  /** A container's address on a network, or nothing when it is not on it. */
+  async addressOn(container: string, network: string): Promise<string> {
     const format = '{{json .NetworkSettings.Networks}}';
     const networks = z
       .record(z.string(), z.object({ IPAddress: z.string() }))
       .parse(JSON.parse(await docker(['inspect', '--format', format, container])));
-    return (networks[`${this.name}_control`] ?? networks[container])?.IPAddress ?? '';
+    return networks[network]?.IPAddress ?? '';
   }
 
   /** Runs JavaScript in a service's container, and returns what it printed. */
@@ -216,6 +224,16 @@ export class WholePlatform {
   }
 }
 
+/**
+ * Where the stand-in sites of one test run are: 16 addresses in 198.18.0.0/15, which is kept for
+ * tests and is no part of the internet. Runs on one machine need networks that do not overlap. The last 256 are for
+ * addresses with nothing at them.
+ */
+function pickStandInNetwork(): string {
+  const offset = randomInt(2 ** 13 - 16) * 16;
+  return `198.${String(18 + (offset >> 16))}.${String((offset >> 8) & 255)}.${String(offset & 255)}/28`;
+}
+
 /** Not in a blocking way: the connections a test holds open would go stale unnoticed. */
 export async function docker(args: string[], env: Record<string, string> = {}): Promise<string> {
   const { stdout } = await promisify(execFile)('docker', args, {
@@ -224,6 +242,11 @@ export async function docker(args: string[], env: Record<string, string> = {}): 
     maxBuffer: 50_000_000,
   });
   return stdout;
+}
+
+/** A command that ends once something answers there. */
+export function waitToConnect(host: string, port: string): string {
+  return `until (exec 3<>/dev/tcp/${host}/${port}) 2>/dev/null; do sleep 0.2; done`;
 }
 
 function lines(text: string): string[] {

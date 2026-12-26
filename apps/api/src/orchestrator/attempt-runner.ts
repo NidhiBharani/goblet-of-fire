@@ -2,8 +2,9 @@ import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { TrialOutput, TrialSpec } from '@goblet/contracts';
 import { Database } from '../database/database.js';
-import { networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
+import type { NetworkUse } from '../trials/trial.schema.js';
 import { AttemptTrace } from './attempt-trace.js';
+import { EgressProxy, type Reach } from './egress-proxy.js';
 import { containerFault, decideEnding, type Ending } from './ending.js';
 import { PlatformFault } from './internal-call.js';
 import { ModelGateway, type AttemptRecord } from './model-gateway.js';
@@ -19,13 +20,15 @@ export type TrialTerms = Pick<
 export interface AttemptToRun {
   id: string;
   image: string;
-  networkPolicy: NetworkPolicy;
+  reach: Reach;
   terms: TrialTerms;
 }
 
 export interface Ended {
   ending: Ending;
   output: TrialOutput | null;
+  /** Null when the attempt had no way out, or nobody can say any more. */
+  networkUse: NetworkUse | null;
 }
 
 /** How often a container is looked at while it prints nothing. */
@@ -40,6 +43,7 @@ export class AttemptRunner {
     @Inject(Database) private readonly database: Database,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(ModelGateway) private readonly gateway: ModelGateway,
+    @Inject(EgressProxy) private readonly egress: EgressProxy,
     @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
   ) {}
 
@@ -61,25 +65,25 @@ export class AttemptRunner {
     } catch (error) {
       if (!(error instanceof PlatformFault)) throw error;
       this.logger.warn(`Attempt ${attempt.id}: ${error.message}`);
-      return { ending: containerFault(error.message), output: null };
+      const networkUse = await this.readNetworkUse(attempt).catch(() => null);
+      return { ending: containerFault(error.message), output: null, networkUse };
     }
   }
 
-  /** Removes the attempt's container, its token and its network. It can be repeated. */
+  /** Removes the attempt's container, its rule, its token and its network. It can be repeated. */
   async cleanUp(attemptId: string): Promise<void> {
     await this.containers.remove(attemptId);
+    if (await this.containers.hasEgress(attemptId)) await this.egress.removeRule(attemptId);
     await this.gateway.forget(attemptId);
     await this.containers.removeNetwork(attemptId);
   }
 
-  private async start({ id, image, networkPolicy, terms }: AttemptToRun): Promise<void> {
-    if (networkPolicy !== 'no_internet') {
-      const name = networkPolicyNames[networkPolicy];
-      throw new PlatformFault(`The platform cannot run the network policy ${name} yet.`);
-    }
+  private async start({ id, image, reach, terms }: AttemptToRun): Promise<void> {
+    const egress = goesOut(reach);
     // An orchestrator that stopped half way through this may have left some of it.
     await this.cleanUp(id);
-    const network = await this.containers.createNetwork(id);
+    const network = await this.containers.createNetwork(id, { egress });
+    if (egress) await this.egress.setRule(id, network, reach);
     const { settings, step_budget, token_budget } = terms;
     const trialToken = await this.gateway.issue({
       attempt: id,
@@ -88,12 +92,13 @@ export class AttemptRunner {
       step_budget,
       token_budget,
     });
-    await this.containers.start(id, image, {
+    const spec = {
       ...terms,
       time_limit_seconds: this.settings.timeLimitSeconds,
       gateway_address: GATEWAY_ADDRESS,
       trial_token: trialToken,
-    });
+    };
+    await this.containers.start(id, image, spec, { egress });
   }
 
   /** Stores the trace as it comes and keeps the limits, until the container has ended. */
@@ -140,17 +145,19 @@ export class AttemptRunner {
   }
 
   private async finish(
-    { id, terms }: AttemptToRun,
+    attempt: AttemptToRun,
     trace: AttemptTrace,
     seen: ContainerState,
     stopped: string | undefined,
   ): Promise<Ended> {
+    const { id, terms } = attempt;
     const record = await this.gateway.revoke(id);
     trace.startOver();
     for await (const line of this.containers.readLines(id)) trace.add(line);
     await trace.store(record.calls);
 
     const container = (await this.containers.find(id)) ?? seen;
+    const networkUse = await this.readNetworkUse(attempt);
     const output = await this.containers.readOutput(id);
     const ending = decideEnding({
       record,
@@ -165,7 +172,15 @@ export class AttemptRunner {
         activeSeconds(container, record) >= this.settings.timeLimitSeconds,
       hasOutput: output !== null,
     });
-    return { ending, output: output ?? (await this.readLeftBehind(id, terms, trace)) };
+    return {
+      ending,
+      output: output ?? (await this.readLeftBehind(id, terms, trace)),
+      networkUse,
+    };
+  }
+
+  private async readNetworkUse({ id, reach }: AttemptToRun): Promise<NetworkUse | null> {
+    return goesOut(reach) ? this.egress.readUse(id) : null;
   }
 
   /** Makes the output of a runner that was killed before it could save one. */
@@ -211,6 +226,10 @@ export class AttemptRunner {
       },
     };
   }
+}
+
+function goesOut({ networkPolicy }: Reach): boolean {
+  return networkPolicy !== 'no_internet';
 }
 
 /** The time the attempt has had, without what it spent waiting on a rate limit. */

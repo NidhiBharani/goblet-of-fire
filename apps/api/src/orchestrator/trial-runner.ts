@@ -99,7 +99,11 @@ export class TrialRunner {
       }),
       this.database.trial.update({
         where: { id: trial.id },
-        data: { state: 'running', networkPolicy: trial.taskVersion.networkPolicy },
+        data: {
+          state: 'running',
+          networkPolicy: trial.taskVersion.networkPolicy,
+          allowedDomains: trial.taskVersion.allowedDomains,
+        },
       }),
     ]);
     await this.states.publish(trial.id, 'running');
@@ -110,7 +114,7 @@ export class TrialRunner {
   private async save(
     trialId: string,
     { id, number }: { id: string; number: number },
-    { ending, output }: Ended,
+    { ending, output, networkUse }: Ended,
   ): Promise<void> {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
@@ -118,7 +122,13 @@ export class TrialRunner {
     await this.database.$transaction([
       this.database.attempt.update({
         where: { id },
-        data: { state, ending: result, reason, output: output ? toJson(output) : Prisma.DbNull },
+        data: {
+          state,
+          ending: result,
+          reason,
+          output: output ? toJson(output) : Prisma.DbNull,
+          networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
+        },
       }),
       this.database.trial.update({ where: { id: trialId }, data: { state: next } }),
     ]);
@@ -140,7 +150,10 @@ function describeAttempt({ configVersion, taskVersion }: TrialToRun, id: string)
   return {
     id,
     image: configVersion.harnessBuild.image,
-    networkPolicy: taskVersion.networkPolicy,
+    reach: {
+      networkPolicy: taskVersion.networkPolicy,
+      allowedDomains: taskVersion.allowedDomains,
+    },
     terms: {
       question: taskVersion.question,
       starting_files: readTaskParts(taskVersion).startingFiles,
