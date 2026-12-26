@@ -11,7 +11,9 @@ import { parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
+import { readChecks } from '../tasks/task-content.js';
 import { networkPolicies, networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
+import { awaitsGrading } from './awaits-grading.js';
 import { TrialQueue } from './trial-queue.js';
 import { TrialStates } from './trial-states.js';
 import { checkResultSchema, type NewTrial, type TrialAnswer } from './trial.schema.js';
@@ -95,8 +97,10 @@ export class Trials {
   }
 
   async read(projectId: string, id: string): Promise<TrialAnswer> {
-    const trial = isId(id)
-      ? await this.database.trial.findUnique({
+    if (!isId(id)) throw noSuchTrial();
+    const [trial] = await this.database.$transaction(
+      [
+        this.database.trial.findUnique({
           where: { id, projectId },
           include: {
             configVersion: { include: { config: true } },
@@ -107,18 +111,24 @@ export class Trials {
             },
             checkResults: { orderBy: { position: 'asc' } },
           },
-        })
-      : null;
-    if (!trial) throw new NotFoundException('This project has no such trial.');
+        }),
+      ],
+      // This is several queries. All must see one moment, or a trial that is being graded could
+      // have its result and not yet its state.
+      { isolationLevel: 'RepeatableRead' },
+    );
+    if (!trial) throw noSuchTrial();
     const { index, state, networkPolicy, configVersion, taskVersion, attempts, checkResults } =
       trial;
     // A trial that waits for another attempt has no result yet, whatever its last one ended with.
-    const over = state !== 'planned' && state !== 'queued' && state !== 'running';
+    const ended = state !== 'planned' && state !== 'queued' && state !== 'running';
+    const last = attempts.at(-1);
+    const checks = readChecks(taskVersion.checks);
     return {
       id,
       index,
       state,
-      result: over ? (attempts.at(-1)?.ending ?? null) : null,
+      result: ended && last && !awaitsGrading(last) ? last.ending : null,
       networkPolicy,
       config: {
         versionId: configVersion.id,
@@ -138,9 +148,16 @@ export class Trials {
         output: output === null ? null : describeOutput(output),
         trace: trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
-      checkResults: checkResults.map(({ result }) => checkResultSchema.parse(result)),
+      checkResults: checkResults.flatMap(({ position, result }) => {
+        const check = checks[position - 1];
+        return check ? [{ ...checkResultSchema.parse(result), type: check.type }] : [];
+      }),
     };
   }
+}
+
+function noSuchTrial(): NotFoundException {
+  return new NotFoundException('This project has no such trial.');
 }
 
 function describeOutput(stored: unknown): TrialAnswer['attempts'][number]['output'] {
