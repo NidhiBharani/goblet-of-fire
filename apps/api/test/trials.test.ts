@@ -73,6 +73,14 @@ test('a started trial is queued, and names the exact versions it runs with', asy
       result: null,
       networkPolicy: null,
       allowedDomains: [],
+      // The defaults of the Settings sheet.
+      terms: {
+        timeLimitMinutes: 10,
+        processors: 2,
+        memoryGb: 4,
+        diskGb: 10,
+        platformFaultRetries: 3,
+      },
       config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
       task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
       attempts: [],
@@ -80,6 +88,34 @@ test('a started trial is queued, and names the exact versions it runs with', asy
     },
   });
   expect(await queue.getWaiting()).toMatchObject([{ data: { trialId: id } }]);
+});
+
+test('a trial keeps the platform defaults it was started under', async () => {
+  const other = await platform.startApi({
+    env: {
+      TRIAL_TIME_LIMIT_MINUTES: '0.5',
+      TRIAL_PROCESSORS: '1',
+      TRIAL_MEMORY_GB: '0.4',
+      TRIAL_DISK_GB: '5',
+      PLATFORM_FAULT_RETRIES: '0',
+    },
+  });
+  const visitor = new Visitor(other.origin);
+  visitor.cookie = admin.cookie;
+  const { body } = await start('Overspend', visitor);
+  await other.app.close();
+
+  // Read from an API whose defaults are others.
+  const { id } = z.object({ id: z.string() }).parse(body);
+  expect((await read(id)).body).toMatchObject({
+    terms: {
+      timeLimitMinutes: 0.5,
+      processors: 1,
+      memoryGb: 0.4,
+      diskGb: 5,
+      platformFaultRetries: 0,
+    },
+  });
 });
 
 test('trials of the same versions started at once each get an index of their own', async () => {

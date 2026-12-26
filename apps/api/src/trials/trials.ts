@@ -19,6 +19,7 @@ import { TrialQueue } from './trial-queue.js';
 import { TrialStates } from './trial-states.js';
 import {
   networkUseSchema,
+  trialTermsSchema,
   type NewTrial,
   type Progress,
   type TrialAnswer,
@@ -98,7 +99,14 @@ export class Trials {
       });
       const index = (last.index ?? 0) + 1;
       return transaction.trial.create({
-        data: { projectId, configVersionId, taskVersionId, index, createdById },
+        data: {
+          projectId,
+          configVersionId,
+          taskVersionId,
+          index,
+          terms: this.settings.defaultTrialTerms,
+          createdById,
+        },
         select: { id: true },
       });
     });
@@ -128,6 +136,7 @@ export class Trials {
       index,
       state,
       result: resultOf(state, attempts.at(-1)),
+      terms: trialTermsSchema.nullable().parse(trial.terms),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
       config: {
