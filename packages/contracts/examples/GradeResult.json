@@ -1,0 +1,165 @@
+{
+  "valid": {
+    "some checks failed": {
+      "passed": false,
+      "checks": [
+        {
+          "name": "Total",
+          "looked_at": "invoice.json",
+          "expected": "1116.00",
+          "found": "{\"total\": 1240.00}",
+          "outcome": "failed",
+          "message": "The file does not contain the expected text."
+        },
+        {
+          "name": "Invoice written",
+          "looked_at": "invoice.json",
+          "expected": "The file exists",
+          "found": "The file exists",
+          "outcome": "passed",
+          "message": "The file is there."
+        },
+        {
+          "name": "Answer",
+          "looked_at": "The final answer",
+          "expected": "4",
+          "found": null,
+          "outcome": "failed",
+          "message": "The trial left no final answer."
+        },
+        {
+          "name": "Due date",
+          "looked_at": "The final answer",
+          "expected": "17 (January",
+          "found": "17 January",
+          "outcome": "could_not_run",
+          "message": "The pattern is not valid."
+        }
+      ]
+    },
+    "every check passed": {
+      "passed": true,
+      "checks": [
+        {
+          "name": "Invoice written",
+          "looked_at": "invoice.json",
+          "expected": "The file exists",
+          "found": "The file exists",
+          "outcome": "passed",
+          "message": "The file is there."
+        }
+      ]
+    }
+  },
+  "invalid": {
+    "does not say whether the task passed": {
+      "remove": "passed",
+      "fault": "passed"
+    },
+    "no check results": {
+      "change": {
+        "checks": []
+      },
+      "fault": "checks"
+    },
+    "a check result with no name": {
+      "change": {
+        "checks": [
+          {
+            "looked_at": "invoice.json",
+            "expected": "1116.00",
+            "found": "{\"total\": 1240.00}",
+            "outcome": "failed",
+            "message": "The file does not contain the expected text."
+          }
+        ]
+      },
+      "fault": "name"
+    },
+    "a check result with no looked at": {
+      "change": {
+        "checks": [
+          {
+            "name": "Total",
+            "expected": "1116.00",
+            "found": "{\"total\": 1240.00}",
+            "outcome": "failed",
+            "message": "The file does not contain the expected text."
+          }
+        ]
+      },
+      "fault": "looked_at"
+    },
+    "a check result with no expected": {
+      "change": {
+        "checks": [
+          {
+            "name": "Total",
+            "looked_at": "invoice.json",
+            "found": "{\"total\": 1240.00}",
+            "outcome": "failed",
+            "message": "The file does not contain the expected text."
+          }
+        ]
+      },
+      "fault": "expected"
+    },
+    "a check result with no found": {
+      "change": {
+        "checks": [
+          {
+            "name": "Total",
+            "looked_at": "invoice.json",
+            "expected": "1116.00",
+            "outcome": "failed",
+            "message": "The file does not contain the expected text."
+          }
+        ]
+      },
+      "fault": "found"
+    },
+    "a check result with no outcome": {
+      "change": {
+        "checks": [
+          {
+            "name": "Total",
+            "looked_at": "invoice.json",
+            "expected": "1116.00",
+            "found": "{\"total\": 1240.00}",
+            "message": "The file does not contain the expected text."
+          }
+        ]
+      },
+      "fault": "outcome"
+    },
+    "a check result with no message": {
+      "change": {
+        "checks": [
+          {
+            "name": "Total",
+            "looked_at": "invoice.json",
+            "expected": "1116.00",
+            "found": "{\"total\": 1240.00}",
+            "outcome": "failed"
+          }
+        ]
+      },
+      "fault": "message"
+    },
+    "an outcome that does not exist": {
+      "change": {
+        "checks": [
+          {
+            "name": "Total",
+            "looked_at": "invoice.json",
+            "expected": "1116.00",
+            "found": "{\"total\": 1240.00}",
+            "outcome": "maybe",
+            "message": "The file does not contain the expected text."
+          }
+        ]
+      },
+      "fault": "outcome"
+    }
+  }
+}

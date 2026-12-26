@@ -14,6 +14,7 @@ const NOTICE = 'Generated from contracts.schema.json by `pnpm contracts:generate
 
 interface Definition extends JSONSchema {
   properties?: Record<string, JSONSchema>;
+  enum?: number[];
   /** The names of an integer enum's values, in their order. */
   'x-enum-varnames'?: string[];
 }
@@ -46,6 +47,14 @@ function requireClosedObjects(): void {
   }
 }
 
+/** The enums whose values have names, such as the exit codes. */
+const namedEnums = Object.entries(source.$defs).flatMap(([name, definition]) => {
+  const names = definition['x-enum-varnames'];
+  if (!names) return [];
+  const members = names.map((member, index) => `${member}: ${String(definition.enum?.[index])}`);
+  return [{ name, members }];
+});
+
 function javaScript(): string {
   return `// ${NOTICE}
 import { Ajv2020 } from 'ajv/dist/2020.js';
@@ -77,6 +86,7 @@ function parser(name) {
   };
 }
 
+${namedEnums.map(({ name, members }) => `export const ${name} = Object.freeze({ ${members.join(', ')} });`).join('\n')}
 ${contracts.map((name) => `export const parse${name} = parser('${name}');`).join('\n')}
 `;
 }
@@ -95,6 +105,7 @@ export declare function parse${name}(value: unknown): ${name};`,
   );
   return `// ${NOTICE}
 ${types}
+${namedEnums.map(({ name, members }) => `export declare const ${name}: { ${members.map((member) => `readonly ${member}`).join('; ')} };`).join('\n')}
 export declare class ContractError extends Error {}
 ${parsers.join('\n')}
 `;
@@ -109,6 +120,10 @@ function python(): string {
     ['--base-class', 'contracts.base.Contract'],
     ['--custom-file-header', `# ${NOTICE}`],
     ['--enum-field-as-literal', 'all'],
+    [
+      '--enum-field-as-literal-map',
+      JSON.stringify(Object.fromEntries(namedEnums.map(({ name }) => [name, 'enum']))),
+    ],
     ['--formatters', 'ruff-format'],
     '--collapse-root-models',
     '--skip-root-model',
