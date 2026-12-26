@@ -44,9 +44,15 @@ Each reply is one of these:
 | `tool_calls` | One or more tool calls, each with a `name` and `arguments`. |
 | `refusal` | This text, ending with the finish reason `content_filter`, which LiteLLM gives for a refusal from any provider. |
 | `fault: "unreachable"` | The connection drops with no answer. |
+| `fault: "silent"` | The connection stays open and nothing is ever said on it. |
+| `fault: "cut_off"` | A stream that starts and then drops, part way through the reply. |
+| `fault: "bad_key"` | Status 401, as when the key for the model is wrong. |
 | `fault: "context_limit"` | Status 400 with the code `context_length_exceeded`. |
+| `fault: "against_rules"` | Status 400 with LiteLLM's `ContentPolicyViolationError`: the provider's rules forbid the request. |
 
 All but a fault need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
+
+All but a fault can set `real_model`, the model behind the name asked for, and `cost_usd`. Both are reported as LiteLLM does: the model in the header `x-litellm-model-name`, and the cost in the header `x-litellm-response-cost`, or for a stream in `usage.cost`.
 
 All but a fault can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
 
