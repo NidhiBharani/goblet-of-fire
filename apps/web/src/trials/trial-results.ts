@@ -1,6 +1,16 @@
-import type { TrialAnswer, TrialResult } from '@goblet/api/trial';
+import type { TrialAnswer, TrialResult, TrialState } from '@goblet/api/trial';
 
 type Tone = 'good' | 'bad' | 'warn';
+
+export const trialStates: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
+  planned: { tone: 'neutral', label: 'Planned' },
+  queued: { tone: 'neutral', label: 'Queued' },
+  running: { tone: 'neutral', label: 'Running' },
+  completed: { tone: 'neutral', label: 'Completed' },
+  timed_out: { tone: 'bad', label: 'Timed out' },
+  fault: { tone: 'bad', label: 'Fault' },
+  graded: { tone: 'neutral', label: 'Graded' },
+};
 
 /** The trial results as docs/prd/rules.md names them. */
 export const trialResults: Record<TrialResult, { tone: Tone; label: string }> = {

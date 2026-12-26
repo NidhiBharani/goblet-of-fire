@@ -32,3 +32,11 @@ export class BlockingRedisConnection extends OwnedRedis {
     super(BlockingRedisConnection.name, settings.redisUrl, null);
   }
 }
+
+/** For being told what is published. A connection that listens can do nothing else. */
+@Injectable()
+export class SubscribedRedisConnection extends OwnedRedis {
+  constructor(@Inject(SETTINGS) settings: Settings) {
+    super(SubscribedRedisConnection.name, settings.redisUrl, null);
+  }
+}

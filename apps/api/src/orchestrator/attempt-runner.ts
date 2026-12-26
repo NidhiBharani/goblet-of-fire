@@ -3,6 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { TrialOutput, TrialSpec } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import type { NetworkUse } from '../trials/trial.schema.js';
+import { TrialStates } from '../trials/trial-states.js';
 import { AttemptTrace } from './attempt-trace.js';
 import { EgressProxy, type Reach } from './egress-proxy.js';
 import { containerFault, decideEnding, type Ending } from './ending.js';
@@ -19,6 +20,7 @@ export type TrialTerms = Pick<
 
 export interface AttemptToRun {
   id: string;
+  trialId: string;
   image: string;
   reach: Reach;
   terms: TrialTerms;
@@ -41,6 +43,7 @@ export class AttemptRunner {
 
   constructor(
     @Inject(Database) private readonly database: Database,
+    @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(ModelGateway) private readonly gateway: ModelGateway,
     @Inject(EgressProxy) private readonly egress: EgressProxy,
@@ -55,7 +58,9 @@ export class AttemptRunner {
    * It throws only when the database fails. Calling it again then goes on from there.
    */
   async run(attempt: AttemptToRun): Promise<Ended> {
-    const trace = await AttemptTrace.open(this.database, attempt.id);
+    const trace = await AttemptTrace.open(this.database, attempt.id, () =>
+      this.states.publishTrace(attempt.trialId),
+    );
     try {
       if (!(await this.containers.find(attempt.id))) {
         if (!trace.isEmpty) throw new PlatformFault('The container is gone.');

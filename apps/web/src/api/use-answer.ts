@@ -9,12 +9,28 @@ const TRIES = 3;
 export function useAnswer<T extends z.ZodType>(
   path: () => string,
   answer: T,
-): { data: Ref<z.output<T> | undefined>; failure: ComputedRef<string | undefined> } {
-  const { data, error } = useQuery({
+): {
+  data: Ref<z.output<T> | undefined>;
+  failure: ComputedRef<string | undefined>;
+  /** The API's answer was no, so asking again is of no use. */
+  refused: ComputedRef<boolean>;
+  /** Never throws: what goes wrong shows in `failure`. */
+  readAgain: () => Promise<unknown>;
+} {
+  const { data, error, refetch } = useQuery({
     queryKey: computed(() => ['answer', path()]),
     queryFn: () => callApi('GET', path(), { answer }),
     // Asking again does not change a no.
-    retry: (tries, reason) => tries < TRIES && !(reason instanceof Refusal && reason.status < 500),
+    retry: (tries, reason) => tries < TRIES && !isNo(reason),
   });
-  return { data, failure: computed(() => (error.value ? reasonOf(error.value) : undefined)) };
+  return {
+    data,
+    failure: computed(() => (error.value ? reasonOf(error.value) : undefined)),
+    refused: computed(() => isNo(error.value)),
+    readAgain: () => refetch(),
+  };
+}
+
+function isNo(error: unknown): boolean {
+  return error instanceof Refusal && error.status < 500;
 }

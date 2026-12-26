@@ -7,6 +7,7 @@ const eventStream = { 'content-type': 'text/event-stream', 'cache-control': 'no-
 export interface Completion {
   model: string;
   content: string | null;
+  reasoning: string | undefined;
   toolCalls: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
   finishReason: 'stop' | 'tool_calls' | 'content_filter';
   usage: { prompt_tokens: number; completion_tokens: number };
@@ -17,10 +18,12 @@ export interface Completion {
 
 /** Sends the reply as one JSON body. */
 export function sendWhole(response: ServerResponse, completion: Completion): void {
-  const { content, toolCalls, finishReason } = completion;
+  const { content, reasoning, toolCalls, finishReason } = completion;
   const message = {
     role: 'assistant',
     content,
+    // The name LiteLLM gives it, whatever the provider's own is.
+    ...(reasoning !== undefined && { reasoning_content: reasoning }),
     ...(toolCalls.length > 0 && { tool_calls: toolCalls }),
   };
   const body = {
@@ -39,7 +42,7 @@ export function sendStream(
   completion: Completion,
   includeUsage: boolean,
 ): void {
-  const { content, toolCalls, finishReason } = completion;
+  const { content, reasoning, toolCalls, finishReason } = completion;
   const shared = header(completion, 'chat.completion.chunk');
   const send = (part: object) => {
     response.write(`data: ${JSON.stringify({ ...shared, ...part })}\n\n`);
@@ -50,6 +53,7 @@ export function sendStream(
 
   response.writeHead(200, { ...eventStream, ...realModelHeader(completion) });
   sendDelta({ role: 'assistant', content: content === null ? null : '' });
+  if (reasoning !== undefined) sendDelta({ reasoning_content: reasoning });
   if (content !== null) sendDelta({ content });
   for (const [index, call] of toolCalls.entries()) {
     // The name comes first and the arguments after it, as a model writes them.

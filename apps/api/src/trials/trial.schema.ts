@@ -99,3 +99,13 @@ export const trialSchema = z.object({
   checkResults: z.array(checkResultSchema.extend({ type: checkTypeSchema })),
 });
 export type TrialAnswer = z.infer<typeof trialSchema>;
+
+/** What `GET /api/projects/:projectId/trials/:trialId/progress` sends each time any of it changes. */
+export interface Progress {
+  state: TrialState;
+  result: TrialResult | null;
+  /** The number of the last attempt, or null before the first. */
+  attempt: number | null;
+  /** How many events the last attempt's trace holds. */
+  traceEvents: number;
+}

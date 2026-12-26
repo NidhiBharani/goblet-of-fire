@@ -1,29 +1,46 @@
 <script setup lang="ts">
-import { trialSchema, type TrialState } from '@goblet/api/trial';
+import { trialSchema } from '@goblet/api/trial';
+import { parseTraceEvent } from '@goblet/contracts';
+import { computed, ref, watch } from 'vue';
 import { networkPolicyNames } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
+import { useChanges } from '../api/use-changes';
 import StateBadge from '../StateBadge.vue';
-import { checkTypeNames } from '../tasks/check-types';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
-import { checkOutcomes, trialResults } from './trial-results';
+import AttemptList from './AttemptList.vue';
+import CheckResults from './CheckResults.vue';
+import { addUp, showCost, showCount, showDuration } from './trace-figures';
+import { trialResults, trialStates } from './trial-results';
+import TrialTimeline from './TrialTimeline.vue';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
-const { data: trial, failure } = useAnswer(
-  () => `/projects/${props.projectId}/trials/${props.trialId}`,
-  trialSchema,
+const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
+const { data: trial, failure, refused, readAgain } = useAnswer(address, trialSchema);
+// Once it has its result, nothing about it changes.
+useChanges(
+  () => (trial.value?.result === null && !refused.value ? `${address()}/progress` : undefined),
+  readAgain,
 );
 
-const states: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
-  planned: { tone: 'neutral', label: 'Planned' },
-  queued: { tone: 'neutral', label: 'Queued' },
-  running: { tone: 'neutral', label: 'Running' },
-  completed: { tone: 'neutral', label: 'Completed' },
-  timed_out: { tone: 'bad', label: 'Timed out' },
-  fault: { tone: 'bad', label: 'Fault' },
-  graded: { tone: 'neutral', label: 'Graded' },
-};
+/** The attempt the person chose to see, or else the last one. */
+const chosen = ref<number>();
+watch(address, () => (chosen.value = undefined));
+const shown = computed(() => {
+  const attempts = trial.value?.attempts ?? [];
+  return attempts.find(({ number }) => number === chosen.value) ?? attempts.at(-1);
+});
+const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTraceEvent(event)));
+const figures = computed(() => {
+  const { ownMs, waitMs, tokens, costUsd } = addUp(trace.value);
+  return [
+    showDuration(ownMs),
+    ...(tokens === null ? [] : [`${showCount(tokens)} tokens`]),
+    ...(costUsd === null ? [] : [showCost(costUsd)]),
+    ...(waitMs === 0 ? [] : [`and ${showDuration(waitMs)} waiting on a rate limit`]),
+  ].join(', ');
+});
 </script>
 
 <template>
@@ -41,117 +58,85 @@ const states: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
       <div class="page-title">
         <h1>Trial {{ trial.index }}</h1>
         <span role="status">
-          <StateBadge :tone="states[trial.state].tone">{{ states[trial.state].label }}</StateBadge>
+          <StateBadge :tone="trialStates[trial.state].tone">{{
+            trialStates[trial.state].label
+          }}</StateBadge>
+        </span>
+        <span v-if="trace.length > 0" class="muted">
+          <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
+          >{{ figures }}.
         </span>
       </div>
     </header>
-    <section v-if="trial.result !== null" class="card stack" aria-labelledby="outcome">
-      <h2 id="outcome">Outcome</h2>
-      <dl class="values">
-        <dt>Result</dt>
-        <dd>
-          <StateBadge :tone="trialResults[trial.result].tone">{{
-            trialResults[trial.result].label
-          }}</StateBadge>
-        </dd>
-        <template v-if="trial.attempts.at(-1)?.reason">
-          <dt>Reason</dt>
-          <dd>{{ trial.attempts.at(-1)?.reason }}</dd>
-        </template>
-      </dl>
+    <section v-if="trial.result !== null" class="card outcome" aria-label="Outcome">
+      <StateBadge :tone="trialResults[trial.result].tone">{{
+        trialResults[trial.result].label
+      }}</StateBadge>
+      <span v-if="trial.attempts.at(-1)?.reason">{{ trial.attempts.at(-1)?.reason }}</span>
     </section>
-    <section
-      v-if="trial.checkResults.length > 0"
-      class="card stack"
-      aria-labelledby="check-results"
-    >
-      <h2 id="check-results">Check results</h2>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Check</th>
-              <th scope="col">Looked at</th>
-              <th scope="col">Expected</th>
-              <th scope="col">Found</th>
-              <th scope="col">Outcome</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(check, index) in trial.checkResults" :key="index">
-              <th scope="row">
-                {{ check.name }}
-                <span class="muted type">{{ checkTypeNames[check.type] }}</span>
-              </th>
-              <td class="text">{{ check.looked_at }}</td>
-              <td>
-                <div class="mono text">{{ check.expected }}</div>
-              </td>
-              <td>
-                <span v-if="check.found === null" class="muted">Nothing</span>
-                <div v-else class="mono text">{{ check.found }}</div>
-              </td>
-              <td>
-                <StateBadge :tone="checkOutcomes[check.outcome].tone">{{
-                  checkOutcomes[check.outcome].label
-                }}</StateBadge>
-                <span class="message">{{ check.message }}</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <div class="columns">
+      <div class="column">
+        <AttemptList
+          v-if="shown && trial.attempts.length > 1"
+          :shown="shown.number"
+          :attempts="trial.attempts"
+          @update:shown="chosen = $event"
+        />
+        <TrialTimeline
+          :trace="trace"
+          :attempt-ended="shown !== undefined && shown.state !== 'running'"
+        />
       </div>
-    </section>
-    <section class="card stack" aria-labelledby="versions">
-      <h2 id="versions">Versions</h2>
-      <dl class="values">
-        <dt>Config</dt>
-        <dd>
-          <RouterLink
-            class="link"
-            :to="{ name: 'config', params: { projectId, versionId: trial.config.versionId } }"
-          >
-            {{ trial.config.name }}, version {{ trial.config.number }}
-          </RouterLink>
-        </dd>
-        <dt>Task</dt>
-        <dd>
-          <RouterLink
-            class="link"
-            :to="{ name: 'task', params: { projectId, versionId: trial.task.versionId } }"
-          >
-            {{ trial.task.name }}, version {{ trial.task.number }}
-          </RouterLink>
-        </dd>
-      </dl>
-    </section>
-    <NetworkPolicyCard
-      v-if="trial.networkPolicy"
-      :policy="trial.networkPolicy"
-      :allowed-domains="trial.allowedDomains"
-    >
-      <p v-if="trial.networkPolicy !== 'no_internet'" class="muted">
-        A result under {{ networkPolicyNames[trial.networkPolicy] }} is less repeatable: the sites
-        it reaches can change.
-      </p>
-    </NetworkPolicyCard>
+      <div class="column">
+        <CheckResults v-if="trial.checkResults.length > 0" :results="trial.checkResults" />
+        <section class="card stack" aria-labelledby="versions">
+          <h2 id="versions">Versions</h2>
+          <dl class="values">
+            <dt>Config</dt>
+            <dd>
+              <RouterLink
+                class="link"
+                :to="{ name: 'config', params: { projectId, versionId: trial.config.versionId } }"
+              >
+                {{ trial.config.name }}, version {{ trial.config.number }}
+              </RouterLink>
+            </dd>
+            <dt>Task</dt>
+            <dd>
+              <RouterLink
+                class="link"
+                :to="{ name: 'task', params: { projectId, versionId: trial.task.versionId } }"
+              >
+                {{ trial.task.name }}, version {{ trial.task.number }}
+              </RouterLink>
+            </dd>
+          </dl>
+        </section>
+        <NetworkPolicyCard
+          v-if="trial.networkPolicy"
+          :policy="trial.networkPolicy"
+          :allowed-domains="trial.allowedDomains"
+        >
+          <p v-if="trial.networkPolicy !== 'no_internet'" class="muted">
+            A result under {{ networkPolicyNames[trial.networkPolicy] }} is less repeatable: the
+            sites it reaches can change.
+          </p>
+        </NetworkPolicyCard>
+      </div>
+    </div>
   </template>
 </template>
 
 <style scoped>
-.type,
-.message {
-  display: block;
-  margin-top: 4px;
-  font-weight: 400;
+.outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
 }
 
-/* A check can find a whole file. */
-.text {
-  min-width: 100px;
-  max-height: 240px;
-  overflow: auto;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+/* A long result keeps to a narrow screen. */
+.outcome :deep(.badge) {
+  white-space: normal;
 }
 </style>
