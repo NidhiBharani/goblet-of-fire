@@ -15,10 +15,14 @@ afterAll(async () => {
   await app.close();
 });
 
-async function chat(question: string, options: Record<string, unknown> = {}): Promise<Response> {
+async function chat(
+  question: string,
+  options: Record<string, unknown> = {},
+  headers: Record<string, string> = {},
+): Promise<Response> {
   return fetch(`${await app.getUrl()}/v1/chat/completions`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify({
       model: 'any-model',
       messages: [{ role: 'user', content: question }],
@@ -82,4 +86,32 @@ test('answers with a rate limit until it clears, for each session', async () => 
 
   // The next session starts the script again.
   expect((await chat(question)).status).toBe(429);
+});
+
+test('clears the rate limit of each session that asks the same question at once', async () => {
+  const question = 'Two at once. [canned-model: short-rate-limit]';
+
+  expect((await chat(question)).status).toBe(429);
+  expect((await chat(question)).status).toBe(429);
+
+  await new Promise((done) => setTimeout(done, 1100));
+  expect((await chat(question)).status).toBe(200);
+  expect((await chat(question)).status).toBe(200);
+});
+
+test('keeps the rate limits of named sessions apart when one starts as another clears', async () => {
+  const question = 'One after another. [canned-model: short-rate-limit]';
+  const first = { 'x-session-id': 'first' };
+  const second = { 'x-session-id': 'second' };
+
+  expect((await chat(question, {}, first)).status).toBe(429);
+  await new Promise((done) => setTimeout(done, 1100));
+
+  expect((await chat(question, {}, second)).status).toBe(429);
+  expect((await chat(question, {}, first)).status).toBe(200);
+  // Trying again too soon does not start another limit.
+  expect((await chat(question, {}, second)).status).toBe(429);
+  await new Promise((done) => setTimeout(done, 1100));
+  expect((await chat(question, {}, second)).status).toBe(200);
+  expect((await chat(question, {}, second)).status).toBe(429);
 });

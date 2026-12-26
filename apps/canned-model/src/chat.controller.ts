@@ -1,5 +1,5 @@
 import { ServerResponse } from 'node:http';
-import { Body, Controller, Inject, Post, Res } from '@nestjs/common';
+import { Body, Controller, Headers, Inject, Post, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { sendError, sendStream, sendWhole, type Completion } from './completion.js';
 import { chatRequest, readConversation } from './conversation.js';
@@ -15,7 +15,11 @@ export class ChatController {
   constructor(@Inject(SCRIPTS) private readonly scripts: Map<string, Script>) {}
 
   @Post()
-  answer(@Body() body: unknown, @Res() response: ServerResponse): void {
+  answer(
+    @Body() body: unknown,
+    @Headers('x-session-id') session: string | undefined,
+    @Res() response: ServerResponse,
+  ): void {
     const request = chatRequest.safeParse(body);
     if (!request.success) {
       refuse(response, 'invalid_request', z.prettifyError(request.error));
@@ -41,7 +45,7 @@ export class ChatController {
       return;
     }
     const seconds = reply.rate_limited_for_seconds;
-    const wait = seconds ? this.rateLimits.secondsLeft(JSON.stringify(body), seconds) : 0;
+    const wait = seconds ? this.rateLimits.secondsLeft(JSON.stringify(body), seconds, session) : 0;
     if (wait > 0) {
       sendError(response, 429, rateLimited, { 'retry-after': String(Math.ceil(wait)) });
       return;
