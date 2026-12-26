@@ -9,8 +9,13 @@
   ],
   "exports": {
     "./account": "./src/accounts/account.schema.ts",
+    "./agent": "./src/agents/agent.schema.ts",
     "./config": "./src/configs/config.schema.ts",
+    "./config-difference": "./src/configs/config-difference.ts",
+    "./experiment": "./src/experiments/experiment.schema.ts",
     "./permissions": "./src/access/permissions.ts",
+    "./plan": "./src/experiments/plan.ts",
+    "./plan-review": "./src/experiments/review-plan.ts",
     "./status": "./src/status/status.schema.ts",
     "./task": "./src/tasks/task.schema.ts",
     "./trial": "./src/trials/trial.schema.ts"
