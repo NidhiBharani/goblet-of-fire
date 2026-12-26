@@ -134,9 +134,10 @@ test('answers the control interface on the control network and not on a trial ne
   };
   expectOnlyControlAnswered();
 
-  // After a restart the service finds the trial networks already there.
+  // After a restart the service finds the trial networks already there. The second command only waits:
+  // some versions of Compose would replace the container, and with it lose the networks joined above.
   docker('compose', 'restart', 'gateway');
-  docker('compose', 'up', '--wait', 'gateway', 'canned-model');
+  docker('compose', 'up', '--no-recreate', '--wait', 'gateway');
 
   expectOnlyControlAnswered();
 }, 120_000);
