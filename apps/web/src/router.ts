@@ -90,6 +90,19 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'task.view' } },
     },
     {
+      path: '/projects/:projectId/experiments',
+      component: () => import('./experiments/ExperimentsPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
+      path: '/projects/:projectId/experiments/:experimentId',
+      name: 'experiment-plan',
+      component: () => import('./experiments/PlanPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
       path: '/projects/:projectId/trials/:trialId',
       name: 'trial',
       component: () => import('./trials/TrialPage.vue'),
