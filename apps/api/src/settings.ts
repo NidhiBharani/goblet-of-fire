@@ -1,5 +1,6 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { z } from 'zod';
+import { networkPolicySchema } from './tasks/task.schema.js';
 
 /** Compose passes a setting left out of .env as empty text. */
 function optional<T extends z.ZodType>(setting: T) {
@@ -19,7 +20,10 @@ const environment = z
     SIGN_IN_TRIES_PER_ADDRESS: optional(z.coerce.number().int().positive().default(10)),
     SIGN_IN_PAUSE_MINUTES: optional(z.coerce.number().positive().default(15)),
     SESSION_DAYS: optional(z.coerce.number().positive().default(7)),
+    WIDEST_NETWORK_POLICY: optional(networkPolicySchema.default('no_internet')),
+    HARNESSES_FOLDER: optional(z.string().default('harnesses')),
     TEST_ACCOUNTS_PASSWORD: optional(z.string().optional()),
+    TEST_TASKS: optional(z.enum(['0', '1']).default('0')),
   })
   .transform((env) => ({
     databaseUrl: env.DATABASE_URL,
@@ -33,8 +37,14 @@ const environment = z
     signInTriesPerAddress: env.SIGN_IN_TRIES_PER_ADDRESS,
     signInPauseMinutes: env.SIGN_IN_PAUSE_MINUTES,
     sessionDays: env.SESSION_DAYS,
+    /** A trial of a task version that asks for more is refused. */
+    widestNetworkPolicy: env.WIDEST_NETWORK_POLICY,
+    /** Holds one folder for each harness, with its manifest. Only setup reads it. */
+    harnessesFolder: env.HARNESSES_FOLDER,
     /** Off unless set: setup then makes accounts for tests. */
     testAccountsPassword: env.TEST_ACCOUNTS_PASSWORD,
+    /** Off unless set: setup then adds the tasks that tests of trials run. */
+    testTasks: env.TEST_TASKS === '1',
   }));
 
 export type Settings = z.infer<typeof environment>;

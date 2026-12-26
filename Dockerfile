@@ -22,10 +22,16 @@ RUN pnpm --recursive build \
   && pnpm --filter @goblet/gateway deploy --legacy --prod /out/gateway \
   && pnpm --filter @goblet/canned-model deploy --legacy --prod /out/canned-model
 
+# What setup reads of each harness's folder: its manifest, and the tasks tests drive it with.
+FROM node AS harnesses
+COPY python/harnesses /harnesses
+RUN find /harnesses -type f ! -name manifest.json ! -name test-tasks.json -delete
+
 FROM node AS api
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/api ./
+COPY --from=harnesses /harnesses ./harnesses
 USER node
 CMD ["node", "dist/main.js"]
 

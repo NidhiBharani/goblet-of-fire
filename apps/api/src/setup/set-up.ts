@@ -2,7 +2,9 @@ import { writePasswordLink } from '../accounts/password-links.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Settings } from '../settings.js';
+import { prepareSampleProject } from './sample-project.js';
 import { prepareTestAccounts } from './test-accounts.js';
+import { prepareTestTasks } from './test-tasks.js';
 
 interface SetupOptions {
   /** Write a new link for the first admin, even if theirs still works or they have a password. */
@@ -21,9 +23,20 @@ export async function setUp(settings: Settings, { newLink, write }: SetupOptions
     const lines = await database.$transaction(async (transaction) => {
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(${SETUP_LOCK})`;
       const admin = await prepareFirstAdmin(transaction, settings, newLink);
+      const { harnessesFolder } = settings;
+      const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder);
+      if (settings.testTasks) {
+        await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
+      }
       const password = settings.testAccountsPassword;
       if (password === undefined) return admin.lines;
-      return [...admin.lines, ...(await prepareTestAccounts(transaction, password, admin.id))];
+      const lines = await prepareTestAccounts(transaction, {
+        password,
+        adminId: admin.id,
+        sampleProjectId: sample.id,
+        harnessesFolder,
+      });
+      return [...admin.lines, ...lines];
     });
     // Only after the change is saved, so the log never holds a link that does not exist.
     for (const line of lines) write(line);

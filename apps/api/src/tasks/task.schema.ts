@@ -1,0 +1,58 @@
+import type { Check } from '@goblet/contracts';
+import { z } from 'zod';
+
+/** What a trial's container may reach (ADR-0007), narrowest first. */
+export const networkPolicies = ['no_internet', 'limited', 'internet'] as const;
+export const networkPolicySchema = z.enum(networkPolicies);
+export type NetworkPolicy = z.infer<typeof networkPolicySchema>;
+
+export const networkPolicyNames: Record<NetworkPolicy, string> = {
+  no_internet: 'No internet',
+  limited: 'Limited',
+  internet: 'Internet',
+};
+
+const checkTypeSchema = z.enum([
+  'file_exists',
+  'file_content_equals',
+  'file_content_contains',
+  'final_answer_equals',
+  'final_answer_contains',
+  'final_answer_matches',
+] satisfies Check['type'][]);
+export type CheckType = Check['type'];
+
+const taskSummarySchema = z.object({
+  versionId: z.string(),
+  name: z.string(),
+  number: z.number(),
+  /** One for each check, in order. */
+  checkTypes: z.array(checkTypeSchema),
+  networkPolicy: networkPolicySchema,
+});
+export type TaskSummary = z.infer<typeof taskSummarySchema>;
+
+/** What `GET /api/projects/:projectId/tasks` answers: each task at its newest version. */
+export const taskListSchema = z.array(taskSummarySchema);
+
+/** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
+export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
+  /** Why the version was made. */
+  note: z.string(),
+  contentHash: z.string(),
+  question: z.string(),
+  startingFiles: z.array(z.object({ path: z.string(), content: z.string() })),
+  checks: z.array(
+    z.object({
+      name: z.string(),
+      type: checkTypeSchema,
+      /** The file it looks at, or null when it looks at the final answer. */
+      path: z.string().nullable(),
+      /** The text or pattern it expects, or null when the file only has to be there. */
+      expected: z.string().nullable(),
+    }),
+  ),
+  allowedDomains: z.array(z.string()),
+});
+export type TaskVersionAnswer = z.infer<typeof taskVersionSchema>;
+export type CheckAnswer = TaskVersionAnswer['checks'][number];
