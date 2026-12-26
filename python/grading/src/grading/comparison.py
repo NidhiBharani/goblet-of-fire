@@ -1,10 +1,12 @@
-"""Compares a config with the baseline from the trial results of both.
+"""Compares the configs of an experiment with its baseline, from the trial results.
 
-The method is docs/prd/rules.md, Verdict method, steps 3 to 8. The task is the unit of analysis:
+The method is docs/prd/rules.md, Verdict method, steps 3 to 10. The task is the unit of analysis:
 repeated trials say more about a task and are never further tasks (ADR-0005).
 """
 
+from collections import Counter
 from collections.abc import Sequence
+from dataclasses import dataclass, replace
 from statistics import fmean
 from typing import Literal
 
@@ -12,19 +14,31 @@ import numpy as np
 from numpy.typing import NDArray
 
 from contracts import (
+    ComparedTask,
     ComparedTrial,
     ComparisonMethod,
+    ComparisonOutcome,
     ComparisonRequest,
     ComparisonResult,
+    ExperimentCancelled,
     FailedCount,
     FailedTrials,
+    FlipsIfMissingFailed,
+    GroupNotPlanned,
+    GroupOutcome,
+    GroupPassRate,
+    GroupVariation,
     Interval,
     MainTasksResult,
     OtherTasksResult,
+    PlannedComparison,
     ScoredCount,
     TaskDifference,
+    TaskGroup,
     TaskLeftOut,
     TaskPassRate,
+    TooFewMainTasks,
+    TooManyUnscored,
 )
 
 RESAMPLES = 10_000
@@ -33,69 +47,389 @@ RESAMPLES = 10_000
 MOST_TASKS_FOR_EVERY_ARRANGEMENT = 20
 RANDOM_ARRANGEMENTS = 10_000
 
+FEWEST_MAIN_TASKS = 10
+
+type Verdict = Literal["better", "worse", "inconclusive", "same"]
+type StoppingRule = (
+    TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned
+)
+
+
+@dataclass(frozen=True)
+class _Count:
+    """One config's trials on one task."""
+
+    passed: int
+    failed: int
+    not_scored: int
+    awaiting_diagnosis: int
+    """Those left out. Counted as failures, they are failed trials like any other."""
+
+    @property
+    def scored(self) -> int:
+        return self.passed + self.failed
+
+    @property
+    def missing(self) -> int:
+        return self.not_scored + self.awaiting_diagnosis
+
+    @property
+    def trials(self) -> int:
+        return self.scored + self.missing
+
+    @property
+    def mostly_scored(self) -> bool:
+        return 2 * self.scored > self.trials
+
+    def with_missing_failed(self) -> _Count:
+        return _Count(self.passed, self.failed + self.missing, 0, 0)
+
+
+@dataclass(frozen=True)
+class _Task:
+    """One task with the trials of the baseline and of the config compared with it."""
+
+    task: str
+    main: bool
+    baseline: _Count
+    config: _Count
+
+    @property
+    def is_compared(self) -> bool:
+        return self.baseline.mostly_scored and self.config.mostly_scored
+
+
+@dataclass(frozen=True)
+class _Comparison:
+    """One config on the tasks that one set of figures is about: all of them, or one group."""
+
+    config: str
+    group: TaskGroup | None
+    planned: bool
+    tasks: list[_Task]
+
+    @property
+    def counts(self) -> list[_Count]:
+        return [count for task in self.tasks for count in (task.baseline, task.config)]
+
+    def with_missing_failed(self) -> _Comparison:
+        return replace(
+            self,
+            tasks=[
+                replace(
+                    task,
+                    baseline=task.baseline.with_missing_failed(),
+                    config=task.config.with_missing_failed(),
+                )
+                for task in self.tasks
+            ],
+        )
+
+
+@dataclass(frozen=True)
+class _Step:
+    """Where a comparison stands in the Holm correction."""
+
+    corrected_p_value: float
+    level: float
+
+
+@dataclass(frozen=True)
+class _Reading:
+    """What a comparison shows, before any rule can stop its verdict."""
+
+    differences: list[TaskDifference]
+    verdict: Verdict | None
+    main_tasks: MainTasksResult | None
+
 
 def compare(request: ComparisonRequest) -> ComparisonResult:
-    tasks: list[TaskDifference] = []
-    left_out: list[TaskLeftOut] = []
-    for task in request.tasks:
-        counts = _scored(task.baseline), _scored(task.config)
-        if any(2 * count.scored <= count.trials for count in counts):
-            left_out.append(
-                TaskLeftOut(task=task.task, main=task.main, baseline=counts[0], config=counts[1])
+    comparisons = [
+        comparison
+        for planned in request.comparisons
+        for comparison in _comparisons(request, planned)
+    ]
+    as_scored = _read(comparisons, request)
+    missing = [count for comparison in comparisons for count in comparison.counts if count.missing]
+    # One config's missing trials can move the correction of every comparison.
+    if_missing_failed = (
+        _read([each.with_missing_failed() for each in comparisons], request)
+        if missing
+        else as_scored
+    )
+    outcomes: list[ComparisonOutcome] = []
+    for comparison, reading, if_failed in zip(
+        comparisons, as_scored, if_missing_failed, strict=True
+    ):
+        stopped_by = _stopping_rules(request, comparison)
+        # Only a verdict that would otherwise be given can flip.
+        if not stopped_by and if_failed.verdict != reading.verdict:
+            stopped_by = _flip(reading.verdict, if_failed.verdict, _score_missing(missing))
+        verdict = "no_verdict" if stopped_by or reading.verdict is None else reading.verdict
+        others = [task for task in reading.differences if not task.main]
+        other_tasks = _other_tasks(others) if others else None
+        if comparison.group:
+            # A comparison comes before its groups.
+            outcomes[-1].groups.append(
+                GroupOutcome(
+                    grouping=comparison.group.grouping,
+                    group=comparison.group.group,
+                    verdict=verdict,
+                    stopped_by=stopped_by,
+                    main_tasks=reading.main_tasks,
+                    other_tasks=other_tasks,
+                )
             )
-            continue
-        baseline, config = _pass_rate(task.baseline), _pass_rate(task.config)
-        tasks.append(
-            TaskDifference(
-                task=task.task,
-                main=task.main,
-                baseline=baseline,
-                config=config,
-                difference=config.pass_rate - baseline.pass_rate,
+        else:
+            outcomes.append(
+                ComparisonOutcome(
+                    config=comparison.config,
+                    verdict=verdict,
+                    stopped_by=stopped_by,
+                    main_tasks=reading.main_tasks,
+                    other_tasks=other_tasks,
+                    tasks=reading.differences,
+                    left_out=[
+                        TaskLeftOut(
+                            task=task.task,
+                            main=task.main,
+                            baseline=_scored(task.baseline),
+                            config=_scored(task.config),
+                        )
+                        for task in comparison.tasks
+                        if not task.is_compared
+                    ],
+                    groups=[],
+                )
             )
-        )
-    main = [task for task in tasks if task.main]
-    others = [task for task in tasks if not task.main]
-    every_arrangement = len(main) <= MOST_TASKS_FOR_EVERY_ARRANGEMENT
-    arrangements = 2 ** len(main) if every_arrangement else RANDOM_ARRANGEMENTS
     return ComparisonResult(
-        main_tasks=_main_tasks(main, request.level, request.seed) if main else None,
-        other_tasks=_other_tasks(others) if others else None,
-        tasks=tasks,
-        left_out=left_out,
+        comparisons=outcomes,
+        variations=_variations(request),
         method=ComparisonMethod(
             test="paired_permutation",
-            arrangements=arrangements if main else 0,
-            every_arrangement=every_arrangement,
+            correction="holm",
+            comparisons=sum(comparison.planned for comparison in comparisons),
             resamples=RESAMPLES,
             seed=request.seed,
         ),
     )
 
 
-def _scored(trials: Sequence[ComparedTrial]) -> ScoredCount:
-    scored = sum(trial.result != "not_scored" for trial in trials)
-    return ScoredCount(scored=scored, trials=len(trials))
+def _groups(request: ComparisonRequest) -> list[TaskGroup]:
+    """Every group of the request once, in the order it first names them."""
+    groups: list[TaskGroup] = []
+    for task in request.tasks:
+        groups.extend(group for group in task.groups if group not in groups)
+    return groups
 
 
-def _pass_rate(trials: Sequence[ComparedTrial]) -> TaskPassRate:
-    passed = sum(trial.result == "passed" for trial in trials)
-    scored = _scored(trials).scored
-    return TaskPassRate(passed=passed, scored=scored, pass_rate=passed / scored)
+def _comparisons(request: ComparisonRequest, planned: PlannedComparison) -> list[_Comparison]:
+    """The config on all the tasks, then on each group of them."""
+    tasks = [
+        _Task(task.task, task.main, _count(task.baseline, request), _count(trials, request))
+        for task in request.tasks
+        for trials in [_trials(task, planned.config)]
+    ]
+    return [
+        _Comparison(planned.config, None, planned=True, tasks=tasks),
+        *(
+            _Comparison(
+                planned.config,
+                group,
+                planned=group in planned.planned_groups,
+                tasks=[
+                    counted
+                    for counted, task in zip(tasks, request.tasks, strict=True)
+                    if group in task.groups
+                ],
+            )
+            for group in _groups(request)
+        ),
+    ]
 
 
-def _main_tasks(tasks: Sequence[TaskDifference], level: float, seed: int) -> MainTasksResult:
+def _trials(task: ComparedTask, config: str) -> list[ComparedTrial]:
+    [trials] = [side.trials for side in task.configs if side.config == config]
+    return trials
+
+
+def _variations(request: ComparisonRequest) -> list[GroupVariation]:
+    """For each grouping, the config whose pass rate has the widest range. Of two that are equal it
+    is the first, the baseline before the others."""
+    sides = {request.baseline: [_count(task.baseline, request) for task in request.tasks]}
+    for planned in request.comparisons:
+        trials = [_trials(task, planned.config) for task in request.tasks]
+        sides[planned.config] = [_count(each, request) for each in trials]
+    widest: dict[str, GroupVariation] = {}
+    for config, counts in sides.items():
+        rates: dict[str, list[GroupPassRate]] = {}
+        for group in _groups(request):
+            passed = [
+                count.passed / count.scored
+                for count, task in zip(counts, request.tasks, strict=True)
+                if group in task.groups and count.mostly_scored
+            ]
+            if passed:
+                rate = GroupPassRate(group=group.group, pass_rate=fmean(passed))
+                rates.setdefault(group.grouping, []).append(rate)
+        for grouping, of_groups in rates.items():
+            highest = max(of_groups, key=lambda rate: rate.pass_rate)
+            lowest = min(of_groups, key=lambda rate: rate.pass_rate)
+            difference = highest.pass_rate - lowest.pass_rate
+            # Rates that are equal on paper can differ in their last digits.
+            if difference > (widest[grouping].difference if grouping in widest else 0) + 1e-9:
+                widest[grouping] = GroupVariation(
+                    grouping=grouping,
+                    config=config,
+                    highest=highest,
+                    lowest=lowest,
+                    difference=difference,
+                )
+    return list(widest.values())
+
+
+def _count(trials: Sequence[ComparedTrial], request: ComparisonRequest) -> _Count:
+    results = Counter(trial.result for trial in trials)
+    awaiting = results["awaiting_diagnosis"]
+    left_out = awaiting if request.awaiting_diagnosis == "leave_out" else 0
+    return _Count(
+        passed=results["passed"],
+        failed=results["failed"] + awaiting - left_out,
+        not_scored=results["not_scored"],
+        awaiting_diagnosis=left_out,
+    )
+
+
+def _read(comparisons: Sequence[_Comparison], request: ComparisonRequest) -> list[_Reading]:
+    differences = [
+        [_difference(task) for task in comparison.tasks if task.is_compared]
+        for comparison in comparisons
+    ]
+    main = [[task for task in tasks if task.main] for tasks in differences]
+    p_values = [_p_value(tasks, request.seed) for tasks in main]
+    planned = [index for index, comparison in enumerate(comparisons) if comparison.planned]
+    corrected = _holm([p_values[index] for index in planned], request.level)
+    steps = dict(zip(planned, corrected, strict=True))
+    return [
+        _Reading(tasks, *_main_tasks(main[index], p_values[index], steps.get(index), request))
+        for index, tasks in enumerate(differences)
+    ]
+
+
+def _stopping_rules(
+    request: ComparisonRequest,
+    comparison: _Comparison,
+) -> list[StoppingRule]:
+    if request.cancelled:
+        # The others could be put right, and this one cannot.
+        fix = "Run the experiment again: a cancelled one never gets a verdict."
+        return [ExperimentCancelled(rule="cancelled", fix=fix)]
+    rules: list[StoppingRule] = []
+    main = [task for task in comparison.tasks if task.main]
+    left_out = [task for task in main if not task.is_compared]
+    compared = len(main) - len(left_out)
+    if compared < FEWEST_MAIN_TASKS:
+        fix = f"Compare at least {FEWEST_MAIN_TASKS} main tasks."
+        if left_out:
+            fix += f" {len(left_out)} more had too few scored trials. "
+            fix += _score_missing(
+                [count for task in left_out for count in (task.baseline, task.config)]
+            )
+        rules.append(
+            TooFewMainTasks(
+                rule="too_few_main_tasks", main_tasks=compared, needed=FEWEST_MAIN_TASKS, fix=fix
+            )
+        )
+    for config, counts in (
+        (request.baseline, [task.baseline for task in comparison.tasks]),
+        (comparison.config, [task.config for task in comparison.tasks]),
+    ):
+        missing = sum(count.missing for count in counts)
+        trials = sum(count.trials for count in counts)
+        if missing and missing / trials > request.maximum_unscored:
+            rules.append(
+                TooManyUnscored(
+                    rule="too_many_unscored",
+                    config=config,
+                    unscored=missing,
+                    trials=trials,
+                    share=missing / trials,
+                    maximum=request.maximum_unscored,
+                    fix=f"At most {100 * request.maximum_unscored:g}% may be missing. "
+                    + _score_missing(counts),
+                )
+            )
+    if not comparison.planned:
+        fix = "Plan a verdict for this group in a new experiment, before it runs."
+        rules.append(GroupNotPlanned(rule="not_planned", fix=fix))
+    return rules
+
+
+def _flip(verdict: Verdict | None, if_failed: Verdict | None, fix: str) -> list[StoppingRule]:
+    if not verdict or not if_failed:
+        return []
+    return [
+        FlipsIfMissingFailed(
+            rule="flips_if_missing_failed", verdict=verdict, verdict_if_failed=if_failed, fix=fix
+        )
+    ]
+
+
+def _score_missing(counts: Sequence[_Count]) -> str:
+    """How to get a scored result for the trials that are missing."""
+    fixes: list[str] = []
+    if any(count.not_scored for count in counts):
+        fixes.append("Run the trials that were not scored again.")
+    if any(count.awaiting_diagnosis for count in counts):
+        fixes.append("Diagnose the trials that await it, or count them as failures.")
+    return " ".join(fixes)
+
+
+def _scored(count: _Count) -> ScoredCount:
+    return ScoredCount(scored=count.scored, trials=count.trials)
+
+
+def _pass_rate(count: _Count) -> TaskPassRate:
+    return TaskPassRate(
+        passed=count.passed, scored=count.scored, pass_rate=count.passed / count.scored
+    )
+
+
+def _difference(task: _Task) -> TaskDifference:
+    baseline, config = _pass_rate(task.baseline), _pass_rate(task.config)
+    return TaskDifference(
+        task=task.task,
+        main=task.main,
+        baseline=baseline,
+        config=config,
+        difference=config.pass_rate - baseline.pass_rate,
+    )
+
+
+def _holm(p_values: Sequence[float], level: float) -> list[_Step]:
+    """The Holm correction: the smallest p-value meets the strictest bar, the next a lower one."""
+    steps: dict[int, _Step] = {}
+    corrected = 0.0
+    for place, index in enumerate(sorted(range(len(p_values)), key=lambda i: p_values[i])):
+        left = len(p_values) - place
+        # A corrected p-value is never below that of a smaller one.
+        corrected = max(corrected, min(left * p_values[index], 1))
+        steps[index] = _Step(corrected, 1 - (1 - level) / left)
+    return [steps[index] for index in range(len(p_values))]
+
+
+def _main_tasks(
+    tasks: Sequence[TaskDifference], p_value: float, step: _Step | None, request: ComparisonRequest
+) -> tuple[Verdict | None, MainTasksResult | None]:
+    """What the main tasks show. With no step in the correction they show it without a verdict."""
+    if not tasks:
+        return None, None
     difference = fmean(task.difference for task in tasks)
-    # Each has its own random numbers, so that neither depends on how many the other takes.
-    for_interval, for_test = np.random.default_rng(seed).spawn(2)
-    interval = _interval(tasks, level, for_interval)
-    p_value = _p_value([task.difference for task in tasks], for_test)
-    verdict: Literal["better", "worse", "inconclusive"] = "inconclusive"
-    if p_value < 1 - level:
-        verdict = "better" if difference > 0 else "worse"
+    interval = _interval(tasks, step.level if step else request.level, request.seed)
+    verdict = _verdict(difference, interval, step, request) if step else None
     hidden_gap = max(abs(interval.low), abs(interval.high)) if verdict == "inconclusive" else None
-    return MainTasksResult(
-        verdict=verdict,
+    every_arrangement = len(tasks) <= MOST_TASKS_FOR_EVERY_ARRANGEMENT
+    return verdict, MainTasksResult(
         tasks=len(tasks),
         baseline_pass_rate=fmean(task.baseline.pass_rate for task in tasks),
         config_pass_rate=fmean(task.config.pass_rate for task in tasks),
@@ -104,8 +438,23 @@ def _main_tasks(tasks: Sequence[TaskDifference], level: float, seed: int) -> Mai
         failed_trials=_failed_trials(tasks),
         interval=interval,
         p_value=p_value,
+        corrected_p_value=step.corrected_p_value if step else None,
+        arrangements=2 ** len(tasks) if every_arrangement else RANDOM_ARRANGEMENTS,
+        every_arrangement=every_arrangement,
         largest_hidden_gap=hidden_gap,
     )
+
+
+def _verdict(
+    difference: float, interval: Interval, step: _Step, request: ComparisonRequest
+) -> Verdict:
+    smallest = request.minimum_difference
+    # Once a minimum is set, a difference known to be smaller does not count, however sure it is.
+    if smallest is not None and -smallest < interval.low and interval.high < smallest:
+        return "same"
+    if step.corrected_p_value < 1 - request.level:
+        return "better" if difference > 0 else "worse"
+    return "inconclusive"
 
 
 def _other_tasks(tasks: Sequence[TaskDifference]) -> OtherTasksResult:
@@ -129,14 +478,20 @@ def _failed(rates: Sequence[TaskPassRate]) -> FailedCount:
     return FailedCount(failed=scored - sum(rate.passed for rate in rates), scored=scored)
 
 
-def _interval(
-    tasks: Sequence[TaskDifference], level: float, random: np.random.Generator
-) -> Interval:
+def _random(seed: int) -> tuple[np.random.Generator, np.random.Generator]:
+    """The random numbers of the interval and of the test: neither depends on how many the other
+    takes. Every comparison starts from the same seed, so none depends on which others there are."""
+    for_interval, for_test = np.random.default_rng(seed).spawn(2)
+    return for_interval, for_test
+
+
+def _interval(tasks: Sequence[TaskDifference], level: float, seed: int) -> Interval:
     """A bootstrap over tasks, then over the scored trials within each task drawn."""
     if all(task.difference == 0 for task in tasks):
         # The resamples would show no doubt at all.
         limit = min(3 / len(tasks), 1)
         return Interval(level=level, low=-limit, high=limit)
+    random, _ = _random(seed)
     drawn = random.integers(len(tasks), size=(RESAMPLES, len(tasks)))
 
     def pass_rates(rates: Sequence[TaskPassRate]) -> NDArray[np.float64]:
@@ -151,8 +506,10 @@ def _interval(
     return Interval(level=level, low=float(low), high=float(high))
 
 
-def _p_value(differences: Sequence[float], random: np.random.Generator) -> float:
-    """The paired permutation test: two-sided, flipping the sign of each task's difference."""
+def _p_value(tasks: Sequence[TaskDifference], seed: int) -> float:
+    """The paired permutation test: two-sided, flipping the sign of each task's difference. With no
+    task there is one arrangement, the observed one, and the p-value is 1."""
+    differences = [task.difference for task in tasks]
     # Sums that are equal on paper can differ in their last digits.
     observed = abs(sum(differences)) - 1e-9
     if len(differences) <= MOST_TASKS_FOR_EVERY_ARRANGEMENT:
@@ -160,6 +517,7 @@ def _p_value(differences: Sequence[float], random: np.random.Generator) -> float
         for difference in differences:
             sums = np.concatenate((sums + difference, sums - difference))
         return float(np.mean(np.abs(sums) >= observed))
+    _, random = _random(seed)
     signs = random.choice((-1.0, 1.0), size=(RANDOM_ARRANGEMENTS, len(differences)))
     as_far = np.count_nonzero(np.abs(signs @ np.array(differences)) >= observed)
     # A random choice may miss the observed arrangement, so it is counted beside them.
