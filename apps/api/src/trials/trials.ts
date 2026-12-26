@@ -98,9 +98,9 @@ export class Trials {
 
   async read(projectId: string, id: string): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
-    const [trial] = await this.database.$transaction(
-      [
-        this.database.trial.findUnique({
+    const trial = await this.database.$transaction(
+      (transaction) =>
+        transaction.trial.findUnique({
           where: { id, projectId },
           include: {
             configVersion: { include: { config: true } },
@@ -112,9 +112,8 @@ export class Trials {
             checkResults: { orderBy: { position: 'asc' } },
           },
         }),
-      ],
       // This is several queries. All must see one moment, or a trial that is being graded could
-      // have its result and not yet its state.
+      // have its result and not yet its state. Prisma opens no transaction for a list of one.
       { isolationLevel: 'RepeatableRead' },
     );
     if (!trial) throw noSuchTrial();

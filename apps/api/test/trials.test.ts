@@ -4,6 +4,7 @@ import { Redis } from 'ioredis';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Database } from '../src/database/database.js';
+import { trialSchema } from '../src/trials/trial.schema.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 import { freePort } from './services.js';
 
@@ -271,6 +272,39 @@ test.each([
   await database.$disconnect();
 
   expect((await read(id)).body).toMatchObject({ state, result: null, attempts: [{ ending }] });
+});
+
+test('a trial read while it is graded shows its state and its result of one moment', async () => {
+  const id = await startedId();
+  const database = new Database(platform.settings());
+  const attempt = await database.attempt.create({
+    data: { trialId: id, number: 1, state: 'completed' },
+  });
+  const save = async (state: 'completed' | 'graded') =>
+    database.$transaction([
+      database.attempt.update({
+        where: { id: attempt.id },
+        data: { state, ending: state === 'graded' ? 'passed' : null },
+      }),
+      database.trial.update({ where: { id }, data: { state } }),
+    ]);
+  await save('completed');
+  const saves = (async () => {
+    for (let turn = 0; turn < 200; turn += 1) {
+      await save('graded');
+      await save('completed');
+    }
+    return 'saved';
+  })();
+
+  const seen = new Set<string>();
+  do {
+    const { state, result } = trialSchema.parse((await read(id)).body);
+    seen.add(`${state} ${String(result)}`);
+  } while ((await Promise.race([saves, Promise.resolve('saving')])) === 'saving');
+  await database.$disconnect();
+
+  expect([...seen].sort()).toEqual(['completed null', 'graded passed']);
 });
 
 test('a saved version is never changed or removed, not even in the database', async () => {
