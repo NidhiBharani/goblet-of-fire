@@ -842,13 +842,36 @@
       }
     },
     "ComparisonRequest": {
-      "description": "The trial results of one config and of the baseline on the same tasks, for the grading service to compare.",
+      "description": "The trial results of an experiment, for the grading service to compare each config with the baseline.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["tasks", "level", "seed"],
+      "required": [
+        "baseline",
+        "comparisons",
+        "tasks",
+        "level",
+        "minimum_difference",
+        "maximum_unscored",
+        "awaiting_diagnosis",
+        "cancelled",
+        "seed"
+      ],
       "properties": {
+        "baseline": {
+          "description": "The baseline's id, given back where the result names a config.",
+          "type": "string",
+          "minLength": 1
+        },
+        "comparisons": {
+          "description": "The comparisons planned before the run, each config once. The correction counts them all.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/PlannedComparison"
+          }
+        },
         "tasks": {
-          "description": "Each task once: more trials of a task go in its lists and never make it a second task.",
+          "description": "Each task once: more trials of a task go in its lists and never make it a second task. Every task has the trials of every config compared.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -856,10 +879,31 @@
           }
         },
         "level": {
-          "description": "The confidence level of the interval, such as 0.95. A verdict needs a p-value below 1 minus this level.",
+          "description": "The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.",
           "type": "number",
           "exclusiveMinimum": 0,
           "exclusiveMaximum": 1
+        },
+        "minimum_difference": {
+          "description": "The smallest difference that matters, as a fraction: 0.05 is 5 points. Null when none was set, and then no verdict is Same.",
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "maximum_unscored": {
+          "description": "The largest share of a config's trials that may be not scored before there is no verdict. The platform's default is 0.05.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "awaiting_diagnosis": {
+          "description": "What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.",
+          "type": "string",
+          "enum": ["count_as_failures", "leave_out"]
+        },
+        "cancelled": {
+          "description": "Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.",
+          "type": "boolean"
         },
         "seed": {
           "description": "Where the random numbers start. The same request with the same seed gives the same result.",
@@ -868,11 +912,49 @@
         }
       }
     },
-    "ComparedTask": {
-      "description": "One task, with every trial that each side had on it.",
+    "PlannedComparison": {
+      "description": "One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["task", "main", "baseline", "config"],
+      "required": ["config", "planned_groups"],
+      "properties": {
+        "config": {
+          "description": "The config's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "planned_groups": {
+          "description": "The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskGroup"
+          }
+        }
+      }
+    },
+    "TaskGroup": {
+      "description": "Tasks that belong together, by one way of grouping them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "group"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by, such as agent, grader type or what a task measures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id, such as one agent's.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ComparedTask": {
+      "description": "One task, with every trial that each config had on it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "groups", "baseline", "configs"],
       "properties": {
         "task": {
           "description": "The task's id, given back with its figures.",
@@ -883,18 +965,44 @@
           "description": "Whether it is one of the main tasks, which alone decide the verdict.",
           "type": "boolean"
         },
+        "groups": {
+          "description": "The groups it is in, for the figures by group. A task can be in several, or in none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskGroup"
+          }
+        },
         "baseline": {
           "description": "The baseline's trials.",
           "type": "array",
-          "minItems": 1,
           "items": {
             "$ref": "#/$defs/ComparedTrial"
           }
         },
-        "config": {
-          "description": "The trials of the config compared with it.",
+        "configs": {
+          "description": "The trials of each config compared with it.",
           "type": "array",
           "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ConfigTrials"
+          }
+        }
+      }
+    },
+    "ConfigTrials": {
+      "description": "One config's trials on one task.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config", "trials"],
+      "properties": {
+        "config": {
+          "description": "The config's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "trials": {
+          "description": "Its trials.",
+          "type": "array",
           "items": {
             "$ref": "#/$defs/ComparedTrial"
           }
@@ -908,9 +1016,9 @@
       "required": ["result"],
       "properties": {
         "result": {
-          "description": "How its trial result counts. Not scored is left out of the pass rate.",
+          "description": "How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.",
           "type": "string",
-          "enum": ["passed", "failed", "not_scored"]
+          "enum": ["passed", "failed", "awaiting_diagnosis", "not_scored"]
         }
       }
     },
@@ -918,8 +1026,60 @@
       "description": "The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["main_tasks", "other_tasks", "tasks", "left_out", "method"],
+      "required": ["comparisons", "variations", "method"],
       "properties": {
+        "comparisons": {
+          "description": "One for each planned comparison, in the order of the request.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ComparisonOutcome"
+          }
+        },
+        "variations": {
+          "description": "For each way of grouping, the config that depends most on the group.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupVariation"
+          }
+        },
+        "method": {
+          "$ref": "#/$defs/ComparisonMethod"
+        }
+      }
+    },
+    "ComparisonOutcome": {
+      "description": "What one config shows against the baseline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config",
+        "verdict",
+        "stopped_by",
+        "main_tasks",
+        "other_tasks",
+        "tasks",
+        "left_out",
+        "groups"
+      ],
+      "properties": {
+        "config": {
+          "description": "The config's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "description": "Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same", "no_verdict"]
+        },
+        "stopped_by": {
+          "description": "Every rule that stopped the verdict. Empty when there is one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoppingRule"
+          }
+        },
         "main_tasks": {
           "description": "Null when every main task was left out, or there was none.",
           "anyOf": [
@@ -956,8 +1116,221 @@
             "$ref": "#/$defs/TaskLeftOut"
           }
         },
-        "method": {
-          "$ref": "#/$defs/ComparisonMethod"
+        "groups": {
+          "description": "The same figures for each group of tasks, in the order the request first names them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupOutcome"
+          }
+        }
+      }
+    },
+    "GroupOutcome": {
+      "description": "What one config shows against the baseline on one group of tasks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "group", "verdict", "stopped_by", "main_tasks", "other_tasks"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "description": "Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same", "no_verdict"]
+        },
+        "stopped_by": {
+          "description": "Every rule that stopped the verdict. Empty when there is one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoppingRule"
+          }
+        },
+        "main_tasks": {
+          "description": "Null when every main task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MainTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "other_tasks": {
+          "description": "Null when every other task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtherTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StoppingRule": {
+      "description": "A rule that stopped a verdict, and what would fix it.",
+      "type": "object",
+      "required": ["rule"],
+      "discriminator": {
+        "propertyName": "rule"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TooFewMainTasks"
+        },
+        {
+          "$ref": "#/$defs/TooManyUnscored"
+        },
+        {
+          "$ref": "#/$defs/FlipsIfMissingFailed"
+        },
+        {
+          "$ref": "#/$defs/ExperimentCancelled"
+        },
+        {
+          "$ref": "#/$defs/GroupNotPlanned"
+        }
+      ]
+    },
+    "TooFewMainTasks": {
+      "description": "Too few main tasks were left to compare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "main_tasks", "needed", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "too_few_main_tasks"
+        },
+        "main_tasks": {
+          "description": "How many there were.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "needed": {
+          "description": "How many a verdict needs.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "TooManyUnscored": {
+      "description": "Too large a share of one config's trials was not scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "config", "unscored", "trials", "share", "maximum", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "too_many_unscored"
+        },
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "unscored": {
+          "description": "Its trials that were not scored, and those left out while they await diagnosis.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "trials": {
+          "description": "All its trials.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "share": {
+          "description": "The first divided by the second.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "maximum": {
+          "description": "The largest share the request allows.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "FlipsIfMissingFailed": {
+      "description": "The verdict would be another one if every trial that was not scored had failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "verdict", "verdict_if_failed", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "flips_if_missing_failed"
+        },
+        "verdict": {
+          "description": "The verdict without them.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same"]
+        },
+        "verdict_if_failed": {
+          "description": "The verdict with each of them, in every config, counted as a failure.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same"]
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ExperimentCancelled": {
+      "description": "The experiment was cancelled.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "cancelled"
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "GroupNotPlanned": {
+      "description": "No verdict was planned for this group before the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "not_planned"
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
         }
       }
     },
@@ -966,7 +1339,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "verdict",
         "tasks",
         "baseline_pass_rate",
         "config_pass_rate",
@@ -975,14 +1347,12 @@
         "failed_trials",
         "interval",
         "p_value",
+        "corrected_p_value",
+        "arrangements",
+        "every_arrangement",
         "largest_hidden_gap"
       ],
       "properties": {
-        "verdict": {
-          "description": "Better or worse when the p-value is below 1 minus the level, otherwise inconclusive.",
-          "type": "string",
-          "enum": ["better", "worse", "inconclusive"]
-        },
         "tasks": {
           "description": "How many main tasks were compared.",
           "type": "integer",
@@ -1023,6 +1393,21 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 1
+        },
+        "corrected_p_value": {
+          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.",
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "arrangements": {
+          "description": "How many arrangements of signs the test tried.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "every_arrangement": {
+          "description": "Whether those were all there are, or a random choice of them.",
+          "type": "boolean"
         },
         "largest_hidden_gap": {
           "description": "The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.",
@@ -1076,7 +1461,7 @@
       "required": ["level", "low", "high"],
       "properties": {
         "level": {
-          "description": "The confidence level, such as 0.95.",
+          "description": "The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.",
           "type": "number",
           "exclusiveMinimum": 0,
           "exclusiveMaximum": 1
@@ -1216,7 +1601,56 @@
         "trials": {
           "description": "All its trials.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
+        }
+      }
+    },
+    "GroupVariation": {
+      "description": "The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "config", "highest", "lowest", "difference"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "highest": {
+          "$ref": "#/$defs/GroupPassRate"
+        },
+        "lowest": {
+          "$ref": "#/$defs/GroupPassRate"
+        },
+        "difference": {
+          "description": "The highest minus the lowest.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "GroupPassRate": {
+      "description": "One config's pass rate on one group.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group", "pass_rate"],
+      "properties": {
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
@@ -1224,21 +1658,22 @@
       "description": "How the figures were worked out, so that they can be named and repeated.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["test", "arrangements", "every_arrangement", "resamples", "seed"],
+      "required": ["test", "correction", "comparisons", "resamples", "seed"],
       "properties": {
         "test": {
           "description": "The test behind the p-value: two-sided, on the mean of the main tasks' differences.",
           "type": "string",
           "const": "paired_permutation"
         },
-        "arrangements": {
-          "description": "How many arrangements of signs the test tried. Zero when there was no main task to compare.",
-          "type": "integer",
-          "minimum": 0
+        "correction": {
+          "description": "How the p-values are corrected for several comparisons. With m comparisons, the interval of the k-th smallest p-value has the level 1 - (1 - level) / (m - k + 1).",
+          "type": "string",
+          "const": "holm"
         },
-        "every_arrangement": {
-          "description": "Whether those were all there are, or a random choice of them.",
-          "type": "boolean"
+        "comparisons": {
+          "description": "How many planned comparisons the correction counts, those of one group included.",
+          "type": "integer",
+          "minimum": 1
         },
         "resamples": {
           "description": "How many resamples of tasks, then of trials within each task, the interval comes from.",

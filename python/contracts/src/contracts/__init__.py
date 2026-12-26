@@ -607,6 +607,24 @@ class CheckResult(Contract):
     """
 
 
+class TaskGroup(Contract):
+    """
+    Tasks that belong together, by one way of grouping them.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    grouping: Annotated[str, Field(min_length=1)]
+    """
+    What the tasks are grouped by, such as agent, grader type or what a task measures.
+    """
+    group: Annotated[str, Field(min_length=1)]
+    """
+    The group's id, such as one agent's.
+    """
+
+
 class ComparedTrial(Contract):
     """
     What a comparison needs to know of one trial.
@@ -615,9 +633,120 @@ class ComparedTrial(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
-    result: Literal["passed", "failed", "not_scored"]
+    result: Literal["passed", "failed", "awaiting_diagnosis", "not_scored"]
     """
-    How its trial result counts. Not scored is left out of the pass rate.
+    How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
+    """
+
+
+class TooFewMainTasks(Contract):
+    """
+    Too few main tasks were left to compare.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["too_few_main_tasks"]
+    main_tasks: Annotated[int, Field(ge=0)]
+    """
+    How many there were.
+    """
+    needed: Annotated[int, Field(ge=1)]
+    """
+    How many a verdict needs.
+    """
+    fix: Annotated[str, Field(min_length=1)]
+    """
+    What would fix it, in words.
+    """
+
+
+class TooManyUnscored(Contract):
+    """
+    Too large a share of one config's trials was not scored.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["too_many_unscored"]
+    config: Annotated[str, Field(min_length=1)]
+    """
+    The config's id, which can be the baseline's.
+    """
+    unscored: Annotated[int, Field(ge=1)]
+    """
+    Its trials that were not scored, and those left out while they await diagnosis.
+    """
+    trials: Annotated[int, Field(ge=1)]
+    """
+    All its trials.
+    """
+    share: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The first divided by the second.
+    """
+    maximum: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The largest share the request allows.
+    """
+    fix: Annotated[str, Field(min_length=1)]
+    """
+    What would fix it, in words.
+    """
+
+
+class FlipsIfMissingFailed(Contract):
+    """
+    The verdict would be another one if every trial that was not scored had failed.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["flips_if_missing_failed"]
+    verdict: Literal["better", "worse", "inconclusive", "same"]
+    """
+    The verdict without them.
+    """
+    verdict_if_failed: Literal["better", "worse", "inconclusive", "same"]
+    """
+    The verdict with each of them, in every config, counted as a failure.
+    """
+    fix: Annotated[str, Field(min_length=1)]
+    """
+    What would fix it, in words.
+    """
+
+
+class ExperimentCancelled(Contract):
+    """
+    The experiment was cancelled.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["cancelled"]
+    fix: Annotated[str, Field(min_length=1)]
+    """
+    What would fix it, in words.
+    """
+
+
+class GroupNotPlanned(Contract):
+    """
+    No verdict was planned for this group before the run.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["not_planned"]
+    fix: Annotated[str, Field(min_length=1)]
+    """
+    What would fix it, in words.
     """
 
 
@@ -649,7 +778,7 @@ class Interval(Contract):
     )
     level: Annotated[float, Field(gt=0.0, lt=1.0)]
     """
-    The confidence level, such as 0.95.
+    The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.
     """
     low: Annotated[float, Field(ge=-1.0, le=1.0)]
     """
@@ -721,9 +850,27 @@ class ScoredCount(Contract):
     """
     Scored trials.
     """
-    trials: Annotated[int, Field(ge=1)]
+    trials: Annotated[int, Field(ge=0)]
     """
     All its trials.
+    """
+
+
+class GroupPassRate(Contract):
+    """
+    One config's pass rate on one group.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    group: Annotated[str, Field(min_length=1)]
+    """
+    The group's id.
+    """
+    pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
     """
 
 
@@ -739,13 +886,13 @@ class ComparisonMethod(Contract):
     """
     The test behind the p-value: two-sided, on the mean of the main tasks' differences.
     """
-    arrangements: Annotated[int, Field(ge=0)]
+    correction: Literal["holm"]
     """
-    How many arrangements of signs the test tried. Zero when there was no main task to compare.
+    How the p-values are corrected for several comparisons. With m comparisons, the interval of the k-th smallest p-value has the level 1 - (1 - level) / (m - k + 1).
     """
-    every_arrangement: bool
+    comparisons: Annotated[int, Field(ge=1)]
     """
-    Whether those were all there are, or a random choice of them.
+    How many planned comparisons the correction counts, those of one group included.
     """
     resamples: Annotated[int, Field(ge=1)]
     """
@@ -943,29 +1090,39 @@ class GradeResult(Contract):
     """
 
 
-class ComparedTask(Contract):
+class PlannedComparison(Contract):
     """
-    One task, with every trial that each side had on it.
+    One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
-    task: Annotated[str, Field(min_length=1)]
+    config: Annotated[str, Field(min_length=1)]
     """
-    The task's id, given back with its figures.
+    The config's id, given back with its figures.
     """
-    main: bool
+    planned_groups: list[TaskGroup]
     """
-    Whether it is one of the main tasks, which alone decide the verdict.
+    The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.
     """
-    baseline: Annotated[list[ComparedTrial], Field(min_length=1)]
+
+
+class ConfigTrials(Contract):
     """
-    The baseline's trials.
+    One config's trials on one task.
     """
-    config: Annotated[list[ComparedTrial], Field(min_length=1)]
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    config: Annotated[str, Field(min_length=1)]
     """
-    The trials of the config compared with it.
+    The config's id.
+    """
+    trials: list[ComparedTrial]
+    """
+    Its trials.
     """
 
 
@@ -1029,25 +1186,57 @@ class TaskLeftOut(Contract):
     config: ScoredCount
 
 
-class ComparisonRequest(Contract):
+class GroupVariation(Contract):
     """
-    The trial results of one config and of the baseline on the same tasks, for the grading service to compare.
+    The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
-    tasks: Annotated[list[ComparedTask], Field(min_length=1)]
+    grouping: Annotated[str, Field(min_length=1)]
     """
-    Each task once: more trials of a task go in its lists and never make it a second task.
+    What the tasks are grouped by.
     """
-    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    config: Annotated[str, Field(min_length=1)]
     """
-    The confidence level of the interval, such as 0.95. A verdict needs a p-value below 1 minus this level.
+    The config's id, which can be the baseline's.
     """
-    seed: Annotated[int, Field(ge=0)]
+    highest: GroupPassRate
+    lowest: GroupPassRate
+    difference: Annotated[float, Field(gt=0.0, le=1.0)]
     """
-    Where the random numbers start. The same request with the same seed gives the same result.
+    The highest minus the lowest.
+    """
+
+
+class ComparedTask(Contract):
+    """
+    One task, with every trial that each config had on it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    task: Annotated[str, Field(min_length=1)]
+    """
+    The task's id, given back with its figures.
+    """
+    main: bool
+    """
+    Whether it is one of the main tasks, which alone decide the verdict.
+    """
+    groups: list[TaskGroup]
+    """
+    The groups it is in, for the figures by group. A task can be in several, or in none.
+    """
+    baseline: list[ComparedTrial]
+    """
+    The baseline's trials.
+    """
+    configs: Annotated[list[ConfigTrials], Field(min_length=1)]
+    """
+    The trials of each config compared with it.
     """
 
 
@@ -1059,10 +1248,6 @@ class MainTasksResult(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
-    verdict: Literal["better", "worse", "inconclusive"]
-    """
-    Better or worse when the p-value is below 1 minus the level, otherwise inconclusive.
-    """
     tasks: Annotated[int, Field(ge=1)]
     """
     How many main tasks were compared.
@@ -1089,20 +1274,142 @@ class MainTasksResult(Contract):
     """
     How often a difference at least this large, either way, comes up when each task's sign is flipped at random. The observed arrangement counts, so it is never zero.
     """
+    corrected_p_value: Annotated[float | None, Field(gt=0.0, le=1.0)]
+    """
+    The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.
+    """
+    arrangements: Annotated[int, Field(ge=1)]
+    """
+    How many arrangements of signs the test tried.
+    """
+    every_arrangement: bool
+    """
+    Whether those were all there are, or a random choice of them.
+    """
     largest_hidden_gap: Annotated[float | None, Field(ge=0.0, le=1.0)]
     """
     The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.
     """
 
 
-class ComparisonResult(Contract):
+class ComparisonRequest(Contract):
     """
-    The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.
+    The trial results of an experiment, for the grading service to compare each config with the baseline.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
+    baseline: Annotated[str, Field(min_length=1)]
+    """
+    The baseline's id, given back where the result names a config.
+    """
+    comparisons: Annotated[list[PlannedComparison], Field(min_length=1)]
+    """
+    The comparisons planned before the run, each config once. The correction counts them all.
+    """
+    tasks: Annotated[list[ComparedTask], Field(min_length=1)]
+    """
+    Each task once: more trials of a task go in its lists and never make it a second task. Every task has the trials of every config compared.
+    """
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
+    """
+    minimum_difference: Annotated[float | None, Field(gt=0.0, le=1.0)]
+    """
+    The smallest difference that matters, as a fraction: 0.05 is 5 points. Null when none was set, and then no verdict is Same.
+    """
+    maximum_unscored: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The largest share of a config's trials that may be not scored before there is no verdict. The platform's default is 0.05.
+    """
+    awaiting_diagnosis: Literal["count_as_failures", "leave_out"]
+    """
+    What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.
+    """
+    cancelled: bool
+    """
+    Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    Where the random numbers start. The same request with the same seed gives the same result.
+    """
+
+
+class GroupOutcome(Contract):
+    """
+    What one config shows against the baseline on one group of tasks.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    grouping: Annotated[str, Field(min_length=1)]
+    """
+    What the tasks are grouped by.
+    """
+    group: Annotated[str, Field(min_length=1)]
+    """
+    The group's id.
+    """
+    verdict: Literal["better", "worse", "inconclusive", "same", "no_verdict"]
+    """
+    Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.
+    """
+    stopped_by: list[
+        Annotated[
+            TooFewMainTasks
+            | TooManyUnscored
+            | FlipsIfMissingFailed
+            | ExperimentCancelled
+            | GroupNotPlanned,
+            Field(discriminator="rule"),
+        ]
+    ]
+    """
+    Every rule that stopped the verdict. Empty when there is one.
+    """
+    main_tasks: MainTasksResult | None
+    """
+    Null when every main task was left out, or there was none.
+    """
+    other_tasks: OtherTasksResult | None
+    """
+    Null when every other task was left out, or there was none.
+    """
+
+
+class ComparisonOutcome(Contract):
+    """
+    What one config shows against the baseline.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    config: Annotated[str, Field(min_length=1)]
+    """
+    The config's id.
+    """
+    verdict: Literal["better", "worse", "inconclusive", "same", "no_verdict"]
+    """
+    Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.
+    """
+    stopped_by: list[
+        Annotated[
+            TooFewMainTasks
+            | TooManyUnscored
+            | FlipsIfMissingFailed
+            | ExperimentCancelled
+            | GroupNotPlanned,
+            Field(discriminator="rule"),
+        ]
+    ]
+    """
+    Every rule that stopped the verdict. Empty when there is one.
+    """
     main_tasks: MainTasksResult | None
     """
     Null when every main task was left out, or there was none.
@@ -1118,5 +1425,27 @@ class ComparisonResult(Contract):
     left_out: list[TaskLeftOut]
     """
     The tasks left out of both sides, because one side had half or fewer of its trials scored.
+    """
+    groups: list[GroupOutcome]
+    """
+    The same figures for each group of tasks, in the order the request first names them.
+    """
+
+
+class ComparisonResult(Contract):
+    """
+    The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    comparisons: Annotated[list[ComparisonOutcome], Field(min_length=1)]
+    """
+    One for each planned comparison, in the order of the request.
+    """
+    variations: list[GroupVariation]
+    """
+    For each way of grouping, the config that depends most on the group.
     """
     method: ComparisonMethod
