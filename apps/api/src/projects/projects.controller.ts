@@ -1,14 +1,13 @@
 import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/common';
-import { z } from 'zod';
 import { Needs, type FindTarget } from '../access/needs.js';
 import { Database } from '../database/database.js';
+import { isId } from '../is-id.js';
 import type { ProjectAnswer } from './project.schema.js';
 
 /** For routes with the project's id in their address, as `:projectId`. */
 export const projectInAddress: FindTarget = async ({ projectId }, database) => {
-  // PostgreSQL fails on an id that is not one.
-  if (!z.guid().safeParse(projectId).success) return undefined;
-  const project = await database.project.findUnique({ where: { id: projectId ?? '' } });
+  if (!isId(projectId)) return undefined;
+  const project = await database.project.findUnique({ where: { id: projectId } });
   return project ? { projectId: project.id, ownerId: project.createdById } : undefined;
 };
 

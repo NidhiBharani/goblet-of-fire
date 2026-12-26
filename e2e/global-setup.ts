@@ -18,6 +18,7 @@ export default function globalSetup(): () => void {
     // No test calls a real model.
     CANNED_MODEL: '1',
     ADMIN_EMAIL: 'mara@shop.example',
+    TEST_TASKS: '1',
     TEST_ACCOUNTS_PASSWORD: randomBytes(16).toString('hex'),
     // Not a platform setting: the password the first test gives the admin.
     ADMIN_PASSWORD: randomBytes(16).toString('hex'),

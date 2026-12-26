@@ -8,19 +8,36 @@ import {
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
+import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
+import { RedisModule } from './redis/redis.module.js';
 import { SettingsModule, type Settings } from './settings.js';
 import { StatusModule } from './status/status.module.js';
+import { TasksController } from './tasks/tasks.controller.js';
+import { TrialsModule } from './trials/trials.module.js';
 
 @Module({})
 class AppModule {
   static with(settings: Settings, controllers: Type[]): DynamicModule {
     return {
       module: AppModule,
-      imports: [SettingsModule.with(settings), DatabaseModule, AccountsModule, StatusModule],
-      controllers: [HealthController, ProjectsController, ...controllers],
+      imports: [
+        SettingsModule.with(settings),
+        DatabaseModule,
+        RedisModule,
+        AccountsModule,
+        StatusModule,
+        TrialsModule,
+      ],
+      controllers: [
+        HealthController,
+        ProjectsController,
+        ConfigsController,
+        TasksController,
+        ...controllers,
+      ],
     };
   }
 }
