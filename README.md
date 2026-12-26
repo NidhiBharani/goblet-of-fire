@@ -86,6 +86,8 @@ To change a contract, edit `packages/contracts/schema/contracts.schema.json`, ad
 
 The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed: the trial ends Failed: awaiting diagnosis (ADR-0011). A malformed request gets status 422 with each field at fault.
 
+It also compares a config with the baseline: `POST /compare` takes a `ComparisonRequest`, the trial results of both on the same tasks, and answers with a `ComparisonResult`: the verdict on the main tasks with its interval and p-value, the change on each task, the other tasks as one line, and the tasks left out. The method is the Verdict method in `docs/prd/rules.md`, steps 3 to 8. The same request with the same seed gives the same result. The other rules that stop a verdict, such as fewer than 10 main tasks, are not applied yet. Nothing calls it yet.
+
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
 ## Trials
@@ -219,6 +221,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | FastAPI      |      | 0.168.5   |                                                |
 | Pi           |      | 1.11.0    | `@earendil-works/pi-coding-agent`, from its manifest. 1.12.0 was one day old |
 | Pydantic     |      | 2.14.4    |                                                |
+| NumPy        |      | 2.5.5     | The resamples and the permutation test of a comparison |
 | regex        |      | 2026.12.10 | Runs a check's pattern: unlike `re`, it can stop one that takes too long |
 | Ajv          |      | 8.20.0    |                                                |
 | json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |

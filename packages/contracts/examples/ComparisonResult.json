@@ -1,0 +1,572 @@
+{
+  "valid": {
+    "inconclusive, with a task left out": {
+      "main_tasks": {
+        "verdict": "inconclusive",
+        "tasks": 2,
+        "baseline_pass_rate": 0.75,
+        "config_pass_rate": 1.0,
+        "difference": 0.25,
+        "points": 25.0,
+        "failed_trials": {
+          "baseline": {
+            "failed": 1,
+            "scored": 4
+          },
+          "config": {
+            "failed": 0,
+            "scored": 4
+          },
+          "ratio": null
+        },
+        "interval": {
+          "level": 0.95,
+          "low": 0.0,
+          "high": 0.75
+        },
+        "p_value": 1.0,
+        "largest_hidden_gap": 0.75
+      },
+      "other_tasks": {
+        "tasks": 1,
+        "baseline_pass_rate": 1.0,
+        "config_pass_rate": 0.5,
+        "difference": -0.5
+      },
+      "tasks": [
+        {
+          "task": "order-total",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "refund-limit",
+          "main": true,
+          "baseline": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.0
+        },
+        {
+          "task": "tag-file",
+          "main": false,
+          "baseline": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "config": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "difference": -0.5
+        }
+      ],
+      "left_out": [
+        {
+          "task": "due-date",
+          "main": true,
+          "baseline": {
+            "scored": 2,
+            "trials": 2
+          },
+          "config": {
+            "scored": 1,
+            "trials": 2
+          }
+        }
+      ],
+      "method": {
+        "test": "paired_permutation",
+        "arrangements": 4,
+        "every_arrangement": true,
+        "resamples": 10000,
+        "seed": 2208
+      }
+    },
+    "better, with no other tasks": {
+      "main_tasks": {
+        "verdict": "better",
+        "tasks": 10,
+        "baseline_pass_rate": 0.5,
+        "config_pass_rate": 1.0,
+        "difference": 0.5,
+        "points": 50.0,
+        "failed_trials": {
+          "baseline": {
+            "failed": 10,
+            "scored": 20
+          },
+          "config": {
+            "failed": 0,
+            "scored": 20
+          },
+          "ratio": null
+        },
+        "interval": {
+          "level": 0.95,
+          "low": 0.3,
+          "high": 0.7
+        },
+        "p_value": 0.001953125,
+        "largest_hidden_gap": null
+      },
+      "other_tasks": null,
+      "tasks": [
+        {
+          "task": "task-1",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-2",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-3",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-4",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-5",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-6",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-7",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-8",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-9",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        },
+        {
+          "task": "task-10",
+          "main": true,
+          "baseline": {
+            "passed": 1,
+            "scored": 2,
+            "pass_rate": 0.5
+          },
+          "config": {
+            "passed": 2,
+            "scored": 2,
+            "pass_rate": 1.0
+          },
+          "difference": 0.5
+        }
+      ],
+      "left_out": [],
+      "method": {
+        "test": "paired_permutation",
+        "arrangements": 1024,
+        "every_arrangement": true,
+        "resamples": 10000,
+        "seed": 2208
+      }
+    },
+    "no main task left to compare": {
+      "main_tasks": null,
+      "other_tasks": null,
+      "tasks": [],
+      "left_out": [
+        {
+          "task": "due-date",
+          "main": true,
+          "baseline": {
+            "scored": 2,
+            "trials": 2
+          },
+          "config": {
+            "scored": 1,
+            "trials": 2
+          }
+        }
+      ],
+      "method": {
+        "test": "paired_permutation",
+        "arrangements": 0,
+        "every_arrangement": true,
+        "resamples": 10000,
+        "seed": 2208
+      }
+    }
+  },
+  "invalid": {
+    "a verdict that does not exist": {
+      "change": {
+        "main_tasks": {
+          "verdict": "winner",
+          "tasks": 2,
+          "baseline_pass_rate": 0.75,
+          "config_pass_rate": 1.0,
+          "difference": 0.25,
+          "points": 25.0,
+          "failed_trials": {
+            "baseline": {
+              "failed": 1,
+              "scored": 4
+            },
+            "config": {
+              "failed": 0,
+              "scored": 4
+            },
+            "ratio": null
+          },
+          "interval": {
+            "level": 0.95,
+            "low": 0.0,
+            "high": 0.75
+          },
+          "p_value": 1.0,
+          "largest_hidden_gap": 0.75
+        }
+      },
+      "fault": "verdict"
+    },
+    "no p-value": {
+      "change": {
+        "main_tasks": {
+          "verdict": "inconclusive",
+          "tasks": 2,
+          "baseline_pass_rate": 0.75,
+          "config_pass_rate": 1.0,
+          "difference": 0.25,
+          "points": 25.0,
+          "failed_trials": {
+            "baseline": {
+              "failed": 1,
+              "scored": 4
+            },
+            "config": {
+              "failed": 0,
+              "scored": 4
+            },
+            "ratio": null
+          },
+          "interval": {
+            "level": 0.95,
+            "low": 0.0,
+            "high": 0.75
+          },
+          "largest_hidden_gap": 0.75
+        }
+      },
+      "fault": "p_value"
+    },
+    "a p-value of zero, though the observed arrangement counts": {
+      "change": {
+        "main_tasks": {
+          "verdict": "inconclusive",
+          "tasks": 2,
+          "baseline_pass_rate": 0.75,
+          "config_pass_rate": 1.0,
+          "difference": 0.25,
+          "points": 25.0,
+          "failed_trials": {
+            "baseline": {
+              "failed": 1,
+              "scored": 4
+            },
+            "config": {
+              "failed": 0,
+              "scored": 4
+            },
+            "ratio": null
+          },
+          "interval": {
+            "level": 0.95,
+            "low": 0.0,
+            "high": 0.75
+          },
+          "p_value": 0,
+          "largest_hidden_gap": 0.75
+        }
+      },
+      "fault": "p_value"
+    },
+    "an interval that does not say its level": {
+      "change": {
+        "main_tasks": {
+          "verdict": "inconclusive",
+          "tasks": 2,
+          "baseline_pass_rate": 0.75,
+          "config_pass_rate": 1.0,
+          "difference": 0.25,
+          "points": 25.0,
+          "failed_trials": {
+            "baseline": {
+              "failed": 1,
+              "scored": 4
+            },
+            "config": {
+              "failed": 0,
+              "scored": 4
+            },
+            "ratio": null
+          },
+          "interval": {
+            "low": 0,
+            "high": 0.75
+          },
+          "p_value": 1.0,
+          "largest_hidden_gap": 0.75
+        }
+      },
+      "fault": "level"
+    },
+    "failed trials with no ratio": {
+      "change": {
+        "main_tasks": {
+          "verdict": "inconclusive",
+          "tasks": 2,
+          "baseline_pass_rate": 0.75,
+          "config_pass_rate": 1.0,
+          "difference": 0.25,
+          "points": 25.0,
+          "failed_trials": {
+            "baseline": {
+              "failed": 1,
+              "scored": 4
+            },
+            "config": {
+              "failed": 0,
+              "scored": 4
+            }
+          },
+          "interval": {
+            "level": 0.95,
+            "low": 0.0,
+            "high": 0.75
+          },
+          "p_value": 1.0,
+          "largest_hidden_gap": 0.75
+        }
+      },
+      "fault": "ratio"
+    },
+    "a verdict on the other tasks": {
+      "change": {
+        "other_tasks": {
+          "tasks": 1,
+          "baseline_pass_rate": 1.0,
+          "config_pass_rate": 0.5,
+          "difference": -0.5,
+          "verdict": "worse"
+        }
+      },
+      "fault": "verdict"
+    },
+    "a pass rate above 1": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "baseline": {
+              "passed": 1,
+              "scored": 2,
+              "pass_rate": 50
+            },
+            "config": {
+              "passed": 2,
+              "scored": 2,
+              "pass_rate": 1.0
+            },
+            "difference": 0.5
+          }
+        ]
+      },
+      "fault": "pass_rate"
+    },
+    "a task left out with no name": {
+      "change": {
+        "left_out": [
+          {
+            "main": true,
+            "baseline": {
+              "scored": 2,
+              "trials": 2
+            },
+            "config": {
+              "scored": 1,
+              "trials": 2
+            }
+          }
+        ]
+      },
+      "fault": "task"
+    },
+    "a method with no seed": {
+      "change": {
+        "method": {
+          "test": "paired_permutation",
+          "arrangements": 4,
+          "every_arrangement": true,
+          "resamples": 10000
+        }
+      },
+      "fault": "seed"
+    },
+    "the tasks left out not said": {
+      "remove": "left_out",
+      "fault": "left_out"
+    },
+    "the largest hidden gap left out": {
+      "change": {
+        "main_tasks": {
+          "verdict": "inconclusive",
+          "tasks": 2,
+          "baseline_pass_rate": 0.75,
+          "config_pass_rate": 1.0,
+          "difference": 0.25,
+          "points": 25.0,
+          "failed_trials": {
+            "baseline": {
+              "failed": 1,
+              "scored": 4
+            },
+            "config": {
+              "failed": 0,
+              "scored": 4
+            },
+            "ratio": null
+          },
+          "interval": {
+            "level": 0.95,
+            "low": 0.0,
+            "high": 0.75
+          },
+          "p_value": 1.0
+        }
+      },
+      "fault": "largest_hidden_gap"
+    }
+  }
+}

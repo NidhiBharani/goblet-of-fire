@@ -5,8 +5,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from contracts import GradeRequest, GradeResult
-from grading import checks
+from contracts import ComparisonRequest, ComparisonResult, GradeRequest, GradeResult
+from grading import checks, comparison
 
 
 class Health(BaseModel):
@@ -42,3 +42,16 @@ def health() -> Health:
 @app.post("/grade")
 def grade(request: GradeRequest) -> GradeResult:
     return checks.grade(request)
+
+
+@app.post("/compare")
+def compare(request: ComparisonRequest) -> ComparisonResult:
+    seen: set[str] = set()
+    for index, task in enumerate(request.tasks):
+        if task.task in seen:
+            # JSON Schema cannot say this. Its trials would count as one more task.
+            loc = ("body", "tasks", index, "task")
+            fault = {"loc": loc, "msg": "This task is already in the list", "type": "task_repeated"}
+            raise RequestValidationError([fault])
+        seen.add(task.task)
+    return comparison.compare(request)
