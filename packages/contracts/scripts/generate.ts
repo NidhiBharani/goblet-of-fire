@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
 import { compile, type JSONSchema } from 'json-schema-to-typescript';
 
 const repo = fileURLToPath(new URL('../../../', import.meta.url));
@@ -14,7 +15,6 @@ const NOTICE = 'Generated from contracts.schema.json by `pnpm contracts:generate
 
 interface Definition extends JSONSchema {
   properties?: Record<string, JSONSchema>;
-  enum?: number[];
   /** The names of an integer enum's values, in their order. */
   'x-enum-varnames'?: string[];
 }
@@ -25,8 +25,43 @@ interface Source {
   $defs: Record<string, Definition>;
 }
 
-// eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- this package's own file
-const source = JSON.parse(readFileSync(schemaFile, 'utf8')) as Source;
+const ajv = new Ajv2020();
+
+/** What this script itself reads from the schema. The generators check the rest. */
+const isSource = ajv.compile<Source>({
+  type: 'object',
+  required: ['anyOf', '$defs'],
+  properties: {
+    anyOf: {
+      type: 'array',
+      minItems: 1,
+      items: {
+        type: 'object',
+        required: ['$ref'],
+        properties: { $ref: { type: 'string', pattern: '^#/[$]defs/[A-Za-z]+$' } },
+      },
+    },
+    $defs: {
+      type: 'object',
+      additionalProperties: {
+        type: 'object',
+        properties: {
+          properties: { type: 'object', additionalProperties: { type: 'object' } },
+          enum: { type: 'array' },
+          'x-enum-varnames': { type: 'array', items: { type: 'string' } },
+        },
+      },
+    },
+  },
+});
+
+function readSource(): Source {
+  const value: unknown = JSON.parse(readFileSync(schemaFile, 'utf8'));
+  if (isSource(value)) return value;
+  throw new Error(`Cannot read contracts.schema.json: ${ajv.errorsText(isSource.errors)}`);
+}
+
+const source = readSource();
 const contracts = source.anyOf.map(({ $ref }) => $ref.replace('#/$defs/', ''));
 
 /**
@@ -51,7 +86,13 @@ function requireClosedObjects(): void {
 const namedEnums = Object.entries(source.$defs).flatMap(([name, definition]) => {
   const names = definition['x-enum-varnames'];
   if (!names) return [];
-  const members = names.map((member, index) => `${member}: ${String(definition.enum?.[index])}`);
+  const values = definition.enum ?? [];
+  if (names.length !== values.length) throw new Error(`${name}: every value needs one name`);
+  const members = names.map((member, index) => {
+    const value = values[index];
+    if (typeof value !== 'number') throw new Error(`${name}: ${member} is not a number`);
+    return `${member}: ${String(value)}`;
+  });
   return [{ name, members }];
 });
 
