@@ -506,19 +506,105 @@ export interface HarnessManifest {
 
 export declare const ExitCode: { readonly finished: 0; readonly budget_reached: 10; readonly harness_error: 20; readonly cancelled: 143 };
 export declare class ContractError extends Error {}
+export declare function isWorkspacePath(value: unknown): value is WorkspacePath;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseWorkspacePath(value: unknown): WorkspacePath;
+export declare function isTrialSpec(value: unknown): value is TrialSpec;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialSpec(value: unknown): TrialSpec;
+export declare function isStartingFile(value: unknown): value is StartingFile;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStartingFile(value: unknown): StartingFile;
+export declare function isSettings(value: unknown): value is Settings;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSettings(value: unknown): Settings;
+export declare function isTraceEvent(value: unknown): value is TraceEvent;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTraceEvent(value: unknown): TraceEvent;
+export declare function isTime(value: unknown): value is Time;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTime(value: unknown): Time;
+export declare function isSkill(value: unknown): value is Skill;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSkill(value: unknown): Skill;
+export declare function isSessionStarted(value: unknown): value is SessionStarted;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSessionStarted(value: unknown): SessionStarted;
+export declare function isSessionEnded(value: unknown): value is SessionEnded;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSessionEnded(value: unknown): SessionEnded;
+export declare function isMessageEvent(value: unknown): value is MessageEvent;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMessageEvent(value: unknown): MessageEvent;
+export declare function isModelCall(value: unknown): value is ModelCall;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseModelCall(value: unknown): ModelCall;
+export declare function isToolCall(value: unknown): value is ToolCall;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseToolCall(value: unknown): ToolCall;
+export declare function isToolResult(value: unknown): value is ToolResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseToolResult(value: unknown): ToolResult;
+export declare function isMemoryLoaded(value: unknown): value is MemoryLoaded;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMemoryLoaded(value: unknown): MemoryLoaded;
+export declare function isMemoryWritten(value: unknown): value is MemoryWritten;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMemoryWritten(value: unknown): MemoryWritten;
+export declare function isSkillOffered(value: unknown): value is SkillOffered;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSkillOffered(value: unknown): SkillOffered;
+export declare function isSkillUsed(value: unknown): value is SkillUsed;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSkillUsed(value: unknown): SkillUsed;
+export declare function isLimitReached(value: unknown): value is LimitReached;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseLimitReached(value: unknown): LimitReached;
+export declare function isErrorEvent(value: unknown): value is ErrorEvent;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseErrorEvent(value: unknown): ErrorEvent;
+export declare function isExitCode(value: unknown): value is ExitCode;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseExitCode(value: unknown): ExitCode;
+export declare function isCheck(value: unknown): value is Check;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseCheck(value: unknown): Check;
+export declare function isFileExists(value: unknown): value is FileExists;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFileExists(value: unknown): FileExists;
+export declare function isFileContentEquals(value: unknown): value is FileContentEquals;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFileContentEquals(value: unknown): FileContentEquals;
+export declare function isFileContentContains(value: unknown): value is FileContentContains;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFileContentContains(value: unknown): FileContentContains;
+export declare function isFinalAnswerEquals(value: unknown): value is FinalAnswerEquals;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFinalAnswerEquals(value: unknown): FinalAnswerEquals;
+export declare function isFinalAnswerContains(value: unknown): value is FinalAnswerContains;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFinalAnswerContains(value: unknown): FinalAnswerContains;
+export declare function isFinalAnswerMatches(value: unknown): value is FinalAnswerMatches;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFinalAnswerMatches(value: unknown): FinalAnswerMatches;
+export declare function isGradeRequest(value: unknown): value is GradeRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGradeRequest(value: unknown): GradeRequest;
+export declare function isOutputFile(value: unknown): value is OutputFile;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseOutputFile(value: unknown): OutputFile;
+export declare function isGradeResult(value: unknown): value is GradeResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGradeResult(value: unknown): GradeResult;
+export declare function isCheckResult(value: unknown): value is CheckResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseCheckResult(value: unknown): CheckResult;
+export declare function isTrialOutput(value: unknown): value is TrialOutput;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialOutput(value: unknown): TrialOutput;
+export declare function isGatewayError(value: unknown): value is GatewayError;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGatewayError(value: unknown): GatewayError;
+export declare function isHarnessManifest(value: unknown): value is HarnessManifest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseHarnessManifest(value: unknown): HarnessManifest;

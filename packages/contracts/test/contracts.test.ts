@@ -104,6 +104,16 @@ describe.each(files)('%s', (file) => {
   });
 });
 
+test('checks a part of a contract by itself, with the rules the contract has for it', () => {
+  const file = { path: 'orders/today.csv', content: 'order,amount\n' };
+  expect(contracts.isStartingFile(file)).toBe(true);
+  expect(contracts.parseStartingFile(file)).toEqual(file);
+
+  const outside = { ...file, path: '../today.csv' };
+  expect(contracts.isStartingFile(outside)).toBe(false);
+  expect(() => contracts.parseStartingFile(outside)).toThrow('Not a valid StartingFile. /path');
+});
+
 test('names the exit codes', () => {
   expect(contracts.ExitCode).toEqual({
     finished: 0,

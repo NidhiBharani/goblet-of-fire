@@ -1,4 +1,4 @@
-import type { Check } from '@goblet/contracts';
+import { isStartingFile, type Check, type StartingFile } from '@goblet/contracts';
 import { z } from 'zod';
 
 /** What a trial's container may reach (ADR-0007), narrowest first. */
@@ -41,7 +41,7 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
   note: z.string(),
   contentHash: z.string(),
   question: z.string(),
-  startingFiles: z.array(z.object({ path: z.string(), content: z.string() })),
+  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
   checks: z.array(
     z.object({
       name: z.string(),
