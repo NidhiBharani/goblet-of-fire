@@ -1,0 +1,45 @@
+{
+  "valid": {
+    "the prompt": {
+      "type": "message",
+      "time": "2026-12-26T10:00:00.000Z",
+      "sender": "user",
+      "text": "What is 2 + 2?",
+      "reasoning": null
+    },
+    "an answer with visible reasoning": {
+      "type": "message",
+      "time": "2026-12-26T10:00:00.000Z",
+      "sender": "assistant",
+      "text": "4",
+      "reasoning": "Two and two make four."
+    },
+    "instructions": {
+      "type": "message",
+      "time": "2026-12-26T10:00:00.000Z",
+      "sender": "system",
+      "text": "You are a coding agent.",
+      "reasoning": null
+    }
+  },
+  "invalid": {
+    "no sender": {
+      "remove": "sender",
+      "fault": "sender"
+    },
+    "a sender that does not exist": {
+      "change": {
+        "sender": "judge"
+      },
+      "fault": "sender"
+    },
+    "no text": {
+      "remove": "text",
+      "fault": "text"
+    },
+    "reasoning left out": {
+      "remove": "reasoning",
+      "fault": "reasoning"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "valid": {
+    "a versioned skill": {
+      "type": "skill_used",
+      "time": "2026-12-26T10:00:00.000Z",
+      "skill": {
+        "name": "refund-policy",
+        "version": "3"
+      }
+    }
+  },
+  "invalid": {
+    "no skill": {
+      "remove": "skill",
+      "fault": "skill"
+    },
+    "a skill with no name": {
+      "change": {
+        "skill": {
+          "name": "",
+          "version": "3"
+        }
+      },
+      "fault": "name"
+    }
+  }
+}

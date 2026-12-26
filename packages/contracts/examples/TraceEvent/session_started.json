@@ -1,0 +1,54 @@
+{
+  "valid": {
+    "a first session": {
+      "type": "session_started",
+      "time": "2026-12-26T10:00:00.000Z",
+      "session": 1,
+      "harness_version": "0.52.1",
+      "settings": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      }
+    }
+  },
+  "invalid": {
+    "no harness version": {
+      "remove": "harness_version",
+      "fault": "harness_version"
+    },
+    "session zero": {
+      "change": {
+        "session": 0
+      },
+      "fault": "session"
+    },
+    "no settings": {
+      "remove": "settings",
+      "fault": "settings"
+    },
+    "a time that is not UTC": {
+      "change": {
+        "time": "2026-12-26 10:00"
+      },
+      "fault": "time"
+    },
+    "a config": {
+      "change": {
+        "config": "House config v4"
+      },
+      "fault": "config"
+    },
+    "an event type that does not exist": {
+      "change": {
+        "type": "session_paused"
+      },
+      "fault": "type"
+    },
+    "no event type": {
+      "remove": "type",
+      "fault": "type"
+    }
+  }
+}

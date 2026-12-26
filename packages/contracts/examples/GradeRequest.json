@@ -1,0 +1,151 @@
+{
+  "valid": {
+    "every check type": {
+      "checks": [
+        {
+          "type": "file_exists",
+          "name": "Invoice written",
+          "path": "invoice.json"
+        },
+        {
+          "type": "file_content_equals",
+          "name": "Tag file",
+          "path": "TAG",
+          "expected": ""
+        },
+        {
+          "type": "file_content_contains",
+          "name": "Total",
+          "path": "invoice.json",
+          "expected": "1116.00"
+        },
+        {
+          "type": "final_answer_equals",
+          "name": "Answer",
+          "expected": "$1,116.00"
+        },
+        {
+          "type": "final_answer_contains",
+          "name": "Order named",
+          "expected": "2208"
+        },
+        {
+          "type": "final_answer_matches",
+          "name": "Due date",
+          "pattern": "17 January( 2027)?"
+        }
+      ],
+      "final_answer": "$1,116.00",
+      "files": [
+        {
+          "path": "invoice.json",
+          "content": "{\"total\": 1116.00}"
+        },
+        {
+          "path": "logo.png",
+          "content": null
+        }
+      ]
+    },
+    "a trial that left nothing behind": {
+      "checks": [
+        {
+          "type": "file_exists",
+          "name": "Invoice written",
+          "path": "invoice.json"
+        }
+      ],
+      "final_answer": null,
+      "files": []
+    }
+  },
+  "invalid": {
+    "no checks": {
+      "change": {
+        "checks": []
+      },
+      "fault": "checks"
+    },
+    "a check type that does not exist": {
+      "change": {
+        "checks": [
+          {
+            "type": "vibes",
+            "name": "Vibes",
+            "expected": "good"
+          }
+        ]
+      },
+      "fault": "type"
+    },
+    "a check with no expected value": {
+      "change": {
+        "checks": [
+          {
+            "type": "final_answer_equals",
+            "name": "Answer"
+          }
+        ]
+      },
+      "fault": "expected"
+    },
+    "a check that finds nothing in particular": {
+      "change": {
+        "checks": [
+          {
+            "type": "final_answer_contains",
+            "name": "Answer",
+            "expected": ""
+          }
+        ]
+      },
+      "fault": "expected"
+    },
+    "a check with no name": {
+      "change": {
+        "checks": [
+          {
+            "type": "file_exists",
+            "path": "invoice.json"
+          }
+        ]
+      },
+      "fault": "name"
+    },
+    "a check on a file above the workspace": {
+      "change": {
+        "checks": [
+          {
+            "type": "file_exists",
+            "name": "Passwords",
+            "path": "../passwd"
+          }
+        ]
+      },
+      "fault": "path"
+    },
+    "a field of another check type": {
+      "change": {
+        "checks": [
+          {
+            "type": "final_answer_equals",
+            "name": "Answer",
+            "expected": "4",
+            "path": "a.txt"
+          }
+        ]
+      },
+      "fault": "path"
+    },
+    "the final answer left out": {
+      "remove": "final_answer",
+      "fault": "final_answer"
+    },
+    "the config": {
+      "change": {
+        "config": "House config v4"
+      },
+      "fault": "config"
+    }
+  }
+}

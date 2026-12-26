@@ -28,7 +28,7 @@ pnpm --filter @goblet/e2e exec playwright install chromium
 pnpm check
 ```
 
-`pnpm check` is the gate: format, lint, types and every test, for TypeScript and Python. It stops at the first failure. It needs no `.env` and no model key. GitHub Actions runs it on every push. `pnpm format` fixes formatting.
+`pnpm check` is the gate: generated contracts up to date, format, lint, types and every test, for TypeScript and Python. It stops at the first failure. It needs no `.env` and no model key. GitHub Actions runs it on every push. `pnpm format` fixes formatting.
 
 | Folder               | What it holds                                                          |
 | -------------------- | ---------------------------------------------------------------------- |
@@ -36,12 +36,15 @@ pnpm check
 | `apps/gateway`       | The model gateway (NestJS)                                             |
 | `apps/canned-model`  | The canned model: scripted replies in place of the proxy link, in tests |
 | `apps/web`           | The web UI (Vue), served by Caddy, which also passes `/api` to the API |
-| `packages/contracts` | The JSON Schema contracts between TypeScript and Python                |
+| `packages/contracts` | The JSON Schema contracts between TypeScript and Python, and the TypeScript generated from them |
+| `python/contracts`   | The Pydantic models generated from the same contracts                  |
 | `python/grading`     | The grading service (FastAPI)                                          |
 | `python/runner`      | The runner that will start one harness for one trial                   |
 | `e2e`                | Browser flows against the whole platform (Playwright)                  |
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
+
+To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_health.py` and `e2e/tests/status.spec.ts`. The adapter contract gets its test with the first adapter.
 
@@ -71,6 +74,9 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | uv           |      | 0.14.0    |                                                |
 | FastAPI      |      | 0.168.5   |                                                |
 | Pydantic     |      | 2.14.4    |                                                |
+| Ajv          |      | 8.20.0    |                                                |
+| json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |
+| datamodel-code-generator | | 0.117.0 |                                             |
 | Ruff         |      | 0.17.8    |                                                |
 | Pyright      |      | 1.1.414   |                                                |
 | pytest       |      | 9.2.0     |                                                |

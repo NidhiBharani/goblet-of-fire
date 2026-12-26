@@ -2,24 +2,33 @@
 name = "goblet"
 version = "0.0.0"
 requires-python = "==3.14.*"
-dependencies = ["goblet-grading", "goblet-runner"]
+dependencies = ["goblet-contracts", "goblet-grading", "goblet-runner"]
 
 [dependency-groups]
-dev = ["httpx2>=2.18", "pyright>=1.1.414", "pytest>=9.2", "ruff>=0.17.8"]
+dev = [
+    "datamodel-code-generator>=0.117.0",
+    "httpx2>=2.18",
+    "pyright>=1.1.414",
+    "pytest>=9.2",
+    "ruff>=0.17.8",
+]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["grading", "runner"]
+members = ["contracts", "grading", "runner"]
 
 [tool.uv.sources]
+goblet-contracts = { workspace = true }
 goblet-grading = { workspace = true }
 goblet-runner = { workspace = true }
 
 [tool.ruff]
 line-length = 100
-src = ["grading/src", "runner/src"]
+src = ["contracts/src", "grading/src", "runner/src"]
+# Generated from the JSON Schema.
+extend-exclude = ["contracts/src/contracts/__init__.py"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "ANN", "S", "SIM", "RUF"]
@@ -29,7 +38,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "ANN", "S", "SIM", "RUF"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
-include = ["grading", "runner"]
+include = ["contracts", "grading", "runner"]
 
 [tool.pytest]
-testpaths = ["grading/tests"]
+testpaths = ["contracts/tests", "grading/tests"]
