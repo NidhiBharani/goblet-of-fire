@@ -130,8 +130,8 @@ function complete(
   reply: Exclude<Reply, { fault: string } | { error: object }>,
   position: number,
 ): Completion {
-  const { usage, real_model: realModel, cost_usd: costUsd } = reply;
-  const shared = { model, usage, realModel, costUsd };
+  const { usage, reasoning, real_model: realModel, cost_usd: costUsd } = reply;
+  const shared = { model, usage, reasoning, realModel, costUsd };
   if ('refusal' in reply) {
     // LiteLLM, which the proxy link runs, gives every provider's refusal this finish reason.
     const content = reply.refusal;
