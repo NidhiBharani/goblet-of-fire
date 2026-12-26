@@ -70,7 +70,21 @@ services:
 
   gateway:
     build: { context: ., target: gateway }
-    networks: [control]
+    environment:
+      # Set on the control network only. The issuing and recording interface listens there alone,
+      # on port 3001. Trials reach the chat interface, on port 3000 (ADR-0007).
+      CONTROL_HOST: gateway-control
+      PROXY_LINK_URL: ${PROXY_LINK_URL:-}
+      PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
+      CANNED_MODEL: ${CANNED_MODEL:-0}
+      CANNED_MODEL_URL: http://canned-model:3000/v1
+      # Left out of .env, these keep the values .env.example shows.
+      PROVIDER_RETRIES: ${PROVIDER_RETRIES:-}
+      RETRY_WAIT_SECONDS: ${RETRY_WAIT_SECONDS:-}
+      RATE_LIMIT_WAIT_SECONDS: ${RATE_LIMIT_WAIT_SECONDS:-}
+      PROVIDER_SILENCE_SECONDS: ${PROVIDER_SILENCE_SECONDS:-}
+    networks:
+      control: { aliases: [gateway-control] }
     restart: unless-stopped
     healthcheck:
       <<: *health
