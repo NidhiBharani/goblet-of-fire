@@ -27,12 +27,13 @@ Tooling enforces formatting, lint and types. These are the rules it cannot.
 - Test-first, one behaviour at a time, only at the seams listed in `docs/agents/workflow.md`.
 - Test through the public interface. Do not mock internal collaborators or read the database to check a result the interface can show.
 - Expected values come from an independent source: a literal, a worked example or the spec. Statistics tests match a hand calculation.
-- Tests never call a real model. Use the fake harness and canned replies.
+- Tests never call a real model. Use the canned model.
+- Tests never replace a harness with a stand-in. Run the real harness against the canned model (ADR-0008).
 
 ## Security
 
 - No secret in code, tests, logs, traces or issues. Configuration comes from the environment.
-- A trial container reaches only the model gateway. Only the orchestrator starts containers.
+- A trial container reaches only what its network policy allows, and never another trial container (ADR-0007). Only the orchestrator starts containers.
 - Every API route checks a permission from `docs/prd/permissions.md`. The default is refusal.
 
 ## UI
