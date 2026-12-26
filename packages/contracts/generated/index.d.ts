@@ -167,9 +167,16 @@ export interface ModelCall {
    */
   retries: number;
   /**
-   * How the call ended. A call refused over a budget never reached the model.
+   * How the call ended. A call refused over a budget never reached the model. An invalid request is one the harness wrote wrongly. A cancelled call was cut off by the harness, or by the end of the trial, before the reply was complete.
    */
-  ending: "answered" | "refused_over_budget" | "provider_fault" | "refused_by_model" | "context_limit_passed";
+  ending:
+    | "answered"
+    | "refused_over_budget"
+    | "provider_fault"
+    | "refused_by_model"
+    | "context_limit_passed"
+    | "invalid_request"
+    | "cancelled";
 }
 /**
  * The agent used a tool.
