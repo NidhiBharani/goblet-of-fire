@@ -27,6 +27,7 @@ model Account {
   roles           ProjectRole[]
   projects        Project[]
   configs         Config[]
+  agents          Agent[]
   tasks           Task[]
   trials          Trial[]
   savedLimits     ExperimentLimitsVersion[]
@@ -69,6 +70,7 @@ model Project {
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   roles       ProjectRole[]
   configs     Config[]
+  agents      Agent[]
   tasks       Task[]
   trials      Trial[]
 }
@@ -145,10 +147,39 @@ model ConfigVersion {
   @@unique([configId, number])
 }
 
+/// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
+model Agent {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  projectId   String   @db.Uuid
+  project     Project  @relation(fields: [projectId], references: [id])
+  name        String
+  createdById String   @db.Uuid
+  createdBy   Account  @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  tasks       Task[]
+
+  @@unique([projectId, name])
+  /// For `Task.agent`, which must be of the task's own project.
+  @@unique([id, projectId])
+}
+
+/// What a task is there to show.
+enum Measure {
+  memory
+  skill
+  control
+}
+
 model Task {
   id          String        @id @default(uuid(7)) @db.Uuid
   projectId   String        @db.Uuid
   project     Project       @relation(fields: [projectId], references: [id])
+  agentId     String        @db.Uuid
+  agent       Agent         @relation(fields: [agentId, projectId], references: [id, projectId])
+  /// The tag for its kind of work, such as File analysis.
+  focus       String
+  /// The tag for what it measures.
+  measures    Measure
   name        String
   createdById String        @db.Uuid
   createdBy   Account       @relation(fields: [createdById], references: [id])
@@ -156,6 +187,7 @@ model Task {
   versions    TaskVersion[]
 
   @@index([projectId])
+  @@index([agentId])
 }
 
 /// What a trial's container may reach (ADR-0007), narrowest first.

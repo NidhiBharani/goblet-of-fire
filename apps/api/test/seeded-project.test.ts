@@ -38,6 +38,10 @@ async function list(kind: 'configs' | 'tasks') {
   return z.array(z.looseObject({ versionId: z.string() })).parse(body);
 }
 
+async function readAgents() {
+  return z.array(z.looseObject({ id: z.string() })).parse(await read('agents'));
+}
+
 async function read(path: string): Promise<unknown> {
   const { status, body } = await admin.call('GET', `${project}/${path}`);
   expect(status).toBe(200);
@@ -83,13 +87,20 @@ test('the first start seeds one project with one config, on the harness its mani
   });
 });
 
-test('the first start seeds one task, with its checks shown whole and no internet', async () => {
+test('the first start seeds one agent, which has the one task', async () => {
+  expect(await read('agents')).toEqual([{ id: anyId, name: 'File analyst', taskCount: 1 }]);
+});
+
+test('the first start seeds one task, with its agent and tags, its checks shown whole and no internet', async () => {
+  const [agent] = await readAgents();
   const tasks = await list('tasks');
   expect(tasks).toEqual([
     {
       versionId: anyId,
       name: 'Order total',
       number: 1,
+      agent: { id: agent?.id, name: 'File analyst' },
+      tags: { focus: 'File analysis', measures: 'control' },
       checkTypes: ['final_answer_matches'],
       networkPolicy: 'no_internet',
     },
@@ -99,6 +110,8 @@ test('the first start seeds one task, with its checks shown whole and no interne
     versionId: tasks[0]?.versionId,
     name: 'Order total',
     number: 1,
+    agent: { id: agent?.id, name: 'File analyst' },
+    tags: { focus: 'File analysis', measures: 'control' },
     note: 'Made by setup',
     contentHash: hash,
     question: 'orders.csv lists the orders of one day. Reply with the total of its amount column.',
@@ -117,11 +130,17 @@ test('the first start seeds one task, with its checks shown whole and no interne
 });
 
 test('starting again changes nothing', async () => {
-  const before = [await projects(), await list('configs'), await list('tasks')];
+  const readAll = async () => [
+    await projects(),
+    await list('configs'),
+    await readAgents(),
+    await list('tasks'),
+  ];
+  const before = await readAll();
 
   await platform.setUp();
 
-  expect([await projects(), await list('configs'), await list('tasks')]).toEqual(before);
+  expect(await readAll()).toEqual(before);
 });
 
 test.each(['config-versions', 'task-versions'])(

@@ -7,7 +7,7 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 ## What it does today
 
 - The first admin sets a password from a one-time link and signs in.
-- A sample project holds one config and one task. The harness is Pi, a real coding agent (`python/harnesses/pi`).
+- A sample project holds one config, and one agent with one task. The harness is Pi, a real coding agent (`python/harnesses/pi`).
 - A trial of that config on that task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks. It ends with one trial result.
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
@@ -38,7 +38,7 @@ The canned model is test equipment: its results say nothing about a real model. 
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. With neither these nor the canned model the platform starts, the Setup page says that no proxy link is set, and a trial ends as Not scored: provider fault for that reason. `apps/gateway/README.md` describes the gateway.
 
-The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
+The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one agent with one task. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. Nothing makes or edits an agent yet. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
 
 A missing setting stops the start with a message that names it.
 
@@ -75,7 +75,7 @@ TypeScript and Python meet only at the contracts generated from one JSON Schema 
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
-Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
 
 Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 
@@ -86,6 +86,8 @@ Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job 
 To change a contract, edit `packages/contracts/schema/contracts.schema.json`, add an example to `packages/contracts/examples` and run `pnpm contracts:generate`. Commit what it writes. Both languages are tested against the same examples. TypeScript imports `@goblet/contracts` (`parseTrialSpec` and the like check a value and give it its type); Python imports `contracts` (`TrialSpec.model_validate_json` and the like). A field with nothing to say is null, never left out.
 
 The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed: the trial ends Failed: awaiting diagnosis (ADR-0011). A malformed request gets status 422 with each field at fault.
+
+It also compares a config with the baseline: `POST /compare` takes a `ComparisonRequest`, the trial results of both on the same tasks, and answers with a `ComparisonResult`: the verdict on the main tasks with its interval and p-value, the change on each task, the other tasks as one line, and the tasks left out. The method is the Verdict method in `docs/prd/rules.md`, steps 3 to 8. The same request with the same seed gives the same result. The other rules that stop a verdict, such as fewer than 10 main tasks, are not applied yet. Nothing calls it yet.
 
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
@@ -218,6 +220,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | FastAPI      |      | 0.168.5   |                                                |
 | Pi           |      | 1.11.0    | `@earendil-works/pi-coding-agent`, from its manifest. 1.12.0 was one day old |
 | Pydantic     |      | 2.14.4    |                                                |
+| NumPy        |      | 2.5.5     | The resamples and the permutation test of a comparison |
 | regex        |      | 2026.12.10 | Runs a check's pattern: unlike `re`, it can stop one that takes too long |
 | Ajv          |      | 8.20.0    |                                                |
 | json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |
