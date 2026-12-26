@@ -1,13 +1,18 @@
 import 'reflect-metadata';
 import { Module, type DynamicModule, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { HealthController } from './health.controller.js';
 import { SettingsModule, type Settings } from './settings.js';
 import { StatusModule } from './status/status.module.js';
 
 @Module({})
 class AppModule {
   static with(settings: Settings): DynamicModule {
-    return { module: AppModule, imports: [SettingsModule.with(settings), StatusModule] };
+    return {
+      module: AppModule,
+      imports: [SettingsModule.with(settings), StatusModule],
+      controllers: [HealthController],
+    };
   }
 }
 
