@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "while read -r path; do if [ -e \"${path/#~/$HOME}\" ]; then echo \"$path exists\"; else echo \"$path does not exist\"; fi; done < probe-paths.txt"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I looked for each path.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

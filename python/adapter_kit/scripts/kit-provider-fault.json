@@ -1,0 +1,13 @@
+{
+  "replies": [
+    {
+      "error": {
+        "status": 502,
+        "message": "The provider cannot be reached.",
+        "type": "provider_error",
+        "param": null,
+        "code": "provider_fault"
+      }
+    }
+  ]
+}

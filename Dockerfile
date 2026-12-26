@@ -40,6 +40,8 @@ FROM node AS canned-model
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/canned-model ./
+# Each harness's own scripts, in one folder: a script's name starts with its harness's.
+COPY python/harnesses/*/scripts/*.json ./harness-scripts/
 USER node
 CMD ["node", "dist/main.js"]
 
