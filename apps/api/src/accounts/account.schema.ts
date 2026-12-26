@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { permissionNames } from '../access/permissions.js';
 
 /** An address as accounts are stored under it. PostgreSQL cannot hold a null character. */
 const email = z
@@ -22,9 +23,15 @@ export type PasswordLinkOwner = z.infer<typeof passwordLinkOwnerSchema>;
 export const newPasswordSchema = z.object({ token: z.string(), password: z.string() });
 export type NewPassword = z.infer<typeof newPasswordSchema>;
 
-/** What `GET /api/session` answers. */
+const grants = z.partialRecord(z.enum(permissionNames), z.enum(['yes', 'own', 'not-own']));
+
+/** What `GET /api/session` answers: who is signed in, and what they may do. */
 export const sessionSchema = z.object({
   account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
   admin: z.boolean(),
+  /** Held wherever the person is. An admin holds everything here. */
+  permissions: grants,
+  /** The projects the person can open, with what they hold only there. */
+  projects: z.array(z.object({ id: z.string(), name: z.string(), permissions: grants })),
 });
 export type SessionAnswer = z.infer<typeof sessionSchema>;

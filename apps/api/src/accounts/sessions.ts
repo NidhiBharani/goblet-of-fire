@@ -47,12 +47,12 @@ export class Sessions {
     if (!token) return undefined;
     const session = await this.database.session.findUnique({
       where: { tokenHash: sha256(token) },
-      include: { account: true },
+      include: { account: { include: { roles: true } } },
     });
     if (!session || session.expiresAt <= new Date()) return undefined;
     if (session.passwordVersion !== session.account.passwordVersion) return undefined;
-    const { id, name, email, admin } = session.account;
-    return { id, name, email, admin };
+    const { id, name, email, admin, roles } = session.account;
+    return { id, name, email, admin, roles };
   }
 
   /** Signs the browser out. */

@@ -10,6 +10,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthController } from './health.controller.js';
+import { ProjectsController } from './projects/projects.controller.js';
 import { SettingsModule, type Settings } from './settings.js';
 import { StatusModule } from './status/status.module.js';
 
@@ -19,7 +20,7 @@ class AppModule {
     return {
       module: AppModule,
       imports: [SettingsModule.with(settings), DatabaseModule, AccountsModule, StatusModule],
-      controllers: [HealthController, ...controllers],
+      controllers: [HealthController, ProjectsController, ...controllers],
     };
   }
 }

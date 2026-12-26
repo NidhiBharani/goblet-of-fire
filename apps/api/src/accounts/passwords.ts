@@ -28,7 +28,7 @@ const common = new Set(dictionary['passwords-common']);
 /** Why a new password is refused, or nothing when it may be used. */
 export function reasonToRefuse(password: string, minLength: number): string | undefined {
   // Counted in characters, not in the two units JavaScript uses for some of them.
-  if ([...asTyped(password)].length < minLength) {
+  if (Array.from(asTyped(password)).length < minLength) {
     return `Use at least ${String(minLength)} characters.`;
   }
   if (common.has(asTyped(password).toLowerCase())) {
