@@ -15,6 +15,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { readChecks } from '../tasks/task-content.js';
 import { networkPolicies, networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
 import { awaitsGrading } from './awaits-grading.js';
+import { readCallTotals } from './call-totals.js';
 import { TrialQueue } from './trial-queue.js';
 import { TrialStates } from './trial-states.js';
 import {
@@ -106,8 +107,8 @@ export class Trials {
 
   async read(projectId: string, id: string): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
-    const trial = await this.atOneMoment((transaction) =>
-      transaction.trial.findUnique({
+    const { trial, totals } = await this.atOneMoment(async (transaction) => ({
+      trial: await transaction.trial.findUnique({
         where: { id, projectId },
         include: {
           configVersion: { include: { config: true } },
@@ -119,7 +120,8 @@ export class Trials {
           checkResults: { orderBy: { position: 'asc' } },
         },
       }),
-    );
+      totals: await readCallTotals(transaction, id),
+    }));
     if (!trial) throw noSuchTrial();
     const { index, state, configVersion, taskVersion, attempts, checkResults } = trial;
     const checks = readChecks(taskVersion.checks);
@@ -140,14 +142,16 @@ export class Trials {
         name: taskVersion.task.name,
         number: taskVersion.number,
       },
-      attempts: attempts.map(({ number, state, ending, reason, output, networkUse, trace }) => ({
-        number,
-        state,
-        ending,
-        reason,
-        output: output === null ? null : describeOutput(output),
-        networkUse: networkUseSchema.nullable().parse(networkUse),
-        trace: trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
+      totals: totals.ofTrial,
+      attempts: attempts.map((attempt) => ({
+        number: attempt.number,
+        state: attempt.state,
+        ending: attempt.ending,
+        reason: attempt.reason,
+        output: attempt.output === null ? null : describeOutput(attempt.output),
+        networkUse: networkUseSchema.nullable().parse(attempt.networkUse),
+        totals: totals.ofAttempt(attempt.id),
+        trace: attempt.trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
       checkResults: checkResults.flatMap(({ position, result }) => {
         const check = checks[position - 1];
