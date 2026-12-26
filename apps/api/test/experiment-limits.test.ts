@@ -127,7 +127,10 @@ test.each([
   [{ addresses: ['::1'] }, '"::1" is a private or local address.'],
   [{ addresses: ['localhost'] }, '"localhost" is a private or local address.'],
   [{ addresses: ['postgres'] }, '"postgres" is a private or local address.'],
-  [{ addresses: ['host.docker.internal'] }, '"host.docker.internal" is a private or local address.'],
+  [
+    { addresses: ['host.docker.internal'] },
+    '"host.docker.internal" is a private or local address.',
+  ],
   [{ addresses: ['nas.local.'] }, '"nas.local." is a private or local address.'],
 ])('limits that make no sense are refused: %j', async (change, reason) => {
   const before = await inForce();
