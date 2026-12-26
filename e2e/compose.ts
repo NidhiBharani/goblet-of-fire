@@ -11,10 +11,13 @@ export function compose(...args: string[]): void {
   execFileSync('docker', ['compose', ...args], { cwd: root(), stdio: 'inherit' });
 }
 
-/** Runs SQL on the platform's database, for what no route lists. It returns the rows. */
+/**
+ * Runs SQL on the platform's database, for what no route lists. It returns the rows. The short `-T`
+ * works in every version of Compose; the long form of it is spelled differently in some.
+ */
 export function query(sql: string): string[] {
   const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--quiet'];
-  const args = ['compose', 'exec', '--no-tty', 'postgres', ...psql, '--tuples-only', '--no-align'];
+  const args = ['compose', 'exec', '-T', 'postgres', ...psql, '--tuples-only', '--no-align'];
   return linesOf(execFileSync('docker', args, { cwd: root(), input: sql, encoding: 'utf8' }));
 }
 
@@ -83,7 +86,7 @@ export function leftBehind(): string[] {
   const attempts = query('SELECT "id" FROM "Attempt"');
   if (attempts.length === 0) throw new Error('No trial has run');
   const node = ['node', '--input-type=module', '--eval', FIND_TOKENS_AND_RULES, '--', ...attempts];
-  const args = ['compose', 'exec', '--no-tty', 'orchestrator', ...node];
+  const args = ['compose', 'exec', '-T', 'orchestrator', ...node];
   return [
     ...containers.map((id) => `container ${id}`),
     ...networks.map((id) => `network ${id}`),
