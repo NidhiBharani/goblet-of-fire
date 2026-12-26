@@ -19,6 +19,7 @@ goblet-runner = { workspace = true }
 
 [tool.ruff]
 line-length = 100
+src = ["grading/src", "runner/src"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "UP", "B", "ANN", "S", "SIM", "RUF"]

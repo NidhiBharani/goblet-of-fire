@@ -21,7 +21,10 @@ function start(entryPoint: string, settings: Record<string, string>) {
 test.each(['main.js', 'orchestrator.js'])(
   '%s stops and names every setting that is missing or empty',
   (entryPoint) => {
-    const { status, stderr } = start(entryPoint, { REDIS_URL: complete.REDIS_URL, GRADING_URL: '' });
+    const { status, stderr } = start(entryPoint, {
+      REDIS_URL: complete.REDIS_URL,
+      GRADING_URL: '',
+    });
 
     expect(status).toBe(1);
     expect(stderr).toContain('DATABASE_URL');

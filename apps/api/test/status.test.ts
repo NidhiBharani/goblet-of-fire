@@ -60,7 +60,11 @@ test('reports every dependency as reachable when all are running', async () => {
 });
 
 test.each([
-  { down: 'postgresql', address: 'databaseUrl', url: 'postgresql://postgres:test@127.0.0.1:PORT/goblet' },
+  {
+    down: 'postgresql',
+    address: 'databaseUrl',
+    url: 'postgresql://postgres:test@127.0.0.1:PORT/goblet',
+  },
   { down: 'redis', address: 'redisUrl', url: 'redis://127.0.0.1:PORT' },
   { down: 'grading-service', address: 'gradingUrl', url: 'http://127.0.0.1:PORT' },
 ])('reports only $down as not reachable when nothing listens there', async (dependency) => {
