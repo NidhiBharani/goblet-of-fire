@@ -3,7 +3,16 @@
  * What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.
  */
 export type Contract =
-  TrialSpec | TraceEvent | ExitCode | GradeRequest | GradeResult | TrialOutput | GatewayError | HarnessManifest;
+  | TrialSpec
+  | TraceEvent
+  | ExitCode
+  | GradeRequest
+  | GradeResult
+  | ComparisonRequest
+  | ComparisonResult
+  | TrialOutput
+  | GatewayError
+  | HarnessManifest;
 /**
  * A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
  */
@@ -461,6 +470,271 @@ export interface CheckResult {
   message: string;
 }
 /**
+ * The trial results of one config and of the baseline on the same tasks, for the grading service to compare.
+ */
+export interface ComparisonRequest {
+  /**
+   * Each task once: more trials of a task go in its lists and never make it a second task.
+   *
+   * @minItems 1
+   */
+  tasks: ComparedTask[];
+  /**
+   * The confidence level of the interval, such as 0.95. A verdict needs a p-value below 1 minus this level.
+   */
+  level: number;
+  /**
+   * Where the random numbers start. The same request with the same seed gives the same result.
+   */
+  seed: number;
+}
+/**
+ * One task, with every trial that each side had on it.
+ */
+export interface ComparedTask {
+  /**
+   * The task's id, given back with its figures.
+   */
+  task: string;
+  /**
+   * Whether it is one of the main tasks, which alone decide the verdict.
+   */
+  main: boolean;
+  /**
+   * The baseline's trials.
+   *
+   * @minItems 1
+   */
+  baseline: ComparedTrial[];
+  /**
+   * The trials of the config compared with it.
+   *
+   * @minItems 1
+   */
+  config: ComparedTrial[];
+}
+/**
+ * What a comparison needs to know of one trial.
+ */
+export interface ComparedTrial {
+  /**
+   * How its trial result counts. Not scored is left out of the pass rate.
+   */
+  result: "passed" | "failed" | "not_scored";
+}
+/**
+ * The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.
+ */
+export interface ComparisonResult {
+  /**
+   * Null when every main task was left out, or there was none.
+   */
+  main_tasks: MainTasksResult | null;
+  /**
+   * Null when every other task was left out, or there was none.
+   */
+  other_tasks: OtherTasksResult | null;
+  /**
+   * The tasks that were compared, main and other, in the order of the request.
+   */
+  tasks: TaskDifference[];
+  /**
+   * The tasks left out of both sides, because one side had half or fewer of its trials scored.
+   */
+  left_out: TaskLeftOut[];
+  method: ComparisonMethod;
+}
+/**
+ * What the main tasks show. Every task counts the same, however many trials it had.
+ */
+export interface MainTasksResult {
+  /**
+   * Better or worse when the p-value is below 1 minus the level, otherwise inconclusive.
+   */
+  verdict: "better" | "worse" | "inconclusive";
+  /**
+   * How many main tasks were compared.
+   */
+  tasks: number;
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  baseline_pass_rate: number;
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  config_pass_rate: number;
+  /**
+   * The headline: the mean of the tasks' differences.
+   */
+  difference: number;
+  /**
+   * The headline in points.
+   */
+  points: number;
+  failed_trials: FailedTrials;
+  interval: Interval;
+  /**
+   * How often a difference at least this large, either way, comes up when each task's sign is flipped at random. The observed arrangement counts, so it is never zero.
+   */
+  p_value: number;
+  /**
+   * The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.
+   */
+  largest_hidden_gap: number | null;
+}
+/**
+ * The same change, seen as failed trials of the main tasks compared.
+ */
+export interface FailedTrials {
+  baseline: FailedCount;
+  config: FailedCount;
+  /**
+   * The baseline's failed trials for each failed trial of the config: 5 is five times fewer failures. Null when the config had none.
+   */
+  ratio: number | null;
+}
+/**
+ * How many of the scored trials failed.
+ */
+export interface FailedCount {
+  /**
+   * Failed trials.
+   */
+  failed: number;
+  /**
+   * Scored trials.
+   */
+  scored: number;
+}
+/**
+ * The interval around the headline.
+ */
+export interface Interval {
+  /**
+   * The confidence level, such as 0.95.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit.
+   */
+  high: number;
+}
+/**
+ * The other tasks as one line. They only check that nothing else got worse, so they have no verdict.
+ */
+export interface OtherTasksResult {
+  /**
+   * How many other tasks were compared.
+   */
+  tasks: number;
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  baseline_pass_rate: number;
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  config_pass_rate: number;
+  /**
+   * The mean of the tasks' differences.
+   */
+  difference: number;
+}
+/**
+ * How one task changed.
+ */
+export interface TaskDifference {
+  /**
+   * The task's id, given back with its figures.
+   */
+  task: string;
+  /**
+   * Whether it is one of the main tasks, which alone decide the verdict.
+   */
+  main: boolean;
+  baseline: TaskPassRate;
+  config: TaskPassRate;
+  /**
+   * The config's pass rate minus the baseline's.
+   */
+  difference: number;
+}
+/**
+ * One side's pass rate on one task.
+ */
+export interface TaskPassRate {
+  /**
+   * Passed trials.
+   */
+  passed: number;
+  /**
+   * Scored trials.
+   */
+  scored: number;
+  /**
+   * Passed trials divided by scored trials.
+   */
+  pass_rate: number;
+}
+/**
+ * A task that was left out, and how many trials were scored.
+ */
+export interface TaskLeftOut {
+  /**
+   * The task's id, given back with its figures.
+   */
+  task: string;
+  /**
+   * Whether it is one of the main tasks, which alone decide the verdict.
+   */
+  main: boolean;
+  baseline: ScoredCount;
+  config: ScoredCount;
+}
+/**
+ * How many of one side's trials on one task were scored.
+ */
+export interface ScoredCount {
+  /**
+   * Scored trials.
+   */
+  scored: number;
+  /**
+   * All its trials.
+   */
+  trials: number;
+}
+/**
+ * How the figures were worked out, so that they can be named and repeated.
+ */
+export interface ComparisonMethod {
+  /**
+   * The test behind the p-value: two-sided, on the mean of the main tasks' differences.
+   */
+  test: "paired_permutation";
+  /**
+   * How many arrangements of signs the test tried. Zero when there was no main task to compare.
+   */
+  arrangements: number;
+  /**
+   * Whether those were all there are, or a random choice of them.
+   */
+  every_arrangement: boolean;
+  /**
+   * How many resamples of tasks, then of trials within each task, the interval comes from.
+   */
+  resamples: number;
+  /**
+   * The seed of the request.
+   */
+  seed: number;
+}
+/**
  * What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
  */
 export interface TrialOutput {
@@ -599,6 +873,48 @@ export declare function parseGradeResult(value: unknown): GradeResult;
 export declare function isCheckResult(value: unknown): value is CheckResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseCheckResult(value: unknown): CheckResult;
+export declare function isComparisonRequest(value: unknown): value is ComparisonRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseComparisonRequest(value: unknown): ComparisonRequest;
+export declare function isComparedTask(value: unknown): value is ComparedTask;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseComparedTask(value: unknown): ComparedTask;
+export declare function isComparedTrial(value: unknown): value is ComparedTrial;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseComparedTrial(value: unknown): ComparedTrial;
+export declare function isComparisonResult(value: unknown): value is ComparisonResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseComparisonResult(value: unknown): ComparisonResult;
+export declare function isMainTasksResult(value: unknown): value is MainTasksResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMainTasksResult(value: unknown): MainTasksResult;
+export declare function isFailedTrials(value: unknown): value is FailedTrials;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFailedTrials(value: unknown): FailedTrials;
+export declare function isFailedCount(value: unknown): value is FailedCount;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFailedCount(value: unknown): FailedCount;
+export declare function isInterval(value: unknown): value is Interval;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseInterval(value: unknown): Interval;
+export declare function isOtherTasksResult(value: unknown): value is OtherTasksResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseOtherTasksResult(value: unknown): OtherTasksResult;
+export declare function isTaskDifference(value: unknown): value is TaskDifference;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskDifference(value: unknown): TaskDifference;
+export declare function isTaskPassRate(value: unknown): value is TaskPassRate;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskPassRate(value: unknown): TaskPassRate;
+export declare function isTaskLeftOut(value: unknown): value is TaskLeftOut;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskLeftOut(value: unknown): TaskLeftOut;
+export declare function isScoredCount(value: unknown): value is ScoredCount;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseScoredCount(value: unknown): ScoredCount;
+export declare function isComparisonMethod(value: unknown): value is ComparisonMethod;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseComparisonMethod(value: unknown): ComparisonMethod;
 export declare function isTrialOutput(value: unknown): value is TrialOutput;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialOutput(value: unknown): TrialOutput;
