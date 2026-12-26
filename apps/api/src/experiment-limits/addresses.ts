@@ -20,8 +20,7 @@ privateNetworks.addSubnet('fe80::', 10, 'ipv6');
  * Endings that only ever name something on a private network: those set aside for it (RFC 6761,
  * RFC 6762 with its appendix G, RFC 8375) and `internal`, which ICANN keeps out of public use.
  */
-const LOCAL_ENDING =
-  /\.(?:localhost|local|internal|intranet|private|corp|home|lan|home\.arpa)$/;
+const LOCAL_ENDING = /\.(?:localhost|local|internal|intranet|private|corp|home|lan|home\.arpa)$/;
 
 /** Written as the egress proxy compares it: the names of a request are lower case, without a last dot. */
 export function tidyAddress(address: string): string {
