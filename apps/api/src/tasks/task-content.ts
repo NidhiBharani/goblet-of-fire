@@ -7,7 +7,7 @@ import {
 import { z } from 'zod';
 import { contentHash } from '../content-hash.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { networkPolicySchema } from './task.schema.js';
+import { networkPolicySchema, type TaskTags } from './task.schema.js';
 
 /** Files and checks have their shapes in the contracts, which are what a trial and a grade use. */
 function parseParts(files: unknown, checks: unknown) {
@@ -40,6 +40,9 @@ export type NewTaskContent = z.input<typeof taskContentSchema>;
 
 interface NewTask {
   projectId: string;
+  /** An agent of the same project. */
+  agentId: string;
+  tags: TaskTags;
   createdById: string;
   name: string;
   /** Why it is made. */
@@ -50,12 +53,15 @@ interface NewTask {
 /** Makes a task with its first version. */
 export async function createTask(
   database: Prisma.TransactionClient,
-  { projectId, createdById, name, note, content }: NewTask,
+  { projectId, agentId, tags, createdById, name, note, content }: NewTask,
 ): Promise<void> {
   const { checks, startingFiles, ...rest } = taskContentSchema.parse(content);
   await database.task.create({
     data: {
       projectId,
+      agentId,
+      focus: tags.focus,
+      measures: tags.measures,
       createdById,
       name,
       versions: {
