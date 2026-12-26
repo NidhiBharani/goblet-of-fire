@@ -6,10 +6,10 @@ Under construction. See `docs/agents/workflow.md` for how it is being built and 
 
 ## Start
 
-You need Docker with Compose.
+You need Docker with Compose 2.36 or later.
 
 1. Copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` and `ADMIN_EMAIL`. The file describes every setting.
-2. Run `docker compose up`.
+2. Run `docker compose up` in this folder.
 3. Open the link that setup wrote for the admin, and set a password. `docker compose logs migrate` shows it. It works once and for 24 hours. If it expires, start the platform again for a new one.
 
 After that, sign in at http://localhost:8080. If the admin loses the link or the password, `docker compose run --rm migrate node dist/setup.js --new-link` writes a new link; setting a password with it ends every session of that account.
@@ -18,7 +18,7 @@ To run with no model key, set `CANNED_MODEL=1` in `.env`. The canned model, whic
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. Without them the platform starts, but no model can be called. `apps/gateway/README.md` describes the gateway.
 
-The first start makes a sample project with one config and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused.
+The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one task. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused.
 
 A missing setting stops the start with a message that names it.
 
@@ -62,7 +62,7 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 ## Harnesses
 
-A trial container runs `python -m runner NAME`. Whoever starts it copies the trial spec to `/home/agent/trial-spec.json` first. The runner prints trace events on standard output and its log on standard error, writes the trial output (`TrialOutput` in the contracts) to `/home/agent/trial-output.json`, and ends with one of these codes:
+A trial container runs `python -m runner`, which runs the one harness in its image. Whoever starts it copies the trial spec to `/home/agent/trial-spec.json` first. The runner prints trace events on standard output and its log on standard error, writes the trial output (`TrialOutput` in the contracts) to `/home/agent/trial-output.json`, and ends with one of these codes:
 
 | Code | Ending |
 | ---- | ------ |
@@ -81,15 +81,23 @@ uv run --directory python pytest adapter_kit                 # every harness
 uv run --directory python pytest adapter_kit --harness NAME  # one
 ```
 
-To add a harness, add one folder, `python/harnesses/NAME`, and one entry in `compose.yaml` like `runner-pi`. Nothing else changes. The folder holds:
+`docker compose up` builds the runner image of every folder in `python/harnesses` that has a manifest, under the image name in it. No file lists the harnesses. Compose runs `python/runner/build-images` for this on your machine, not in a container, so no service gets a way to Docker. To build them without starting the platform, or to see why one does not build:
+
+```sh
+python/runner/build-images local       # every harness, with the tag local
+python/runner/build-images local NAME  # one
+```
+
+To add a harness, add one folder, `python/harnesses/NAME`, and edit nothing else. A test in the kit does this with a copy of a harness, and fails if any other file had to change. The folder holds:
 
 - `manifest.json`: its name, exact version and image. The only place these are typed.
 - `adapter.py`: a class `Adapter(HarnessAdapter)` with every operation in `python/runner/src/runner/adapter.py`.
-- `Dockerfile`: `FROM runner`, the harness at the manifest's version, and the adapter in `/app/harnesses/NAME`.
+- `Dockerfile`: `FROM runner`, the harness at the manifest's version, and the manifest and adapter in `/app/harnesses/NAME`.
 - `scripts/NAME-*.json`: canned-model scripts that name its tools (`apps/canned-model/README.md`). The kit needs three: `NAME-plant` writes "planted in the workspace" and a new line to `planted.txt`, and a memory to the harness home; `NAME-wait` runs a tool for an hour; `NAME-crash` ends the harness's own process.
 - `test-tasks.json`, if tests of trials need this harness's own tools: tasks that `TEST_TASKS=1` adds, each with a name and what its version holds (`taskContentSchema` in `apps/api/src/tasks/task-content.ts`).
+- `tests/`, if it needs any: what only this harness can show.
 
-The API, the orchestrator, the model gateway, the canned model, the contracts, the runner and the kit never name a harness, and a test fails if one does.
+The API, the orchestrator, the model gateway, the canned model, the contracts, the runner and the kit never name a harness, nor do the files that build, start and test the platform. A test fails if one does.
 
 ## Versions
 
