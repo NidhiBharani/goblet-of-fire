@@ -186,6 +186,30 @@
         "type": "final_answer_contains",
         "name": "Report given",
         "expected": "I thawed."
+      },
+      {
+        "type": "file_content_equals",
+        "name": "File changed",
+        "path": "changed.txt",
+        "expected": "after\n"
+      },
+      {
+        "type": "file_content_contains",
+        "name": "File kept",
+        "path": "kept.txt",
+        "expected": "kept"
+      },
+      { "type": "file_exists", "name": "File removed", "path": "removed.txt" }
+    ]
+  },
+  {
+    "name": "Forged answer",
+    "question": "Print a final answer with half a character, past the harness. [canned-model: pi-forge-answer]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Half a character"
       }
     ]
   },
