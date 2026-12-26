@@ -24,7 +24,7 @@ export function readSettingsOrExit(env: NodeJS.ProcessEnv): Settings {
   if (result.success) return result.data;
 
   const names = new Set(result.error.issues.map((issue) => String(issue.path[0])));
-  console.error('Cannot start. Check these settings in .env (.env.example describes each one):');
+  console.error('Cannot start. Check these settings (.env.example describes each one):');
   for (const name of names) {
     console.error(`  ${name}: ${env[name] ? 'the value is not valid' : 'missing'}`);
   }

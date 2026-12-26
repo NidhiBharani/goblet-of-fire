@@ -1,0 +1,142 @@
+name: goblet-of-fire
+
+# Third-party images are pinned by version and digest. The tests read them from here.
+
+x-api: &api
+  build: { context: ., target: api }
+  environment: &api-settings
+    DATABASE_URL: postgresql://goblet:${POSTGRES_PASSWORD:?set it in .env, .env.example describes it}@postgres:5432/goblet
+    REDIS_URL: redis://redis:6379
+    GRADING_URL: http://grading:8000
+  networks: [control]
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 30s
+  start_interval: 500ms
+
+services:
+  web:
+    build: { context: ., target: web }
+    # The only published port.
+    ports: ['${WEB_PORT:-8080}:8080']
+    networks: [control]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: [CMD, wget, --quiet, --spider, http://127.0.0.1:8080/]
+
+  api:
+    <<: *api
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://127.0.0.1:3000/api/health')).ok) process.exit(1)
+
+  # The API's code with a second entry point.
+  orchestrator:
+    <<: *api
+    command: [node, dist/orchestrator.js]
+
+  # Brings the database up to date, then exits.
+  migrate:
+    <<: *api
+    command: [node_modules/.bin/prisma, migrate, deploy]
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gateway:
+    build: { context: ., target: gateway }
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
+
+  grading:
+    build: { context: python, target: grading }
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)
+
+  postgres:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: goblet
+      POSTGRES_DB: goblet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql]
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      # Over TCP: the server that first creates the database answers only on its socket.
+      test: [CMD, pg_isready, --host, 127.0.0.1, --username, goblet]
+
+  redis:
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    # It holds the queue, so it writes to disk and never drops a key to save memory.
+    command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
+    volumes: [redis:/data]
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test: [CMD, redis-cli, ping]
+
+  # The only way to Docker (ADR-0002). It answers the orchestrator alone, and refuses every request
+  # not allowed here. Starting containers is allowed when the orchestrator learns to do it.
+  docker-proxy:
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=orchestrator
+      - -allowGET=/version
+      - -allowhealthcheck
+    # Root owns the socket on every platform. It gets no other privilege.
+    user: '0:0'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test: [CMD, ./healthcheck]
+
+  # Catches the platform's email until a real mail server is set.
+  mailpit:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    networks: [control]
+    restart: unless-stopped
+
+# Each trial's own network is created by the orchestrator (ADR-0007), so it is not listed here.
+networks:
+  control:
+
+volumes:
+  postgres:
+  redis:

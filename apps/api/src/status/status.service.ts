@@ -3,11 +3,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import { RedisConnection } from '../redis/redis-connection.js';
 import { SETTINGS, type Settings } from '../settings.js';
-
-export interface DependencyStatus {
-  name: 'postgresql' | 'redis' | 'grading-service';
-  reachable: boolean;
-}
+import type { DependencyStatus, Status } from './status.schema.js';
 
 const ANSWER_LIMIT_MS = 2_000;
 
@@ -21,12 +17,13 @@ export class StatusService {
     @Inject(RedisConnection) private readonly redis: RedisConnection,
   ) {}
 
-  async dependencies(): Promise<DependencyStatus[]> {
-    return Promise.all([
+  async read(): Promise<Status> {
+    const dependencies = await Promise.all([
       this.check('postgresql', () => this.database.$queryRaw`SELECT 1`),
       this.check('redis', () => this.redis.ping()),
       this.check('grading-service', () => this.askGradingService()),
     ]);
+    return { dependencies };
   }
 
   private async check(

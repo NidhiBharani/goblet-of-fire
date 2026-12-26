@@ -2,6 +2,9 @@
   "name": "@goblet/gateway",
   "private": true,
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "types": "tsc --noEmit",
