@@ -47,6 +47,16 @@ export const networkUseSchema = z.object({
 });
 export type NetworkUse = z.infer<typeof networkUseSchema>;
 
+/** What model calls add up to. */
+const callTotalsSchema = z.object({
+  modelCalls: z.number(),
+  /** This and the two below are null when a call that reached for the model did not report it. */
+  inputTokens: z.number().nullable(),
+  outputTokens: z.number().nullable(),
+  costUsd: z.number().nullable(),
+});
+export type CallTotals = z.infer<typeof callTotalsSchema>;
+
 const attemptSchema = z.object({
   /** From 1. */
   number: z.number(),
@@ -67,6 +77,8 @@ const attemptSchema = z.object({
     .nullable(),
   /** Null while it runs, and when its policy is No internet: it then has no egress proxy to ask. */
   networkUse: networkUseSchema.nullable(),
+  /** Of this attempt's own model calls. */
+  totals: callTotalsSchema,
   /** `TraceEvent`s of the contracts, in order. */
   trace: z.array(z.looseObject({ type: z.string(), time: z.string() })),
 });
@@ -94,6 +106,8 @@ export const trialSchema = z.object({
   allowedDomains: z.array(z.string()),
   config: versionSchema,
   task: versionSchema,
+  /** Of the model calls of every attempt. Those of all but the last attempt are the trial's retries. */
+  totals: callTotalsSchema,
   /** In order. A retry is a new attempt, never a new trial. */
   attempts: z.array(attemptSchema),
   /** In the order of the task version's checks. Empty until the trial is graded. */
