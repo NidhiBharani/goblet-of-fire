@@ -1,0 +1,27 @@
+{
+  "valid": {
+    "an answer and files": {
+      "final_answer": "The invoice is in invoice.json.",
+      "changed_files": [
+        { "path": "invoice.json", "content": "{\"total\": 1116.00}" },
+        { "path": "logo.png", "content": null }
+      ],
+      "removed_files": ["draft.json"]
+    },
+    "nothing": {
+      "final_answer": null,
+      "changed_files": [],
+      "removed_files": []
+    }
+  },
+  "invalid": {
+    "a file outside the workspace": {
+      "change": { "removed_files": ["../draft.json"] },
+      "fault": "removed_files"
+    },
+    "does not say whether there is an answer": {
+      "remove": "final_answer",
+      "fault": "final_answer"
+    }
+  }
+}
