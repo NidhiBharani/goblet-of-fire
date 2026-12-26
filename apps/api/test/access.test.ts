@@ -80,6 +80,10 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ trialId }) => `trials/${trialId}`),
   },
+  'GET /api/projects/:projectId/trials/:trialId/progress': {
+    permission: 'experiment.view',
+    at: inProject(({ trialId }) => `trials/${trialId}/progress`),
+  },
   'GET /api/status': { permission: 'status.view' },
 };
 
@@ -281,6 +285,7 @@ test("nothing of one project is reached through another project's address", asyn
     `config-versions/${configVersionId}`,
     `task-versions/${taskVersionId}`,
     `trials/${trialId}`,
+    `trials/${trialId}/progress`,
   ]) {
     expect((await engineer.call('GET', `/api/projects/${id}/${path}`)).status, path).toBe(404);
   }

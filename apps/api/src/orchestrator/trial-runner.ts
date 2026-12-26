@@ -145,10 +145,12 @@ export class TrialRunner {
   }
 }
 
-function describeAttempt({ configVersion, taskVersion }: TrialToRun, id: string): AttemptToRun {
+function describeAttempt(trial: TrialToRun, id: string): AttemptToRun {
+  const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
   return {
     id,
+    trialId: trial.id,
     image: configVersion.harnessBuild.image,
     reach: {
       networkPolicy: taskVersion.networkPolicy,
