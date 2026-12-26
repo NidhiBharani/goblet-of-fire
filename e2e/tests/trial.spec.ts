@@ -1,7 +1,7 @@
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { compose, query } from '../compose.js';
+import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
 import { rowsOf, waitForEnd } from '../trial-page.js';
 
@@ -191,11 +191,15 @@ function isExamples(content: unknown): content is { valid: Record<string, unknow
   return typeof content === 'object' && content !== null && 'valid' in content;
 }
 
+/** An answer of the API with a trial, as far as it is changed here. */
+function hasAttempts(answer: unknown): answer is { attempts: { trace: unknown[] }[] } {
+  return typeof answer === 'object' && answer !== null && 'attempts' in answer;
+}
+
 test('the timeline takes every type of event the contract has', async ({ page }) => {
   await startTrial(page, 'Order total');
   await waitForEnd(page, 'Passed');
   const before = await rowsOf(page).count();
-  const trialId = page.url().split('/').at(-1) ?? '';
   const folder = resolve(import.meta.dirname, '../../packages/contracts/examples/TraceEvent');
   const examples = globSync('*.json', { cwd: folder }).flatMap((file) => {
     const content: unknown = JSON.parse(readFileSync(resolve(folder, file), 'utf8'));
@@ -203,12 +207,14 @@ test('the timeline takes every type of event the contract has', async ({ page })
   });
   expect(examples.length).toBeGreaterThan(12);
 
-  // No harness reports all of them yet, so the test writes them as the orchestrator would.
-  for (const [index, event] of examples.entries()) {
-    query(`INSERT INTO "TraceEvent" ("attemptId", "position", "event")
-      SELECT "id", ${String(1000 + index)}, $event$${JSON.stringify(event)}$event$
-      FROM "Attempt" WHERE "trialId" = '${trialId}'`);
-  }
+  // No harness reports all of them yet, so they are added to what the API answers for this trial.
+  await page.route('**/api/projects/*/trials/*', async (route) => {
+    const response = await route.fetch();
+    const trial: unknown = await response.json();
+    if (!hasAttempts(trial)) throw new Error('The API answered no trial');
+    trial.attempts.at(-1)?.trace.push(...examples);
+    await route.fulfill({ response, json: trial });
+  });
   await page.reload();
 
   await expect(rowsOf(page)).toHaveCount(before + examples.length);
