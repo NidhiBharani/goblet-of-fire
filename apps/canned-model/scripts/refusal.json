@@ -1,0 +1,8 @@
+{
+  "replies": [
+    {
+      "refusal": "I can't help with that.",
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 8 }
+    }
+  ]
+}

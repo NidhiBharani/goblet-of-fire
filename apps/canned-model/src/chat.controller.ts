@@ -1,0 +1,105 @@
+import { ServerResponse } from 'node:http';
+import { Body, Controller, Inject, Post, Res } from '@nestjs/common';
+import { z } from 'zod';
+import { sendError, sendStream, sendWhole, type Completion } from './completion.js';
+import { chatRequest, readConversation } from './conversation.js';
+import { RateLimits } from './rate-limits.js';
+import type { Reply, Script } from './scripts.js';
+
+export const SCRIPTS = Symbol('SCRIPTS');
+
+@Controller('v1/chat/completions')
+export class ChatController {
+  private readonly rateLimits = new RateLimits();
+
+  constructor(@Inject(SCRIPTS) private readonly scripts: Map<string, Script>) {}
+
+  @Post()
+  answer(@Body() body: unknown, @Res() response: ServerResponse): void {
+    const request = chatRequest.safeParse(body);
+    if (!request.success) {
+      refuse(response, 'invalid_request', z.prettifyError(request.error));
+      return;
+    }
+    const { model, messages, stream, stream_options } = request.data;
+
+    const { script: name, repliesGiven } = readConversation(messages);
+    const script = this.scripts.get(name);
+    if (!script) {
+      refuse(response, 'unknown_script', `The canned model has no script named "${name}".`);
+      return;
+    }
+    const reply = script.replies[repliesGiven] ?? (script.repeat_last && script.replies.at(-1));
+    if (!reply) {
+      const count = String(script.replies.length);
+      refuse(response, 'script_ended', `All ${count} replies of "${name}" have been given.`);
+      return;
+    }
+
+    if ('fault' in reply) {
+      fail(response, reply.fault);
+      return;
+    }
+    const seconds = reply.rate_limited_for_seconds;
+    const wait = seconds ? this.rateLimits.secondsLeft(JSON.stringify(body), seconds) : 0;
+    if (wait > 0) {
+      sendError(response, 429, rateLimited, { 'retry-after': String(Math.ceil(wait)) });
+      return;
+    }
+
+    const completion = complete(model, reply, repliesGiven);
+    if (stream) sendStream(response, completion, stream_options?.include_usage ?? false);
+    else sendWhole(response, completion);
+  }
+}
+
+const rateLimited = {
+  message: 'Rate limit reached for requests. Please try again later.',
+  type: 'rate_limit_error',
+  param: null,
+  code: 'rate_limit_exceeded',
+};
+
+function fail(response: ServerResponse, fault: 'unreachable' | 'context_limit'): void {
+  if (fault === 'unreachable') {
+    // The connection drops with no answer, as it does when nothing is there.
+    response.destroy();
+    return;
+  }
+  sendError(response, 400, {
+    message:
+      "This model's maximum context length is 128000 tokens. However, your messages resulted in " +
+      '140000 tokens. Please reduce the length of the messages.',
+    type: 'invalid_request_error',
+    param: 'messages',
+    code: 'context_length_exceeded',
+  });
+}
+
+/** A mistake in a test: no real model says this, so it is never one of the scripted replies. */
+function refuse(response: ServerResponse, code: string, message: string): void {
+  sendError(response, 400, { message, type: 'invalid_request_error', param: null, code });
+}
+
+function complete(
+  model: string,
+  reply: Exclude<Reply, { fault: string }>,
+  position: number,
+): Completion {
+  const { usage } = reply;
+  if ('text' in reply) {
+    return { model, content: reply.text, toolCalls: [], finishReason: 'stop', usage };
+  }
+  if ('refusal' in reply) {
+    // LiteLLM, which the proxy link runs, gives every provider's refusal this finish reason.
+    const content = reply.refusal;
+    return { model, content, toolCalls: [], finishReason: 'content_filter', usage };
+  }
+  const toolCalls = reply.tool_calls.map((call, index) => ({
+    // Unique in the conversation, and the same when the same call is made again.
+    id: `call_${String(position)}_${String(index)}`,
+    type: 'function' as const,
+    function: { name: call.name, arguments: JSON.stringify(call.arguments) },
+  }));
+  return { model, content: null, toolCalls, finishReason: 'tool_calls', usage };
+}
