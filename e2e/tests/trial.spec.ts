@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { compose, query } from '../compose.js';
 import { signIn } from '../sign-in.js';
+import { rowsOf, waitForEnd } from '../trial-page.js';
 
 /** Real trials, some of them long. */
 test.setTimeout(120_000);
@@ -15,70 +16,6 @@ async function startTrial(page: Page, taskName: string): Promise<void> {
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
 }
-
-test('an engineer reads the config and the task, and starts a trial', async ({ page }) => {
-  const heading = (name: string) => page.getByRole('heading', { level: 1, name });
-  const navigation = page.getByRole('navigation', { name: 'Main' });
-  /** The value shown beside a name. */
-  const valueOf = (name: string) =>
-    page
-      .getByRole('term')
-      .filter({ hasText: new RegExp(`^${name}$`) })
-      .locator('+ dd');
-
-  await signIn(page, 'engineer');
-  await expect(heading('Configs')).toBeVisible();
-  await page.getByRole('link', { name: 'House config' }).click();
-  await expect(heading('House config')).toBeVisible();
-  await expect(valueOf('Harness')).not.toBeEmpty();
-  await expect(valueOf('Harness version')).toHaveText(/\d/);
-  await expect(valueOf('Model')).toHaveText('deepseek-v4-pro');
-  await expect(valueOf('Temperature')).toHaveText('Model default');
-  await expect(valueOf('Thinking effort')).toHaveText('Model default');
-  await expect(valueOf('Max output tokens')).toHaveText('Model default');
-  await expect(valueOf('Step budget')).toHaveText('30');
-  await expect(valueOf('Token budget')).toHaveText('200,000');
-  // Nothing on the screen can change it.
-  await expect(page.getByRole('main').getByRole('textbox')).toHaveCount(0);
-  await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
-
-  await navigation.getByRole('link', { name: 'Tasks' }).click();
-  await expect(heading('Tasks')).toBeVisible();
-  await page.getByRole('link', { name: 'Order total' }).click();
-  await expect(heading('Order total')).toBeVisible();
-  await expect(page.getByText('Reply with the total of its amount column.')).toBeVisible();
-  const check = page.getByRole('row').filter({ hasText: 'Total stated' });
-  await expect(check).toContainText('Final answer matches');
-  await expect(check).toContainText(String.raw`\b42\b`);
-  await expect(valueOf('Policy')).toHaveText('No internet');
-
-  // Queued for as long as nothing takes trials.
-  compose('pause', 'orchestrator');
-  try {
-    await page.getByRole('button', { name: 'Start trial' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
-    await expect(page).toHaveURL(/\/trials\/[\w-]+$/);
-    await expect(page.getByRole('status')).toHaveText('Queued');
-  } finally {
-    compose('unpause', 'orchestrator');
-  }
-  await expect(page.getByRole('link', { name: 'House config, version 1' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Order total, version 1' })).toBeVisible();
-  // Nothing loads the page again.
-  await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
-  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 30_000 });
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('Passed');
-  const result = page
-    .getByRole('region', { name: 'Check results' })
-    .getByRole('listitem')
-    .filter({ hasText: 'Total stated' });
-  await expect(result).toContainText('Passed');
-  await expect(result).toContainText('The final answer matches the pattern.');
-  await expect(result).toContainText(/Type\s*Final answer matches/);
-  await expect(result).toContainText(/Looked at\s*The final answer/);
-  await expect(result).toContainText(/Expected\s*\\b42\\b/);
-  await expect(result).toContainText(/Found\s*The total is 42\./);
-});
 
 test('a trial under Limited shows its policy, its domains and what they mean', async ({ page }) => {
   await startTrial(page, 'Address probe, limited');
@@ -107,16 +44,6 @@ test('a task that needs more than the platform allows says so and starts nothing
     page.getByRole('heading', { level: 1, name: 'Address probe, internet' }),
   ).toBeVisible();
 });
-
-/** The rows of the timeline, which each begin with the time and the kind of event. */
-const rowsOf = (page: Page) => page.getByRole('region', { name: 'Timeline' }).getByRole('listitem');
-
-/** Waits for the trial's result, which is the last thing that changes on its page. */
-async function waitForEnd(page: Page, result: string): Promise<void> {
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(result, {
-    timeout: 90_000,
-  });
-}
 
 test('the timeline tells a session from its question to its answer', async ({ page }) => {
   await startTrial(page, 'Planted file and memory');

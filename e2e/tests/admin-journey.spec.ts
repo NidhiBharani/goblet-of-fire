@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
-import { setupLog } from '../compose.js';
+import { manifests, setupLog } from '../compose.js';
+import { readPassedOrderTotal, valueOf } from '../trial-page.js';
 
-test('the first admin sets a password from the setup log, signs out and signs in', async ({
+/** A real trial. */
+test.setTimeout(120_000);
+
+test('the admin sets a password from the setup log, signs in, and runs and reads a trial', async ({
   page,
 }) => {
   const email = process.env['ADMIN_EMAIL'] ?? '';
@@ -42,4 +46,16 @@ test('the first admin sets a password from the setup log, signs out and signs in
 
   await page.goto(start);
   await expect(page.getByRole('alert')).toContainText('expired or was already used');
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Configs' }).click();
+  await page.getByRole('link', { name: 'House config' }).click();
+  await expect(valueOf(page, 'Harness')).toHaveText(manifests()[0].name);
+  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Order total' }).click();
+  await page.getByRole('button', { name: 'Start trial' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
+  // Nothing loads the page again.
+  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 60_000 });
+  await readPassedOrderTotal(page);
 });
