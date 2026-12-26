@@ -1,0 +1,91 @@
+import { randomUUID } from 'node:crypto';
+import type { ServerResponse } from 'node:http';
+
+/** One finished reply, in the parts the OpenAI chat API gives it. */
+export interface Completion {
+  model: string;
+  content: string | null;
+  toolCalls: { id: string; type: 'function'; function: { name: string; arguments: string } }[];
+  finishReason: 'stop' | 'tool_calls' | 'content_filter';
+  usage: { prompt_tokens: number; completion_tokens: number };
+}
+
+/** Sends the reply as one JSON body. */
+export function sendWhole(response: ServerResponse, completion: Completion): void {
+  const { content, toolCalls, finishReason } = completion;
+  const message = {
+    role: 'assistant',
+    content,
+    ...(toolCalls.length > 0 && { tool_calls: toolCalls }),
+  };
+  sendJson(response, 200, {
+    ...header(completion, 'chat.completion'),
+    choices: [{ index: 0, message, finish_reason: finishReason }],
+    usage: withTotal(completion.usage),
+  });
+}
+
+/** Sends the reply as server-sent events. Usage goes in a last event, when the caller asked. */
+export function sendStream(
+  response: ServerResponse,
+  completion: Completion,
+  includeUsage: boolean,
+): void {
+  const { content, toolCalls, finishReason } = completion;
+  const shared = header(completion, 'chat.completion.chunk');
+  const send = (part: object) => {
+    response.write(`data: ${JSON.stringify({ ...shared, ...part })}\n\n`);
+  };
+  const sendDelta = (delta: object, finish: string | null = null) => {
+    send({ choices: [{ index: 0, delta, finish_reason: finish }] });
+  };
+
+  response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+  sendDelta({ role: 'assistant', content: content === null ? null : '' });
+  if (content !== null) sendDelta({ content });
+  for (const [index, call] of toolCalls.entries()) {
+    // The name comes first and the arguments after it, as a model writes them.
+    const named = { ...call, function: { name: call.function.name, arguments: '' } };
+    sendDelta({ tool_calls: [{ index, ...named }] });
+    sendDelta({ tool_calls: [{ index, function: { arguments: call.function.arguments } }] });
+  }
+  sendDelta({}, finishReason);
+  if (includeUsage) send({ choices: [], usage: withTotal(completion.usage) });
+  response.end('data: [DONE]\n\n');
+}
+
+export interface ApiError {
+  message: string;
+  type: string;
+  param: string | null;
+  code: string | null;
+}
+
+export function sendError(
+  response: ServerResponse,
+  status: number,
+  error: ApiError,
+  headers: Record<string, string> = {},
+): void {
+  sendJson(response, status, { error }, headers);
+}
+
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  body: object,
+  headers: Record<string, string> = {},
+): void {
+  response
+    .writeHead(status, { 'content-type': 'application/json', ...headers })
+    .end(JSON.stringify(body));
+}
+
+function header({ model }: Completion, object: string) {
+  const created = Math.floor(Date.now() / 1000);
+  return { id: `chatcmpl-${randomUUID()}`, object, created, model };
+}
+
+function withTotal(usage: Completion['usage']) {
+  return { ...usage, total_tokens: usage.prompt_tokens + usage.completion_tokens };
+}

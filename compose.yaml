@@ -69,6 +69,24 @@ services:
         - --eval
         - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
 
+  # Test equipment: scripted replies in place of the proxy link. CANNED_MODEL=1 starts it. It holds no
+  # key, and only the model gateway calls it. Never join it to a trial's network.
+  canned-model:
+    build: { context: ., target: canned-model }
+    scale: ${CANNED_MODEL:-0}
+    environment:
+      # Folders of scripts, separated by commas.
+      CANNED_MODEL_SCRIPTS: scripts
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
+
   grading:
     build: { context: python, target: grading }
     networks: [control]
