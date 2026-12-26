@@ -245,6 +245,8 @@ main {
 
   aside {
     position: static;
+    flex-flow: row wrap;
+    align-items: center;
     width: auto;
     height: auto;
     padding: 6px 10px;
@@ -253,6 +255,8 @@ main {
   nav {
     flex: none;
     flex-direction: row;
+    order: 3;
+    width: 100%;
     gap: 4px;
     overflow-x: auto;
   }
@@ -262,8 +266,13 @@ main {
   }
 
   .me {
-    padding: 0 8px;
+    margin-left: auto;
+    padding: 0;
     border: 0;
+  }
+
+  .me .names {
+    display: none;
   }
 
   .me button {
