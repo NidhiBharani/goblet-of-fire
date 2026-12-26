@@ -26,12 +26,9 @@ from contracts import (
     TaskLeftOut,
     TaskPassRate,
 )
+from grading.permutation import MOST_TASKS_FOR_EVERY_ARRANGEMENT, RANDOM_ARRANGEMENTS, p_values
 
 RESAMPLES = 10_000
-
-# Up to this many main tasks the test tries every arrangement of signs, above it a random choice.
-MOST_TASKS_FOR_EVERY_ARRANGEMENT = 20
-RANDOM_ARRANGEMENTS = 10_000
 
 
 def compare(request: ComparisonRequest) -> ComparisonResult:
@@ -89,7 +86,7 @@ def _main_tasks(tasks: Sequence[TaskDifference], level: float, seed: int) -> Mai
     # Each has its own random numbers, so that neither depends on how many the other takes.
     for_interval, for_test = np.random.default_rng(seed).spawn(2)
     interval = _interval(tasks, level, for_interval)
-    p_value = _p_value([task.difference for task in tasks], for_test)
+    p_value = float(p_values(np.array([[task.difference for task in tasks]]), for_test)[0])
     verdict: Literal["better", "worse", "inconclusive"] = "inconclusive"
     if p_value < 1 - level:
         verdict = "better" if difference > 0 else "worse"
@@ -149,18 +146,3 @@ def _interval(
     outside = (1 - level) / 2
     low, high = np.quantile((config - baseline).mean(axis=1), (outside, 1 - outside))
     return Interval(level=level, low=float(low), high=float(high))
-
-
-def _p_value(differences: Sequence[float], random: np.random.Generator) -> float:
-    """The paired permutation test: two-sided, flipping the sign of each task's difference."""
-    # Sums that are equal on paper can differ in their last digits.
-    observed = abs(sum(differences)) - 1e-9
-    if len(differences) <= MOST_TASKS_FOR_EVERY_ARRANGEMENT:
-        sums = np.zeros(1)
-        for difference in differences:
-            sums = np.concatenate((sums + difference, sums - difference))
-        return float(np.mean(np.abs(sums) >= observed))
-    signs = random.choice((-1.0, 1.0), size=(RANDOM_ARRANGEMENTS, len(differences)))
-    as_far = np.count_nonzero(np.abs(signs @ np.array(differences)) >= observed)
-    # A random choice may miss the observed arrangement, so it is counted beside them.
-    return (int(as_far) + 1) / (RANDOM_ARRANGEMENTS + 1)
