@@ -1,0 +1,5 @@
+{
+  "name": "pi",
+  "version": "1.11.0",
+  "image": "goblet-runner-pi"
+}

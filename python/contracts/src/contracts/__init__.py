@@ -6,6 +6,13 @@ from contracts.base import Contract
 from enum import IntEnum
 
 
+class WorkspacePath(RootModel[str]):
+    root: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+
+
 class StartingFile(Contract):
     model_config = ConfigDict(
         extra="forbid",
@@ -561,7 +568,7 @@ class OutputFile(Contract):
     """
     content: str | None
     """
-    The file's text, or null when it is not UTF-8 text.
+    The file's text, or null when it is not UTF-8 text or is too large to carry.
     """
 
 
@@ -596,6 +603,70 @@ class CheckResult(Contract):
     message: Annotated[str, Field(min_length=1)]
     """
     Why, in plain words.
+    """
+
+
+class TrialOutput(Contract):
+    """
+    What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    final_answer: str | None
+    """
+    The agent's last message, or null when it gave none.
+    """
+    changed_files: list[OutputFile]
+    """
+    Files in the workspace that are new or differ from the starting files.
+    """
+    removed_files: list[WorkspacePath]
+    """
+    Starting files that are gone.
+    """
+
+
+class GatewayError(Contract):
+    """
+    Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    message: Annotated[str, Field(min_length=1)]
+    type: Annotated[str, Field(min_length=1)]
+    param: str | None
+    code: Literal[
+        "step_budget_reached",
+        "token_budget_reached",
+        "provider_fault",
+        "model_refused",
+        "context_length_exceeded",
+    ]
+
+
+class HarnessManifest(Contract):
+    """
+    What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(pattern="^[a-z][a-z0-9-]*$")]
+    """
+    The name of its folder too.
+    """
+    version: Annotated[str, Field(min_length=1)]
+    """
+    The exact version its image installs.
+    """
+    image: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._/-]*$")]
+    """
+    Its runner image, without a tag.
     """
 
 

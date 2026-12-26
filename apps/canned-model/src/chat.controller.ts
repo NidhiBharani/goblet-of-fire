@@ -45,6 +45,11 @@ export class ChatController {
       fail(response, reply.fault, model);
       return;
     }
+    if ('error' in reply) {
+      const { status, ...error } = reply.error;
+      sendError(response, status, error);
+      return;
+    }
     const seconds = reply.rate_limited_for_seconds;
     if (seconds) {
       const session = sessionInAddress ?? sessionInHeader;
@@ -122,7 +127,7 @@ function refuse(response: ServerResponse, code: string, message: string): void {
 
 function complete(
   model: string,
-  reply: Exclude<Reply, { fault: string }>,
+  reply: Exclude<Reply, { fault: string } | { error: object }>,
   position: number,
 ): Completion {
   const { usage, real_model: realModel, cost_usd: costUsd } = reply;

@@ -28,11 +28,20 @@ const fault = z.enum([
   'against_rules',
 ]);
 
+const apiError = {
+  message: z.string(),
+  type: z.string(),
+  param: z.string().nullable(),
+  code: z.string().nullable(),
+};
+
 const reply = z.union([
   z.strictObject({ text: z.string(), ...answered }),
   z.strictObject({ tool_calls: z.array(toolCall).nonempty(), ...answered }),
   z.strictObject({ refusal: z.string(), ...answered }),
   z.strictObject({ fault }),
+  /** An error spelled out, for a session that takes the canned model for the model gateway. */
+  z.strictObject({ error: z.strictObject({ status: z.int().min(400).max(599), ...apiError }) }),
 ]);
 
 const script = z.strictObject({

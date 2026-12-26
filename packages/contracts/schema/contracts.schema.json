@@ -17,6 +17,15 @@
     },
     {
       "$ref": "#/$defs/GradeResult"
+    },
+    {
+      "$ref": "#/$defs/TrialOutput"
+    },
+    {
+      "$ref": "#/$defs/GatewayError"
+    },
+    {
+      "$ref": "#/$defs/HarnessManifest"
     }
   ],
   "$defs": {
@@ -765,7 +774,7 @@
           "$ref": "#/$defs/WorkspacePath"
         },
         "content": {
-          "description": "The file's text, or null when it is not UTF-8 text.",
+          "description": "The file's text, or null when it is not UTF-8 text or is too large to carry.",
           "type": ["string", "null"]
         }
       }
@@ -823,6 +832,84 @@
           "description": "Why, in plain words.",
           "type": "string",
           "minLength": 1
+        }
+      }
+    },
+    "TrialOutput": {
+      "description": "What a trial left behind. The runner writes it to a file in the harness home when the session has ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["final_answer", "changed_files", "removed_files"],
+      "properties": {
+        "final_answer": {
+          "description": "The agent's last message, or null when it gave none.",
+          "type": ["string", "null"]
+        },
+        "changed_files": {
+          "description": "Files in the workspace that are new or differ from the starting files.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          }
+        },
+        "removed_files": {
+          "description": "Starting files that are gone.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspacePath"
+          }
+        }
+      }
+    },
+    "GatewayError": {
+      "description": "Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as \"token limit\" does.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message", "type", "param", "code"],
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "param": {
+          "type": ["string", "null"]
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "step_budget_reached",
+            "token_budget_reached",
+            "provider_fault",
+            "model_refused",
+            "context_length_exceeded"
+          ]
+        }
+      }
+    },
+    "HarnessManifest": {
+      "description": "What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "image"],
+      "properties": {
+        "name": {
+          "description": "The name of its folder too.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "version": {
+          "description": "The exact version its image installs.",
+          "type": "string",
+          "minLength": 1
+        },
+        "image": {
+          "description": "Its runner image, without a tag.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._/-]*$"
         }
       }
     }

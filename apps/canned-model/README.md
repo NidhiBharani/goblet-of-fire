@@ -49,12 +49,13 @@ Each reply is one of these:
 | `fault: "bad_key"` | Status 401, as when the key for the model is wrong. |
 | `fault: "context_limit"` | Status 400 with the code `context_length_exceeded`. |
 | `fault: "against_rules"` | Status 400 with LiteLLM's `ContentPolicyViolationError`: the provider's rules forbid the request. |
+| `error` | The error spelled out in it: `status`, `message`, `type`, `param` and `code`. |
 
-All but a fault need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
+All but a fault and an error need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
 
-All but a fault can set `real_model`, the model behind the name asked for, and `cost_usd`. Both are reported as LiteLLM does: the model in the header `x-litellm-model-name`, and the cost in the header `x-litellm-response-cost`, or for a stream in `usage.cost`.
+All but a fault and an error can set `real_model`, the model behind the name asked for, and `cost_usd`. Both are reported as LiteLLM does: the model in the header `x-litellm-model-name`, and the cost in the header `x-litellm-response-cost`, or for a stream in `usage.cost`.
 
-All but a fault can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
+All but a fault and an error can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
 
 A caller must name its session to get a reply that has a rate limit, because sessions can send the very same request, as repeated trials of one task version do. There are two ways:
 
@@ -64,6 +65,8 @@ A caller must name its session to get a reply that has a rate limit, because ses
 `SESSION` is any text that no other session uses while the canned model runs, so each attempt of a trial needs its own. Without a name the call gets status 400 with the code `session_required`. Replies with no rate limit need no name and ignore one.
 
 `repeat_last: true` gives the last reply again for ever: a loop.
+
+An `error` is for a test that points a harness straight at the canned model in place of the model gateway, and needs an answer only the gateway gives, such as a spent budget.
 
 ## Folders
 

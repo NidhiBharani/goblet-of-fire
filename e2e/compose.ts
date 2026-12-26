@@ -20,3 +20,15 @@ export function setupLog(): string {
   const args = ['compose', 'logs', '--no-log-prefix', 'migrate'];
   return execFileSync('docker', args, { cwd: root, encoding: 'utf8' });
 }
+
+/**
+ * Removes the images of services that never start, which a test run tags with its project name.
+ * `down --rmi local` leaves them.
+ */
+export function removeUnstartedImages(project: string): void {
+  const references = [`${project}-*`, `goblet-runner-*:${project}`];
+  const filters = references.flatMap((reference) => ['--filter', `reference=${reference}`]);
+  const args = ['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters];
+  const images = execFileSync('docker', args, { encoding: 'utf8' }).split('\n').filter(Boolean);
+  if (images.length > 0) execFileSync('docker', ['image', 'rm', ...images], { stdio: 'inherit' });
+}
