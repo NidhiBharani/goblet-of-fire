@@ -1,6 +1,6 @@
 import type { CheckResult } from '@goblet/contracts';
 import { z } from 'zod';
-import { networkPolicySchema } from '../tasks/task.schema.js';
+import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
 export const newTrialSchema = z.object({ configVersionId: z.guid(), taskVersionId: z.guid() });
@@ -15,7 +15,7 @@ const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
 export type TrialState = z.infer<typeof trialStateSchema>;
 
 /** The results in docs/prd/rules.md that the platform can give so far. */
-const trialResultSchema = z.enum([
+export const trialResultSchema = z.enum([
   'passed',
   'failed_wrong_result',
   'failed_out_of_budget',
@@ -25,6 +25,7 @@ const trialResultSchema = z.enum([
   'not_scored_provider_fault',
   'not_scored_container_fault',
 ]);
+export type TrialResult = z.infer<typeof trialResultSchema>;
 
 const versionSchema = z.object({ versionId: z.string(), name: z.string(), number: z.number() });
 
@@ -65,7 +66,7 @@ export const trialSchema = z.object({
   /** Counts the trials of one config version on one task version, from 1. */
   index: z.number(),
   state: trialStateSchema,
-  /** Null until the last attempt has ended and, if it is graded, has its grade. */
+  /** Null until the trial is over: its last attempt has ended and, if it is to be graded, is. */
   result: trialResultSchema.nullable(),
   /** What its container could reach, or null until its first attempt. */
   networkPolicy: networkPolicySchema.nullable(),
@@ -74,6 +75,6 @@ export const trialSchema = z.object({
   /** In order. A retry is a new attempt, never a new trial. */
   attempts: z.array(attemptSchema),
   /** In the order of the task version's checks. Empty until the trial is graded. */
-  checkResults: z.array(checkResultSchema),
+  checkResults: z.array(checkResultSchema.extend({ type: checkTypeSchema })),
 });
 export type TrialAnswer = z.infer<typeof trialSchema>;

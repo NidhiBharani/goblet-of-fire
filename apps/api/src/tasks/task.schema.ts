@@ -12,7 +12,7 @@ export const networkPolicyNames: Record<NetworkPolicy, string> = {
   internet: 'Internet',
 };
 
-const checkTypeSchema = z.enum([
+export const checkTypeSchema = z.enum([
   'file_exists',
   'file_content_equals',
   'file_content_contains',
