@@ -20,7 +20,7 @@ How work moves in this repo. It follows Matt Pocock's skills in `.claude/skills`
 
 ## Test seams
 
-Tests live only at these four seams.
+Tests of behaviour live only at these four seams.
 
 | Seam | Catches | Misses |
 |---|---|---|
@@ -33,6 +33,15 @@ Recorded exceptions, for what no seam can show yet:
 
 - "a saved version is never changed or removed, not even in the database" (`apps/api/test/trials.test.ts`) tries the change on PostgreSQL itself. No route changes or removes a version, so no request can show that the database refuses it.
 - "the timeline takes every type of event the contract has" (`e2e/tests/trial.spec.ts`) is a browser test, but it adds the contract's example events to the API's answer. No harness reports skill or memory events until milestone 3.
+
+Checks that are not tests of behaviour are allowed beside the seams, and each kind is named here:
+
+- Structure checks read the source, not behaviour: `python/adapter_kit/tests/test_core.py` (the core names no harness) and `test_language_split.py` (the language split of ADR-0001).
+- Contract checks hold the generated types to the schema's examples: `packages/contracts/test/contracts.test.ts` and `python/contracts/tests/test_contracts.py`.
+- Test equipment is tested where a fault in it would hide a fault in the product: `python/adapter_kit/tests/test_contract.py` (the kit's own `check()`) and `apps/canned-model/test/smoke.test.ts`.
+- Platform checks run against the whole platform but open no browser, because what they show is outside every interface: `e2e/tests/runner-images.spec.ts`, `e2e/tests/left-behind.spec.ts` and "the trials left nothing behind" in `e2e/clean-clone/first-start.spec.ts`.
+
+One exception is temporary. Some tests in `apps/api/test/trials.test.ts` and `apps/api/test/trial-progress.test.ts` write the orchestrator's rows and publish on its channels themselves. Issue #19 moves them to the whole platform and removes this paragraph.
 
 ## Spending
 
