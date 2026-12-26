@@ -164,17 +164,20 @@ export async function usePasswordLink(
 
 const versionsSchema = z.array(z.object({ versionId: z.string(), name: z.string() }));
 
-/** The first config version of a project, and its task version with this name. */
+/** The config version and the task version with these names: the seeded ones, unless named. */
 export async function versionsToRun(
   visitor: Visitor,
   projectId: string,
   taskName = 'Order total',
+  configName = 'House config',
 ): Promise<{ configVersionId: string; taskVersionId: string }> {
   const list = async (kind: string) =>
     versionsSchema.parse((await visitor.call('GET', `/api/projects/${projectId}/${kind}`)).body);
-  const [config] = await list('configs');
+  const config = (await list('configs')).find(({ name }) => name === configName);
   const task = (await list('tasks')).find(({ name }) => name === taskName);
-  if (!config || !task) throw new Error(`The project has no config, or no task "${taskName}"`);
+  if (!config || !task) {
+    throw new Error(`The project has no config "${configName}", or no task "${taskName}"`);
+  }
   return { configVersionId: config.versionId, taskVersionId: task.versionId };
 }
 

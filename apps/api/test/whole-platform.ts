@@ -125,8 +125,8 @@ export class WholePlatform {
   }
 
   /** Starts a trial of a task through the API and returns its id. */
-  async startTrial(taskName: string): Promise<string> {
-    const versions = await versionsToRun(this.admin, this.project, taskName);
+  async startTrial(taskName: string, configName?: string): Promise<string> {
+    const versions = await versionsToRun(this.admin, this.project, taskName, configName);
     const address = `/api/projects/${this.project}/trials`;
     const { status, body } = await this.admin.call('POST', address, versions);
     if (status !== 202) throw new Error(`Not started: ${JSON.stringify(body)}`);
@@ -156,8 +156,8 @@ export class WholePlatform {
   }
 
   /** Runs a trial of a task until it has its result. */
-  async runTrial(taskName: string): Promise<TrialAnswer> {
-    return this.waitForEnd(await this.startTrial(taskName));
+  async runTrial(taskName: string, configName?: string): Promise<TrialAnswer> {
+    return this.waitForEnd(await this.startTrial(taskName, configName));
   }
 
   async waitForEnd(id: string): Promise<TrialAnswer> {
