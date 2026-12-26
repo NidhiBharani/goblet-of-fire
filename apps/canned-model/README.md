@@ -45,10 +45,11 @@ Each reply is one of these:
 | `refusal` | This text, ending with the finish reason `content_filter`, which LiteLLM gives for a refusal from any provider. |
 | `fault: "unreachable"` | The connection drops with no answer. |
 | `fault: "context_limit"` | Status 400 with the code `context_length_exceeded`. |
+| `error` | The error spelled out in it: `status`, `message`, `type`, `param` and `code`. |
 
-All but a fault need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
+All but a fault and an error need `usage`, the tokens to report. A stream reports it only when the request sets `stream_options.include_usage`, as OpenAI does. Report a very large number to script an overspend.
 
-All but a fault can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
+All but a fault and an error can set `rate_limited_for_seconds`. A session's first call for that reply gets status 429 with `retry-after`, which starts the time. Until it has passed, the session's calls for that reply get 429 with the time left. After that they get the reply, and the limit does not start again.
 
 A caller must name its session to get a reply that has a rate limit, because sessions can send the very same request, as repeated trials of one task version do. There are two ways:
 
@@ -58,6 +59,8 @@ A caller must name its session to get a reply that has a rate limit, because ses
 `SESSION` is any text that no other session uses while the canned model runs, so each attempt of a trial needs its own. Without a name the call gets status 400 with the code `session_required`. Replies with no rate limit need no name and ignore one.
 
 `repeat_last: true` gives the last reply again for ever: a loop.
+
+An `error` is for a test that points a harness straight at the canned model in place of the model gateway, and needs an answer only the gateway gives, such as a spent budget.
 
 ## Folders
 
