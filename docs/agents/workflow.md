@@ -1,0 +1,34 @@
+# Build workflow
+
+How work moves in this repo. It follows Matt Pocock's skills in `.claude/skills`.
+
+1. **Grill.** Open decisions are settled with `/grill-with-docs`. Terms go into `GLOSSARY.md`, hard-to-reverse decisions into `docs/adr/`.
+2. **Spec.** One spec per milestone, published as a GitHub issue with `/to-spec`.
+3. **Tickets.** Each spec is cut into vertical slices with `/to-tickets`. Each ticket is a sub-issue of its spec and names its blockers.
+4. **Implement.** `/implement-spec` on the integration branch `build/v1`. Each ticket goes to a fresh Opus agent in its own worktree, using the `tdd` skill.
+5. **Review.** A Fable agent reviews every ticket with the `code-review` skill (Standards and Spec, reported separately) before it merges into `build/v1`, and again over the whole milestone.
+6. **Merge to main.** Only the repository owner merges `build/v1` into `main`.
+
+## Milestones
+
+1. One trial end to end.
+2. Experiments: plan, queue, trials, limits, retries, verdict.
+3. Models, adapters, capability map, both real harnesses.
+4. Tasks, rubrics, judge calibration, task review.
+5. Versions, trail, run history, reports, export, failure analysis.
+6. Chat and API, accounts and email in full, then the Should list.
+
+## Test seams
+
+Tests live only at these four seams.
+
+| Seam | Catches | Misses |
+|---|---|---|
+| API over HTTP, against real PostgreSQL and Redis | Rules, permissions, state changes | How the UI looks |
+| Adapter contract: trial spec in, trace events and exit code out | Adapter drift, on the fake harness and each real one | Model quality |
+| Grading service over HTTP, against hand-worked examples | Wrong checks, judge handling, wrong statistics | Judge quality |
+| Browser flows (Playwright), one main journey per role | Broken screens and wiring | Slow, so few |
+
+## Spending
+
+Automated tests use the fake harness and canned model replies and cost nothing. Real model calls during the build are capped at 25 USD in total. The proxy link and key live in `.env`, never in chat, commits or issues.

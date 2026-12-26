@@ -1,0 +1,50 @@
+{
+  "kind": "model_family",
+  "name": "your-model-name",
+  "label": "Your model",
+  "version": 1,
+  "origin": "template",
+  "status": "draft",
+  "checked_on": null,
+  "match": [
+    "your-model-name*"
+  ],
+  "settings": {
+    "tool_calls": {
+      "support": "unknown",
+      "reason": "Can it call tools? Required for agent tasks."
+    },
+    "temperature": {
+      "support": "unknown",
+      "reason": "Allowed range, and whether it is ignored while thinking.",
+      "type": "number",
+      "min": null,
+      "max": null,
+      "default": null
+    },
+    "thinking_effort": {
+      "support": "unknown",
+      "reason": "The levels it accepts and the default.",
+      "type": "enum",
+      "values": [],
+      "default": null,
+      "param": "reasoning_effort"
+    },
+    "context_window": {
+      "support": "unknown",
+      "reason": "Filled from the proxy when it reports it.",
+      "type": "integer",
+      "max": null
+    },
+    "max_output_tokens": {
+      "support": "unknown",
+      "reason": "Filled from the proxy when it reports it.",
+      "type": "integer",
+      "min": 1,
+      "max": null
+    }
+  },
+  "models": [],
+  "retired": [],
+  "note": "Set support to yes, no or conditional for each setting, and add a source link. Unknown settings cannot be used in a run."
+}

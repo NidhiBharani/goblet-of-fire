@@ -1,0 +1,608 @@
+[
+  {
+    "kind": "model_family",
+    "name": "mistral",
+    "label": "Mistral",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "match": [
+      "mistral-large-*",
+      "mistral-medium-*",
+      "mistral-small-*"
+    ],
+    "settings": {
+      "tool_calls": {
+        "support": "yes",
+        "type": "boolean",
+        "source": "https://docs.mistral.ai/openapi.yaml"
+      },
+      "temperature": {
+        "support": "yes",
+        "type": "number",
+        "min": 0,
+        "max": 1.5,
+        "default": null,
+        "source": "https://docs.mistral.ai/openapi.yaml",
+        "reason": "Mistral recommends 0 to 0.7. The default differs per model."
+      },
+      "thinking_effort": {
+        "support": "unknown",
+        "reason": "Support differs per model. Only the models listed below are confirmed."
+      },
+      "context_window": {
+        "support": "unknown",
+        "reason": "Read it from the proxy."
+      },
+      "max_output_tokens": {
+        "support": "unknown",
+        "reason": "Read it from the proxy."
+      }
+    },
+    "models": [
+      {
+        "match": [
+          "mistral-large-4*"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "default": "high",
+            "param": "reasoning_effort",
+            "source": "https://docs.mistral.ai/inference/conversations/reasoning",
+            "if_broken": "error",
+            "reason": "Mistral Large 4 does not accept none, minimal, xhigh or max."
+          },
+          "context_window": {
+            "support": "yes",
+            "type": "integer",
+            "max": 1048576,
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "max_output_tokens": {
+            "support": "yes",
+            "type": "integer",
+            "min": 1,
+            "max": 262144,
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          }
+        }
+      },
+      {
+        "match": [
+          "mistral-medium-3-5*",
+          "mistral-medium-3.5*",
+          "mistral-small-2603*"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "none",
+              "high"
+            ],
+            "default": null,
+            "param": "reasoning_effort",
+            "source": "https://docs.mistral.ai/inference/conversations/reasoning"
+          },
+          "context_window": {
+            "support": "yes",
+            "type": "integer",
+            "max": 262144,
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          },
+          "max_output_tokens": {
+            "support": "yes",
+            "type": "integer",
+            "min": 1,
+            "max": 262144,
+            "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+          }
+        }
+      }
+    ],
+    "retired": [],
+    "note": "Temperature can be set on every model here, so Mistral suits temperature experiments."
+  },
+  {
+    "kind": "model_family",
+    "name": "deepseek",
+    "label": "DeepSeek",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "match": [
+      "deepseek-flash*",
+      "deepseek-v4-pro*"
+    ],
+    "settings": {
+      "tool_calls": {
+        "support": "yes",
+        "type": "boolean",
+        "source": "https://api-docs.deepseek.com/api/create-chat-completion/",
+        "reason": "While thinking, the model decides when to call a tool. Forcing a tool call returns an error."
+      },
+      "temperature": {
+        "support": "conditional",
+        "type": "number",
+        "min": 0,
+        "max": 2,
+        "default": 1,
+        "only_when": {
+          "thinking_effort": [
+            "none"
+          ]
+        },
+        "if_broken": "ignored",
+        "source": "https://api-docs.deepseek.com/guides/thinking_mode/",
+        "reason": "Has no effect while thinking is on, and no error is returned. Thinking is on by default."
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "none",
+          "low",
+          "high",
+          "max"
+        ],
+        "default": "high",
+        "param": "reasoning_effort",
+        "source": "https://api-docs.deepseek.com/api/create-chat-completion/"
+      },
+      "context_window": {
+        "support": "yes",
+        "type": "integer",
+        "max": 1000000,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "max": 393216,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      }
+    },
+    "models": [],
+    "retired": [
+      {
+        "match": "deepseek-chat",
+        "date": "2026-07-24"
+      },
+      {
+        "match": "deepseek-reasoner",
+        "date": "2026-07-24"
+      },
+      {
+        "match": "deepseek-v4-flash",
+        "date": "2026-09-10"
+      }
+    ],
+    "note": "The biggest trap for an experiment: temperature is ignored without warning unless thinking is off."
+  },
+  {
+    "kind": "model_family",
+    "name": "qwen",
+    "label": "Qwen",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "match": [
+      "qwen4-max*",
+      "qwen4-35b-a3b*",
+      "qwen3.8-max*",
+      "qwen3.8-flash*"
+    ],
+    "settings": {
+      "tool_calls": {
+        "support": "yes",
+        "type": "boolean",
+        "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions"
+      },
+      "temperature": {
+        "support": "yes",
+        "type": "number",
+        "min": 0,
+        "max": 1.99,
+        "default": null,
+        "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+        "reason": "Must be below 2. The default depends on the model and on whether it is thinking."
+      },
+      "thinking_effort": {
+        "support": "unknown",
+        "reason": "Levels differ per model. Only the models listed below are confirmed."
+      },
+      "context_window": {
+        "support": "yes",
+        "type": "integer",
+        "max": 991808,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "max": 131072,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      }
+    },
+    "models": [
+      {
+        "match": [
+          "qwen4-max*",
+          "qwen4-35b-a3b*"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "none",
+              "low",
+              "high",
+              "xhigh"
+            ],
+            "default": "high",
+            "param": "reasoning_effort",
+            "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+            "reason": "Other levels are accepted but mapped to one of these."
+          }
+        }
+      },
+      {
+        "match": [
+          "qwen3.8-max*",
+          "qwen3.8-flash*"
+        ],
+        "settings": {
+          "temperature": {
+            "support": "yes",
+            "type": "number",
+            "min": 0.6,
+            "max": 1.99,
+            "default": 1,
+            "if_broken": "changed",
+            "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions",
+            "reason": "While thinking, values below 0.6 are raised to 0.6."
+          },
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "low",
+              "medium",
+              "xhigh"
+            ],
+            "default": "xhigh",
+            "param": "reasoning_effort",
+            "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions"
+          }
+        }
+      }
+    ],
+    "retired": [],
+    "note": "Limits come from Alibaba Cloud's own service. Another host of the same open model may differ."
+  },
+  {
+    "kind": "model_family",
+    "name": "claude",
+    "label": "Claude (4.7 and later)",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "match": [
+      "claude-fable-5*",
+      "claude-mythos-5*",
+      "claude-opus-5*",
+      "claude-sonnet-5*",
+      "claude-haiku-5*",
+      "claude-opus-4-7*",
+      "claude-opus-4-8*"
+    ],
+    "settings": {
+      "tool_calls": {
+        "support": "yes",
+        "type": "boolean",
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      },
+      "temperature": {
+        "support": "no",
+        "type": "number",
+        "fixed": 1,
+        "if_broken": "error",
+        "source": "https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration",
+        "reason": "Only 1 is accepted, so leave it out. Any other value returns an error."
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "default": "high",
+        "param": "reasoning_effort",
+        "source": "https://platform.claude.com/docs/en/build-with-claude/effort"
+      },
+      "context_window": {
+        "support": "yes",
+        "type": "integer",
+        "max": 1000000,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "max": 128000,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      }
+    },
+    "models": [
+      {
+        "match": [
+          "claude-opus-5-6*",
+          "claude-opus-5-5*",
+          "claude-sonnet-5-6*",
+          "claude-haiku-5-5*"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "default": "medium",
+            "param": "reasoning_effort",
+            "source": "https://platform.claude.com/docs/en/build-with-claude/effort"
+          }
+        }
+      }
+    ],
+    "retired": [],
+    "note": "Claude 4.6 and earlier follow different rules and are not covered here."
+  },
+  {
+    "kind": "model_family",
+    "name": "gpt-6",
+    "label": "OpenAI GPT-6",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "match": [
+      "gpt-6-astra",
+      "gpt-6.1-sol",
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gpt-6.3-astra",
+      "gpt-6-luna"
+    ],
+    "settings": {
+      "tool_calls": {
+        "support": "yes",
+        "type": "boolean",
+        "source": "https://developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra.md",
+        "api": "responses",
+        "reason": "Tool calls need the Responses API, not Chat Completions."
+      },
+      "temperature": {
+        "support": "no",
+        "type": "number",
+        "if_broken": "error",
+        "source": "https://developers.openai.com/api/docs/guides/latest-model/gpt-6.2-astra.md",
+        "reason": "OpenAI says to remove it from requests."
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "default": "medium",
+        "param": "reasoning_effort",
+        "source": "https://developers.openai.com/api/docs/guides/reasoning.md",
+        "if_broken": "error",
+        "reason": "None is rejected. Max is left out because support differs by API. The default is confirmed for 6.1 Sol, 6.3 Astra and Luna only."
+      },
+      "context_window": {
+        "support": "yes",
+        "type": "integer",
+        "max": 922000,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "max": 128000,
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+      }
+    },
+    "models": [
+      {
+        "match": [
+          "gpt-6.3-astra"
+        ],
+        "settings": {
+          "tool_calls": {
+            "support": "yes",
+            "type": "boolean",
+            "source": "https://developers.openai.com/api/docs/models/gpt-6.3-astra.md",
+            "reason": "Listed as supported. The page does not say whether Chat Completions is enough, so test it first."
+          }
+        }
+      },
+      {
+        "match": [
+          "gpt-6-luna"
+        ],
+        "settings": {
+          "tool_calls": {
+            "support": "yes",
+            "type": "boolean",
+            "source": "https://developers.openai.com/api/docs/models/gpt-6-luna.md",
+            "api": "responses",
+            "reason": "Chat Completions allows tool calls only with thinking effort none."
+          },
+          "temperature": {
+            "support": "conditional",
+            "type": "number",
+            "min": 0,
+            "max": 2,
+            "default": 1,
+            "only_when": {
+              "thinking_effort": [
+                "none"
+              ]
+            },
+            "if_broken": "error",
+            "source": "https://developers.openai.com/api/docs/guides/latest-model/gpt-6-astra.md",
+            "reason": "Must be removed unless thinking effort is none."
+          },
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ],
+            "default": "medium",
+            "param": "reasoning_effort",
+            "source": "https://developers.openai.com/api/docs/models/gpt-6-luna.md"
+          }
+        }
+      }
+    ],
+    "retired": [],
+    "note": "Both adapters must be able to use the Responses API through the proxy before these models can run agent tasks."
+  },
+  {
+    "kind": "model_family",
+    "name": "gemini",
+    "label": "Gemini 4",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "draft",
+    "checked_on": "2026-12-25",
+    "match": [
+      "gemini-4-carbon*",
+      "gemini-4-neon*",
+      "gemini-4-hydrogen*",
+      "gemini-helium*"
+    ],
+    "settings": {
+      "tool_calls": {
+        "support": "yes",
+        "type": "boolean",
+        "source": "https://ai.google.dev/gemini-api/docs/models/gemini-4-neon"
+      },
+      "temperature": {
+        "support": "no",
+        "type": "number",
+        "if_broken": "ignored",
+        "source": "https://ai.google.dev/api/generate-content",
+        "reason": "Ignored without an error on Gemini 3.6 Flash and newer models."
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "default": "high",
+        "param": "reasoning_effort",
+        "source": "https://ai.google.dev/gemini-api/docs/thinking",
+        "if_broken": "error"
+      },
+      "context_window": {
+        "support": "yes",
+        "type": "integer",
+        "max": 1048576,
+        "source": "https://ai.google.dev/gemini-api/docs/models/gemini-4-neon"
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "max": 65536,
+        "source": "https://ai.google.dev/gemini-api/docs/models/gemini-4-neon"
+      }
+    },
+    "models": [
+      {
+        "match": [
+          "gemini-4-carbon*"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "default": "medium",
+            "param": "reasoning_effort",
+            "source": "https://ai.google.dev/gemini-api/docs/thinking",
+            "if_broken": "error"
+          }
+        }
+      },
+      {
+        "match": [
+          "gemini-helium*"
+        ],
+        "settings": {
+          "thinking_effort": {
+            "support": "yes",
+            "type": "enum",
+            "values": [
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ],
+            "default": "high",
+            "param": "reasoning_effort",
+            "source": "https://ai.google.dev/gemini-api/docs/thinking"
+          }
+        }
+      }
+    ],
+    "retired": [],
+    "note": "Output is capped at 65,536 tokens by default. Longer output needs a separate option."
+  }
+]

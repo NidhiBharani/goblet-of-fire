@@ -1,0 +1,174 @@
+# Goblet of Fire
+
+An agent evals platform. It runs the same tasks against two or more configs, repeats them, and says whether one is better, worse or inconclusive, with evidence that can be opened and checked.
+
+## Language
+
+### What is compared
+
+**Harness**:
+The program around a model: its loop, tools, skills, memory and prompts.
+_Avoid_: agent framework, runtime
+
+**Adapter**:
+The code that connects one **Harness** to the platform, behind one shared interface.
+_Avoid_: plugin, connector, driver
+
+**Harness build**:
+An installed, numbered version of a **Harness** with the settings it supports.
+
+**Model entry**:
+A model name on the **Proxy link** with its limits, price and the real model behind the name.
+_Avoid_: model config
+
+**Model family**:
+A group of models that share the same supported settings.
+
+**Capability map**:
+The record of which settings each **Adapter** and **Model family** supports.
+_Avoid_: validation JSON, compatibility matrix
+
+**Config**:
+One **Harness build**, one **Model entry** and one set of settings. The unit that gets compared.
+_Avoid_: agent, variant, arm, candidate
+
+**Config version**:
+A saved, numbered state of a **Config** that never changes.
+
+**Baseline**:
+The **Config version** every other one in an **Experiment** is compared with.
+
+**Agent**:
+A kind of work, such as a shop assistant: a **Behaviour profile** and the **Tasks** that test it. A way to split results, never the unit compared.
+_Avoid_: bot, assistant (as the unit compared)
+
+**Behaviour profile**:
+The seed memory, skills and instructions that make a **Harness** act as one **Agent**.
+_Avoid_: persona, system prompt
+
+**Memory mode**:
+How memory carries over for a **Config**: on, on from seed, shared, or off. Off is a valid choice, never a failure.
+
+### What is run
+
+**Task**:
+One piece of work for an agent, with a question, reasoning, answer and scoring.
+_Avoid_: test case, sample, prompt
+
+**Question**:
+The part of a **Task** the agent sees: its prompt, sessions and starting files.
+
+**Reasoning**:
+Why an answer is right, written by the author for the **Judge**.
+
+**Answer**:
+The reference solution, or an example reply that passes.
+
+**Session**:
+One conversation within a **Trial**. A **Task** can have several, to test memory.
+
+**Task set**:
+A published list of **Task versions**.
+_Avoid_: suite, dataset, benchmark
+
+**Main tasks**:
+The **Tasks** that decide the **Verdict**. The others only check that nothing else got worse.
+_Avoid_: primary tasks, target tasks
+
+**Experiment**:
+A locked **Plan** and everything run under it.
+_Avoid_: eval, job, study
+
+**Plan**:
+The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** per task and the hypothesis, fixed before the first **Trial**.
+
+**Run**:
+One **Config version** on one **Task set**, in one **Experiment**.
+_Avoid_: execution, batch
+
+**Trial**:
+One attempt at one **Task** by one **Config version**, in its own container.
+_Avoid_: attempt, sample, episode, rollout
+
+**Trial result**:
+The single outcome of a **Trial**: passed, one of the failed results, or one of the not scored results.
+
+**Not scored**:
+A **Trial result** caused by the provider, the container, the **Judge** or a settings mismatch. Left out of the pass rate, never counted against a **Config**.
+_Avoid_: infra error, skipped
+
+**Trace**:
+The full ordered record of a **Trial**.
+_Avoid_: log, transcript
+
+**Trace event**:
+One entry in a **Trace**: a message, model call, tool call, tool result, memory event, skill event, limit or error.
+
+### How it is scored
+
+**Check**:
+A deterministic grader on a **Task**: its type, what it looks at and the expected value.
+_Avoid_: assertion, deterministic grader (in the UI)
+
+**Rubric**:
+A list of **Criteria** for one **Task**, with a pass mark.
+
+**Criterion**:
+One statement in a **Rubric**, simply met or not met, with a weight.
+
+**Judge**:
+The model that applies a **Rubric** to a reply. It never sees which **Config** it is scoring.
+_Avoid_: LLM grader, evaluator
+
+**Calibration**:
+Checking a **Judge** against replies that people have labelled, before it may score anything.
+_Avoid_: validation (of the judge)
+
+**Rescore**:
+Grading saved replies again after scoring changed, without running the agent again.
+_Avoid_: regrade, rerun
+
+**Pass rate**:
+Passed **Trials** divided by scored **Trials**, for one **Task** and one **Config version**.
+
+**Verdict**:
+Better, Worse, Inconclusive, Same or No verdict, for one comparison with the **Baseline**.
+_Avoid_: result, outcome, winner
+
+**Failure category**:
+The kind of failure a failed **Trial** shows, such as a loop or a limit reached.
+
+### Review
+
+**Review mode**:
+How a **Task version** is checked before use: AI and human, AI only, human only, or none.
+
+**Task review**:
+A check of a task's prompt, its scoring and how well they match. It never marks replies.
+_Avoid_: audit, grading review
+
+### Platform
+
+**Proxy link**:
+The one LiteLLM address the platform reaches every model through.
+_Avoid_: provider, LiteLLM endpoint
+
+**Model gateway**:
+The platform's checkpoint between trial containers and the **Proxy link**.
+
+**Live config**:
+The **Config version** an **Agent's** chat and API use.
+_Avoid_: deployed agent, published agent
+
+**Version**:
+A saved, numbered state of a config, task, rubric, check, model entry or judge, with a reason.
+
+**Trail**:
+The ordered record of every **Version** and who made it.
+_Avoid_: audit log, history
+
+**Project**:
+A workspace with its own people, roles, budget and starting values.
+
+**Role**:
+A named set of permissions given to a person in a **Project**: Admin, Author, Reviewer, Engineer or Decision maker.
