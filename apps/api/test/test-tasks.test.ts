@@ -73,6 +73,7 @@ const scripts = new Map(
 test('each case a later test needs is an ordinary task whose question picks its script', () => {
   // The script's own words show that the task meets the case it is named for.
   const cases: Record<string, string> = {
+    'Visible reasoning': '"reasoning": "12 and 9 make 21',
     'Wrong answer': 'The total is 41.',
     'Harness crash': 'kill -KILL',
     'Endless loop': '"repeat_last": true',

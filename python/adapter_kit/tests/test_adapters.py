@@ -28,6 +28,17 @@ def test_finishes_with_its_answer(harness: Harness, trials: Trials) -> None:
     }
 
 
+def test_passes_on_the_reasoning_the_provider_returns(harness: Harness, trials: Trials) -> None:
+    run = trials.run(harness.manifest, trials.spec(marker("reasoning")))
+
+    events = check(run, harness.manifest, Finished())
+    said = [(e.sender, e.reasoning) for e in events if isinstance(e, MessageEvent)]
+    assert said[-2:] == [
+        ("user", None),
+        ("assistant", "12 and 9 make 21, and 21 more make 42."),
+    ]
+
+
 def test_reports_its_tools_and_the_files_it_changed(harness: Harness, trials: Trials) -> None:
     starting_files = {"planted.txt": "as it was", "data/kept.csv": "2208,1240.00\n"}
     run = trials.run(harness.manifest, trials.spec(harness.script("plant"), starting_files))

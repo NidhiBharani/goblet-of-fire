@@ -130,3 +130,25 @@ test('answers with the error a script spells out', async () => {
     },
   });
 });
+
+test('gives the reasoning of a reply before its text, as LiteLLM does', async () => {
+  const question = 'What is the total? [canned-model: reasoning]';
+  const reasoning = '12 and 9 make 21, and 21 more make 42.';
+
+  const whole = await chat(question);
+  expect(await whole.json()).toMatchObject({
+    choices: [{ message: { content: 'The total is 42.', reasoning_content: reasoning } }],
+  });
+
+  const streamed = await (await chat(question, { stream: true })).text();
+  const deltas = streamed
+    .split('\n\n')
+    .filter((event) => event.startsWith('data: {'))
+    .map((event): unknown => JSON.parse(event.replace(/^data: /, '')));
+  expect(deltas).toMatchObject([
+    { choices: [{ delta: { role: 'assistant' } }] },
+    { choices: [{ delta: { reasoning_content: reasoning } }] },
+    { choices: [{ delta: { content: 'The total is 42.' } }] },
+    { choices: [{ delta: {}, finish_reason: 'stop' }] },
+  ]);
+});
