@@ -61,7 +61,7 @@ export class Visitor {
   }
 
   /** Each server-sent event of a stream, with its type as a browser gives it, until the API ends it. */
-  async *follow(path: string): AsyncGenerator<{ type: string; data: unknown }> {
+  async *follow(path: string): AsyncGenerator<{ type: string; data: unknown }, undefined> {
     const { status, body } = await this.send('GET', path);
     if (status !== 200 || !body) throw new Error(`No stream: status ${String(status)}`);
     let pending = '';
