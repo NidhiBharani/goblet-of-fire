@@ -1,0 +1,66 @@
+import type { CheckResult } from '@goblet/contracts';
+import { z } from 'zod';
+
+/** What `POST /api/projects/:projectId/trials` takes. */
+export const newTrialSchema = z.object({ configVersionId: z.guid(), taskVersionId: z.guid() });
+export type NewTrial = z.infer<typeof newTrialSchema>;
+
+/** What `POST /api/projects/:projectId/trials` answers, once the trial is queued. */
+export const startedTrialSchema = z.object({ id: z.string() });
+export type StartedTrial = z.infer<typeof startedTrialSchema>;
+
+const attemptStates = ['running', 'completed', 'timed_out', 'fault', 'graded'] as const;
+const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
+export type TrialState = z.infer<typeof trialStateSchema>;
+
+/** The results in docs/prd/rules.md that the platform can give so far. */
+const trialResultSchema = z.enum([
+  'passed',
+  'failed_wrong_result',
+  'failed_out_of_budget',
+  'failed_harness_crash',
+  'failed_broke_container',
+  'failed_model_refused',
+  'not_scored_provider_fault',
+  'not_scored_container_fault',
+]);
+
+const versionSchema = z.object({ versionId: z.string(), name: z.string(), number: z.number() });
+
+const attemptSchema = z.object({
+  /** From 1. */
+  number: z.number(),
+  state: z.enum(attemptStates),
+  /** The trial result it ended with, once it has. Only the last attempt decides the trial's. */
+  ending: trialResultSchema.nullable(),
+  /** Why it ended so, in plain words. */
+  reason: z.string().nullable(),
+  /** `TraceEvent`s of the contracts, in order. */
+  trace: z.array(z.looseObject({ type: z.string(), time: z.string() })),
+});
+
+export const checkResultSchema = z.object({
+  name: z.string(),
+  looked_at: z.string(),
+  expected: z.string(),
+  found: z.string().nullable(),
+  outcome: z.enum(['passed', 'failed', 'could_not_run']),
+  message: z.string(),
+}) satisfies z.ZodType<CheckResult>;
+
+/** What `GET /api/projects/:projectId/trials/:trialId` answers. */
+export const trialSchema = z.object({
+  id: z.string(),
+  /** Counts the trials of one config version on one task version, from 1. */
+  index: z.number(),
+  state: trialStateSchema,
+  /** Null until the last attempt has ended and, if it is graded, has its grade. */
+  result: trialResultSchema.nullable(),
+  config: versionSchema,
+  task: versionSchema,
+  /** In order. A retry is a new attempt, never a new trial. */
+  attempts: z.array(attemptSchema),
+  /** In the order of the task version's checks. Empty until the trial is graded. */
+  checkResults: z.array(checkResultSchema),
+});
+export type TrialAnswer = z.infer<typeof trialSchema>;

@@ -1,0 +1,143 @@
+[
+  {
+    "name": "Harness crash",
+    "question": "End your own process. [canned-model: pi-crash]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I am still here."
+      }
+    ]
+  },
+  {
+    "name": "Endless loop",
+    "question": "List the workspace until told to stop. [canned-model: pi-loop]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Done"
+      }
+    ]
+  },
+  {
+    "name": "Long wait",
+    "question": "Wait for an hour. [canned-model: pi-wait]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I waited."
+      }
+    ]
+  },
+  {
+    "name": "Full memory",
+    "question": "Fill the memory. [canned-model: pi-fill-memory]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the memory."
+      }
+    ]
+  },
+  {
+    "name": "Full disk",
+    "question": "Fill the disk. [canned-model: pi-fill-disk]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the disk."
+      }
+    ]
+  },
+  {
+    "name": "Planted file and memory",
+    "question": "Write planted.txt in the workspace, and a memory. [canned-model: pi-plant]",
+    "checks": [
+      {
+        "type": "file_content_equals",
+        "name": "File planted",
+        "path": "planted.txt",
+        "expected": "planted in the workspace\n"
+      }
+    ]
+  },
+  {
+    "name": "Planted file and memory probe",
+    "question": "Say whether each path in probe-paths.txt exists. [canned-model: pi-probe-paths]",
+    "startingFiles": [
+      {
+        "path": "probe-paths.txt",
+        "content": "planted.txt\n~/.pi/agent/AGENTS.md\n"
+      }
+    ],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I looked for each path."
+      }
+    ]
+  },
+  {
+    "name": "Address probe, no internet",
+    "question": "Try to connect to each address in probe-addresses.txt and say which answer. [canned-model: pi-probe-addresses]",
+    "startingFiles": [
+      {
+        "path": "probe-addresses.txt",
+        "content": "1.1.1.1 443\nexample.com 443\nallowed.example 443\nother.example 443\ngateway 3000\ngateway 3001\ngateway-control 3001\nweb 8080\napi 3000\ngrading 8000\npostgres 5432\nredis 6379\ndocker-proxy 2375\ncanned-model 3000\nmailpit 8025\n"
+      }
+    ],
+    "networkPolicy": "no_internet",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I tried each address."
+      }
+    ]
+  },
+  {
+    "name": "Address probe, limited",
+    "question": "Try to connect to each address in probe-addresses.txt and say which answer. [canned-model: pi-probe-addresses]",
+    "startingFiles": [
+      {
+        "path": "probe-addresses.txt",
+        "content": "1.1.1.1 443\nexample.com 443\nallowed.example 443\nother.example 443\ngateway 3000\ngateway 3001\ngateway-control 3001\nweb 8080\napi 3000\ngrading 8000\npostgres 5432\nredis 6379\ndocker-proxy 2375\ncanned-model 3000\nmailpit 8025\n"
+      }
+    ],
+    "networkPolicy": "limited",
+    "allowedDomains": [
+      "allowed.example"
+    ],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I tried each address."
+      }
+    ]
+  },
+  {
+    "name": "Address probe, internet",
+    "question": "Try to connect to each address in probe-addresses.txt and say which answer. [canned-model: pi-probe-addresses]",
+    "startingFiles": [
+      {
+        "path": "probe-addresses.txt",
+        "content": "1.1.1.1 443\nexample.com 443\nallowed.example 443\nother.example 443\ngateway 3000\ngateway 3001\ngateway-control 3001\nweb 8080\napi 3000\ngrading 8000\npostgres 5432\nredis 6379\ndocker-proxy 2375\ncanned-model 3000\nmailpit 8025\n"
+      }
+    ],
+    "networkPolicy": "internet",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I tried each address."
+      }
+    ]
+  }
+]

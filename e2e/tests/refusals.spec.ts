@@ -3,7 +3,7 @@ import { signIn } from '../sign-in.js';
 
 test('an engineer is refused the status page and is not offered it', async ({ page }) => {
   await signIn(page, 'engineer');
-  await expect(page.getByRole('heading', { name: 'Permission required' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Configs' })).toBeVisible();
 
   await page.goto('/setup');
 

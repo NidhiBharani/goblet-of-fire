@@ -9,6 +9,7 @@ packages:
 allowBuilds:
   '@prisma/engines': true
   cpu-features: false
+  msgpackr-extract: false
   prisma: true
   protobufjs: false
   ssh2: false
