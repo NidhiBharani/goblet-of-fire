@@ -33,8 +33,8 @@ afterAll(async () => {
 const visitor = () => new Visitor(api.origin);
 const signUp = (email: string, password: string) =>
   visitor().call('POST', '/api/sign-up', { name: 'Lena', email, password });
-const confirm = (who: Visitor, token: string) =>
-  who.call('POST', '/api/email-confirmation/use', { token });
+const confirm = (who: Visitor, token: string, password?: string) =>
+  who.call('POST', '/api/email-confirmation/use', { token, password });
 const confirmation = async (email: string, skip = 0) =>
   tokenIn(await readMail(inbox.url, email, 'Email confirmation', skip), 'confirm-email');
 
@@ -46,7 +46,7 @@ test('private sign-up, single-use confirmation, pending access and one request a
   expect(first.status).toBe(202);
   expect((await who.signIn(email, password)).status).toBe(401);
   const token = await confirmation(email);
-  expect((await confirm(who, token)).status).toBe(204);
+  expect((await confirm(who, token, password)).status).toBe(204);
   expect((await confirm(visitor(), token)).status).toBe(410);
   expect(await signUp(email, newPassword())).toEqual(first);
   expect(await readMail(inbox.url, email, 'Email confirmation', 1)).toContain(
@@ -68,15 +68,18 @@ test('private sign-up, single-use confirmation, pending access and one request a
   expect(emails.filter((m) => m.kind === 'access_request')).toHaveLength(2);
 });
 
-test('a later sign-up replaces the password of an address nobody confirmed', async () => {
+test('opening an unsolicited confirmation cannot activate a stranger’s password', async () => {
   const email = 'claimed@shop.example',
     earlier = newPassword(),
     owners = newPassword();
   await signUp(email, earlier);
   const oldToken = await confirmation(email);
+  expect((await confirm(visitor(), oldToken)).status).toBe(428);
+  expect((await confirm(visitor(), oldToken, owners)).status).toBe(400);
+  expect((await visitor().signIn(email, earlier)).status).toBe(401);
   expect((await signUp(email, owners)).status).toBe(202);
   expect((await confirm(visitor(), oldToken)).status).toBe(410);
-  expect((await confirm(visitor(), await confirmation(email, 1))).status).toBe(204);
+  expect((await confirm(visitor(), await confirmation(email, 1), owners)).status).toBe(204);
   expect((await visitor().signIn(email, earlier)).status).toBe(401);
   expect((await visitor().signIn(email, owners)).status).toBe(204);
 });
@@ -103,7 +106,7 @@ test('password changes and resets end other sessions, email changes only after c
     who = visitor(),
     other = visitor();
   await signUp(email, password);
-  await confirm(who, await confirmation(email));
+  await confirm(who, await confirmation(email), password);
   await other.signIn(email, password);
   const change = (currentPassword: string) =>
     who.call('POST', '/api/account/password', { currentPassword, newPassword: changed });
@@ -155,7 +158,7 @@ test('limits and sign-up modes apply to new requests while existing accounts sti
     password = newPassword();
   for (const weak of ['short', 'password']) expect((await signUp(email, weak)).status).toBe(400);
   await signUp(email, password);
-  await confirm(visitor(), await confirmation(email));
+  await confirm(visitor(), await confirmation(email), password);
   await save({ mode: 'invitation_only' });
   expect((await signUp(email, password)).body).toMatchObject({ code: 'sign_up_closed' });
   expect((await visitor().signIn(email, password)).status).toBe(204);
