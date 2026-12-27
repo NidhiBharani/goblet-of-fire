@@ -320,7 +320,11 @@ async function trialsOf(address: string) {
 test('locking copies the execution settings to every trial as its terms', async () => {
   await setLimits({ addresses: ['allowed.example'] });
   const execution = { ...tuned, addresses: ['allowed.example'] };
-  const address = await makeDraft(engineer, project, { ...small, execution });
+  const address = await makeDraft(engineer, project, {
+    ...small,
+    compared: ['Fewer steps'],
+    execution,
+  });
   await engineer.call('POST', `${address}/start`);
 
   const terms = {
@@ -331,7 +335,11 @@ test('locking copies the execution settings to every trial as its terms', async 
     diskGb: 12,
     addresses: ['allowed.example'],
   };
-  expect((await trialsOf(address)).map((trial) => trial.terms)).toEqual([terms, terms]);
+  const trials = await trialsOf(address);
+  expect(Object.fromEntries(trials.map(({ config, terms }) => [config.name, terms]))).toEqual({
+    'House config': { ...terms, stepBudget: 30, tokenBudget: 200_000 },
+    'Fewer steps': { ...terms, stepBudget: 20, tokenBudget: 200_000 },
+  });
 });
 
 test("a task that needs a domain the experiment's list lacks is named with the domain", async () => {
