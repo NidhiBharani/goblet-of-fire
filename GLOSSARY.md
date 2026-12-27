@@ -255,6 +255,18 @@ A workspace with its own people, roles, budget and starting values.
 **Role**:
 A named set of permissions given to a person in a **Project**: Admin, Author, Reviewer, Engineer or Decision maker.
 
+**Shared tasks**:
+The **Tasks** present in every selected **Run** with the same question. Current scoring also requires a matching question today and the marks needed by today's rubric.
+
+**Report**:
+An **Experiment**'s recommendation, evidence, limitations and conclusion. Its draft can change. Each published version keeps the text and figures it had when published.
+
+**Current scoring**:
+The checks, rubric and judge in use today. Changed checks are applied to saved replies. A task that needs new judge marks stays out of the totals until it is rescored. A planned comparison shows the verdict of its official score version.
+
+**Original scoring**:
+The checks, rubric and judge used when a **Run** was first scored. Its figures and recorded verdict come from score version 1, even after a later rescore becomes official.
+
 **Failure label**:
 A rule's category, a suggestion with quotes from the trace, or a person's choice. The latest person's choice takes precedence. A suggestion alone never changes the category.
 

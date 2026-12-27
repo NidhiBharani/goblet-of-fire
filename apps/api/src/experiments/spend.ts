@@ -142,3 +142,19 @@ export async function spendReport(
     total: { actualUsd: total, incomplete: total === null },
   };
 }
+
+/** The download includes all attempts and all judge calls, separately from comparison costs. */
+export async function trialCosts(database: Prisma.TransactionClient, id: string) {
+  const rows = await database.$queryRaw`
+ ${pricedCalls([id])}
+ SELECT "trialId",purpose::text AS purpose, ${cost} AS usd
+ FROM priced WHERE "trialId" IS NOT NULL GROUP BY "trialId",purpose`;
+  const costs = z
+    .array(z.object({ trialId: z.string(), purpose: z.string(), usd: z.number().nullable() }))
+    .parse(rows);
+  const index = new Map(costs.map((row) => [row.trialId + row.purpose, row]));
+  return (trialId: string, purpose: 'agent' | 'judge') => {
+    const row = index.get(trialId + purpose);
+    return row ? row.usd : 0;
+  };
+}

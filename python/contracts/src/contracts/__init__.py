@@ -1554,6 +1554,34 @@ class JudgeAgreementResult(Contract):
     strict: int
 
 
+class RunTask(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    task: Annotated[str, Field(min_length=1)]
+    agent: Annotated[str, Field(min_length=1)]
+    trials: list[ComparedTrial]
+
+
+class RunFiguresRequest(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tasks: list[RunTask]
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    Where the random numbers start. The same request with the same seed gives the same result.
+    """
+    awaiting_diagnosis: Literal["count_as_failures", "leave_out"]
+    """
+    What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.
+    """
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -2180,6 +2208,27 @@ class SecondaryFigures(Contract):
     """
     A figure with its interval, or why there is none.
     """
+
+
+class RunMeasures(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str, Field(min_length=1)]
+    pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
+    figures: SecondaryFigures
+
+
+class RunFiguresResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    overall: RunMeasures
+    by_agent: list[RunMeasures]
+    by_task: list[RunMeasures]
 
 
 class ComparisonOutcome(Contract):

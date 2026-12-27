@@ -1,7 +1,7 @@
 import { versionLabel } from '../reviews/labels.js';
 import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
-import { taskRow, replies, replyCount } from '../trail/sources.js';
+import { taskRow, replies, replyCount, grants } from '../trail/sources.js';
 import type { TaskHistory } from '../trail/trail.schema.js';
 import {
   Body,
@@ -208,6 +208,16 @@ export class TasksController {
     const t = await this.task(p);
     const mine = !!(await this.mine(t.id, caller.id));
     const rows = t.versions.map((v) => taskRow(t, v));
+    const runs = grants(caller, p.projectId)['experiment.view']
+      ? await this.db.trial.findMany({
+          where: { projectId: p.projectId, taskVersion: { taskId: t.id }, runId: { not: null } },
+          distinct: ['runId', 'taskVersionId'],
+          select: {
+            taskVersionId: true,
+            run: { select: { id: true, number: true, experimentId: true } },
+          },
+        })
+      : [];
     const saved = await replies(this.db, p.projectId);
     const answers = !hidden(caller, p.projectId);
     const history: TaskHistory[] = [];
@@ -229,6 +239,11 @@ export class TasksController {
         };
       }
       history.push({
+        runs: runs.flatMap((r) =>
+          r.run && r.taskVersionId === v.id
+            ? [{ runId: r.run.id, number: r.run.number, experimentId: r.run.experimentId }]
+            : [],
+        ),
         ...show(t, v, caller, mine),
         savedById: v.savedById,
         startedFromId: v.startedFromId,
