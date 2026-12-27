@@ -11,6 +11,9 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormRow from '../ui/FormRow.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
+import ReviewPolicyCard from '../reviews/ReviewPolicyCard.vue';
+import { useProject } from '../access/session';
+const project = useProject();
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 
 const router = useRouter();
@@ -133,5 +136,9 @@ function archive(id: string, restore: boolean) {
       </div>
     </form></ModalDialog
   >
-  <ExperimentLimitsCard />
+  <ReviewPolicyCard
+    v-if="project && holds(session, 'policy.edit')"
+    :key="project.id"
+    :project-id="project.id"
+  /><ExperimentLimitsCard />
 </template>
