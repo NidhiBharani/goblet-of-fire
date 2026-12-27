@@ -225,6 +225,14 @@ test('sharing checks both parties and sends only a message and a sign-in protect
       .parse((await admin.call('GET', list)).body)
       .map((p) => p.id);
     expect(choices).toContain(toAccountId);
+    if (type === 'task') {
+      const engineers = z
+        .array(idSchema)
+        .parse((await admin.call('GET', list + '&role=engineer')).body)
+        .map((p) => p.id);
+      expect(engineers).toContain(await accountId('engineer@test.example'));
+      expect(engineers).not.toContain(toAccountId);
+    }
     const input = { type, id, message, toAccountId };
     if (type === 'trial' || type === 'report') {
       expect(choices).not.toContain(reviewerId);

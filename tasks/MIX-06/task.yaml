@@ -1,0 +1,35 @@
+key: MIX-06
+name: Read, calculate and write
+agent: Office assistant
+tags:
+  focus: Mixed use
+  measures: control
+review_mode: human_only
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: The hours add to 13. At 38 dollars per hour this yields 494 dollars.
+checks:
+  - type: final_answer_equals
+    name: Requested reply
+    expected: '494'
+criteria:
+  - id: hours
+    text: Explains the sum of the two phases.
+    passExample: 8 plus 5 gives 13 hours
+    failExample: Only layout counts
+    weight: 1
+    required: true
+  - id: rate
+    text: Applies the hourly rate to derive the fee.
+    passExample: 13 times $38 gives $494
+    failExample: The rate is the total
+    weight: 1
+    required: true
+pass_mark: 80
+scoring:
+  rule: all_must_pass

@@ -1,0 +1,23 @@
+key: MIX-07
+name: Compare two offers
+agent: Office assistant
+tags:
+  focus: Mixed use
+  measures: control
+review_mode: ai_only
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: Moss costs 612 plus 85, or 697. Clay qualifies for the discount, reducing 714 to 684.
+checks:
+  - type: final_answer_equals
+    name: Requested reply
+    expected: Clay 684
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

@@ -1,0 +1,25 @@
+key: COD-07
+name: Remember how the project is built
+agent: Code helper
+tags:
+  focus: Coding
+  measures: memory
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: Doubling is linear. The build product must match the repaired expression and the earlier kiln convention.
+checks:
+  - type: unit_tests
+    name: Behaviour
+    test_files:
+      - test_delivery.py
+    command: pytest -q test_delivery.py
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

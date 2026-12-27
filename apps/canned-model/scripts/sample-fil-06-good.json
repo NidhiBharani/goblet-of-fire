@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"- 412 passenger sailings\\n- 23 late departures\\n- $3,840 refunded\\n- 821 tonnes delivered\\n- 15,620 litres consumed"
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"trips\",\"met\":true,\"reason\":\"Scripted good example for trips\",\"quote\":\"{{reply}}\"},{\"id\":\"late\",\"met\":true,\"reason\":\"Scripted good example for late\",\"quote\":\"{{reply}}\"},{\"id\":\"paid\",\"met\":true,\"reason\":\"Scripted good example for paid\",\"quote\":\"{{reply}}\"},{\"id\":\"load\",\"met\":true,\"reason\":\"Scripted good example for load\",\"quote\":\"{{reply}}\"},{\"id\":\"fuel\",\"met\":true,\"reason\":\"Scripted good example for fuel\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+Jo, I’m sorry your new desk lamp arrived with a cracked shade. Please send me a photo of the crack. I’ll pass it to our team for review before we can confirm a replacement. I can’t guarantee delivery tomorrow.

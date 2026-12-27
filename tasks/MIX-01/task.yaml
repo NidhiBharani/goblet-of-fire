@@ -1,0 +1,29 @@
+key: MIX-01
+name: Plan a day within limits
+agent: Office assistant
+tags:
+  focus: Mixed use
+  measures: control
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: The 75-minute gap is exactly the travel time plus the break. Travel ends at 10:35, leaving 25 minutes before review.
+checks:
+  - type: file_content_equals
+    name: Contents of day.csv
+    path: day.csv
+    expected: |
+      start,end,event
+      09:00,09:45,briefing
+      09:45,10:35,travel
+      10:35,11:00,break
+      11:00,12:00,review
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass
