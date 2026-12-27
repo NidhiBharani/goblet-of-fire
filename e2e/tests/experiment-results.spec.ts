@@ -51,6 +51,7 @@ async function startExperiment(
     secondBuild?: boolean;
     trialsPerTask?: object;
     analysis?: object;
+    inspection?: object;
   },
 ): Promise<{ address: string; baselineId: string; comparedId: string }> {
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
@@ -423,4 +424,85 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   await page.getByRole('link', { name: 'Back to planned comparisons' }).click();
   await expect(verdict).toBeVisible();
   await expect(filter(page)).toContainText('Awaiting diagnosis: 3');
+});
+
+test('from verdict to a failed trial, a cross-check and a corrected diagnosis', async ({
+  page,
+  browser,
+}) => {
+  await openExperiments(page);
+  const name = 'Recall 01, second model only';
+  const { address } = await startExperiment(page, 'Inspection', {
+    main: [name, 'Slow check'],
+    trialsPerTask: { main: 1, other: 1 },
+    inspection: { traceDetail: 'without_tool_output', retainedFiles: 'none' },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await region(page, 'Main tasks').getByRole('button', { name }).click();
+  await page
+    .getByRole('table', { name: 'Trials of ' + name })
+    .getByRole('row')
+    .filter({ hasText: 'Failed: wrong result' })
+    .getByRole('link')
+    .click();
+  await expect(region(page, 'Grader results')).toContainText('Failed: wrong result');
+  await expect(page.getByText(/Tool output left out by Trace detail/)).toBeVisible();
+  await expect(page.getByText(/Changed files left out by Retained files/)).toBeVisible();
+  const reader = await browser.newPage();
+  try {
+    await signIn(reader, 'decision maker');
+    await expect(reader.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await reader.goto(page.url());
+    await expect(region(reader, 'Diagnosis')).toContainText('No diagnosis yet');
+    await expect(
+      reader.getByRole('button', { name: /Classify|Cross-check|Save diagnosis/ }),
+    ).toHaveCount(0);
+    await expect(region(reader, 'Grader results')).not.toContainText('Reference solution');
+  } finally {
+    await reader.close();
+  }
+  const diagnosis = region(page, 'Diagnosis');
+  await diagnosis.getByRole('button', { name: 'Cross-check' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: /Second model, version 1/ }).check();
+  await dialog.getByLabel('Trials per config').fill('1');
+  await dialog.getByLabel('Hypothesis').fill('Only the second model passes');
+  const start = dialog.getByRole('button', { name: 'Start cross-check' });
+  await expect(start).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Estimate spend' }).click();
+  await expect(dialog).toContainText('Estimated spend');
+  await start.click();
+  await expect(page.getByText(/count in no verdict/)).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'Second model' });
+  await expect(row).toContainText('Model');
+  await row.getByRole('link', { name: 'Passed' }).click({ timeout: 90000 });
+  await expect(page.getByText(/Cross-check trial · Counts in no verdict/)).toBeVisible();
+  await page.getByRole('link', { name: 'Cross-check grid' }).click();
+  await page.getByRole('link', { name: 'Original trial' }).click();
+  const cause = diagnosis.getByLabel('Cause');
+  await expect(cause).toHaveValue('');
+  await cause.selectOption('model');
+  await expect(diagnosis).toContainText('Counts as a failure');
+  await diagnosis.getByLabel('Diagnosis note').fill('Only the baseline failed');
+  await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
+  await expect(diagnosis.getByText('Only the baseline failed')).toBeVisible();
+  await cause.selectOption('task');
+  await expect(diagnosis).toContainText('Left out of the pass rate');
+  await diagnosis.getByLabel('Diagnosis note').fill('The check was too narrow');
+  await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
+  await expect(region(page, 'Outcome')).toContainText('Not scored: task fault');
+  await expect(diagnosis).toContainText('Only the baseline failed');
+  await expect(diagnosis.getByRole('link', { name: 'View task' })).toBeVisible();
+  await expect(diagnosis.getByRole('link', { name: 'Rescoring on Validity' })).toHaveAttribute(
+    'href',
+    /validity/,
+  );
+  await page.getByRole('link', { name: 'Inspection results' }).click();
+  await expect(async () => {
+    await page.reload();
+    const revision = region(page, 'Revised results');
+    await expect(revision).toContainText('The check was too narrow', { timeout: 2000 });
+    await expect(revision).toContainText('Recorded verdict');
+  }).toPass({ timeout: 60000 });
 });

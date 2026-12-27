@@ -229,6 +229,13 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
+      path: '/projects/:projectId/trials/:trialId/cross-checks/:crossCheckId',
+      name: 'cross-check',
+      component: () => import('./trials/CrossCheckPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
       path: '/projects/:projectId/trials/:trialId',
       name: 'trial',
       component: () => import('./trials/TrialPage.vue'),
