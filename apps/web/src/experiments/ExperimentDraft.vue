@@ -22,7 +22,7 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { draftEstimate } from '@goblet/api/estimate';
 import { useCoverage } from '../configs/coverage';
-import { harnessName } from '../ui/words';
+import { counted, harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
 import { mayReset } from './may-reset';
@@ -231,6 +231,12 @@ const savedChecksHold = computed(() => {
     about(draft.value.plan) === about(experiment.value.plan)
   );
 });
+/** Why the plan cannot be locked yet, beside the button that waits for it. */
+const waiting = computed(() => {
+  if (!mayStart.value || !review.value || changed.value) return '';
+  const open = review.value.readiness.filter(isObstacle).length;
+  return open ? `Not ready: ${counted(open, 'open readiness check')} on Plan.` : '';
+});
 const review = computed(() => {
   if (!draft.value || !parts.value) return undefined;
   const worked = reviewPlan(draft.value.plan, {
@@ -345,6 +351,7 @@ const problem = computed(() =>
         <span v-else class="muted">
           Only its owner, {{ experiment.owner.name }}, or an admin can change it.
         </span>
+        <span v-if="waiting" class="muted">{{ waiting }}</span>
         <span v-if="mayChange && changedBaseline" class="muted">
           Baseline changed from the project default.
           <button type="button" class="link" :disabled="busy" @click="resetBaseline">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agentListSchema } from '@goblet/api/agent';
 import { experimentSchema } from '@goblet/api/experiment';
 import { configVersionListSchema } from '@goblet/api/config';
 import { computed } from 'vue';
@@ -7,6 +8,7 @@ import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import ExperimentFailure from './ExperimentFailure.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { configVersionName, counted } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
@@ -27,6 +29,16 @@ const { data, failure, retry } = useAnswer(
 const { data: versions, failure: noVersions } = useAnswer(
   () => '/projects/' + props.projectId + '/config-versions',
   configVersionListSchema,
+);
+const { data: allAgents } = useAnswer(
+  () => '/projects/' + props.projectId + '/agents',
+  agentListSchema,
+);
+const agents = computed(() =>
+  allAgents.value
+    ?.filter(({ id }) => data.value?.plan.agentIds.includes(id))
+    .map(({ name }) => name)
+    .join(', '),
 );
 const configs = computed(() => {
   if (!data.value) return [];
@@ -98,6 +110,10 @@ const readConfigs = computed(() =>
         </AppCard>
         <AppCard title="Tasks">
           <dl class="values">
+            <template v-if="agents">
+              <dt>Agents</dt>
+              <dd>{{ agents }}</dd>
+            </template>
             <dt>Main tasks</dt>
             <dd>
               {{ data.review.mainTaskCount }}, {{ counted(data.plan.trialsPerTask.main, 'trial') }}
@@ -105,8 +121,11 @@ const readConfigs = computed(() =>
             </dd>
             <dt>Other tasks</dt>
             <dd>
-              {{ data.review.otherTaskCount }},
-              {{ counted(data.plan.trialsPerTask.other, 'trial') }} each
+              <template v-if="data.review.otherTaskCount"
+                >{{ data.review.otherTaskCount }},
+                {{ counted(data.plan.trialsPerTask.other, 'trial') }} each</template
+              >
+              <template v-else>None</template>
             </dd>
           </dl>
         </AppCard>

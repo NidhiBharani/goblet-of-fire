@@ -174,8 +174,9 @@ const naming = ref(false);
                 params: { projectId, experimentId: experiment.id },
               }"
             >
-              {{ experiment.name }}
-            </RouterLink>
+              {{ experiment.name }}</RouterLink
+            >
+            {{ ' ' }}
             <StateBadge v-if="experiment.demo" tone="neutral" sign="locked">Demo</StateBadge>
           </th>
           <td>
