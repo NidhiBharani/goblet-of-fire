@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { reviewDetailSchema } from '@goblet/api/reviews';
+import { reviewDetailSchema, summarySchema } from '@goblet/api/reviews';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import { useAction } from '../api/use-action';
 import { callApi } from '../api/call-api';
 import { modes } from '../tasks/modes';
+import DataTable from '../ui/DataTable.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import FormField from '../ui/FormField.vue';
@@ -16,7 +17,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import ReviewTask from './ReviewTask.vue';
 import ReviewChecklist from './ReviewChecklist.vue';
 import ReturnedChanges from './ReturnedChanges.vue';
-import { titles, type Edit } from './review';
+import { requested, titles, type Edit } from './review';
 const props = defineProps<{ projectId: string; reviewId: string }>();
 const session = useSession();
 const base = computed(() => '/projects/' + props.projectId);
@@ -42,6 +43,15 @@ const canReview = computed(
 const returned = computed(
   () => manage.value && r.value?.outcome === 'changes_requested' && r.value.mode !== 'ai_only',
 );
+const { data: queue, failure: queueError } = useAnswer(
+  () => base.value + '/reviews',
+  summarySchema.array(),
+  () => (canReview.value ? 10000 : false),
+);
+const others = computed(() =>
+  queue.value?.filter((row) => row.mine && row.id !== props.reviewId && row.state === 'open'),
+);
+const changeCount = computed(() => (r.value ? requested(r.value).length : 0));
 const declining = ref(false);
 const reason = ref('');
 const message = ref('');
@@ -80,14 +90,40 @@ function edit({ path: part, method, body, success }: Edit) {
         :tone="
           r.outcome === 'accepted' ? 'good' : r.outcome === 'changes_requested' ? 'warn' : 'neutral'
         "
-        >{{ (r.outcome ?? r.state).replaceAll('_', ' ') }}</StateBadge
+        ><template v-if="returned"
+          >{{ changeCount }} {{ changeCount === 1 ? 'change' : 'changes' }} requested</template
+        >
+        <template v-else-if="r.mode === 'ai_only' && r.state === 'finished' && !r.answersHidden"
+          >{{ r.findings.length }}
+          {{ r.findings.length === 1 ? 'issue' : 'issues' }} found</template
+        >
+        <template v-else>{{ (r.outcome ?? r.state).replaceAll('_', ' ') }}</template></StateBadge
       >
-      <span class="muted"
-        >Version {{ r.number }} · {{ modes[r.mode] }} · {{ r.author }} ·
-        {{ new Date(r.assignedAt).toLocaleString() }}</span
+      <span v-if="returned" class="muted"
+        >Version {{ r.number }}, reviewed by {{ r.reviewer }}</span
       >
-      <template #actions
-        ><div class="page-actions">
+      <span v-else class="muted">
+        <template v-if="r.previousId"
+          >Changes in version {{ r.number }}, submitted by {{ r.author }}
+          {{ new Date(r.createdAt).toLocaleString() }} · {{ modes[r.mode] }}</template
+        >
+        <template v-else
+          >Version {{ r.number }} · {{ modes[r.mode] }} · Submitted by {{ r.author }}
+          {{ new Date(r.createdAt).toLocaleString() }}</template
+        >
+      </span>
+      <template #actions>
+        <div class="page-actions">
+          <RouterLink
+            v-if="
+              r.mode === 'ai_only' &&
+              r.state === 'finished' &&
+              holds(session, 'task.edit', projectId)
+            "
+            class="link"
+            :to="base + '/tasks/' + r.taskId + '/edit#review-mode'"
+            >Change review mode</RouterLink
+          >
           <button v-if="canReview" class="button" @click="declining = !declining">
             Decline review
           </button>
@@ -142,6 +178,30 @@ function edit({ path: part, method, body, success }: Edit) {
       <div class="column">
         <ReturnedChanges v-if="returned" :review="r" :base="base" :pending="busy" @edit="edit" />
         <ReviewTask v-else :review="r" :base="base" />
+        <AppCard v-if="canReview && r.mode === 'ai_and_human'" title="Other assigned reviews">
+          <ErrorNote v-if="queueError">{{ queueError }}</ErrorNote>
+          <DataTable v-else-if="others?.length">
+            <thead>
+              <tr>
+                <th>Task</th>
+                <th>Review mode</th>
+                <th>Assigned</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in others" :key="row.id">
+                <th scope="row">
+                  <RouterLink class="link" :to="base + '/reviews/' + row.id"
+                    >{{ row.key }}, version {{ row.number }}</RouterLink
+                  >
+                </th>
+                <td>{{ modes[row.mode] }}</td>
+                <td>{{ new Date(row.assignedAt).toLocaleString() }}</td>
+              </tr>
+            </tbody>
+          </DataTable>
+          <p v-else-if="others" class="muted">No other open reviews.</p>
+        </AppCard>
       </div>
       <div class="column">
         <AppCard v-if="returned" title="Accepted">

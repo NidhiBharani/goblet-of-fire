@@ -158,6 +158,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     const { send, create, base } = await setup(admin);
     const task = await create('REVIEW-BOTH', 'ai_and_human');
     const first = await send(task, 'review-problem');
+    const human = await send(await create('REVIEW-RETURN', 'human_only'), '');
     await signIn(page, 'reviewer');
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await page.goto(base + '/tasks');
@@ -170,6 +171,13 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(page.getByText('“Give 42” · Prompt 1')).toBeVisible();
     for (const name of ['Prompt', 'Reference solution', 'Graders', 'Validation'])
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    const others = page.getByRole('region', { name: 'Other assigned reviews' });
+    await expect(others.getByRole('columnheader')).toHaveText(['Task', 'Review mode', 'Assigned']);
+    await expect(others.getByRole('link', { name: 'REVIEW-RETURN, version 1' })).toHaveAttribute(
+      'href',
+      human.url,
+    );
+    await expect(others).not.toContainText('REVIEW-BOTH');
     await approve(page);
     await button(page, 'Complete review').click();
     await expect(page.getByText(/Decide on item 1.*Specify units/)).toBeVisible();
@@ -178,6 +186,9 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(page.getByText(/checked by AI, approved by Reviewer/)).toBeVisible();
     const next = await send(task, 'review-problem', first.versionId, 'Use the new total');
     await page.goto(next.url);
+    await expect(
+      page.getByText(/Changes in version 2, submitted by .+ · AI \+ human/),
+    ).toBeVisible();
     const changes = page.getByRole('region', { name: 'Changes', exact: true });
     await expect(changes).toContainText('Check the total');
     await expect(changes).toContainText('Use the new total');
@@ -189,8 +200,9 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await page.getByLabel('Reason for declining').fill('Away');
     await button(page, 'Confirm decline').click();
     await expect(page.getByText(/Declined · Away/)).toBeVisible();
-    const human = await send(await create('REVIEW-RETURN', 'human_only'), '');
     await page.goto(human.url);
+    await expect(page.getByText(/Human only · Submitted by .+/)).toBeVisible();
+
     await expect(page.getByText('AI has not looked at this task.')).toBeVisible();
     await page
       .getByRole('group', { name: 'Prompt clarity' })
@@ -216,6 +228,8 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await button(page, 'Return with 2 changes').click();
     await expect(page.getByText('changes requested', { exact: true })).toBeVisible();
     await admin.goto(human.url);
+    await expect(admin.getByText('2 changes requested')).toBeVisible();
+    await expect(admin.getByText('Version 1, reviewed by Reviewer')).toBeVisible();
     await expect(admin.getByText('State the currency')).toBeVisible();
     await expect(admin.getByText('Clarify purpose')).toBeVisible();
     await expect(admin.getByRole('region', { name: 'Accepted' })).toContainText(
@@ -246,6 +260,14 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
       true,
     );
     await page.goto(flagged.url);
+    const rubricTable = page.getByRole('region', { name: 'Rubric', exact: true });
+    await expect(rubricTable.getByRole('columnheader')).toHaveText([
+      'Criterion',
+      'Weight',
+      'Source',
+    ]);
+    await rubricTable.getByText('1. Exact sum', { exact: false }).click();
+    await expect(rubricTable.getByText('Pass · 42')).toBeVisible();
     await expect(page.getByText('Marked both ways', { exact: true })).toBeVisible();
     await expect(page.getByText('Unlinked criterion')).toBeVisible();
     await expect(page.getByText(/No grader scores “show the date”/)).toBeVisible();
@@ -302,6 +324,14 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(page.getByText(/Version 1 accepted · checked by AI/)).toBeVisible();
   const fix = await send(await create('REVIEW-APPLY', 'ai_only'), 'review-problem');
   await page.goto(fix.url);
+  await expect(page.getByText('1 issue found', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Graders' }).getByRole('columnheader')).toHaveText([
+    'Grader',
+    'Target',
+  ]);
+  await page.getByRole('link', { name: 'Change review mode' }).click();
+  await expect(page.getByRole('radio', { name: 'AI only', exact: true })).toBeFocused();
+  await page.goBack();
   await expect(page.getByText(/qwen4-max · .* seconds · \$0.01/)).toBeVisible();
   await button(page, 'Apply change').click();
   await expect(page.getByText('Applied to the private draft.')).toBeVisible();
