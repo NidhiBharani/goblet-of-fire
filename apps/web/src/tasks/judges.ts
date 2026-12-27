@@ -41,7 +41,7 @@ export const estimateSchema = z.object({
   modelEntryId: z.string().nullable(),
 });
 /** What judging takes, as in "30 calls, 30,000 input and 15,000 output tokens, cost unknown". */
-export function cost(e: z.infer<typeof estimateSchema>) {
+export function cost(e: Omit<z.infer<typeof estimateSchema>, 'modelEntryId'>) {
   const [input, output] = [e.inputTokens, e.outputTokens].map((n) => n.toLocaleString('en'));
   return [
     counted(e.calls, 'call'),

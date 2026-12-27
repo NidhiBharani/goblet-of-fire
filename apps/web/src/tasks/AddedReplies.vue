@@ -161,7 +161,8 @@ function save(finish: boolean) {
       <ReplyMarks
         v-model="marks"
         :criteria="current.criteria"
-        :locked="busy || current.state !== 'marking'"
+        :labelled="current.state !== 'marking'"
+        :busy
       />
       <section v-if="!current.hidden && current.judge" class="stack" aria-label="Judge’s marks">
         <h3>Judge’s marks</h3>

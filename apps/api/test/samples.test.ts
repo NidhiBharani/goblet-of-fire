@@ -115,5 +115,6 @@ test('a pass without memory warns after the cost is shown and leaves the task us
   expect(check?.outcome).toBe('warning');
   expect(check?.detail).toContain('does not test memory');
   expect(check?.trialIds).toEqual(trialIds);
+  expect(check?.unfinishedTrials).toBe(0);
   expect((await platform.runTrial(task.name, 'House config')).result).toBe('passed');
 });

@@ -107,7 +107,7 @@ async function imported() {
   <ErrorNote v-if="failure" :what="rubrics ? 'Rubrics' : 'Tasks'" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!tasks" />
   <AgentFilter v-if="tasks?.length" :tasks :agent-id />
-  <div :class="{ columns: mayEdit, library: mayEdit }">
+  <div class="columns library">
     <EmptyState v-if="shown?.length === 0" :title="rubrics ? 'No rubrics yet' : 'No tasks yet'">{{
       rubrics
         ? 'A task has a rubric once a judge marks its replies.'
@@ -172,10 +172,10 @@ async function imported() {
           </tbody>
         </DataTable>
       </AppCard>
-      <LowSignalTasks v-if="!rubrics && holds(session, 'experiment.view', projectId)" :project-id />
     </div>
-    <div v-if="mayEdit && tasks" class="column">
-      <ImportTasks :key="base" :base @imported="imported" />
+    <div v-if="!rubrics && tasks" class="column aside">
+      <ImportTasks v-if="mayEdit" :key="base" :base @imported="imported" />
+      <LowSignalTasks v-if="holds(session, 'experiment.view', projectId)" :project-id />
     </div>
   </div>
 </template>
@@ -185,9 +185,13 @@ async function imported() {
   white-space: nowrap;
 }
 
-/* The list has six columns, so it takes what the import can spare. */
+/* The list has six columns, so it takes what the cards beside it can spare, and all of it without them. */
+.library {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media (min-width: 861px) {
-  .library {
+  .library:has(> .aside > *) {
     grid-template-columns: minmax(0, 1fr) 270px;
   }
 }
