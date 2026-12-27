@@ -680,6 +680,11 @@ test('a cancelled experiment ends the containers of its trials, and keeps the re
     expect.arrayContaining(['session_started', 'model_call', 'tool_call']),
   );
   expect(await readExperiment(platform.admin, address)).toMatchObject({ state: 'cancelled' });
+  const list = await platform.admin.call('GET', address + '/trials?awaiting-diagnosis=left-out');
+  expect(experimentTrialsSchema.parse(list.body)).toMatchObject([
+    ...Array.from({ length: 2 }, () => ({ result: 'passed', countsAs: 'passed' })),
+    ...Array.from({ length: 4 }, () => ({ state: 'cancelled', result: null, countsAs: null })),
+  ]);
 
   // The places are free again.
   expect(await platform.runTrial('Order total')).toMatchObject({ result: 'passed' });

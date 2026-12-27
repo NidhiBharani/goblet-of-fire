@@ -205,11 +205,14 @@ export const trialSchema = z.object({
         required: z.boolean(),
       }),
     ),
-    answer: versionContent.shape.answer.optional(),
+    /** Absent for someone who may not see it, so nothing takes its place. */
+    answer: versionContent.shape.answer.unwrap().optional(),
     rule: versionContent.shape.scoring,
     score: z.number().nullable(),
     passMark: z.number().nullable(),
     fault: z.string().nullable(),
+    /** Why the trial ended so in this scoring. Absent in a page recorded before it was kept. */
+    reason: z.string().nullable().optional(),
     attempts: z.array(
       z.object({
         number: z.number(),

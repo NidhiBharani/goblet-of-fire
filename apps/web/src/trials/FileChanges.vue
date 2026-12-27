@@ -32,8 +32,8 @@ const files = computed(() =>
       </template>
       <details v-else>
         <summary>
-          <span class="mono">{{ file.path }}</span>
-          <span class="muted"> {{ inWords(file.change) }}</span>
+          <span class="mono">{{ file.path }}</span>{{ ' '
+          }}<span class="muted">{{ inWords(file.change) }}</span>
         </summary>
         <div class="stack">
           <div v-if="file.before !== null">
