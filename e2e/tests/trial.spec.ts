@@ -352,3 +352,18 @@ for (const width of [1280, 768, 390]) {
     ).toBe(width < 860);
   });
 }
+
+test('a stopped trial shows before and after, with sizes alone for binary content', async ({
+  page,
+}) => {
+  await startTrial(page, 'Frozen harness');
+  await waitForEnd(page, 'Failed: out of steps');
+  const files = page.getByRole('region', { name: 'Changed files' });
+  await expect(files).toContainText(/folder\/new\.txt\s*Created/);
+  await expect(files).toContainText(/removed\.txt\s*Deleted/);
+  await expect(files).toContainText(/binary\.dat.*Not text, 1 byte, before 10 bytes/s);
+  await expect(files).not.toContainText('plain text');
+  const changed = files.locator('details').filter({ hasText: 'changed.txt' });
+  await changed.locator('summary').click();
+  await expect(changed.locator('pre')).toHaveText(['before', 'after']);
+});

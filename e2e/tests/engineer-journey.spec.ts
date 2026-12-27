@@ -14,6 +14,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   const navigation = page.getByRole('navigation', { name: 'Main' });
 
   await signIn(page, 'engineer');
+  await navigation.getByRole('link', { name: 'Configs' }).click();
   await expect(heading('Configs')).toBeVisible();
   await page.getByRole('link', { name: 'House config' }).click();
   await expect(heading('House config')).toBeVisible();
@@ -121,6 +122,7 @@ test('an engineer runs a model comparison and follows a changed task to a failed
     .getByRole('link', { name: 'Results' })
     .click();
   // Ten of the twelve tasks move from a failure to a pass.
+  await expect(region('Low-signal tasks')).toContainText(/Always (passed|failed)/);
   await expect(async () => {
     await page.reload();
     await expect(region('Verdict')).toContainText('Better', { timeout: 2_000 });
@@ -151,4 +153,6 @@ test('an engineer runs a model comparison and follows a changed task to a failed
   );
   await expect(filter).toBeVisible();
   await expectExperimentScreen(page, 'Experiments');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Tasks').click();
+  await expect(region('Low-signal tasks')).toContainText(/Always (passed|failed)/);
 });

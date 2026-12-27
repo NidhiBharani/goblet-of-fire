@@ -6,15 +6,15 @@ import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
-import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { useCalibrationReplies } from './judges';
+import ReplyMarks from './ReplyMarks.vue';
 
-/** The replies a judge is compared with, and labelling them. */
+/** The replies a judge is compared with, and labelling them. The slot is for the replies people added. */
 const { data, failure, readAgain } = useCalibrationReplies();
 const { run, busy, failure: problem, notice } = useAction();
 const open = ref(false);
@@ -67,6 +67,7 @@ function choose(event: Event) {
         {{ labelled < data.length ? 'Label replies' : 'View all ' + data.length }}
       </button>
     </template>
+    <slot />
   </AppCard>
   <ModalDialog v-if="open && current && data" title="Labelled replies" @close="open = false">
     <form id="labels" class="stack" @submit.prevent="save">
@@ -81,35 +82,12 @@ function choose(event: Event) {
       <p>{{ current.question }}</p>
       <p class="quoted">{{ current.reply }}</p>
       <p v-if="current.knownBad"><StateBadge tone="bad">Known bad reply</StateBadge></p>
-      <DataTable fixed :min-width="460">
-        <thead>
-          <tr>
-            <th scope="col">Criterion</th>
-            <th scope="col" class="mark">Mark</th>
-            <th scope="col">Human note</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(m, i) in marks" :key="m.id">
-            <th scope="row">
-              {{ current.criteria[i]?.text }}
-              <div v-if="current.criteria[i]?.required" class="muted">Required</div>
-            </th>
-            <td>
-              <select v-model="m.met" required :aria-label="'Mark ' + m.id">
-                <option :value="null" disabled>Choose</option>
-                <option :value="true">Met</option>
-                <option :value="false">Not met</option>
-              </select>
-            </td>
-            <td><input v-model="m.note" required :aria-label="'Human note ' + m.id" /></td>
-          </tr>
-        </tbody>
-      </DataTable>
+      <ReplyMarks v-model="marks" :criteria="current.criteria" :locked="busy || !!current.labels" />
       <ActionNote :failure="problem" :notice />
     </form>
     <template #actions="{ close }">
       <button
+        v-if="!current.labels"
         class="button primary"
         form="labels"
         :disabled="busy || marks.some((m) => m.met === null || !m.note.trim())"
@@ -120,13 +98,3 @@ function choose(event: Event) {
     </template>
   </ModalDialog>
 </template>
-
-<style scoped>
-.mark {
-  width: 120px;
-}
-
-td > :is(select, input) {
-  width: 100%;
-}
-</style>

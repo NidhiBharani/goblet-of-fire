@@ -26,6 +26,7 @@ import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
 import { counted } from '../ui/words';
+import DecisionCard from './DecisionCard.vue';
 import EvidenceLink from './EvidenceLink.vue';
 import ExportLinks from './ExportLinks.vue';
 import { reportAnswer } from './report';
@@ -283,7 +284,6 @@ const publish = () =>
           </AppCard>
         </template>
       </div>
-      <!-- The decision on a published version stands first in this column. -->
       <div class="column">
         <AppCard v-if="writing" title="Publication">
           <ul class="stack conditions">
@@ -295,6 +295,14 @@ const publish = () =>
           </ul>
           <p class="muted">A published version never changes. An update makes a new one.</p>
         </AppCard>
+        <DecisionCard
+          v-if="report.number && !report.demo"
+          :key="base + report.number"
+          :report
+          :project-id
+          :base
+          @saved="readAgain"
+        />
         <ReportLimitations :project-id :report />
         <OverridesCard :overrides="report.overrides" />
       </div>

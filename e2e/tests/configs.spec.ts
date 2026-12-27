@@ -6,6 +6,7 @@ test('an engineer builds a profile, compares config versions and plans with both
   page,
 }) => {
   await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Configs', exact: true }).click();
   const link = (name: string) => page.getByRole('link', { name, exact: true });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
@@ -168,6 +169,7 @@ test('an engineer builds a profile, compares config versions and plans with both
 
 test('coverage selects versions in baseline order', async ({ page }) => {
   await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Configs', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Coverage matrix' })).toBeVisible();
   const matrix = page.locator('section').filter({ hasText: 'Coverage matrix' });
   await expect(matrix).toContainText(/Tested|Untested/);
@@ -186,6 +188,7 @@ test('before starting a draft the engineer sees the retired model and forced cha
   page,
 }) => {
   await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Configs', exact: true }).click();
   await page.getByRole('link', { name: 'House config' }).click();
   await page.route('**/config-coverage?*', async (route) => {
     const response = await route.fetch();

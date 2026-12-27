@@ -43,7 +43,7 @@ test('the admin lowers a limit and reads it back, and an engineer cannot open th
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(heading(page, 'Sign in')).toBeVisible();
   await signIn(page, 'engineer');
-  await expect(heading(page, 'Configs')).toBeVisible();
+  await expect(heading(page, 'Dashboard')).toBeVisible();
   await expect(settingsLink(page)).toBeHidden();
   await page.goto(address);
   await expect(heading(page, 'Permission required')).toBeVisible();

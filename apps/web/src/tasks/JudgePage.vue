@@ -16,6 +16,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import PageTabs from '../ui/PageTabs.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import AddedReplies from './AddedReplies.vue';
 import CalibrationLabels from './CalibrationLabels.vue';
 import DisagreementTable from './DisagreementTable.vue';
 import { cost, estimateSchema, pending, useJudges } from './judges';
@@ -90,7 +91,7 @@ function calibrate() {
       }}{{
         judge.realModel && judge.realModel !== judge.name ? `, really ${judge.realModel},` : ''
       }}
-      compared with 30 human-labelled replies
+      compared with human-labelled replies
     </span>
   </PageHead>
   <PageTabs label="Models"
@@ -107,7 +108,7 @@ function calibrate() {
           {{ judge.realModel ?? 'an unknown one' }}. Calibrate again.</AppNote
         >
         <AppNote v-if="latest && pending(latest.state)" announce
-          >Calibrating, {{ latest.completed }} of 30 replies marked.</AppNote
+          >Calibrating, {{ latest.completed }} replies marked.</AppNote
         >
         <ErrorNote v-if="latest?.error">{{ latest.error }}</ErrorNote>
         <div v-if="figures" class="figures">
@@ -197,7 +198,9 @@ function calibrate() {
           decide.
         </p>
       </AppCard>
-      <CalibrationLabels v-if="mayCalibrate" />
+      <CalibrationLabels v-if="mayCalibrate"
+        ><AddedReplies @finished="estimate = undefined"
+      /></CalibrationLabels>
     </div>
   </div>
 </template>

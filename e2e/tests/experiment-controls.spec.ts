@@ -105,7 +105,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
 
   await button('Sign out').click();
   await signIn(page, 'second engineer');
-  await expect(page.getByRole('heading', { level: 1, name: 'Configs' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await page.goto(address);
   await expect(badge('Paused')).toBeVisible();
   await expect(region('Event log')).toContainText('Paused');
@@ -114,7 +114,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   }
   await button('Sign out').click();
   await signIn(page, 'engineer');
-  await expect(page.getByRole('heading', { level: 1, name: 'Configs' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await page.goto(address);
   // Nothing went on meanwhile.
   await expect(badge('Paused')).toBeVisible();

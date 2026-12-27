@@ -26,6 +26,8 @@ import CallTotals from './CallTotals.vue';
 import CheckResults from './CheckResults.vue';
 import { measureTime, showCost, showCount, showDuration } from './trace-figures';
 import TrialTermsCard from './TrialTermsCard.vue';
+import TrialFiles from './TrialFiles.vue';
+import TrialSuggestions from './TrialSuggestions.vue';
 import TrialTimeline from './TrialTimeline.vue';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
@@ -68,6 +70,11 @@ const changedFiles = computed(() => {
     ...output.removedFiles.map((path) => ({ path, removed: true })),
   ];
 });
+/** What stood in the files is kept for the last attempt alone. */
+const hasFileContents = computed(
+  () => !!trial.value?.result && !trial.value.demo && shown.value === trial.value.attempts.at(-1),
+);
+const failed = computed(() => trial.value?.result?.startsWith('failed_'));
 const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTraceEvent(event)));
 const figures = computed(() => {
   if (!shown.value) return '';
@@ -167,8 +174,15 @@ const figures = computed(() => {
             @saved="readAgain"
           />
         </AppCard>
+        <TrialSuggestions
+          v-if="failed && !trial.diagnoses.length && !selection && !trial.demo"
+          :key="trialId"
+          :project-id
+          :trial-id
+          @saved="readAgain"
+        />
         <DiagnosisCard
-          v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
+          v-if="failed || trial.category || trial.diagnoses.length || trial.crossChecks.length"
           :snapshot="!!selection || !!trial.demo"
           :key="trialId"
           :trial="trial"
@@ -195,7 +209,8 @@ const figures = computed(() => {
         />
       </div>
       <div class="column">
-        <AppCard v-if="changedFiles" title="Changed files">
+        <TrialFiles v-if="changedFiles && hasFileContents" :address="address()" />
+        <AppCard v-else-if="changedFiles" title="Changed files">
           <p v-if="!changedFiles.length" class="muted">No changes</p>
           <p v-for="{ path, removed } in changedFiles" :key="path" class="path">
             <span class="mono">{{ path }}</span>
