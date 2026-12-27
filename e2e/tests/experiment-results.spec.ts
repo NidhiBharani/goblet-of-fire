@@ -637,7 +637,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
   }
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 1')).toBeVisible();
-  await expect(region(page, 'Evidence').getByRole('link')).toHaveCount(3);
+  await expect(region(page, 'Evidence').getByRole('link')).toHaveCount(5);
   await expect(page.getByRole('button', { name: 'Record decision' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog');
@@ -674,10 +674,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(region(page, 'Recommendation')).toContainText('Keep the second model');
   await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0);
-  await expect(filter(page).getByRole('button', { name: 'Left out' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
   for (const format of ['JSON', 'CSV']) {
     const downloaded = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download ' + format }).click();
