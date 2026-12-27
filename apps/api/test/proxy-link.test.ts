@@ -8,7 +8,7 @@ import { createApp } from '../../canned-model/src/app.js';
 import { sampleCatalogue } from '../../canned-model/src/models.controller.js';
 import { startGateway, type Gateway } from '../../gateway/src/gateway.js';
 import { readSettingsOrExit } from '../../gateway/src/settings.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { sampleProject, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
 const anyText: unknown = expect.any(String);
 let platform: Platform;
@@ -213,6 +213,15 @@ test('registration uses the proxy template, requires approval for every assignme
   expect((await admin.call('GET', path)).body).toMatchObject({
     warning: changeWarning,
     currentVersion: { savedById: null, number: 3, content: { realModel: 'acme-large-3' } },
+  });
+  const trail = await admin.call(
+    'GET',
+    '/api/projects/' + (await sampleProject(admin)) + '/trail?kind=model_entry&itemId=' + model.id,
+  );
+  expect(trail.body).toMatchObject({
+    entries: expect.arrayContaining([
+      expect.objectContaining({ by: null, number: 3, reason: changeWarning }),
+    ]),
   });
   await approve();
   expect((await admin.call('GET', path)).body).toMatchObject({ warning: null });
