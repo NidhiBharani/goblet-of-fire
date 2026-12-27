@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 from collections.abc import Iterator, Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -25,7 +26,7 @@ from runner.adapter import (
 )
 from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
-from runner.trial import now
+from runner.trial import as_time, now
 
 _PROVIDER = "gateway"
 _COMMAND = ["pi", "--mode", "json", "--offline", "--no-session", "--no-approve"]
@@ -73,6 +74,8 @@ class _Message(_Pi):
     stop_reason: str = ""
     error_message: str = ""
     usage: _Usage = _Usage()
+    timestamp: int | None = None
+    """When Pi made it, in milliseconds since 1970."""
 
 
 class _MessageEnd(_Pi):
@@ -127,6 +130,9 @@ class Adapter(HarnessAdapter):
         self._error = ""
         """What Pi said of its last model call, when it failed."""
         self._settled = False
+        self._tools_running = 0
+        self._last_result: ToolResult | None = None
+        """The result that ended a round of tool calls, until Pi says when that was."""
         self._usage = Usage(steps=0, input_tokens=0, output_tokens=0)
 
     def capabilities(self) -> Mapping[SettingName, Capability]:
@@ -174,7 +180,10 @@ class Adapter(HarnessAdapter):
         lines = self._process.lines(_COMMAND, env=os.environ, cwd=self._workspace, stdin=question)
         for value in read_json_lines(lines):
             if value.get("type") in _READ:
-                yield from self._translate(_EVENT.validate_python(value))
+                event = _EVENT.validate_python(value)
+                yield from self._release_last_result(event)
+                yield from self._translate(event)
+        yield from self._release_last_result(None)
 
     def cancel(self) -> None:
         self._process.stop()
@@ -197,6 +206,7 @@ class Adapter(HarnessAdapter):
                     self._count(message)
                 yield from self._translate_message(message)
             case _ToolStart():
+                self._tools_running += 1
                 yield ToolCall(
                     type="tool_call",
                     time=now(),
@@ -206,7 +216,8 @@ class Adapter(HarnessAdapter):
                     arguments=event.args,
                 )
             case _ToolEnd():
-                yield ToolResult(
+                self._tools_running -= 1
+                result = ToolResult(
                     type="tool_result",
                     time=now(),
                     call_id=event.tool_call_id or "none",
@@ -215,11 +226,28 @@ class Adapter(HarnessAdapter):
                     failed=event.is_error,
                     duration_ms=None if event.duration_ms is None else round(event.duration_ms),
                 )
+                if self._tools_running:
+                    yield result
+                else:
+                    self._last_result = result
             case _CompactionEnd():
                 # Pi asks for a summary of a long conversation. That is a model call too.
                 self._error = event.error_message or self._error
             case _Settled():
                 self._settled = True
+
+    def _release_last_result(self, following: _Event | None) -> Iterator[SessionEvent]:
+        """Pi asks the model again as soon as the last tool has ended, and its line may be read
+        later than that. The end of a tool has no time, but the message Pi makes of it next does."""
+        result, self._last_result = self._last_result, None
+        if not result:
+            return
+        match following:
+            case _MessageEnd(message=_Message(role="toolResult", timestamp=int(made))):
+                ended = as_time(datetime.fromtimestamp(made / 1000, UTC))
+                yield result.model_copy(update={"time": min(result.time, ended)})
+            case _:
+                yield result
 
     def _translate_message(self, message: _Message) -> Iterator[SessionEvent]:
         text = _text(message.content)

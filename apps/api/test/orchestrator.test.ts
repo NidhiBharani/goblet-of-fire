@@ -231,6 +231,35 @@ describe('with the default limits', () => {
     );
   });
 
+  test('a tool result stands before the model call it led to, however late it is read', async () => {
+    const id = await platform.startTrial('Short wait');
+    await platform.waitForTrial(
+      id,
+      ({ attempts }) =>
+        attempts.flatMap(typesIn).filter((type) => type === 'tool_call').length === 2,
+    );
+    // The runner stops reading while Pi goes on, as on a machine with too much to do.
+    const [container = ''] = await platform.trialContainers();
+    await docker(['kill', '--signal', 'STOP', container]);
+    const attempt = container.replace(`${platform.name}-trial-`, '');
+    const lastCallIsOver = `(async () => {
+      const read = () => fetch('http://gateway-control:3001/attempts/${attempt}');
+      while ((await (await read()).json()).calls.length < 3) await new Promise((next) => setTimeout(next, 100));
+    })()`;
+    await platform.runIn('orchestrator', lastCallIsOver);
+    // Long enough for the orchestrator to look at the gateway once more.
+    await setTimeout(1_500);
+    await docker(['kill', '--signal', 'CONT', container]);
+    const trial = await platform.waitForEnd(id);
+
+    expect(typesIn(lastAttempt(trial))).toEqual([
+      ...['session_started', 'message', 'message'],
+      ...['model_call', 'tool_call', 'tool_result'],
+      ...['model_call', 'tool_call', 'tool_result'],
+      ...['model_call', 'message', 'session_ended'],
+    ]);
+  });
+
   test('a file and a message with characters that are not text are kept as they are', async () => {
     const { question } = await platform.readTask('Odd text');
     const task = await platform.addTask({
