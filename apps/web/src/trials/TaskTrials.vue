@@ -41,8 +41,10 @@ const labelOf = ({ result, state }: TaskTrial) =>
             :title="labelOf(one)"
           >
             <ResultBadge :result="one.result" :state="one.state"
-              ><span class="hidden-text">Trial </span>{{ one.index
-              }}<span class="hidden-text">, {{ labelOf(one) }}</span></ResultBadge
+              ><span aria-hidden="true">{{ one.index }}</span
+              ><span class="hidden-text"
+                >Trial {{ one.index }}, {{ labelOf(one) }}</span
+              ></ResultBadge
             >
           </RouterLink>
         </div>
