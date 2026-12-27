@@ -51,6 +51,15 @@ export function projectGrants(caller: Caller, projectId: string): Grants {
   );
 }
 
+/** Project data embedded in platform-wide model and adapter views still needs its own grant. */
+export function usageScope(caller: Caller, permission: 'config.view' | 'experiment.view') {
+  if (caller.admin) return {};
+  const ids = new Set(caller.roles.map(({ projectId }) => projectId));
+  return {
+    projectId: { in: [...ids].filter((id) => projectGrants(caller, id)[permission] === 'yes') },
+  };
+}
+
 const callers = new WeakMap<Request, Caller>();
 
 export function rememberCaller(request: Request, caller: Caller): void {
