@@ -1,3 +1,4 @@
+import { modelSchema } from '../src/models/models.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -670,7 +671,7 @@ test('a setting of the wrong kind, or a change without a reason, is refused with
   const wrong: [object, string][] = [
     [{ temperature: 'warm' }, 'Temperature must be a number'],
     [{ temperature: -1 }, 'Temperature must be zero or more'],
-    [{ thinkingEffort: 'enormous' }, 'Thinking effort must be one of none, minimal, low, medium'],
+    [{ thinkingEffort: 'enormous' }, 'Choose none or low or high or max'],
     [{ maxOutputTokens: 0 }, 'Max output tokens must be above zero'],
     [{ stepBudget: null }, 'Step budget must be a whole number'],
     [{ stepBudget: 2.5 }, 'Step budget must be a whole number'],
@@ -936,4 +937,25 @@ test('a plan refuses every unsupported setting together, including temperature w
   expect(message).toContain('temperature');
   expect(message).toContain('thinkingEffort to none');
   expect(message).toContain('393216');
+});
+
+test('a new thinking effort in the capability map is usable when saving a config version', async () => {
+  const id = config('House config');
+  const { modelEntryId } = await configVersion(id);
+  const path = '/api/model-entries/' + modelEntryId;
+  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
+  const content = currentVersion.content;
+  const effort = content.capabilities.settings.thinking_effort;
+  if (!effort?.values) throw new Error('No effort levels');
+  effort.values.push('extended');
+  const saved = await admin.call('POST', path + '/versions', {
+    baseVersionId: currentVersion.id,
+    content,
+    reason: 'New effort level',
+  });
+  expect(saved.status).toBe(201);
+  const { baselineId } = await saveChanges([
+    await changeTo(id, { settings: { thinkingEffort: 'extended' } }),
+  ]);
+  expect((await configVersion(baselineId)).settings.thinkingEffort).toBe('extended');
 });
