@@ -767,6 +767,9 @@ test('the default model only advises when requested, with verified evidence and 
     for (const row of rows) {
       const read = await platform.readTrial(row.id);
       expect(read.category).toBe('unknown');
+      expect(row.taskName).toBe(read.task.name);
+      expect(row.configName).toBe('Script tools');
+      expect(row.suggestion).toEqual(read.suggestion);
       if (on && read.task.name === 'Suggestion evidence') {
         expect(read.suggestion).toMatchObject({
           category: 'wrong_tool',

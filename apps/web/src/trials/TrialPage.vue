@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import FailureCategory from './FailureCategory.vue';
 import DiagnosisCard from './DiagnosisCard.vue';
 import { nameOfSetting } from '@goblet/api/plan-settings';
 import LongText from './LongText.vue';
@@ -144,6 +145,17 @@ const figures = computed(() => {
       </div>
       <div class="column">
         <CheckResults :trial="trial" />
+        <section v-if="trial.category" class="card stack" aria-label="Failure category">
+          <h2>Failure category</h2>
+          <FailureCategory
+            :key="trialId"
+            :project-id="projectId"
+            :trial-id="trialId"
+            :category="trial.category"
+            :suggestion="trial.suggestion"
+            @saved="readAgain"
+          />
+        </section>
         <DiagnosisCard
           v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
           :key="trialId"
