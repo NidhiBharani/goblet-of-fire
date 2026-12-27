@@ -14,7 +14,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
 import CallTotals from './CallTotals.vue';
-import RubricMarks from '../tasks/RubricMarks.vue';
+import TrialRubric from './TrialRubric.vue';
 import CheckResults from './CheckResults.vue';
 import { measureTime, showCost, showCount, showDuration } from './trace-figures';
 import { trialResults, trialStates } from './trial-results';
@@ -119,7 +119,9 @@ const figures = computed(() => {
             {{ part.name }} · Weight {{ part.weight }} {{ part.required ? '· Required' : '' }} ·
             Earned {{ part.earned }}
           </p>
-          <RubricMarks
+          <TrialRubric
+            :project-id
+            :version-id="trial.scoredTaskVersionId ?? trial.task.versionId"
             v-if="trial.grade.rubric_result"
             :result="trial.grade.rubric_result"
             :model="trial.realModel"
