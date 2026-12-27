@@ -77,6 +77,8 @@ test('the first start seeds one project with one config, on the harness its mani
     ...configs[0],
     note: 'Made by setup',
     contentHash: hash,
+    harnessBuildId: anyId,
+    modelEntryId: anyId,
     settings: {
       temperature: null,
       thinkingEffort: null,
