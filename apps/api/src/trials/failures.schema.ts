@@ -18,6 +18,7 @@ export const diagnosisInput = z.strictObject({
   crossCheckId: z.guid().optional(),
 });
 export const diagnosisSchema = diagnosisInput.extend({
+  suggestionId: z.string().nullish(),
   id: z.string(),
   number: z.number(),
   crossCheckId: z.string().nullable(),
@@ -80,3 +81,17 @@ export const failuresSchema = z.object({
   toClassify: z.array(z.string()),
 });
 export type Failures = z.infer<typeof failuresSchema>;
+
+export const suggestionSchema = z.object({
+  id: z.string(),
+  cause: diagnosisInput.shape.cause,
+  fix: z.string(),
+  basedOn: z
+    .array(z.object({ trialId: z.guid(), note: z.string(), by: z.string(), at: z.string() }))
+    .min(1),
+  state: z.enum(['offered', 'accepted', 'rejected']),
+});
+export const suggestionsSchema = z.array(suggestionSchema);
+export type Suggestion = z.infer<typeof suggestionSchema>;
+export const acceptSuggestion = z.strictObject({ note });
+export const rejectSuggestion = z.strictObject({ reason: note });

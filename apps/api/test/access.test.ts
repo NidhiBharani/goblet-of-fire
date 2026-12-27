@@ -93,6 +93,40 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'GET /api/projects/:projectId/dashboard': {
+    permission: 'experiment.view',
+    at: inProject(() => 'dashboard'),
+  },
+  'GET /api/projects/:projectId/trials/:trialId/files': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'trials/' + p.trialId + '/files'),
+  },
+  'GET /api/projects/:projectId/trial-comparison': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'trial-comparison?left=' + p.trialId + '&right=' + p.trialId),
+    refusedWith: 400,
+  },
+  'GET /api/projects/:projectId/low-signal-tasks': {
+    permission: 'experiment.view',
+    at: inProject(() => 'low-signal-tasks'),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/low-signal-tasks': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/low-signal-tasks'),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/tasks/:taskVersionId/trial-pair': {
+    permission: 'experiment.view',
+    at: inProject(
+      (p) =>
+        'experiments/' +
+        p.experimentId +
+        '/tasks/' +
+        p.taskVersionId +
+        '/trial-pair?configVersionId=' +
+        p.configVersionId,
+    ),
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/tasks/:taskId/reviewers': {
     permission: 'review.assign',
     missingTarget: true,
@@ -482,6 +516,24 @@ const routes: Record<string, Access> = {
   'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
   'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
   'GET /api/adapters': { permission: 'adapter.view' },
+  'GET /api/calibration-replies/candidates': { permission: 'model.assign' },
+  'GET /api/calibration-replies/replies': { permission: 'model.assign' },
+  'POST /api/calibration-replies/replies': {
+    permission: 'model.assign',
+    body: (p) => ({ trialId: p.trialId, knownBad: false }),
+    refusedWith: 404,
+  },
+  'PUT /api/calibration-replies/replies/:id/marks': {
+    permission: 'model.assign',
+    at: (p: Project) => '/api/calibration-replies/replies/' + p.trialId + '/marks',
+    body: () => [{ id: '1', met: true, note: 'Read' }],
+    refusedWith: 404,
+  },
+  'POST /api/calibration-replies/replies/:id/finish': {
+    permission: 'model.assign',
+    at: (p: Project) => '/api/calibration-replies/replies/' + p.trialId + '/finish',
+    refusedWith: 404,
+  },
   'GET /api/calibration-replies': { permission: 'model.assign' },
   'PUT /api/calibration-replies/:number/labels': {
     permission: 'model.assign',
@@ -763,6 +815,23 @@ const routes: Record<string, Access> = {
     body: () => ({ category: 'loop' }),
     refusedWith: 409,
   },
+  'POST /api/projects/:projectId/trials/:trialId/suggestions/:id/reject': {
+    permission: 'trial.label',
+    at: inProject((p) => 'trials/' + p.trialId + '/suggestions/abc/reject'),
+    refusedWith: 409,
+    body: () => ({ reason: 'Different' }),
+  },
+  'POST /api/projects/:projectId/trials/:trialId/suggestions/:id/accept': {
+    permission: 'trial.label',
+    at: inProject((p) => 'trials/' + p.trialId + '/suggestions/abc/accept'),
+    refusedWith: 409,
+    body: () => ({ note: 'Evidence' }),
+  },
+  'GET /api/projects/:projectId/trials/:trialId/suggestions': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'trials/' + p.trialId + '/suggestions'),
+    refusedWith: 409,
+  },
   'POST /api/projects/:projectId/trials/:trialId/diagnoses': {
     permission: 'trial.label',
     at: inProject(({ trialId }) => 'trials/' + trialId + '/diagnoses'),
@@ -837,6 +906,14 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/experiments/:experimentId/report/versions/:number': {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/report/versions/1`),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/report/versions/:number/decisions': {
+    permission: 'report.decide',
+    at: inProject(
+      ({ experimentId }) => 'experiments/' + experimentId + '/report/versions/1/decisions',
+    ),
+    body: () => ({ decision: 'keep', reason: 'Use it' }),
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/report/publish': {
