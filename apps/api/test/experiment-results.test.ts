@@ -2,7 +2,10 @@ import { setTimeout } from 'node:timers/promises';
 import type { ComparisonOutcome } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import {
+  experimentStateSchema,
+  experimentTrialsSchema,
+} from '../src/experiments/experiment.schema.js';
 import {
   exploratoryResultsSchema,
   resultsSchema,
@@ -377,3 +380,28 @@ test('the grid uses the grouping locked in the plan and leaves unknown costs and
     }
   }
 });
+
+// The cancellation route and state arrive with the run controls (#33).
+test.runIf(experimentStateSchema.options.some((state: string) => state === 'cancelled'))(
+  'cancelling the experiment stops the verdict in both forms even when no trial ended',
+  async () => {
+    await platform.compose('pause', 'orchestrator');
+    let address: string;
+    try {
+      address = await start({ main: ['Recall 01, second model only'] });
+      expect((await platform.admin.call('POST', `${address}/cancel`)).status).toBe(200);
+    } finally {
+      await platform.compose('unpause', 'orchestrator');
+    }
+    const { countedAsFailures, leftOut } = await waitForResults(address);
+    for (const form of [countedAsFailures, leftOut]) {
+      expect(form.comparisons[0]).toMatchObject({
+        verdict: 'no_verdict',
+        main_tasks: null,
+        stopped_by: [
+          { rule: 'cancelled', fix: expect.stringContaining('Run the experiment again') },
+        ],
+      });
+    }
+  },
+);

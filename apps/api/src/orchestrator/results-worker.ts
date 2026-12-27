@@ -2,7 +2,7 @@ import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
-import { readComparisonRequest } from '../experiments/comparison-request.js';
+import { endedStates, readComparisonRequest } from '../experiments/comparison-request.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { workOutResults } from '../experiments/work-out-results.js';
 
@@ -11,7 +11,7 @@ const LOOK_EVERY_MS = 1_000;
 const TRY_AGAIN_MS = 5_000;
 
 /**
- * Has the grading service compare the configs of each completed experiment, and stores its answers.
+ * Has the grading service compare the configs of each completed or cancelled experiment, and stores its answers.
  * An experiment without results is found in the database, so one that was completed while the grading
  * service or the orchestrator was away gets them later.
  */
@@ -37,7 +37,7 @@ export class ResultsWorker implements OnApplicationBootstrap {
     let allDone = true;
     try {
       const without = await this.database.experiment.findMany({
-        where: { state: 'completed', results: null },
+        where: { state: { in: endedStates }, results: null },
         select: { id: true },
         orderBy: [{ lockedAt: 'asc' }, { id: 'asc' }],
       });
