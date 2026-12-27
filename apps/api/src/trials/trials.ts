@@ -1,9 +1,18 @@
+import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { backfill, timeline } from './classify.js';
 import { effectiveResult, resultFields } from './effective-result.js';
-import { categorySchema, diagnosisSchema, labelSchema, leftOutSchema } from './failures.schema.js';
+import {
+  type TrialScoring,
+  categorySchema,
+  diagnosisSchema,
+  labelSchema,
+  leftOutSchema,
+} from './failures.schema.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { readContent } from '../tasks/versions.js';
-import { officialScore } from '../judge/score-versions.js';
+import { versionLabel } from '../reviews/labels.js';
+import { reviewsSchema } from '../reviews/label.schema.js';
+import { officialScore, trialScoring } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
@@ -53,10 +62,17 @@ export class Trials {
   ) {}
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
-  async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
-    const terms = await this.checkVersions(projectId, versions);
+  async start(
+    projectId: string,
+    versions: NewTrial & { memoryPilot?: true },
+    startedById: string,
+    pilot = false,
+  ): Promise<{ id: string }> {
+    const terms = await this.checkVersions(projectId, versions, pilot);
+    const { memoryPilot } = versions;
+    const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };
     const { id } = await this.database.$transaction((tx) =>
-      this.planOutsideRun(tx, projectId, versions, startedById, terms),
+      this.planOutsideRun(tx, projectId, versions, startedById, planned, null, pilot),
     );
     try {
       await this.queue.add(id);
@@ -75,7 +91,11 @@ export class Trials {
     return { id };
   }
 
-  private async checkVersions(projectId: string, { configVersionId, taskVersionId }: NewTrial) {
+  private async checkVersions(
+    projectId: string,
+    { configVersionId, taskVersionId }: NewTrial,
+    pilot: boolean,
+  ) {
     const [config, task] = await Promise.all([
       this.database.configVersion.findUnique({
         where: { id: configVersionId, config: { projectId } },
@@ -89,11 +109,9 @@ export class Trials {
     if (!config) throw new NotFoundException('This project has no such config version.');
     if (!task) throw new NotFoundException('This project has no such task version.');
 
-    if (Array.isArray(task.criteria) && task.criteria.length)
+    if (!pilot && Array.isArray(task.criteria) && task.criteria.length)
       requireJudge(await judgeChoice(this.database));
-    if (Array.isArray(task.sessions) && task.sessions.length > 1)
-      throw new ConflictException('Running several sessions needs TSK-03.');
-    if (!['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
+    if (!pilot && !['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
     if (reason !== undefined) {
@@ -109,6 +127,7 @@ export class Trials {
     createdById: string,
     terms: TrialAnswer['terms'],
     crossCheckId: string | null = null,
+    pilot = false,
   ): Promise<{ id: string }> {
     // Starts of the same task version take turns, so no two get the same index.
     await transaction.$queryRaw`
@@ -135,35 +154,48 @@ export class Trials {
         terms: terms ?? this.settings.defaultTrialTerms,
         profileVersionId: profileFor(configVersionId, taskVersionId),
         createdById,
+        pilot,
       },
       select: { id: true },
     });
   }
 
-  async read(projectId: string, id: string, answers = false): Promise<TrialAnswer> {
+  async read(
+    projectId: string,
+    id: string,
+    answers = false,
+    scoring: TrialScoring = {},
+  ): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
     const { trial, totals, score, gradedVersion, judgeCalls } = await this.atOneMoment(
       async (transaction) => {
         const trial = await transaction.trial.findUnique({
           where: { id, projectId },
           include: {
+            adapterEntry: { select: { entry: true } },
             labels: { orderBy: [{ at: 'desc' }, { id: 'desc' }] },
             diagnoses: { orderBy: { number: 'desc' } },
             crossChecks: { orderBy: { at: 'desc' } },
             modelEntryVersion: { include: withSaver },
-            run: { include: { experiment: { select: { id: true, name: true } } } },
+            run: {
+              include: { experiment: { select: { id: true, name: true, taskReviews: true } } },
+            },
             configVersion: { include: { config: true } },
-            taskVersion: { include: { task: true } },
+            taskVersion: { include: { task: true, state: true } },
             attempts: {
               include: { trace: { orderBy: { position: 'asc' } } },
               orderBy: { number: 'asc' },
             },
           },
         });
-        const official = trial?.run
-          ? await officialScore(transaction, trial.run.experiment.id)
-          : null;
-        const number = official?.number ?? 1;
+        const { version, cutoff } = trial?.run
+          ? await trialScoring(transaction, trial.run.experiment.id, scoring)
+          : { version: null, cutoff: false };
+        const number = version?.number ?? 1;
+        if (trial && cutoff)
+          trial.diagnoses = trial.diagnoses.filter((d) =>
+            cutoff instanceof Date ? d.at <= cutoff : !d.afterCompletion,
+          );
         const score = await transaction.trialScore.findUnique({
           where: { trialId_number: { trialId: id, number } },
         });
@@ -221,8 +253,13 @@ export class Trials {
     const labels = trial.labels.map((l) => labelSchema.parse({ ...l, at: l.at.toISOString() }));
     const category =
       labels.find((l) => l.source === 'person') ?? labels.find((l) => l.source === 'rule');
+    const memory = trial.adapterEntry
+      ? adapterSchema.parse(trial.adapterEntry.entry).settings['memory_mode']
+      : undefined;
     const content = readContent(gradedVersion ?? taskVersion);
     return {
+      memoryUnavailable:
+        memory?.support === 'no' ? memory.reason || 'This harness has no memory.' : null,
       effectiveResult: result,
       settings: configSettingsSchema.parse(configVersion.settings),
       category: result?.startsWith('failed_')
@@ -265,12 +302,23 @@ export class Trials {
       },
       id,
       modelEntryVersionId: trial.modelEntryVersionId,
+      pilot: trial.pilot,
+      review:
+        reviewsSchema
+          .nullish()
+          .parse(run?.experiment.taskReviews)
+          ?.find((r) => r.taskVersionId === taskVersion.id)?.review ??
+        versionLabel(taskVersion.source, taskVersion.task.reviewMode, taskVersion.state),
       adapterEntryId: trial.adapterEntryId,
       pairEntryId: trial.pairEntryId,
       modelEntryVersion: trial.modelEntryVersion
         ? describeVersion(trial.modelEntryVersion).content
         : null,
-      run: run && { number: run.number, place, experiment: run.experiment },
+      run: run && {
+        number: run.number,
+        place,
+        experiment: { id: run.experiment.id, name: run.experiment.name },
+      },
       index,
       state,
       result,

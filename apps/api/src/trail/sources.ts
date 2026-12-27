@@ -183,7 +183,7 @@ export async function replies(db: Db, projectId: string) {
  SELECT t."taskVersionId", a."endedAt" FROM "Trial" t
  JOIN LATERAL (SELECT "endedAt", output IS NOT NULL AS saved FROM "Attempt"
  WHERE "trialId"=t.id ORDER BY number DESC LIMIT 1) a ON true
- WHERE t."projectId"=${projectId}::uuid AND a.saved AND a."endedAt" IS NOT NULL`;
+ WHERE NOT t.pilot AND t."projectId"=${projectId}::uuid AND a.saved AND a."endedAt" IS NOT NULL`;
 }
 /** The saved replies a judge marks: those of tasks with a rubric. */
 export async function rubricReplies(

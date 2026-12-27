@@ -16,7 +16,7 @@ import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import CopyToProject from '../project-settings/CopyToProject.vue';
-import { showDay } from '../experiments/show-moment';
+import { showDayOf } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
@@ -306,7 +306,7 @@ function save() {
             <dt>Version {{ v.number }}</dt>
             <dd>
               {{ v.note }}
-              <p class="muted">{{ showDay(v.createdAt) }}</p>
+              <p class="muted">{{ showDayOf(v.createdAt) }}</p>
             </dd>
           </template>
         </dl>

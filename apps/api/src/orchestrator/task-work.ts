@@ -1,3 +1,10 @@
+import { testRubric } from '../reviews/rubric-work.js';
+import { PlatformCalls } from '../models/platform-calls.js';
+import { reviewWithAi } from '../reviews/ai.js';
+import { checkJob } from '../reports/check-reply.js';
+import { parseGradeResult } from '@goblet/contracts';
+import { trialTermsSchema } from '../trials/trial.schema.js';
+import { decideResult } from './trial-grader.js';
 import { rescore } from './rescore.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
@@ -16,13 +23,17 @@ import { PlatformFault } from './internal-call.js';
 import { TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
-const taskJob = z.object({ kind: z.enum(['validation', 'calibration', 'rescore']), id: z.guid() });
+const taskJob = z.object({
+  kind: z.enum(['validation', 'calibration', 'rescore', 'ai_review', 'rubric_test']),
+  id: z.guid(),
+});
 const name = 'task-work';
 @Injectable()
 export class TaskWork implements OnApplicationBootstrap {
   private readonly logger = new Logger(TaskWork.name);
   constructor(
     @Inject(Database) private readonly db: Database,
+    @Inject(PlatformCalls) private readonly calls: PlatformCalls,
     @Inject(RedisConnection) private readonly redis: RedisConnection,
     @Inject(BlockingRedisConnection) private readonly blocking: BlockingRedisConnection,
     @Inject(TrialGrader) private readonly grader: TrialGrader,
@@ -35,7 +46,12 @@ export class TaskWork implements OnApplicationBootstrap {
     const worker = new Worker<unknown>(
       name,
       async (job) => {
+        const check = checkJob.safeParse(job.data);
+        if (check.success) return this.checkReply(check.data);
         const { id, kind } = taskJob.parse(job.data);
+        if (kind === 'ai_review')
+          return reviewWithAi(this.db, this.calls, this.settings.publicUrl, id);
+        if (kind === 'rubric_test') return testRubric(this.db, this.settings, id);
         if (kind === 'rescore') return rescore(this.db, this.settings, this.grader, id);
         if (kind === 'calibration') {
           await calibrate(this.db, this.settings, id);
@@ -58,6 +74,26 @@ export class TaskWork implements OnApplicationBootstrap {
     });
     const dispatch = async () => {
       try {
+        const reviews = await this.db.taskReview.findMany({
+          where: { state: 'ai_running' },
+          select: { id: true },
+        });
+        for (const { id } of reviews)
+          await queue.add(
+            'ai_review',
+            { kind: 'ai_review', id },
+            { jobId: 'ai_review-' + id, removeOnComplete: true, removeOnFail: true },
+          );
+        const tests = await this.db.rubricTest.findMany({
+          where: { state: { in: ['waiting', 'running'] } },
+          select: { id: true },
+        });
+        for (const { id } of tests)
+          await queue.add(
+            'rubric_test',
+            { kind: 'rubric_test', id },
+            { jobId: 'rubric_test-' + id, removeOnComplete: true, removeOnFail: true },
+          );
         const scores = await this.db.scoreVersion.findMany({
           where: { state: { in: ['waiting', 'running'] } },
           select: { id: true },
@@ -95,6 +131,35 @@ export class TaskWork implements OnApplicationBootstrap {
       }
     };
     await dispatch();
+  }
+  // Only deterministic checks. Never ask a model or persist a new verdict on a history read.
+  private async checkReply({ id, versionId, score }: z.infer<typeof checkJob>) {
+    const trial = await this.db.trial.findUniqueOrThrow({
+      where: { id },
+      include: {
+        taskVersion: true,
+        attempts: { orderBy: { number: 'desc' }, take: 1 },
+        scores: { where: { number: score } },
+      },
+    });
+    const version = await this.db.taskVersion.findFirstOrThrow({
+      where: { id: versionId, taskId: trial.taskVersion.taskId },
+    });
+    const attempt = trial.attempts[0];
+    if (!attempt) throw new Error('No saved attempt');
+    const stored = trial.scores[0]?.grade;
+    const rubric =
+      readContent(version).criteria.length && stored
+        ? (parseGradeResult(stored).rubric_result ?? null)
+        : null;
+    const grade = await this.grader.evaluate(
+      version,
+      attempt.output,
+      trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
+      rubric,
+    );
+    if (grade instanceof PlatformFault) throw grade;
+    return decideResult({ ...attempt, ending: null, reason: null }, grade).ending;
   }
   private async validate(versionId: string) {
     const claimed = await this.db.taskValidation.updateMany({

@@ -6,8 +6,9 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { controlLink } from './proxy-link.js';
 
 interface PlatformCall {
-  purpose: 'web_draft' | 'failure_suggestion';
+  purpose: 'web_draft' | 'failure_suggestion' | 'ai_review';
   trialId?: string;
+  workId?: string;
   modelEntryId: string;
   projectId: string;
   request: {
@@ -23,7 +24,7 @@ export class PlatformCalls {
     @Inject(Database) private readonly database: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
-  async callModel({ trialId, purpose, modelEntryId, projectId, request }: PlatformCall) {
+  async callModel({ trialId, workId, purpose, modelEntryId, projectId, request }: PlatformCall) {
     const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
     if (model?.state !== 'approved') throw new BadRequestException('Choose an approved model.');
     const link = await controlLink(this.database, this.settings);
@@ -43,6 +44,7 @@ export class PlatformCalls {
         projectId,
         modelEntryId,
         trialId: trialId ?? null,
+        workId: workId ?? null,
         purpose,
         modelAskedFor: call.settings_sent.model,
         realModel: call.real_model,

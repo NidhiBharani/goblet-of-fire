@@ -2,15 +2,17 @@
 import { proxyAnswer, proxyTestAnswer, type ProxyTestAnswer } from '@goblet/api/models';
 import { ref, watch } from 'vue';
 import { callApi, Refusal } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import AppNote from '../ui/AppNote.vue';
+import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { useAction } from './use-action';
 
 const emit = defineEmits<{ close: [] }>();
 const { data: link, failure, readAgain } = useAnswer(() => '/proxy-link', proxyAnswer);
-const { pending, error, run } = useAction();
+const { busy: pending, failure: error, run } = useAction();
 const address = ref<string>();
 const key = ref('');
 const result = ref<ProxyTestAnswer>();
@@ -26,7 +28,7 @@ if (link.value) address.value = link.value.address ?? '';
 watch([address, key], () => {
   result.value = undefined;
   confirm.value = false;
-  error.value = '';
+  error.value = undefined;
 });
 function submit(test: boolean) {
   return run(async () => {
@@ -55,47 +57,49 @@ function submit(test: boolean) {
 }
 </script>
 <template>
-  <ModalDialog labelled-by="proxy-heading" @close="emit('close')">
+  <ModalDialog v-slot="{ close }" title="Proxy link" @close="emit('close')">
     <form class="stack" @submit.prevent="submit(false)">
-      <h2 id="proxy-heading">Proxy link</h2>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <LoadingState v-else-if="!link" />
       <template v-else>
-        <div class="field">
-          <label for="address">Proxy address</label
-          ><input id="address" v-model.trim="address" :disabled="pending" required />
-        </div>
-        <div class="field">
-          <label for="key">Proxy key</label
+        <FormField v-slot="{ field }" label="Proxy address"
           ><input
-            id="key"
+            v-bind="field"
+            v-model.trim="address"
+            class="mono"
+            spellcheck="false"
+            :disabled="pending"
+            required
+        /></FormField>
+        <FormField
+          v-slot="{ field }"
+          label="Proxy key"
+          :hint="
+            (link.keySet && address === link.address
+              ? 'Leave empty to keep the current key.'
+              : 'Enter the key for this address.') + ' Saved keys are never displayed.'
+          "
+          ><input
+            v-bind="field"
             v-model="key"
             type="password"
             autocomplete="new-password"
             :disabled="pending"
-          />
-          <p class="muted">
-            {{
-              link.keySet && address === link.address
-                ? 'Leave empty to keep the current key.'
-                : 'Enter the key for this address.'
-            }}
-            Saved keys are never displayed.
-          </p>
-        </div>
-        <p v-if="result?.result === 'ok'" role="status">
-          {{ result.message }} {{ result.modelCount }} models.
-        </p>
+        /></FormField>
+        <AppNote v-if="result?.result === 'ok'" tone="good" announce
+          >{{ result.message }} {{ result.modelCount }}
+          {{ result.modelCount === 1 ? 'model' : 'models' }}.</AppNote
+        >
         <ErrorNote v-else-if="result">{{ result.message }}</ErrorNote>
         <ErrorNote v-if="error">{{ error }}</ErrorNote>
         <div class="page-actions">
-          <button class="button" type="button" :disabled="pending" @click="submit(true)">
-            Test link
-          </button>
           <button class="button primary" :disabled="pending">
             {{ confirm ? 'Confirm change' : 'Save link' }}
           </button>
-          <button type="button" class="button" @click="emit('close')">Cancel</button>
+          <button class="button" type="button" :disabled="pending" @click="submit(true)">
+            Test link
+          </button>
+          <button type="button" class="button" @click="close">Cancel</button>
         </div>
       </template>
     </form>

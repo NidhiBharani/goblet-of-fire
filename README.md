@@ -7,8 +7,8 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 ## What it does today
 
 - The first admin sets a password from a one-time link and signs in.
-- A sample project holds one config, and one agent with one task. The harness is Pi, a real coding agent (`python/harnesses/pi`).
-- A trial of that config on that task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks. It ends with one trial result.
+- A fresh sample project holds one config and four agents with eight tasks each, published together in one task set version.
+- A trial of a config on a task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks, rubric or both. It ends with one trial result.
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
@@ -24,10 +24,10 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 You need Docker Engine 28 or later with Compose 2.36 or later.
 
 1. Copy `.env.example` to `.env`: `cp .env.example .env`. It works as it is, and describes every setting. For a platform you mean to keep, first change `POSTGRES_PASSWORD` and `ADMIN_EMAIL` in it.
-2. **With no model key**, set `CANNED_MODEL=1` in `.env`. The seeded trial then runs on Pi and passes, with scripted replies in place of a model.
+2. **With no model key**, set `CANNED_MODEL=1` in `.env`. The example trial below then uses a scripted reply on the default harness.
 3. Run `docker compose up` in this folder. The sign-in page is at http://localhost:8080. The first start builds the images, which takes some minutes.
 4. Open the link that setup wrote for the admin, and set a password. `docker compose logs migrate`, in another terminal, shows it. It works once and for 24 hours. If it expires, start the platform again for a new one.
-5. Open Tasks, then Order total, and start a trial.
+5. Open Tasks, choose **Total a messy sales file** and start a trial. On a fresh test installation with `TEST_TASKS=1`, choose **Order total**.
 
 If the admin loses the link or the password, `docker compose run --rm migrate node dist/setup.js --new-link` writes a new link; setting a password with it ends every session of that account.
 
@@ -35,7 +35,7 @@ The canned model is test equipment: its results say nothing about a real model. 
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. With neither these nor the canned model the platform starts, the Setup page says that no proxy link is set, and a trial ends as Not scored: provider fault for that reason. `apps/gateway/README.md` describes the gateway.
 
-The first start makes a sample project with one config, on the harness marked `default` in `python/harnesses`, and one agent with one task. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. Nothing makes or edits an agent yet. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
+The first start makes a sample project with one config, on the harness marked `default` in `python/harnesses`, and 32 tasks from `tasks/`. Upgrades keep existing tasks, including Order total. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
 
 A missing setting stops the start with a message that names it.
 
@@ -72,7 +72,7 @@ TypeScript and Python meet only at the contracts generated from one JSON Schema 
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. It can name several, which a route then needs all of. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
-Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for two Engineers of the sample project and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a config that differs from the seeded one in one setting. It also adds what tests of experiments run: two agents with 12 tasks each, whose results differ between two model entries in a known pattern, and a config for each pair of those models and two builds of the same harness. `apps/api/src/setup/test-experiments.ts` has the pattern. `.env.example` describes both settings.
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for two Engineers of the sample project and for someone with no role. On a fresh installation, `TEST_TASKS=1` starts with Order total in place of the 32 sample tasks. It adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a config that differs from the seeded one in one setting. It also adds what tests of experiments run: two agents with 12 tasks each, whose results differ between two model entries in a known pattern, and a config for each pair of those models and two builds of the same harness. `apps/api/src/setup/test-experiments.ts` has the pattern. `.env.example` describes both settings.
 
 Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. The trials of an experiment get there one by one, as described [below](#experiments). Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 

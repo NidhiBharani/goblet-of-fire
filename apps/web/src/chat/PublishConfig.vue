@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import ModalDialog from '../ui/ModalDialog.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
 import { publication } from './answers';
 
 const props = defineProps<{
@@ -13,8 +12,15 @@ const props = defineProps<{
   restore?: boolean;
   disabled?: boolean;
 }>();
-const emit = defineEmits<{ published: [id: string] }>();
-const { busy, failure, run, notice } = useAction();
+const emit = defineEmits<{
+  published: [id: string, notice: string];
+  /** Why the last attempt failed, or nothing once another begins. The page shows it. */
+  failed: [reason: string | undefined];
+}>();
+const { busy, failure, run } = useAction();
+watch(failure, (reason) => {
+  emit('failed', reason);
+});
 const omitted = ref<string[]>();
 function publish(confirmed = false) {
   return run(async () => {
@@ -25,10 +31,8 @@ function publish(confirmed = false) {
         props.root + '/agents/' + props.agentId + '/live-config',
         { body: { ...props.target, confirmed }, answer: publication },
       );
-      emit('published', result.configVersionId);
-      return (
-        result.config.name + ' v' + String(result.config.version) + ' is live in chat and API.'
-      );
+      const name = result.config.name + ' v' + String(result.config.version);
+      emit('published', result.configVersionId, name + ' is live in chat and API.');
     } catch (error) {
       if (error instanceof Refusal && error.omitted) {
         omitted.value = error.omitted;
@@ -40,29 +44,16 @@ function publish(confirmed = false) {
 }
 </script>
 <template>
-  <div class="stack">
-    <button
-      class="button"
-      :class="{ primary: !restore }"
-      :disabled="busy || disabled"
-      @click="publish()"
-    >
-      {{ restore ? 'Restore' : 'Make live' }}
-    </button>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <ModalDialog v-if="omitted" labelled-by="confirm-live" @close="omitted = undefined">
-      <div class="stack">
-        <h2 id="confirm-live">Behaviour profile</h2>
-        <p>
-          The harness will leave out {{ omitted.join(', ') }}. This change applies to both chat and
-          API.
-        </p>
-        <div class="page-actions">
-          <button class="button" @click="omitted = undefined">Cancel</button
-          ><button class="button primary" @click="publish(true)">Confirm and make live</button>
-        </div>
-      </div>
-    </ModalDialog>
-  </div>
+  <button class="button" type="button" :disabled="busy || disabled" @click="publish()">
+    {{ restore ? 'Restore' : 'Make live' }}
+  </button>
+  <ModalDialog v-if="omitted" title="Behaviour profile" @close="omitted = undefined">
+    <p>
+      The harness will leave out {{ omitted.join(', ') }}. This change applies to both chat and API.
+    </p>
+    <template #actions="{ close }">
+      <button class="button primary" @click="publish(true)">Confirm and make live</button>
+      <button class="button" @click="close">Cancel</button>
+    </template>
+  </ModalDialog>
 </template>

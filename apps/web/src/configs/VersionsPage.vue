@@ -4,7 +4,7 @@ import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
 import AppCard from '../ui/AppCard.vue';
-import { showDay, showMoment } from '../experiments/show-moment';
+import { showDayOf, showMoment } from '../experiments/show-moment';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -79,7 +79,7 @@ const first = computed(() => versions.value.at(-1));
       ><template #breadcrumb
         ><RouterLink :to="root.slice(0, -1)">Configs</RouterLink> / {{ current.name }}</template
       ><span v-if="first" class="muted"
-        >{{ counted(versions.length, 'version') }} since {{ showDay(first.createdAt) }}</span
+        >{{ counted(versions.length, 'version') }} since {{ showDayOf(first.createdAt) }}</span
       >
       <template #actions
         ><RouterLink
@@ -183,7 +183,7 @@ const first = computed(() => versions.value.at(-1));
             <td>
               {{ v.note }}
               <p class="muted" :title="showMoment(v.createdAt)">
-                {{ v.author ?? 'Platform' }}, {{ showDay(v.createdAt) }}
+                {{ v.author ?? 'Platform' }}, {{ showDayOf(v.createdAt) }}
               </p>
             </td>
             <td><VersionResult :version="v" /></td>

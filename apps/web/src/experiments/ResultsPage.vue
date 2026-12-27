@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
+import { taskVersionListSchema } from '@goblet/api/task';
 import ListDetail from '../ui/ListDetail.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
-import { computed, ref } from 'vue';
+import { computed, ref, provide } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ComparisonAxis from './ComparisonAxis.vue';
 import ExploratoryComparison from './ExploratoryComparison.vue';
@@ -16,12 +18,17 @@ import AnalysisConditions from './AnalysisConditions.vue';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import ExperimentHead from './ExperimentHead.vue';
+import { showMoment } from './show-moment';
 import { showPoints } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
 import VerdictCard from './VerdictCard.vue';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
+const { data: taskVersions } = useAnswer(
+  () => '/projects/' + props.projectId + '/task-versions',
+  taskVersionListSchema,
+);
 const { data: experiment, failure } = useAnswer(address, experimentSchema);
 const { data: results, failure: noResults } = useAnswer(
   () => `${address()}/results`,
@@ -32,12 +39,13 @@ const { choice } = useAwaitingDiagnosis();
 const workedOut = computed(() =>
   results.value?.state === 'worked out' ? results.value : undefined,
 );
+const current = computed(() => workedOut.value?.revised ?? workedOut.value);
 /** With no trial awaiting diagnosis there is nothing to leave out. */
 const leavesOut = computed(
-  () => choice.value === 'left-out' && (workedOut.value?.awaitingDiagnosis ?? 0) > 0,
+  () => choice.value === 'left-out' && (current.value?.awaitingDiagnosis ?? 0) > 0,
 );
 const shown = computed(() =>
-  leavesOut.value ? workedOut.value?.leftOut : workedOut.value?.countedAsFailures,
+  leavesOut.value ? current.value?.leftOut : current.value?.countedAsFailures,
 );
 
 const route = useRoute();
@@ -47,12 +55,25 @@ const outcome = computed(
     shown.value?.comparisons.find(({ config }) => config === route.query.config) ??
     shown.value?.comparisons[0],
 );
+const recorded = computed(() => {
+  const result = workedOut.value;
+  if (!result) return [];
+  const versions = [{ number: 1, forms: result }];
+  if (result.recordedAtScore && result.scoreVersion)
+    versions.push({ number: result.scoreVersion, forms: { ...result, ...result.recordedAtScore } });
+  return versions.flatMap(({ number, forms }) => {
+    const comparison = forms.countedAsFailures.comparisons.find(
+      (c) => c.config === outcome.value?.config,
+    );
+    return comparison ? [{ number, comparison }] : [];
+  });
+});
 const leftOut = computed(() => {
-  const recorded = workedOut.value?.countedAsFailures.comparisons.find(
+  const recorded = current.value?.countedAsFailures.comparisons.find(
     ({ config }) => config === outcome.value?.config,
   );
-  return leavesOut.value && workedOut.value && recorded
-    ? { trials: workedOut.value.awaitingDiagnosis, recorded: recorded.verdict }
+  return leavesOut.value && current.value && recorded
+    ? { trials: current.value.awaitingDiagnosis, recorded: recorded.verdict }
     : undefined;
 });
 
@@ -66,6 +87,10 @@ const pair = computed(() => {
   });
   return parsed.success ? parsed.data : undefined;
 });
+provide(
+  'comparisonScore',
+  computed(() => (pair.value ? undefined : String(workedOut.value?.scoreVersion ?? 1))),
+);
 const first = ref<string>();
 const second = ref<string>();
 const fromConfig = computed(
@@ -115,7 +140,61 @@ function nameOf(config: string): string {
       :name-of="nameOf"
     />
     <template v-else-if="workedOut && shown && outcome">
-      <AwaitingDiagnosisFilter :count="workedOut.awaitingDiagnosis" />
+      <AwaitingDiagnosisFilter :count="current?.awaitingDiagnosis ?? 0" link-trials />
+      <section v-if="workedOut.revised" class="card stack" aria-label="Revised results">
+        <h2>Revised results · {{ nameOf(outcome.config) }}</h2>
+        <p>
+          {{ workedOut.revised.why }} ·
+          {{ workedOut.revised.at ? showMoment(workedOut.revised.at) : 'Time not recorded' }}
+        </p>
+        <div class="page-actions">
+          <div v-for="{ number, comparison } in recorded" :key="number" class="stack">
+            <b>Recorded verdict · Score version {{ number }}</b>
+            <VerdictBadge :verdict="comparison.verdict" />
+            <TrialsLink
+              :filters="{
+                scoring: 'recorded',
+                scoreVersion: String(number),
+                pair: [experiment.plan.baselineId, comparison.config].join(','),
+                main: 'true',
+                'awaiting-diagnosis': undefined,
+              }"
+            >
+              {{
+                comparison.main_tasks
+                  ? showPoints(comparison.main_tasks.points) + ' points · '
+                  : ''
+              }}Recorded trials
+            </TrialsLink>
+          </div>
+          <div class="stack">
+            <b>Revised · Score version {{ workedOut.scoreVersion ?? 1 }}</b>
+            <VerdictBadge :verdict="outcome.verdict" />
+            <TrialsLink
+              :filters="{
+                scoring: 'current',
+                pair: [experiment.plan.baselineId, outcome.config].join(','),
+                main: 'true',
+              }"
+            >
+              {{
+                outcome.main_tasks ? showPoints(outcome.main_tasks.points) + ' points · ' : ''
+              }}Revised trials
+            </TrialsLink>
+          </div>
+        </div>
+        <p class="muted">Recorded verdicts count trials awaiting diagnosis as failures.</p>
+      </section>
+      <section class="card stack">
+        <strong>Official score version {{ workedOut.scoreVersion ?? 1 }}</strong>
+        <p v-if="workedOut.taskSetNumber">
+          {{ workedOut.taskSetName }} · Task set version {{ workedOut.taskSetNumber }}
+        </p>
+        <p v-for="e in workedOut.excluded" :key="e.taskId">
+          Left out · {{ taskVersions?.find((t) => t.taskId === e.taskId)?.name ?? e.taskId }} ·
+          {{ e.reason }}
+        </p>
+      </section>
       <ListDetail
         label="Compared config"
         :items="shown.comparisons"
@@ -135,6 +214,7 @@ function nameOf(config: string): string {
         </template>
         <div class="columns">
           <VerdictCard
+            :baseline="experiment.plan.baselineId ?? ''"
             :label="nameOf(outcome.config)"
             :outcome="outcome"
             :method="shown.method"

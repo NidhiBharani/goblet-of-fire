@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScoreVersions from './ScoreVersions.vue';
 import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import RepeatPreview from './RepeatPreview.vue';
@@ -24,6 +25,7 @@ const { data: experiment, failure } = useAnswer(
     <ExperimentHead :project-id="projectId" :experiment="experiment" />
     <p v-if="!experiment.lock" class="card">The run has not started.</p>
     <div v-else class="cards">
+      <ScoreVersions :key="experimentId" :experiment :project-id />
       <StatisticalCalibrationCard :project-id="projectId" :experiment-id="experimentId" />
       <section class="card stack" aria-labelledby="reproduce">
         <h2 id="reproduce">Reproduce run</h2>

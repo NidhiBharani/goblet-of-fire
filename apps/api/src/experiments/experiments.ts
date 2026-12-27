@@ -66,6 +66,7 @@ import type {
   TaskResults,
 } from './results.schema.js';
 import { variableOf } from './presets.js';
+import { labels, unfinished, planReviews } from '../reviews/labels.js';
 import { previewRepeat } from './preview-repeat.js';
 import { previewCopy } from './preview-copy.js';
 import { describeComparison, isObstacle, reviewPlan, type PlanParts } from './review-plan.js';
@@ -453,7 +454,13 @@ export class Experiments {
         });
         const review = reviewPlan(plan, parts);
         if (!lock) {
+          const policy = await planReviews(transaction, projectId, plan.tasks);
+          if (policy.blocked) {
+            review.ready = false;
+            review.readiness.push({ state: 'missing', text: policy.message });
+          }
           const { required, judge, limitations } = await planJudge(transaction, plan);
+          if (policy.warn) limitations.push(policy.message);
           for (const text of limitations) review.readiness.push({ state: 'warning', text });
           review.limitations.push(...limitations);
           if (required && !judge?.eligible) {
@@ -514,7 +521,12 @@ export class Experiments {
     const experiment = isId(id)
       ? await this.database.experiment.findUnique({
           where: { id, projectId },
-          select: { state: true, plan: true, results: { omit: { experimentId: true } } },
+          select: {
+            state: true,
+            plan: true,
+            taskReviews: true,
+            results: { omit: { experimentId: true } },
+          },
         })
       : null;
     if (!experiment) throw noSuchExperiment();
@@ -530,6 +542,10 @@ export class Experiments {
     const diagnosis = revision
       ? await this.database.diagnosis.findUnique({ where: { id: revision.diagnosisId } })
       : null;
+    const recordedAtScore =
+      revision && official && official.number > 1 && official.results
+        ? storedResults.parse(official.results)
+        : null;
     const newer = revision?.results ?? official?.results;
     const figures = newer ? storedResults.parse(newer) : null;
     const revised = figures
@@ -541,7 +557,15 @@ export class Experiments {
           leftOut: parseComparisonResult(figures.leftOut),
         }
       : null;
-    const { taskSetVersionId } = planSchema.parse(experiment.plan);
+    const { taskSetVersionId, tasks } = planSchema.parse(experiment.plan);
+    const reviews = await labels(
+      this.database,
+      [
+        ...tasks.map((t) => t.taskVersionId),
+        ...changesSchema.parse(official?.changes ?? []).map((c) => c.versionId),
+      ],
+      experiment.taskReviews,
+    );
     const published = taskSetVersionId
       ? await this.database.taskSetVersion.findUnique({
           where: { id: taskSetVersionId },
@@ -551,6 +575,15 @@ export class Experiments {
     return {
       state: 'worked out',
       revised,
+      ...(recordedAtScore
+        ? {
+            recordedAtScore: {
+              awaitingDiagnosis: recordedAtScore.awaitingDiagnosis,
+              countedAsFailures: parseComparisonResult(recordedAtScore.countedAsFailures),
+              leftOut: parseComparisonResult(recordedAtScore.leftOut),
+            },
+          }
+        : {}),
       scoreVersion: official?.number ?? 1,
       excluded: excludedSchema.parse(official?.excluded ?? []),
       changes: changesSchema.parse(official?.changes ?? []),
@@ -560,7 +593,8 @@ export class Experiments {
       taskSetVersionId,
       taskSetName: published?.set.name ?? null,
       taskSetNumber: published?.number ?? null,
-      incompleteReviewIds: published?.incompleteReviewIds ?? [],
+      reviews,
+      incompleteReviewIds: reviews.filter((r) => unfinished(r.review)).map((r) => r.taskVersionId),
       awaitingDiagnosis: results.awaitingDiagnosis,
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
@@ -615,8 +649,17 @@ export class Experiments {
     const request = await readComparisonRequest(this.database, id, pair);
     try {
       const results = await workOutResults(this.settings.gradingUrl, request);
+      const { taskReviews } = await this.database.experiment.findUniqueOrThrow({
+        where: { id },
+        select: { taskReviews: true },
+      });
       return {
         exploratory: true,
+        reviews: await labels(
+          this.database,
+          plan.tasks.map((t) => t.taskVersionId),
+          taskReviews,
+        ),
         baselineId,
         comparison: describeComparison(baseline, version),
         ...results,
@@ -819,12 +862,6 @@ export class Experiments {
       : null;
     if (plan.tasks.some((t) => !set?.taskVersionIds.includes(t.taskVersionId)))
       throw new ConflictException('Choose tasks from one published version.');
-    const versions = await database.taskVersion.findMany({
-      where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
-      select: { sessions: true },
-    });
-    if (versions.some((v) => Array.isArray(v.sessions) && v.sessions.length > 1))
-      throw new ConflictException('Running several sessions needs TSK-03.');
     if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...readiness.filter(isObstacle).map(({ text }) => `${text}.`),

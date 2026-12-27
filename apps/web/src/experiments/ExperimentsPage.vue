@@ -21,7 +21,7 @@ import { sayUsd } from '@goblet/api/plan-settings';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import VerdictBadge from './VerdictBadge.vue';
-import { showDay, showMoment } from './show-moment';
+import { showDayOf, showMoment } from './show-moment';
 
 const route = useRoute();
 const { choice, query } = useAwaitingDiagnosis();
@@ -219,7 +219,7 @@ const naming = ref(false);
               v-if="experiment.endedAt"
               :datetime="experiment.endedAt"
               :title="showMoment(experiment.endedAt)"
-              >{{ showDay(experiment.endedAt) }}</time><span v-else class="muted">—</span>
+              >{{ showDayOf(experiment.endedAt) }}</time><span v-else class="muted">—</span>
           </td>
           <td v-if="mayPlan" class="number">
             <button

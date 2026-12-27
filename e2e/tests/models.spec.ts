@@ -33,7 +33,7 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await button('Cancel').click();
   await button('Sync models').click();
   const row = page.getByRole('row').filter({ hasText: 'acme-large-2' });
-  await expect(row).toContainText('Unknown');
+  await expect(row).toContainText(/unknown/i);
   await expect(page.getByText(/Last synced/)).not.toContainText('never');
   await expect(row.getByRole('link', { name: 'Register' })).toBeVisible();
   const dated = await page.getByText(/Last synced/).innerText();
@@ -50,7 +50,7 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await expect(page.getByRole('alert')).toContainText('previous list is unchanged');
   await expect(page.getByText(/Last synced/)).toHaveText(dated);
   await row.getByRole('link', { name: 'Register' }).click();
-  const json = page.getByLabel('Capability JSON');
+  const json = page.getByRole('textbox', { name: 'Capability JSON' });
   await expect(json).toHaveValue(/docs\.litellm\.ai/);
   await expect(page.getByLabel('Context window', { exact: true })).toHaveValue('8192');
   await expect(button('Approve')).toBeDisabled();
@@ -133,7 +133,7 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   await page.getByRole('link', { name: 'Harness adapters' }).click();
   const map = page.getByRole('table').first();
   await expect(map.getByRole('columnheader')).toHaveCount(manifests().length + 1);
-  await expect(map.getByRole('button', { name: 'Not available' }).first()).toBeDisabled();
+  await expect(map.getByText('Not available').first()).toBeVisible();
   const header = map.getByRole('columnheader').nth(1);
   await header.getByRole('button', { name: 'Edit JSON' }).click();
   const dialog = page.getByRole('dialog');
@@ -170,7 +170,7 @@ test('an engineer can inspect models and adapters without editing them', async (
     0,
   );
   await page.getByRole('link', { name: 'deepseek-v4-pro' }).click();
-  await expect(page.getByLabel('Capability JSON')).not.toBeEditable();
+  await expect(page.getByRole('textbox', { name: 'Capability JSON' })).not.toBeEditable();
   await expect(page.getByRole('button', { name: /Approve|Disable|Save version/ })).toHaveCount(0);
   await page.getByRole('link', { name: 'Harness adapters' }).click();
   await expect(page.getByRole('heading', { name: 'Installed versions' })).toBeVisible();

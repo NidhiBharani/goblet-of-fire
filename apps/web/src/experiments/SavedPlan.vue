@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { experimentSchema } from '@goblet/api/experiment';
+import type { Plan } from '@goblet/api/plan';
+import { nameOfSetting } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
@@ -7,11 +9,16 @@ import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { counted } from '../ui/words';
+import { counted, inWords } from '../ui/words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import OverridesCard from './OverridesCard.vue';
 
+const inspection = ['traceDetail', 'retainedFiles', 'suggestFailureCauses'] as const;
+function sayInspection(value: Plan['inspection'][keyof Plan['inspection']]): string {
+  if (typeof value === 'boolean') return value ? 'On' : 'Off';
+  return inWords(value);
+}
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
 const { data, failure } = useAnswer(
@@ -34,6 +41,27 @@ const configs = computed(() => {
     <ExperimentHead :project-id="projectId" :experiment="data" />
     <AppCard v-if="settings" title="Settings">
       <dl class="values">
+        <template v-for="key in inspection" :key="key">
+          <dt>{{ nameOfSetting(key) }}</dt>
+          <dd>
+            {{ sayInspection(data.plan.inspection[key]) }}
+            <p class="muted">{{ inWords(data.review.settings[key].source) }}</p>
+          </dd>
+        </template>
+        <dt>Rubric pass mark</dt>
+        <dd>
+          {{
+            data.plan.analysis.rubricPassMark === null
+              ? 'Each task’s own'
+              : data.plan.analysis.rubricPassMark + '%'
+          }}
+        </dd>
+        <dt>Judge</dt>
+        <dd>
+          {{
+            data.plan.analysis.judgeModelEntryId ? 'Chosen for this experiment' : 'Platform default'
+          }}
+        </dd>
         <dt>Confidence level</dt>
         <dd>{{ data.plan.analysis.confidenceLevel }}%</dd>
         <dt>Time limit</dt>

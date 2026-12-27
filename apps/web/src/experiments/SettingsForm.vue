@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ConfigVersionAnswer } from '@goblet/api/config';
 import { confidenceLevels, resultGroupings, type Plan } from '@goblet/api/plan';
 import type { LimitsInForce, numberLimits } from '@goblet/api/experiment-limits';
 import type { PlanReview } from '@goblet/api/plan-review';
@@ -15,11 +16,13 @@ import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
+import JudgeSettings from './JudgeSettings.vue';
 import SpendingCapField from './SpendingCapField.vue';
 import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
 const props = defineProps<{
+  configs: ConfigVersionAnswer[];
   basis: Omit<SettingsBasis, 'tasks'> & { tasks: TaskVersionSummary[] };
   limits: LimitsInForce;
   review: PlanReview;
@@ -162,6 +165,7 @@ function resetAll(): void {
       </AppCard>
       <AppCard title="Analysis">
         <div>
+          <JudgeSettings v-model="plan" :configs />
           <SettingRow setting="confidenceLevel" :review="review" @reset="reset('confidenceLevel')">
             <ChoiceButtons
               :choices="levels"

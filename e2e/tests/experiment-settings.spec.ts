@@ -19,6 +19,20 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   // The unsaved plan goes along to the next tab.
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
+  const inspection = page.getByRole('region', { name: 'Inspection' });
+  for (const [name, choice] of [
+    ['Trace detail', 'Without tool output'],
+    ['Retained files', 'None'],
+    ['AI failure suggestions', 'On'],
+  ] as const)
+    await inspection
+      .getByRole('group', { name, exact: true })
+      .getByRole('button', { name: choice })
+      .click();
+  await expect(inspection.getByText(/This experiment/)).toHaveCount(3);
+  for (let i = 0; i < 3; i++)
+    await inspection.getByRole('button', { name: 'Reset' }).first().click();
+  await expect(inspection.getByText(/Platform default/)).toHaveCount(3);
   const grid = page.getByRole('region', { name: 'Configs under test' });
   const setting = (name: string) => grid.getByLabel(`${name}, Tuned`, { exact: true });
   const changed = grid.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell').last();
