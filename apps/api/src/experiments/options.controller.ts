@@ -1,0 +1,43 @@
+import { Body, Controller, Inject, Param, Post, ParseUUIDPipe } from '@nestjs/common';
+import { CurrentCaller, type Caller } from '../access/caller.js';
+import { Needs } from '../access/needs.js';
+import { Database } from '../database/database.js';
+import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
+import { projectInAddress } from '../projects/projects.controller.js';
+import { buildGrid } from './grid.js';
+import { gridSchema, type Grid } from './options.schema.js';
+
+@Controller('projects/:projectId')
+export class OptionsController {
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
+  ) {}
+
+  @Post('experiments/:experimentId/grid/preview')
+  @Needs(['experiment.run', 'config.edit'], projectInAddress)
+  preview(
+    @Param('projectId') project: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+    @Body({ schema: gridSchema }) grid: Grid,
+  ) {
+    return this.db.$transaction(
+      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db)),
+      { timeout: 60000 },
+    );
+  }
+
+  @Post('experiments/:experimentId/grid')
+  @Needs(['experiment.run', 'config.edit'], projectInAddress)
+  grid(
+    @Param('projectId') project: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+    @Body({ schema: gridSchema }) grid: Grid,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.db.$transaction(
+      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller.id),
+      { timeout: 60000 },
+    );
+  }
+}
