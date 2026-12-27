@@ -16,9 +16,17 @@ import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import CopyToProject from '../project-settings/CopyToProject.vue';
+import { showDay } from '../experiments/show-moment';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FileButton from '../ui/FileButton.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { counted, harnessBuild } from '../ui/words';
 const props = defineProps<{
   projectId: string;
   source: ProfileAnswer;
@@ -33,7 +41,11 @@ const { data: detail, failure: noDetail } = useAnswer(
   () => root + '/profiles/' + props.source.id,
   profileDetailSchema,
 );
-const { data: adapters, failure: noAdapters } = useAnswer(() => '/adapters', adapterListSchema);
+const {
+  data: adapters,
+  failure: noAdapters,
+  refused: mayNotSeeAdapters,
+} = useAnswer(() => '/adapters', adapterListSchema);
 const { data: available, readAgain } = useAnswer(() => root + '/skills', skillListSchema);
 const installed = computed(
   () =>
@@ -49,6 +61,19 @@ const seed = ref('');
 const skills = ref<SkillAnswer[]>([]);
 const origin = ref<ProfileAnswer>();
 const characters = computed(() => Array.from(seed.value).length);
+const parts = ['seedMemory', 'skills', 'instructions'] as const;
+const history = computed(() =>
+  (detail.value?.versions ?? []).toSorted((one, other) => other.number - one.number),
+);
+/** Each harness build that would cut this seed memory short. */
+const overLimits = computed(() =>
+  (support.value ?? []).flatMap((build) => {
+    const { seedMemory, maxCharacters } = build;
+    if (!seedMemory || maxCharacters === null || characters.value <= maxCharacters) return [];
+    const most = maxCharacters.toLocaleString('en');
+    return [`Over the ${most} character limit for ${harnessBuild(build)}.`];
+  }),
+);
 const template = ref('');
 const replacing = ref('');
 const { busy, run, failure } = useAction();
@@ -77,11 +102,7 @@ function start() {
 function attach(skill: SkillAnswer) {
   skills.value = [...skills.value.filter((s) => s.name !== skill.name), skill];
 }
-function folder(event: Event) {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement) || !input.files?.length) return;
-  const selected = Array.from(input.files);
-  input.value = '';
+function folder(selected: File[]) {
   return upload.run(async () => {
     const files = await Promise.all(
       selected.map(async (file) => ({
@@ -137,56 +158,56 @@ function save() {
 <template>
   <div class="page-head">
     <h2>{{ creating ? 'New profile' : source.name + ' · Version ' + source.number }}</h2>
-    <template v-if="!creating">
-      <CopyToProject :project-id="projectId" kind="profiles" :id="source.id" />
+    <div v-if="!creating" class="page-actions">
+      <CopyToProject :id="source.id" :project-id="projectId" kind="profiles" />
       <RouterLink
         v-if="holds(session, 'config.edit', projectId)"
         class="button"
         :to="{ path: root + '/configs/new', query: { profile: source.versionId } }"
         >Use in config</RouterLink
       >
-    </template>
+    </div>
   </div>
-  <ErrorNote v-if="noDetail || noAdapters">{{ noDetail || noAdapters }}</ErrorNote>
+  <ErrorNote v-if="noDetail">{{ noDetail }}</ErrorNote>
   <form class="columns" @submit.prevent="save">
     <div class="column">
-      <section class="card field">
-        <label for="instructions">System instructions</label
-        ><textarea id="instructions" v-model="instructions" rows="4" :readonly="!editable" />
-      </section>
-      <section class="card field">
-        <label for="seed">Seed memory</label
-        ><textarea id="seed" v-model="seed" rows="4" :readonly="!editable" />
-        <p class="muted">{{ characters }} characters · Used only with memory on from seed.</p>
-        <template v-for="b in support" :key="b.harnessBuildId"
-          ><StateBadge
-            v-if="b.seedMemory && b.maxCharacters !== null && characters > b.maxCharacters"
-            tone="warn"
-            >Over the {{ b.maxCharacters }} character limit for {{ b.name }}
-            {{ b.version }}</StateBadge
-          ></template
+      <AppCard title="Instructions">
+        <FormField v-slot="{ field }" label="System instructions">
+          <textarea v-bind="field" v-model="instructions" rows="4" :readonly="!editable" />
+        </FormField>
+      </AppCard>
+      <AppCard title="Seed memory">
+        <FormField
+          v-slot="{ field }"
+          label="Preloaded memory"
+          :hint="counted(characters, 'character')"
         >
-      </section>
-      <section class="card stack">
-        <h2>Skills</h2>
-        <DataTable
+          <textarea v-bind="field" v-model="seed" rows="4" :readonly="!editable" />
+        </FormField>
+        <AppNote v-for="text in overLimits" :key="text" tone="warn">{{ text }}</AppNote>
+        <AppNote>Used only when a config sets memory to “On, from seed”.</AppNote>
+      </AppCard>
+      <AppCard title="Skills">
+        <p v-if="!skills.length" class="muted">No skills in this profile.</p>
+        <DataTable v-else
           ><thead>
             <tr>
-              <th>Skill</th>
-              <th>Version</th>
-              <th>Status</th>
-              <th v-if="editable">Action</th>
+              <th scope="col">Skill</th>
+              <th scope="col" class="number">Version</th>
+              <th scope="col">Status</th>
+              <th v-if="editable" scope="col"><span class="hidden-text">Action</span></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="s in skills" :key="s.versionId">
               <th scope="row">{{ s.name }}</th>
-              <td>{{ s.number }}</td>
-              <td>Ready</td>
-              <td v-if="editable">
+              <td class="number">{{ s.number }}</td>
+              <td><StateBadge tone="good">Ready</StateBadge></td>
+              <td v-if="editable" class="number">
                 <button
                   type="button"
-                  class="button"
+                  class="link"
+                  :aria-label="'Remove ' + s.name"
                   @click="skills = skills.filter((item) => item.id !== s.id)"
                 >
                   Remove
@@ -196,13 +217,16 @@ function save() {
           </tbody></DataTable
         >
         <template v-if="editable">
-          <div class="page-actions">
-            <select v-model="replacing" aria-label="Skill to update">
-              <option value="">New skill</option>
-              <option v-for="s in available" :key="s.id" :value="s.id">
-                {{ s.name }} · v{{ s.number }}
-              </option>
-            </select>
+          <div class="toolbar">
+            <div class="field">
+              <label for="skill">Skill</label>
+              <select id="skill" v-model="replacing">
+                <option value="">New skill</option>
+                <option v-for="s in available" :key="s.id" :value="s.id">
+                  {{ s.name }} v{{ s.number }}
+                </option>
+              </select>
+            </div>
             <button
               v-if="replacing"
               type="button"
@@ -211,75 +235,87 @@ function save() {
             >
               Attach existing
             </button>
-          </div>
-          <label
-            >Upload skill folder
-            <input
-              type="file"
+            <FileButton
+              label="Upload skill folder"
               webkitdirectory
               multiple
               :disabled="upload.busy.value || !reason"
-              @change="folder"
-          /></label>
-          <span class="muted"
-            >Enter a change note before uploading. Uploading saves a skill version.</span
-          >
+              @choose="folder"
+            />
+          </div>
+          <p class="muted">
+            {{
+              reason
+                ? 'Uploading saves a skill version at once, with the change note as its reason.'
+                : 'An upload saves a skill version, so it needs the change note first.'
+            }}
+          </p>
           <ErrorNote v-if="upload.failure.value">{{ upload.failure.value }}</ErrorNote></template
         >
-      </section>
+      </AppCard>
     </div>
     <div class="column">
-      <section v-if="editable" class="card stack">
-        <template v-if="creating"
-          ><label class="field">Profile name<input v-model.trim="name" required /></label>
-          <label
-            >Profile template
-            <select v-model="template" :disabled="busy" @change="start">
+      <AppCard v-if="editable" :title="creating ? 'Profile' : 'New version'">
+        <template v-if="creating">
+          <FormField v-slot="{ field }" label="Profile name"
+            ><input v-bind="field" v-model.trim="name" required
+          /></FormField>
+          <FormField v-slot="{ field }" label="Profile template">
+            <select v-bind="field" v-model="template" :disabled="busy" @change="start">
               <option value="">Blank</option>
               <option v-for="t in starterNames" :key="t">{{ t }}</option>
-            </select></label
-          ></template
-        >
-        <label class="field"
-          >Change note<input v-model.trim="reason" required maxlength="500"
-        /></label>
+            </select>
+          </FormField>
+        </template>
+        <FormField v-slot="{ field }" label="Change note"
+          ><input v-bind="field" v-model.trim="reason" required maxlength="500"
+        /></FormField>
         <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
         <button class="button primary" :disabled="busy || upload.busy.value || !reason || !name">
           Save profile version
         </button>
-      </section>
-      <section class="card stack">
-        <h2>Harness support</h2>
-        <DataTable
+      </AppCard>
+      <AppCard v-if="!mayNotSeeAdapters" title="Harness support">
+        <ErrorNote v-if="noAdapters">{{ noAdapters }}</ErrorNote>
+        <LoadingState v-else-if="!support && !noDetail" />
+        <DataTable v-else-if="support?.length"
           ><thead>
             <tr>
-              <th>Component</th>
-              <th v-for="b in support" :key="b.harnessBuildId">{{ b.name }} {{ b.version }}</th>
+              <th scope="col">Harness</th>
+              <th scope="col">Seed memory</th>
+              <th scope="col">Skills</th>
+              <th scope="col">Instructions</th>
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="(label, key) in {
-                seedMemory: 'Seed memory',
-                skills: 'Skills',
-                instructions: 'Instructions',
-              }"
-              :key="key"
-            >
-              <th scope="row">{{ label }}</th>
-              <td v-for="b in support" :key="b.harnessBuildId">
-                {{ b[key] ? 'Supported' : 'Not supported' }}
+            <tr v-for="b in support" :key="b.harnessBuildId">
+              <th scope="row">{{ harnessBuild(b) }}</th>
+              <td v-for="part in parts" :key="part">
+                <StateLine :tone="b[part] ? 'good' : 'locked'">{{
+                  b[part] ? 'Yes' : 'No'
+                }}</StateLine>
               </td>
             </tr>
           </tbody></DataTable
         >
-      </section>
-      <section v-if="!creating" class="card stack">
-        <h2>Version history</h2>
-        <div v-for="v in detail?.versions" :key="v.versionId">
-          Version {{ v.number }} · {{ v.note }}
-        </div>
-      </section>
+        <p v-else-if="support" class="muted">No harness is installed.</p>
+      </AppCard>
+      <AppCard v-if="!creating" title="Version history">
+        <dl class="values">
+          <template v-for="v in history" :key="v.versionId">
+            <dt>Version {{ v.number }}</dt>
+            <dd>
+              {{ v.note }}
+              <p class="muted">{{ showDay(v.createdAt) }}</p>
+            </dd>
+          </template>
+        </dl>
+      </AppCard>
     </div>
   </form>
 </template>
+<style scoped>
+.values {
+  --label-width: 80px;
+}
+</style>
