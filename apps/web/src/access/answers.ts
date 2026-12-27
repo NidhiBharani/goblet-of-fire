@@ -8,6 +8,17 @@ export const roles = {
   reviewer: 'Reviewer',
   decision_maker: 'Decision maker',
 };
+/** What a role is for, where one is given. The permissions behind it are in docs/prd/permissions.md. */
+export const roleHints = {
+  admin: 'Can do everything in every project, and manages people, models and settings',
+  engineer: 'Can build configs and agents, and run experiments',
+  author: 'Can write tasks and rubrics, and see results',
+  reviewer: 'Can review tasks written by others',
+  decision_maker: 'Can read reports, chat with configs and record decisions',
+};
+/** Several names in one sentence. */
+export const inWords = (words: string[]) =>
+  new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(words);
 export const signup = policyFields.pick({ mode: true, passwordMinLength: true });
 export const contacts = z.array(z.object({ name: z.string(), email: z.string().optional() }));
 const person = z.object({
@@ -38,6 +49,8 @@ export const invitation = z.object({
   invitedBy: z.string(),
   createdAt: z.string(),
 });
+/** The link is given once, when the invitation is sent. */
+export const issuedInvitation = z.object({ id: z.guid(), link: z.url() });
 const item = z.object({ id: z.guid(), projectId: z.guid(), name: z.string() });
 export const owned = z.object({
   items: handOverSchema.shape.items.element.extend(item.shape).array(),

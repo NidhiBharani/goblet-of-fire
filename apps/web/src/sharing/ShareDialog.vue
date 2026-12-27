@@ -5,8 +5,9 @@ import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import ModalDialog from '../ui/ModalDialog.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import ModalDialog from '../ui/ModalDialog.vue';
 import ShareDelivery from './ShareDelivery.vue';
 
 const props = defineProps<{ projectId: string; type: Page['type']; id: string }>();
@@ -57,25 +58,31 @@ function send() {
   >
     Share
   </button>
-  <ModalDialog v-if="open" labelled-by="share" @close="open = false">
-    <div class="stack">
-      <h2 id="share">Share {{ type }} by email</h2>
-      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-      <ShareDelivery v-if="sent" :path="base() + '/shares/' + sent" />
-      <form v-else class="stack" @submit.prevent="send">
-        <label class="stack"
-          >Recipient<select v-model="toAccountId" class="input" required>
-            <option value="">Choose someone with access</option>
-            <option v-for="person in people" :key="person.id" :value="person.id">
-              {{ person.name }} · {{ person.email }}
-            </option>
-          </select></label
-        >
-        <label class="field">Message<textarea v-model="message" maxlength="500" rows="4" /></label>
-        <p class="muted">Only the message and a link are sent. Opening the page requires access.</p>
-        <button class="button primary" :disabled="busy || !toAccountId">Send email</button>
-      </form>
-      <button class="button" @click="open = false">Close</button>
-    </div>
+  <ModalDialog v-if="open" :title="`Share ${type} by email`" @close="open = false">
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ShareDelivery v-if="sent" :path="base() + '/shares/' + sent" />
+    <form v-else id="share" class="stack" @submit.prevent="send">
+      <FormField v-slot="{ field }" label="Recipient">
+        <select v-bind="field" v-model="toAccountId" required>
+          <option value="">Choose someone with access</option>
+          <option v-for="person in people" :key="person.id" :value="person.id">
+            {{ person.name }}, {{ person.email }}
+          </option>
+        </select>
+      </FormField>
+      <FormField
+        v-slot="{ field }"
+        label="Message"
+        hint="Only the message and a link are sent. Opening the page requires access."
+      >
+        <textarea v-bind="field" v-model="message" maxlength="500" rows="4" />
+      </FormField>
+    </form>
+    <template #actions="{ close }">
+      <button v-if="!sent" class="button primary" form="share" :disabled="busy || !toAccountId">
+        Send email
+      </button>
+      <button class="button" type="button" @click="close">Close</button>
+    </template>
   </ModalDialog>
 </template>

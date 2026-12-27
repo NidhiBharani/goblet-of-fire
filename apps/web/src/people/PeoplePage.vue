@@ -2,17 +2,27 @@
 import { projectRoleSchema, type Person, type ProjectRoleName } from '@goblet/api/account';
 import { computed, ref } from 'vue';
 import { z } from 'zod';
-import { people, roles } from '../access/answers';
+import { people, roleHints, roles } from '../access/answers';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import ActionNote from '../ui/ActionNote.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import CheckField from '../ui/CheckField.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import InvitationsCard from './InvitationsCard.vue';
-import PolicyCard from './PolicyCard.vue';
+import PageHead from '../ui/PageHead.vue';
+import PersonName from '../ui/PersonName.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import DeactivateDialog from './DeactivateDialog.vue';
+import InvitationDialog from './InvitationDialog.vue';
+import InviteCard from './InviteCard.vue';
+import OpenInvitations from './OpenInvitations.vue';
+import PolicyCard from './PolicyCard.vue';
 
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
@@ -28,13 +38,31 @@ const editing = ref<Person>();
 const leaving = ref<Person>();
 const chosen = ref<ProjectRoleName[]>([]);
 const admin = ref(false);
+/** An invitation that was just sent, whose link is shown once. */
+const invited = ref<{ email: string; link: string }>();
+const waiting = computed(() => accounts.value?.filter(({ state }) => state === 'pending') ?? []);
+const members = computed(() => accounts.value?.filter(({ state }) => state !== 'pending') ?? []);
+const count = computed(() => {
+  const active = members.value.filter(({ state }) => state === 'active').length;
+  const asked = waiting.value.length;
+  return (
+    `${String(active)} ${active === 1 ? 'member' : 'members'}` +
+    (asked ? `, ${String(asked)} pending ${asked === 1 ? 'request' : 'requests'}` : '')
+  );
+});
+const states = {
+  active: { tone: 'good', sign: undefined, label: 'Active' },
+  pending: { tone: 'warn', sign: 'waiting', label: 'Pending' },
+  unconfirmed: { tone: 'neutral', sign: 'waiting', label: 'Unconfirmed' },
+  deactivated: { tone: 'neutral', sign: 'locked', label: 'Deactivated' },
+} as const;
 function here(person: Person) {
   return person.roles.filter((r) => r.projectId === props.projectId).map((r) => r.role);
 }
 function describe(person: Person) {
   return (
     [...(person.admin ? ['Admin'] : []), ...here(person).map((key) => roles[key])].join(', ') ||
-    'None'
+    (person.roles.length ? 'None in this project' : 'None')
   );
 }
 function edit(person: Person) {
@@ -79,88 +107,118 @@ function change(person: Person, action: 'activate' | 'decline') {
 }
 </script>
 <template>
-  <h1>People</h1>
+  <PageHead title="People">
+    <span v-if="accounts" class="muted">{{ count }}</span>
+  </PageHead>
   <div :class="manage ? 'columns' : 'column'">
-    <section class="card stack">
-      <h2>{{ manage ? 'Accounts and sign-ups' : 'Members' }}</h2>
-      <ErrorNote v-if="loadError || (failure && !editing)">{{ loadError || failure }}</ErrorNote>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <DataTable>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Role in this project</th>
-            <th>Status</th>
-            <th v-if="manage">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="person in accounts" :key="person.id">
-            <th scope="row">
-              {{ person.name }}
-              <p class="muted">{{ person.email }}</p>
-            </th>
-            <td>{{ describe(person) }}</td>
-            <td>{{ person.state }}</td>
-            <td v-if="manage">
-              <div v-if="person.state !== 'unconfirmed'" class="page-actions">
-                <button class="button" :disabled="busy" @click="edit(person)">
-                  {{ person.state === 'pending' ? 'Assign role' : 'Edit roles' }}
-                </button>
-                <button
-                  v-if="person.state === 'pending'"
-                  class="button"
-                  :disabled="busy"
-                  @click="change(person, 'decline')"
-                >
-                  Decline
-                </button>
-                <button
-                  v-else-if="person.state === 'deactivated'"
-                  class="button"
-                  :disabled="busy"
-                  @click="change(person, 'activate')"
-                >
-                  Reactivate
-                </button>
-                <span v-else-if="person.lastAdmin"
-                  >The last active admin cannot be removed or deactivated. Assign another admin
-                  first.</span
-                >
-                <button v-else class="button" @click="leaving = person">Deactivate</button>
-              </div>
-            </td>
-          </tr>
-        </tbody>
-      </DataTable>
-    </section>
+    <div class="column">
+      <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+      <ActionNote v-if="!editing" :failure="failure" :notice="notice" />
+      <ul v-if="manage && waiting.length" class="requests" aria-label="Access requests">
+        <li v-for="person in waiting" :key="person.id">
+          <AppNote tone="warn">
+            <b>{{ person.name }}</b>, {{ person.email }}, is waiting for a role.
+            <template #actions>
+              <button class="button" :disabled="busy" @click="edit(person)">Assign role</button>
+              <button class="button" :disabled="busy" @click="change(person, 'decline')">
+                Decline
+              </button>
+            </template>
+          </AppNote>
+        </li>
+      </ul>
+      <AppCard title="Members">
+        <LoadingState v-if="!accounts && !loadError" />
+        <DataTable v-if="accounts" :min-width="manage ? 600 : 460" fixed>
+          <thead>
+            <tr>
+              <th scope="col" class="who">Name</th>
+              <th scope="col" class="role">Role</th>
+              <th scope="col" class="state">Status</th>
+              <th v-if="manage" scope="col"><span class="hidden-text">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="person in members" :key="person.id">
+              <th scope="row">
+                <PersonName :name="person.name">{{ person.email }}</PersonName>
+              </th>
+              <td>{{ describe(person) }}</td>
+              <td>
+                <StateBadge :tone="states[person.state].tone" :sign="states[person.state].sign">{{
+                  states[person.state].label
+                }}</StateBadge>
+              </td>
+              <td v-if="manage">
+                <div v-if="person.state !== 'unconfirmed'" class="page-actions">
+                  <button class="link" :disabled="busy" @click="edit(person)">Edit roles</button>
+                  <button
+                    v-if="person.state === 'deactivated'"
+                    class="link"
+                    :disabled="busy"
+                    @click="change(person, 'activate')"
+                  >
+                    Reactivate
+                  </button>
+                  <span v-else-if="person.lastAdmin" class="muted"
+                    >Last admin, cannot be removed</span
+                  >
+                  <button v-else class="link" @click="leaving = person">Deactivate</button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+          <OpenInvitations v-if="manage" @sent="invited = $event" />
+        </DataTable>
+      </AppCard>
+    </div>
     <div v-if="manage" class="column">
-      <InvitationsCard :project-id="projectId" @changed="readAgain()" />
+      <InviteCard :project-id="projectId" @sent="invited = $event" @added="readAgain()" />
       <PolicyCard v-if="holds(session, 'signup.configure')" />
     </div>
   </div>
-  <ModalDialog v-if="manage && editing" labelled-by="roles" @close="editing = undefined">
-    <form class="stack" @submit.prevent="save(editing)">
-      <h2 id="roles">Roles · {{ editing.name }}</h2>
-      <label v-for="key in projectRoleSchema.options" :key="key"
-        ><input v-model="chosen" type="checkbox" :value="key" /> {{ roles[key] }}</label
-      >
-      <label
-        ><input v-model="admin" type="checkbox" :disabled="editing.lastAdmin" /> Admin,
-        everywhere</label
-      >
-      <p v-if="editing.lastAdmin">Another active admin is required before removing this role.</p>
-      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-      <div class="page-actions">
-        <button
-          class="button primary"
-          :disabled="busy || (editing.state === 'pending' && !admin && !chosen.length)"
-        >
-          Save roles
-        </button>
-        <button type="button" class="button" @click="editing = undefined">Cancel</button>
-      </div>
+  <InvitationDialog
+    v-if="invited"
+    :email="invited.email"
+    :link="invited.link"
+    @close="invited = undefined"
+  />
+  <ModalDialog
+    v-if="manage && editing"
+    :title="`Roles of ${editing.name}`"
+    @close="editing = undefined"
+  >
+    <form id="roles" class="rows" @submit.prevent="save(editing)">
+      <CheckField
+        v-for="key in projectRoleSchema.options"
+        :key="key"
+        v-model="chosen"
+        :value="key"
+        :label="roles[key]"
+        :hint="roleHints[key]"
+      />
+      <CheckField
+        v-model="admin"
+        label="Admin, everywhere"
+        :hint="
+          editing.lastAdmin
+            ? 'Another active admin is needed before this role can be removed'
+            : roleHints.admin
+        "
+        :disabled="editing.lastAdmin"
+      />
     </form>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <template #actions="{ close }">
+      <button
+        class="button primary"
+        form="roles"
+        :disabled="busy || (editing.state === 'pending' && !admin && !chosen.length)"
+      >
+        Save roles
+      </button>
+      <button type="button" class="button" @click="close">Cancel</button>
+    </template>
   </ModalDialog>
   <DeactivateDialog
     v-if="manage && leaving && accounts"
@@ -170,3 +228,25 @@ function change(person: Person, action: 'activate' | 'decline') {
     @changed="refresh(leaving.id)"
   />
 </template>
+
+<style scoped>
+.requests {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.who {
+  width: 36%;
+}
+
+.role {
+  width: 19%;
+}
+
+.state {
+  width: 19%;
+}
+</style>
