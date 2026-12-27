@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Measure } from '../tasks/task.schema.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
 
 /**
@@ -51,6 +52,7 @@ export type SettingsReview = z.infer<typeof settingsReviewSchema>;
 export interface PlannableTask {
   versionId: string;
   agent: { id: string };
+  tags: { measures: Measure };
 }
 
 interface Definition<Value> {

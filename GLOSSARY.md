@@ -86,6 +86,10 @@ _Avoid_: eval, job, study
 **Plan**:
 The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** per task and the hypothesis, fixed before the first **Trial**.
 
+**Preset**:
+A ready-made setup for a common change: model comparison, harness comparison, harness upgrade, skill impact or memory impact. It names the one thing it varies and fills in the **Baseline**, the compared **Config versions** and the **Main tasks** of a **Plan**.
+_Avoid_: template, wizard
+
 **Comparison**:
 One **Config version** set against the **Baseline** on the same **Tasks**. One planned before the **Run** gets a **Verdict**.
 _Avoid_: matchup, contrast
