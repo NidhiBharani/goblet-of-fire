@@ -65,6 +65,7 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await expect(changed).toContainText('Temperature, thinking effort');
 
   await tabs.getByRole('link', { name: 'Plan' }).click();
+  await expect(page).toHaveURL(/\/experiments\/[a-f0-9-]+$/);
   await page.reload();
   await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
     'Fewer steps, version 2',
@@ -91,6 +92,7 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
     await route.fulfill({ response, json });
   });
   await tabs.getByRole('link', { name: 'Plan' }).click();
+  await expect(page).toHaveURL(/\/experiments\/[a-f0-9-]+$/);
   await expect(configs.getByRole('row').last()).toContainText('qwen4-max');
   await tabs.getByRole('link', { name: 'Settings' }).click();
   const selected = setting('Model').locator('option:checked');

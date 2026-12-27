@@ -141,6 +141,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   await expect(count('Queued')).toHaveText('0');
   await expect(page.getByText('Pass rates are hidden')).toBeHidden();
   await navigation.getByText('Experiments').click();
+  await expect(page).toHaveURL(/\/experiments$/);
   const row = page.getByRole('row').filter({ hasText: 'Second model' });
   await expect(async () => {
     await page.reload();
