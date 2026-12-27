@@ -190,6 +190,7 @@ let origin: string;
 let probe: { app: NestExpressApplication; origin: string };
 let admin: Visitor;
 let engineer: Visitor;
+let secondEngineer: Visitor;
 let noRole: Visitor;
 let engineersProject: Project;
 let otherProject: Project;
@@ -207,6 +208,8 @@ beforeAll(async () => {
   await usePasswordLink(admin, await platform.setUp(), newPassword());
   engineer = new Visitor(origin);
   await engineer.signIn('engineer@test.example', testPassword);
+  secondEngineer = new Visitor(origin);
+  await secondEngineer.signIn('second-engineer@test.example', testPassword);
   noRole = new Visitor(origin);
   await noRole.signIn('no-role@test.example', testPassword);
 
@@ -275,6 +278,13 @@ test('an engineer holds what every row gives an Engineer, and project rows only 
   expect(session.projects.map(({ permissions }) => permissions)).toEqual([
     granted(theirProjects, 'engineer'),
   ]);
+});
+
+test('a second engineer holds the same in the same project, as another person', async () => {
+  const [first, second] = [await sessionOf(engineer), await sessionOf(secondEngineer)];
+
+  expect(second).toEqual({ ...first, account: second.account });
+  expect(second.account.id).not.toBe(first.account.id);
 });
 
 test('every route is listed with its row of the sheet', () => {

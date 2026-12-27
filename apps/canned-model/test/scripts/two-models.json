@@ -1,0 +1,13 @@
+{
+  "replies": [
+    { "text": "I am any other model.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
+  ],
+  "by_model": {
+    "model-b": {
+      "replies": [
+        { "text": "I am model B.", "usage": { "prompt_tokens": 1000, "completion_tokens": 20 } }
+      ],
+      "repeat_last": true
+    }
+  }
+}

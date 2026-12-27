@@ -44,8 +44,10 @@ async function readTasks() {
     .parse(session.body);
   project = `/api/projects/${projects[0]?.id ?? ''}`;
   const list = z
-    .array(z.object({ versionId: z.string() }))
-    .parse((await admin.call('GET', `${project}/tasks`)).body);
+    .array(z.object({ versionId: z.string(), agent: z.object({ name: z.string() }) }))
+    .parse((await admin.call('GET', `${project}/tasks`)).body)
+    // Those that experiments run are in test-experiments.test.ts.
+    .filter(({ agent }) => ['File analyst', 'Platform tester'].includes(agent.name));
   const versions = await Promise.all(
     list.map(async ({ versionId }) => {
       const { body } = await admin.call('GET', `${project}/task-versions/${versionId}`);
@@ -83,6 +85,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Context limit': 'context_limit',
     'Provider outage': '"unreachable"',
     'Rate limit': '"rate_limited_for_seconds": 20',
+    'Slow check': 'The total is 41.',
     'Priced calls': '"cost_usd": 0.2',
     'Missing price': '"cost_usd": 0.1',
     'Long wait': 'sleep 3600',
@@ -113,10 +116,12 @@ test('each case a later test needs is an ordinary task whose question picks its 
 test('they have an agent of their own, beside the seeded one', async () => {
   const { body } = await admin.call('GET', `${project}/agents`);
 
-  expect(body).toEqual([
-    expect.objectContaining({ name: 'File analyst', taskCount: 1 }),
-    expect.objectContaining({ name: 'Platform tester', taskCount: tasks.size - 1 }),
-  ]);
+  expect(body).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: 'File analyst', taskCount: 1 }),
+      expect.objectContaining({ name: 'Platform tester', taskCount: tasks.size - 1 }),
+    ]),
+  );
 });
 
 test('only the tasks that try a network policy have more than no internet', () => {
@@ -154,12 +159,15 @@ test('the probes carry the list they read', () => {
   }
 });
 
-test('a second config, that differs from the seeded one only in its step budget, is made once', async () => {
+test('a config that differs from the seeded one only in its step budget is made once', async () => {
   const { body } = await admin.call('GET', `${project}/config-versions`);
+  const list = z.array(z.looseObject({ name: z.string() })).parse(body);
+  // Those that experiments run are in test-experiments.test.ts.
+  const both = list.filter(({ name }) => ['House config', 'Fewer steps'].includes(name));
   const settings = { stepBudget: 30, tokenBudget: 200_000 };
 
-  expect(body).toHaveLength(2);
-  expect(body).toMatchObject([
+  expect(both).toHaveLength(2);
+  expect(both).toMatchObject([
     { name: 'House config', settings },
     { name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
   ]);
