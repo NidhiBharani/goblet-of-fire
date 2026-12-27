@@ -15,14 +15,14 @@ import { liveConfigs } from './answers';
 
 const props = defineProps<{ projectId: string }>();
 const root = '/projects/' + props.projectId;
-const { data: agents, failure } = useAnswer(() => root + '/live-configs', liveConfigs);
+const { data: agents, failure, retry } = useAnswer(() => root + '/live-configs', liveConfigs);
 </script>
 <template>
   <PageHead title="Live configs"
     ><span class="muted">Chat and API use over the last 7 days</span></PageHead
   >
   <ChatTabs :project-id="projectId" />
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Live configs" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!agents" />
   <EmptyState v-else-if="!agents.length" title="No agents yet"
     >Add an agent to make a config live for it.</EmptyState

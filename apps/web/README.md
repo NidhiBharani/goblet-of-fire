@@ -17,9 +17,9 @@ Every screen is built from the parts below, which come from the storyboard's own
 | Part | Use |
 | --- | --- |
 | `PageHead` | The top of a page: breadcrumb, title, state, one line of context, actions. One primary action at most. A long line of context goes under the title before the actions leave its side. |
-| `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
+| `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. On a phone the row scrolls to the open page, and an arrow stands where it goes on. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
-| `DataTable` | A table that scrolls inside its card. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
+| `DataTable` | A table that scrolls inside its card, and says so where it is wider than that. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
 | `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. `#action` is a button beside the control that sends it alone. |
 | `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
@@ -35,7 +35,8 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. `narrow` in a column no wider than the word: the icon stands over it. |
 | `StateLine` | A checked thing in a list or a cell: a state as an icon, then a sentence. |
 | `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did, `locked` if it says what is kept back for now. |
-| `ErrorNote` | A failure with its reason, announced, with `actions` such as trying again. |
+| `ErrorNote` | A failure with its reason, announced. A failed read passes `what` could not be loaded and the `retry` of its `useAnswer`, or a list of them, for the button that tries again. `actions` for anything else. |
+| `PageFailure` | A page whose thing could not be read: `title`, the way back in `breadcrumb`, and the failure with `retry`. |
 | `ActionNote` | How an action went: the `failure` and `notice` of `useAction`, beside the button that started it. |
 | `EmptyState` | What would be here, and the action that fills it. |
 | `LoadingState` | A pending read. `cards` holds the place of what will come, for a page of many cards. |
@@ -46,9 +47,11 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `MarkedText` | A text with the `words` that something here is about marked in it. |
 | `CodeBlock` | Code, a command or a file as it is. `marked` are the lines that differ from another. |
 | `CopyButton` | Copies a text and says so. |
-| `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
+| `FigureStrip` | The few figures a page is about. The last row is always full. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
 
-`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, `midSentence` for words that stand on their own elsewhere, and `counted` for "1 task" and "2 tasks".
+`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `configVersionName` for "House config v4", `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, `midSentence` for words that stand on their own elsewhere, and `counted` for "1 task" and "2 tasks".
+
+A cost is written with `showCost` (`src/trials/trace-figures.ts`), or `dollars` where it may be unknown: cents, or three figures for a sum that cents would round away.
 
 ## Charts in `src/ui/charts/`
 
@@ -78,4 +81,4 @@ A page prints without the sidebar, tabs and `page-actions`, and its tables are w
 
 ## Navigation
 
-`src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project. `covers` names an address whose pages belong to a screen without being below it.
+`src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project. `covers` names the addresses whose pages belong to a screen without being below it. In `src/router.ts` a screen is loaded through `page()`, which asks again when its code gets lost on the way.

@@ -30,7 +30,7 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   ]);
 
   const configs = findAll(configVersionIds, storedConfigs, 'a config version');
-  refuseTwice(configs, ({ config, number }) => `${config.name}, version ${String(number)}`);
+  refuseTwice(configs, ({ config, number }) => `${config.name} v${String(number)}`);
   const agents = findAll(agentIds, storedAgents, 'an agent');
   refuseTwice(agents, ({ name }) => name);
   const planned = findAll(taskVersionIds, storedTasks, 'a task version').map(({ task }) => task);

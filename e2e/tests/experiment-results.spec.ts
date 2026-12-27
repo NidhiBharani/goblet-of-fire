@@ -481,7 +481,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   const diagnosis = region(page, 'Diagnosis');
   await diagnosis.getByRole('button', { name: 'Cross-check' }).press('Enter');
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: /Second model, version 1/ }).check();
+  await dialog.getByRole('checkbox', { name: /Second model v1/ }).check();
   await dialog.getByLabel('Trials per config').fill('1');
   await dialog.getByLabel('Hypothesis').fill('Only the second model passes');
   const start = dialog.getByRole('button', { name: 'Start cross-check' });

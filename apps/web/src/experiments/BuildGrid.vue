@@ -10,7 +10,7 @@ import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import { counted, harnessBuild } from '../ui/words';
+import { configVersionName, counted, harnessBuild } from '../ui/words';
 import type { ConfigParts } from './config-changes';
 import { sayTokens } from './estimate-words';
 import GridChoices from './GridChoices.vue';
@@ -241,7 +241,7 @@ function varied({ settings: own }: Composition): string {
       <select v-bind="field" v-model="baseline" :disabled="busy">
         <option :value="null">Choose one</option>
         <option v-for="v in parts.configVersions" :key="v.versionId" :value="v.versionId">
-          {{ v.name }}, version {{ v.number }}
+          {{ configVersionName(v) }}
         </option>
       </select></FormField
     >

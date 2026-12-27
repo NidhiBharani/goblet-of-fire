@@ -29,7 +29,7 @@ const address = computed(() => {
   for (const side of sides) params.set(side, String(route.query[side]));
   return root.value + '/trial-comparison?' + params.toString();
 });
-const { data: pair, failure } = useAnswer(() => address.value, trialComparisonSchema);
+const { data: pair, failure, retry } = useAnswer(() => address.value, trialComparisonSchema);
 
 const steps = computed(() => {
   const both = pair.value;
@@ -113,7 +113,7 @@ function goToFirst() {
   <EmptyState v-if="!chosen" title="No trials chosen">
     Open a task difference on an experiment’s results and choose Compare trials.
   </EmptyState>
-  <ErrorNote v-else-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-else-if="failure" what="Trials" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!pair" />
   <template v-else>
     <AppCard title="Steps" flush>

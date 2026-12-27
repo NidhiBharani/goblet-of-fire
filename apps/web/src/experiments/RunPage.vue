@@ -9,7 +9,7 @@ import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
 import AppNote from '../ui/AppNote.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import FigureStrip from '../ui/FigureStrip.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { counted } from '../ui/words';
@@ -29,15 +29,23 @@ const session = useSession();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
 
 const isGoing = (state: string | undefined) => state === 'running' || state === 'paused';
-const { data: experiment, failure, refused, readAgain } = useAnswer(address, experimentSchema);
+const {
+  data: experiment,
+  failure,
+  retry,
+  refused,
+  readAgain,
+} = useAnswer(address, experimentSchema);
 const {
   data: events,
   failure: noEvents,
+  retry: retryEvents,
   readAgain: readEventsAgain,
 } = useAnswer(() => `${address()}/run-events`, runEventsSchema);
 const {
   data: trials,
   failure: noTrials,
+  retry: retryTrials,
   readAgain: readTrialsAgain,
 } = useAnswer(() => `${address()}/trials`, experimentTrialsSchema);
 const readDetailsAgain = () => Promise.all([readEventsAgain(), readTrialsAgain()]);
@@ -155,7 +163,14 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
 </script>
 
 <template>
-  <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+  <ExperimentFailure
+    v-if="problem"
+    :project-id
+    :experiment-id
+    :read="!!experiment"
+    :retry="[retry, retryEvents, retryTrials]"
+    >{{ problem }}</ExperimentFailure
+  >
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment">

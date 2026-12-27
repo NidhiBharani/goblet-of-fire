@@ -18,6 +18,8 @@ export function useAnswer<T extends z.ZodType>(
   failure: ComputedRef<string | undefined>;
   /** The API's answer was no, so asking again is of no use. */
   refused: ComputedRef<boolean>;
+  /** Reads again what failed, for a button beside `failure`. Not there after a no. */
+  retry: ComputedRef<(() => Promise<unknown>) | undefined>;
   /** Never throws: what goes wrong shows in `failure`. */
   readAgain: () => Promise<unknown>;
 } {
@@ -32,6 +34,7 @@ export function useAnswer<T extends z.ZodType>(
     data,
     failure: computed(() => (error.value ? reasonOf(error.value) : undefined)),
     refused: computed(() => isNo(error.value)),
+    retry: computed(() => (error.value && !isNo(error.value) ? () => refetch() : undefined)),
     readAgain: () => refetch(),
   };
 }
