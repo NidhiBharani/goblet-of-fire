@@ -4,6 +4,35 @@ import { typedText } from '../typed-text.js';
 const versionId = z.guid().toLowerCase();
 const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 trial per task');
 
+export const confidenceLevels = [90, 95, 99] as const;
+export const resultGroupings = ['agent', 'grader', 'measure', 'off'] as const;
+
+const minimumDifferenceRule =
+  'The minimum difference is none, or more than 0 and at most 100 points';
+const maximumUnscoredRule = 'The maximum of unscored trials is from 0 to 100%';
+
+/** How the results will be analysed. What a saved plan lacks has the default of the Settings sheet. */
+const analysisSchema = z.strictObject({
+  /** In percent. */
+  confidenceLevel: z.literal(confidenceLevels, 'The confidence level is 90, 95 or 99%').default(95),
+  /** In points. With null every difference counts, and no verdict is Same. */
+  minimumDifference: z
+    .number(minimumDifferenceRule)
+    .gt(0, minimumDifferenceRule)
+    .max(100, minimumDifferenceRule)
+    .nullable()
+    .default(null),
+  /** In percent of the trials of a config. Above it there is no verdict. */
+  maximumUnscored: z
+    .number(maximumUnscoredRule)
+    .min(0, maximumUnscoredRule)
+    .max(100, maximumUnscoredRule)
+    .default(5),
+  groupBy: z
+    .enum(resultGroupings, 'Results are grouped by agent, grader or measure, or grouping is off')
+    .default('agent'),
+});
+
 /**
  * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
@@ -28,10 +57,11 @@ export const planSchema = z.strictObject({
     }),
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
+  analysis: analysisSchema.prefault({}),
 });
 export type Plan = z.infer<typeof planSchema>;
 
-/** The plan of a new experiment, with the trials per task of the Settings sheet. */
+/** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
   baselineId: null,
   compared: [],
@@ -39,4 +69,5 @@ export const emptyPlan: Plan = {
   agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
+  analysis: analysisSchema.parse({}),
 };
