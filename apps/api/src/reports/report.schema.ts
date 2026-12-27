@@ -5,7 +5,12 @@ import { configVersionSchema } from '../configs/config.schema.js';
 import { planSchema } from '../experiments/plan.js';
 import { resultsSchema, spendReportSchema } from '../experiments/results.schema.js';
 import { trialResultSchema } from '../trials/trial.schema.js';
-import { isRunMeasures, type RunMeasures } from '@goblet/contracts';
+import {
+  isComparisonResult,
+  type ComparisonResult,
+  isRunMeasures,
+  type RunMeasures,
+} from '@goblet/contracts';
 
 export const reportText = z.strictObject({
   recommendation: typedText,
@@ -62,7 +67,21 @@ export const snapshotSchema = reportText.extend({
   byAgent: z.object({ countedAsFailures: byAgent, leftOut: byAgent }),
 });
 export type ReportSnapshot = z.infer<typeof snapshotSchema>;
-export type Report = ReturnType<typeof import('./report.js').present> & {
-  demo?: boolean;
-  demoSource?: string;
-};
+export const reportAnswer = snapshotSchema.extend({
+  demo: z.boolean().optional(),
+  demoSource: z.string().optional(),
+  number: z.number().nullable(),
+  publishedAt: z.string().nullable(),
+  state: z.enum(['draft', 'published']),
+  latestVersion: z.number().optional(),
+  comparison: z.custom<ComparisonResult>(isComparisonResult).nullable(),
+  resultsByAgent: snapshotSchema.shape.byAgent.shape.leftOut,
+  findings: z.array(
+    z.object({
+      config: z.string(),
+      verdict: z.enum(['better', 'worse', 'same', 'inconclusive', 'no_verdict']),
+      words: z.string(),
+    }),
+  ),
+});
+export type Report = z.infer<typeof reportAnswer>;
