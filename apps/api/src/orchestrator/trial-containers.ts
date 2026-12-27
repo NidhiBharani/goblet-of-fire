@@ -18,7 +18,7 @@ import { findChanges, type Changes } from './workspace-changes.js';
 
 /** The Docker API version every call names, so that a newer Docker answers in the same form. */
 const API = '/v1.44';
-/** Where the runner reads the trial spec and leaves the trial output (README.md, Harnesses). */
+/** Where the runner reads the trial spec and leaves the trial output (docs/design/design-document.md#adapter-interfaces). */
 const HOME = '/home/agent';
 const SPEC_FILE = 'trial-spec.json';
 const OUTPUT_FILE = 'trial-output.json';
