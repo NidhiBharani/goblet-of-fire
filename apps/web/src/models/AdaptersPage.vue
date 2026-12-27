@@ -13,6 +13,7 @@ import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { callApi } from '../api/call-api';
 import AllowedMark from '../ui/AllowedMark.vue';
+import AppNote from '../ui/AppNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
@@ -55,6 +56,8 @@ const builds = computed(() =>
 );
 const installed = computed(() => builds.value.filter((b) => b.installed));
 const available = computed(() => builds.value.filter((b) => !b.installed));
+const removing = ref<{ id: string; label: string; version: string }>();
+const notice = ref('');
 const install = ref(false);
 const buildId = ref('');
 const editing = ref<CapabilityVersion>();
@@ -68,6 +71,7 @@ function openInstall() {
   install.value = true;
 }
 function close() {
+  removing.value = undefined;
   editing.value = undefined;
   install.value = false;
   error.value = undefined;
@@ -107,6 +111,13 @@ function change(id: string, action: 'install' | 'remove') {
       await callApi('POST', '/harness-builds/' + id + '/' + action, {
         answer: z.object({ installed: z.boolean() }),
       });
+      notice.value =
+        action === 'remove' && removing.value
+          ? removing.value.label +
+            ' ' +
+            removing.value.version +
+            ' removed. Use Install version to bring it back.'
+          : 'Version installed.';
       close();
     } finally {
       await readAgain();
@@ -124,8 +135,9 @@ function change(id: string, action: 'install' | 'remove') {
       <button class="button" @click="openInstall">Install version</button>
     </template>
   </PageHead>
+  <AppNote v-if="notice" tone="good">{{ notice }}</AppNote>
   <ErrorNote v-if="failure || mapFailure">{{ failure || mapFailure }}</ErrorNote>
-  <ErrorNote v-if="error && !editing && !install">{{ error }}</ErrorNote>
+  <ErrorNote v-if="error && !editing && !install && !removing">{{ error }}</ErrorNote>
   <LoadingState v-if="(!entries || !adapters) && !failure && !mapFailure" />
   <EmptyState v-else-if="adapters && !adapters.length" title="No adapters installed" />
   <template v-else-if="entries && adapters">
@@ -200,7 +212,7 @@ function change(id: string, action: 'install' | 'remove') {
             <td>
               <span v-if="!build.usedBy.length" class="muted">Not in use</span>
               <p v-for="use in build.usedBy" :key="use.configId + String(use.number)">
-                {{ use.name }} v{{ use.number
+                {{ use.name }} v{{ use.number }}, {{ use.projectName
                 }}<span v-if="use.runs.length" class="muted"
                   >, {{ use.runs.length === 1 ? 'run' : 'runs' }}
                   {{ use.runs.map((r) => r.number).join(', ') }}</span
@@ -211,7 +223,7 @@ function change(id: string, action: 'install' | 'remove') {
               <button
                 class="button"
                 :disabled="pending || !!build.usedBy.length"
-                @click="change(build.id, 'remove')"
+                @click="removing = build"
               >
                 Remove
               </button>
@@ -239,7 +251,12 @@ function change(id: string, action: 'install' | 'remove') {
   <ModalDialog
     v-if="editing"
     v-slot="{ close: dismiss }"
-    :title="'Capability map, ' + editing.name + ' v' + String(editing.number)"
+    :title="
+      'Capability map, ' +
+      (editing.entry.kind === 'adapter' ? editing.entry.label : editing.name) +
+      ' v' +
+      String(editing.number)
+    "
     @close="close"
   >
     <form class="stack" @submit.prevent="save">
@@ -262,6 +279,18 @@ function change(id: string, action: 'install' | 'remove') {
         ><button class="button" type="button" @click="dismiss">Cancel</button>
       </div>
     </form>
+  </ModalDialog>
+  <ModalDialog v-if="removing" title="Remove harness version" @close="close">
+    <p>
+      Remove {{ removing.label }} {{ removing.version }} for all projects? You can install this
+      version again.
+    </p>
+    <ErrorNote v-if="error">{{ error }}</ErrorNote>
+    <template #actions="{ close: dismiss }"
+      ><button class="button danger" :disabled="pending" @click="change(removing.id, 'remove')">
+        Remove version</button
+      ><button class="button" @click="dismiss">Cancel</button></template
+    >
   </ModalDialog>
   <ModalDialog v-if="install" title="Install version" @close="close">
     <FormField v-if="available.length" v-slot="{ field }" label="Harness version">

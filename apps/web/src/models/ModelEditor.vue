@@ -157,7 +157,9 @@ function save() {
                   :href="setting.source"
                   target="_blank"
                   rel="noopener noreferrer"
-                  >{{ site(setting.source) }}</a><span v-else class="muted">No source</span>
+                  >{{ site(setting.source) }}</a><span v-else class="muted">{{
+                  setting.source === 'Model entry' ? 'Model entry' : 'No source'
+                }}</span>
               </td>
               <td v-if="results"><TestOutcome :outcome="outcomeOf(String(key))" /></td>
             </tr>
