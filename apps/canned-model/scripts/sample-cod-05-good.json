@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"The label helper formats one name and chooses box or boxes. render still skips blank names and joins the rest in input order, including duplicates."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"split\",\"met\":true,\"reason\":\"Scripted good example for split\",\"quote\":\"{{reply}}\"},{\"id\":\"preserve\",\"met\":true,\"reason\":\"Scripted good example for preserve\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}
