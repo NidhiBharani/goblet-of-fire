@@ -58,3 +58,12 @@ export function judgingCost(judge: Judge | null, calls: number): Estimate {
       : (inputTokens * judge.inputPrice + outputTokens * judge.outputPrice) / 1_000_000;
   return { calls, inputTokens, outputTokens, costUsd, modelEntryId: judge?.modelEntryId ?? null };
 }
+
+/** The assignment id is the version of the platform's choice of judge. */
+export function judgeAssignments(db: Db) {
+  return db.modelAssignment.findMany({
+    where: { job: 'judge' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: { modelEntry: { select: { name: true } } },
+  });
+}

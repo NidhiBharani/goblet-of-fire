@@ -91,6 +91,60 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'POST /api/projects/:projectId/drafts/:draftId/save': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId/save'),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/drafts/:draftId/review': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId/review'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'DELETE /api/projects/:projectId/drafts/:draftId': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'PUT /api/projects/:projectId/drafts/:draftId': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/drafts/:draftId': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'POST /api/projects/:projectId/drafts': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts'),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/drafts': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts'),
+  },
+  'GET /api/projects/:projectId/trail': {
+    permission: 'project.view',
+    at: inProject(() => 'trail'),
+  },
+  'GET /api/projects/:projectId/versions/compare': {
+    permission: 'project.view',
+    at: inProject(
+      (p) => 'versions/compare?kind=task&a=' + p.taskVersionId + '&b=' + p.taskVersionId,
+    ),
+  },
+  'GET /api/projects/:projectId/configs/:configId/versions': {
+    permission: 'config.view',
+    at: inProject((p) => 'configs/' + p.configId + '/versions'),
+  },
   'POST /v1/agents/:agentSlug/chat': 'key',
   'GET /v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
@@ -563,6 +617,18 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
+  'GET /api/projects/:projectId/experiments/:experimentId/repeat-preview': {
+    also: 'experiment.run',
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/repeat-preview`),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/repeats': {
+    also: 'experiment.run',
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/repeats`),
+    refusedWith: 409,
+  },
   // Both viewing and running are required for copies.
   'GET /api/projects/:projectId/experiments/:experimentId/copy-preview': {
     also: 'experiment.run',
@@ -611,6 +677,11 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/experiments/:experimentId/results': {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/results`),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/results/spend': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/spend`),
+    refusedWith: 409,
   },
   'GET /api/projects/:projectId/experiments/:experimentId/results/tasks': {
     permission: 'experiment.view',

@@ -51,9 +51,31 @@ const experimentSummarySchema = z.object({
 });
 export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
-/** What `GET /api/projects/:projectId/experiments` answers, newest first. */
+export const experimentFiltersSchema = z.strictObject({
+  search: typedText.optional(),
+  status: experimentStateSchema.optional(),
+  ownerId: z.guid().toLowerCase().optional(),
+  awaitingDiagnosis: z.enum(['countedAsFailures', 'leftOut']).optional(),
+});
+export type ExperimentFilters = z.infer<typeof experimentFiltersSchema>;
+
+/** All matches, newest first. Its length is the match count, including zero. */
 export const experimentListSchema = z.array(
   experimentSummarySchema.extend({
+    scoreVersion: z.number().optional(),
+    endedAt: z.iso.datetime().nullable(),
+    costUsd: z.number().nullable(),
+    mainTasks: z.number(),
+    awaitingDiagnosis: z.number(),
+    leftOut: z.boolean(),
+    verdicts: z.array(
+      z.object({
+        configVersionId: z.string(),
+        label: z.string(),
+        verdict: z.enum(['better', 'worse', 'same', 'inconclusive', 'no_verdict']),
+        mainTasks: z.number().nullable(),
+      }),
+    ),
     /** Each value of a draft that is over an experiment limit. Empty once the run has started. */
     overLimits: z.array(z.string()),
   }),
@@ -194,6 +216,12 @@ export const experimentSchema = experimentSummarySchema.extend({
     })
     .nullable(),
   /** The experiment whose plan it started from, or null. */
+  repeatedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
+  repeatChanges: z.array(z.string()),
+  repeatTokenLimit: z.number().nullable(),
+  repeats: z.array(
+    z.object({ id: z.string(), name: z.string(), repeatChanges: z.array(z.string()) }),
+  ),
   copiedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type ExperimentAnswer = z.infer<typeof experimentSchema>;
@@ -233,3 +261,33 @@ export type ExperimentTrial = z.infer<typeof experimentTrialSchema>;
 
 /** What `GET /api/projects/:projectId/experiments/:experimentId/trials` answers, in the run order. */
 export const experimentTrialsSchema = z.array(experimentTrialSchema);
+
+export const repeatPreviewSchema = z.object({
+  name: z.string(),
+  plan: planSchema,
+  estimate: estimateSchema,
+  checks: z.array(
+    z.object({
+      part: z.enum([
+        'Judge',
+        'Harness build',
+        'Model entry',
+        'Task version',
+        'Settings',
+        'Outside addresses',
+      ]),
+      name: z.string(),
+      matched: z.boolean(),
+    }),
+  ),
+  changes: z.array(z.string()),
+  blockers: z.array(z.string()),
+  tokenLimit: z.number().nullable(),
+});
+export type RepeatPreview = z.infer<typeof repeatPreviewSchema>;
+
+/** Send back the exact changes shown by the preview. */
+export const repeatSchema = z
+  .strictObject({ acceptedChanges: z.array(z.string()).default([]) })
+  .prefault({});
+export type Repeat = z.infer<typeof repeatSchema>;
