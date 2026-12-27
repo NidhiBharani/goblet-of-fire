@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,6 +33,7 @@ export default function globalSetup(): () => void {
       Reflect.deleteProperty(process.env, name);
     }
     process.env['PLATFORM_FOLDER'] = clone;
+    process.env['ADMIN_PASSWORD'] = randomBytes(16).toString('hex');
     const removePlatform = startPlatform('clean');
     return () => {
       try {
