@@ -4,6 +4,8 @@ import { effectiveResult, resultFields } from './effective-result.js';
 import { categorySchema, diagnosisSchema, labelSchema, leftOutSchema } from './failures.schema.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { readContent } from '../tasks/versions.js';
+import { versionLabel } from '../reviews/labels.js';
+import { reviewsSchema } from '../reviews/label.schema.js';
 import { officialScore } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
@@ -54,11 +56,16 @@ export class Trials {
   ) {}
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
-  async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
-    await admitSpend(this.database, projectId);
-    const terms = await this.checkVersions(projectId, versions);
+  async start(
+    projectId: string,
+    versions: NewTrial,
+    startedById: string,
+    pilot = false,
+  ): Promise<{ id: string }> {
+    await admitSpend(this.database,projectId);
+    const terms = await this.checkVersions(projectId, versions, pilot);
     const { id } = await this.database.$transaction((tx) =>
-      this.planOutsideRun(tx, projectId, versions, startedById, terms),
+      this.planOutsideRun(tx, projectId, versions, startedById, terms, null, pilot),
     );
     try {
       await this.queue.add(id);
@@ -77,7 +84,11 @@ export class Trials {
     return { id };
   }
 
-  private async checkVersions(projectId: string, { configVersionId, taskVersionId }: NewTrial) {
+  private async checkVersions(
+    projectId: string,
+    { configVersionId, taskVersionId }: NewTrial,
+    pilot: boolean,
+  ) {
     const [config, task] = await Promise.all([
       this.database.configVersion.findUnique({
         where: { id: configVersionId, config: { projectId } },
@@ -91,11 +102,11 @@ export class Trials {
     if (!config) throw new NotFoundException('This project has no such config version.');
     if (!task) throw new NotFoundException('This project has no such task version.');
 
-    if (Array.isArray(task.criteria) && task.criteria.length)
+    if (!pilot && Array.isArray(task.criteria) && task.criteria.length)
       requireJudge(await judgeChoice(this.database));
     if (Array.isArray(task.sessions) && task.sessions.length > 1)
       throw new ConflictException('Running several sessions needs TSK-03.');
-    if (!['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
+    if (!pilot && !['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
     if (reason !== undefined) {
@@ -111,6 +122,7 @@ export class Trials {
     createdById: string,
     terms: TrialAnswer['terms'],
     crossCheckId: string | null = null,
+    pilot = false,
   ): Promise<{ id: string }> {
     // Starts of the same task version take turns, so no two get the same index.
     await transaction.$queryRaw`
@@ -137,6 +149,7 @@ export class Trials {
         terms: terms ?? this.settings.defaultTrialTerms,
         profileVersionId: profileFor(configVersionId, taskVersionId),
         createdById,
+        pilot,
       },
       select: { id: true },
     });
@@ -153,9 +166,11 @@ export class Trials {
             diagnoses: { orderBy: { number: 'desc' } },
             crossChecks: { orderBy: { at: 'desc' } },
             modelEntryVersion: { include: withSaver },
-            run: { include: { experiment: { select: { id: true, name: true } } } },
+            run: {
+              include: { experiment: { select: { id: true, name: true, taskReviews: true } } },
+            },
             configVersion: { include: { config: true } },
-            taskVersion: { include: { task: true } },
+            taskVersion: { include: { task: true, state: true } },
             attempts: {
               include: { trace: { orderBy: { position: 'asc' } } },
               orderBy: { number: 'asc' },
@@ -267,12 +282,23 @@ export class Trials {
       },
       id,
       modelEntryVersionId: trial.modelEntryVersionId,
+      pilot: trial.pilot,
+      review:
+        reviewsSchema
+          .nullish()
+          .parse(run?.experiment.taskReviews)
+          ?.find((r) => r.taskVersionId === taskVersion.id)?.review ??
+        versionLabel(taskVersion.source, taskVersion.task.reviewMode, taskVersion.state),
       adapterEntryId: trial.adapterEntryId,
       pairEntryId: trial.pairEntryId,
       modelEntryVersion: trial.modelEntryVersion
         ? describeVersion(trial.modelEntryVersion).content
         : null,
-      run: run && { number: run.number, place, experiment: run.experiment },
+      run: run && {
+        number: run.number,
+        place,
+        experiment: { id: run.experiment.id, name: run.experiment.name },
+      },
       index,
       state,
       result,

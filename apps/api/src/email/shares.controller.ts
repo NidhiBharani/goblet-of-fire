@@ -56,7 +56,8 @@ async function recipients(
     throw new NotFoundException();
   if (type === 'report' && !(await tx.experiment.findFirst({ where, select })))
     throw new NotFoundException();
-  // The review page is readable with rubric.view (#72). Review rows arrive with b4-review.
+  if (type === 'review' && !(await tx.taskReview.findFirst({ where, select })))
+    throw new NotFoundException();
   const people = await tx.account.findMany({
     where: {
       deactivatedAt: null,

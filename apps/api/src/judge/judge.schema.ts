@@ -52,7 +52,7 @@ export type Estimate = {
   costUsd: number | null;
   modelEntryId: string | null;
 };
-export type RubricTry = Marking;
+export type RubricTry = Marking & { warnings: string[] };
 export const trySchema = z.union([
   z.strictObject({ taskId: z.guid(), reply: z.string() }),
   z.strictObject({ versionId: z.guid(), reply: z.string() }),
@@ -82,6 +82,7 @@ export type ScoreVersionAnswer = Rescore & {
     'awaitingDiagnosis' | 'countedAsFailures' | 'leftOut'
   > | null;
   scores: {
+    review: import('../reviews/label.schema.js').ReviewLabel;
     trialId: string;
     taskVersionId: string;
     ending: string;

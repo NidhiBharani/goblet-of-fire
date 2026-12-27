@@ -1,4 +1,6 @@
 import { admitSpend, checkCap } from './project-budget.js';
+import { ConflictException } from '@nestjs/common';
+import { planReviews } from '../reviews/labels.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
@@ -36,6 +38,9 @@ export async function lockPlan(
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   const { required, judge, limitations } = await planJudge(transaction, plan);
+  const review = await planReviews(transaction, projectId, tasks);
+  if (review.blocked) throw new ConflictException(review.message);
+  if (review.warn) limitations.push(review.message);
   if (required) plan.analysis.judgeModelEntryId = requireJudge(judge).modelEntryId;
   await transaction.scoreVersion.create({
     data: {
@@ -160,6 +165,7 @@ export async function lockPlan(
     where: { id: experimentId },
     data: {
       state: 'running',
+      taskReviews: review.reviews.map(toJson),
       plan: toJson(plan),
       estimate,
       lockedAt: at,

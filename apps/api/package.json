@@ -31,6 +31,8 @@
     "./plan-settings": "./src/experiments/settings.ts",
     "./presets": "./src/experiments/presets.ts",
     "./results": "./src/experiments/results.schema.ts",
+    "./reviews": "./src/reviews/review.schema.ts",
+    "./rubric-tests": "./src/reviews/rubric.schema.ts",
     "./run-event": "./src/experiments/run-event.schema.ts",
     "./sample-size": "./src/experiments/sample-size.schema.ts",
     "./statistical-calibration": "./src/experiments/statistical-calibration.schema.ts",

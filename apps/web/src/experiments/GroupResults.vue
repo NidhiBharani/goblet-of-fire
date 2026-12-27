@@ -10,7 +10,7 @@ import { useAnswer } from '../api/use-answer';
 import { checkTypeNames } from '../tasks/check-types';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import ChoiceButtons from './ChoiceButtons.vue';
+import ChoiceButtons from '../ui/ChoiceButtons.vue';
 import { displayFigure, measureLabels, type Measure } from './result-figures';
 import { showPercent, showPoints, describeRule } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
