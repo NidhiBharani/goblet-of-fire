@@ -615,12 +615,49 @@ test('an engineer compares runs, publishes evidence and shares that version with
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Experiments' })
     .click();
-  // The harness build this experiment added reads in words, and only a version 1 is a first version.
+  // The two installed releases may be on a later page behind the task records.
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Change history' })
     .click();
+  const harness = page.getByRole('button', { name: /^Harness \d/ });
+  await harness.click();
   const later = page.getByRole('row').filter({ hasText: /, version ([2-9]|\d\d)/ });
+  await expect(later.filter({ hasText: 'Harness build' }).first()).toContainText(
+    /Version\s*Before: \d.*After: \d/s,
+  );
+  await expect(later.filter({ hasText: 'First version' })).toHaveCount(0);
+
+  // The shipped releases have identical settings. Also show a release that added a setting.
+  await page.route('**/trail?changed=harness', async (route) => {
+    const response = await route.fetch();
+    const data: unknown = await response.json();
+    if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries))
+      throw new Error('Missing trail entries');
+    const entries: unknown[] = data.entries;
+    for (const entry of entries) {
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        'kind' in entry &&
+        entry.kind === 'harness_build' &&
+        'number' in entry &&
+        entry.number === 2 &&
+        'differences' in entry &&
+        Array.isArray(entry.differences)
+      ) {
+        entry.differences.push({
+          part: 'harness',
+          name: 'settings',
+          before: JSON.stringify({ settings: {} }),
+          after: JSON.stringify({ settings: { temperature: { support: 'yes' } } }),
+        });
+      }
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await harness.click();
   await expect(later.filter({ hasText: 'Harness build' }).first()).toContainText(
     /Version\s*Before: \d.*Supported settings/s,
   );
