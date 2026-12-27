@@ -1,3 +1,4 @@
+import { Inspection } from './inspection.js';
 import { parseTrialOutput } from '@goblet/contracts';
 import { filesSchema } from '../profiles/profile.schema.js';
 import { limitsSchema, versionContent } from '../tasks/task.schema.js';
@@ -41,6 +42,7 @@ export class TrialRunner {
   private readonly going = new Map<string, Promise<void>>();
 
   constructor(
+    @Inject(Inspection) private readonly inspection: Inspection,
     @Inject(Database) private readonly database: Database,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(AttemptRunner) private readonly attempts: AttemptRunner,
@@ -173,6 +175,10 @@ export class TrialRunner {
     // A setting that did not arrive would not arrive the next time either.
     const retryable = notScored && result !== 'not_scored_settings_mismatch';
     const next = retryable && number <= platformFaultRetries ? 'queued' : state;
+    const inspect =
+      result && next !== 'queued' && result !== 'failed_out_of_budget'
+        ? await this.inspection.prepare(trialId, result, null, output)
+        : null;
     await this.states.moveWith(
       trialId,
       next,
@@ -192,6 +198,7 @@ export class TrialRunner {
           await transaction.trialScore.create({
             data: { trialId, number: 1, taskVersionId, ending: result, reason },
           });
+        if (inspect) await inspect(transaction);
         if (run && notScored && next !== 'queued') {
           await transaction.runEvent.create({
             data: { ...run, trialId, type: 'not_scored', reason },
