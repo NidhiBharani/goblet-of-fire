@@ -1,3 +1,4 @@
+import { toJson } from '../database/to-json.js';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -58,13 +59,26 @@ function readJson(path: string): unknown {
 /** Every release has its own image. Keep an older row that uses the original image alias. */
 export async function registerBuilds(database: Prisma.TransactionClient, root: string) {
   const registered: string[] = [];
-  for (const { manifest, results } of readHarnesses(root)) {
+  for (const { manifest, results, capabilities } of readHarnesses(root)) {
     const { name } = manifest;
     for (const version of [manifest.version, ...(manifest.other_versions ?? [])]) {
       const image = `${manifest.image}-${version.replaceAll(/[^a-z0-9.]/g, '-')}`;
+      const previous = await database.harnessBuild.findMany({
+        where: { name },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { id: true },
+      });
       const { id } = await database.harnessBuild.upsert({
         where: { name_version: { name, version } },
-        create: { name, version, image },
+        create: {
+          name,
+          version,
+          image,
+          number: previous.length + 1,
+          startedFromId: previous[0]?.id ?? null,
+          note: 'Registered by setup',
+          settings: toJson(capabilities),
+        },
         update: {},
       });
       registered.push(id);

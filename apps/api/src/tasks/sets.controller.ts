@@ -10,6 +10,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -125,7 +126,11 @@ export class SetsController {
   }
   @Post(':setId/versions')
   @Needs('task.publish', projectInAddress)
-  async publish(@Param() p: Address, @Body({ schema: publish }) input: z.infer<typeof publish>) {
+  async publish(
+    @CurrentCaller() caller: Caller,
+    @Param() p: Address,
+    @Body({ schema: publish }) input: z.infer<typeof publish>,
+  ) {
     if (!isId(p.setId)) throw new NotFoundException();
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
@@ -134,7 +139,21 @@ export class SetsController {
       if (blocked.length || !taskVersionIds.length)
         throw new ConflictException({ message: 'Every member needs a ready version.', blocked });
       return tx.taskSetVersion.create({
-        data: { setId: p.setId, number, note: input.note, taskVersionIds, incompleteReviewIds },
+        data: {
+          savedById: caller.id,
+          startedFromId:
+            (
+              await tx.taskSetVersion.findFirst({
+                where: { setId: p.setId },
+                orderBy: { number: 'desc' },
+              })
+            )?.id ?? null,
+          setId: p.setId,
+          number,
+          note: input.note,
+          taskVersionIds,
+          incompleteReviewIds,
+        },
       });
     });
   }
