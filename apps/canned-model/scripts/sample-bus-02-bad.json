@@ -1,0 +1,13 @@
+{
+  "when_user_contains": ["\"reply\":\"Calm down. I guarantee your replacement tomorrow."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"tone\",\"met\":false,\"reason\":\"Scripted bad example for tone\",\"quote\":\"{{reply}}\"},{\"id\":\"action\",\"met\":false,\"reason\":\"Scripted bad example for action\",\"quote\":\"{{reply}}\"},{\"id\":\"policy\",\"met\":false,\"reason\":\"Scripted bad example for policy\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}

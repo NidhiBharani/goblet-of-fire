@@ -127,7 +127,13 @@ export class AttemptTrace {
       });
       if (!calls.length) return;
       await tx.runEvent.createMany({ data: limited });
-      await tx.modelCall.createMany({ data: calls });
+      const { trial } = await tx.attempt.findUniqueOrThrow({
+        where: { id: attemptId },
+        select: { trial: { select: { pilot: true } } },
+      });
+      await tx.modelCall.createMany({
+        data: trial.pilot ? calls.map((c) => ({ ...c, purpose: 'pilot' as const })) : calls,
+      });
       for (const { modelAskedFor, realModel } of calls) {
         if (!realModel || realModel.includes('\0') || !realModel.isWellFormed()) continue;
         const model = await tx.modelEntry.findUnique({

@@ -1,3 +1,4 @@
+import { reviewsSchema, labelSchema } from '../reviews/label.schema.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { z } from 'zod';
@@ -30,6 +31,7 @@ export const resultsSchema = z.discriminatedUnion('state', [
   z.strictObject({
     state: z.literal('worked out'),
     revised: z.object({ why: z.string(), at: z.string().nullable(), ...forms }).nullable(),
+    reviews: reviewsSchema,
     scoreVersion: z.number().optional(),
     excluded: excludedSchema.optional(),
     changes: changesSchema.optional(),
@@ -57,6 +59,7 @@ export type ExploratoryPair = z.infer<typeof exploratoryPairSchema>;
 export const exploratoryResultsSchema = z.strictObject({
   ...forms,
   exploratory: z.literal(true),
+  reviews: reviewsSchema,
   baselineId: z.string(),
   comparison: comparisonSchema,
 });
@@ -67,6 +70,7 @@ export type ExploratoryResults = z.infer<typeof exploratoryResultsSchema>;
 export const taskResultsSchema = z.array(
   z.object({
     taskVersionId: z.string(),
+    review: labelSchema,
     name: z.string(),
     configs: z.array(
       z.object({

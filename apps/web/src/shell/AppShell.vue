@@ -153,12 +153,12 @@ aside {
   height: 100vh;
   padding: 10px 8px;
   overflow-y: auto;
-  color: #ffffff;
+  color: var(--on-solid);
   background: var(--side);
 }
 
 aside :focus-visible {
-  outline-color: #ffffff;
+  outline-color: var(--on-solid);
 }
 
 .brand {
@@ -239,7 +239,7 @@ aside :focus-visible {
 }
 
 .me button:hover {
-  color: #ffffff;
+  color: var(--on-solid);
   background: var(--side-hover);
 }
 
@@ -257,7 +257,7 @@ nav {
 
 .group {
   padding: 12px 8px 3px;
-  color: #a9a7c8;
+  color: var(--side-group);
   font-weight: 500;
 }
 
@@ -278,12 +278,12 @@ nav {
 }
 
 a.item:hover {
-  color: #ffffff;
+  color: var(--on-solid);
   background: var(--side-hover);
 }
 
 .item[aria-current] {
-  color: #ffffff;
+  color: var(--on-solid);
   font-weight: 600;
   background: var(--side-current);
 }
