@@ -112,7 +112,25 @@ describe('with the default limits', () => {
     await expect
       .poll(() => messages().at(-1)?.data, { timeout: 10_000 })
       .toEqual({ ...running, traceEvents });
+    expect(messages()[1]?.data).toEqual({ ...running, traceEvents: 0 });
+
+    // Only the trace can change while Pi waits for its next reply. Follow it from here so
+    // the five-second check cannot stand in for the notification about the tool result.
+    onTestFinished(async () => {
+      await platform.compose('unpause', 'canned-model').catch(() => undefined);
+    });
+    await platform.compose('pause', 'canned-model');
+    const listeningStream = platform.followTrial(id);
+    const changes = () => listeningStream.events.filter(({ type }) => type === 'message');
+    await expect.poll(() => changes()[0]?.data).toEqual({ ...running, traceEvents });
     await stopListeners();
+    await expect.poll(() => changes()[1]?.data, { timeout: 10_000 }).toEqual({
+      ...running,
+      traceEvents: traceEvents + 1,
+    });
+    expect(gaps(changes())[0]).toBeLessThan(4_000);
+    await platform.compose('unpause', 'canned-model');
+    await listeningStream.ended;
     await ended;
 
     const trial = await platform.readTrial(id);
