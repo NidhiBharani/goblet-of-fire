@@ -229,7 +229,7 @@ export class Trials {
           score,
           gradedVersion,
           judgeCalls,
-          totals: await readCallTotals(transaction, id),
+          totals: await readCallTotals(transaction, id, trial?.run?.experiment.id),
         };
       },
     );
@@ -303,6 +303,7 @@ export class Trials {
           result?.startsWith('not_scored') || result === 'failed_awaiting_diagnosis'
             ? (trial.diagnoses[0]?.note ?? score?.reason ?? last?.reason ?? null)
             : null,
+        reason: score ? score.reason : (last?.reason ?? null),
         attempts: attempts.map(({ number, ending, reason }) => ({ number, ending, reason })),
       },
       id,

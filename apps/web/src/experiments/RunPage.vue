@@ -193,7 +193,7 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
         Paused by {{ experiment.pause.by ?? 'the platform' }}, {{ showMoment(experiment.pause.at)
         }}<template v-if="!experiment.pause.by"
           >: {{ sayPauseReason(experiment.pause.reason) }}</template
-        >. No new trial starts. Trials that are going finish.
+        >. No new trial starts. Running trials will finish.
         <template v-if="experiment.pause.reason === 'proxy link not reachable'"
           >The experiment resumes automatically when the proxy link answers.</template
         >
