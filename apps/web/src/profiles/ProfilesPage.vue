@@ -8,6 +8,7 @@ import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
+import EmptyState from '../ui/EmptyState.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
@@ -63,7 +64,7 @@ function add() {
     ><span class="muted">The instructions, seed memory and skills each agent works with.</span>
     <template #actions
       ><button
-        v-if="holds(session, 'profile.edit', projectId)"
+        v-if="current && holds(session, 'profile.edit', projectId)"
         class="button primary"
         type="button"
         @click="creating = true"
@@ -155,5 +156,8 @@ function add() {
         />
       </ListDetail>
     </template>
+    <EmptyState v-else title="No behaviour profiles"
+      >Every profile is archived. Restore one to use it or to start a new one.</EmptyState
+    >
   </template>
 </template>

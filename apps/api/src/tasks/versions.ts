@@ -16,12 +16,24 @@ export function refuse(problems: Problem[]): never {
   throw new UnprocessableEntityException({ problems });
 }
 
+/** A limit that a value misses, in words. What a schema says itself stays as it is. */
+function plain(fault: z.core.$ZodIssue): string {
+  const { message } = fault;
+  if (fault.code === 'too_small' && message.startsWith('Too small')) {
+    if (fault.origin === 'string') return 'Give a value.';
+    if (fault.origin === 'array') return `Give at least ${String(fault.minimum)}.`;
+    return `Use ${fault.inclusive ? 'at least' : 'more than'} ${String(fault.minimum)}.`;
+  }
+  if (fault.code === 'too_big' && message.startsWith('Too big'))
+    return `Use ${fault.inclusive ? 'at most' : 'less than'} ${String(fault.maximum)}.`;
+  return message;
+}
 export async function inspect(input: unknown, gradingUrl: string, problems: Problem[]) {
   const issue = (field: string, message: string) =>
     problems.push({ file: 'task.yaml', field, message });
   const parsed = versionContent.safeParse(input);
   if (!parsed.success) {
-    for (const fault of parsed.error.issues) issue(fault.path.join('.'), fault.message);
+    for (const fault of parsed.error.issues) issue(fault.path.join('.'), plain(fault));
   }
   // A bad field must not hide independent problems elsewhere in a folder.
   const raw = z.record(z.string(), z.unknown()).safeParse(input).data ?? {};

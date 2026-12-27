@@ -400,7 +400,11 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
       failure: 'The model did not answer in the form a review needs. Trying again may help.',
     },
   });
-  expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
+  expect((await admin.call('GET', retry.version)).body).toMatchObject({
+    inUseVersionId: null,
+    state: 'in_review',
+    review: { label: 'AI review failed' },
+  });
   expect(await wait(await send(retry.version), 'finished')).toMatchObject({ outcome: 'accepted' });
 });
 const firstFinding = (body: unknown) =>
@@ -584,13 +588,14 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   });
   await admin.call('PUT', task + '/draft', { ...missing, passMark: 0 });
   expect(
-    (
-      await admin.call('POST', task + '/versions', {
-        note: 'Impossible to fail',
-        basedOnVersionId: second.versionId,
-      })
-    ).status,
-  ).toBe(422);
+    await admin.call('POST', task + '/versions', {
+      note: 'Impossible to fail',
+      basedOnVersionId: second.versionId,
+    }),
+  ).toMatchObject({
+    status: 422,
+    body: { problems: [{ field: 'passMark', message: 'Use more than 0.' }] },
+  });
 });
 
 test('an admin who wrote an inherited part is excluded until all five parts are replaced, including after a restore', async () => {
