@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "files": [
+    "demo",
     "dist",
     "prisma",
     "prisma.config.ts"
   ],
   "exports": {
+    "./platform": "./src/platform/platform.schema.ts",
     "./account": "./src/accounts/account.schema.ts",
     "./adapters": "./src/adapters/adapter.schema.ts",
     "./email": "./src/email/email.schema.ts",
@@ -48,6 +50,7 @@
     "./trial": "./src/trials/trial.schema.ts"
   },
   "scripts": {
+    "record:demo": "RECORD_DEMO=1 vitest run --project trials test/record-demo.test.ts",
     "postinstall": "prisma generate",
     "build": "tsc -p tsconfig.build.json",
     "types": "tsc --noEmit",

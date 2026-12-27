@@ -38,7 +38,7 @@ export class SetupsController {
     @CurrentCaller() caller: Caller,
   ) {
     const experiment = await this.db.experiment.findUnique({
-      where: { projectId, id: input.experimentId },
+      where: { projectId, archivedAt: null, id: input.experimentId },
     });
     if (!experiment) throw noSuchExperiment();
     const plan = setupSchema.shape.plan.strip().parse(experiment.plan);

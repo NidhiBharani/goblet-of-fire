@@ -1,3 +1,4 @@
+import { covers } from '../access/access.guard.js';
 import { decisions } from './decisions.js';
 import { decisionInput } from './report.schema.js';
 import { isId } from '../is-id.js';
@@ -75,7 +76,10 @@ export class ReportController {
     const e = await this.experiments.read(p.projectId, p.experimentId);
     if (
       !caller.admin &&
-      (e.owner.id !== caller.id || !projectGrants(caller, p.projectId)['report.edit'])
+      !covers(projectGrants(caller, p.projectId)['report.edit'], caller, {
+        projectId: p.projectId,
+        ownerId: e.owner.id,
+      })
     )
       return this.published(p, q);
     const { r } = await this.draft(p);

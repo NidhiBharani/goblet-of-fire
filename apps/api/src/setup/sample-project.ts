@@ -17,7 +17,9 @@ export async function prepareSampleProject(
   // Nothing makes a config before setup does, so the first one is the sample project's.
   const first = await database.config.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   if (first) {
-    const previous = await database.project.findMany({ where: { profiles: { none: {} } } });
+    const previous = await database.project.findMany({
+      where: { demo: false, profiles: { none: {} } },
+    });
     for (const project of previous) await addStarters(database, project.id, adminId);
     return { id: first.projectId };
   }

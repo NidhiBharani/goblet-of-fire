@@ -1,3 +1,5 @@
+import { covers } from '../access/access.guard.js';
+import { customRoles } from '../platform/roles.js';
 import { budget } from '../experiments/project-budget.js';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { accessRequestSchema } from '../accounts/account.schema.js';
@@ -12,7 +14,8 @@ import { listRuns } from './runs.js';
 import type { Filters, RunRow } from './runs.schema.js';
 import { snapshotSchema } from './report.schema.js';
 
-async function pending(db: Db, projectId: string, caller: Caller, ids: string[]) {
+async function pending(db: Db, projectId: string, caller: Caller, owners: Map<string, string>) {
+  const ids = [...owners.keys()];
   const root = '/projects/' + projectId;
   const grants = { ...platformGrants(caller), ...projectGrants(caller, projectId) };
   const pendingActions: Dashboard['pendingActions'] = [];
@@ -45,17 +48,26 @@ async function pending(db: Db, projectId: string, caller: Caller, ids: string[])
       recommendation,
       conclusion,
     };
-    if (grants['report.decide']) pendingActions.push(action);
+    const ownerId = owners.get(v.experimentId);
+    if (ownerId && covers(grants['report.decide'], caller, { projectId, ownerId }))
+      pendingActions.push(action);
   }
   if (grants['rubric.view']) {
-    const reviews = await db.taskReview.findMany({ where: { projectId, state: 'open' } });
+    const archived = await db.task.findMany({
+      where: { projectId, archivedAt: { not: null } },
+      select: { id: true },
+    });
+    const reviews = await db.taskReview.findMany({
+      where: { projectId, state: 'open', taskId: { notIn: archived.map((t) => t.id) } },
+    });
     for (const review of reviews) {
+      if (!covers(grants['rubric.view'], caller, { projectId, ownerId: review.authorId })) continue;
       const r = await summary(db, review, caller);
       pendingActions.push({
         kind: 'task_review',
         name: r.key + ', version ' + String(r.number),
         waitsFor: r.reviewer ?? 'Reviewer',
-        since: r.createdAt,
+        since: r.assignedAt,
         openAt: root + '/reviews/' + r.id,
       });
     }
@@ -72,6 +84,10 @@ async function pending(db: Db, projectId: string, caller: Caller, ids: string[])
         roles: true,
       },
     });
+    const custom = await customRoles(
+      db,
+      people.flatMap((p) => p.roles),
+    );
     const requests = await db.accessRequest.findMany();
     for (const person of people) {
       const add = (name: string, since: Date) =>
@@ -86,7 +102,10 @@ async function pending(db: Db, projectId: string, caller: Caller, ids: string[])
         add(person.email, person.emailConfirmedAt);
         continue;
       }
-      const held = { ...platformGrants(person), ...projectGrants(person, projectId) };
+      const held = {
+        ...platformGrants({ ...person, custom }),
+        ...projectGrants({ ...person, custom }, projectId),
+      };
       for (const request of requests) {
         const [id, permission, project] = request.key.split('/');
         if (id !== person.id || (project && project !== projectId)) continue;
@@ -108,12 +127,12 @@ export async function dashboard(
   q: Filters,
 ): Promise<Dashboard> {
   const project = await db.project.findUniqueOrThrow({ where: { id: projectId } });
-  const demo = 'demo' in project && project.demo;
+  const demo = project.demo;
   const experiments = demo
     ? []
     : await db.experiment.findMany({
-        where: { projectId, runs: { some: {} } },
-        select: { id: true, plan: true, runs: { select: { id: true } } },
+        where: { projectId, archivedAt: null, runs: { some: {} } },
+        select: { id: true, ownerId: true, plan: true, runs: { select: { id: true } } },
       });
   const history: RunRow[] = [];
   const hypotheses = new Map<string, string>();
@@ -189,12 +208,7 @@ export async function dashboard(
   return dashboardSchema.parse({
     ...(demo
       ? { decisionRequired: null, pendingActions: [] }
-      : await pending(
-          db,
-          projectId,
-          caller,
-          experiments.map((e) => e.id),
-        )),
+      : await pending(db, projectId, caller, new Map(experiments.map((e) => [e.id, e.ownerId])))),
     baselinePassRate: { value: baseline?.passRate?.value ?? null, period },
     costPerTrial: { value: baseline?.costPerTrial?.value ?? null, period },
     budgetUsed: {
