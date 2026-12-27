@@ -144,7 +144,9 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await expect(main.getByRole('table').first()).toBeVisible();
 });
 
-test('first use offers the demo and a next step after a dashboard retry', async ({ page }) => {
+test('first use offers a next step and any installed demo after a dashboard retry', async ({
+  page,
+}) => {
   await signIn(page, 'admin');
   await page.getByRole('navigation', { name: 'Main' }).waitFor();
   const created = await page.request.post('/api/projects', { data: { name: 'Dashboard project' } });
@@ -166,11 +168,28 @@ test('first use offers the demo and a next step after a dashboard retry', async 
       },
       { times: 1 },
     );
+    const list = page.waitForResponse('**/api/projects?archived=false');
     await page.goto(root + '/dashboard');
+    const projects: unknown = await (await list).json();
+    if (!Array.isArray(projects)) throw new Error('Missing project list');
+    const demo: unknown = projects.find(
+      (p: unknown) => p && typeof p === 'object' && 'demo' in p && p.demo === true,
+    );
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByText('No budget set')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Plan an experiment' })).toBeVisible();
-    await expect(page.getByRole('link', { name: /Explore the demo/ })).toBeVisible();
+    const link = page.getByRole('link', { name: /Explore the demo/ });
+    if (!demo) {
+      await expect(link).toHaveCount(0);
+    } else {
+      if (typeof demo !== 'object' || !('id' in demo) || typeof demo.id !== 'string')
+        throw new Error('Missing demo id');
+      await expect(link).toHaveAttribute('href', '/projects/' + demo.id + '/experiments');
+      await link.click();
+      await expect(page.getByRole('row').filter({ hasText: /canned model/i })).toContainText(
+        'Completed',
+      );
+    }
   } finally {
     await page.request.post('/api' + root + '/archive');
   }

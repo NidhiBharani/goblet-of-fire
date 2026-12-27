@@ -2,8 +2,7 @@
 import { computed } from 'vue';
 import { dashboardSchema } from '@goblet/api/dashboard';
 import { projectBudgetSchema } from '@goblet/api/experiment-options';
-import { projectSchema } from '@goblet/api/project';
-import { z } from 'zod';
+import { projectListSchema } from '@goblet/api/project';
 import { holds, useSession, useProject } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
@@ -39,10 +38,7 @@ const {
   failure: budgetError,
   readAgain: retryBudget,
 } = useAnswer(() => root.value + '/budget', projectBudgetSchema);
-const { data: projects } = useAnswer(
-  () => '/projects?archived=false',
-  projectSchema.extend({ demo: z.boolean().optional() }).array(),
-);
+const { data: projects } = useAnswer(() => '/projects?archived=false', projectListSchema);
 const demo = computed(() => projects.value?.find((p) => p.demo));
 function period(text: string) {
   return /^\d{4}-\d\d-\d\dT/.test(text) ? showDayOf(text) : text;
