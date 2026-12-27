@@ -28,10 +28,10 @@ export const measuresInOrder: {
   label: string;
   format: (v: number) => string;
 }[] = [
-  { key: 'passRate', label: 'Pass rate, interval', format: showPercent },
+  { key: 'passRate', label: 'Pass rate', format: showPercent },
   { key: 'costPerTrial', label: 'Cost per trial', format: dollars },
   { key: 'medianTime', label: 'Median time', format: showDuration },
-  { key: 'tokensPerTrial', label: 'Tokens per trial', format: showCount },
+  { key: 'tokensPerTrial', label: 'Tokens per trial', format: (n) => showCount(Math.round(n)) },
 ];
 const task = z.object({
   taskId: id,
@@ -103,6 +103,7 @@ export const runsAnswer = z.union([
   }),
 ]);
 export type Detail = Extract<z.infer<typeof runsAnswer>, { id: string }>;
+/** Every agent and task of these runs with its figures in each, those left out of the totals last. */
 export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
   const reasons = new Map(leftOutTasks.map((t) => [t.taskId, t.why]));
   const tasks = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
@@ -110,21 +111,31 @@ export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
   return [
     {
       title: 'By agent',
-      rows: [...agents].map(([id, name]) => ({
-        id,
-        name,
-        reason: undefined,
-        values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
-      })),
+      rows: [...agents]
+        .sort(([, a], [, b]) => a.localeCompare(b))
+        .map(([id, name]) => ({
+          id,
+          name,
+          reason: undefined,
+          values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
+        }))
+        .filter(({ values }) => values.some(Boolean)),
     },
     {
       title: 'By task',
-      rows: [...tasks.values()].map(({ taskId: id, name }) => ({
-        id,
-        name,
-        reason: reasons.get(id),
-        values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
-      })),
+      rows: [...tasks.values()]
+        .sort(
+          (a, b) =>
+            Number(reasons.has(a.taskId)) - Number(reasons.has(b.taskId)) ||
+            Number(b.main) - Number(a.main) ||
+            a.name.localeCompare(b.name),
+        )
+        .map(({ taskId: id, name }) => ({
+          id,
+          name,
+          reason: reasons.get(id),
+          values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
+        })),
     },
   ];
 }
