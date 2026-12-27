@@ -26,11 +26,12 @@ async function openExperiments(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
 }
 
-async function waitForVerdict(page: Page): Promise<void> {
+async function waitForVerdict(page: Page, timeout = 280_000): Promise<void> {
+  await expect(page).toHaveURL(/\/results(?:\?|$)/);
   await expect(async () => {
     await page.reload();
     await expect(region(page, 'Verdict')).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 280_000 });
+  }).toPass({ timeout });
 }
 
 test('an engineer opens the verdict of a completed experiment, and leaves out the trials awaiting diagnosis', async ({
@@ -580,7 +581,7 @@ test('a suggestion remains separate from the failure category until accepted', a
 test('an engineer compares runs, publishes evidence and shares that version with a decision maker', async ({
   page,
 }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(720_000);
   await openExperiments(page);
   const name = 'Recall report';
   const { address } = await startExperiment(page, name, {
@@ -592,7 +593,8 @@ test('an engineer compares runs, publishes evidence and shares that version with
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address + '/results');
-  await waitForVerdict(page);
+  // Three configurations run 30 trials before the report can be written.
+  await waitForVerdict(page, 560_000);
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Experiments' })
