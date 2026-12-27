@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 
 export const agentSummarySchema = z.object({
-  ownerId:z.guid().optional(),
+  ownerId: z.guid().optional(),
   archivedAt: z.iso.datetime().optional(),
   id: z.string(),
   name: z.string(),

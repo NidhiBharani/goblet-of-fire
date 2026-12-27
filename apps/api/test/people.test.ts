@@ -292,7 +292,7 @@ test('a copy of Engineer can be invited and changes take effect on the same sess
   const { link } = z
     .object({ link: z.string() })
     .parse((await admin.call('POST', '/api/invitations', { email, projectId, role })).body);
-  expect((await read(link)).body).toMatchObject({roleName:name});
+  expect((await read(link)).body).toMatchObject({ roleName: name });
   expect((await admin.call('DELETE', '/api/roles/' + role)).status).toBe(409);
   const person = visitor();
   expect(

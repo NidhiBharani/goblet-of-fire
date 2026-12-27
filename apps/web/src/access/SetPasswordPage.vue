@@ -15,7 +15,10 @@ import { invitation, roles } from './answers';
 
 const props = defineProps<{ token: string; reset?: boolean; invited?: boolean }>();
 const name = ref('');
-const details = invitation.extend({ roleName:z.string().optional(), passwordMinLength: z.number() });
+const details = invitation.extend({
+  roleName: z.string().optional(),
+  passwordMinLength: z.number(),
+});
 const invite = ref<z.infer<typeof details>>();
 const router = useRouter();
 const link = ref<PasswordLinkOwner>();

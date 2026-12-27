@@ -47,7 +47,13 @@ const {
         >Version {{ task.number }}. {{ task.note }} · {{ task.state.replaceAll('_', ' ') }}</span
       >
 
-      <ItemActions :project-id kind="task" :id="task.taskId" :name="task.name" :owner-id="task.ownerId" :archived-at="task.archivedAt"/>
+      <ItemActions
+        :project-id
+        kind="task"
+        :id="task.taskId"
+        :name="task.name"
+        :owner-id="task.ownerId"
+        :archived-at="task.archivedAt" />
       <template v-if="!task.archivedAt" #actions
         ><div class="page-actions">
           <RouterLink
@@ -94,7 +100,13 @@ const {
             <CodeBlock :label="file.path" :text="file.content" wrap />
           </div>
         </AppCard>
-        <TaskValidation v-if="!task.archivedAt" :key="versionId" :project-id :task @ready="readAgain" />
+        <TaskValidation
+          v-if="!task.archivedAt"
+          :key="versionId"
+          :project-id
+          :task
+          @ready="readAgain"
+        />
         <AppCard v-if="task.criteria.length" title="Rubric">
           <p class="quoted">{{ task.reasoning }}</p>
           <p class="quoted">{{ describe(task, 'criteria') }}</p>

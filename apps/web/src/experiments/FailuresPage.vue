@@ -104,11 +104,18 @@ function refresh() {
         <p v-if="!experiment.plan.inspection.suggestFailureCauses" class="muted">
           AI failure suggestions are off in Settings.
         </p>
-        <article v-for="trial in unknown" :key="trial.id" class="stack">
+        <article
+          v-for="trial in unknown.filter(
+            (t) => !t.demo || (t.countsAs === 'failed' && t.category === 'unknown'),
+          )"
+          :key="trial.id"
+          class="stack"
+        >
           <RouterLink
             class="link"
             :to="{ name: 'trial', params: { projectId, trialId: trial.id }, query }"
-            >{{ trial.taskName }}, trial {{ trial.index }} · {{ trial.configName }}</RouterLink
+            >{{ trial.demo ? 'Demo · ' : '' }}{{ trial.taskName }}, trial {{ trial.index }} ·
+            {{ trial.configName }}</RouterLink
           >
           <FailureCategory
             :project-id="projectId"

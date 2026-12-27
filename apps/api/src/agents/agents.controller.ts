@@ -20,7 +20,7 @@ import { agentChangeSchema, type AgentChange, type AgentSummary } from './agent.
 const summary = {
   id: true,
   archivedAt: true,
-  ownerId:true,
+  ownerId: true,
   name: true,
   profileId: true,
   _count: { select: { tasks: { where: { archivedAt: null } } } },

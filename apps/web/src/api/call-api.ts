@@ -1,4 +1,4 @@
-import {deleteConflict,roleAnswer} from '@goblet/api/platform';
+import { deleteConflict, roleAnswer } from '@goblet/api/platform';
 import { z } from 'zod';
 
 const ANSWER_LIMIT_MS = 10_000;
@@ -64,8 +64,18 @@ export async function callApi<T extends z.ZodType>(
   });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => ({}));
-    const { message, notReachable, code, omitted, retryAfter, refusals, problems, versionId, inUseBy, dependents } =
-      refusalSchema.catch({}).parse(answer);
+    const {
+      message,
+      notReachable,
+      code,
+      omitted,
+      retryAfter,
+      refusals,
+      problems,
+      versionId,
+      inUseBy,
+      dependents,
+    } = refusalSchema.catch({}).parse(answer);
     // A fault inside the platform has no message for the person.
     const words =
       response.status < 500 ||
@@ -81,7 +91,9 @@ export async function callApi<T extends z.ZodType>(
       code === 'profile_left_out' ? omitted : undefined,
       refusals,
       problems,
-      versionId,inUseBy,dependents,
+      versionId,
+      inUseBy,
+      dependents,
     );
   }
   const content = await response.text();

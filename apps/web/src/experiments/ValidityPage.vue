@@ -28,7 +28,11 @@ const { data: experiment, failure } = useAnswer(
     <AppNote v-if="!experiment.lock">The run has not started.</AppNote>
     <template v-else>
       <div class="columns even">
-        <StatisticalCalibrationCard :project-id="projectId" :experiment-id="experimentId" />
+        <StatisticalCalibrationCard
+          v-if="!experiment.demo"
+          :project-id="projectId"
+          :experiment-id="experimentId"
+        />
         <AppCard title="Reproduce run">
           <template v-if="experiment.repeatChanges.length && experiment.repeatedFrom">
             <h3>Changes from {{ experiment.repeatedFrom.name }}</h3>

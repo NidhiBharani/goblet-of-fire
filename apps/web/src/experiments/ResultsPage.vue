@@ -194,7 +194,9 @@ const scored = computed(() => {
   <LoadingState v-else-if="!results || !experiment" />
   <template v-if="experiment && labels">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
-      <template v-if="experiment.demo" #actions><TrialsLink :filters="{'counts-as':'failed'}">Failed trials</TrialsLink></template>
+      <template v-if="experiment.demo" #actions
+        ><TrialsLink :filters="{ 'counts-as': 'failed' }">Failed trials</TrialsLink></template
+      >
       <span v-if="scored" class="muted">{{ scored }}</span>
     </ExperimentHead>
     <AppNote v-if="results?.state === 'trials not ended'" locked>

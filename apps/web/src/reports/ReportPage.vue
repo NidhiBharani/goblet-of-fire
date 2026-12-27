@@ -102,7 +102,9 @@ function save(publish: boolean) {
       ><RouterLink :to="'/projects/' + projectId + '/experiments'">Experiments</RouterLink> /
       Report</template
     >
-    <StateBadge v-if="experiment?.demo" tone="neutral" sign="locked">Demo · canned model</StateBadge>
+    <StateBadge v-if="experiment?.demo" tone="neutral" sign="locked"
+      >Demo · canned model</StateBadge
+    >
     <template v-if="report"
       ><StateBadge v-if="report.number" tone="neutral" sign="locked"
         >Published · version {{ report.number }}</StateBadge
@@ -184,7 +186,8 @@ function save(publish: boolean) {
               :key="t.id"
               class="link"
               :to="{ name: 'trial', params: { projectId, trialId: t.id }, query: trials.query }"
-              >{{ t.name }} · {{ configName(report, t.configVersionId) }} · Trial {{ t.index }}
+              >{{ experiment?.demo ? 'Demo · ' : '' }}{{ t.name }} ·
+              {{ configName(report, t.configVersionId) }} · Trial {{ t.index }}
               {{ t.result ? trialResults[t.result].label : '' }}</RouterLink
             >
             <RouterLink class="link" :to="trials">All trials</RouterLink>

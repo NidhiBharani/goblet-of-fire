@@ -43,8 +43,11 @@ export const router = createRouter({
       component: () => import('./access/AccountPage.vue'),
     },
     {
-      path: '/people/activity',component:()=>import('./people/ActivityLog.vue'),meta:{opensTo:{permission:'activity.view'}},
-    },{
+      path: '/people/activity',
+      component: () => import('./people/ActivityLog.vue'),
+      meta: { opensTo: { permission: 'activity.view' } },
+    },
+    {
       path: '/projects/:projectId/people',
       component: () => import('./people/PeoplePage.vue'),
       props: true,
@@ -131,9 +134,12 @@ export const router = createRouter({
     },
     {
       path: '/projects/:projectId/chats/:chatId',
-component:()=>import('./chat/ChatRecord.vue'),props:true,meta:{opensTo:{permission:'chat.use'}},
-},{
-path: '/projects/:projectId/chat',
+      component: () => import('./chat/ChatRecord.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'chat.use' } },
+    },
+    {
+      path: '/projects/:projectId/chat',
       component: () => import('./chat/ChatPage.vue'),
       props: true,
       meta: { opensTo: { permission: 'chat.use' } },
@@ -367,7 +373,9 @@ router.beforeEach(async (to) => {
   try {
     const session = await readSession();
     if (opensTo === 'no-role' || to.name === 'home') return homeOf(session);
-    const archiveAccess=opensTo?.permission==='limits.configure' && session.projects.some(p=>p.id===projectIn(to) && p.permissions['item.archive']);
+    const archiveAccess =
+      opensTo?.permission === 'limits.configure' &&
+      session.projects.some((p) => p.id === projectIn(to) && p.permissions['item.archive']);
     if (opensTo && !archiveAccess && !holds(session, opensTo.permission, projectIn(to))) {
       return {
         name: 'permission-required',

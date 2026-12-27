@@ -155,7 +155,7 @@ export const privateDraftSchema = z.object({
 });
 export type TaskDraftAnswer = z.infer<typeof privateDraftSchema>;
 const taskSummarySchema = z.object({
-  ownerId:z.guid().optional(),
+  ownerId: z.guid().optional(),
   archivedAt: z.iso.datetime().optional(),
   review: labelSchema,
   consistency: consistencySchema.nullable(),

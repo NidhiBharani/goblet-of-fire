@@ -48,7 +48,14 @@ const base = computed(() =>
         ></template
       >
       <span class="muted">Version {{ config.number }}</span>
-      <ItemActions :project-id kind="config" :id="config.configId" :name="config.name" :owner-id="config.ownerId" :archived-at="config.archivedAt"/>
+      <ItemActions
+        :project-id
+        kind="config"
+        :id="config.configId"
+        :name="config.name"
+        :owner-id="config.ownerId"
+        :archived-at="config.archivedAt"
+      />
       <template v-if="!config.archivedAt" #actions
         ><RouterLink
           v-if="holds(session, 'config.edit', projectId) && version"

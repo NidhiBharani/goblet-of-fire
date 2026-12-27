@@ -77,60 +77,60 @@ function changePassword() {
   <div v-if="profile" class="columns even">
     <EmailChoices />
     <div class="column">
-    <AppCard title="Personal details">
-      <form class="stack" @submit.prevent="saveName">
-        <FormField v-slot="{ field }" label="Name">
-          <input v-bind="field" v-model="name" autocomplete="name" required maxlength="120" />
-        </FormField>
-        <ActionNote :failure="naming.failure.value" :notice="naming.notice.value" />
-        <button class="button" :disabled="naming.busy.value">Save name</button>
-      </form>
-      <form class="stack next" @submit.prevent="changeEmail">
-        <FormField label="New email">
-          <template #default="{ field }">
-            <input v-bind="field" v-model="email" type="email" autocomplete="email" required />
-          </template>
-          <template #hint
-            >Current email: {{ profile.email }}. It stays active until the new one is
-            confirmed.</template
+      <AppCard title="Personal details">
+        <form class="stack" @submit.prevent="saveName">
+          <FormField v-slot="{ field }" label="Name">
+            <input v-bind="field" v-model="name" autocomplete="name" required maxlength="120" />
+          </FormField>
+          <ActionNote :failure="naming.failure.value" :notice="naming.notice.value" />
+          <button class="button" :disabled="naming.busy.value">Save name</button>
+        </form>
+        <form class="stack next" @submit.prevent="changeEmail">
+          <FormField label="New email">
+            <template #default="{ field }">
+              <input v-bind="field" v-model="email" type="email" autocomplete="email" required />
+            </template>
+            <template #hint
+              >Current email: {{ profile.email }}. It stays active until the new one is
+              confirmed.</template
+            >
+          </FormField>
+          <AppNote v-if="profile.pendingEmail"
+            >Awaiting confirmation: {{ profile.pendingEmail }}</AppNote
           >
-        </FormField>
-        <AppNote v-if="profile.pendingEmail"
-          >Awaiting confirmation: {{ profile.pendingEmail }}</AppNote
-        >
-        <ActionNote :failure="moving.failure.value" :notice="moving.notice.value" />
-        <button class="button" :disabled="moving.busy.value">Change email</button>
-      </form>
-    </AppCard>
-    <AppCard title="Password">
-      <form class="stack" @submit.prevent="changePassword">
-        <FormField v-slot="{ field }" label="Current password">
-          <input
-            v-bind="field"
-            v-model="currentPassword"
-            type="password"
-            autocomplete="current-password"
-            required
-          />
-        </FormField>
-        <FormField
-          v-slot="{ field }"
-          label="New password"
-          :hint="policy ? `At least ${policy.passwordMinLength} characters` : ''"
-        >
-          <input
-            v-bind="field"
-            v-model="newPassword"
-            type="password"
-            autocomplete="new-password"
-            :minlength="policy?.passwordMinLength"
-            required
-          />
-        </FormField>
-        <ActionNote :failure="securing.failure.value" :notice="securing.notice.value" />
-        <button class="button" :disabled="securing.busy.value">Change password</button>
-      </form>
-    </AppCard>
+          <ActionNote :failure="moving.failure.value" :notice="moving.notice.value" />
+          <button class="button" :disabled="moving.busy.value">Change email</button>
+        </form>
+      </AppCard>
+      <AppCard title="Password">
+        <form class="stack" @submit.prevent="changePassword">
+          <FormField v-slot="{ field }" label="Current password">
+            <input
+              v-bind="field"
+              v-model="currentPassword"
+              type="password"
+              autocomplete="current-password"
+              required
+            />
+          </FormField>
+          <FormField
+            v-slot="{ field }"
+            label="New password"
+            :hint="policy ? `At least ${policy.passwordMinLength} characters` : ''"
+          >
+            <input
+              v-bind="field"
+              v-model="newPassword"
+              type="password"
+              autocomplete="new-password"
+              :minlength="policy?.passwordMinLength"
+              required
+            />
+          </FormField>
+          <ActionNote :failure="securing.failure.value" :notice="securing.notice.value" />
+          <button class="button" :disabled="securing.busy.value">Change password</button>
+        </form>
+      </AppCard>
     </div>
   </div>
 </template>

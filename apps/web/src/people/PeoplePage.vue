@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ActivityLog from './ActivityLog.vue';
-import {queryClient} from '../api/query-client';
-import {roleAnswer} from '@goblet/api/platform';
+import { queryClient } from '../api/query-client';
+import { roleAnswer } from '@goblet/api/platform';
 import RolesCard from './RolesCard.vue';
 import { type Person, type ProjectRoleName } from '@goblet/api/account';
 import { computed, ref } from 'vue';
@@ -30,12 +30,19 @@ import PolicyCard from './PolicyCard.vue';
 
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
-const manage = computed(() => holds(session.value, 'user.manage',props.projectId));
-const roleEditor=ref<InstanceType<typeof RolesCard>>();
-const {data:available,failure:roleError,readAgain:refreshRoles}=useAnswer(()=>'/roles',roleAnswer.array());
-const projectRoles=computed(()=>available.value?.filter(r=>r.id!=='admin')??[]);
-const names=computed<Record<string,string>>(()=>({...roles,...Object.fromEntries(projectRoles.value.map(r=>[r.id,r.name]))}));
-const hints:Record<string,string>=roleHints;
+const manage = computed(() => holds(session.value, 'user.manage', props.projectId));
+const roleEditor = ref<InstanceType<typeof RolesCard>>();
+const {
+  data: available,
+  failure: roleError,
+  readAgain: refreshRoles,
+} = useAnswer(() => '/roles', roleAnswer.array());
+const projectRoles = computed(() => available.value?.filter((r) => r.id !== 'admin') ?? []);
+const names = computed<Record<string, string>>(() => ({
+  ...roles,
+  ...Object.fromEntries(projectRoles.value.map((r) => [r.id, r.name])),
+}));
+const hints: Record<string, string> = roleHints;
 const path = '/projects/' + props.projectId + '/people';
 const {
   data: accounts,
@@ -70,8 +77,10 @@ function here(person: Person) {
 }
 function describe(person: Person) {
   return (
-    [...(person.admin ? ['Admin'] : []), ...here(person).map((key) => names.value[key] ?? 'Custom role')].join(', ') ||
-    (person.roles.length ? 'None in this project' : 'None')
+    [
+      ...(person.admin ? ['Admin'] : []),
+      ...here(person).map((key) => names.value[key] ?? 'Custom role'),
+    ].join(', ') || (person.roles.length ? 'None in this project' : 'None')
   );
 }
 function edit(person: Person) {
@@ -80,13 +89,16 @@ function edit(person: Person) {
   chosen.value = here(person);
   admin.value = person.admin;
 }
-const refreshActivity=()=>queryClient.invalidateQueries({queryKey:['answer','/activity']});
-function rolesChanged(){void refreshRoles();void refreshActivity();}
+const refreshActivity = () => queryClient.invalidateQueries({ queryKey: ['answer', '/activity'] });
+function rolesChanged() {
+  void refreshRoles();
+  void refreshActivity();
+}
 async function refresh(id?: string) {
   editing.value = undefined;
   leaving.value = undefined;
   if (id === session.value?.account.id) window.location.replace('/');
-  else await Promise.all([readAgain(),refreshActivity()]);
+  else await Promise.all([readAgain(), refreshActivity()]);
 }
 function save(person: Person) {
   return run(async () => {
@@ -119,19 +131,27 @@ function change(person: Person, action: 'activate' | 'decline') {
 </script>
 <template>
   <PageHead title="People">
-<template v-if="holds(session,'role.edit',projectId)" #actions><button class="button primary" :disabled="!available" @click="roleEditor?.create()">Create role</button></template>
+    <template v-if="holds(session, 'role.edit', projectId)" #actions
+      ><button class="button primary" :disabled="!available" @click="roleEditor?.create()">
+        Create role
+      </button></template
+    >
     <span v-if="accounts" class="muted">{{ count }}</span>
   </PageHead>
   <div :class="manage ? 'columns' : 'column'">
     <div class="column">
-      <ErrorNote v-if="roleError">{{roleError}}</ErrorNote><ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+      <ErrorNote v-if="roleError">{{ roleError }}</ErrorNote><ErrorNote v-if="loadError">{{
+        loadError
+      }}</ErrorNote>
       <ActionNote v-if="!editing" :failure="failure" :notice="notice" />
       <ul v-if="manage && waiting.length" class="requests" aria-label="Access requests">
         <li v-for="person in waiting" :key="person.id">
           <AppNote tone="warn">
             <b>{{ person.name }}</b>, {{ person.email }}, is waiting for a role.
             <template #actions>
-              <button class="button" :disabled="busy || !available" @click="edit(person)">Assign role</button>
+              <button class="button" :disabled="busy || !available" @click="edit(person)">
+                Assign role
+              </button>
               <button class="button" :disabled="busy" @click="change(person, 'decline')">
                 Decline
               </button>
@@ -163,7 +183,9 @@ function change(person: Person, action: 'activate' | 'decline') {
               </td>
               <td v-if="manage">
                 <div v-if="person.state !== 'unconfirmed'" class="page-actions">
-                  <button class="link" :disabled="busy || !available" @click="edit(person)">Edit roles</button>
+                  <button class="link" :disabled="busy || !available" @click="edit(person)">
+                    Edit roles
+                  </button>
                   <button
                     v-if="person.state === 'deactivated'"
                     class="link"
@@ -180,14 +202,34 @@ function change(person: Person, action: 'activate' | 'decline') {
               </td>
             </tr>
           </tbody>
-          <OpenInvitations v-if="manage" :names="names" @sent="invited = $event; refreshActivity()" />
+          <OpenInvitations
+            v-if="manage"
+            :names="names"
+            @sent="
+              invited = $event;
+              refreshActivity();
+            "
+          />
         </DataTable>
       </AppCard>
-<RolesCard v-if="available && holds(session,'role.edit',projectId)" ref="roleEditor" :roles="available" @changed="rolesChanged"/>
-<ActivityLog v-if="holds(session,'activity.view')" recent/>
+      <RolesCard
+        v-if="available && holds(session, 'role.edit', projectId)"
+        ref="roleEditor"
+        :roles="available"
+        @changed="rolesChanged"
+      />
+      <ActivityLog v-if="holds(session, 'activity.view')" recent />
     </div>
     <div v-if="manage" class="column">
-      <InviteCard :roles="projectRoles" :project-id="projectId" @sent="invited = $event; refreshActivity()" @added="refresh()" />
+      <InviteCard
+        :roles="projectRoles"
+        :project-id="projectId"
+        @sent="
+          invited = $event;
+          refreshActivity();
+        "
+        @added="refresh()"
+      />
       <PolicyCard v-if="holds(session, 'signup.configure')" />
     </div>
   </div>
@@ -204,7 +246,7 @@ function change(person: Person, action: 'activate' | 'decline') {
   >
     <form id="roles" class="rows" @submit.prevent="save(editing)">
       <CheckField
-        v-for="{id:key,name} in projectRoles"
+        v-for="{ id: key, name } in projectRoles"
         :key="key"
         v-model="chosen"
         :value="key"

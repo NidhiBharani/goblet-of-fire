@@ -11,7 +11,7 @@ import PersonName from '../ui/PersonName.vue';
 import StateBadge from '../ui/StateBadge.vue';
 
 /** Rows for people who were invited and have no account yet, for the table of members. */
-defineProps<{names:Record<string,string>}>();
+defineProps<{ names: Record<string, string> }>();
 const emit = defineEmits<{ sent: [invitation: { email: string; link: string }] }>();
 const { data, failure: loadError, readAgain } = useAnswer(() => '/invitations', invitation.array());
 const { run, busy, notice, failure } = useAction();

@@ -40,7 +40,7 @@ async function removeExperiment(tx: Tx, experimentId: string) {
   await tx.experiment.delete({ where: { id: experimentId } });
 }
 
-export async function removeItem(tx: Tx, { kind, id,projectId }: ItemAnswer) {
+export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer) {
   const dependents = deleteConflict.shape.dependents.parse(
     await tx.$queryRaw`SELECT DISTINCT d.*, '/projects/' || ${projectId}::text || '/' ||
     CASE d.kind

@@ -94,7 +94,10 @@ const rows = computed(() => {
     </template>
     <ul>
       <li v-for="row in rows" :key="row.id">
-        <b><ConfigName :name="row.name" :place="row.place" /></b>
+        <b
+          ><span v-if="trials[0]?.demo">Demo · </span
+          ><ConfigName :name="row.name" :place="row.place"
+        /></b>
         <CountCells :groups="row.groups" :colour="configColour(row.place)" />
         <span
           ><b>{{ row.ended.toLocaleString('en') }}</b> of {{ row.all.toLocaleString('en') }}</span
