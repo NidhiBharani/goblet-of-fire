@@ -38,7 +38,13 @@ export const navigation: NavigationGroup[] = [
   {
     label: 'Evaluation',
     items: [
-      { label: 'Experiments', icon: FlaskConical },
+      {
+        label: 'Experiments',
+        icon: FlaskConical,
+        to: '/experiments',
+        inProject: true,
+        permission: 'experiment.view',
+      },
       { label: 'Change history', icon: History },
     ],
   },

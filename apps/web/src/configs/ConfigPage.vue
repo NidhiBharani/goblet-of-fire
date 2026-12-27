@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { configVersionSchema } from '@goblet/api/config';
+import { configSettingsSchema, configVersionSchema, settingNames } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
@@ -18,15 +18,10 @@ function shown(value: string | number | null): string {
 
 const settings = computed(() => {
   if (!config.value) return [];
-  const { temperature, thinkingEffort, maxOutputTokens, stepBudget, tokenBudget } =
-    config.value.settings;
-  return [
-    { name: 'Temperature', value: shown(temperature) },
-    { name: 'Thinking effort', value: shown(thinkingEffort) },
-    { name: 'Max output tokens', value: shown(maxOutputTokens) },
-    { name: 'Step budget', value: shown(stepBudget) },
-    { name: 'Token budget', value: shown(tokenBudget) },
-  ];
+  const { settings } = config.value;
+  return configSettingsSchema
+    .keyof()
+    .options.map((setting) => ({ name: settingNames[setting], value: shown(settings[setting]) }));
 });
 </script>
 

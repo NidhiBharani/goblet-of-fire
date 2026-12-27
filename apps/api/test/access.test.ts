@@ -19,6 +19,15 @@ interface Row {
 /** The Permissions sheet, as the PRD holds it. */
 const sheet = readSheet();
 
+const emptyPlan = {
+  baselineId: null,
+  compared: [],
+  hypothesis: '',
+  agentIds: [],
+  tasks: [],
+  trialsPerTask: { main: 5, other: 5 },
+};
+
 type Access =
   /** Open to anyone, signed in or not. */
   | 'open'
@@ -36,6 +45,7 @@ interface Project {
   configVersionId: string;
   taskVersionId: string;
   trialId: string;
+  experimentId: string;
 }
 
 const inProject =
@@ -58,6 +68,10 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/configs': {
     permission: 'config.view',
     at: inProject(() => 'configs'),
+  },
+  'GET /api/projects/:projectId/config-versions': {
+    permission: 'config.view',
+    at: inProject(() => 'config-versions'),
   },
   'GET /api/projects/:projectId/config-versions/:versionId': {
     permission: 'config.view',
@@ -100,6 +114,25 @@ const routes: Record<string, Access> = {
       diskGb: 10,
       addresses: [],
     }),
+  },
+  'GET /api/projects/:projectId/experiments': {
+    permission: 'experiment.view',
+    at: inProject(() => 'experiments'),
+  },
+  'POST /api/projects/:projectId/experiments': {
+    permission: 'experiment.run',
+    at: inProject(() => 'experiments'),
+    body: () => ({ name: 'Made by a test' }),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}`),
+  },
+  // It also needs `report.edit`, which experiments.test.ts tries.
+  'PUT /api/projects/:projectId/experiments/:experimentId': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}`),
+    body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
   'GET /api/status': { permission: 'status.view' },
 };
@@ -166,10 +199,10 @@ beforeAll(async () => {
 
   const engineers = (await sessionOf(engineer)).projects;
   expect(engineers).toHaveLength(1);
-  engineersProject = await projectToCall(engineers[0]?.id ?? '');
+  engineersProject = await projectToCall(engineers[0]?.id ?? '', engineer);
   const others = (await sessionOf(admin)).projects.filter(({ id }) => id !== engineersProject.id);
   expect(others).toHaveLength(1);
-  otherProject = await projectToCall(others[0]?.id ?? '');
+  otherProject = await projectToCall(others[0]?.id ?? '', admin);
 });
 
 afterAll(async () => {
@@ -177,12 +210,20 @@ afterAll(async () => {
   await platform.stop();
 });
 
-/** Starts a trial as the admin, so that there is one to read. */
-async function projectToCall(id: string): Promise<Project> {
+/** Starts a trial and makes an experiment, so that there is one of each to read. */
+async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   const versions = await versionsToRun(admin, id);
-  const { status, body } = await admin.call('POST', `/api/projects/${id}/trials`, versions);
-  expect(status).toBe(202);
-  return { id, ...versions, trialId: z.object({ id: z.string() }).parse(body).id };
+  const make = async (kind: string, body: object) => {
+    const answer = await owner.call('POST', `/api/projects/${id}/${kind}`, body);
+    expect(answer.status, kind).toBeLessThan(300);
+    return z.object({ id: z.string() }).parse(answer.body).id;
+  };
+  return {
+    id,
+    ...versions,
+    trialId: await make('trials', versions),
+    experimentId: await make('experiments', { name: 'To call' }),
+  };
 }
 
 async function sessionOf(visitor: Visitor) {
