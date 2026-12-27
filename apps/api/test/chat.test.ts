@@ -131,8 +131,10 @@ test('saved and unsaved chats have isolated workspaces, private replies and repl
 test('a reviewer can chat without seeing details or credentials on any route', async () => {
   const who = await platform.reviewer();
   const path = await start({ configVersionId: saved }, who);
-  const secret = randomUUID();
-  const details = await message(path, 'password=' + secret, who);
+  const secret = 'sk-' + randomUUID();
+  const code = 'function f(token: string) { return token == null; } // The bearer of news';
+  const details = await message(path, code + ' ' + secret, who);
+  expect(JSON.stringify((await who.call('GET', path)).body)).toContain(code + ' [removed]');
   expect((await who.call('GET', details)).status).toBe(403);
   for (const url of [path, root + '/chats', root + '/chat-options']) {
     const body = JSON.stringify((await who.call('GET', url)).body);
@@ -249,6 +251,47 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
   expect((await platform.chatEvidence(agentId)).calls).toContainEqual({ purpose: 'api' });
   await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
   await close(path);
+});
+
+test('a replay longer than the calls per minute waits for a free minute and stops at the daily spend', async () => {
+  const url = controls + '/api-limits';
+  const old = await start({ configVersionId: saved });
+  for (const text of ['[canned-model: chat-turns]', 'Continue', 'Go on']) await message(old, text);
+  await close(old);
+  const { spentTodayUsd } = z
+    .object({ spentTodayUsd: z.number() })
+    .parse((await admin.call('GET', url)).body);
+  // The first reply of this script costs 0.1.
+  await admin.call('PUT', url, { callsPerMinute: 2, dailySpendUsd: spentTodayUsd + 0.05 });
+  const replay = { agentId, configVersionId: saved, replayOf: old.split('/').at(-1) };
+  const ask = () => admin.call('POST', root + '/chats', replay);
+  expect((await ask()).status).toBe(429);
+  let path = '';
+  await expect
+    .poll(
+      async () => {
+        const { status, body } = await ask();
+        if (status === 201) path = root + '/chats/' + id.parse(body).id;
+        return status;
+      },
+      { timeout: 70000, interval: 2000 },
+    )
+    .toBe(201);
+  const read = async () => (await admin.call('GET', path)).body;
+  await expect.poll(read, { timeout: 60000 }).toMatchObject({
+    state: 'ended',
+    reason: 'Daily spend limit reached',
+    sessions: [
+      {
+        replies: [
+          { reply: 'First reply.', failed: false },
+          { reply: null, failed: true },
+          { reply: null, failed: true },
+        ],
+      },
+    ],
+  });
+  await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
 });
 
 test('memory survives a new session in its chat alone, and restart and idle timeout release resources', async () => {

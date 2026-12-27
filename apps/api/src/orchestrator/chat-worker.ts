@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { snapshot } from '../chat/config.js';
 import { redact } from '../chat/chats.js';
+import { limits, reached } from '../chat/limits.js';
 import { Database } from '../database/database.js';
 import type { Chat, ChatReply } from '../generated/prisma/client.js';
 import { filesSchema } from '../profiles/profile.schema.js';
@@ -93,10 +94,12 @@ export class ChatWorker implements OnApplicationBootstrap {
       );
       await this.db.chat.updateMany({ where: { id, state: 'starting' }, data: { state: 'ready' } });
       let lines = 0;
+      let replaying = false;
       for (;;) {
         const current = await this.db.chat.findUniqueOrThrow({ where: { id } });
         if (current.state === 'ended') break;
         if (current.state !== 'replying') {
+          replaying = false;
           if (Date.now() - current.updatedAt.getTime() > this.settings.chatIdleMs) {
             await this.db.chat.updateMany({
               where: { id, state: 'ready', updatedAt: current.updatedAt },
@@ -108,11 +111,26 @@ export class ChatWorker implements OnApplicationBootstrap {
         }
         const reply = await this.pending(id);
         if (!reply) throw new Error('Missing reply');
+        // A replay is admitted once, for its first reply. Each later one is a new spend.
+        if (replaying && reached(await limits(this.db, chat.agentId))) {
+          await this.db.chat.updateMany({
+            where: { id, state: 'replying' },
+            data: { state: 'ended', reason: 'Daily spend limit reached' },
+          });
+          break;
+        }
         lines = await this.reply(chat, config, network, reply, lines);
+        replaying = true;
       }
     } catch {
       await this.db.chat.updateMany({ where: { id, state: { not: 'ended' } }, data: ended });
     } finally {
+      // Nothing answers these any more.
+      await this.db.chatReply
+        .updateMany({ where: { session: { chatId: id }, seconds: null }, data: { failed: true } })
+        .catch(() => {
+          this.logger.warn('Unanswered replies were not marked as failed.');
+        });
       await this.cleanup(id);
     }
   }
