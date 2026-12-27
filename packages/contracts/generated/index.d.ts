@@ -495,7 +495,7 @@ export interface ComparisonRequest {
    */
   baseline: string;
   /**
-   * The comparisons planned before the run, each config once. The correction counts them all.
+   * The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.
    *
    * @minItems 1
    */
@@ -526,6 +526,10 @@ export interface ComparisonRequest {
    * Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.
    */
   cancelled: boolean;
+  /**
+   * Whether these comparisons were not planned before the run. Their figures are worked out, uncorrected and at the level asked for, but none has a verdict.
+   */
+  exploratory: boolean;
   /**
    * Where the random numbers start. The same request with the same seed gives the same result.
    */
@@ -665,7 +669,7 @@ export interface ComparisonOutcome {
    */
   other_tasks: OtherTasksResult | null;
   /**
-   * The tasks that were compared, main and other, in the order of the request.
+   * The tasks that were compared, main and other, sorted by their change with the largest drop first. Equal ones are in the order of the request.
    */
   tasks: TaskDifference[];
   /**
@@ -754,7 +758,7 @@ export interface ExperimentCancelled {
   fix: string;
 }
 /**
- * No verdict was planned for this group before the run.
+ * No verdict was planned for this group, or for the whole comparison, before the run.
  */
 export interface GroupNotPlanned {
   rule: "not_planned";
@@ -794,7 +798,7 @@ export interface MainTasksResult {
    */
   p_value: number;
   /**
-   * The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.
+   * The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.
    */
   corrected_p_value: number | null;
   /**
@@ -974,7 +978,13 @@ export interface ConfigFigures {
    */
   config: string;
   pass_rate: MeanPassRate;
+  main_pass_rate: MeanPassRate;
+  other_pass_rate: MeanPassRate;
   figures: SecondaryFigures;
+  /**
+   * The change from the baseline. Null for the baseline itself.
+   */
+  changes: ChangesFromBaseline | null;
   /**
    * The same figures for each group of tasks, in the order the request first names them.
    */
@@ -1070,6 +1080,39 @@ export interface MissingFigure {
   reason: "unknown" | "no_scored_trial" | "no_passed_trial";
 }
 /**
+ * One config's figures minus the baseline's on the same tasks, each as it is given. Null when either is missing.
+ */
+export interface ChangesFromBaseline {
+  /**
+   * Of the pass rate over all the tasks.
+   */
+  pass_rate: number | null;
+  /**
+   * Of the pass rate over the main tasks.
+   */
+  main_pass_rate: number | null;
+  /**
+   * Of the pass rate over the other tasks.
+   */
+  other_pass_rate: number | null;
+  /**
+   * Of the cost per trial.
+   */
+  cost_per_trial_usd: number | null;
+  /**
+   * Of the cost per passed task.
+   */
+  cost_per_passed_task_usd: number | null;
+  /**
+   * Of the median time.
+   */
+  median_duration_ms: number | null;
+  /**
+   * Of the tokens per trial.
+   */
+  tokens_per_trial: number | null;
+}
+/**
  * What one config's trials on one group of tasks passed, cost and took.
  */
 export interface GroupFigures {
@@ -1082,11 +1125,13 @@ export interface GroupFigures {
    */
   group: string;
   pass_rate: MeanPassRate;
-  /**
-   * This pass rate minus the baseline's on the same group, each as it is given. Null for the baseline itself, and when either has no pass rate.
-   */
-  pass_rate_change: number | null;
+  main_pass_rate: MeanPassRate;
+  other_pass_rate: MeanPassRate;
   figures: SecondaryFigures;
+  /**
+   * The change from the baseline. Null for the baseline itself.
+   */
+  changes: ChangesFromBaseline | null;
 }
 /**
  * The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.
@@ -1133,7 +1178,7 @@ export interface ComparisonMethod {
    */
   correction: "holm";
   /**
-   * How many planned comparisons the correction counts, those of one group included.
+   * How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.
    */
   comparisons: number;
   /**
@@ -1615,6 +1660,9 @@ export declare function parseScoredCount(value: unknown): ScoredCount;
 export declare function isConfigFigures(value: unknown): value is ConfigFigures;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseConfigFigures(value: unknown): ConfigFigures;
+export declare function isChangesFromBaseline(value: unknown): value is ChangesFromBaseline;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseChangesFromBaseline(value: unknown): ChangesFromBaseline;
 export declare function isGroupFigures(value: unknown): value is GroupFigures;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGroupFigures(value: unknown): GroupFigures;

@@ -866,6 +866,7 @@
         "maximum_unscored",
         "awaiting_diagnosis",
         "cancelled",
+        "exploratory",
         "seed"
       ],
       "properties": {
@@ -875,7 +876,7 @@
           "minLength": 1
         },
         "comparisons": {
-          "description": "The comparisons planned before the run, each config once. The correction counts them all.",
+          "description": "The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -915,6 +916,10 @@
         },
         "cancelled": {
           "description": "Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.",
+          "type": "boolean"
+        },
+        "exploratory": {
+          "description": "Whether these comparisons were not planned before the run. Their figures are worked out, uncorrected and at the level asked for, but none has a verdict.",
           "type": "boolean"
         },
         "seed": {
@@ -1138,7 +1143,7 @@
           ]
         },
         "tasks": {
-          "description": "The tasks that were compared, main and other, in the order of the request.",
+          "description": "The tasks that were compared, main and other, sorted by their change with the largest drop first. Equal ones are in the order of the request.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/TaskDifference"
@@ -1353,7 +1358,7 @@
       }
     },
     "GroupNotPlanned": {
-      "description": "No verdict was planned for this group before the run.",
+      "description": "No verdict was planned for this group, or for the whole comparison, before the run.",
       "type": "object",
       "additionalProperties": false,
       "required": ["rule", "fix"],
@@ -1430,7 +1435,7 @@
           "maximum": 1
         },
         "corrected_p_value": {
-          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.",
+          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.",
           "type": ["number", "null"],
           "exclusiveMinimum": 0,
           "maximum": 1
@@ -1644,7 +1649,15 @@
       "description": "What one config's trials passed, cost and took, over all the tasks and over each group of them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["config", "pass_rate", "figures", "groups"],
+      "required": [
+        "config",
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "figures",
+        "changes",
+        "groups"
+      ],
       "properties": {
         "config": {
           "description": "The config's id, which can be the baseline's.",
@@ -1654,8 +1667,25 @@
         "pass_rate": {
           "$ref": "#/$defs/MeanPassRate"
         },
+        "main_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "other_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
         "figures": {
           "$ref": "#/$defs/SecondaryFigures"
+        },
+        "changes": {
+          "description": "The change from the baseline. Null for the baseline itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangesFromBaseline"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "groups": {
           "description": "The same figures for each group of tasks, in the order the request first names them.",
@@ -1666,11 +1696,69 @@
         }
       }
     },
+    "ChangesFromBaseline": {
+      "description": "One config's figures minus the baseline's on the same tasks, each as it is given. Null when either is missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "cost_per_trial_usd",
+        "cost_per_passed_task_usd",
+        "median_duration_ms",
+        "tokens_per_trial"
+      ],
+      "properties": {
+        "pass_rate": {
+          "description": "Of the pass rate over all the tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "main_pass_rate": {
+          "description": "Of the pass rate over the main tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "other_pass_rate": {
+          "description": "Of the pass rate over the other tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "cost_per_trial_usd": {
+          "description": "Of the cost per trial.",
+          "type": ["number", "null"]
+        },
+        "cost_per_passed_task_usd": {
+          "description": "Of the cost per passed task.",
+          "type": ["number", "null"]
+        },
+        "median_duration_ms": {
+          "description": "Of the median time.",
+          "type": ["number", "null"]
+        },
+        "tokens_per_trial": {
+          "description": "Of the tokens per trial.",
+          "type": ["number", "null"]
+        }
+      }
+    },
     "GroupFigures": {
       "description": "What one config's trials on one group of tasks passed, cost and took.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["grouping", "group", "pass_rate", "pass_rate_change", "figures"],
+      "required": [
+        "grouping",
+        "group",
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "figures",
+        "changes"
+      ],
       "properties": {
         "grouping": {
           "description": "What the tasks are grouped by.",
@@ -1685,14 +1773,25 @@
         "pass_rate": {
           "$ref": "#/$defs/MeanPassRate"
         },
-        "pass_rate_change": {
-          "description": "This pass rate minus the baseline's on the same group, each as it is given. Null for the baseline itself, and when either has no pass rate.",
-          "type": ["number", "null"],
-          "minimum": -1,
-          "maximum": 1
+        "main_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "other_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
         },
         "figures": {
           "$ref": "#/$defs/SecondaryFigures"
+        },
+        "changes": {
+          "description": "The change from the baseline. Null for the baseline itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangesFromBaseline"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -1950,9 +2049,9 @@
           "const": "holm"
         },
         "comparisons": {
-          "description": "How many planned comparisons the correction counts, those of one group included.",
+          "description": "How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         },
         "resamples": {
           "description": "How many resamples of tasks, then of trials within each task, the interval comes from.",

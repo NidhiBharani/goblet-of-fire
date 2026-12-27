@@ -40,6 +40,7 @@ def compare(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
         "level": 0.95,
         "minimum_difference": None,
         "maximum_unscored": 0.05,
+        "exploratory": False,
         "awaiting_diagnosis": "count_as_failures",
         "cancelled": False,
         "seed": 2208,

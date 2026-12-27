@@ -89,6 +89,7 @@ export const [isTaskPassRate, parseTaskPassRate] = definition('TaskPassRate');
 export const [isTaskLeftOut, parseTaskLeftOut] = definition('TaskLeftOut');
 export const [isScoredCount, parseScoredCount] = definition('ScoredCount');
 export const [isConfigFigures, parseConfigFigures] = definition('ConfigFigures');
+export const [isChangesFromBaseline, parseChangesFromBaseline] = definition('ChangesFromBaseline');
 export const [isGroupFigures, parseGroupFigures] = definition('GroupFigures');
 export const [isMeanPassRate, parseMeanPassRate] = definition('MeanPassRate');
 export const [isKnownPassRate, parseKnownPassRate] = definition('KnownPassRate');
