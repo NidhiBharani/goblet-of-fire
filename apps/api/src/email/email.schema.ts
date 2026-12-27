@@ -95,3 +95,26 @@ export interface EmailAnswer {
   canSendAgain: boolean;
 }
 export const testEmailSchema = z.object({ to: z.email() });
+
+export const pageSchema = z.object({
+  type: z.enum(['task', 'review', 'report', 'trial']),
+  id: z.guid(),
+});
+export type Page = z.infer<typeof pageSchema>;
+export const shareSchema = pageSchema.extend({
+  toAccountId: z.guid(),
+  message: typedText.max(500).default(''),
+});
+export type Share = z.infer<typeof shareSchema>;
+export interface Recipient {
+  id: string;
+  name: string;
+  email: string;
+}
+export interface ShareAnswer {
+  id: string;
+}
+export interface ShareStatus {
+  state: 'waiting' | 'sent' | 'failed';
+  tries: number;
+}

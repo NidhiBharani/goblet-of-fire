@@ -7,6 +7,7 @@ interface Message {
   text: string;
   expiresAt?: Date;
   senderId?: string;
+  projectId?: string;
   intro?: string;
 }
 
@@ -14,7 +15,7 @@ interface Message {
 export const Emails = {
   async queue(
     tx: Prisma.TransactionClient,
-    { kind, to, text, expiresAt, senderId, intro = emailKinds[kind].intro }: Message,
+    { kind, to, text, expiresAt, senderId, projectId, intro = emailKinds[kind].intro }: Message,
   ) {
     return tx.email.create({
       data: {
@@ -23,6 +24,7 @@ export const Emails = {
         text: [intro, text].filter(Boolean).join('\n\n'),
         expiresAt: expiresAt ?? null,
         senderId: senderId ?? null,
+        projectId: projectId ?? null,
       },
       select: { id: true },
     });
