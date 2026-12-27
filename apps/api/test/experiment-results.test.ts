@@ -7,6 +7,8 @@ import {
   experimentTrialsSchema,
 } from '../src/experiments/experiment.schema.js';
 import {
+  costAndLatency,
+  spendReportSchema,
   exploratoryResultsSchema,
   resultsSchema,
   type Results,
@@ -420,3 +422,91 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
   },
 );
 const anyNumberValue: unknown = expect.any(Number);
+
+test('the five figures use the stored form, with agent costs at the locked prices and retries separate', async () => {
+  const address = await makeDraft(platform.admin, platform.project, {
+    main: ['Missing price'],
+    other: ['Slow check', 'Stop from inside'],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
+    execution: { platformFaultRetries: 1 },
+  });
+  const { plan, name, estimate } = await readExperiment(platform.admin, address);
+  const prices = Object.fromEntries(
+    (estimate?.configs ?? []).map(({ modelEntryId }) => [
+      modelEntryId,
+      { inputUsdPerMillion: 1, outputUsdPerMillion: 1 },
+    ]),
+  );
+  expect(
+    (await platform.admin.call('PUT', address, { name, plan: { ...plan, prices } })).status,
+  ).toBe(200);
+  expect((await platform.admin.call('POST', address + '/start')).status).toBe(202);
+  const locked = await readExperiment(platform.admin, address);
+  const results = await waitForResults(address);
+  for (const form of ['countedAsFailures', 'leftOut'] as const) {
+    const rows = costAndLatency(results, form);
+    expect(rows).toHaveLength(2);
+    for (const [index, row] of rows.entries()) {
+      const stored = results[form].configs[index];
+      expect(row).toEqual({
+        configVersionId: stored?.config,
+        passRate: stored?.pass_rate,
+        ...stored?.figures,
+      });
+      for (const figure of [
+        row.passRate,
+        row.cost_per_trial_usd,
+        row.cost_per_passed_task_usd,
+        row.median_duration_ms,
+        row.tokens_per_trial,
+      ]) {
+        expect(figure).toMatchObject({ state: 'known', interval: { level: 0.95 } });
+      }
+      expect(row.passRate).toMatchObject({ value: form === 'leftOut' ? 1 : 0.5 });
+      // Missing price reports $0.10 then 1,110 unpriced tokens. Slow check adds a failed trial.
+      if (form === 'leftOut')
+        expect(row.cost_per_passed_task_usd).toMatchObject({ value: 0.10111 });
+      else if (row.cost_per_passed_task_usd.state === 'known')
+        expect(row.cost_per_passed_task_usd.value).toBeGreaterThan(0.10111);
+    }
+  }
+  const report = spendReportSchema.parse(
+    (await platform.admin.call('GET', address + '/results/spend')).body,
+  );
+  expect(report.estimate).toEqual(locked.estimate);
+  expect(report.estimate?.configs[0]?.formula).toContain('/ 1000000');
+  // Stop from inside has one earlier attempt of 1,030 tokens on each config.
+  expect(report).toMatchObject({
+    agentCostOnly: true,
+    agents: { estimatedUsd: locked.estimate?.costUsd },
+    retries: { estimated: 'Not estimated', actualUsd: 0.00206 },
+    total: { incomplete: false },
+    none: ['Judge', 'Pilot runs', 'Model tests', 'Web drafts', 'Chats', 'API calls'],
+  });
+  expect(report.total.actualUsd).toEqual(
+    (await readExperiment(platform.admin, address)).budget?.costUsd,
+  );
+  expect((report.agents.actualUsd ?? NaN) + 0.00206).toBeCloseTo(report.total.actualUsd ?? NaN, 10);
+});
+
+test('missing rates, no passed trial and an incomplete spend have distinct answers', async () => {
+  const address = await start({ main: ['Slow check'] });
+  const results = await waitForResults(address);
+  expect(costAndLatency(results, 'leftOut')[0]?.passRate).toEqual({
+    state: 'missing',
+    reason: 'no_task_mostly_scored',
+  });
+  expect(costAndLatency(results, 'countedAsFailures')[0]?.cost_per_passed_task_usd).toEqual({
+    state: 'missing',
+    reason: 'no_passed_trial',
+  });
+  const unknown = await start({ main: ['Missing price'] });
+  const row = costAndLatency(await waitForResults(unknown), 'countedAsFailures')[0];
+  for (const figure of [row?.cost_per_trial_usd, row?.cost_per_passed_task_usd])
+    expect(figure).toEqual({ state: 'missing', reason: 'unknown' });
+  expect((await platform.admin.call('GET', unknown + '/results/spend')).body).toMatchObject({
+    agents: { actualUsd: null },
+    total: { actualUsd: null, incomplete: true },
+  });
+});

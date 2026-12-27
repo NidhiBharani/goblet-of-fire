@@ -39,7 +39,7 @@ import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { readTrialAverages } from './trial-averages.js';
 import { estimatePlan, estimateSchema } from './estimate.js';
-import { readSpend } from './spend.js';
+import { readSpend, spendReport } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
@@ -354,6 +354,12 @@ export class Experiments {
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
     };
+  }
+
+  async spend(projectId: string, id: string) {
+    const { estimate, lockedAt } = await this.findExperiment(projectId, id);
+    if (!lockedAt) throw new ConflictException('The plan is not locked.');
+    return spendReport(this.database, id, estimateSchema.nullable().parse(estimate));
   }
 
   private async completedPlan(projectId: string, id: string): Promise<Plan> {

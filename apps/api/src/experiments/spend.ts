@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
+import type { SpendReport } from './results.schema.js';
+import type { Estimate } from './estimate.js';
 import type { SpendingCap } from './plan.js';
 
 const totals = z.object({
@@ -17,21 +19,7 @@ export async function readSpend(database: Prisma.TransactionClient, id: string) 
   const { tokens, dollars, allTokens, allCosts } = totals.parse(
     (
       await database.$queryRaw<unknown[]>`
-      WITH calls AS (
-        SELECT m."inputTokens" AS i, m."outputTokens" AS o, m."costUsd" AS cost,
-               e.plan->'prices'->(v."modelEntryId"::text) AS price
-        FROM "Experiment" e JOIN "Run" r ON r."experimentId" = e.id
-        JOIN "ConfigVersion" v ON v.id = r."configVersionId"
-        JOIN "Trial" t ON t."runId" = r.id
-        JOIN "Attempt" a ON a."trialId" = t.id
-        JOIN "ModelCall" m ON m."attemptId" = a.id
-        WHERE e.id = ${id}::uuid AND m.ending <> 'refused_over_budget'
-      ), priced AS (
-        SELECT i, o, COALESCE(cost, (
-          i * (price->>'inputUsdPerMillion')::numeric +
-          o * (price->>'outputUsdPerMillion')::numeric
-        ) / 1000000) AS usd FROM calls
-      )
+      ${pricedCalls([id])}
       SELECT COALESCE(SUM(i),0) + COALESCE(SUM(o),0) AS tokens,
              COALESCE(SUM(usd),0) AS dollars,
              COUNT(i) = COUNT(*) AND COUNT(o) = COUNT(*) AS "allTokens",
@@ -53,5 +41,87 @@ export async function readSpend(database: Prisma.TransactionClient, id: string) 
         shareUsed: cap && amount !== null ? amount / cap.amount : null,
       };
     },
+  };
+}
+
+/** The same source for the cap, comparisons and both spend views. */
+function pricedCalls(ids: string[]) {
+  return Prisma.sql`
+      WITH calls AS (
+        SELECT e.id AS experiment, a.id AS attempt, a.number, a."trialId", m.purpose,
+               m."inputTokens" AS i, m."outputTokens" AS o, m."costUsd" AS cost,
+               e.plan->'prices'->(v."modelEntryId"::text) AS price
+        FROM "Experiment" e JOIN "Run" r ON r."experimentId" = e.id
+        JOIN "ConfigVersion" v ON v.id = r."configVersionId"
+        JOIN "Trial" t ON t."runId" = r.id
+        JOIN "Attempt" a ON a."trialId" = t.id
+        JOIN "ModelCall" m ON m."attemptId" = a.id
+        WHERE e.id = ANY(${ids}::uuid[]) AND m.ending <> 'refused_over_budget'
+      ), priced AS (
+        SELECT experiment, attempt, number, "trialId", purpose, i, o, COALESCE(cost, (
+          i * (price->>'inputUsdPerMillion')::numeric +
+          o * (price->>'outputUsdPerMillion')::numeric
+        ) / 1000000) AS usd FROM calls
+      )
+  `;
+}
+
+const cost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN SUM(usd)::float8 END`;
+
+export async function attemptFigures(database: Prisma.TransactionClient, id: string) {
+  const rows = await database.$queryRaw`
+    ${pricedCalls([id])}
+    SELECT attempt, ${cost} AS usd,
+      CASE WHEN COUNT(i::bigint + o) = COUNT(*) THEN (SUM(i) + SUM(o))::float8 END AS tokens
+    FROM priced WHERE purpose = 'agent' GROUP BY attempt
+  `;
+  const costs = z
+    .array(
+      z.object({ attempt: z.string(), tokens: z.number().nullable(), usd: z.number().nullable() }),
+    )
+    .parse(rows);
+  return new Map(costs.map((row) => [row.attempt, row]));
+}
+
+export async function experimentCosts(database: Prisma.TransactionClient, ids: string[]) {
+  const rows = await database.$queryRaw`
+    ${pricedCalls(ids)}
+    SELECT experiment, ${cost} AS usd FROM priced GROUP BY experiment
+  `;
+  const costs = z
+    .array(z.object({ experiment: z.string(), usd: z.number().nullable() }))
+    .parse(rows);
+  return new Map(costs.map(({ experiment, usd }) => [experiment, usd]));
+}
+
+export async function spendReport(
+  database: Prisma.TransactionClient,
+  id: string,
+  estimate: Estimate | null,
+): Promise<SpendReport> {
+  // A later attempt need not have made a call of its own.
+  const rows = await database.$queryRaw`
+    ${pricedCalls([id])}, classified AS (
+      SELECT usd, CASE WHEN EXISTS (
+        SELECT 1 FROM "Attempt" later WHERE later."trialId" = p."trialId" AND later.number > p.number
+      ) THEN 'retries' ELSE purpose::text END AS line FROM priced p
+    )
+    SELECT line, ${cost} AS usd FROM classified GROUP BY GROUPING SETS ((line), ())
+  `;
+  const costs = z
+    .array(z.object({ line: z.string().nullable(), usd: z.number().nullable() }))
+    .parse(rows);
+  const actual = (line: string | null) => {
+    const row = costs.find((one) => one.line === line);
+    return row ? row.usd : 0;
+  };
+  const total = actual(null);
+  return {
+    estimate,
+    agentCostOnly: true,
+    agents: { estimatedUsd: estimate?.costUsd ?? null, actualUsd: actual('agent') },
+    retries: { estimated: 'Not estimated', actualUsd: actual('retries') },
+    none: ['Judge', 'Pilot runs', 'Model tests', 'Web drafts', 'Chats', 'API calls'],
+    total: { actualUsd: total, incomplete: total === null },
   };
 }

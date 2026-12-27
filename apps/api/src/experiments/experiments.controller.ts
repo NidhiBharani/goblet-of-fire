@@ -28,6 +28,7 @@ import {
   type ExploratoryResults,
   type TaskResults,
   type Results,
+  type SpendReport,
 } from './results.schema.js';
 import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
 import { spendingCapSchema, type SpendingCap } from './plan.js';
@@ -222,6 +223,15 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<Results> {
     return this.experiments.readResults(projectId, id);
+  }
+
+  @Get(':experimentId/results/spend')
+  @Needs('experiment.view', projectInAddress)
+  async spend(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<SpendReport> {
+    return this.experiments.spend(projectId, id);
   }
 
   @Get(':experimentId/results/tasks')
