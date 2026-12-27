@@ -183,6 +183,7 @@ class Adapter(HarnessAdapter):
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace
+        self._command = [*_COMMAND, "--continue"] if spec.chat_turn > 1 else _COMMAND
         self._database = home / "opencode.db"
         instructions = workspace / "AGENTS.md"
         self._instructions = instructions.read_text() if instructions.is_file() else ""
@@ -279,7 +280,9 @@ class Adapter(HarnessAdapter):
             yield _message("system", self._instructions)
         yield SkillOffered(type="skill_offered", time=now(), skills=self._skills)
         yield _message("user", question)
-        lines = self._process.lines(_COMMAND, env=self._env, cwd=self._workspace, stdin=question)
+        lines = self._process.lines(
+            self._command, env=self._env, cwd=self._workspace, stdin=question
+        )
         text, reasoning = "", ""
         running: set[str] = set()
         for value in self._events(lines):

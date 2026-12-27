@@ -247,7 +247,11 @@ class Conversation:
         return response
 
     def run(self) -> None:
-        result = self.agent.run_conversation(self.spec.question)
+        history = Path.home() / ".hermes" / "chat.json"
+        previous = json.loads(history.read_text()) if self.spec.chat_turn > 1 else []
+        result = self.agent.run_conversation(self.spec.question, conversation_history=previous)
+        if self.spec.chat_turn:
+            history.write_text(json.dumps(result["messages"]))
         if result.get("failed"):
             raise RuntimeError("Hermes could not finish the conversation")
         answer = result["final_response"]

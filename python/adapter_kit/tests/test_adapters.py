@@ -240,3 +240,18 @@ def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> 
     assert [(e.session, e.before, e.after) for e in events if isinstance(e, MemoryWritten)] == [
         (1, None, "Reference is blue.")
     ]
+
+
+def test_chat_continues_until_a_new_session(harness: Harness, trials: Trials) -> None:
+    first = trials.spec(marker("chat-turns"))
+    first.chat_turn = 1
+    second = trials.spec("Continue.")
+    second.chat_turn = 2
+    fresh = trials.spec("Start again.")
+    fresh.chat_turn = 1
+    outputs = trials.chat(harness.manifest, [first, second, fresh])
+    assert [output.final_answer for output in outputs] == [
+        "First reply.",
+        "Second reply.",
+        "The total is 42.",
+    ]

@@ -105,6 +105,7 @@ export interface TrialSpec {
    * The key for the model gateway. It works for this trial only.
    */
   trial_token: string;
+  chat_turn?: number;
   later_sessions: string[];
   instructions: string;
   memory: TrialMemory;
