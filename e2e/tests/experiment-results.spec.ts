@@ -162,10 +162,12 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(figure(page, 'Qwen')).toHaveText('90.9%');
   await expect(page).toHaveURL(new RegExp(`${address}/results$`));
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  const row = page.getByRole('row').filter({ hasText: 'Verdict' }).filter({ hasText: 'Engineer' });
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'Verdict', exact: true }) });
   await expect(row).toContainText('Better');
   await leftOut.click();
-  await expect(row).toContainText('Left out · 2 awaiting diagnosis');
+  await expect(row).toContainText('Left out: 2 awaiting diagnosis');
   await row.getByRole('link').click();
   await expect(figure(page, 'Qwen')).toHaveText('100%');
   await tabs.getByRole('link', { name: 'Validity' }).click();
@@ -319,9 +321,11 @@ test('the plan locks a separate agent comparison and the grid keeps its measure 
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address);
-  const shop = page.getByLabel('Shop assistant · Qwen');
+  const shop = page.getByRole('checkbox', { name: 'Shop assistant Qwen', exact: true });
   await expect(shop).toBeVisible();
-  await expect(page.getByLabel('Code helper · Qwen')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Code helper Qwen', exact: true })).toHaveCount(
+    0,
+  );
   await shop.check();
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
@@ -412,6 +416,13 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(region(page, 'Trials').getByRole('row')).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Nothing of a trial is cut off at the edge of the table: neither its result nor its config.
+  const table = region(page, 'Trials').getByRole('table');
+  expect(
+    await table.evaluate(({ parentElement: box }) => (box ? box.scrollWidth - box.clientWidth : 1)),
+  ).toBeLessThanOrEqual(0);
+  await expect(table.getByRole('row').nth(1).getByText('Baseline')).toHaveCount(2);
+  await expect(table.getByRole('row').nth(1).getByText('Baseline').first()).toBeVisible();
   await tab('Failures').click();
   await filter(page).getByRole('button', { name: 'Left out' }).click();
   const pending = region(page, 'Needs classification');
@@ -449,6 +460,21 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(resultOf(page)).toHaveText('Failed: wrong result');
   await expect(page.getByText(/Tool output left out by Trace detail/)).toBeVisible();
   await expect(page.getByText(/Changed files left out by Retained files/)).toBeVisible();
+  const failedTrial = page.url();
+  const others = region(page, 'Task trials').getByRole('listitem');
+  await expect(others).toHaveText([/Baseline\s*0 of 1 passed/, /Qwen\s*1 of 1 passed/]);
+  await expect(others.first().getByRole('link')).toHaveAttribute('aria-current', 'page');
+  await expect(others.last().getByRole('link', { name: 'Trial 1, Passed' })).toBeVisible();
+  await page.getByRole('link', { name: 'Compare with passing trial' }).click();
+  await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'House config, trial 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Second model, trial 1' })).toBeVisible();
+  await page.goto(failedTrial);
+  await others.last().getByRole('link').click();
+  await expect(resultOf(page)).toHaveText('Passed');
+  await expect(page.getByRole('link', { name: 'Compare with passing trial' })).toHaveCount(0);
+  await page.goto(failedTrial);
+  await expect(resultOf(page)).toHaveText('Failed: wrong result');
   const reader = await browser.newPage();
   try {
     await signIn(reader, 'decision maker');
@@ -499,6 +525,8 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     /validity/,
   );
   await page.locator('.crumb').getByRole('link', { name: 'Inspection' }).click();
+  // A reload before the results are open would stay on the trial.
+  await expect(page).toHaveURL(/\/results/);
   await expect(async () => {
     await page.reload();
     const revision = region(page, 'Revised results');
@@ -547,7 +575,9 @@ test('a suggestion remains separate from the failure category until accepted', a
     .click();
   await region(page, 'Trials').getByRole('link', { name: 'Trial 1' }).click();
   await expect(region(page, 'Failure category')).toContainText('Wrong tool');
-  await expect(region(page, 'Grader results').getByText('Reference solution')).toBeVisible();
+  await expect(
+    region(page, 'Grader results').getByText('Reference solution', { exact: true }),
+  ).toBeVisible();
 });
 
 test('an engineer compares runs, publishes evidence and shares that version with a decision maker', async ({
@@ -624,7 +654,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'The second model passes more often.',
   );
   await expect(region(page, 'Hypothesis and setup')).toContainText('30 trials');
-  await expect(region(page, 'Results')).toContainText('+100 points');
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
+    '+100 points',
+  );
   await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
@@ -722,7 +754,8 @@ test('an engineer compares runs, publishes evidence and shares that version with
   );
   await expect(page.getByRole('link', { name: /in chat and make live/ })).toHaveCount(0);
   await page.goto(url.pathname + url.search);
-  await region(page, 'Results')
+  await page
+    .getByRole('region', { name: 'Results', exact: true })
     .getByRole('link', { name: /\+100 points/ })
     .first()
     .click();
