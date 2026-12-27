@@ -112,6 +112,7 @@ export class Experiments {
         name: nameOfCopy(source.name),
         ownerId,
         plan: toJson(plan),
+        variable: variableOf(plan.presets),
         copiedFromId: source.id,
       },
       select: { id: true },

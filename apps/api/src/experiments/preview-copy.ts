@@ -4,6 +4,7 @@ import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import type { CopyPreview } from './experiment.schema.js';
 import { findMisfits } from './find-misfits.js';
 import type { Plan } from './plan.js';
+import { variableOf } from './presets.js';
 import { reviewSettings, tasksToPlan, type SettingName } from './settings.js';
 
 /** What the preview shows as components of their own, whether or not they have their defaults. */
@@ -30,6 +31,7 @@ export function previewCopy(
     ...plan.compared,
   ];
   return {
+    variable: variableOf(plan.presets),
     configs: planned.flatMap(({ configVersionId, label }) => {
       const version = configVersions.find(({ versionId }) => versionId === configVersionId);
       if (!version) return [];
