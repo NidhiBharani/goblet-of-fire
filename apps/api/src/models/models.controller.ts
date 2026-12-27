@@ -1,8 +1,8 @@
 import { PlatformCalls } from './platform-calls.js';
 import { draftFromPages } from './web-draft.js';
-import { webDraftSchema,newModelSchema,type ModelDetail } from './models.schema.js';
+import { webDraftSchema, newModelSchema, type ModelDetail } from './models.schema.js';
 import { reported } from './proxy-link.js';
-import { initialContent,families } from './versions.js';
+import { initialContent, families } from './versions.js';
 import { ConflictException } from '@nestjs/common';
 import { templateFor, syncModels } from './discovery.js';
 import { SETTINGS, type Settings } from '../settings.js';
@@ -70,14 +70,20 @@ export class ModelsController {
 
   @Post()
   @Needs('model.manage')
-  async add(@Body({schema:newModelSchema}) input:z.infer<typeof newModelSchema>,@CurrentCaller()caller:Caller){
-    const id=await this.database.$transaction(async tx=>{
-      const {name,reason}=input;
-      const inserted=await tx.modelEntry.createManyAndReturn({data:[{name,state:'draft'}],skipDuplicates:true});
-      const model=inserted[0];
-      if(!model)throw new ConflictException('This proxy name already has a model entry.');
-      const content=initialContent(await families(tx),name);
-      await addVersion(tx,model,content,reason,caller.id);
+  async add(
+    @Body({ schema: newModelSchema }) input: z.infer<typeof newModelSchema>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    const id = await this.database.$transaction(async (tx) => {
+      const { name, reason } = input;
+      const inserted = await tx.modelEntry.createManyAndReturn({
+        data: [{ name, state: 'draft' }],
+        skipDuplicates: true,
+      });
+      const model = inserted[0];
+      if (!model) throw new ConflictException('This proxy name already has a model entry.');
+      const content = initialContent(await families(tx), name);
+      await addVersion(tx, model, content, reason, caller.id);
       return model.id;
     });
     return this.read(id);
@@ -92,12 +98,18 @@ export class ModelsController {
 
   @Get(':id')
   @Needs('model.view')
-  async detail(@Param('id')id:string,@CurrentCaller()caller:Caller):Promise<ModelDetail>{
-    const entry=await this.read(id);
-    const scope=caller.admin?{}:{projectId:{in:caller.roles.map(r=>r.projectId)}};
-    const configs=await this.database.config.findMany({where:{...scope,versions:{some:{modelEntryId:id}}},select:{name:true,id:true,projectId:true}});
-    const runs=await this.database.run.findMany({where:{...scope,configVersion:{modelEntryId:id}},select:{id:true,number:true,projectId:true,experimentId:true}});
-    return {...entry,configs,runs,requiresRescore:false};
+  async detail(@Param('id') id: string, @CurrentCaller() caller: Caller): Promise<ModelDetail> {
+    const entry = await this.read(id);
+    const scope = caller.admin ? {} : { projectId: { in: caller.roles.map((r) => r.projectId) } };
+    const configs = await this.database.config.findMany({
+      where: { ...scope, versions: { some: { modelEntryId: id } } },
+      select: { name: true, id: true, projectId: true },
+    });
+    const runs = await this.database.run.findMany({
+      where: { ...scope, configVersion: { modelEntryId: id } },
+      select: { id: true, number: true, projectId: true, experimentId: true },
+    });
+    return { ...entry, configs, runs, requiresRescore: false };
   }
 
   private async read(id: string) {
