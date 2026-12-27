@@ -4,9 +4,11 @@ import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
+  copySchema,
   draftSchema,
   newExperimentSchema,
   startSchema,
+  type Copy,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -81,9 +83,10 @@ export class ExperimentsController {
   async copy(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
+    @Body({ schema: copySchema }) copy: Copy,
     @CurrentCaller() caller: Caller,
   ): Promise<MadeExperiment> {
-    return this.experiments.copy(projectId, id, caller.id);
+    return this.experiments.copy(projectId, id, copy, caller.id);
   }
 
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
