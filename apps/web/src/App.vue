@@ -9,6 +9,6 @@ const route = useRoute();
 
 <template>
   <UnavailablePage v-if="unavailable" :reason="unavailable" />
-  <RouterView v-else-if="route.meta.bare" />
+  <RouterView v-else-if="route.meta.bare" :key="route.path" />
   <AppShell v-else><RouterView :key="String(route.params['projectId'] ?? '')" /></AppShell>
 </template>

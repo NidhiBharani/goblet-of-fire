@@ -310,6 +310,7 @@ const routes: Record<string, Access> = {
   'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
   'GET /api/adapters': { permission: 'adapter.view' },
   'GET /api/model-entries': { permission: 'model.view' },
+  'GET /api/model-assignments/families-under-test': { permission: 'model.view' },
   'GET /api/projects/:projectId/skills': {
     permission: 'config.view',
     at: inProject(() => 'skills'),

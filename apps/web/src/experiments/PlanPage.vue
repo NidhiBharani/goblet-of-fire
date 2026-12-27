@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { Plan } from '@goblet/api/plan';
+import { holds, useSession } from '../access/session';
+import SavedPlan from './SavedPlan.vue';
 import ExperimentDraft from './ExperimentDraft.vue';
 import OverridesCard from './OverridesCard.vue';
 import PlanConfigs from './PlanConfigs.vue';
@@ -8,6 +10,7 @@ import PresetCard from './PresetCard.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
 import SampleSizeCard from './SampleSizeCard.vue';
 
+const session = useSession();
 defineProps<{ projectId: string; experimentId: string }>();
 
 function setTokenCap(plan: Plan, event: Event) {
@@ -21,7 +24,12 @@ function setTokenCap(plan: Plan, event: Event) {
 </script>
 
 <template>
-  <ExperimentDraft :project-id="projectId" :experiment-id="experimentId">
+  <SavedPlan
+    v-if="!holds(session, 'experiment.run', projectId)"
+    :project-id="projectId"
+    :experiment-id="experimentId"
+  />
+  <ExperimentDraft v-else :project-id="projectId" :experiment-id="experimentId">
     <template #default="{ draft, parts, changedVersions, review }">
       <section class="card field" aria-labelledby="name-heading">
         <h2 id="name-heading">Name</h2>

@@ -25,9 +25,9 @@ export class Refusal extends Error {
 
 /** Calls the API and checks what it answers. Throws a `Refusal` when the answer is no. */
 export async function callApi<T extends z.ZodType>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
-  options: { body?: unknown; answer: T; limitMs?: number },
+  options: { body?: unknown; answer: T; limitMs?: number; showGatewayError?: boolean },
 ): Promise<z.output<T>> {
   const response = await fetch(`/api${path}`, {
     method,
@@ -43,10 +43,14 @@ export async function callApi<T extends z.ZodType>(
     const answer: unknown = await response.json().catch(() => ({}));
     const { message, notReachable } = refusalSchema.catch({}).parse(answer);
     // A fault inside the platform has no message for the person.
-    const words = response.status < 500 || notReachable ? message : undefined;
+    const words =
+      response.status < 500 || notReachable || (response.status === 502 && options.showGatewayError)
+        ? message
+        : undefined;
     throw new Refusal(response.status, words ?? noAnswer, notReachable);
   }
-  return options.answer.parse(response.status === 204 ? undefined : await response.json());
+  const content = await response.text();
+  return options.answer.parse(content ? JSON.parse(content) : undefined);
 }
 
 const noAnswer = 'The platform did not answer. Try again in a moment.';

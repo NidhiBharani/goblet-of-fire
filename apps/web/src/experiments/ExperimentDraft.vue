@@ -1,11 +1,8 @@
 <script setup lang="ts">
+import { modelSchema } from '@goblet/api/models';
 import LoadingState from '../ui/LoadingState.vue';
 import { agentListSchema } from '@goblet/api/agent';
-import {
-  configVersionListSchema,
-  harnessBuildListSchema,
-  modelEntryListSchema,
-} from '@goblet/api/config';
+import { configVersionListSchema, harnessBuildListSchema } from '@goblet/api/config';
 import { experimentSchema } from '@goblet/api/experiment';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import { reviewPlan } from '@goblet/api/plan-review';
@@ -45,7 +42,7 @@ const { data: harnessBuilds, failure: noBuilds } = useAnswer(
 );
 const { data: modelEntries, failure: noModels } = useAnswer(
   () => '/model-entries',
-  modelEntryListSchema,
+  modelSchema.array(),
 );
 const { data: agents, failure: noAgents } = useAnswer(() => inProject('agents'), agentListSchema);
 const { data: taskVersions, failure: noTasks } = useAnswer(
