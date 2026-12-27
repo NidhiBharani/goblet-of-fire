@@ -1290,3 +1290,15 @@ model RubricTest {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([versionId])
 }
+
+model ReportDecision {
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  number Int
+  decision String
+  reason String
+  accountId String @db.Uuid
+  name String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([experimentId, number, at])
+}

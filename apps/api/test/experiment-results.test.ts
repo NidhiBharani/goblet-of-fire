@@ -187,6 +187,24 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     notes: 'Updated',
   });
   expect(await get(report + '/versions/1')).toEqual(first);
+  const decisions = report + '/versions/2/decisions';
+  for (const decision of ['keep', 'drop', 'more_evidence']) {
+    expect(
+      (await platform.admin.call('POST', decisions, { decision, reason: 'Costs changed' })).status,
+    ).toBe(201);
+  }
+  const historyOfDecisions = ['more_evidence', 'drop', 'keep'].map((decision) => ({
+    decision,
+    number: 2,
+    reason: 'Costs changed',
+    name: expect.any(String),
+    at: expect.any(String),
+  }));
+  expect(await get(report + '/versions/2')).toMatchObject({ decisions: historyOfDecisions });
+  expect(await get(report + '/versions/1')).toMatchObject({ decisions: [] });
+  expect(await get(address + '/export?format=json')).toMatchObject({
+    decisions: historyOfDecisions,
+  });
   const row = z.object({
     id: z.string(),
     number: z.number(),
