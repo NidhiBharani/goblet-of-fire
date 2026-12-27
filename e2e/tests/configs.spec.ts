@@ -40,3 +40,19 @@ test('an engineer builds a profile, compares config versions and plans with both
   await expect(page.getByRole('row', { name: /Returns clerk/ })).toContainText('10 main tasks');
   await link('Use in config').click();
 });
+
+test('coverage selects versions in baseline order', async ({ page }) => {
+  await signIn(page, 'engineer');
+  await expect(page.getByRole('heading', { name: 'Coverage matrix' })).toBeVisible();
+  const matrix = page.locator('section').filter({ hasText: 'Coverage matrix' });
+  await expect(matrix).toContainText(/Tested|Untested/);
+  const versions = matrix.getByRole('checkbox');
+  await versions.nth(1).check();
+  await versions.first().check();
+  await page.getByLabel('Experiment name').fill('Coverage selection');
+  await page.getByRole('button', { name: 'Plan experiment' }).click();
+  await expect(
+    page.getByLabel('Baseline', { exact: true }).locator('option:checked'),
+  ).not.toHaveText('None chosen');
+  await expect(page.getByLabel('Config version', { exact: true })).toHaveCount(1);
+});
