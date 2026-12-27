@@ -1,6 +1,22 @@
-import type { Page } from '@playwright/test';
+import { setupLog } from './compose.js';
+import { test, type Page } from '@playwright/test';
 
-/** Signs in on the sign-in page as the first admin or one of the accounts made for tests. */
+// The admin journey exercises the one-time link in the browser. Other selections
+// consume it through HTTP once per worker, without changing the page's cookies.
+let prepared: Promise<void> | undefined;
+export async function setPassword(log: string, password: string): Promise<void> {
+  const token = /\/start\/([\w-]+)/.exec(log)?.[1];
+  if (!token) throw Error('Missing first admin link');
+  const response = await fetch((process.env['PLATFORM_URL'] ?? '') + '/api/password-link/use', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, password }),
+  });
+  if (!response.ok && response.status !== 410)
+    throw Error('Password setup failed (' + String(response.status) + ')');
+}
+
+/** Page requests and navigation share the same cookie jar. */
 export async function signIn(
   page: Page,
   who:
@@ -16,8 +32,12 @@ export async function signIn(
     'no role': ['no-role@test.example', process.env['TEST_ACCOUNTS_PASSWORD']],
   };
   const [email = '', password = ''] = accounts[who];
-  await page.goto('/');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await test.step('Sign in through the API', async () => {
+    prepared ??= setPassword(setupLog(), process.env['ADMIN_PASSWORD'] ?? '');
+    await prepared;
+    const response = await page.request.post('/api/session', { data: { email, password } });
+    if (!response.ok())
+      throw Error('Sign in failed for ' + who + ' (' + String(response.status()) + ')');
+    await page.goto('/');
+  });
 }
