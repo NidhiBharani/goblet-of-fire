@@ -8,6 +8,8 @@ import { Attempts } from './attempts.js';
 import { ChatController } from './chat.controller.js';
 import { ControlNetworkGuard } from './control-network.guard.js';
 import { ModelCalls } from './model-calls.js';
+import { RateLimitsController } from './rate-limits.controller.js';
+import { RateLimits } from './rate-limits.js';
 import { SETTINGS, type Settings } from './settings.js';
 import { StatusController } from './status.controller.js';
 
@@ -42,6 +44,7 @@ export async function startGateway(
 ): Promise<Gateway> {
   const shared = [
     { provide: Attempts, useValue: new Attempts() },
+    { provide: RateLimits, useValue: new RateLimits() },
     { provide: SETTINGS, useValue: settings },
   ];
   const chat = await NestFactory.create<NestExpressApplication>({
@@ -53,7 +56,7 @@ export async function startGateway(
   chat.useBodyParser('json', { limit: '50mb' });
   const control = await NestFactory.create<NestExpressApplication>({
     module: ControlModule,
-    controllers: [AttemptsController, StatusController],
+    controllers: [AttemptsController, RateLimitsController, StatusController],
     providers: shared,
   });
   control.useGlobalGuards(new ControlNetworkGuard());
