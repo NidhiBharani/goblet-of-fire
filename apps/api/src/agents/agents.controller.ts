@@ -20,6 +20,7 @@ import { agentChangeSchema, type AgentChange, type AgentSummary } from './agent.
 const summary = {
   id: true,
   archivedAt: true,
+  ownerId:true,
   name: true,
   profileId: true,
   _count: { select: { tasks: { where: { archivedAt: null } } } },
@@ -30,6 +31,7 @@ export function describeAgent({
   name,
   profileId,
   archivedAt,
+  ownerId,
   _count: { tasks: taskCount },
 }: Omit<AgentSummary, 'warning' | 'taskCount' | 'archivedAt'> & {
   archivedAt?: Date | null;
@@ -39,6 +41,7 @@ export function describeAgent({
     id,
     name,
     profileId,
+    ownerId,
     taskCount,
     ...(archivedAt ? { archivedAt: archivedAt.toISOString() } : {}),
     warning:

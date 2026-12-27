@@ -51,6 +51,7 @@ export async function describeProfile(
   const { instructions, seedMemoryVersionId, skillVersionIds } = version;
   return {
     ...describe(item, version),
+    ownerId:item.ownerId,
     ...(item.archivedAt ? { archivedAt: item.archivedAt.toISOString() } : {}),
     instructions,
     seedMemoryVersionId,
@@ -97,6 +98,7 @@ export async function saveProfile(
   });
   return {
     ...describe(item, version),
+    ownerId:item.ownerId,
     ...(item.archivedAt ? { archivedAt: item.archivedAt.toISOString() } : {}),
     ...content,
     ...parts,

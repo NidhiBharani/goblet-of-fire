@@ -43,6 +43,7 @@ export function describeVersion(version: Version): ConfigSummary {
   return {
     versionId: id,
     configId: config.id,
+    ownerId:config.ownerId,
     ...(config.archivedAt ? { archivedAt: config.archivedAt.toISOString() } : {}),
     name: config.name,
     number,

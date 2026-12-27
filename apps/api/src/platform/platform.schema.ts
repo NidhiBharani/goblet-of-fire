@@ -113,6 +113,6 @@ export const itemAnswer = z.object({
 });
 export const deleteConflict = z.object({
   message: z.string(),
-  dependents: z.array(z.object({ kind: z.string(), id: z.guid(), name: z.string() })),
+  dependents: z.array(z.object({ kind: z.string(), id: z.guid(), name: z.string(), openAt:z.string().startsWith("/projects/") })),
 });
 export type ItemAnswer = z.infer<typeof itemAnswer>;
