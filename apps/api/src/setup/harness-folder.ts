@@ -9,16 +9,22 @@ export interface HarnessFolder {
   testTasks: unknown;
 }
 
-/** Reads the first harness by name, the one setup makes its config on. */
+/** Reads the harness chosen for the sample config. A lone older manifest still works. */
 export function readFirstHarness(harnessesFolder: string): HarnessFolder {
-  const [folder] = readdirSync(harnessesFolder)
+  const folders = readdirSync(harnessesFolder)
     .filter((name) => existsSync(join(harnessesFolder, name, 'manifest.json')))
     .map((name) => join(harnessesFolder, name))
-    .sort();
-  if (folder === undefined) throw new Error(`${harnessesFolder} holds no harness`);
+    .map((folder) => ({
+      folder,
+      manifest: parseHarnessManifest(readJson(join(folder, 'manifest.json'))),
+    }));
+  const defaults = folders.filter(({ manifest }) => manifest.default);
+  const [chosen, another] = defaults.length ? defaults : folders;
+  if (!chosen || another) throw new Error(`${harnessesFolder} must have one default harness`);
+  const { folder, manifest } = chosen;
   const testTasks = join(folder, 'test-tasks.json');
   return {
-    manifest: parseHarnessManifest(readJson(join(folder, 'manifest.json'))),
+    manifest,
     testTasks: existsSync(testTasks) ? readJson(testTasks) : [],
   };
 }

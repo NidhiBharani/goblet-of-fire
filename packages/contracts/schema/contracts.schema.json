@@ -2386,6 +2386,11 @@
           "type": "string",
           "minLength": 1
         },
+        "default": {
+          "description": "Use this harness for the sample config.",
+          "default": false,
+          "type": "boolean"
+        },
         "image": {
           "description": "Its runner image, without a tag.",
           "type": "string",
