@@ -29,6 +29,8 @@ afterAll(async () => {
 
 /** 2 configs x (2 main tasks x 2 trials + 1 other task x 2 trials) = 12 trials, and all pass. */
 const plan = {
+  baseline: 'Script tools',
+  compared: ['Script comparison'],
   main: ['Recall 11, both models', 'Planted file and memory'],
   other: ['Short wait'],
   trialsPerTask: { main: 2, other: 2 },

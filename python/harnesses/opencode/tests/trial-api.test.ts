@@ -22,6 +22,8 @@ test('the trial API runs and reads Order total on Pi and OpenCode', { timeout: 6
     for (const harness of ['pi', 'opencode']) {
       const build = builds.find((candidate) => candidate.name === harness);
       if (!build) throw new Error(`Missing installed build for ${harness}`);
+      const refused=await platform.admin.call('POST',project+'/configs',{name:'Unsupported memory '+harness,harnessBuildId:build.id,modelEntryId:sample.modelEntryId,settings:{memoryMode:'on'},reason:'Check memory support'});
+      expect(refused).toMatchObject({status:400,body:{refusals:[{setting:'memoryMode',reason:expect.stringMatching(/memory/i)}]}});
       const created = await platform.admin.call('POST', `${project}/configs`, {
         name: `Order total with ${harness}`,
         harnessBuildId: build.id,

@@ -39,6 +39,13 @@ export async function readComparisonRequest(
     : plan.compared;
   if (baselineId === null || seed === null) throw new Error('The plan is not locked');
   const { byTask } = await taskGroups(database, plan);
+  const shared = await database.configVersion.findMany({
+    where: {
+      runs: { some: { experimentId } },
+      settings: { path: ['memoryMode'], equals: 'shared' },
+    },
+    select: { id: true },
+  });
   const trials = await readTrials(database, experimentId, pair);
   const trialsOf = (configVersionId: string, taskVersionId: string) =>
     trials.get(keyOf({ configVersionId, taskVersionId })) ?? [];
@@ -65,6 +72,7 @@ export async function readComparisonRequest(
     minimum_difference:
       analysis.minimumDifference === null ? null : analysis.minimumDifference / 100,
     maximum_unscored: analysis.maximumUnscored / 100,
+    shared_memory: shared.map(({ id }) => id),
     cancelled: cancelled(state),
     seed,
   };

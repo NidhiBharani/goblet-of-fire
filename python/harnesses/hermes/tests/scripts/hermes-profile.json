@@ -1,0 +1,43 @@
+{
+  "replies": [
+    {
+      "text": "Missing instructions.",
+      "usage": {
+        "prompt_tokens": 900,
+        "completion_tokens": 12
+      }
+    }
+  ],
+  "forbidden_tools": [
+    "terminal",
+    "execute_code"
+  ],
+  "when_system_contains": {
+    "text": "Report the quantity.",
+    "then": {
+      "replies": [
+        {
+          "tool_calls": [
+            {
+              "name": "skill_view",
+              "arguments": {
+                "name": "total"
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 30
+          }
+        },
+        {
+          "text": "Profile applied.",
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 12
+          }
+        }
+      ]
+    }
+  }
+}

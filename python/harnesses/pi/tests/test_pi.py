@@ -21,13 +21,14 @@ def test_tells_the_whole_story_in_order(trials: Trials) -> None:
     assert [getattr(event, "sender", event.type) for event in events] == [
         "session_started",
         "system",
+        "skill_offered",
         "user",
         "tool_call",
         "tool_result",
         "assistant",
         "session_ended",
     ]
-    system, call = events[1], events[3]
+    system, call = events[1], events[4]
     assert isinstance(system, MessageEvent)
     assert "You are a coding assistant running inside pi" in system.text
     assert isinstance(call, ToolCall)
@@ -71,6 +72,7 @@ def test_reports_what_became_of_the_files(trials: Trials) -> None:
             {"path": "odd\ufffd", "content": ""},
         ],
         "removed_files": ["gone.txt"],
+        "memory_files": None,
     }
 
 

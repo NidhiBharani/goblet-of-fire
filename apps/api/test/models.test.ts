@@ -162,7 +162,6 @@ async function parts() {
 }
 
 test('config options intersect limits, explain conditional and unavailable settings and honor a pair override', async () => {
-  const memoryReason: unknown = expect.stringMatching(/memory/i);
   const { build, model, path } = await parts();
   expect(await read(path)).toMatchObject({
     temperature: {
@@ -172,7 +171,7 @@ test('config options intersect limits, explain conditional and unavailable setti
     },
     thinkingEffort: { values: ['none', 'low', 'high', 'max'], appliedBy: 'gateway' },
     maxOutputTokens: { min: 1, max: 393216 },
-    memoryMode: { allowed: false, reason: memoryReason },
+    memoryMode: { allowed: true, values: ['on', 'on_from_seed', 'shared', 'off'] },
   });
   const url = '/api/capability-entries/adapter/' + build.name + '/versions';
   const adapter = z.array(capabilityVersionSchema).parse(await read(url.slice(5)))[0]?.entry;
