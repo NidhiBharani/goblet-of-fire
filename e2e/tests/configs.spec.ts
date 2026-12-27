@@ -189,12 +189,8 @@ test('an engineer builds a profile, compares config versions and plans with both
   await select('Compare with').selectOption({ label: 'Version 2' });
   await field('Experiment name').fill('Returns comparison');
   await button('Plan experiment').click();
-  await expect(select('Baseline').locator('option:checked')).toHaveText(
-    'Returns policy, version 1',
-  );
-  await expect(select('Config version').locator('option:checked')).toHaveText(
-    'Returns policy, version 2',
-  );
+  await expect(select('Baseline').locator('option:checked')).toHaveText('Returns policy v1');
+  await expect(select('Config version').locator('option:checked')).toHaveText('Returns policy v2');
   await link('Settings').click();
   await expect(select('Memory, Baseline')).toHaveValue('on_from_seed');
   await expect(select('Behaviour profile, Baseline').locator('option:checked')).toHaveText(
