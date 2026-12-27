@@ -39,7 +39,7 @@ export class InspectionController {
         files.push({
           path,
           change: before === null ? 'created' : 'changed',
-          before: content === null ? null : before,
+          before,
           after: content,
           sizeBefore: before === null ? null : Buffer.byteLength(before),
           sizeAfter: content === null ? (size ?? null) : Buffer.byteLength(content),
