@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { NetworkPolicy } from '../src/tasks/task.schema.js';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
 import {
   fourAttempts,
   lastAttempt,
@@ -329,6 +331,69 @@ test('trials at once under different policies each get their own', async () => {
     lastAttempt(trial).networkUse?.requests.map((request) => request.allowed),
   );
   expect(allowed).toEqual([[true, false], [false, true], [true, true], undefined]);
+});
+
+test("in an experiment a Limited task reaches its domains that the experiment's list holds, and nothing else", async () => {
+  await platform.setLimits({ addresses: ['allowed.example', 'other.example'] });
+  const neighbour = await startInView(await addProbe({ networkPolicy: 'internet', waits: true }));
+  const itsAddress = `${await platform.addressInside(neighbour.container)} 8000`;
+  const [host = '', port = ''] = itsAddress.split(' ');
+  await runInTrial(neighbour.container, waitToConnect(host, port));
+  const site = await platform.addressInside(`${platform.name}-stand-in-sites-1`, 'egress');
+  const refusedOnes = [
+    // On the experiment's list, but not one of the task's domains.
+    'other.example 80',
+    `${site} 80`,
+    itsAddress,
+    ...(await platformAddresses()),
+    ...notPublic,
+  ];
+  const task = await addProbe({
+    networkPolicy: 'limited',
+    allowedDomains: ['allowed.example'],
+    addresses: ['allowed.example 80', ...refusedOnes, ...Object.keys(beside)],
+  });
+  const { admin, project } = platform;
+
+  const closed = await makeDraft(admin, project, { main: [task] });
+  expect(await admin.call('POST', `${closed}/start`)).toMatchObject({
+    status: 409,
+    body: {
+      message: `The plan is not ready. ${task} needs allowed.example, which is not in the outside addresses.`,
+    },
+  });
+
+  const addresses = ['allowed.example', 'other.example'];
+  const open = await makeDraft(admin, project, { main: [task], execution: { addresses } });
+  expect((await admin.call('POST', `${open}/start`)).status).toBe(202);
+  await vi.waitFor(
+    async () => {
+      expect((await readExperiment(admin, open)).state).toBe('completed');
+    },
+    { timeout: 120_000, interval: 500 },
+  );
+
+  const { body } = await admin.call('GET', `${open}/trials`);
+  const trials = experimentTrialsSchema.parse(body);
+  expect(trials).toHaveLength(2);
+  for (const { id } of trials) {
+    const trial = await platform.readTrial(id);
+    expect(findings(trial)).toEqual({
+      'allowed.example 80': reachedByProxy,
+      ...each(refusedOnes, refused),
+      ...beside,
+    });
+    expect(trial).toMatchObject({
+      networkPolicy: 'limited',
+      allowedDomains: ['allowed.example'],
+      terms: { addresses },
+    });
+  }
+  const list = `cd /workspace && echo gateway 3000 > list && mv list probe-addresses.txt`;
+  for (const command of [list, waitUntilProbed, letGo]) {
+    await runInTrial(neighbour.container, command);
+  }
+  await platform.waitForEnd(neighbour.id);
 });
 
 /** The status the orchestrator gets when it asks for the rule of a trial's container. */

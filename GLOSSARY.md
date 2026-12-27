@@ -127,7 +127,7 @@ One execution of a **Trial** in its own container. A **Trial** has one, plus a n
 _Avoid_: retry (as a noun), rerun
 
 **Trial terms**:
-What one **Trial** may use, saved with it when it is made: its time limit, processors, memory, disk and retries after platform faults.
+What one **Trial** may use, saved with it when it is made: its time limit, processors, memory, disk and retries after platform faults, and in an **Experiment** the outside addresses. An **Experiment's** come from its locked **Plan**.
 _Avoid_: quota, resource config
 
 **Trial result**:
