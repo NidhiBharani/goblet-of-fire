@@ -18,6 +18,7 @@
     "./config": "./src/configs/config.schema.ts",
     "./config-difference": "./src/configs/config-difference.ts",
     "./experiment": "./src/experiments/experiment.schema.ts",
+    "./experiment-options": "./src/experiments/options.schema.ts",
     "./estimate": "./src/experiments/estimate.ts",
     "./experiment-limits": "./src/experiment-limits/experiment-limits.schema.ts",
     "./over-limit": "./src/experiment-limits/over-limit.ts",

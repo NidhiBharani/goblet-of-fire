@@ -1,0 +1,68 @@
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
+const testPassword = newPassword();
+let platform: Platform;
+let app: NestExpressApplication;
+let admin: Visitor;
+let engineer: Visitor;
+let secondEngineer: Visitor;
+let project: string;
+
+beforeAll(async () => {
+  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
+  const started = await platform.startApi();
+  ({ app } = started);
+  admin = new Visitor(started.origin);
+  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  engineer = new Visitor(started.origin);
+  await engineer.signIn('engineer@test.example', testPassword);
+  secondEngineer = new Visitor(started.origin);
+  await secondEngineer.signIn('second-engineer@test.example', testPassword);
+  project = await sampleProject(engineer);
+});
+
+afterAll(async () => {
+  await app.close();
+  await platform.stop();
+});
+
+const small = { main: ['Recall 01, second model only'] };
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
+import { gridAnswerSchema } from '../src/experiments/options.schema.js';
+
+const path = () => `/api/projects/${project}`;
+const versions = async () =>
+  configVersionListSchema.parse((await engineer.call('GET', path() + '/config-versions')).body);
+test('a grid previews without writing, excludes the baseline and invalid values and reuses versions', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const { plan } = await readExperiment(engineer, address);
+  const before = await versions();
+  const base = before.find((v) => v.versionId === plan.baselineId);
+  if (!base) throw new Error('Missing baseline');
+  const models = [...new Set(before.map((v) => v.modelEntryId))].slice(0, 2);
+  const grid = {
+    baselineId: base.versionId,
+    harnessBuildIds: [base.harnessBuildId],
+    modelEntryIds: models,
+    settings: { stepBudget: [base.settings.stepBudget, 41, 42, -1] },
+  };
+  const apply = async (suffix = '') =>
+    gridAnswerSchema.parse((await engineer.call('POST', address + '/grid' + suffix, grid)).body);
+  const preview = await apply('/preview');
+  expect(preview.leftOut.some((c) => c.reason.includes('baseline'))).toBe(true);
+  expect(preview.leftOut.filter((c) => c.composition.settings.stepBudget === -1)).toHaveLength(
+    models.length,
+  );
+  expect(preview.trials).toBe(models.length * 3);
+  expect(preview.configs.some((c) => c.configVersionId === null)).toBe(true);
+  expect(await versions()).toEqual(before);
+  expect((await readExperiment(engineer, address)).plan).toEqual(plan);
+  const made = await apply();
+  expect(made.estimate.costUsd).toBe(preview.estimate.costUsd);
+  expect((await apply()).configs).toEqual(made.configs);
+  expect(
+    (await readExperiment(engineer, address)).plan.compared.map((c) => c.configVersionId),
+  ).toEqual(made.configs.map((c) => c.configVersionId));
+});
