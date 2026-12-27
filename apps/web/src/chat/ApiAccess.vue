@@ -133,10 +133,10 @@ function revoke(id: string) {
     </p>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <template #actions>
-      <button class="button" :disabled="busy" @click="revoking = undefined">Cancel</button>
       <button class="button primary" :disabled="busy" @click="revoke(revoking.id)">
         Revoke key
       </button>
+      <button class="button" :disabled="busy" @click="revoking = undefined">Cancel</button>
     </template>
   </ModalDialog>
   <ModalDialog v-if="open" v-slot="{ close: dismiss }" title="Create key" @close="close">
