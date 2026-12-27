@@ -52,6 +52,13 @@ export class ReportController {
       ),
     };
   }
+  private async publication(row: { publishedAt: Date; publishedById: string }) {
+    const { name } = await this.db.account.findUniqueOrThrow({
+      where: { id: row.publishedById },
+      select: { name: true },
+    });
+    return { at: row.publishedAt, by: name };
+  }
   private async published(p: Address, q: Choice, number?: number) {
     const row = await this.db.reportVersion.findFirst({
       where: { experimentId: p.experimentId, ...(number ? { number } : {}) },
@@ -61,7 +68,7 @@ export class ReportController {
     return present(
       snapshotSchema.parse(row.snapshot),
       row.number,
-      row.publishedAt,
+      await this.publication(row),
       left(q),
       await decisions(this.db, p.experimentId, row.number),
     );
@@ -172,6 +179,6 @@ export class ReportController {
         },
       });
     });
-    return present(r, row.number, row.publishedAt, left(q));
+    return present(r, row.number, { at: row.publishedAt, by: caller.name }, left(q));
   }
 }

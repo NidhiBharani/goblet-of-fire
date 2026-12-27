@@ -213,7 +213,7 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     expect.objectContaining({ id: agentId, configVersionId: saved, calls: 4 }),
   ]);
   expect((await admin.call('GET', root + '/dashboard')).body).toMatchObject({
-    liveUsage: { period: 'Last 7 days', value: 4 },
+    liveUsage: { period: 'Last 7 days', value: 4, callsByDay: [0, 0, 0, 0, 0, 0, 4] },
     liveConfigs: expectedLiveconfigs,
   });
   const archived = root + '/items/agent/' + agentId;

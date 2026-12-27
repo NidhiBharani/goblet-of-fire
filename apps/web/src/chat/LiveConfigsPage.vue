@@ -8,7 +8,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { plainWords } from '../ui/words';
+import { harnessText, plainWords } from '../ui/words';
 import SettingsList from '../configs/SettingsList.vue';
 import ChatTabs from './ChatTabs.vue';
 import { liveConfigs } from './answers';
@@ -54,7 +54,7 @@ const { data: agents, failure } = useAnswer(() => root + '/live-configs', liveCo
                 <p class="muted">{{ agent.live.reason }}</p></template
               >
             </td>
-            <td>{{ agent.live.harness }}</td>
+            <td>{{ harnessText(agent.live.harness) }}</td>
             <td>{{ agent.live.model }}</td>
             <td>
               <details>

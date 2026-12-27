@@ -3,7 +3,7 @@ import { configSettingsSchema, settingNames, thinkingEfforts } from '@goblet/api
 import { computed } from 'vue';
 import FormField from '../ui/FormField.vue';
 import LockedChoices from '../ui/LockedChoices.vue';
-import { inWords, plainWords } from '../ui/words';
+import { harnessBuild, inWords, plainWords } from '../ui/words';
 import type { Choices } from './answers';
 import { selection, pairFor, profileNames, type Selection } from './setup';
 
@@ -49,7 +49,7 @@ const lockedChoices = computed(() => {
   const { configs, harnessBuilds, models } = props.options;
   const all: { name: string; reason: string | null }[] = [
     ...configs.map((c) => ({ name: c.name + ' v' + String(c.version), reason: c.reason })),
-    ...harnessBuilds.map((b) => ({ name: b.name + ' ' + b.version, reason: b.reason })),
+    ...harnessBuilds.map((b) => ({ name: harnessBuild(b), reason: b.reason })),
     ...models.map((m) => ({ name: m.name, reason: modelReason(m.id) })),
     ...(locked('memoryMode')
       ? []
@@ -139,7 +139,7 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
             :value="b.id"
             :disabled="!!b.reason"
           >
-            {{ b.name }} {{ b.version }}
+            {{ harnessBuild(b) }}
           </option>
         </select>
       </FormField>
