@@ -178,10 +178,13 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(figure(page, 'Qwen')).toHaveText('90.9%');
   await expect(page).toHaveURL(new RegExp(`${address}/results$`));
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  const row = page.getByRole('row').filter({ hasText: 'Verdict' }).filter({ hasText: 'Engineer' });
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'Verdict', exact: true }) })
+    .filter({ hasText: 'Engineer' });
   await expect(row).toContainText('Better');
   await leftOut.click();
-  await expect(row).toContainText('Left out · 2 awaiting diagnosis');
+  await expect(row).toContainText('Left out: 2 awaiting diagnosis');
   await row.getByRole('link').click();
   await expect(figure(page, 'Qwen')).toHaveText('100%');
   await tabs.getByRole('link', { name: 'Validity' }).click();
@@ -682,7 +685,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
     /Experiment spend: \$[\d.]+, (against \$[\d.]+ estimated|not estimated)\. Agents \$|Experiment spend is unknown, because/,
   );
   await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
-  await page.getByLabel('Conclusion', { exact: true }).fill('It recalled the orders.');
+  await page.getByRole('textbox', { name: 'Conclusion', exact: true }).fill('It recalled the orders.');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.reload();
