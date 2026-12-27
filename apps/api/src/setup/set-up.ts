@@ -1,3 +1,4 @@
+import { installSamples } from './samples.js';
 import { prepareModels } from '../models/versions.js';
 import { importCapabilities } from '../capabilities/entries.js';
 import { writePasswordLink } from '../accounts/password-links.js';
@@ -12,6 +13,7 @@ import { prepareTestExperiments } from './test-experiments.js';
 import { prepareTestTasks } from './test-tasks.js';
 
 interface SetupOptions {
+  singleTaskFixture?: boolean;
   /** Write a new link for the first admin, even if theirs still works or they have a password. */
   newLink: boolean;
   /** Writes one line to the setup log. */
@@ -22,7 +24,10 @@ interface SetupOptions {
 const SETUP_LOCK = 4_160;
 
 /** Prepares the platform's data. It runs on every start and changes nothing that is already there. */
-export async function setUp(settings: Settings, { newLink, write }: SetupOptions): Promise<void> {
+export async function setUp(
+  settings: Settings,
+  { newLink, write, singleTaskFixture = false }: SetupOptions,
+): Promise<void> {
   const database = new Database(settings);
   try {
     const lines = await database.$transaction(async (transaction) => {
@@ -31,7 +36,9 @@ export async function setUp(settings: Settings, { newLink, write }: SetupOptions
       const { harnessesFolder } = settings;
       await registerBuilds(transaction, harnessesFolder);
       await importCapabilities(transaction, harnessesFolder);
-      const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder);
+      const fixture = singleTaskFixture || settings.testTasks;
+      const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder, fixture);
+      if (!fixture) await installSamples(transaction, sample.id, admin.id, settings);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
         await prepareTestConfigs(transaction, sample.id, admin.id);

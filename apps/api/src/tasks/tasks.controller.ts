@@ -1,4 +1,5 @@
 import { versionLabel } from '../reviews/labels.js';
+import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
 import { taskRow, replies, replyCount } from '../trail/sources.js';
 import type { TaskHistory } from '../trail/trail.schema.js';
@@ -349,9 +350,17 @@ export class TasksController {
   @Get('task-versions/:versionId/validation')
   @Needs('task.view', projectInAddress)
   async validation(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
-    const v = (await this.version(p)).validation;
-    if (!v) return null;
-    const result = validationSchema.parse(v);
+    const version = await this.version(p);
+    const v = version.validation;
+    const memory =
+      Array.isArray(version.sessions) && version.sessions.length > 1
+        ? await memoryCheck(this.db, p.versionId)
+        : null;
+    if (!v && !memory?.trialIds?.length) return null;
+    const result = validationSchema.parse(
+      v ?? { versionId: p.versionId, state: 'waiting', checks: [] },
+    );
+    if (memory) result.checks.push(memory);
     if (hidden(caller, p.projectId)) for (const check of result.checks) check.grade = null;
     return {
       ...result,

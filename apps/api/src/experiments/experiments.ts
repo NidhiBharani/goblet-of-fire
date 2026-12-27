@@ -849,12 +849,6 @@ export class Experiments {
       : null;
     if (plan.tasks.some((t) => !set?.taskVersionIds.includes(t.taskVersionId)))
       throw new ConflictException('Choose tasks from one published version.');
-    const versions = await database.taskVersion.findMany({
-      where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
-      select: { sessions: true },
-    });
-    if (versions.some((v) => Array.isArray(v.sessions) && v.sessions.length > 1))
-      throw new ConflictException('Running several sessions needs TSK-03.');
     if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...readiness.filter(isObstacle).map(({ text }) => `${text}.`),

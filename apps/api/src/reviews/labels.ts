@@ -1,5 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import { labelSchema, reviewsSchema, type ReviewLabel } from './label.schema.js';
+import { labelSchema, reviewModeSchema, reviewsSchema, type ReviewLabel } from './label.schema.js';
 
 export function versionLabel(
   source: string,
@@ -9,16 +9,19 @@ export function versionLabel(
   const status = state?.state ?? 'draft';
   if (state?.review && !['draft', 'not_reviewed'].includes(status))
     return labelSchema.parse({ ...labelSchema.parse(state.review), state: status });
+  // A shipped version is accepted with no review of its own, and keeps the mode it came with.
+  if (source === 'shipped' && ['accepted', 'not_reviewed', 'replaced'].includes(status))
+    return {
+      state: status,
+      mode: reviewModeSchema.parse(mode),
+      label: 'came with the platform',
+      dismissed: [],
+    };
   const ready = ['not_reviewed', 'replaced'].includes(status);
   return labelSchema.parse({
     state: status,
     mode: ready ? 'none' : mode,
-    label:
-      ready && source === 'shipped'
-        ? 'came with the platform'
-        : ready || mode === 'none'
-          ? 'not reviewed'
-          : 'review not finished',
+    label: ready || mode === 'none' ? 'not reviewed' : 'review not finished',
     dismissed: [],
   });
 }

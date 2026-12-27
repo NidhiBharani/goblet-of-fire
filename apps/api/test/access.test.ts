@@ -685,6 +685,19 @@ const routes: Record<string, Access> = {
     permission: 'task.edit',
     at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
   },
+  // Allowed callers reach the single-session refusal without starting a pilot.
+  'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required/estimate': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required/estimate`),
+    body: ({ configVersionId }) => ({ configVersionId }),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required`),
+    body: ({ configVersionId }) => ({ configVersionId, estimateId: 'stale' }),
+    refusedWith: 409,
+  },
   'POST /api/projects/:projectId/task-versions/:versionId/ready': {
     permission: 'task.edit',
     at: inProject((p) => `task-versions/${p.taskVersionId}/ready`),
