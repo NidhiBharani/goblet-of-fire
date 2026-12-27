@@ -32,18 +32,7 @@ export async function earlierExperiments(
       where: { id: followsId, projectId },
       include: { results: true },
     });
-    const plan = planSchema.parse(attempt.plan);
-    const comparisons = await verdicts(db, attempt);
-    history.push({
-      id: attempt.id,
-      name: attempt.name,
-      verdicts: comparisons.map((c) => ({
-        configVersionId: c.config,
-        label: plan.compared.find((v) => v.configVersionId === c.config)?.label ?? c.config,
-        verdict: c.verdict,
-        mainTasks: c.main_tasks?.tasks ?? null,
-      })),
-    });
+    history.push(describeEarlier(attempt, await verdicts(db, attempt)));
     followsId = attempt.followsId;
   }
   return history;
@@ -120,4 +109,21 @@ export async function followUp(
     },
   });
   return { id: draft.id, missingTasks, atLeast, trialsPerMainTask: size.request.trials };
+}
+
+export function describeEarlier(
+  attempt: { id: string; name: string; plan: unknown },
+  comparisons: Awaited<ReturnType<typeof verdicts>>,
+) {
+  const plan = planSchema.parse(attempt.plan);
+  return {
+    id: attempt.id,
+    name: attempt.name,
+    verdicts: comparisons.map((c) => ({
+      configVersionId: c.config,
+      label: plan.compared.find((v) => v.configVersionId === c.config)?.label ?? c.config,
+      verdict: c.verdict,
+      mainTasks: c.main_tasks?.tasks ?? null,
+    })),
+  };
 }
