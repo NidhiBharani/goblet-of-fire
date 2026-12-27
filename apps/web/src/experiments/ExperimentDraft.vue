@@ -114,10 +114,13 @@ const estimate = computed(() => {
   const saved = experiment.value;
   if (!saved || !draft.value || !parts.value) return null;
   if (saved.lock) return saved.estimate;
-  const earlier = { ...saved.trialAverages };
+  const changedIds = new Set<string>();
   for (const change of draft.value.configChanges) {
-    if (changesAnything(parts.value, change)) delete earlier[change.configVersionId];
+    if (changesAnything(parts.value, change)) changedIds.add(change.configVersionId);
   }
+  const earlier = Object.fromEntries(
+    Object.entries(saved.trialAverages ?? {}).filter(([id]) => !changedIds.has(id)),
+  );
   return estimatePlan(draft.value.plan, changedVersions.value, earlier);
 });
 const review = computed(() =>

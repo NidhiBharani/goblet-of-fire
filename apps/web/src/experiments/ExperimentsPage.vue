@@ -52,8 +52,9 @@ function filter(key: string) {
       return typeof value === 'string' ? value : '';
     },
     set: (value: string) => {
-      filters.value = { ...filters.value, [key]: value };
-      if (!value) delete filters.value[key];
+      const { [key]: previous, ...other } = filters.value;
+      if (previous === value) return;
+      filters.value = value ? { ...other, [key]: value } : other;
       void router.replace({ query: filters.value });
     },
   });

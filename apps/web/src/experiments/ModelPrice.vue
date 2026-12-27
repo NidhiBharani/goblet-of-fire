@@ -10,11 +10,13 @@ function update(key: keyof Price, event: Event) {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
   if (input.value && input.validity.valid) pair.value[key] = input.valueAsNumber;
-  else delete pair.value[key];
+  else if (key === 'inputUsdPerMillion') delete pair.value.inputUsdPerMillion;
+  else delete pair.value.outputUsdPerMillion;
   const { inputUsdPerMillion, outputUsdPerMillion } = pair.value;
-  if (inputUsdPerMillion === undefined || outputUsdPerMillion === undefined)
-    delete prices.value[props.id];
-  else prices.value[props.id] = { inputUsdPerMillion, outputUsdPerMillion };
+  if (inputUsdPerMillion === undefined || outputUsdPerMillion === undefined) {
+    const { [props.id]: previous, ...others } = prices.value;
+    if (previous) prices.value = others;
+  } else prices.value[props.id] = { inputUsdPerMillion, outputUsdPerMillion };
 }
 </script>
 <template>
