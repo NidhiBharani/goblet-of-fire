@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from '../ui/DataTable.vue';
 import type { AgentSummary } from '@goblet/api/agent';
 import type { Plan } from '@goblet/api/plan';
 import type { PlanReview } from '@goblet/api/plan-review';
@@ -152,66 +153,64 @@ const size = computed(() => {
       <p class="size">{{ size }}</p>
     </div>
     <p v-if="covered.length === 0" class="muted">Tasks appear once an agent is chosen.</p>
-    <div v-else class="scroll list">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">
-              <label class="box">
-                <input
-                  type="checkbox"
-                  aria-label="Use all shown"
-                  v-bind="allShown.used"
-                  @change="useAll(shown, checkedOf($event))"
-                />
-                Used
-              </label>
-            </th>
-            <th scope="col">
-              <label class="box">
-                <input
-                  type="checkbox"
-                  aria-label="Main all shown"
-                  v-bind="allShown.main"
-                  @change="markAll(shown, checkedOf($event))"
-                />
-                Main
-              </label>
-            </th>
-            <th scope="col">Task</th>
-            <th scope="col">Version</th>
-            <th scope="col">Agent</th>
-            <th scope="col">Focus</th>
-            <th scope="col">Measures</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="task in shown" :key="task.versionId">
-            <td>
+    <DataTable v-else class="list" :min-width="640">
+      <thead>
+        <tr>
+          <th scope="col">
+            <label class="box">
               <input
                 type="checkbox"
-                :aria-label="`Use ${task.name}`"
-                :checked="isUsed(task)"
-                @change="useAll([task], checkedOf($event))"
+                aria-label="Use all shown"
+                v-bind="allShown.used"
+                @change="useAll(shown, checkedOf($event))"
               />
-            </td>
-            <td>
+              Used
+            </label>
+          </th>
+          <th scope="col">
+            <label class="box">
               <input
                 type="checkbox"
-                :aria-label="`Main ${task.name}`"
-                :checked="isMain(task)"
-                @change="markAll([task], checkedOf($event))"
+                aria-label="Main all shown"
+                v-bind="allShown.main"
+                @change="markAll(shown, checkedOf($event))"
               />
-            </td>
-            <th scope="row">{{ task.name }}</th>
-            <td>{{ task.number }}</td>
-            <td>{{ task.agent.name }}</td>
-            <td>{{ task.tags.focus }}</td>
-            <td>{{ measureNames[task.tags.measures] }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+              Main
+            </label>
+          </th>
+          <th scope="col">Task</th>
+          <th scope="col">Version</th>
+          <th scope="col">Agent</th>
+          <th scope="col">Focus</th>
+          <th scope="col">Measures</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="task in shown" :key="task.versionId">
+          <td>
+            <input
+              type="checkbox"
+              :aria-label="`Use ${task.name}`"
+              :checked="isUsed(task)"
+              @change="useAll([task], checkedOf($event))"
+            />
+          </td>
+          <td>
+            <input
+              type="checkbox"
+              :aria-label="`Main ${task.name}`"
+              :checked="isMain(task)"
+              @change="markAll([task], checkedOf($event))"
+            />
+          </td>
+          <th scope="row">{{ task.name }}</th>
+          <td>{{ task.number }}</td>
+          <td>{{ task.agent.name }}</td>
+          <td>{{ task.tags.focus }}</td>
+          <td>{{ measureNames[task.tags.measures] }}</td>
+        </tr>
+      </tbody>
+    </DataTable>
   </section>
 </template>
 
@@ -260,10 +259,6 @@ const size = computed(() => {
 .list {
   max-height: 420px;
   overflow-y: auto;
-}
-
-table {
-  min-width: 640px;
 }
 
 input[type='checkbox'] {

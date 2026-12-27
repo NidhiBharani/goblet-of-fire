@@ -12,7 +12,7 @@ import {
 import { whoSet } from '@goblet/api/over-limit';
 import { measureNames, measureSchema, type TaskVersionSummary } from '@goblet/api/task';
 import { computed } from 'vue';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import ChoiceButtons from './ChoiceButtons.vue';
 import SettingRow from './SettingRow.vue';
 

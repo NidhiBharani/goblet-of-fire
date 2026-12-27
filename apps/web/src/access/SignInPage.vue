@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { reasonOf } from '../api/call-api';
 import AuthLayout from './AuthLayout.vue';
-import ErrorNote from './ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import ExampleResult from './ExampleResult.vue';
 import { signIn } from './session';
 

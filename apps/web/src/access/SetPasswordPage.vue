@@ -4,7 +4,7 @@ import { onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { reasonOf } from '../api/call-api';
 import AuthLayout from './AuthLayout.vue';
-import ErrorNote from './ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { readPasswordLink, usePasswordLink } from './session';
 
 const props = defineProps<{ token: string }>();

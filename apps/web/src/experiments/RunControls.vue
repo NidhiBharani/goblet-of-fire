@@ -1,21 +1,17 @@
 <script setup lang="ts">
+import ModalDialog from '../ui/ModalDialog.vue';
 import type { ExperimentState } from '@goblet/api/experiment';
-import { useTemplateRef } from 'vue';
+import { ref } from 'vue';
 
 /** Pauses, resumes and cancels a run. For someone who may, while the experiment is not over. */
 defineProps<{ state: ExperimentState; busy: boolean }>();
 const emit = defineEmits<{ control: [name: 'pause' | 'resume' | 'cancel'] }>();
-const dialog = useTemplateRef<HTMLDialogElement>('dialog');
-
-function cancel(): void {
-  dialog.value?.close();
-  emit('control', 'cancel');
-}
+const confirming = ref(false);
 </script>
 
 <template>
   <div class="page-actions">
-    <button class="button" type="button" :disabled="busy" @click="dialog?.showModal()">
+    <button class="button" type="button" :disabled="busy" @click="confirming = true">
       Cancel run
     </button>
     <button
@@ -36,7 +32,13 @@ function cancel(): void {
     >
       Resume
     </button>
-    <dialog ref="dialog" class="card" aria-labelledby="cancel-run">
+    <ModalDialog
+      v-if="confirming"
+      v-slot="{ close }"
+      class="confirmation"
+      labelled-by="cancel-run"
+      @close="confirming = false"
+    >
       <div class="stack">
         <h2 id="cancel-run">Cancel run</h2>
         <p>
@@ -44,24 +46,27 @@ function cancel(): void {
           that are going end now. Finished trials can still be read, but there is no verdict.
         </p>
         <div class="page-actions">
-          <button class="button" type="button" @click="dialog?.close()">Go back</button>
-          <button class="button danger" type="button" @click="cancel">Cancel for good</button>
+          <button class="button" type="button" @click="close()">Go back</button>
+          <button
+            class="button danger"
+            type="button"
+            @click="
+              close();
+              emit('control', 'cancel');
+            "
+          >
+            Cancel for good
+          </button>
         </div>
       </div>
-    </dialog>
+    </ModalDialog>
   </div>
 </template>
 
 <style scoped>
-dialog {
+.confirmation {
   max-width: 420px;
-  color: var(--text);
 }
-
-dialog::backdrop {
-  background: rgb(20 22 31 / 40%);
-}
-
 .danger {
   color: var(--bad);
 }

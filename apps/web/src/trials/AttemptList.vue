@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TrialAnswer } from '@goblet/api/trial';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import { trialResults, trialStates } from './trial-results';
 
 /** The attempts of a trial that was tried again, to choose whose timeline is shown. */

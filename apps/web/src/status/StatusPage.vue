@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import PageHead from '../ui/PageHead.vue';
+import DataTable from '../ui/DataTable.vue';
 import { computed } from 'vue';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import {
   useServiceStatus,
   type ProxyLinkState,
@@ -65,77 +67,62 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <header>
-    <h1>Setup</h1>
-    <span role="status">
-      <StateBadge v-if="summary" :tone="summary.tone">{{ summary.label }}</StateBadge>
-    </span>
-  </header>
+  <PageHead title="Setup">
+    <template #state
+      ><span role="status">
+        <StateBadge v-if="summary" :tone="summary.tone">{{ summary.label }}</StateBadge>
+      </span></template
+    >
+  </PageHead>
   <section class="card" aria-labelledby="checklist">
     <h2 id="checklist">Setup checklist</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col" class="service">Component</th>
-            <th scope="col" class="state">Status</th>
-            <th scope="col">Detail</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">Proxy link</th>
-            <td>
-              <StateBadge :tone="proxyLinkStates[proxyLink].tone">
-                {{ proxyLinkStates[proxyLink].label }}
-              </StateBadge>
-            </td>
-            <td>{{ proxyLinkStates[proxyLink].detail }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable :min-width="520" fixed>
+      <thead>
+        <tr>
+          <th scope="col" class="service">Component</th>
+          <th scope="col" class="state">Status</th>
+          <th scope="col">Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Proxy link</th>
+          <td>
+            <StateBadge :tone="proxyLinkStates[proxyLink].tone">
+              {{ proxyLinkStates[proxyLink].label }}
+            </StateBadge>
+          </td>
+          <td>{{ proxyLinkStates[proxyLink].detail }}</td>
+        </tr>
+      </tbody>
+    </DataTable>
   </section>
   <section class="card" aria-labelledby="services">
     <h2 id="services">Services</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col" class="service">Service</th>
-            <th scope="col" class="state">Status</th>
-            <th scope="col">Detail</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="{ name, state } in services" :key="name">
-            <th scope="row">{{ names[name].label }}</th>
-            <td>
-              <StateBadge :tone="states[state].tone">{{ states[state].label }}</StateBadge>
-            </td>
-            <td>{{ detail(name, state) }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable :min-width="520" fixed>
+      <thead>
+        <tr>
+          <th scope="col" class="service">Service</th>
+          <th scope="col" class="state">Status</th>
+          <th scope="col">Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="{ name, state } in services" :key="name">
+          <th scope="row">{{ names[name].label }}</th>
+          <td>
+            <StateBadge :tone="states[state].tone">{{ states[state].label }}</StateBadge>
+          </td>
+          <td>{{ detail(name, state) }}</td>
+        </tr>
+      </tbody>
+    </DataTable>
   </section>
 </template>
 
 <style scoped>
-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-}
-
 h2 {
   margin-bottom: 10px;
-}
-
-table {
-  min-width: 520px;
-  table-layout: fixed;
 }
 
 .service {

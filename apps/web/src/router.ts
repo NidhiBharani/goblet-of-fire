@@ -7,7 +7,7 @@ import {
   type RouteLocationNormalized,
   type RouteLocationRaw,
 } from 'vue-router';
-import { holds, readSession } from './access/session';
+import { holds, projectHome, readSession } from './access/session';
 import { reasonOf, Refusal } from './api/call-api';
 
 declare module 'vue-router' {
@@ -157,7 +157,7 @@ export function toSignIn(next: string): RouteLocationRaw {
 function homeOf(session: SessionAnswer): RouteLocationRaw {
   if (holds(session, 'status.view')) return '/setup';
   const [project] = session.projects;
-  return project ? `/projects/${project.id}/configs` : { name: 'permission-required' };
+  return project ? projectHome(session, project.id) : { name: 'permission-required' };
 }
 
 function projectIn({ params }: RouteLocationNormalized): string | undefined {

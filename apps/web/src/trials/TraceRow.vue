@@ -14,7 +14,7 @@ import {
   type LucideIcon,
 } from '@lucide/vue';
 import { computed } from 'vue';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import LongText from './LongText.vue';
 import { hasReply, showCost, showCount, showDuration } from './trace-figures';
 import {

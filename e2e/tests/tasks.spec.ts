@@ -24,7 +24,7 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
     'No internet',
   ]);
 
-  await button(/^File analyst/).click();
+  await button(/^File analyst/).press('Space');
 
   await expect(tasks).toHaveText(['Order total']);
   await expect(page.getByText(/^1 of \d+ tasks$/)).toBeVisible();
