@@ -683,10 +683,13 @@ test('the harness builds and model entries that exist can be read, and a change 
     return { builds: choices.parse(builds.body), entries: choices.parse(entries.body) };
   };
   const before = await readAll();
-  expect(before.builds.map(({ name, version }) => [name, version])).toEqual([
-    ['Other harness', anyId],
-    ['pi', anyId],
-    ['pi', 'newer'],
+  const { harness } = z
+    .object({ harness: z.object({ name: z.string(), version: z.string() }) })
+    .parse(await configVersion(config('House config')));
+  expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
+    { name: 'Other harness', version: harness.version },
+    harness,
+    { name: harness.name, version: 'newer' },
   ]);
   expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'other-model']);
 
@@ -705,7 +708,7 @@ test('the harness builds and model entries that exist can be read, and a change 
     { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
-    harness: { name: 'pi', version: 'newer' },
+    harness: { name: harness.name, version: 'newer' },
     model: 'other-model',
   });
   expect(await readAll()).toEqual(before);
