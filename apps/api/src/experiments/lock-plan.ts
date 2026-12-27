@@ -20,6 +20,8 @@ interface Lock {
   estimate: Estimate;
   seed: number;
   startedById: string;
+  repeatedFromId?: string;
+  tokenLimit?: number | null;
 }
 
 /**
@@ -29,7 +31,7 @@ interface Lock {
  */
 export async function lockPlan(
   transaction: Prisma.TransactionClient,
-  { projectId, experimentId, plan, estimate, seed, startedById }: Lock,
+  { projectId, experimentId, plan, estimate, seed, startedById, tokenLimit, repeatedFromId }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   const { required, judge, limitations } = await planJudge(transaction, plan);
@@ -82,6 +84,23 @@ export async function lockPlan(
     configVersionIds,
     tasks.map((task) => task.taskVersionId),
   );
+  // Every trial of a given config and task was locked with the same versions.
+  const pinned = repeatedFromId
+    ? await transaction.trial.findMany({
+        where: { projectId, run: { experimentId: repeatedFromId }, index: 1 },
+        select: {
+          configVersionId: true,
+          taskVersionId: true,
+          profileVersionId: true,
+          modelEntryVersionId: true,
+          adapterEntryId: true,
+          pairEntryId: true,
+        },
+      })
+    : [];
+  const original = new Map(
+    pinned.map((row) => [row.configVersionId + ' ' + row.taskVersionId, row]),
+  );
   const configs = await transaction.configVersion.findMany({
     where: { id: { in: configVersionIds } },
     select: { id: true, settings: true },
@@ -89,7 +108,14 @@ export async function lockPlan(
   const termsOf = new Map(
     configs.map(({ id, settings }) => {
       const { stepBudget, tokenBudget } = configSettingsSchema.parse(settings);
-      return [id, trialTermsSchema.parse({ ...plan.execution, stepBudget, tokenBudget })];
+      return [
+        id,
+        trialTermsSchema.parse({
+          ...plan.execution,
+          stepBudget,
+          tokenBudget: Math.min(tokenBudget, tokenLimit ?? tokenBudget),
+        }),
+      ];
     }),
   );
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
@@ -101,7 +127,9 @@ export async function lockPlan(
       throw new Error('The run order names a config or a task that the plan does not have');
     }
     const place = before + 1;
-    const versions = {
+    const previous = original.get(configVersionId + ' ' + taskVersionId);
+    if (repeatedFromId && !previous) throw new Error('The original trial versions are missing');
+    const versions = previous ?? {
       configVersionId,
       taskVersionId,
       ...snapshots.get(configVersionId),

@@ -1,5 +1,7 @@
 import { ScoreVersionsController } from './judge/score-versions.controller.js';
 import { JudgesController } from './judge/judges.controller.js';
+import { DraftsController } from './trail/drafts.controller.js';
+import { TrailController } from './trail/trail.controller.js';
 import { ApiController } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
 import { LiveController } from './chat/live.controller.js';
@@ -60,6 +62,8 @@ class AppModule {
       providers: [ChatConfigs, Chats, PlatformCalls, AdapterSettings],
       controllers: [
         HealthController,
+        TrailController,
+        DraftsController,
         ApiController,
         ChatController,
         LiveController,

@@ -95,7 +95,13 @@ export const configChangeSchema = z.strictObject({
   harnessBuildId: id,
   modelEntryId: id,
   settings: configSettingsSchema,
-  reason: typedText.pipe(z.string().min(1, 'Give a reason for each config change').max(500)),
+  reason: typedText.pipe(
+    z
+      .string()
+      .min(1, 'Give a reason for each config change')
+      .max(500)
+      .regex(/^[^\r\n]+$/),
+  ),
 });
 export type ConfigChange = z.infer<typeof configChangeSchema>;
 

@@ -290,6 +290,46 @@ test('only people label the calibration set, and only an eligible real model sco
     excluded: change.excluded,
     ...z.record(z.string(), z.unknown()).parse(after[1]?.results),
   });
+  const experimentId = address.split('/').at(-1);
+  const list = z
+    .array(z.object({ id: z.string(), mainTasks: z.number(), scoreVersion: z.number().optional() }))
+    .parse((await admin.call('GET', base + '/experiments')).body);
+  expect(list.find((e) => e.id === experimentId)).toMatchObject({ mainTasks: 1, scoreVersion: 2 });
+  const report = z
+    .object({
+      agentCostOnly: z.boolean(),
+      judge: z.object({ actualUsd: z.number() }),
+      none: z.array(z.string()),
+    })
+    .parse((await admin.call('GET', address + '/results/spend')).body);
+  expect(report.agentCostOnly).toBe(false);
+  expect(report.none).not.toContain('Judge');
+  expect(report.judge.actualUsd).toBeGreaterThan(0);
+  const configs = z
+    .array(z.object({ configId: z.string(), name: z.string() }))
+    .parse((await admin.call('GET', base + '/configs')).body);
+  const compared = configs.find((c) => c.name === 'Second model');
+  const history = await admin.call(
+    'GET',
+    base + '/configs/' + (compared?.configId ?? '') + '/versions',
+  );
+  expect(history.body).toMatchObject([{ runs: [{ scoreVersion: 2, role: 'compared' }] }]);
+  const assignment =
+    z
+      .object({ entries: z.array(z.object({ versionId: z.string() })) })
+      .parse((await admin.call('GET', base + '/trail?kind=judge')).body).entries[0]?.versionId ??
+    '';
+  expect(
+    (
+      await admin.call(
+        'GET',
+        base + '/versions/compare?kind=judge&a=' + assignment + '&b=' + assignment,
+      )
+    ).body,
+  ).toMatchObject({ differences: [] });
+  expect((await admin.call('GET', address + '/repeat-preview')).body).toMatchObject({
+    plan: { analysis: { judgeModelEntryId: id, rubricPassMark: 70 } },
+  });
   const graded = after[1]?.scores.find((s) => s.ending === 'failed_wrong_result');
   const updated = await platform.readTrial(graded?.trialId ?? '');
   expect(updated.grade?.test_runs[0]?.failed).toBe(1);
@@ -304,6 +344,8 @@ test('only people label the calibration set, and only an eligible real model sco
   });
   await admin.call('POST', tries, { taskId, reply: '42' });
   expect((await admin.call('GET', path)).body).toMatchObject({ eligible: false });
+  const preview = await admin.call('GET', address + '/repeat-preview');
+  expect(JSON.stringify(preview.body)).toContain('original judge');
   expect(
     (await admin.call('POST', address + '/score-versions', { reason: 'Changed judge' })).status,
   ).toBe(409);

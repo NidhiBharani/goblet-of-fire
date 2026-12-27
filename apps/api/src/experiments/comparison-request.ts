@@ -2,8 +2,8 @@ import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { ScoreVersion } from '../generated/prisma/client.js';
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
 import { ExperimentState, type Prisma, type TrialResult } from '../generated/prisma/client.js';
-import { readTotalsOfAttempts } from '../trials/call-totals.js';
 import { planSchema, type Plan } from './plan.js';
+import { attemptFigures } from './spend.js';
 import { agentGroup, taskGroups } from './task-groups.js';
 import type { ExploratoryPair } from './results.schema.js';
 
@@ -131,7 +131,7 @@ async function readTrials(
   });
   // The last attempt of a trial replaces the ones before it.
   const lastOf = new Map(attempts.map((attempt) => [attempt.trialId, attempt]));
-  const totalsOf = await readTotalsOfAttempts(database, ofExperiment);
+  const figures = await attemptFigures(database, experimentId);
   const modelMs = await readModelTime(database, ofExperiment);
   const toolMs = await readToolTime(
     database,
@@ -143,15 +143,15 @@ async function readTrials(
     if (cancelled(trial.state)) continue;
     const last = lastOf.get(trial.id);
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
-    const { costUsd, inputTokens, outputTokens } = totalsOf(last.id);
+    const { usd, tokens } = figures.get(last.id) ?? { usd: 0, tokens: 0 };
     const key = keyOf(trial);
     byConfigAndTask.set(key, [
       ...(byConfigAndTask.get(key) ?? []),
       {
         result: countsAs(trial.scores[0]?.ending ?? last.ending),
-        cost_usd: costUsd,
+        cost_usd: usd,
         duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
-        tokens: inputTokens === null || outputTokens === null ? null : inputTokens + outputTokens,
+        tokens,
       },
     ]);
   }

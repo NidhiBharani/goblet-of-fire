@@ -87,3 +87,31 @@ export const storedResults = z.object({
   countedAsFailures: z.unknown(),
   leftOut: z.unknown(),
 });
+
+/** Read the same official figures for lists and run history, in a single query per page. */
+export async function officialFigures(db: Db, ids: string[]) {
+  const versions = await db.scoreVersion.findMany({
+    where: { experimentId: { in: ids }, official: true, number: { gt: 1 } },
+    select: { experimentId: true, results: true, excluded: true, number: true },
+  });
+  const excluded = versions.flatMap((v) => excludedSchema.parse(v.excluded).map((e) => e.taskId));
+  const tasks = excluded.length
+    ? await db.taskVersion.findMany({
+        where: { taskId: { in: excluded } },
+        select: { id: true, taskId: true },
+      })
+    : [];
+  return new Map(
+    versions.map((v) => {
+      const omit = new Set(excludedSchema.parse(v.excluded).map((e) => e.taskId));
+      return [
+        v.experimentId,
+        {
+          number: v.number,
+          results: storedResults.parse(v.results),
+          excluded: new Set(tasks.filter((t) => omit.has(t.taskId)).map((t) => t.id)),
+        },
+      ];
+    }),
+  );
+}

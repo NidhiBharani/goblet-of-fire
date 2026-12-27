@@ -126,6 +126,12 @@ model ProjectRole {
 
 /// An installed version of a harness. Insert-only: a trigger refuses any change.
 model HarnessBuild {
+  savedById String? @db.Uuid
+  startedFromId String? @db.Uuid
+  number Int?
+  note String?
+  settings Json?
+  @@unique([name, number])
   id             String          @id @default(uuid(7)) @db.Uuid
   name           String
   version        String
@@ -282,6 +288,8 @@ enum NetworkPolicy {
 
 /// Insert-only: a trigger refuses any change.
 model TaskVersion {
+  savedById String? @db.Uuid
+  startedFromId String? @db.Uuid
   authorId       String            @db.Uuid
   source         String
   sessions       Json
@@ -374,6 +382,14 @@ model Experiment {
   copiedFromId           String?                 @db.Uuid
   copiedFrom             Experiment?             @relation("copies", fields: [copiedFromId], references: [id], onDelete: Restrict)
   copies                 Experiment[]            @relation("copies")
+  repeatedFromId         String?                 @db.Uuid
+  repeatedFrom           Experiment?             @relation("repeats", fields: [repeatedFromId], references: [id], onDelete: Restrict)
+  repeats                Experiment[]            @relation("repeats")
+  repeatChanges          String[]                @default([])
+  /// An accepted reduction in trial terms leaves the config versions intact.
+  repeatTokenLimit       Int?
+
+  @@index([repeatedFromId])
 
   @@index([projectId])
 }
@@ -667,7 +683,20 @@ model TrialScore {
   @@id([trialId, number])
 }
 
+model VersionDraft {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  accountId String @db.Uuid
+  kind String
+  itemId String @db.Uuid
+  basedOnVersionId String @db.Uuid
+  content Json
+
+  @@unique([projectId, accountId, kind, itemId])
+}
+
 model TaskDraft {
+  id String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   taskId           String  @db.Uuid
   task             Task    @relation(fields: [taskId], references: [id])
   accountId        String  @db.Uuid
@@ -702,6 +731,8 @@ model TaskSet {
 }
 
 model TaskSetVersion {
+  savedById String? @db.Uuid
+  startedFromId String? @db.Uuid
   id                  String   @id @default(uuid(7)) @db.Uuid
   setId               String   @db.Uuid
   set                 TaskSet  @relation(fields: [setId], references: [id])

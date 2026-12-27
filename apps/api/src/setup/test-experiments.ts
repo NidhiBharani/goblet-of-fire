@@ -92,7 +92,14 @@ async function createMissingConfigs(
   const version = `${firstBuild.version}-second`;
   const secondBuild = await database.harnessBuild.upsert({
     where: { name_version: { name, version } },
-    create: { name, version, image },
+    create: {
+      name,
+      version,
+      image,
+      number: (await database.harnessBuild.count({ where: { name } })) + 1,
+      startedFromId: firstBuild.id,
+      note: 'Added for test experiments',
+    },
     update: {},
   });
 
