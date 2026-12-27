@@ -32,6 +32,7 @@
     "./report": "./src/reports/report.schema.ts",
     "./export": "./src/reports/export.schema.ts",
     "./insight": "./src/experiments/insight.schema.ts",
+    "./dashboard": "./src/reports/dashboard.schema.ts",
     "./results": "./src/experiments/results.schema.ts",
     "./reviews": "./src/reviews/review.schema.ts",
     "./rubric-tests": "./src/reviews/rubric.schema.ts",

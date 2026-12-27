@@ -1,3 +1,4 @@
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { configVersionSchema } from '../src/configs/config.schema.js';
 import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
@@ -98,6 +99,16 @@ const recall = Array.from(
 
 test('a completed experiment has a verdict for each planned comparison, with awaiting diagnosis counted and left out', async () => {
   // Every trial of Slow check is Failed: awaiting diagnosis.
+  const dashboard = '/api/projects/' + platform.project + '/dashboard';
+  const load = async () =>
+    dashboardSchema.parse((await platform.admin.call('GET', dashboard)).body);
+  expect(await load()).toMatchObject({
+    runs: [],
+    latestVerdicts: [],
+    decisionRequired: null,
+    baselinePassRate: { value: null },
+    costPerTrial: { value: null },
+  });
   const address = await start({
     main: [...recall, 'Slow check'],
     compared: ['Second model', 'Second build'],
@@ -187,12 +198,39 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     notes: 'Updated',
   });
   expect(await get(report + '/versions/1')).toEqual(first);
+  const view = await load();
+  expect(view.runs.map((r) => r.number)).toEqual([1, 2, 3]);
+  const reportAt = report.slice(4) + '/versions/2';
+  expect(view.decisionRequired).toMatchObject({ openAt: reportAt, number: 2 });
+  expect(view.pendingActions.some((a) => a.kind === 'decision' && a.openAt === reportAt)).toBe(
+    true,
+  );
+  expect(view.runs[0]).toMatchObject({
+    role: 'baseline',
+    verdict: 'no_verdict',
+    openAt: address.slice(4) + '/results',
+    whatWasTried: plan.hypothesis,
+  });
+  expect(view.baselinePassRate).toMatchObject({ value: 0, period: expect.any(String) });
+  expect(view.costPerTrial.period).toBeTruthy();
+  expect(view.byConfigAndAgent).toHaveLength(3);
+  expect(view.byConfigAndAgent[0]?.agents.length).toBeGreaterThan(0);
+  expect(view.latestVerdicts).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ interval: countedAsFailures.comparisons[0]?.main_tasks?.interval }),
+    ]),
+  );
+  const engineerView = dashboardSchema.parse((await platform.engineer.call('GET', dashboard)).body);
+  expect(
+    engineerView.pendingActions.some((a) => a.kind === 'decision' || a.kind === 'access_request'),
+  ).toBe(false);
   const decisions = report + '/versions/2/decisions';
   for (const decision of ['keep', 'drop', 'more_evidence']) {
     expect(
       (await platform.admin.call('POST', decisions, { decision, reason: 'Costs changed' })).status,
     ).toBe(201);
   }
+  expect((await load()).decisionRequired?.openAt).not.toBe(reportAt);
   const historyOfDecisions = ['more_evidence', 'drop', 'keep'].map((decision) => ({
     decision,
     number: 2,
