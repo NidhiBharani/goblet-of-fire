@@ -72,6 +72,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Better');
+  await expect(page.getByRole('button', { name: 'Plan follow-up' })).toHaveCount(0);
   // Ten differences of +1 and one of 0: p = 4 / 2^11, and one comparison corrects nothing.
   await expect(figure(page, 'Change')).toHaveText('+90.9 points');
   await expect(figure(page, '90% interval')).toHaveText(/^\+\d+(\.\d)? to \+100 points$/);
@@ -813,4 +814,75 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await expect(diagnosis).toContainText('Memory was disabled');
   await expect(diagnosis).toContainText('config');
   await expect(region(page, 'Outcome')).toContainText('Failed (diagnosed)');
+});
+
+test('an engineer previews a grid and reuses its setup for the same ten tasks', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  const { address } = await startExperiment(page, 'Grid experiment', {
+    draft: true,
+    main: Array.from(
+      { length: 10 },
+      (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
+    ),
+    trialsPerTask: { main: 1, other: 1 },
+  });
+  await page.goto(address);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await button('Build from grid').click();
+  const dialog = page.getByRole('dialog', { name: 'Build from grid' });
+  await expect(dialog.getByLabel('deepseek-v4-pro')).toBeChecked();
+  await dialog.getByLabel('Step budget').fill('30, 41, -1');
+  await button('Preview grid').click();
+  await expect(dialog).toContainText('20 trials including baseline');
+  await expect(dialog).toContainText('Estimated cost');
+  await expect(dialog).toContainText('Equal to the baseline');
+  await expect(dialog).toContainText('Step budget must be above zero');
+  await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('Qwen');
+  await button('Apply grid').click();
+  await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('1. deepseek-v4-pro');
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('Setup name').fill('Step budgets');
+  await button('Save setup').click();
+  await expect(page.getByText('Setup saved · Step budgets')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await button('New experiment').click();
+  await page.getByLabel('Saved setup').selectOption({ label: 'Step budgets' });
+  await page.getByLabel('Name', { exact: true }).fill('Equal outcomes');
+  await button('Create draft').click();
+  await expect(page.getByLabel('Expected outcome')).toHaveValue('');
+  await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('1. deepseek-v4-pro');
+  await page.getByLabel('Expected outcome').fill('More steps have no effect.');
+  await button('Save draft').click();
+  await button('Lock plan and run').click();
+  await expect(region(page, 'Progress')).toContainText('20 trials');
+  await expect(page.getByRole('main').getByText('Completed', { exact: true }).first()).toBeVisible({
+    timeout: 240000,
+  });
+  await tabs.getByRole('link', { name: 'Results' }).click();
+  await waitForVerdict(page);
+  await expect(region(page, 'Verdict')).toContainText('Inconclusive');
+  await page.getByLabel('Gap to detect, points').fill('5');
+  await button('Plan follow-up').click();
+  await expect(page.getByLabel('Expected outcome')).toHaveValue('More steps have no effect.', {
+    timeout: 120000,
+  });
+  await expect(page.getByLabel('Trials per main task')).toHaveValue('1000');
+  await expect(page.getByText(/additional main tasks needed/).first()).toBeVisible();
+  await expect(region(page, 'Earlier experiments')).toContainText('Inconclusive');
+  const followUp = page.url();
+  await page.goto(followUp + '/report');
+  await expect(region(page, 'Earlier experiments')).toContainText('Equal outcomes');
+  await expect(region(page, 'Earlier experiments')).toContainText('Inconclusive');
+  await button('Sign out').click();
+  await signIn(page, 'decision maker');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await page.goto(followUp);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Follow-up');
+  await expect(button('Build from grid')).toHaveCount(0);
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(button('Save setup')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Project settings' })).toHaveCount(0);
 });

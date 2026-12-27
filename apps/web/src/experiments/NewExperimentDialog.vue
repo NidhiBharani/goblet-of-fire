@@ -12,16 +12,21 @@ import ModalDialog from '../ui/ModalDialog.vue';
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
+import SetupPicker from './SetupPicker.vue';
+import { useUnsavedDrafts } from './unsaved-drafts';
+const drafts = useUnsavedDrafts();
+const savedSetupId = ref('');
 const name = ref('');
 const { run, busy, failure } = useAction();
 
 function create() {
   return run(async () => {
     const { projectId } = props;
-    const { id } = await callApi('POST', `/projects/${projectId}/experiments`, {
-      body: { name: name.value },
+    const { id, notMatched } = await callApi('POST', `/projects/${projectId}/experiments`, {
+      body: { name: name.value, savedSetupId: savedSetupId.value || undefined },
       answer: madeExperimentSchema,
     });
+    if (notMatched?.length) drafts.unmatched.set(id, notMatched);
     await router.push({ name: 'experiment-plan', params: { projectId, experimentId: id } });
   });
 }
@@ -30,6 +35,7 @@ function create() {
 <template>
   <ModalDialog v-slot="{ close }" title="New experiment" @close="emit('close')">
     <form class="stack" @submit.prevent="create">
+      <SetupPicker v-model="savedSetupId" :project-id />
       <FormField
         v-slot="{ field }"
         label="Name"

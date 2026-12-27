@@ -153,7 +153,17 @@ const size = computed(() => {
           min="1"
           step="1"
           required
-        />
+        /><button
+          v-if="
+            review.settings.trialsPerMainTask.reset.source === 'project' &&
+            review.settings.trialsPerMainTask.source === 'this experiment'
+          "
+          class="link"
+          type="button"
+          @click="plan.trialsPerTask.main = review.settings.trialsPerMainTask.reset.value"
+        >
+          Changed · Reset to {{ review.settings.trialsPerMainTask.reset.value }}
+        </button>
       </FormField>
       <FormField v-slot="{ field }" label="Trials per other task">
         <input
@@ -163,7 +173,17 @@ const size = computed(() => {
           min="1"
           step="1"
           required
-        />
+        /><button
+          v-if="
+            review.settings.trialsPerOtherTask.reset.source === 'project' &&
+            review.settings.trialsPerOtherTask.source === 'this experiment'
+          "
+          class="link"
+          type="button"
+          @click="plan.trialsPerTask.other = review.settings.trialsPerOtherTask.reset.value"
+        >
+          Changed · Reset to {{ review.settings.trialsPerOtherTask.reset.value }}
+        </button>
       </FormField>
       <FormField v-slot="{ field }" label="Tag">
         <select v-bind="field" v-model="tag">
