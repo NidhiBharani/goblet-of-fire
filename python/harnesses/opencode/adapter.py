@@ -4,21 +4,73 @@ import json
 import os
 import subprocess
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, JsonValue
 
-from contracts import MessageEvent, TrialSpec
+from contracts import MessageEvent, ToolCall, ToolResult, TrialSpec
 from runner.adapter import Failed, Finished, HarnessAdapter, Report, SessionEvent, Usage
 from runner.process import HarnessProcess, read_json_lines
-from runner.trial import now
+from runner.trial import as_time, now
 
 _COMMAND = ["opencode", "run", "--format", "json", "--thinking", "--title", "Trial"]
 
 
 class _Text(BaseModel):
     text: str
+
+
+class _Time(BaseModel):
+    start: int
+    end: int | None = None
+
+
+class _State(BaseModel):
+    status: Literal["running", "completed", "error"]
+    input: dict[str, JsonValue]
+    output: str = ""
+    error: str = ""
+    time: _Time
+
+
+class _Tool(BaseModel):
+    call_id: str = Field(alias="callID")
+    tool: str
+    state: _State
+
+    def call(self) -> ToolCall:
+        return ToolCall(
+            type="tool_call",
+            time=_at(self.state.time.start),
+            call_id=self.call_id,
+            tool=self.tool,
+            arguments=self.state.input,
+            purpose_group=_purpose(self.tool),
+        )
+
+    def result(self) -> ToolResult:
+        end = self.state.time.end
+        return ToolResult(
+            type="tool_result",
+            time=_at(end) if end else now(),
+            call_id=self.call_id,
+            tool=self.tool,
+            output=self.state.error or self.state.output,
+            failed=self.state.status == "error",
+            duration_ms=end - self.state.time.start if end else None,
+        )
+
+
+def _at(milliseconds: int) -> str:
+    return as_time(datetime.fromtimestamp(milliseconds / 1000, UTC))
+
+
+def _purpose(tool: str) -> Literal["files", "terminal", "other"]:
+    if tool in {"read", "write", "edit", "apply_patch", "grep", "glob", "list", "lsp"}:
+        return "files"
+    return "terminal" if tool == "bash" else "other"
 
 
 class Adapter(HarnessAdapter):
@@ -75,6 +127,10 @@ class Adapter(HarnessAdapter):
         text, reasoning = "", ""
         for value in read_json_lines(lines):
             match value.get("type"):
+                case "tool_use":
+                    tool = _Tool.model_validate(value["part"])
+                    yield tool.call()
+                    yield tool.result()
                 case "reasoning":
                     reasoning += _Text.model_validate(value["part"]).text
                 case "text":
