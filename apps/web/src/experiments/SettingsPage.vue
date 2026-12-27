@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ConfigsUnderTest from './ConfigsUnderTest.vue';
 import ExperimentDraft from './ExperimentDraft.vue';
+import SettingsForm from './SettingsForm.vue';
 
 defineProps<{ projectId: string; experimentId: string }>();
 </script>
@@ -17,5 +18,6 @@ defineProps<{ projectId: string; experimentId: string }>();
       :parts="parts"
       :comparisons="review.comparisons"
     />
+    <SettingsForm v-model:plan="draft.plan" :tasks="parts.tasks" :review="review" />
   </ExperimentDraft>
 </template>
