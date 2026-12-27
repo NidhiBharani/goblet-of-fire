@@ -123,6 +123,9 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
     .getByRole('button', { name: 'Configure' })
     .click();
   await expect(page.getByLabel('Server', { exact: true })).toBeFocused();
+  expect(
+    await page.getByLabel('From address').evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
   await expect(page.getByRole('heading', { name: 'LiteLLM proxy' })).toBeVisible();
   await link(page, 'Open demo experiment').click();
   await expect(page.getByText('Better', { exact: true }).first()).toBeVisible();
@@ -149,4 +152,68 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
     page.getByRole('region', { name: 'Timeline' }).getByRole('list').first(),
   ).toBeVisible();
   await expect(button(page, 'Share')).toHaveCount(0);
+});
+
+test('archiving the open project never points its settings at another project', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  await link(page, 'Project settings').click();
+  await button(page, 'New project').click();
+  await page.getByLabel('Project name').fill('Archive from here');
+  await button(page, 'Create project').click();
+  await expect(page).toHaveURL(/\/profiles$/);
+  await link(page, 'Project settings').click();
+  const row = page.getByRole('row').filter({ hasText: 'Archive from here' });
+  const archive = row.getByRole('button', { name: 'Archive project' });
+  await archive.click();
+  await expect(page.getByRole('dialog')).toContainText('Archive from here');
+  await button(page, 'Cancel').click();
+  await archive.click();
+  await button(page, 'Confirm archive').click();
+  await expect(page.getByText('Archive from here archived.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Archive from here is archived/)).toBeVisible();
+  await expect(button(page, 'Save defaults')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Restore' }).click();
+  await expect(button(page, 'Save defaults')).toBeVisible();
+  await page.route('**/api/experiment-limits', (r) => r.fulfill({ status: 500 }));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Experiment limits' })).toContainText(
+    'did not answer',
+  );
+});
+
+test('roles count active holders separately from invitations', async ({ page }) => {
+  await signIn(page, 'admin');
+  await page.route('**/api/roles', async (route) => {
+    const res = await route.fetch();
+    const roles: unknown = await res.json();
+    if (!Array.isArray(roles)) throw new Error('Missing roles');
+    const rows: unknown[] = roles;
+    for (const role of rows)
+      if (
+        role &&
+        typeof role === 'object' &&
+        'id' in role &&
+        role.id === 'decision_maker' &&
+        'inUseBy' in role &&
+        Array.isArray(role.inUseBy)
+      )
+        role.inUseBy.push({
+          id: '00000000-0000-4000-8000-000000000001',
+          projectId: null,
+          name: 'invited@test.example',
+        });
+    await route.fulfill({ response: res, json: rows });
+  });
+  await link(page, 'People').click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Roles', exact: true })
+      .getByRole('row')
+      .filter({ hasText: 'Decision maker' })
+      .getByRole('cell')
+      .nth(1),
+  ).toHaveText('1');
 });

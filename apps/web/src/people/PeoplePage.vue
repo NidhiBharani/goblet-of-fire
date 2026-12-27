@@ -215,6 +215,7 @@ function change(person: Person, action: 'activate' | 'decline') {
         v-if="available && holds(session, 'role.edit', projectId)"
         ref="roleEditor"
         :roles="available"
+        :member-ids="new Set(members.filter((m) => m.state === 'active').map((m) => m.id))"
         @changed="rolesChanged"
       />
     </div>
