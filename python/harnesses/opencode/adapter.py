@@ -2,8 +2,10 @@
 
 import json
 import os
+import sqlite3
 import subprocess
 from collections.abc import Iterator
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -121,6 +123,20 @@ def _purpose(tool: str) -> Literal["files", "terminal", "other"]:
     return "terminal" if tool == "bash" else "other"
 
 
+def _in_progress(database: Path) -> Iterator[_Tool]:
+    """The CLI only prints finished tools. Read those still running from OpenCode's parts."""
+    if not database.is_file():
+        return
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+        for (part,) in connection.execute(
+            """SELECT data FROM part
+               WHERE json_extract(data, '$.type') = 'tool'
+                 AND json_extract(data, '$.state.status') = 'running'
+               ORDER BY id"""
+        ):
+            yield _Tool.model_validate_json(part)
+
+
 class Adapter(HarnessAdapter):
     def __init__(self) -> None:
         self._process = HarnessProcess()
@@ -130,6 +146,7 @@ class Adapter(HarnessAdapter):
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace
+        self._database = home / "opencode.db"
         self._token = home / "gateway-key"
         self._token.write_text(spec.trial_token)
         model = spec.settings.model
@@ -153,6 +170,7 @@ class Adapter(HarnessAdapter):
         }
         self._env = {
             **os.environ,
+            "OPENCODE_DB": str(self._database),
             "OPENCODE_CONFIG_CONTENT": json.dumps(config),
             "OPENCODE_DISABLE_AUTOUPDATE": "1",
             "OPENCODE_DISABLE_MODELS_FETCH": "1",
@@ -202,6 +220,10 @@ class Adapter(HarnessAdapter):
                         yield _message("assistant", text, reasoning or None)
                     text, reasoning = "", ""
 
+        if self._process.exit_status:
+            for tool in _in_progress(self._database):
+                yield tool.call()
+
     def cancel(self) -> None:
         self._process.stop()
 
@@ -210,7 +232,12 @@ class Adapter(HarnessAdapter):
             return Report(self._error, self._usage)
         if self._process.exit_status or self._answer is None:
             return Report(
-                Failed("harness", "the harness process", "OpenCode stopped."), self._usage
+                Failed(
+                    "harness",
+                    "the harness process",
+                    f"OpenCode stopped with status {self._process.exit_status}.",
+                ),
+                self._usage,
             )
         return Report(Finished(), self._usage)
 
