@@ -2,8 +2,9 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs
 import { Worker } from 'bullmq';
 import { Database } from '../database/database.js';
 import { BlockingRedisConnection } from '../redis/redis-connection.js';
-import { awaitingGrading } from '../trials/awaits-grading.js';
 import { TRIAL_QUEUE, TrialQueue, trialJobSchema } from '../trials/trial-queue.js';
+import { handedOver } from '../trials/unfinished.js';
+import { Dispatcher } from './dispatcher.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { TrialRunner } from './trial-runner.js';
 
@@ -21,6 +22,7 @@ export class TrialWorker implements OnApplicationBootstrap {
     @Inject(Database) private readonly database: Database,
     @Inject(TrialQueue) private readonly queue: TrialQueue,
     @Inject(TrialRunner) private readonly runner: TrialRunner,
+    @Inject(Dispatcher) private readonly dispatcher: Dispatcher,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -46,23 +48,22 @@ export class TrialWorker implements OnApplicationBootstrap {
     worker.on('error', (error) => {
       this.logger.warn(error.message);
     });
+    // Its place is free.
+    worker.on('completed', () => void this.dispatcher.look());
     // A job has the id of its trial.
     worker.on('failed', (job, error) => {
       this.logger.error(`Trial ${job?.id ?? ''} is tried again soon: ${error.message}`);
     });
+    this.dispatcher.start();
   }
 
   /** A trial already on the queue keeps its place. This is for a queue that lost some. */
   private async queueUnfinished(): Promise<void> {
     const unfinished = await this.database.trial.findMany({
-      where: {
-        OR: [
-          { state: { in: ['planned', 'queued', 'running'] } },
-          { attempts: { some: awaitingGrading } },
-        ],
-      },
+      where: handedOver,
       select: { id: true },
-      orderBy: { createdAt: 'asc' },
+      // All trials of an experiment were made at the same moment.
+      orderBy: [{ createdAt: 'asc' }, { place: 'asc' }],
     });
     for (const { id } of unfinished) await this.queue.add(id);
   }
