@@ -868,6 +868,43 @@ class ScoredCount(Contract):
     """
 
 
+class PassRateInterval(Contract):
+    """
+    The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level asked for. No correction applies, because this pass rate decides nothing.
+    """
+    low: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The lower limit.
+    """
+    high: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The upper limit.
+    """
+
+
+class MissingPassRate(Contract):
+    """
+    A pass rate that cannot be given. It is not zero.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    state: Literal["missing"]
+    reason: Literal["no_task_mostly_scored"]
+    """
+    No task has more than half of the config's trials scored.
+    """
+
+
 class FigureInterval(Contract):
     """
     The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
@@ -1425,6 +1462,22 @@ class TaskLeftOut(Contract):
     config: ScoredCount
 
 
+class KnownPassRate(Contract):
+    """
+    A pass rate that could be worked out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    state: Literal["known"]
+    value: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
+    """
+    interval: PassRateInterval
+
+
 class KnownFigure(Contract):
     """
     A figure that could be worked out.
@@ -1443,7 +1496,7 @@ class KnownFigure(Contract):
 
 class GroupVariation(Contract):
     """
-    The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
+    The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.
     """
 
     model_config = ConfigDict(
@@ -1849,7 +1902,7 @@ class ComparisonOutcome(Contract):
 
 class GroupFigures(Contract):
     """
-    What one config's trials on one group of tasks cost and took.
+    What one config's trials on one group of tasks passed, cost and took.
     """
 
     model_config = ConfigDict(
@@ -1863,12 +1916,20 @@ class GroupFigures(Contract):
     """
     The group's id.
     """
+    pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
+    pass_rate_change: Annotated[float | None, Field(ge=-1.0, le=1.0)]
+    """
+    This pass rate minus the baseline's on the same group, each as it is given. Null for the baseline itself, and when either has no pass rate.
+    """
     figures: SecondaryFigures
 
 
 class ConfigFigures(Contract):
     """
-    What one config's trials cost and took, over all the tasks and over each group of them.
+    What one config's trials passed, cost and took, over all the tasks and over each group of them.
     """
 
     model_config = ConfigDict(
@@ -1877,6 +1938,10 @@ class ConfigFigures(Contract):
     config: Annotated[str, Field(min_length=1)]
     """
     The config's id, which can be the baseline's.
+    """
+    pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
     """
     figures: SecondaryFigures
     groups: list[GroupFigures]
@@ -1899,7 +1964,7 @@ class ComparisonResult(Contract):
     """
     configs: Annotated[list[ConfigFigures], Field(min_length=2)]
     """
-    The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.
+    The pass rate and the secondary figures of each config on its own: the baseline, then the others in the order of the request. They never change a verdict.
     """
     variations: list[GroupVariation]
     """
