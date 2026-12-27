@@ -28,3 +28,17 @@ CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "AddedReply"
   FOR EACH ROW WHEN (OLD.state='labelled') EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "CalibrationLabel"
   FOR EACH ROW EXECUTE FUNCTION refuse_change();
+
+CREATE TABLE "SuggestionResponse" (
+  "trialId" UUID NOT NULL REFERENCES "Trial"(id),
+  "suggestionId" TEXT NOT NULL,
+  "byId" UUID NOT NULL REFERENCES "Account"(id),
+  at TIMESTAMPTZ(3) NOT NULL DEFAULT now(),
+  reason TEXT,
+  evidence JSONB NOT NULL,
+  PRIMARY KEY ("trialId","suggestionId")
+);
+CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "SuggestionResponse"
+  FOR EACH ROW EXECUTE FUNCTION refuse_change();
+ALTER TABLE "Diagnosis" ADD COLUMN "suggestionId" TEXT,
+  ADD FOREIGN KEY ("trialId","suggestionId") REFERENCES "SuggestionResponse"("trialId","suggestionId");

@@ -810,6 +810,23 @@ const routes: Record<string, Access> = {
     body: () => ({ category: 'loop' }),
     refusedWith: 409,
   },
+  'POST /api/projects/:projectId/trials/:trialId/suggestions/:id/reject': {
+    permission: 'trial.label',
+    at: inProject((p) => 'trials/' + p.trialId + '/suggestions/abc/reject'),
+    refusedWith: 409,
+    body: () => ({ reason: 'Different' }),
+  },
+  'POST /api/projects/:projectId/trials/:trialId/suggestions/:id/accept': {
+    permission: 'trial.label',
+    at: inProject((p) => 'trials/' + p.trialId + '/suggestions/abc/accept'),
+    refusedWith: 409,
+    body: () => ({ note: 'Evidence' }),
+  },
+  'GET /api/projects/:projectId/trials/:trialId/suggestions': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'trials/' + p.trialId + '/suggestions'),
+    refusedWith: 409,
+  },
   'POST /api/projects/:projectId/trials/:trialId/diagnoses': {
     permission: 'trial.label',
     at: inProject(({ trialId }) => 'trials/' + trialId + '/diagnoses'),
