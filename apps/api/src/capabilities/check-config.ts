@@ -3,6 +3,7 @@ import { settingNames, configSettingsSchema } from '../configs/config.schema.js'
 import { refusals, type Refusal } from './allowed-options.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
+import { withOutputLimit } from './capabilities.schema.js';
 import { allowedOptions } from './allowed-options.js';
 import { adapterSchema, familySchema, pairSchema } from './capabilities.schema.js';
 
@@ -46,7 +47,7 @@ export async function configOptions(
     throw new BadRequestException('No adapter entry. Choose a harness with a capability entry.');
   const adapter = adapterSchema.parse(chosen.entry);
   const version = model.currentVersion;
-  const family = familySchema.parse(version.capabilities);
+  const family = withOutputLimit(familySchema.parse(version.capabilities), version.maxOutputTokens);
   const overrides = pairs
     .map((row) => ({ id: row.id, entry: pairSchema.parse(row.entry) }))
     .filter(({ entry }) => entry.adapter === adapter.name);

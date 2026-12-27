@@ -218,27 +218,6 @@ export class ModelsController {
     const content = checkedContent(edit.content);
     return this.database.$transaction(async (tx) => {
       const model = await lockedModel(tx, id, edit.baseVersionId);
-      const limit = content.maxOutputTokens;
-      const setting = content.capabilities.settings.max_output_tokens;
-      if (
-        limit !== null &&
-        (!setting ||
-          setting.support === 'unknown' ||
-          (setting.support === 'yes' && setting.max !== limit))
-      ) {
-        content.capabilities.settings.max_output_tokens = Object.assign(
-          setting?.support === 'yes' ? setting : {},
-          {
-            support: 'yes' as const,
-            type: 'integer' as const,
-            min: setting?.min ?? 1,
-            max: limit,
-            source: 'Model entry',
-          },
-        );
-      }
-      if (limit === null && setting?.source === 'Model entry')
-        content.capabilities.settings.max_output_tokens = { support: 'unknown', type: 'integer' };
       if (model.state === 'discovered')
         await tx.modelEntry.update({ where: { id }, data: { state: 'draft' } });
       return addVersion(tx, model, content, edit.reason, caller.id);

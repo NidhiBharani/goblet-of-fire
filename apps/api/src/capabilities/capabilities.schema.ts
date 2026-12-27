@@ -71,3 +71,20 @@ export const editSchema = z.strictObject({
   reason,
   entry: z.json(),
 });
+
+/** The entry's local limit can fill a missing capability. Keep documented sources intact. */
+export function withOutputLimit(family: Family, limit: number | null) {
+  const setting = family.settings.max_output_tokens;
+  if (limit === null || (setting && setting.support !== 'unknown')) return family;
+  const output: Setting = {
+    support: 'yes',
+    type: 'integer',
+    min: 1,
+    max: limit,
+    source: 'Model entry',
+  };
+  return familySchema.parse({
+    ...family,
+    settings: { ...family.settings, max_output_tokens: output },
+  });
+}

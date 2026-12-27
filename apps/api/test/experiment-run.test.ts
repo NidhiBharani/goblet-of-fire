@@ -886,6 +886,8 @@ test('the estimate uses earlier trials of the config version and stays fixed at 
 test('the estimate uses plan prices, but the spending cap counts reported cost first and pauses new starts', async () => {
   const address = await makeDraft(platform.admin, platform.project, {
     main: ['Missing price'],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
     trialsPerTask: { main: 2, other: 1 },
     execution: { concurrentTrials: 2 },
   });
@@ -1207,7 +1209,16 @@ test('linked sessions grade the last answer and share only the last completed me
   });
   await follow(retry);
   const retried = (await readTrials(retry)).find((t) => t.config.name === 'Across trials');
-  expect(retried?.attempts).toHaveLength(4);
+  expect(
+    retried?.attempts,
+    JSON.stringify(
+      retried?.attempts.map((a) => ({
+        ending: a.ending,
+        reason: a.reason,
+        events: a.trace.map((e) => e.type),
+      })),
+    ),
+  ).toHaveLength(4);
   for (const attempt of retried?.attempts ?? []) {
     expect(attempt.trace.find((e) => e.type === 'memory_loaded')).toMatchObject({
       text: 'Customer reference.',
