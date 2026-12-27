@@ -25,9 +25,7 @@ export async function checkConfigChanges(
       include: { config: true },
     });
     if (changed.has(configVersionId)) {
-      throw new BadRequestException(
-        `There are two changes to ${config.name} v${String(number)}.`,
-      );
+      throw new BadRequestException(`There are two changes to ${config.name} v${String(number)}.`);
     }
     changed.add(configVersionId);
 

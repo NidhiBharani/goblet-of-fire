@@ -313,9 +313,7 @@ test('the same config version twice is refused, as the baseline or among the oth
     'Other model v1 is in the plan twice.',
   );
   const shouted = { configVersionId: config('House config').toUpperCase(), label: 'Again' };
-  expect(await refusalOf({ compared: [shouted] })).toBe(
-    'House config v1 is in the plan twice.',
-  );
+  expect(await refusalOf({ compared: [shouted] })).toBe('House config v1 is in the plan twice.');
 });
 
 test('a version, task or agent of another project is refused', async () => {
