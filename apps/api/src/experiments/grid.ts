@@ -42,7 +42,7 @@ export async function prepareConfig(
   const version = { harnessBuild, modelEntry, settings, note: 'Created from experiment settings.' };
   const { contentHash } = versionContent(version);
   const existing = await db.configVersion.findFirst({
-    where: { contentHash, config: { projectId } },
+    where: { contentHash, config: { projectId, archivedAt: null } },
     orderBy: { id: 'asc' },
   });
   return {
@@ -94,7 +94,7 @@ export async function buildGrid(
   if (!draft) throw noSuchExperiment();
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can use a grid.');
   const base = await db.configVersion.findUnique({
-    where: { id: grid.baselineId, config: { projectId } },
+    where: { id: grid.baselineId, config: { projectId, archivedAt: null } },
     include: { modelEntry: { include: { currentVersion: true } } },
   });
   if (!base) throw new BadRequestException('Choose a baseline in this project.');

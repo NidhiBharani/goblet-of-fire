@@ -1,0 +1,93 @@
+import { ConflictException } from '@nestjs/common';
+import type { Tx } from '../accounts/people.js';
+import { deleteConflict, type ItemAnswer } from './platform.schema.js';
+
+async function removeExperiment(tx: Tx, experimentId: string) {
+  const where = { experimentId };
+  const members = await tx.trial.findMany({ where: { run: where }, select: { id: true } });
+  const originals = members.map((t) => t.id);
+  const checks = await tx.crossCheck.findMany({
+    where: { trialId: { in: originals } },
+    select: { id: true },
+  });
+  const crossCheckId = { in: checks.map((c) => c.id) };
+  const extra = await tx.trial.findMany({ where: { crossCheckId }, select: { id: true } });
+  const trialId = { in: [...originals, ...extra.map((t) => t.id)] };
+  const attempt = { trialId };
+  await tx.reportDraft.deleteMany({ where });
+  await tx.runEvent.deleteMany({ where });
+  await tx.revisedResults.deleteMany({ where });
+  await tx.failureLabel.deleteMany({ where: { trialId } });
+  await tx.diagnosis.deleteMany({ where: { trialId } });
+  await tx.crossCheckEstimate.deleteMany({ where: { trialId } });
+  await tx.testReply.deleteMany({ where: { trialId } });
+  await tx.trialScore.deleteMany({ where: { trialId } });
+  await tx.platformModelCall.deleteMany({ where: { trialId } });
+  await tx.modelCall.deleteMany({ where: { attempt } });
+  await tx.traceEvent.deleteMany({ where: { attempt } });
+  await tx.attempt.deleteMany({ where: { trialId } });
+  await tx.trial.deleteMany({ where: { crossCheckId } });
+  await tx.crossCheck.deleteMany({ where: { id: crossCheckId } });
+  await tx.trial.deleteMany({ where: { id: trialId } });
+  await tx.run.deleteMany({ where });
+  await tx.scoreVersion.deleteMany({ where });
+  await tx.experimentResults.deleteMany({ where });
+  await tx.statisticalCalibration.deleteMany({ where });
+  await tx.experiment.updateMany({
+    where: { copiedFromId: experimentId },
+    data: { copiedFromId: null },
+  });
+  await tx.experiment.delete({ where: { id: experimentId } });
+}
+
+export async function removeItem(tx: Tx, { kind, id }: ItemAnswer) {
+  const dependents = deleteConflict.shape.dependents.parse(
+    await tx.$queryRaw`SELECT DISTINCT * FROM item_dependents(${kind},${id}::uuid)`,
+  );
+  if (dependents.length)
+    throw new ConflictException({ message: 'Other work still depends on this item.', dependents });
+  await tx.$executeRaw`SET LOCAL goblet.delete_item = 'on'`;
+  await tx.versionDraft.deleteMany({ where: { itemId: id } });
+  switch (kind) {
+    case 'experiment':
+      return removeExperiment(tx, id);
+    case 'config':
+      for (const version of await tx.configVersion.findMany({
+        where: { configId: id },
+        orderBy: { number: 'desc' },
+        select: { id: true },
+      }))
+        await tx.configVersion.delete({ where: version });
+      await tx.config.delete({ where: { id } });
+      break;
+    case 'agent':
+      await tx.apiKey.deleteMany({ where: { agentId: id } });
+      await tx.apiLimits.deleteMany({ where: { agentId: id } });
+      await tx.agent.delete({ where: { id } });
+      break;
+    case 'profile':
+      await tx.agent.updateMany({ where: { profileId: id }, data: { profileId: null } });
+      for (const version of await tx.behaviourProfileVersion.findMany({
+        where: { profileId: id },
+        orderBy: { number: 'desc' },
+        select: { id: true },
+      }))
+        await tx.behaviourProfileVersion.delete({ where: version });
+      await tx.behaviourProfile.delete({ where: { id } });
+      break;
+    case 'task': {
+      const taskId = id;
+      const versions = await tx.taskVersion.findMany({ where: { taskId }, select: { id: true } });
+      await tx.rubricTest.deleteMany({ where: { versionId: { in: versions.map((v) => v.id) } } });
+      await tx.testReply.deleteMany({ where: { taskId } });
+      await tx.taskReview.deleteMany({ where: { taskId } });
+      await tx.taskValidation.deleteMany({ where: { version: { taskId } } });
+      await tx.taskVersionState.deleteMany({ where: { version: { taskId } } });
+      await tx.taskDraft.deleteMany({ where: { taskId } });
+      await tx.taskVersion.deleteMany({ where: { taskId } });
+      await tx.$executeRaw`UPDATE "TaskSet" SET "taskIds"=array_remove("taskIds",${id}::uuid) WHERE ${id}::uuid=ANY("taskIds")`;
+      await tx.task.delete({ where: { id } });
+      break;
+    }
+  }
+}

@@ -571,9 +571,22 @@ test('only people label the calibration set, and only an eligible real model sco
     configVersionId: trial.config.versionId,
     judge: { marks: [{ met: true }] },
   });
-  const another = candidates.find((r) => r.trialId !== trial.id);
+  const another = candidates.find((r) => initial[0]?.scores.some((s) => s.trialId === r.trialId));
   if (!another) throw new Error('No experiment reply');
-  await add(another.trialId);
+  const remove = address.replace('/experiments/', '/items/experiment/');
+  await admin.call('POST', remove + '/archive');
+  expect((await admin.call('GET', collection + '/candidates')).body).not.toContainEqual(
+    expect.objectContaining({ trialId: another.trialId }),
+  );
+  await admin.call('POST', remove + '/restore');
+  const marking = await add(another.trialId);
+  const refusal = await admin.call('DELETE', remove);
+  expect(refusal.status).toBe(409);
+  expect(
+    z
+      .object({ dependents: z.array(z.object({ kind: z.string(), id: z.string() })) })
+      .parse(refusal.body).dependents,
+  ).toContainEqual({ kind: 'calibration_reply', id: marking.id });
   expect((await admin.call('POST', path + '/calibrations/estimate')).body).toMatchObject({
     calls: 31,
   });

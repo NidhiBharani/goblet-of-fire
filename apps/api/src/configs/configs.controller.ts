@@ -58,7 +58,7 @@ export class ConfigsController {
     const [{ entries, awaitingDiagnosis }, profiles, authors, tested] = await Promise.all([
       configHistory(this.database, projectId, visible, query),
       this.database.behaviourProfileVersion.findMany({
-        where: { profile: { projectId } },
+        where: { profile: { projectId, archivedAt: null } },
         select: {
           id: true,
           number: true,
@@ -69,7 +69,7 @@ export class ConfigsController {
         orderBy: { number: 'desc' },
       }),
       this.database.configVersion.findMany({
-        where: { config: { projectId } },
+        where: { config: { projectId, archivedAt: null } },
         select: {
           id: true,
           savedBy: { select: { name: true } },
@@ -133,7 +133,7 @@ export class ConfigsController {
   @Needs('config.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<ConfigSummary[]> {
     const configs = await this.database.config.findMany({
-      where: { projectId },
+      where: { projectId, archivedAt: null },
       include: { versions: { include: versionParts, orderBy: { number: 'desc' }, take: 1 } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -235,7 +235,7 @@ export class ConfigsController {
   @Get('config-versions')
   @Needs('config.view', projectInAddress)
   async listVersions(@Param('projectId') projectId: string): Promise<ConfigVersionAnswer[]> {
-    return readConfigVersions(this.database, { config: { projectId } });
+    return readConfigVersions(this.database, { config: { projectId, archivedAt: null } });
   }
 
   @Get('config-versions/:versionId')

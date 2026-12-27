@@ -60,6 +60,10 @@ export class AddedRepliesController {
     const rows = await this.db.trial.findMany({
       where: {
         id: { notIn: used.map((r) => r.trialId), ...(trialId ? { equals: trialId } : {}) },
+        project: { demo: false, archivedAt: null },
+        configVersion: { config: { archivedAt: null } },
+        taskVersion: { task: { archivedAt: null, agent: { archivedAt: null } } },
+        OR: [{ runId: null }, { run: { experiment: { archivedAt: null } } }],
         crossCheckId: null,
         pilot: false,
         scores: { some: { judgeModelEntryId: { not: null } } },
@@ -67,7 +71,7 @@ export class AddedRepliesController {
       select: {
         id: true,
         configVersionId: true,
-        project: true,
+
         scores: {
           where: { judgeModelEntryId: { not: null } },
           orderBy: { number: 'desc' },
@@ -78,7 +82,6 @@ export class AddedRepliesController {
     });
     const result = [];
     for (const row of rows) {
-      if ('demo' in row.project && row.project.demo) continue;
       const score = row.scores.find((s) => isGradeResult(s.grade) && s.grade.rubric_result);
       const output = row.attempts[0]?.output;
       if (!score || !isGradeResult(score.grade) || !score.grade.rubric_result || !output) continue;

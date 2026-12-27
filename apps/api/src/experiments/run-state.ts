@@ -1,3 +1,4 @@
+import { Emails } from '../email/emails.js';
 import type { PauseReason, Prisma } from '../generated/prisma/client.js';
 
 interface Pause {
@@ -17,6 +18,22 @@ export async function pauseExperiment(
     data: { state: 'paused', pauseReason: reason },
   });
   if (count === 0) return;
+  if (reason === 'spending_cap' || reason === 'proxy_link') {
+    const item = await transaction.experiment.findUniqueOrThrow({
+      where: { id: experimentId },
+      include: { owner: true },
+    });
+    await Emails.queue(transaction, {
+      kind: 'experiment_status',
+      projectId: item.projectId,
+      to: item.owner.email,
+      text:
+        item.name +
+        (reason === 'proxy_link'
+          ? ' paused because it cannot reach the proxy link.'
+          : ' reached its spending cap.'),
+    });
+  }
   await transaction.runEvent.create({
     data: {
       experimentId,
