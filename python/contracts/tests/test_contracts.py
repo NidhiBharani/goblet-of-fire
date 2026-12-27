@@ -105,7 +105,7 @@ def named(refusal: ValidationError) -> set[int | str]:
 
 @pytest.mark.parametrize(("model", "example"), valid_examples())
 def test_accepts(model: type[BaseModel], example: object) -> None:
-    assert model.model_validate(example).model_dump(mode="json") == example
+    assert model.model_validate(example).model_dump(mode="json", exclude_unset=True) == example
 
 
 @pytest.mark.parametrize(("model", "example", "fault"), invalid_examples())

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Measure } from '../tasks/task.schema.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
 
 /**
@@ -51,6 +52,7 @@ export type SettingsReview = z.infer<typeof settingsReviewSchema>;
 export interface PlannableTask {
   versionId: string;
   agent: { id: string };
+  tags: { measures: Measure };
 }
 
 interface Definition<Value> {
@@ -141,6 +143,21 @@ export function withTasks(plan: Plan, tasks: { versionId: string }[]): Plan {
       main: main.get(versionId) ?? false,
     })),
   };
+}
+
+/** Each task once: at the version the plan names, or else at its newest. Takes newest first. */
+export function tasksToPlan<Version extends { versionId: string; taskId: string }>(
+  { tasks }: Pick<Plan, 'tasks'>,
+  versions: Version[],
+): Version[] {
+  const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
+  const chosen = new Map<string, Version>();
+  for (const version of versions) {
+    if (!chosen.has(version.taskId) || planned.has(version.versionId)) {
+      chosen.set(version.taskId, version);
+    }
+  }
+  return [...chosen.values()];
 }
 
 /** Says how a plan is set, from the plan and the tasks it can use. */

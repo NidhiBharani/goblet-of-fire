@@ -48,10 +48,17 @@ async function read(path: string): Promise<unknown> {
   return body;
 }
 
-/** The first harness by name, from the one place its name and version are typed. */
+/** The default harness, from the one place its name and version are typed. */
 function firstManifest(): unknown {
-  const [first = ''] = globSync('*/manifest.json', { cwd: harnessesFolder }).sort();
-  return JSON.parse(readFileSync(join(harnessesFolder, first), 'utf8'));
+  const marked = globSync('*/manifest.json', { cwd: harnessesFolder })
+    .map((file) =>
+      z
+        .object({ default: z.boolean().optional(), name: z.string(), version: z.string() })
+        .parse(JSON.parse(readFileSync(join(harnessesFolder, file), 'utf8'))),
+    )
+    .filter((manifest) => manifest.default);
+  expect(marked).toHaveLength(1);
+  return marked[0];
 }
 
 const anyId: unknown = expect.any(String);
@@ -65,6 +72,7 @@ test('the first start seeds one project with one config, on the harness its mani
   expect(configs).toEqual([
     {
       versionId: anyId,
+      configId: anyId,
       name: 'House config',
       number: 1,
       harness,
@@ -76,6 +84,10 @@ test('the first start seeds one project with one config, on the harness its mani
   expect(await read(`config-versions/${configs[0]?.versionId ?? ''}`)).toEqual({
     ...configs[0],
     note: 'Made by setup',
+    startedFromId: null,
+    warning: null,
+    savedById: null,
+    createdAt: anyId,
     contentHash: hash,
     harnessBuildId: anyId,
     modelEntryId: anyId,
@@ -85,20 +97,35 @@ test('the first start seeds one project with one config, on the harness its mani
       maxOutputTokens: null,
       stepBudget: 30,
       tokenBudget: 200_000,
+      memoryMode: 'off',
+      tools: null,
+      skills: 'own_and_profile',
+      profiles: {
+        mode: 'each_agents_own',
+        versions: Array.from({ length: 4 }, () => ({
+          agentId: anyId,
+          profileVersionId: anyId,
+        })),
+      },
     },
   });
 });
 
-test('the first start seeds one agent, which has the one task', async () => {
-  expect(await read('agents')).toEqual([{ id: anyId, name: 'File analyst', taskCount: 1 }]);
+test('the four starter agents include the one with the sample task', async () => {
+  const agents = await readAgents();
+  expect(agents).toHaveLength(4);
+  expect(agents).toContainEqual(
+    expect.objectContaining({ id: anyId, name: 'File analyst', profileId: anyId, taskCount: 1 }),
+  );
 });
 
 test('the first start seeds one task, with its agent and tags, its checks shown whole and no internet', async () => {
-  const [agent] = await readAgents();
+  const agent = (await readAgents()).find((one) => one['name'] === 'File analyst');
   const tasks = await list('tasks');
   expect(tasks).toEqual([
     {
       versionId: anyId,
+      configId: anyId,
       name: 'Order total',
       number: 1,
       agent: { id: agent?.id, name: 'File analyst' },

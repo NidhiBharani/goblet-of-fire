@@ -749,7 +749,7 @@ class ExperimentCancelled(Contract):
 
 class GroupNotPlanned(Contract):
     """
-    No verdict was planned for this group before the run.
+    No verdict was planned for this group, or for the whole comparison, before the run.
     """
 
     model_config = ConfigDict(
@@ -868,6 +868,81 @@ class ScoredCount(Contract):
     """
 
 
+class ChangesFromBaseline(Contract):
+    """
+    One config's figures minus the baseline's on the same tasks, each as it is given. Null when either is missing.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    pass_rate: Annotated[float | None, Field(ge=-1.0, le=1.0)]
+    """
+    Of the pass rate over all the tasks.
+    """
+    main_pass_rate: Annotated[float | None, Field(ge=-1.0, le=1.0)]
+    """
+    Of the pass rate over the main tasks.
+    """
+    other_pass_rate: Annotated[float | None, Field(ge=-1.0, le=1.0)]
+    """
+    Of the pass rate over the other tasks.
+    """
+    cost_per_trial_usd: float | None
+    """
+    Of the cost per trial.
+    """
+    cost_per_passed_task_usd: float | None
+    """
+    Of the cost per passed task.
+    """
+    median_duration_ms: float | None
+    """
+    Of the median time.
+    """
+    tokens_per_trial: float | None
+    """
+    Of the tokens per trial.
+    """
+
+
+class PassRateInterval(Contract):
+    """
+    The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level asked for. No correction applies, because this pass rate decides nothing.
+    """
+    low: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The lower limit.
+    """
+    high: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The upper limit.
+    """
+
+
+class MissingPassRate(Contract):
+    """
+    A pass rate that cannot be given. It is not zero.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    state: Literal["missing"]
+    reason: Literal["no_task_mostly_scored"]
+    """
+    No task has more than half of the config's trials scored.
+    """
+
+
 class FigureInterval(Contract):
     """
     The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
@@ -939,9 +1014,9 @@ class ComparisonMethod(Contract):
     """
     How the p-values are corrected for several comparisons. With m comparisons, the interval of the k-th smallest p-value has the level 1 - (1 - level) / (m - k + 1).
     """
-    comparisons: Annotated[int, Field(ge=1)]
+    comparisons: Annotated[int, Field(ge=0)]
     """
-    How many planned comparisons the correction counts, those of one group included.
+    How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.
     """
     resamples: Annotated[int, Field(ge=1)]
     """
@@ -1185,6 +1260,10 @@ class GatewayError(Contract):
     ]
 
 
+class OtherVersion(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class HarnessManifest(Contract):
     """
     What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.
@@ -1200,6 +1279,14 @@ class HarnessManifest(Contract):
     version: Annotated[str, Field(min_length=1)]
     """
     The exact version its image installs.
+    """
+    default: bool = False
+    """
+    Use this harness for the sample config.
+    """
+    other_versions: Annotated[list[OtherVersion], Field(validate_default=True)] = []
+    """
+    Older releases installed beside the newest.
     """
     image: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._/-]*$")]
     """
@@ -1425,6 +1512,22 @@ class TaskLeftOut(Contract):
     config: ScoredCount
 
 
+class KnownPassRate(Contract):
+    """
+    A pass rate that could be worked out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    state: Literal["known"]
+    value: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean of the tasks' pass rates.
+    """
+    interval: PassRateInterval
+
+
 class KnownFigure(Contract):
     """
     A figure that could be worked out.
@@ -1443,7 +1546,7 @@ class KnownFigure(Contract):
 
 class GroupVariation(Contract):
     """
-    The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
+    The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.
     """
 
     model_config = ConfigDict(
@@ -1625,7 +1728,7 @@ class MainTasksResult(Contract):
     """
     corrected_p_value: Annotated[float | None, Field(gt=0.0, le=1.0)]
     """
-    The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.
+    The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.
     """
     arrangements: Annotated[int, Field(ge=1)]
     """
@@ -1691,7 +1794,7 @@ class ComparisonRequest(Contract):
     """
     comparisons: Annotated[list[PlannedComparison], Field(min_length=1)]
     """
-    The comparisons planned before the run, each config once. The correction counts them all.
+    The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.
     """
     tasks: Annotated[list[ComparedTask], Field(min_length=1)]
     """
@@ -1716,6 +1819,10 @@ class ComparisonRequest(Contract):
     cancelled: bool
     """
     Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.
+    """
+    exploratory: bool
+    """
+    Whether these comparisons were not planned before the run. Their figures are worked out, uncorrected and at the level asked for, but none has a verdict.
     """
     seed: Annotated[int, Field(ge=0)]
     """
@@ -1835,7 +1942,7 @@ class ComparisonOutcome(Contract):
     """
     tasks: list[TaskDifference]
     """
-    The tasks that were compared, main and other, in the order of the request.
+    The tasks that were compared, main and other, sorted by their change with the largest drop first. Equal ones are in the order of the request.
     """
     left_out: list[TaskLeftOut]
     """
@@ -1849,7 +1956,7 @@ class ComparisonOutcome(Contract):
 
 class GroupFigures(Contract):
     """
-    What one config's trials on one group of tasks cost and took.
+    What one config's trials on one group of tasks passed, cost and took.
     """
 
     model_config = ConfigDict(
@@ -1863,12 +1970,28 @@ class GroupFigures(Contract):
     """
     The group's id.
     """
+    pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
+    main_pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
+    other_pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
     figures: SecondaryFigures
+    changes: ChangesFromBaseline | None
+    """
+    The change from the baseline. Null for the baseline itself.
+    """
 
 
 class ConfigFigures(Contract):
     """
-    What one config's trials cost and took, over all the tasks and over each group of them.
+    What one config's trials passed, cost and took, over all the tasks and over each group of them.
     """
 
     model_config = ConfigDict(
@@ -1878,7 +2001,23 @@ class ConfigFigures(Contract):
     """
     The config's id, which can be the baseline's.
     """
+    pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
+    main_pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
+    other_pass_rate: Annotated[KnownPassRate | MissingPassRate, Field(discriminator="state")]
+    """
+    One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+    """
     figures: SecondaryFigures
+    changes: ChangesFromBaseline | None
+    """
+    The change from the baseline. Null for the baseline itself.
+    """
     groups: list[GroupFigures]
     """
     The same figures for each group of tasks, in the order the request first names them.
@@ -1899,7 +2038,7 @@ class ComparisonResult(Contract):
     """
     configs: Annotated[list[ConfigFigures], Field(min_length=2)]
     """
-    The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.
+    The pass rate and the secondary figures of each config on its own: the baseline, then the others in the order of the request. They never change a verdict.
     """
     variations: list[GroupVariation]
     """

@@ -1,3 +1,5 @@
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from typing import Literal
 
 from fastapi import FastAPI, Request
@@ -67,4 +69,7 @@ def sample_size(request: SampleSizeRequest) -> SampleSizeResult:
 
 @app.post("/statistical-calibration")
 def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationResult:
-    return statistical_calibration.calibrate(request)
+    # In a process of its own, for as long as it takes. A pattern check counts the processor time of
+    # its whole process, so beside this work it would be stopped long before its time is up.
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as process:
+        return process.submit(statistical_calibration.calibrate, request).result()

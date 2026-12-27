@@ -46,16 +46,46 @@ const analysisSchema = z.strictObject({
     .default('agent'),
 });
 
+/** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
+export const MAIN_TASKS_FOR_A_VERDICT = 10;
+
+export const presetSchema = z.enum([
+  'model comparison',
+  'harness comparison',
+  'harness upgrade',
+  'skill impact',
+  'memory impact',
+]);
+export type Preset = z.infer<typeof presetSchema>;
+
+const combinable: Preset[] = ['memory impact', 'harness comparison', 'model comparison'];
+
+/** Whether one experiment can have these presets, on one baseline. */
+export function canCombine(presets: Preset[]): boolean {
+  if (new Set(presets).size < presets.length) return false;
+  return presets.length < 2 || presets.every((preset) => combinable.includes(preset));
+}
+
 /**
  * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
  */
 export const planSchema = z.strictObject({
+  /** What the experiment varies. Empty in one planned by hand, and in a draft from before presets. */
+  presets: z
+    .array(presetSchema)
+    .refine(
+      canCombine,
+      'Only memory impact, harness comparison and model comparison can be combined, each once',
+    )
+    .default([]),
   /** The config version the others are compared with. */
   baselineId: versionId.nullable(),
   compared: z.array(
     z.strictObject({
       configVersionId: versionId,
+      /** Each asks for one more comparison with the baseline on this agent's tasks alone. */
+      verdictAgentIds: z.array(versionId).optional(),
       label: typedText.pipe(z.string().min(1, 'Give every compared config a label').max(80)),
     }),
   ),
@@ -76,8 +106,23 @@ export const planSchema = z.strictObject({
 });
 export type Plan = z.infer<typeof planSchema>;
 
+export function plannedComparisons({ compared }: Plan): number {
+  return compared.reduce((count, one) => count + 1 + (one.verdictAgentIds?.length ?? 0), 0);
+}
+
+/** A config version as one of the compared, under a label the person can change. */
+export function comparedAs(version: {
+  versionId: string;
+  name: string;
+  number: number;
+}): Plan['compared'][number] {
+  const { versionId, name, number } = version;
+  return { configVersionId: versionId, label: `${name} v${String(number)}`.slice(0, 80) };
+}
+
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
+  presets: [],
   baselineId: null,
   compared: [],
   hypothesis: '',

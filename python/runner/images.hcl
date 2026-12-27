@@ -1,5 +1,5 @@
-# How a runner image is built. build-images reads this together with one harness's manifest.json,
-# whose fields become the variables `name` and `image`. Paths start at python/.
+# One image per version. The newest also keeps the original name for existing configs.
+# The fields come from one manifest.json. Paths start at python/
 
 variable "TAG" {}
 
@@ -10,8 +10,11 @@ target "runner" {
 }
 
 target "harness" {
+  matrix = { release = concat([version], try(other_versions, [])) }
+  name = "build-${regex_replace(release, "[^a-z0-9]", "-")}"
+  args = { HARNESS_VERSION = release }
   context  = "harnesses/${name}"
   contexts = { runner = "target:runner" }
-  tags     = ["${image}:${TAG}"]
+  tags     = concat(["${image}-${regex_replace(release, "[^a-z0-9.]", "-")}:${TAG}"], release == version ? ["${image}:${TAG}"] : [])
   output   = ["type=docker"]
 }

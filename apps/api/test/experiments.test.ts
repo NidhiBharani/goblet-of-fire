@@ -180,6 +180,7 @@ test('a project has no experiments until someone makes one, and then lists it wi
       id: anyId,
       name: 'Fewer steps',
       state: 'draft',
+      variable: null,
       owner: { id: anyId, name: 'Engineer' },
       createdBy: { id: anyId, name: 'Engineer' },
     },
@@ -441,7 +442,7 @@ test('each compared config is shown with what it changes from the baseline', asy
     label: name,
   }));
 
-  expect((await reviewOf({ compared })).comparisons).toEqual(
+  expect((await reviewOf({ compared })).comparisons).toMatchObject(
     Object.entries(expected).map(([name, change]) => ({
       configVersionId: config(name),
       ...change,
@@ -546,6 +547,8 @@ test('a changed config is saved with the plan as its next version, with the reas
   const [newest, ...earlier] = await versionsOfConfig('Fewer steps');
   expect(newest).toMatchObject({
     number: 2,
+    startedFromId: startedFrom.versionId,
+    savedById: anyId,
     note: 'Steps past 12 were never used',
     harnessBuildId: startedFrom.harnessBuildId,
     modelEntryId: startedFrom.modelEntryId,
@@ -589,7 +592,7 @@ test('two configs changed in one save make one version each, after the last of e
   expect(saved.baselineId).toBe(house[0]?.versionId);
   expect(saved.comparedIds).toEqual([steps[0]?.versionId]);
   // They now hold the same, which the plan says.
-  expect(saved.comparisons).toEqual([
+  expect(saved.comparisons).toMatchObject([
     { configVersionId: steps[0]?.versionId, finding: 'matches', differences: [] },
   ]);
 });
@@ -727,7 +730,7 @@ test('the harness builds and model entries that exist can be read, and a change 
     }),
   ]);
 
-  expect(saved.comparisons).toEqual([
+  expect(saved.comparisons).toMatchObject([
     { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({

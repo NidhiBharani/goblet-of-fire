@@ -70,7 +70,11 @@ export class AccessGuard implements CanActivate {
   }
 }
 
-function checkTarget(caller: Caller, permission: Permission, target: Target | undefined): void {
+export function checkTarget(
+  caller: Caller,
+  permission: Permission,
+  target: Target | undefined,
+): void {
   if (!target) {
     // Only someone who may see everything learns that it does not exist.
     throw caller.admin ? new NotFoundException('There is nothing here.') : refusal(permission);

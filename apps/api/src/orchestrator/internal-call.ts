@@ -1,3 +1,5 @@
+import { request, type IncomingMessage } from 'node:http';
+import { text as readText } from 'node:stream/consumers';
 import { setTimeout } from 'node:timers/promises';
 
 /**
@@ -32,5 +34,34 @@ export async function callInternal(
       const reason = error instanceof Error ? (error.cause ?? error) : error;
       throw new PlatformFault(`${service} did not answer: ${String(reason)}`, { cause: error });
     }
+  }
+}
+
+/**
+ * Sends JSON to one of the platform's own services and reads the JSON it answers, however long that
+ * takes up to the limit. `fetch` gives up after 5 minutes without an answer, whatever it is told.
+ */
+export async function postForLong(
+  service: string,
+  url: string,
+  body: object,
+  limitMs: number,
+): Promise<unknown> {
+  try {
+    const sent = request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(limitMs),
+    });
+    sent.end(JSON.stringify(body));
+    // An error after the answer has begun reaches whoever reads the answer.
+    const answer = await new Promise<IncomingMessage>((resolve, reject) => {
+      sent.once('response', resolve).on('error', reject);
+    });
+    const text = await readText(answer);
+    if (answer.statusCode !== 200) throw new Error(`status ${String(answer.statusCode)}`);
+    return JSON.parse(text);
+  } catch (error) {
+    throw new PlatformFault(`${service} gave no answer: ${String(error)}`, { cause: error });
   }
 }

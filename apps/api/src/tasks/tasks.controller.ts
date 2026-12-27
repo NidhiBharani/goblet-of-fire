@@ -6,7 +6,13 @@ import type { Agent, Task } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { readChecks, readTaskParts } from './task-content.js';
-import type { CheckAnswer, TaskSummary, TaskVersionAnswer } from './task.schema.js';
+import type {
+  CheckAnswer,
+  TaskSummary,
+  TaskVersionAnswer,
+  TaskVersionSummary,
+} from './task.schema.js';
+import { readTaskVersions } from './task-versions.js';
 
 /** Shows tasks, with the expected value of every check (docs/prd/decisions-after-lock.md). */
 @Controller('projects/:projectId')
@@ -30,6 +36,13 @@ export class TasksController {
         networkPolicy,
       })),
     );
+  }
+
+  /** Each task's versions together. */
+  @Get('task-versions')
+  @Needs('task.view', projectInAddress)
+  async versions(@Param('projectId') projectId: string): Promise<TaskVersionSummary[]> {
+    return readTaskVersions(this.database, { task: { projectId } });
   }
 
   @Get('task-versions/:versionId')

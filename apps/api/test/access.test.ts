@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get } from '@nestjs/common';
@@ -53,11 +54,19 @@ type Access =
       at?: (project: Project) => string;
       body?: (project: Project) => object;
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
-      refusedWith?: 409;
+      refusedWith?: 404 | 409;
     };
 
 /** A project with something in it to call each route about. */
 interface Project {
+  configId: string;
+  harnessBuildId: string;
+  modelEntryId: string;
+  settings: Record<string, unknown>;
+  agentId: string;
+  profileId: string;
+  seedMemoryId: string;
+  skillId: string;
   id: string;
   configVersionId: string;
   taskVersionId: string;
@@ -70,6 +79,13 @@ const inProject =
   (project: Project): string =>
     `/api/projects/${project.id}/${rest(project)}`;
 
+const reason = 'Prepare a comparison';
+const files = [
+  {
+    path: 'SKILL.md',
+    content: '---\nname: monthly-report\ndescription: Produce a report\n---\nCount the rows.',
+  },
+];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
   'GET /api/health': 'open',
@@ -78,9 +94,56 @@ const routes: Record<string, Access> = {
   'POST /api/password-link/use': 'open',
   'DELETE /api/session': 'any account',
   'GET /api/session': { permission: 'project.view' },
+  'GET /api/projects': 'any account',
+  'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
+  'PUT /api/projects/:projectId': {
+    permission: 'project.manage',
+    at: ({ id }: Project) => '/api/projects/' + id,
+    body: ({ id }) => ({ name: id === engineersProject.id ? 'Sample project' : 'Other project' }),
+  },
+  'POST /api/projects/:projectId/archive': {
+    permission: 'project.manage',
+    at: inProject(() => 'archive'),
+  },
+  'POST /api/projects/:projectId/restore': {
+    permission: 'project.manage',
+    at: inProject(() => 'restore'),
+  },
   'GET /api/projects/:projectId': {
     permission: 'project.view',
     at: ({ id }: Project) => `/api/projects/${id}`,
+  },
+  'GET /api/projects/:projectId/configs/:configId': {
+    permission: 'config.view',
+    at: inProject(({ configId }) => 'configs/' + configId),
+  },
+  'POST /api/projects/:projectId/configs': {
+    permission: 'config.edit',
+    at: inProject(() => 'configs'),
+    body: ({ harnessBuildId, modelEntryId }) => ({
+      name: 'Another',
+      harnessBuildId,
+      modelEntryId,
+      reason,
+    }),
+  },
+  'POST /api/projects/:projectId/configs/:configId/versions': {
+    permission: 'config.edit',
+    at: inProject(({ configId }) => 'configs/' + configId + '/versions'),
+    body: ({ configVersionId, harnessBuildId, modelEntryId, settings }) => ({
+      configVersionId,
+      harnessBuildId,
+      modelEntryId,
+      settings: { ...settings, stepBudget: 16 },
+      reason,
+    }),
+  },
+  'GET /api/projects/:projectId/config-differences': {
+    permission: 'config.view',
+    at: inProject(
+      ({ configVersionId }) =>
+        'config-differences?from=' + configVersionId + '&to=' + configVersionId,
+    ),
   },
   'GET /api/projects/:projectId/configs': {
     permission: 'config.view',
@@ -95,7 +158,103 @@ const routes: Record<string, Access> = {
     at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
   },
   'GET /api/harness-builds': { permission: 'adapter.view' },
+  'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
+  'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
+  'GET /api/adapters': { permission: 'adapter.view' },
   'GET /api/model-entries': { permission: 'model.view' },
+  'GET /api/projects/:projectId/skills': {
+    permission: 'config.view',
+    at: inProject(() => 'skills'),
+  },
+  'GET /api/projects/:projectId/skills/:id': {
+    permission: 'config.view',
+    at: inProject(({ skillId }) => 'skills/' + skillId),
+  },
+  'POST /api/projects/:projectId/skills': {
+    permission: 'profile.edit',
+    at: inProject(() => 'skills'),
+    body: () => ({ files, reason }),
+  },
+  'POST /api/projects/:projectId/skills/:id/versions': {
+    permission: 'profile.edit',
+    at: inProject(({ skillId }) => 'skills/' + skillId + '/versions'),
+    body: () => ({ files, reason }),
+  },
+  'GET /api/projects/:projectId/seed-memories': {
+    permission: 'config.view',
+    at: inProject(() => 'seed-memories'),
+  },
+  'GET /api/projects/:projectId/seed-memories/:id': {
+    permission: 'config.view',
+    at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId),
+  },
+  'POST /api/projects/:projectId/seed-memories': {
+    permission: 'profile.edit',
+    at: inProject(() => 'seed-memories'),
+    body: () => ({ name: 'Test', text: 'Hours', reason }),
+  },
+  'POST /api/projects/:projectId/seed-memories/:id/versions': {
+    permission: 'profile.edit',
+    at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/versions'),
+    body: () => ({ text: 'Times', reason }),
+  },
+  'GET /api/projects/:projectId/profiles': {
+    permission: 'config.view',
+    at: inProject(() => 'profiles'),
+  },
+  'GET /api/projects/:projectId/profiles/:id': {
+    permission: 'config.view',
+    at: inProject(({ profileId }) => 'profiles/' + profileId),
+  },
+  'POST /api/projects/:projectId/profiles': {
+    permission: 'profile.edit',
+    at: inProject(() => 'profiles'),
+    body: () => ({ name: 'Test', instructions: 'Help', reason }),
+  },
+  'POST /api/projects/:projectId/profiles/:id/versions': {
+    permission: 'profile.edit',
+    at: inProject(({ profileId }) => 'profiles/' + profileId + '/versions'),
+    body: () => ({ instructions: 'Explain', reason }),
+  },
+  'GET /api/projects/:projectId/agents/:id': {
+    permission: 'agent.view',
+    at: inProject(({ agentId }) => 'agents/' + agentId),
+  },
+  'POST /api/projects/:projectId/agents': {
+    permission: 'agent.edit',
+    at: inProject(() => 'agents'),
+    body: ({ profileId }) => ({ name: randomUUID(), profileId }),
+  },
+  'PUT /api/projects/:projectId/agents/:id': {
+    permission: 'agent.edit',
+    at: inProject(({ agentId }) => 'agents/' + agentId),
+    body: ({ profileId }) => ({ name: 'Office', profileId }),
+  },
+  'POST /api/projects/:projectId/configs/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ configId }) => 'configs/' + configId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/profiles/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ profileId }) => 'profiles/' + profileId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/skills/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ skillId }) => 'skills/' + skillId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/seed-memories/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/agents/:id/copy': {
+    permission: 'agent.view',
+    at: inProject(({ agentId }) => 'agents/' + agentId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
     at: inProject(() => 'agents'),
@@ -103,6 +262,10 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/tasks': {
     permission: 'task.view',
     at: inProject(() => 'tasks'),
+  },
+  'GET /api/projects/:projectId/task-versions': {
+    permission: 'task.view',
+    at: inProject(() => 'task-versions'),
   },
   'GET /api/projects/:projectId/task-versions/:versionId': {
     permission: 'task.view',
@@ -154,6 +317,15 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
+  // This and the next also need `experiment.run`, which the same roles hold.
+  'GET /api/projects/:projectId/experiments/:experimentId/copy-preview': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/copy-preview`),
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/copies': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
+  },
   // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
   // nobody can start it.
   'POST /api/projects/:projectId/experiments/:experimentId/start': {
@@ -164,6 +336,29 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/experiments/:experimentId/trials': {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/results': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results`),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/results/tasks': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/tasks`),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/results/exploratory': {
+    permission: 'experiment.view',
+    at: inProject(
+      ({ experimentId, configVersionId }) =>
+        `experiments/${experimentId}/results/exploratory?baselineId=${configVersionId}&configVersionId=${configVersionId}`,
+    ),
+    refusedWith: 409,
+  },
+  // A draft has none.
+  'GET /api/projects/:projectId/experiments/:experimentId/statistical-calibration': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/statistical-calibration`),
+    refusedWith: 409,
   },
   'GET /api/projects/:projectId/sample-size': {
     permission: 'experiment.run',
@@ -267,6 +462,14 @@ afterAll(async () => {
 /** Starts a trial and makes an experiment, so that there is one of each to read. */
 async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   const versions = await versionsToRun(admin, id);
+  const first = async (kind: string) => {
+    const { body } = await admin.call('GET', '/api/projects/' + id + '/' + kind);
+    const items = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
+    return (
+      (kind === 'skills' ? items.find((item) => item.name === 'monthly-report') : items[0])?.id ??
+      ''
+    );
+  };
   const make = async (kind: string, body: object) => {
     const answer = await owner.call('POST', `/api/projects/${id}/${kind}`, body);
     expect(answer.status, kind).toBeLessThan(300);
@@ -274,6 +477,25 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   };
   return {
     id,
+    skillId: await first('skills'),
+    seedMemoryId: await first('seed-memories'),
+    profileId: await first('profiles'),
+    ...z
+      .object({
+        configId: z.string(),
+        harnessBuildId: z.string(),
+        modelEntryId: z.string(),
+        settings: z.record(z.string(), z.unknown()),
+      })
+      .parse(
+        (
+          await admin.call(
+            'GET',
+            '/api/projects/' + id + '/config-versions/' + versions.configVersionId,
+          )
+        ).body,
+      ),
+    agentId: await first('agents'),
     ...versions,
     trialId: await make('trials', versions),
     experimentId: await make('experiments', { name: 'To call' }),
@@ -348,7 +570,16 @@ test('every route allows and refuses each role as its row says', async () => {
       return visitor.call(method, access.at?.(project) ?? pattern, access.body?.(project));
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
-    if (access === 'any account') continue;
+    if (access === 'any account') {
+      if (route === 'GET /api/projects') {
+        expect(await call(noRole, engineersProject)).toEqual({ status: 200, body: [] });
+        expect((await call(engineer, engineersProject)).body).toMatchObject([
+          { id: engineersProject.id },
+        ]);
+        expect((await call(admin, engineersProject)).status).toBe(200);
+      }
+      continue;
+    }
 
     const row = sheet.find(({ permission }) => permission === access.permission);
     if (!row) throw new Error(`${route} names ${access.permission}, which is not on the sheet`);
@@ -389,6 +620,8 @@ test('a project shows its name to those with a role in it', async () => {
   expect((await engineer.call('GET', address)).body).toEqual({
     id: engineersProject.id,
     name: 'Sample project',
+    archivedAt: null,
+    archivedById: null,
   });
 });
 

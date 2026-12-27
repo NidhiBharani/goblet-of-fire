@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { configChangeSchema } from '../configs/config.schema.js';
+import { configChangeSchema, configSummarySchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
 import { planSchema } from './plan.js';
@@ -17,13 +17,16 @@ export const experimentStateNames: Record<ExperimentState, string> = {
 /** The largest whole number the database holds. */
 export const LARGEST_SEED = 2 ** 31 - 1;
 
-const nameSchema = typedText.pipe(z.string().min(1, 'Give the experiment a name').max(120));
+export const LONGEST_NAME = 120;
+const nameSchema = typedText.pipe(
+  z.string().min(1, 'Give the experiment a name').max(LONGEST_NAME),
+);
 
 /** What `POST /api/projects/:projectId/experiments` takes. */
 export const newExperimentSchema = z.strictObject({ name: nameSchema });
 export type NewExperiment = z.infer<typeof newExperimentSchema>;
 
-/** What `POST /api/projects/:projectId/experiments` answers. */
+/** What making an experiment, from nothing or as a copy, answers. */
 export const madeExperimentSchema = z.object({ id: z.string() });
 export type MadeExperiment = z.infer<typeof madeExperimentSchema>;
 
@@ -31,6 +34,8 @@ const experimentSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   state: experimentStateSchema,
+  /** What its presets vary, in words. Null without a preset. */
+  variable: z.string().nullable(),
   owner: z.object({ id: z.string(), name: z.string() }),
   createdBy: z.object({ id: z.string(), name: z.string() }),
 });
@@ -48,11 +53,67 @@ export const draftSchema = z.strictObject({
 });
 export type Draft = z.infer<typeof draftSchema>;
 
+/** What the admin's limits do not allow of one version, each with the reason. */
+const misfitsSchema = z.array(z.string());
+
+/**
+ * What `GET /api/projects/:projectId/experiments/:experimentId/copy-preview` answers: what a copy
+ * would hold, and what has changed around it since.
+ */
+export const copyPreviewSchema = z.object({
+  /** Of the experiment to copy. */
+  name: z.string(),
+  /** The new draft before taking any newer task versions. */
+  plan: planSchema,
+  /** What the presets of the plan vary, in words. Null without a preset. */
+  variable: z.string().nullable(),
+  /** The baseline first, which has no label. */
+  configs: z.array(
+    configSummarySchema.extend({ label: z.string().nullable(), misfits: misfitsSchema }),
+  ),
+  agents: z.array(z.string()),
+  tasks: z.array(
+    z.object({
+      versionId: z.string(),
+      name: z.string(),
+      number: z.number(),
+      main: z.boolean(),
+      misfits: misfitsSchema,
+      /** Null when the plan names the newest version. */
+      newest: z
+        .object({ versionId: z.string(), number: z.number(), misfits: misfitsSchema })
+        .nullable(),
+    }),
+  ),
+  trialsPerTask: planSchema.shape.trialsPerTask,
+  /** The others that differ from their defaults, in words. */
+  settings: z.array(z.object({ name: z.string(), value: z.string() })),
+});
+export type CopyPreview = z.infer<typeof copyPreviewSchema>;
+
+/** What `POST /api/projects/:projectId/experiments/:experimentId/copies` takes. */
+export const copySchema = z
+  .strictObject({
+    /** The copy has these in place of the versions of the same tasks that the plan names. */
+    newerTaskVersionIds: z.array(z.guid().toLowerCase()).default([]),
+  })
+  .prefault({});
+export type Copy = z.infer<typeof copySchema>;
+
 /** What starting an experiment fixes. */
 const lockSchema = z.object({
   /** When the run started. The plan does not change after it. */
   at: z.string(),
   plannedComparisons: z.number(),
+  /** In the same order as the groups of each config in the results. */
+  groups: z.array(
+    z.object({
+      grouping: z.string(),
+      group: z.string(),
+      tasks: z.number(),
+      mainTasks: z.number(),
+    }),
+  ),
   /** The run order comes from it and the plan. */
   seed: z.number(),
   /** One for each config of the plan, the baseline first. */
@@ -79,6 +140,8 @@ export const experimentSchema = experimentSummarySchema.extend({
   review: planReviewSchema,
   /** Null in a draft. */
   lock: lockSchema.nullable(),
+  /** The experiment whose plan it started from, or null. */
+  copiedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type ExperimentAnswer = z.infer<typeof experimentSchema>;
 
@@ -99,6 +162,7 @@ const experimentTrialSchema = z.object({
   round: z.number(),
   runNumber: z.number(),
   configVersionId: z.string(),
+  profileVersionId: z.string().nullable(),
   taskVersionId: z.string(),
   /** Counts the trials of its run on its task version, from 1. */
   index: z.number(),
