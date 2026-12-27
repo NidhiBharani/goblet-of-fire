@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 import { taskParts } from '../trail/trail.schema.js';
-import type { VersionContent } from '../tasks/task.schema.js';
-import type { ReviewLabel } from './label.schema.js';
+import { versionContent } from '../tasks/task.schema.js';
+import { labelSchema, reviewModeSchema } from './label.schema.js';
 
 export const text = typedText.min(1);
 export const checkSchema = z.enum(['prompt', 'scoring', 'alignment']);
@@ -50,6 +50,7 @@ const answer = z
   })
   .and(decision);
 export const recordSchema = z.object({
+  reassignedAt: z.string().optional(),
   answers: z.array(answer).default([]),
   carried: z.array(answer).default([]),
   findings: z.array(finding).default([]),
@@ -76,31 +77,35 @@ export const recordSchema = z.object({
 export type ReviewRecord = z.infer<typeof recordSchema>;
 export type Reviewer = { id: string; name: string };
 export type Reviewers = { reviewers: Reviewer[]; message: string | null };
-export interface ReviewSummary {
-  id: string;
-  taskId: string;
-  versionId: string;
-  authorId: string;
-  reviewerId: string | null;
-  mode: string;
-  state: string;
-  outcome: string | null;
-  name: string;
-  key: string;
-  number: number;
-  createdAt: string;
-  updatedAt: string;
-  author: string;
-  reviewer: string | null;
-  mine: boolean;
-}
-export interface ReviewDetail extends ReviewSummary, ReviewRecord {
-  review: ReviewLabel;
-  aiCalls: number;
-  answersHidden: boolean;
-  task?: VersionContent;
-  previousId: string | null;
-  changes: { part: string; old: unknown; new: unknown }[];
-  undecided: string[];
-}
+export const summarySchema = z.object({
+  id: z.string(),
+  taskId: z.string(),
+  versionId: z.string(),
+  authorId: z.string(),
+  reviewerId: z.string().nullable(),
+  mode: reviewModeSchema,
+  state: z.string(),
+  outcome: z.string().nullable(),
+  name: z.string(),
+  key: z.string(),
+  number: z.int(),
+  createdAt: z.string(),
+  assignedAt: z.string(),
+  updatedAt: z.string(),
+  author: z.string(),
+  reviewer: z.string().nullable(),
+  mine: z.boolean(),
+});
+export type ReviewSummary = z.infer<typeof summarySchema>;
+export const reviewDetailSchema = summarySchema.extend(recordSchema.shape).extend({
+  review: labelSchema,
+  aiCalls: z.int(),
+  answersHidden: z.boolean(),
+  task: versionContent.optional(),
+  previousId: z.string().nullable(),
+  previousNumber: z.int().nullable(),
+  changes: z.array(z.object({ part: z.enum(taskParts), old: z.unknown(), new: z.unknown() })),
+  undecided: z.array(z.string()),
+});
+export type ReviewDetail = z.infer<typeof reviewDetailSchema>;
 export * from './label.schema.js';

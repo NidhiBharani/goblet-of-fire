@@ -12,7 +12,7 @@ import {
   ForbiddenException,
   Query,
 } from '@nestjs/common';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -53,6 +53,7 @@ import {
   type Db,
 } from './reviews.js';
 
+const editSuggestion = z.object({ replacement: z.string().optional() }).nullish();
 const target: FindTarget = async ({ reviewId, projectId }, db) => {
   if (!isId(reviewId) || !isId(projectId)) return;
   const r = await db.taskReview.findUnique({ where: { id: reviewId, projectId } });
@@ -223,6 +224,7 @@ export class ReviewsController {
       r.reviewerId = await choose(tx, p.projectId, v, r.authorId, reviewerId);
       if (r.state === 'declined') r.state = 'open';
       reset(record);
+      record.reassignedAt = new Date().toISOString();
       if (record.originalEvidence) alignment(readContent(v), record, record.originalEvidence);
       if (old) await notify(tx, this.settings.publicUrl, r, old, 'The review was reassigned.');
       await notify(
@@ -346,14 +348,21 @@ export class ReviewsController {
       else await publishState(tx, r, record, 'changes_requested');
     });
   }
-  @Post('reviews/:reviewId/findings/:findingId/apply')
+  @Post(['reviews/:reviewId/findings/:findingId/apply', 'reviews/:reviewId/answers/:check/apply'])
   @Needs('task.edit', target)
-  apply(@Param() p: Address & { findingId: string }, @CurrentCaller() caller: Caller) {
+  apply(
+    @Param() p: Address & { findingId?: string; check?: string },
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: editSuggestion }) input: z.infer<typeof editSuggestion>,
+  ) {
     return this.db.$transaction(async (tx) => {
       const r = await findReview(tx, p, true);
       author(r, caller);
-      const f = recordSchema.parse(r.record).findings.find((f) => f.id === p.findingId);
-      const s = f?.replacement ?? f?.suggestion;
+      const record = recordSchema.parse(r.record);
+      const f = record.findings.find((f) => f.id === p.findingId);
+      const answer = record.answers.find((a) => a.check === p.check);
+      const s =
+        answer?.decision === 'change' ? answer.suggestion : (f?.replacement ?? f?.suggestion);
       if (
         !s ||
         r.outcome !== 'changes_requested' ||
@@ -369,7 +378,7 @@ export class ReviewsController {
       const original =
         draft?.content ??
         readContent(await tx.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } }));
-      const content = toJson(applyChange(original, s));
+      const content = toJson(applyChange(original, { ...s, new: input?.replacement ?? s.new }));
       return tx.taskDraft.upsert({
         where,
         create: { ...key, content, source: 'written', basedOnVersionId: r.versionId },
