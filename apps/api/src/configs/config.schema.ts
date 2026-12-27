@@ -1,24 +1,40 @@
 import { z } from 'zod';
+import { typedText } from '../typed-text.js';
 
-/** What a config version sets, besides its harness and its model. Null is the model's own default. */
-export const configSettingsSchema = z.strictObject({
-  temperature: z.number().nonnegative().nullable(),
-  thinkingEffort: z.string().min(1).nullable(),
-  maxOutputTokens: z.int().positive().nullable(),
-  /** The most model calls one trial may make. */
-  stepBudget: z.int().positive(),
-  /** The most tokens one trial may use. */
-  tokenBudget: z.int().positive(),
-});
-export type ConfigSettings = z.infer<typeof configSettingsSchema>;
-
-export const settingNames: Record<keyof ConfigSettings, string> = {
+/** What each setting is called, on the page and in a refusal. */
+export const settingNames = {
   temperature: 'Temperature',
   thinkingEffort: 'Thinking effort',
   maxOutputTokens: 'Max output tokens',
   stepBudget: 'Step budget',
   tokenBudget: 'Token budget',
-};
+} as const;
+
+const countOf = (setting: keyof typeof settingNames) =>
+  z
+    .int(`${settingNames[setting]} must be a whole number`)
+    .positive(`${settingNames[setting]} must be above zero`);
+
+/** What a config version sets, besides its harness and its model. Null is the model's own default. */
+export const configSettingsSchema = z.strictObject({
+  temperature: z
+    .number('Temperature must be a number')
+    .nonnegative('Temperature must be zero or more')
+    .nullable(),
+  thinkingEffort: z.string().min(1).nullable(),
+  maxOutputTokens: countOf('maxOutputTokens').nullable(),
+  /** The most model calls one trial may make. */
+  stepBudget: countOf('stepBudget'),
+  /** The most tokens one trial may use. */
+  tokenBudget: countOf('tokenBudget'),
+});
+export type ConfigSettings = z.infer<typeof configSettingsSchema>;
+
+/**
+ * Every level a model family has (docs/prd/model-families.md), lowest first. Which of them one
+ * model takes is for the capability map to say.
+ */
+export const thinkingEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 const configSummarySchema = z.object({
   versionId: z.string(),
@@ -37,9 +53,42 @@ export const configVersionSchema = configSummarySchema.extend({
   /** Why the version was made. */
   note: z.string(),
   contentHash: z.string(),
+  harnessBuildId: z.string(),
+  modelEntryId: z.string(),
   settings: configSettingsSchema,
 });
 export type ConfigVersionAnswer = z.infer<typeof configVersionSchema>;
 
 /** What `GET /api/projects/:projectId/config-versions` answers: every version, newest first. */
 export const configVersionListSchema = z.array(configVersionSchema);
+
+const id = z.guid().toLowerCase();
+
+/** A change to a config, as all that its next version will hold. */
+export const configChangeSchema = z.strictObject({
+  /** The version it starts from, which stays as it is. */
+  configVersionId: id,
+  harnessBuildId: id,
+  modelEntryId: id,
+  settings: configSettingsSchema.extend({
+    thinkingEffort: z
+      .string()
+      .refine(
+        (effort) => thinkingEfforts.includes(effort),
+        `Thinking effort must be one of ${thinkingEfforts.join(', ')}`,
+      )
+      .nullable(),
+  }),
+  reason: typedText.pipe(z.string().min(1, 'Give a reason for each config change').max(500)),
+});
+export type ConfigChange = z.infer<typeof configChangeSchema>;
+
+/** What `GET /api/harness-builds` answers: every installed build, by name and then oldest first. */
+export const harnessBuildListSchema = z.array(
+  z.object({ id: z.string(), name: z.string(), version: z.string() }),
+);
+export type HarnessBuildSummary = z.infer<typeof harnessBuildListSchema>[number];
+
+/** What `GET /api/model-entries` answers, by name. */
+export const modelEntryListSchema = z.array(z.object({ id: z.string(), name: z.string() }));
+export type ModelEntrySummary = z.infer<typeof modelEntryListSchema>[number];

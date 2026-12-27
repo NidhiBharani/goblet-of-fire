@@ -1,16 +1,23 @@
 <script setup lang="ts">
-import DraftPage from './DraftPage.vue';
+import ConfigsUnderTest from './ConfigsUnderTest.vue';
+import ExperimentDraft from './ExperimentDraft.vue';
 import SettingsForm from './SettingsForm.vue';
 
 defineProps<{ projectId: string; experimentId: string }>();
 </script>
 
 <template>
-  <DraftPage
+  <ExperimentDraft
     v-slot="{ draft, parts, review }"
     :project-id="projectId"
     :experiment-id="experimentId"
   >
+    <ConfigsUnderTest
+      v-model:changes="draft.configChanges"
+      :plan="draft.plan"
+      :parts="parts"
+      :comparisons="review.comparisons"
+    />
     <SettingsForm v-model:plan="draft.plan" :tasks="parts.tasks" :review="review" />
-  </DraftPage>
+  </ExperimentDraft>
 </template>
