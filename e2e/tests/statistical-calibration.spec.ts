@@ -163,7 +163,9 @@ test('an engineer follows the statistical calibration of a locked experiment on 
       },
     }),
   );
-  await page.reload();
+  await tabs.getByRole('link', { name: 'Run', exact: true }).click();
+  await expect(page).toHaveURL(/\/run$/);
+  await tabs.getByRole('link', { name: 'Validity' }).click();
   await expect(setting('Max output tokens')).toContainText('333 (1 trial)');
   await expect(setting('Max output tokens')).toContainText('Differs in 1 trial');
   await expect(setting('Temperature')).toContainText('No evidence');
