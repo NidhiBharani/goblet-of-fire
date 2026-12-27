@@ -84,7 +84,7 @@ const rows = [
   ['trials-1', 'experiments', 'experiment-run'],
   ['trials-2', 'results reports', 'experiment-results'],
   ['trials-3', 'results', 'orchestrator'],
-  ['trials-4', 'tasks', 'samples'],
+  ['trials-4', 'tasks', 'samples task-validation'],
   ['trials-4', 'reviews', 'reviews judge'],
   ['trials-5', 'chat', 'chat'],
   ['trials-5', 'results', 'network-policies model-calls'],
