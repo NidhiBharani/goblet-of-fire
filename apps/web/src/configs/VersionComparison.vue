@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CoverageVersion } from '@goblet/api/config';
 import { useAnswer } from '../api/use-answer';
-import Differences from './Differences.vue';
+import Differences from './ConfigDifferences.vue';
 import type { ProfileName } from './coverage';
 import { optionPath, optionsSchema } from './options';
 const props = defineProps<{

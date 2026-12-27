@@ -83,7 +83,7 @@ const problem = computed(
           (p) =>
             p.seeded &&
             p.profileId === a.profileId &&
-            data.profiles.find((v) => v.profileId === p.profileId)?.id === p.id,
+            data?.profiles.find((v) => v.profileId === p.profileId)?.id === p.id,
         ),
       )
     "

@@ -66,13 +66,13 @@ function start() {
     load();
     return;
   }
-  return run(async () =>
+  return run(async () => {
     load(
       (
         await callApi('GET', root + '/profiles/' + p.id, { answer: profileDetailSchema })
       ).versions.at(-1),
-    ),
-  );
+    );
+  });
 }
 function attach(skill: SkillAnswer) {
   skills.value = [...skills.value.filter((s) => s.name !== skill.name), skill];

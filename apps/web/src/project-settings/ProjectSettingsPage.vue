@@ -74,10 +74,12 @@ function archive(id: string, restore: boolean) {
       <tbody>
         <tr v-for="p in projects" :key="p.id">
           <th scope="row">
-            <span v-if="p.archivedAt">{{ p.name }}</span
-            ><RouterLink v-else class="link" :to="'/projects/' + p.id + '/profiles'">{{
-              p.name
-            }}</RouterLink>
+            <span v-if="p.archivedAt">{{ p.name }}</span><RouterLink
+              v-else
+              class="link"
+              :to="'/projects/' + p.id + '/profiles'"
+              >{{ p.name }}</RouterLink
+            >
           </th>
           <td>{{ p.archivedAt ? 'Archived' : 'Active' }}</td>
           <td>
