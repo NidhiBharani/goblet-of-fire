@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
+from pydantic import TypeAdapter
+
 from contracts import (
     MemoryLoaded,
     MemoryWritten,
@@ -248,7 +250,9 @@ class Conversation:
 
     def run(self) -> None:
         history = Path.home() / ".hermes" / "chat.json"
-        previous = json.loads(history.read_text()) if self.spec.chat_turn > 1 else []
+        previous: list[dict[str, object]] = []
+        if self.spec.chat_turn > 1:
+            previous = TypeAdapter(list[dict[str, object]]).validate_json(history.read_bytes())
         result = self.agent.run_conversation(self.spec.question, conversation_history=previous)
         if self.spec.chat_turn:
             history.write_text(json.dumps(result["messages"]))
