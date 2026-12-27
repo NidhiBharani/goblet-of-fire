@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { modelSchema } from '../src/models/models.schema.js';
 import { resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -76,4 +78,53 @@ test('a saved proxy link wins over the environment, even after restart, and neve
   } finally {
     await withoutKey.app.close();
   }
+});
+
+async function models() {
+  return z.array(modelSchema).parse((await admin.call('GET', '/api/model-entries')).body);
+}
+const sync = () => admin.call('POST', '/api/model-entries/sync', {});
+
+test('sync matches families, applies reported prices, retires missing names and preserves the dated list on failure', async () => {
+  await admin.call('PUT', '/api/proxy-link', { address, key });
+  catalogue.models.push({
+    model_name: 'deepseek-chat',
+    litellm_params: { model: 'deepseek-chat' },
+    model_info: {},
+  });
+  expect((await sync()).status).toBe(201);
+  const list = await models();
+  expect(list.find((m) => m.name === 'mistral-large-4')).toMatchObject({
+    state: 'discovered',
+    match: 'matched',
+    family: 'mistral',
+    currentVersion: {
+      content: {
+        contextWindow: 1048576,
+        maxOutputTokens: 262144,
+        inputPricePerMillion: 2,
+        outputPricePerMillion: 6,
+        priceDate: expect.any(String),
+      },
+    },
+    lastSyncedAt: expect.any(String),
+  });
+  expect(list.find((m) => m.name === 'deepseek-chat')).toMatchObject({
+    state: 'retired',
+    match: 'retired',
+  });
+  const unknown = list.find((m) => m.name === 'acme-large-2');
+  expect(unknown).toMatchObject({ state: 'discovered', family: null, match: 'needs_registration' });
+  const index = catalogue.models.findIndex((m) => m.model_name === 'acme-large-2');
+  const gone = catalogue.models.splice(index, 1);
+  await sync();
+  expect((await models()).find((m) => m.id === unknown?.id)?.state).toBe('retired');
+  catalogue.models.push(...gone);
+  await sync();
+  const restored = await models();
+  expect(restored.find((m) => m.id === unknown?.id)?.state).toBe('discovered');
+  await admin.call('PUT', '/api/proxy-link', { address: 'http://127.0.0.1:1', key: newPassword() });
+  expect((await sync()).status).toBe(502);
+  expect(await models()).toEqual(restored);
+  await admin.call('PUT', '/api/proxy-link', { address, key });
 });
