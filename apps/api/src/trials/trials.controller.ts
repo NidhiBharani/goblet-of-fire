@@ -12,7 +12,7 @@ import {
   type MessageEvent,
 } from '@nestjs/common';
 import type { Observable } from 'rxjs';
-import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
+import { canViewAnswers, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { trialScoringSchema, type TrialScoring } from './failures.schema.js';
@@ -52,12 +52,7 @@ export class TrialsController {
     @Query({ schema: trialScoringSchema }) scoring: TrialScoring,
     @CurrentCaller() caller: Caller,
   ): Promise<TrialAnswer> {
-    return this.trials.read(
-      projectId,
-      id,
-      !!(platformGrants(caller)['answer.view'] ?? projectGrants(caller, projectId)['answer.view']),
-      scoring,
-    );
+    return this.trials.read(projectId, id, canViewAnswers(caller, projectId), scoring);
   }
 
   /** Server-sent events, each a `Progress`. */

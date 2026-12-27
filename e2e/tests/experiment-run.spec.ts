@@ -103,6 +103,11 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(page.getByLabel('Expected outcome')).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeHidden();
     await expect(start).toBeHidden();
+    // A setting that was changed has no reset any more.
+    await tabs.getByRole('link', { name: 'Settings' }).click();
+    const trialsPerTask = page.getByRole('group', { name: 'Trials per main task', exact: true });
+    await expect(trialsPerTask).toContainText('This experiment. Default: 5');
+    await expect(page.getByRole('button', { name: 'Reset' })).toHaveCount(0);
 
     await navigation.getByText('Experiments').click();
     const row = page.getByRole('row').filter({ hasText: 'Second model' });
@@ -128,7 +133,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     });
   }).toPass({ timeout: 60000 });
   const budget = region(page, 'Budget');
-  await expect(budget).toContainText('tokens of 10 tokens cap');
+  await expect(budget).toContainText('tokens of 10 token cap');
   await expect(budget).toContainText('%');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeHidden();
   const cap = budget.getByRole('form', { name: 'New cap in tokens' });
@@ -179,7 +184,7 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
   await expect(rows.nth(1)).toContainText('Completed');
   await expect(rows.last()).toContainText('Started');
   await expect(rows.filter({ hasText: 'Rate limited' }).getByRole('cell').last()).toHaveText(
-    /^2 trials waited 2\d s for deepseek-v4-pro$/,
+    /^\s*2 trials waited 2\d s for deepseek-v4-pro\s*$/,
   );
   const reason = 'The model could not be reached, for a reason that is not in the request.';
   const ofHouse = rows.filter({ hasText: `House config, Provider outage. ${reason}` });

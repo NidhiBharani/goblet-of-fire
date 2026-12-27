@@ -1,3 +1,4 @@
+import { inUseStates } from '../reviews/labels.js';
 import {
   Body,
   ConflictException,
@@ -41,11 +42,6 @@ async function findSet(db: Prisma.TransactionClient, { projectId, setId: id }: A
 }
 async function changes(db: Prisma.TransactionClient, p: Address) {
   const set = await findSet(db, p);
-  const active = await db.task.findMany({
-    where: { id: { in: set.taskIds }, archivedAt: null },
-    select: { id: true },
-  });
-  const taskIds = set.taskIds.filter((id) => active.some((t) => t.id === id));
   const last = await db.taskSetVersion.findFirst({
     where: { setId: p.setId },
     orderBy: { number: 'desc' },
@@ -57,42 +53,49 @@ async function changes(db: Prisma.TransactionClient, p: Address) {
   const policy = z
     .object({ incompleteReview: z.enum(['block', 'warn', 'record']).default('block') })
     .parse(await db.project.findUnique({ where: { id: p.projectId } }));
-  const versions = await db.taskVersion.findMany({
-    where: { taskId: { in: taskIds } },
-    select: { id: true, taskId: true, state: true, validation: { select: { state: true } } },
-    orderBy: { number: 'desc' },
+  const eligible: Prisma.TaskVersionWhereInput[] = [{ state: { state: { in: inUseStates } } }];
+  if (policy.incompleteReview !== 'block')
+    eligible.push({
+      state: { state: { in: ['in_review', 'changes_requested'] } },
+      validation: { state: 'passed' },
+    });
+  const active = await db.task.findMany({
+    where: { projectId: p.projectId, id: { in: set.taskIds }, archivedAt: null },
+    select: {
+      id: true,
+      versions: {
+        where: { OR: eligible },
+        orderBy: { number: 'desc' },
+        take: 1,
+        select: { id: true, state: { select: { state: true } } },
+      },
+    },
   });
+  const versions = new Map(active.map((t) => [t.id, t.versions[0]]));
+  const previous = new Map(before.map((v) => [v.taskId, v.id]));
   const diff: z.infer<typeof changesSchema> = {
     taskVersionIds: [],
     blocked: [],
     added: [],
     changed: [],
-    removed: before.filter((v) => !taskIds.includes(v.taskId)).map((v) => v.id),
+    removed: before.filter((v) => !versions.get(v.taskId)).map((v) => v.id),
     incompleteReviewIds: [],
   };
-  for (const taskId of taskIds) {
-    const current = versions.find(
-      (v) =>
-        v.taskId === taskId &&
-        (['accepted', 'not_reviewed'].includes(v.state?.state ?? '') ||
-          (policy.incompleteReview !== 'block' &&
-            v.validation?.state === 'passed' &&
-            ['in_review', 'changes_requested'].includes(v.state?.state ?? ''))),
-    );
+  for (const taskId of set.taskIds) {
+    if (!versions.has(taskId)) continue;
+    const current = versions.get(taskId);
     if (!current) {
-      const previous = before.find((v) => v.taskId === taskId);
-      if (previous) diff.removed.push(previous.id);
       diff.blocked.push(taskId);
       continue;
     }
     diff.taskVersionIds.push(current.id);
     if (['in_review', 'changes_requested'].includes(current.state?.state ?? ''))
       diff.incompleteReviewIds.push(current.id);
-    const old = before.find((v) => v.taskId === taskId);
+    const old = previous.get(taskId);
     if (!old) diff.added.push(current.id);
-    else if (old.id !== current.id) diff.changed.push({ from: old.id, to: current.id });
+    else if (old !== current.id) diff.changed.push({ from: old, to: current.id });
   }
-  return { diff, number: (last?.number ?? 0) + 1 };
+  return { diff, number: (last?.number ?? 0) + 1, startedFromId: last?.id ?? null };
 }
 @Controller('projects/:projectId/task-sets')
 export class SetsController {
@@ -150,8 +153,10 @@ export class SetsController {
   ) {
     if (!isId(p.setId)) throw new NotFoundException();
     return this.db.$transaction(async (tx) => {
+      // Deletion checks published membership under the same project lock.
+      await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${p.projectId}::uuid FOR UPDATE`;
       await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
-      const { diff, number } = await changes(tx, p);
+      const { diff, number, startedFromId } = await changes(tx, p);
       const { taskVersionIds, incompleteReviewIds, blocked } = diff;
       if (!taskVersionIds.length)
         throw new ConflictException({
@@ -161,13 +166,7 @@ export class SetsController {
       return tx.taskSetVersion.create({
         data: {
           savedById: caller.id,
-          startedFromId:
-            (
-              await tx.taskSetVersion.findFirst({
-                where: { setId: p.setId },
-                orderBy: { number: 'desc' },
-              })
-            )?.id ?? null,
+          startedFromId,
           setId: p.setId,
           number,
           note: input.note,

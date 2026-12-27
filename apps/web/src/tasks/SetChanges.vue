@@ -10,6 +10,7 @@ import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateLine from '../ui/StateLine.vue';
 import ValueChange from '../ui/ValueChange.vue';
+import { counted } from '../ui/words';
 import { useTaskSet } from './task-set';
 
 /** What the next version of a task set would change, and publishing it. */
@@ -32,6 +33,11 @@ const label = computed(
     (mayPublish.value ? 'Publish version ' + String(number.value + 1) : 'View changes') +
     (props.name ? ' of ' + props.name : ''),
 );
+const waiting = computed(() =>
+  props.tasks.filter(({ taskId }) => diff.value?.blocked.includes(taskId)),
+);
+/** The list leaves out what only its author can see. */
+const unseen = computed(() => (diff.value?.blocked.length ?? 0) - waiting.value.length);
 const { run, busy, failure } = useAction();
 const note = ref('');
 const open = ref(false);
@@ -91,8 +97,11 @@ function publish() {
           <template v-if="diff.blocked.length">
             <dt>Left out until ready</dt>
             <dd>
-              <StateLine v-for="id in diff.blocked" :key="id" tone="warn">{{
-                tasks.find((t) => t.taskId === id)?.name ?? 'A task that is gone'
+              <StateLine v-for="task in waiting" :key="task.taskId" tone="warn">{{
+                task.name
+              }}</StateLine>
+              <StateLine v-if="unseen" tone="warn">{{
+                counted(unseen, 'private draft') + ' of other people'
               }}</StateLine>
             </dd>
           </template>

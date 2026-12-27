@@ -5,9 +5,6 @@
 }
 
 :8080 {
-	handle /v1/* {
-		reverse_proxy api:3000
-	}
 	handle /api/* {
 		reverse_proxy api:3000
 	}

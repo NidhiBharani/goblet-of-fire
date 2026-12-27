@@ -79,7 +79,7 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   });
   await page.goto(path);
   const address = page.locator('code.mono');
-  await expect(address).toContainText('/v1/agents/shop-assistant/chat');
+  await expect(address).toContainText('/api/v1/agents/shop-assistant/chat');
   await expect(page.locator('pre').first()).toContainText('curl');
   for (const [language, text] of [
     ['JavaScript', 'fetch('],
@@ -266,7 +266,7 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
     'deepseek-v4-pro',
   );
   await button(page, 'End chat').click();
-  await expect(page.getByText(/Chat ended/)).toBeVisible();
+  await expect(page.getByText('Chat ended by you.')).toBeVisible();
   await button(page, 'New chat').click();
   await expect(page.getByRole('log')).not.toContainText('First reply.');
   await link(page, 'API').click();

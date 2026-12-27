@@ -42,7 +42,8 @@ i {
 
 .text {
   min-width: 0;
-  overflow-wrap: anywhere;
+  /* Unlike `anywhere`, it keeps a column of a table as wide as its longest word. */
+  overflow-wrap: break-word;
 }
 
 .muted {

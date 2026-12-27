@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Estimate } from '@goblet/api/estimate';
 import type { PlanReview } from '@goblet/api/plan-review';
-import { sayUsd } from '@goblet/api/plan-settings';
+import { resetSettings, sayUsd } from '@goblet/api/plan-settings';
 import FigureStrip from '../ui/FigureStrip.vue';
 import SaveSetup from './SaveSetup.vue';
 import ConfigsUnderTest from './ConfigsUnderTest.vue';
@@ -60,8 +60,18 @@ defineProps<{ projectId: string; experimentId: string }>();
         :budget-left-usd="budget?.leftUsd"
       />
     </template>
-    <template #after="{ changed, busy }">
-      <SaveSetup :key="experimentId" :project-id :experiment-id :disabled="changed || busy" />
+    <template #after="{ draft, parts, review, mayChange, changed, busy }">
+      <SaveSetup :key="experimentId" :project-id :experiment-id :disabled="changed || busy"
+        ><button
+          v-if="mayChange"
+          class="button"
+          type="button"
+          :disabled="busy || review.overrides.length === 0"
+          @click="draft.plan = resetSettings(draft.plan, parts)"
+        >
+          Reset all
+        </button></SaveSetup
+      >
     </template>
   </ExperimentDraft>
 </template>

@@ -9,7 +9,13 @@ import { configColour } from '../ui/config-colour';
 /** The pass rate of each config with each agent, and its change from the baseline. The slot links a rate. */
 const props = defineProps<{
   /** The first of `rates` is for all agents, the rest are in the order of `columns`. */
-  rows: { id: string; name: string; place: number; rates: (number | undefined)[] }[];
+  rows: {
+    id: string;
+    name: string;
+    madeOf: string;
+    place: number;
+    rates: (number | undefined)[];
+  }[];
   columns: { id: string; name: string }[];
 }>();
 const baseline = computed(() => props.rows.find(({ place }) => place === 0));
@@ -32,7 +38,7 @@ const cells = computed(() =>
 </script>
 
 <template>
-  <DataTable :min-width="140 + 82 * (columns.length + 1)">
+  <DataTable :min-width="170 + 82 * (columns.length + 1)">
     <thead>
       <tr>
         <th scope="col">Config</th>
@@ -42,7 +48,10 @@ const cells = computed(() =>
     </thead>
     <tbody>
       <tr v-for="row in cells" :key="row.id">
-        <th scope="row"><ConfigName :name="row.name" :place="row.place" /></th>
+        <th scope="row">
+          <ConfigName :name="row.name" :place="row.place" />
+          <p class="muted">{{ row.madeOf }}</p>
+        </th>
         <td v-for="{ rate, column, change } in row.cells" :key="column ?? ''">
           <ShadeCell :share="rate" :colour="configColour(row.place)">
             <b v-if="rate !== undefined"
@@ -60,6 +69,11 @@ const cells = computed(() =>
 </template>
 
 <style scoped>
+/* In line with the name, past its colour. */
+th p {
+  margin-left: 17px;
+}
+
 .cell {
   padding-left: 12px;
 }

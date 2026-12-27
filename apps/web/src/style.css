@@ -64,6 +64,11 @@ textarea {
   font: inherit;
 }
 
+/* An icon beside words that wrap keeps its size. */
+.lucide {
+  flex: none;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -149,6 +154,17 @@ textarea {
   resize: vertical;
 }
 
+/* As tall as what is written in it, so that no line of it is cut. */
+textarea:not(.mono) {
+  field-sizing: content;
+  min-height: 72px;
+  max-height: 60vh;
+}
+
+textarea[rows='2'] {
+  min-height: 52px;
+}
+
 input:is([type='checkbox'], [type='radio']) {
   flex: none;
   width: 16px;
@@ -171,7 +187,7 @@ input:is([type='checkbox'], [type='radio']) {
 input:disabled,
 input:read-only:not([type='checkbox'], [type='radio']),
 select:disabled,
-textarea:disabled {
+textarea:is(:disabled, :read-only) {
   color: var(--text);
   background-color: var(--quiet);
   opacity: 1;
@@ -207,8 +223,11 @@ textarea:disabled {
   margin: 0;
 }
 
+/* A long name in a list of choices is cut, never the page made wider. */
 .toolbar > .field > :is(input, select) {
   width: auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* The top of a page: where it is, its title and its actions. */
@@ -218,6 +237,8 @@ textarea:disabled {
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px 20px;
+  /* As high without a button as with one, so that the tabs below never move. */
+  min-height: 30px;
 }
 
 .page-title,
