@@ -23,7 +23,6 @@ function composeImage(service: string): string {
 
 export async function startPostgres(): Promise<RunningService> {
   const container = await new GenericContainer(composeImage('postgres'))
-    .withName('b3-models-'+randomBytes(6).toString('hex'))
     .withEnvironment({ POSTGRES_PASSWORD: 'test', POSTGRES_DB: 'goblet' })
     .withExposedPorts(5432)
     // PostgreSQL starts once to create the database, stops, then starts for good.
@@ -40,7 +39,6 @@ export async function startPostgres(): Promise<RunningService> {
 
 export async function startRedis(): Promise<RunningService> {
   const container = await new GenericContainer(composeImage('redis'))
-    .withName('b3-models-'+randomBytes(6).toString('hex'))
     .withExposedPorts(6379)
     .withWaitStrategy(Wait.forLogMessage(/Ready to accept connections/))
     .start();
@@ -67,7 +65,6 @@ export async function startGradingService(): Promise<RunningService> {
   ];
   execFileSync('docker', build, { stdio: 'pipe' });
   const container = await new GenericContainer(image)
-    .withName('b3-models-'+randomBytes(6).toString('hex'))
     .withExposedPorts(8000)
     .withWaitStrategy(Wait.forHttp('/health', 8000))
     .start();
