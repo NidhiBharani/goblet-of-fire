@@ -108,7 +108,10 @@ export class AttemptRunner {
     await this.containers.start(id, image, wholeSpec, limits, { egress });
   }
 
-  /** Stores the trace as it comes and keeps the limits, until the container has ended. A cancel ends it. */
+  /**
+   * Stores the trace as it comes and keeps the limits, until the container has ended. A cancel ends
+   * it.
+   */
   private async watch(attempt: AttemptToRun, trace: AttemptTrace): Promise<Ended> {
     const { id } = attempt;
     const { timeLimitSeconds, diskBytes } = attempt.limits;

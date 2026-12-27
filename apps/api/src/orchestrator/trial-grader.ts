@@ -32,7 +32,8 @@ export class TrialGrader {
   /**
    * Grades an attempt that `awaitsGrading`, and saves the check results, the ending and the state
    * together. When the grading service gives no grade, in as many retries as the terms allow, the
-   * trial ends without one. One that was cancelled meanwhile stays so. It throws only when the database fails, and can then be called again.
+   * trial ends without one. One that was cancelled meanwhile stays so. It throws only when the
+   * database fails, and can then be called again.
    */
   async grade(
     attempt: Attempt,
