@@ -1,0 +1,88 @@
+{
+  "kind": "adapter",
+  "name": "hermes",
+  "label": "Hermes Agent",
+  "version": 1,
+  "origin": "prebuilt",
+  "status": "approved",
+  "checked_on": "2026-12-27",
+  "harness_versions": [
+    "1.1.1",
+    "1.1.0"
+  ],
+  "settings": {
+    "memory_mode": {
+      "support": "yes",
+      "type": "enum",
+      "values": [
+        "on",
+        "on_from_seed",
+        "shared",
+        "off"
+      ],
+      "default": "on",
+      "applied_by": "adapter",
+      "how": "memory.memory_enabled and memory.user_profile_enabled, in a home folder that belongs to one trial",
+      "source": "https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/user-guide/features/memory.md",
+      "reason": "Seed memory goes in MEMORY.md, with a limit of 2,200 characters.",
+      "max_characters": 2200
+    },
+    "skills": {
+      "support": "yes",
+      "type": "enum",
+      "values": [
+        "own_and_profile",
+        "profile_only",
+        "off"
+      ],
+      "default": "own_and_profile",
+      "applied_by": "adapter",
+      "how": "SKILL.md folders in the harness home folder",
+      "source": "https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/user-guide/features/skills.md",
+      "reason": "A fresh install copies in its own skills, and the agent can write new ones."
+    },
+    "tools": {
+      "support": "yes",
+      "type": "list",
+      "applied_by": "adapter",
+      "how": "toolsets",
+      "source": "https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/reference/cli-commands.md",
+      "values": [
+        "files",
+        "terminal",
+        "code_execution"
+      ],
+      "reason": "Local toolsets only. Web search needs an external service."
+    },
+    "step_budget": {
+      "support": "yes",
+      "type": "integer",
+      "min": 1,
+      "default": 30,
+      "applied_by": "gateway",
+      "how": "The gateway counts model calls and stops the trial at its budget.",
+      "source": "https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/reference/cli-commands.md",
+      "reason": "One budget for the whole trial."
+    },
+    "temperature": {
+      "support": "yes",
+      "applied_by": "gateway",
+      "source": "https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/reference/cli-commands.md",
+      "reason": "Set on the call, so every harness is treated the same."
+    },
+    "thinking_effort": {
+      "support": "yes",
+      "applied_by": "gateway",
+      "source": "https://github.com/NousResearch/hermes-agent/blob/v1.1.1/apps/docs/content/en/reference/cli-commands.md",
+      "reason": "Set on the call, so every harness is treated the same."
+    },
+    "max_output_tokens": {
+      "support": "yes",
+      "type": "integer",
+      "min": 1,
+      "applied_by": "gateway",
+      "source": "https://docs.litellm.ai/docs/completion/input",
+      "reason": "Set on the call, so every harness is treated the same. The model's own maximum still applies."
+    }
+  }
+}
