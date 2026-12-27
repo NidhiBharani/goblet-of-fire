@@ -19,8 +19,9 @@ test('an engineer follows the statistical calibration of a locked experiment on 
 
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill('Calibrated');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Calibrated');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Calibrated' })).toBeVisible();
   await expect(tabs.getByText('Validity')).toHaveAttribute('aria-disabled', 'true');
   const configs = region('Configs');

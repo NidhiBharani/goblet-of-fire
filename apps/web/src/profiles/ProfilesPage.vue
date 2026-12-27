@@ -6,11 +6,13 @@ import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ListDetail from '../ui/ListDetail.vue';
 import PageHead from '../ui/PageHead.vue';
+import StateLine from '../ui/StateLine.vue';
 import ProfileEditor from './ProfileEditor.vue';
 const props = defineProps<{ projectId: string }>();
 const root = '/projects/' + props.projectId;
@@ -29,6 +31,7 @@ const selected = ref<string>();
 const current = computed(
   () => profiles.value?.find((p) => p.id === selected.value) ?? profiles.value?.[0],
 );
+const profileName = (id: string) => profiles.value?.find((p) => p.id === id)?.name ?? 'None';
 const creating = ref(false);
 const name = ref('');
 const profileId = ref('');
@@ -51,10 +54,12 @@ function add() {
 </script>
 <template>
   <PageHead title="Agent profiles"
-    ><template #actions
+    ><span class="muted">The instructions, seed memory and skills each agent works with.</span>
+    <template #actions
       ><button
         v-if="holds(session, 'profile.edit', projectId)"
         class="button primary"
+        type="button"
         @click="creating = true"
       >
         New profile
@@ -64,67 +69,73 @@ function add() {
   <ErrorNote v-if="noAgents || noProfiles">{{ noAgents || noProfiles }}</ErrorNote>
   <LoadingState v-else-if="!profiles || !agents" />
   <template v-else>
-    <section class="card stack">
-      <h2>Agents</h2>
-      <DataTable
+    <AppCard title="Agents">
+      <DataTable :min-width="620"
         ><thead>
           <tr>
-            <th>Agent</th>
-            <th>Behaviour profile</th>
-            <th>Tasks</th>
-            <th>Verdict</th>
+            <th scope="col">Agent</th>
+            <th scope="col">Behaviour profile</th>
+            <th scope="col" class="number">Tasks</th>
+            <th scope="col">Verdict of its own</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="a in agents" :key="a.id">
             <th scope="row">{{ a.name }}</th>
-            <td>{{ profiles.find((p) => p.id === a.profileId)?.name ?? 'None' }}</td>
-            <td>{{ a.taskCount }}</td>
-            <td class="muted">{{ a.warning ?? 'Eligible if planned' }}</td>
+            <td>
+              <template v-if="a.profileId">{{ profileName(a.profileId) }}</template>
+              <span v-else class="muted">None</span>
+            </td>
+            <td class="number">{{ a.taskCount }}</td>
+            <td>
+              <StateLine v-if="a.warning" tone="warn">Needs at least 10 main tasks</StateLine>
+              <StateLine v-else tone="good">Possible when planned</StateLine>
+            </td>
           </tr>
         </tbody></DataTable
       >
-      <form
-        v-if="holds(session, 'agent.edit', projectId)"
-        class="page-actions"
-        @submit.prevent="add"
-      >
-        <input
-          v-model.trim="name"
-          required
-          class="input"
-          aria-label="Agent name"
-          placeholder="Agent name"
-        />
-        <select v-model="profileId" required aria-label="Agent profile">
-          <option value="">Choose profile</option>
-          <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option>
-        </select>
-        <button class="button" :disabled="busy || !name || !profileId">Add agent</button
-        ><ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <form v-if="holds(session, 'agent.edit', projectId)" class="toolbar" @submit.prevent="add">
+        <div class="field">
+          <label for="agent-name">Agent name</label>
+          <input id="agent-name" v-model.trim="name" required autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="agent-profile">Agent profile</label>
+          <select id="agent-profile" v-model="profileId" required>
+            <option value="">None chosen</option>
+            <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+        </div>
+        <button class="button" :disabled="busy || !name || !profileId">Add agent</button>
       </form>
-    </section>
-    <h2>Behaviour profiles</h2>
-    <ListDetail
-      v-if="current"
-      label="Behaviour profiles"
-      :items="profiles"
-      :item-key="(p) => p.id"
-      :selected="current"
-      @choose="
-        selected = $event.id;
-        creating = false;
-      "
-    >
-      <template #item="{ item }">{{ item.name }} · v{{ item.number }}</template>
-      <ProfileEditor
-        :key="creating ? 'new' : current.versionId"
-        :project-id="projectId"
-        :profiles="profiles"
-        :source="current"
-        :creating="creating"
-        @saved="saved"
-      />
-    </ListDetail>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    </AppCard>
+    <template v-if="current">
+      <h2>Behaviour profiles</h2>
+      <ListDetail
+        label="Behaviour profiles"
+        :items="profiles"
+        :item-key="(p) => p.id"
+        v-bind="creating ? {} : { selected: current }"
+        @choose="
+          selected = $event.id;
+          creating = false;
+        "
+      >
+        <template #item="{ item }"
+          ><span
+            ><b>{{ item.name }}</b> <span class="muted">Version {{ item.number }}</span></span
+          ></template
+        >
+        <ProfileEditor
+          :key="creating ? 'new' : current.versionId"
+          :project-id="projectId"
+          :profiles="profiles"
+          :source="current"
+          :creating="creating"
+          @saved="saved"
+        />
+      </ListDetail>
+    </template>
   </template>
 </template>

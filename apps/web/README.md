@@ -19,20 +19,23 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `PageHead` | The top of a page: breadcrumb, title, state, one line of context, actions. One primary action at most. |
 | `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
-| `DataTable` | A table that scrolls inside its card. Figures get `class="number"` on both the heading and the cell. |
+| `DataTable` | A table that scrolls inside its card. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
 | `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. |
 | `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
 | `CheckField` | A checkbox with its label and a line about it. `v-model` takes a yes or no, or a list with `value`. |
 | `ChoiceButtons` | One of a few short choices, all in view. |
-| `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. |
+| `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. Each option can say itself that it is `pressed`. |
+| `CheckOption` | Several of a few things, side by side: each a bordered checkbox with a name and a short note. `CheckField` is for one yes or no in a form. |
+| `FileButton` | A button that opens the file chooser. |
 | `ListDetail` | Choose one of many things and show it below. |
 | `FilterPills` | Filter by named choices with counts. |
-| `LockedOption` | A control that cannot be used, and why. |
+| `LockedOption` | A control that cannot be used, and why. `wide` for a control as wide as its column. |
 | `LockedChoices` | The choices a select has disabled, each with its reason. An option never holds its reason: it is cut off there. |
 | `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. |
+| `StateLine` | A checked thing in a list or a cell: a state as an icon, then a sentence. |
 | `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did, `locked` if it says what is kept back for now. |
-| `ErrorNote` | A failure with its reason, announced. |
+| `ErrorNote` | A failure with its reason, announced, with `actions` such as trying again. |
 | `ActionNote` | How an action went: the `failure` and `notice` of `useAction`, beside the button that started it. |
 | `EmptyState` | What would be here, and the action that fills it. |
 | `LoadingState` | A pending read. |
@@ -44,7 +47,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `colour` marks a figure with its colour in the chart in the slot. |
 
-A stored value such as `own_and_profile` is shown through `words.ts`: `inWords` for a value on its own, `plainWords` inside a sentence.
+`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, and `counted` for "1 task" and "2 tasks".
 
 ## Charts in `src/ui/charts/`
 

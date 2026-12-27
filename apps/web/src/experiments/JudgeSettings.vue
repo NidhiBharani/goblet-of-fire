@@ -5,6 +5,7 @@ import type { ConfigVersionAnswer } from '@goblet/api/config';
 import { computed } from 'vue';
 import FormRow from '../ui/FormRow.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import StateLine from '../ui/StateLine.vue';
 import { useJudges } from '../tasks/judges';
 const props = defineProps<{ configs: ConfigVersionAnswer[] }>();
 const plan = defineModel<Plan>({ required: true });
@@ -38,21 +39,23 @@ const passMark = computed({
 });
 </script>
 <template>
-  <FormRow v-slot="{ labelledBy }" label="Rubric pass mark (%)"
-    ><input
-      v-model.number="passMark"
-      class="input"
-      type="number"
-      step="any"
-      min="0.01"
-      max="100"
-      placeholder="Each task’s own"
-      :aria-labelledby="labelledBy"
-  /></FormRow>
+  <FormRow label="Rubric pass mark (%)"
+    ><template #hint><p class="muted">Empty keeps each task’s own</p></template
+    ><template #default="{ labelledBy }"
+      ><input
+        v-model.number="passMark"
+        class="input"
+        type="number"
+        step="any"
+        min="0.01"
+        max="100"
+        placeholder="Each task’s own"
+        :aria-labelledby="labelledBy" /></template
+  ></FormRow>
   <FormRow v-slot="{ labelledBy }" label="Judge"
     ><select v-model="plan.analysis.judgeModelEntryId" class="input" :aria-labelledby="labelledBy">
       <option :value="null">
-        {{ assigned ? 'Platform · ' + assigned.name : 'No calibrated default' }}
+        {{ assigned ? assigned.name + ', platform default' : 'No calibrated default' }}
       </option>
       <option v-for="judge in eligible" :key="judge.modelEntryId" :value="judge.modelEntryId">
         {{ judge.name }}
@@ -60,9 +63,9 @@ const passMark = computed({
     </select></FormRow
   >
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-  <p v-if="plan.analysis.judgeModelEntryId && !selected?.eligible">
-    Selected judge unavailable or no longer calibrated.
-  </p>
+  <StateLine v-if="judges && plan.analysis.judgeModelEntryId && !selected?.eligible" tone="bad"
+    >The chosen judge is unavailable or no longer calibrated.</StateLine
+  >
   <AppNote v-if="overlaps" tone="warn">
     The judge is a model under comparison or shares its family. It may favour its own family.
   </AppNote>

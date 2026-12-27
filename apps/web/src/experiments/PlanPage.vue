@@ -14,6 +14,8 @@ import PlanTasks from './PlanTasks.vue';
 import PresetCard from './PresetCard.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
 import SampleSizeCard from './SampleSizeCard.vue';
+import AppCard from '../ui/AppCard.vue';
+import FormField from '../ui/FormField.vue';
 
 const session = useSession();
 defineProps<{ projectId: string; experimentId: string }>();
@@ -32,75 +34,75 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
     :project-id="projectId"
     :experiment-id="experimentId"
   />
-  <ExperimentDraft v-else :project-id="projectId" :experiment-id="experimentId">
-    <template #default="{ draft, parts, changedVersions, review, estimate }">
-      <section class="card field" aria-labelledby="name-heading">
-        <h2 id="name-heading">Name</h2>
-        <input
-          v-model="draft.name"
-          aria-labelledby="name-heading"
-          required
-          maxlength="120"
-          autocomplete="off"
+  <ExperimentDraft
+    v-else
+    v-slot="{ draft, parts, changedVersions, review, estimate, mayChange }"
+    :project-id="projectId"
+    :experiment-id="experimentId"
+    note="The plan locks when the run starts."
+  >
+    <PresetCard v-model:plan="draft.plan" :review="review" />
+    <div class="columns">
+      <div class="column">
+        <PlanConfigs
+          v-model:plan="draft.plan"
+          :versions="changedVersions"
+          :changes="draft.configChanges"
+          :comparisons="review.comparisons"
         />
-      </section>
-      <PresetCard v-model:plan="draft.plan" :review="review" />
-      <PlanConfigs
-        v-model:plan="draft.plan"
-        :versions="changedVersions"
-        :changes="draft.configChanges"
-        :comparisons="review.comparisons"
-      />
-      <section class="card field" aria-labelledby="hypothesis-heading">
-        <h2 id="hypothesis-heading">Hypothesis</h2>
-        <label for="hypothesis">Expected outcome</label>
-        <textarea id="hypothesis" v-model="draft.plan.hypothesis" rows="2" maxlength="5000" />
-      </section>
-      <PlanTasks
-        v-model:plan="draft.plan"
-        :agents="parts.agents"
-        :tasks="parts.tasks"
-        :review="review"
-      />
-      <CostEstimate v-if="estimate" :plan="draft.plan" :estimate>
-        <SettingRow
-          setting="spendingCap"
+        <AppCard title="Name and hypothesis">
+          <FormField v-slot="{ field }" label="Name">
+            <input
+              v-bind="field"
+              v-model="draft.name"
+              required
+              maxlength="120"
+              autocomplete="off"
+            />
+          </FormField>
+          <FormField v-slot="{ field }" label="Expected outcome">
+            <textarea v-bind="field" v-model="draft.plan.hypothesis" rows="2" maxlength="5000" />
+          </FormField>
+        </AppCard>
+        <PlanTasks
+          v-model:plan="draft.plan"
+          :agents="parts.agents"
+          :tasks="parts.tasks"
           :review="review"
-          @reset="draft.plan.execution.spendingCap = review.settings.spendingCap.reset.value"
-        >
-          <SpendingCapField v-model="draft.plan.execution.spendingCap" />
-        </SettingRow>
-        <p v-if="estimate.configs.length" class="muted">
-          Model prices in dollars per million tokens. Enter both prices or leave both blank for a
-          token cap.
-        </p>
-        <ModelPrice
-          v-for="[id, name] in pricedModels(estimate, changedVersions)"
-          :key="experimentId + id"
-          v-model="draft.plan.prices"
-          :id
-          :name
         />
-      </CostEstimate>
-    </template>
-    <!-- Outside the draft's form, as an unfinished question to the planner stops no saving. -->
-    <template #after="{ draft, review, mayChange, busy }">
-      <SampleSizeCard
-        :key="experimentId"
-        v-model:plan="draft.plan"
-        :project-id="projectId"
-        :main-task-count="review.mainTaskCount"
-        :may-change="mayChange"
-        :busy="busy"
-      />
-      <ReadinessChecks :items="review.readiness" />
-      <OverridesCard :overrides="review.overrides" />
-    </template>
+        <ReadinessChecks :items="review.readiness" />
+      </div>
+      <div class="column">
+        <SampleSizeCard
+          :key="experimentId"
+          v-model:plan="draft.plan"
+          :project-id="projectId"
+          :main-task-count="review.mainTaskCount"
+          :may-change="mayChange"
+        />
+        <CostEstimate v-if="estimate" :plan="draft.plan" :estimate>
+          <div>
+            <SettingRow
+              setting="spendingCap"
+              :review="review"
+              @reset="draft.plan.execution.spendingCap = review.settings.spendingCap.reset.value"
+            >
+              <SpendingCapField v-model="draft.plan.execution.spendingCap" />
+            </SettingRow>
+          </div>
+          <template v-if="estimate.configs.length">
+            <ModelPrice
+              v-for="[id, name] in pricedModels(estimate, changedVersions)"
+              :key="experimentId + id"
+              v-model="draft.plan.prices"
+              :id
+              :name
+            />
+            <p class="muted">Without both prices of a model, only a cap in tokens holds.</p>
+          </template>
+        </CostEstimate>
+        <OverridesCard :overrides="review.overrides" />
+      </div>
+    </div>
   </ExperimentDraft>
 </template>
-
-<style scoped>
-.field h2 {
-  margin-bottom: 8px;
-}
-</style>
