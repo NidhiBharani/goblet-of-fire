@@ -1,0 +1,2 @@
+B1 Final passenger count was 60.
+B2 Departure was 08:45 UTC.
