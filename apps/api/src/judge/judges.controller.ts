@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { admitSpend } from '../experiments/project-budget.js';
 import { startCalibrationSchema, type StartCalibration } from './judge.schema.js';
 import { rubricProblems } from '../reviews/checks.js';
@@ -61,11 +62,15 @@ export class JudgesController {
     @CurrentCaller() caller: Caller,
   ) {
     const data = { labels, accountId: caller.id };
-    await this.db.calibrationLabel.upsert({
-      where: { number },
-      create: { number, ...data },
-      update: data,
+    const saved = await this.db.calibrationLabel.createMany({
+      data: [{ number, ...data }],
+      skipDuplicates: true,
     });
+    if (!saved.count) {
+      const current = await this.db.calibrationLabel.findUniqueOrThrow({ where: { number } });
+      if (!isDeepStrictEqual(labelSchema.parse(current.labels), labels))
+        throw new ConflictException('The original labels are final.');
+    }
     return { number, labels };
   }
 
@@ -118,7 +123,10 @@ export class JudgesController {
   @Post('judges/:modelEntryId/calibrations/estimate')
   @Needs('model.assign')
   async estimate(@Param('modelEntryId', { schema: z.guid() }) id: string) {
-    return judgingCost(requireJudge(await judgeChoice(this.db, id), false), replies.length);
+    return judgingCost(
+      requireJudge(await judgeChoice(this.db, id), false),
+      replies.length + (await this.db.addedReply.count({ where: { state: 'labelled' } })),
+    );
   }
 
   @Post('judges/:modelEntryId/calibrations')
@@ -136,13 +144,20 @@ export class JudgesController {
     });
     if (labels.length !== replies.length)
       throw new ConflictException('Label all 30 replies before calibration.');
+    const extra = await this.db.addedReply.findMany({
+      where: { state: 'labelled' },
+      orderBy: { number: 'asc' },
+      select: { number: true, marks: true },
+    });
     return this.db.judgeCalibration.create({
       data: {
         projectId,
         modelEntryId,
         realModel: judge.realModel,
         state: 'waiting',
-        labels: labels.map(toJson),
+        labels: [...labels, ...extra.map(({ number, marks }) => ({ number, labels: marks }))].map(
+          toJson,
+        ),
         marks: [],
       },
       select: { id: true, state: true },

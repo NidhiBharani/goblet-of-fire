@@ -954,6 +954,15 @@
         "path": {
           "$ref": "#/$defs/WorkspacePath"
         },
+        "size": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "default": null
+        },
+        "omitted": {
+          "enum": ["too_large", "not_text", null],
+          "default": null
+        },
         "content": {
           "description": "The file's text, or null when it is not UTF-8 text or is too large to carry.",
           "type": ["string", "null"]

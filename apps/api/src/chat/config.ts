@@ -137,3 +137,23 @@ export function visible(value: unknown) {
     snapshot.parse(value);
   return { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId };
 }
+
+export async function liveUsage(db: Tx, projectId: string) {
+  const agents = await db.agent.findMany({
+    where: { projectId },
+    select: { id: true, name: true, slug: true },
+  });
+  const createdAt = { gte: new Date(Date.now() - 7 * 86400000) };
+  return Promise.all(
+    agents.map(async (a) => {
+      const id = await current(db, a.id);
+      const chats = await db.chat.count({
+        where: { agentId: a.id, keyId: null, createdAt },
+      });
+      const calls = await db.chatReply.count({
+        where: { agentId: a.id, createdAt, session: { chat: { keyId: { not: null } } } },
+      });
+      return { ...a, chats, calls, configVersionId: id ?? null };
+    }),
+  );
+}

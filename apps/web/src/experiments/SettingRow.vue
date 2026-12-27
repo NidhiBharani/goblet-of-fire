@@ -36,7 +36,10 @@ const overLimits = computed(() =>
   >
     <template #hint
       ><p class="muted">
-        {{ source }}<template v-if="override">. Default: {{ override.default }}</template
+        {{ source
+        }}<template v-if="override"
+          ><span v-if="review.settings[setting].reset.source === 'project'"> · Changed</span>.
+          Default: {{ override.default }}</template
         ><template v-if="hint">. {{ hint }}</template> {{ ' '
         }}<button v-if="override" class="link" type="button" @click="emit('reset')">Reset</button>
       </p>

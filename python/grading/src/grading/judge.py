@@ -154,7 +154,7 @@ def agreement(request: JudgeAgreementRequest) -> JudgeAgreementResult:
     agreed = total - len(differences)
     bad = [r for r in replies if r.known_bad]
     failed = sum(not r.passed for r in bad)
-    # The five marks on a reply go together in each resample.
+    # The marks on a reply go together in each resample.
     rng = Random(42)  # noqa: S311
     draws = [
         v for _ in range(2000) if (v := _kappa(rng.choices(replies, k=len(replies)))) is not None
