@@ -49,7 +49,7 @@ export function allowedOptions({ adapter, model, pair }: Match): Options {
     if (unsupported?.support === 'unknown' || (!override && shared && (!a || !m)))
       reason =
         'Support is unknown. Ask an admin to complete the ' +
-        ((unsupported === a && a) || (!a && !override) ? 'adapter' : 'model') +
+        (override ? 'pair' : unsupported === a ? 'adapter' : 'model') +
         ' entry.';
     if (name === 'tool_calls' && setting?.api === 'responses')
       reason = 'This model requires the Responses API for tool calls.';
@@ -70,9 +70,16 @@ export function allowedOptions({ adapter, model, pair }: Match): Options {
     const validDefault =
       (!values || values.includes(String(standard))) &&
       (!numeric || ((min === null || standard >= min) && (max === null || standard <= max)));
+    // Older maps repeated the implementation note in place of a reason.
+    const explanation =
+      name === 'tools' && values?.length && setting?.reason === setting?.how
+        ? 'This build supports only these tools: ' +
+          values.map((v) => v.replaceAll('_', ' ')).join(', ') +
+          '.'
+        : setting?.reason;
     options[camel(name)] = {
       allowed: reason === null,
-      reason: reason ?? setting?.reason ?? null,
+      reason: reason ?? explanation ?? null,
       type: setting?.type ?? a?.type ?? null,
       values,
       min,

@@ -1,7 +1,7 @@
 import { containsRow } from './contains-row.js';
-import { configVersionListSchema } from '../src/configs/config.schema.js';
+import { configVersionListSchema, harnessBuildListSchema } from '../src/configs/config.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
-import { versionsToRun } from './platform.js';
+import { versionsToRun, scriptHarness } from './platform.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -313,4 +313,66 @@ test('an admin adds a named model as a draft and can see which configs and runs 
     runs: [],
     requiresRescore: false,
   });
+});
+
+test('unknown tool support names the missing model information when saving a config', async () => {
+  const { build } = await parts();
+  const added = await admin.call('POST', '/api/model-entries', {
+    name: 'unclassified',
+    reason: 'Check registration',
+  });
+  const { id } = modelSchema.parse(added.body);
+  expect((await admin.call('POST', '/api/model-entries/' + id + '/approve', {})).status).toBe(201);
+  const project = z
+    .object({ projects: z.array(z.object({ id: z.string() })) })
+    .parse(await read('session')).projects[0];
+  if (!project) throw new Error('Missing project');
+  const refusal = await admin.call('POST', '/api/projects/' + project.id + '/configs', {
+    name: 'Missing tool information',
+    reason: 'Check tool support',
+    harnessBuildId: build.id,
+    modelEntryId: id,
+    settings: {
+      temperature: null,
+      thinkingEffort: null,
+      maxOutputTokens: null,
+      stepBudget: 10,
+      tokenBudget: 1000,
+    },
+  });
+  const unknown: unknown = expect.stringContaining(
+    'Support is unknown. Ask an admin to complete the model entry.',
+  );
+  expect(refusal).toMatchObject({
+    status: 400,
+    body: { refusals: [{ setting: 'toolCalls', reason: unknown }] },
+  });
+});
+
+test('the config form explains locked tools even on an older capability map', async () => {
+  const { model } = await parts();
+  const { manifest, capabilities } = scriptHarness();
+  const build = harnessBuildListSchema
+    .parse(await read('harness-builds'))
+    .find((b) => b.name === manifest.name);
+  if (!build) throw new Error('Missing build');
+  const tools = capabilities.settings.tools;
+  const change = await admin.call(
+    'POST',
+    '/api/capability-entries/adapter/' + manifest.name + '/versions',
+    {
+      baseNumber: 1,
+      reason: 'Reproduce the older map',
+      entry: {
+        ...capabilities,
+        settings: { ...capabilities.settings, tools: { ...tools, reason: 'CLI tool allowlist' } },
+      },
+    },
+  );
+  expect(change.status).toBe(201);
+  const options = await read(
+    'config-options?harnessBuildId=' + build.id + '&modelEntryId=' + model.id,
+  );
+  const explanation: unknown = expect.stringMatching(/files.*terminal/i);
+  expect(options).toMatchObject({ tools: { reason: explanation } });
 });
