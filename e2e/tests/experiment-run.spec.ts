@@ -10,7 +10,7 @@ const region = (page: Page, name: string) => page.getByRole('region', { name });
 /** Signs in, makes a draft that compares a config with the House config, and saves it. */
 async function saveDraft(
   page: Page,
-  draft: { compared: string; agent: string; tasks: string[]; trials: number },
+  draft: { compared: string; agent: string; tasks: string[]; trials: number; cap?: number },
 ): Promise<void> {
   const { compared, agent, tasks: names, trials } = draft;
   await signIn(page, 'engineer');
@@ -33,7 +33,7 @@ async function saveDraft(
     await tasks.getByRole('checkbox', { name: `Main ${name}`, exact: true }).check();
   }
   await tasks.getByLabel('Trials per main task').fill(String(trials));
-  await page.getByLabel('Spending cap in tokens').fill('1000000');
+  await page.getByLabel('Spending cap in tokens').fill(String(draft.cap ?? 1000000));
   // Ready, but what would be locked is what is saved.
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
   await page.getByRole('button', { name: 'Save draft' }).click();
@@ -60,6 +60,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     agent: 'Shop assistant',
     tasks: ['Recall 01, second model only'],
     trials: 2,
+    cap: 10,
   });
 
   // 2 configs x 1 task x 2 trials, and nothing takes them yet.
@@ -83,6 +84,10 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(count('Finished')).toHaveText('0');
     await expect(page.getByText('Pass rates are hidden until all trials finish.')).toBeVisible();
 
+    const concurrent = region(page, 'Concurrent trials');
+    await concurrent.getByLabel('Trials at once').fill('1');
+    await concurrent.getByRole('button', { name: 'Update' }).click();
+    await expect(region(page, 'Event log')).toContainText('From 4 to 1');
     // The plan is read, and nothing changes it.
     const tabs = page.getByRole('navigation', { name: 'Experiment' });
     await tabs.getByRole('link', { name: 'Plan' }).click();
@@ -108,6 +113,20 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     compose('unpause', 'orchestrator');
   }
 
+  await expect(async () => {
+    await page.reload();
+    await expect(region(page, 'Event log')).toContainText('Spending cap reached', {
+      timeout: 2000,
+    });
+  }).toPass({ timeout: 60000 });
+  const budget = region(page, 'Budget');
+  await expect(budget).toContainText('tokens of 10 tokens cap');
+  await expect(budget).toContainText('%');
+  await expect(page.getByRole('button', { name: 'Resume' })).toBeHidden();
+  await budget.getByLabel('New cap in tokens').fill('1000000');
+  await budget.getByRole('button', { name: 'Update' }).click();
+  await expect(region(page, 'Event log')).toContainText('Spending cap changed');
+  await expect(region(page, 'Event log')).toContainText('Resumed');
   await waitUntilCompleted(page);
   await expect(count('Finished')).toHaveText('4');
   await expect(count('Waiting')).toHaveText('0');
@@ -159,4 +178,27 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
 
   await ofHouse.first().getByRole('link', { name: 'House config, Provider outage' }).click();
   await expect(page.getByRole('main')).toContainText('Not scored: provider fault');
+});
+
+test('the Run tab records the proxy pause and time away through automatic recovery', async ({
+  page,
+}) => {
+  // Four trials with four faults each pass the browser platform's threshold of ten.
+  // The canned model still answers the recovery probe.
+  await saveDraft(page, {
+    compared: 'Second build',
+    agent: 'Platform tester',
+    tasks: ['Provider outage'],
+    trials: 2,
+  });
+  await page.getByRole('button', { name: 'Lock plan and run' }).click();
+  await expect(page).toHaveURL(/\/run$/);
+  await waitUntilCompleted(page);
+  const events = region(page, 'Event log');
+  await expect(events.getByRole('row').filter({ hasText: 'Paused' })).toContainText(
+    'Proxy link not reachable',
+  );
+  await expect(events.getByRole('row').filter({ hasText: 'Resumed' })).toContainText(
+    /Proxy link away for \d+ s/,
+  );
 });
