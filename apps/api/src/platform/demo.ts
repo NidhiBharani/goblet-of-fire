@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import {
   Inject,
   Injectable,
+  UseInterceptors,
   type CallHandler,
   type ExecutionContext,
   type NestInterceptor,
@@ -41,15 +42,24 @@ export const recording = z.record(z.string(), page).superRefine((pages, ctx) => 
   }
 });
 
+// Pages are insert-only. A new recording has its own ids, so install it as a unit.
+const edition = '2/';
+
 // Store the public, answer-redacted snapshots separately. They never create work,
 // change a project's totals or require the original model entries to exist.
 export async function installDemo(tx: Tx, createdById: string) {
-  if (!existsSync(recordingPath) || (await tx.project.findUnique({ where: { id: demoId } })))
+  if (
+    !existsSync(recordingPath) ||
+    (await tx.demoPage.findUnique({ where: { path: edition + 'dashboard' } }))
+  )
     return;
   const pages = recording.parse(JSON.parse(readFileSync(recordingPath, 'utf8')));
-  await tx.project.create({ data: { id: demoId, name: demoLabel, createdById, demo: true } });
+  await tx.project.createMany({
+    data: [{ id: demoId, name: demoLabel, createdById, demo: true }],
+    skipDuplicates: true,
+  });
   await tx.demoPage.createMany({
-    data: Object.entries(pages).map(([path, answer]) => ({ path, answer })),
+    data: Object.entries(pages).map(([path, answer]) => ({ path: edition + path, answer })),
   });
 }
 function mark(value: unknown): unknown {
@@ -63,7 +73,7 @@ function mark(value: unknown): unknown {
 
 // Nest runs the normal route guard before this interceptor, including project permissions.
 @Injectable()
-export class DemoPages implements NestInterceptor {
+class DemoPages implements NestInterceptor {
   constructor(@Inject(Database) private readonly db: Database) {}
   async intercept(context: ExecutionContext, next: CallHandler) {
     const request = context.switchToHttp().getRequest<Request>();
@@ -71,7 +81,13 @@ export class DemoPages implements NestInterceptor {
       return next.handle();
     const path = request.path.split('/').filter(Boolean).slice(3).join('/');
     if (!path) return next.handle();
-    const saved = await this.db.demoPage.findUnique({ where: { path } });
+    const saved = await this.db.demoPage.findUnique({ where: { path: edition + path } });
     return saved ? of(mark(saved.answer)) : next.handle();
   }
+}
+
+// Keep streams outside the interceptor chain. Nest otherwise subscribes and sends
+// the SSE headers before the handler has finished checking the requested item.
+export function RecordedPages() {
+  return UseInterceptors(DemoPages);
 }

@@ -126,6 +126,12 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
   await expect(page.getByRole('heading', { name: 'LiteLLM proxy' })).toBeVisible();
   await link(page, 'Open demo experiment').click();
   await expect(page.getByText('Better', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Shop assistant.*10 tasks/ })).toBeVisible();
+  await link(page, 'Validity').click();
+  await expect(page.getByRole('region', { name: 'Score versions' })).toContainText('Official');
+  await expect(page.getByRole('region', { name: 'Statistical calibration' })).toContainText(
+    'True effect',
+  );
   await link(page, 'Report').click();
   await expect(page.getByText('Demo · canned model', { exact: true })).toBeVisible();
   await expect(page.getByText(/Published · version/)).toBeVisible();

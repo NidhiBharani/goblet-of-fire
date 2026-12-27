@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { trialTarget } from './trial-target.js';
 import { suggestions } from './suggestions.js';
 import { toJson } from '../database/to-json.js';
@@ -194,6 +195,7 @@ export class FailuresController {
     });
   }
 
+  @RecordedPages()
   @Get('experiments/:experimentId/failures')
   @Needs('experiment.view', projectInAddress)
   async failures(

@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { resultsAffected } from '../email/emails.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import { versionLabel } from '../reviews/labels.js';
@@ -139,6 +140,7 @@ export async function makeTask(
     },
   });
 }
+@RecordedPages()
 @Controller('projects/:projectId')
 export class TasksController {
   constructor(

@@ -40,6 +40,14 @@ export const estimateSchema = z.object({
 });
 export type Estimate = z.infer<typeof estimateSchema>;
 
+// A partial total would make an archived config look free.
+export function draftEstimate(...args: Parameters<typeof estimatePlan>): Estimate | null {
+  const [plan] = args;
+  const estimate = estimatePlan(...args);
+  const selected = plan.compared.length + (plan.baselineId ? 1 : 0);
+  return estimate.configs.length === selected ? estimate : null;
+}
+
 /** The same calculation for an unsaved change, a saved draft and the lock. */
 export function estimatePlan(
   plan: Plan,

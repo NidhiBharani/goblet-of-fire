@@ -51,7 +51,7 @@ import {
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { readTrialAverages } from './trial-averages.js';
-import { estimatePlan, estimateSchema } from './estimate.js';
+import { draftEstimate, estimatePlan, estimateSchema } from './estimate.js';
 import { experimentCosts, readSpend, spendReport } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
@@ -529,7 +529,7 @@ export class Experiments {
         }
         const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
         const estimate = trialAverages
-          ? estimatePlan(plan, parts.configVersions, trialAverages)
+          ? draftEstimate(plan, parts.configVersions, trialAverages)
           : estimateSchema.nullable().parse(original);
         return {
           ...rest,

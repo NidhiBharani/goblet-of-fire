@@ -124,6 +124,9 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
               <p class="muted">Without both prices of a model, only a cap in tokens holds.</p>
             </template>
           </CostEstimate>
+          <AppCard v-else-if="mayChange" title="Cost estimate">
+            Restore or replace unavailable configs to see the full estimate.
+          </AppCard>
           <OverridesCard :overrides="review.overrides" />
         </div>
       </div>
