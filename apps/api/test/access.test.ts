@@ -525,13 +525,13 @@ const routes: Record<string, Access> = {
   },
   'PUT /api/calibration-replies/replies/:id/marks': {
     permission: 'model.assign',
-    at: (p) => '/api/calibration-replies/replies/' + p.trialId + '/marks',
+    at: (p: Project) => '/api/calibration-replies/replies/' + p.trialId + '/marks',
     body: () => [{ id: '1', met: true, note: 'Read' }],
     refusedWith: 404,
   },
   'POST /api/calibration-replies/replies/:id/finish': {
     permission: 'model.assign',
-    at: (p) => '/api/calibration-replies/replies/' + p.trialId + '/finish',
+    at: (p: Project) => '/api/calibration-replies/replies/' + p.trialId + '/finish',
     refusedWith: 404,
   },
   'GET /api/calibration-replies': { permission: 'model.assign' },

@@ -729,34 +729,35 @@ describe('with small limits', () => {
       'GET',
       '/api/projects/' + platform.project + '/trials/' + trial.id + '/files',
     );
+    const expectedFiles: unknown = expect.arrayContaining([
+      expect.objectContaining({
+        path: 'binary.dat',
+        sizeAfter: 1,
+        after: null,
+        omitted: 'not_text',
+      }),
+      expect.objectContaining({
+        path: 'changed.txt',
+        change: 'changed',
+        before: 'before\n',
+        after: 'after\n',
+      }),
+      expect.objectContaining({
+        path: 'folder/new.txt',
+        change: 'created',
+        before: null,
+        after: 'new\n',
+      }),
+      expect.objectContaining({
+        path: 'removed.txt',
+        change: 'deleted',
+        before: 'removed\n',
+        after: null,
+      }),
+    ]);
     expect(files.body).toMatchObject({
       leftOutBy: null,
-      files: expect.arrayContaining([
-        expect.objectContaining({
-          path: 'binary.dat',
-          sizeAfter: 1,
-          after: null,
-          omitted: 'not_text',
-        }),
-        expect.objectContaining({
-          path: 'changed.txt',
-          change: 'changed',
-          before: 'before\n',
-          after: 'after\n',
-        }),
-        expect.objectContaining({
-          path: 'folder/new.txt',
-          change: 'created',
-          before: null,
-          after: 'new\n',
-        }),
-        expect.objectContaining({
-          path: 'removed.txt',
-          change: 'deleted',
-          before: 'removed\n',
-          after: null,
-        }),
-      ]),
+      files: expectedFiles,
     });
     // It is still graded, on the workspace as it was left.
     expect(trial.checkResults).toMatchObject([
