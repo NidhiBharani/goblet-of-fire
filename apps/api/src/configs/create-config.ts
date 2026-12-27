@@ -15,7 +15,7 @@ interface NewVersion {
 interface NewConfig extends NewVersion {
   projectId: string;
   createdById: string;
-  savedById?: string;
+  savedById?: string | null;
   name: string;
 }
 

@@ -429,3 +429,66 @@ test('the difference check counts a profile version once and warns about several
     ],
   });
 });
+test('trials keep the profile version locked by their config after the profile changes', async () => {
+  const original = saved
+    .array()
+    .parse(await read(sample + '/profiles'))
+    .find((p) => p.name === 'File analysis');
+  if (!original) throw new Error('Missing File analysis');
+  const setup = await parts();
+  const { versionId: configVersionId } = config.parse(
+    await make(sample + '/configs', { ...setup, name: 'Pin', reason }),
+  );
+  const [task] = z
+    .object({ versionId: z.string(), agent: named })
+    .array()
+    .parse(await read(sample + '/tasks'));
+  if (!task) throw new Error('Missing task');
+  await make(sample + '/profiles/' + original.id + '/versions', {
+    instructions: 'Revised',
+    reason,
+  });
+  const taskVersionId = task.versionId;
+  const { id } = z
+    .object({ id: z.string() })
+    .parse(await make(sample + '/trials', { configVersionId, taskVersionId }));
+  expect(await read(sample + '/trials/' + id)).toMatchObject({
+    config: { versionId: configVersionId },
+    profileVersionId: original.versionId,
+  });
+  const namedProfile = saved.parse(
+    await make(sample + '/profiles', { name: 'Manager', instructions: 'Review', reason }),
+  );
+  const other = config.parse(
+    await make(sample + '/configs', {
+      ...setup,
+      name: 'One profile',
+      settings: { profiles: { mode: 'named', profileVersionId: namedProfile.versionId } },
+      reason,
+    }),
+  );
+  const draft = z
+    .object({ id: z.string() })
+    .parse(await make(sample + '/experiments', { name: 'Test' }));
+  const address = sample + '/experiments/' + draft.id;
+  const plan = {
+    baselineId: configVersionId,
+    compared: [{ configVersionId: other.versionId, label: 'Manager' }],
+    hypothesis: 'Better',
+    agentIds: [task.agent.id],
+    tasks: [{ taskVersionId, main: true }],
+    trialsPerTask: { main: 1, other: 1 },
+  };
+  await call('PUT', address, { name: 'Test', plan });
+  await make(address + '/start', {});
+  const trials = await read(address + '/trials');
+  expect(trials).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ configVersionId, profileVersionId: original.versionId }),
+      expect.objectContaining({
+        configVersionId: other.versionId,
+        profileVersionId: namedProfile.versionId,
+      }),
+    ]),
+  );
+});
