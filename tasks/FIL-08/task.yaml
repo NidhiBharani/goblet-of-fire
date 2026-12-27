@@ -1,0 +1,23 @@
+key: FIL-08
+name: Reuse an agreed definition
+agent: File analyst
+tags:
+  focus: File analysis
+  measures: memory
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: Only R, T and V meet the inclusive purchase threshold with no unresolved disputes.
+checks:
+  - type: final_answer_equals
+    name: Requested reply
+    expected: '3'
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

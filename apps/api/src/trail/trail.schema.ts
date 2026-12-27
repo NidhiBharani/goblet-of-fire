@@ -116,6 +116,7 @@ export interface ConfigHistory extends ConfigVersionAnswer {
   }[];
 }
 export interface TaskHistory extends TaskVersionAnswer {
+  runs: TrailEntry['usedBy']['runs'];
   savedById: string | null;
   startedFromId: string | null;
   differences: PartDifference[];

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { taskVersionListSchema } from '@goblet/api/task';
 import ListDetail from '../ui/ListDetail.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
@@ -22,6 +23,10 @@ import VerdictCard from './VerdictCard.vue';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
+const { data: taskVersions } = useAnswer(
+  () => '/projects/' + props.projectId + '/task-versions',
+  taskVersionListSchema,
+);
 const { data: experiment, failure } = useAnswer(address, experimentSchema);
 const { data: results, failure: noResults } = useAnswer(
   () => `${address()}/results`,
@@ -115,6 +120,16 @@ function nameOf(config: string): string {
       :name-of="nameOf"
     />
     <template v-else-if="workedOut && shown && outcome">
+      <section class="card stack">
+        <strong>Official score version {{ workedOut.scoreVersion ?? 1 }}</strong>
+        <p v-if="workedOut.taskSetNumber">
+          {{ workedOut.taskSetName }} · Task set version {{ workedOut.taskSetNumber }}
+        </p>
+        <p v-for="e in workedOut.excluded" :key="e.taskId">
+          Left out · {{ taskVersions?.find((t) => t.taskId === e.taskId)?.name ?? e.taskId }} ·
+          {{ e.reason }}
+        </p>
+      </section>
       <AwaitingDiagnosisFilter :count="workedOut.awaitingDiagnosis" />
       <ListDetail
         label="Compared config"

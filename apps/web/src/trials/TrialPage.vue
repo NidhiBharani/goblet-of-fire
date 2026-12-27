@@ -15,6 +15,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
 import CallTotals from './CallTotals.vue';
+import TrialRubric from './TrialRubric.vue';
 import CheckResults from './CheckResults.vue';
 import { measureTime, showCost, showCount, showDuration } from './trace-figures';
 import { trialResults, trialStates } from './trial-results';
@@ -113,6 +114,20 @@ const figures = computed(() => {
         />
       </div>
       <div class="column">
+        <section v-if="trial.grade" class="card stack">
+          <h2>Score {{ trial.grade.score }} of 100 · Pass mark {{ trial.grade.pass_mark }}%</h2>
+          <p v-for="part in trial.grade.parts" :key="part.name">
+            {{ part.name }} · Weight {{ part.weight }} {{ part.required ? '· Required' : '' }} ·
+            Earned {{ part.earned }}
+          </p>
+          <TrialRubric
+            :project-id
+            :version-id="trial.scoredTaskVersionId ?? trial.task.versionId"
+            v-if="trial.grade.rubric_result"
+            :result="trial.grade.rubric_result"
+            :model="trial.realModel"
+          />
+        </section>
         <CheckResults v-if="trial.checkResults.length > 0" :results="trial.checkResults" />
         <CallTotals :trial="trial" />
         <section class="card stack" aria-labelledby="versions">
