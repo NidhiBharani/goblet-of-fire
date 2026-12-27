@@ -3,6 +3,8 @@
   "title": "Contract",
   "description": "What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.",
   "anyOf": [
+    { "$ref": "#/$defs/RunFiguresRequest" },
+    { "$ref": "#/$defs/RunFiguresResult" },
     {
       "$ref": "#/$defs/TrialSpec"
     },
@@ -3393,6 +3395,95 @@
         },
         "strict": {
           "type": "integer"
+        }
+      }
+    },
+    "RunTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "agent", "trials"],
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComparedTrial"
+          }
+        }
+      }
+    },
+    "RunFiguresRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tasks", "level", "seed", "awaiting_diagnosis"],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunTask"
+          }
+        },
+        "level": {
+          "description": "The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "awaiting_diagnosis": {
+          "description": "What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.",
+          "type": "string",
+          "enum": ["count_as_failures", "leave_out"]
+        }
+      }
+    },
+    "RunMeasures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "pass_rate", "figures"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        }
+      }
+    },
+    "RunFiguresResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall", "by_agent", "by_task"],
+      "properties": {
+        "overall": {
+          "$ref": "#/$defs/RunMeasures"
+        },
+        "by_agent": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunMeasures"
+          }
+        },
+        "by_task": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunMeasures"
+          }
         }
       }
     }
