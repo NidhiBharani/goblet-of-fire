@@ -604,7 +604,8 @@ test('a follow-up looks for the gap on the side where it was observed', async ()
       ...recall.slice(0, 4),
       'Recall 11, both models',
       'Recall 12, both models',
-      'Order total',
+      // Leave Order total unused until the saved-reply count is checked.
+      'Report 01, both models',
       'Priced calls',
       'Missing price',
       'Wrong answer',
@@ -1379,6 +1380,9 @@ test('tools and files are omitted only after grading and categorisation', async 
     }));
   };
   const full = await run('every_changed_file');
+  const budget = await admin.call('GET', '/api/projects/' + platform.project + '/budget');
+  expect(budget.status).toBe(200);
+  expect(projectBudgetSchema.parse(budget.body).byPurpose.length).toBeGreaterThan(0);
   expect(await run('failed_trials')).toEqual(full);
   expect(await run('none')).toEqual(full);
 });

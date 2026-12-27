@@ -9,7 +9,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { CurrentCaller, usageScope, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
@@ -27,12 +27,12 @@ export class AdaptersController {
   @Get('adapters')
   @Needs('adapter.view')
   async list(@CurrentCaller() caller: Caller): Promise<AdapterSummary[]> {
-    const projects = caller.roles.map(({ projectId }) => projectId);
+    const runScope = usageScope(caller, 'experiment.view');
     const builds = await this.database.harnessBuild.findMany({
       include: {
         status: true,
         configVersions: {
-          where: caller.admin ? {} : { config: { projectId: { in: projects } } },
+          where: { config: usageScope(caller, 'config.view') },
           select: {
             config: {
               select: {
@@ -43,7 +43,7 @@ export class AdaptersController {
               },
             },
             number: true,
-            runs: { select: { id: true, number: true, experimentId: true } },
+            runs: { where: runScope, select: { id: true, number: true, experimentId: true } },
           },
           orderBy: [{ configId: 'asc' }, { number: 'desc' }],
         },

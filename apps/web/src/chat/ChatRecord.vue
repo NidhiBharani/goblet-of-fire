@@ -21,7 +21,9 @@ const { data, failure, retry } = useAnswer(
     <template #breadcrumb
       ><RouterLink :to="`/projects/${projectId}/chat`">Chat</RouterLink> / Chat record</template
     >
-    <span v-if="data" class="muted">{{ data.config.name }}</span>
+    <span v-if="data" class="muted"
+      >{{ data.config.name }} {{ data.config.version ? `v${data.config.version}` : '' }}</span
+    >
   </PageHead>
   <ErrorNote v-if="failure" what="Chat record" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
@@ -39,3 +41,14 @@ const { data, failure, retry } = useAnswer(
     </dl>
   </AppCard>
 </template>
+
+<style scoped>
+dl {
+  --label-width: 72px;
+}
+
+dt {
+  /* In line with the text in its box. */
+  padding-top: 9px;
+}
+</style>
