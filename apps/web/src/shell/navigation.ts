@@ -96,6 +96,12 @@ export const navigation: NavigationGroup[] = [
     label: 'Platform',
     items: [
       { label: 'Models', icon: Cpu, to: '/models', permission: 'model.view' },
+      {
+        label: 'Judge calibration',
+        icon: ClipboardCheck,
+        to: '/judge-calibration',
+        permission: 'model.view',
+      },
       { label: 'Harness adapters', icon: Plug, to: '/adapters', permission: 'adapter.view' },
       { label: 'People', icon: Users, to: '/people', inProject: true, permission: 'user.view' },
       {
