@@ -101,6 +101,11 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'adapter.view' } },
     },
     {
+      path: '/judge-calibration',
+      component: () => import('./tasks/JudgePage.vue'),
+      meta: { opensTo: { permission: 'model.view' } },
+    },
+    {
       path: '/models/:id',
       props: true,
       component: () => import('./models/ModelEntryPage.vue'),

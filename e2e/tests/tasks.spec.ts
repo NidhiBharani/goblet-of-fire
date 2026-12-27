@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { valueOf } from '../trial-page.js';
@@ -169,6 +170,11 @@ test('an author writes, validates and publishes a task and starts a new version 
     await expect(page.getByText(/Version 3.*Restore digits/)).toBeVisible();
     await page.goto(base + '/tasks');
     await page.getByText('Import tasks', { exact: true }).click();
+    await field('Choose folder').setInputFiles(
+      resolve(import.meta.dirname, '../task-folders/INVALID'),
+    );
+    await expect(page.getByRole('alert')).toContainText('prompt.md · prompt');
+    await expect(page.getByRole('alert')).toContainText('task.yaml · limits.minutes');
     await field('Choose ZIP').setInputFiles({
       name: 'broken.zip',
       mimeType: 'application/zip',
@@ -182,4 +188,114 @@ test('an author writes, validates and publishes a task and starts a new version 
     await admin.request.post('/api' + base + '/archive');
     await admin.close();
   }
+});
+
+test('admin calibrates a canned judge, edits a rubric, tries a reply and opens the scored trial', async ({
+  page,
+}) => {
+  test.setTimeout(300000);
+  await signIn(page, 'admin');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Judge calibration' }).click();
+  const models: unknown = await (await page.request.get('/api/judges')).json();
+  if (!Array.isArray(models)) throw new Error('Expected models');
+  const model: unknown = models.find((j: { name: string }) => j.name === 'qwen4-max');
+  if (
+    !model ||
+    typeof model !== 'object' ||
+    !('modelEntryId' in model) ||
+    typeof model.modelEntryId !== 'string'
+  )
+    throw new Error('Missing test judge');
+  expect(
+    (
+      await page.request.put('/api/model-assignments/judge', {
+        data: { modelEntryId: model.modelEntryId },
+      })
+    ).ok(),
+  ).toBe(true);
+  for (let n = 1; n <= 30; n++) {
+    if (n === 2) await page.reload();
+    await expect(field('Reply')).toHaveValue(String(n));
+    for (let i = 1; i <= 5; i++) {
+      await field('Mark ' + String(i)).selectOption({
+        label: n === 1 && i === 1 ? 'Met' : 'Not met',
+      });
+      await field('Human note ' + String(i)).fill('Human mark ' + String(i));
+    }
+    await button('Save labels').click();
+    await expect(page.getByText('Reply ' + String(n) + ' saved.')).toBeVisible();
+  }
+  await button('qwen4-max').click();
+  await button('Estimate calibration cost').click();
+  await expect(page.getByText(/30 calls/)).toBeVisible();
+  await button('Start calibration').click();
+  await expect(page.getByText('Eligible as judge')).toBeVisible({ timeout: 120000 });
+  await expect(page.getByText(/149 of 150 marks/)).toBeVisible();
+  await expect(page.getByText('10 of 10 failed')).toBeVisible();
+  await expect(page.getByText(/80% agreement/)).toBeVisible();
+  await expect(page.getByText('Kappa')).toBeVisible();
+  await expect(page.getByRole('row', { name: /Reply 1, criterion 1/ })).toContainText(
+    'Human mark 1',
+  );
+  await nav.getByRole('link', { name: 'Experiments' }).click();
+  await field('Name').fill('Judge overlap');
+  await button('New experiment').click();
+  await page
+    .getByRole('region', { name: 'Configs' })
+    .getByLabel('Baseline')
+    .selectOption('Second model, version 1');
+  await page.getByRole('navigation', { name: 'Experiment' }).getByText('Settings').click();
+  await field('Rubric pass mark (%)').fill('85');
+  await field('Judge').selectOption({ label: 'qwen4-max' });
+  await expect(field('Judge').locator('option')).not.toContainText(['deepseek-v4-pro']);
+  await expect(page.getByText(/The judge is a model under comparison/).first()).toBeVisible();
+  await button('Save draft').click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.reload();
+  await expect(field('Rubric pass mark (%)')).toHaveValue('85');
+  await expect(field('Judge')).toHaveValue(model.modelEntryId);
+  await field('Project').selectOption({ label: 'Other project' });
+  await nav.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByText('Import tasks', { exact: true }).click();
+  await field('Choose folder').setInputFiles(
+    resolve(import.meta.dirname, '../task-folders/ADD-42'),
+  );
+  await page.getByRole('link', { name: 'Mark the sum (draft)' }).click();
+  await page.getByRole('link', { name: 'Rubric', exact: true }).click();
+  await expect(page.getByText('Example missing')).toHaveCount(2);
+  await page.getByLabel('Reasoning, why an answer is right').fill('40 plus two equals 42.');
+  await field('Answer, an example that passes').fill('42');
+  await field('Criterion weight').fill('5');
+  await field('Required').check();
+  await field('Pass example').fill('42');
+  await field('Fail example').fill('41');
+  await field('Pass mark (%)').fill('90');
+  await button('Add good reply').click();
+  await field('Good reply 1').fill('42');
+  await button('Add bad reply').click();
+  await field('Bad reply 1').fill('41');
+  await field('Reply').fill('42');
+  await button('Save draft and try reply').click();
+  await expect(page.getByText('Score 100 of 100 · Pass mark 90% · Passed')).toBeVisible();
+  await expect(page.getByText('Checked total')).toBeVisible();
+  await field('Reply').fill('41');
+  await button('Save draft and try reply').click();
+  await expect(page.getByText('Not met', { exact: true })).toBeVisible();
+  await expect(page.getByText('“41”')).toBeVisible();
+  await field('Reason for version').fill('Test the sum');
+  await button('Save version').click();
+  await button('Run validation').click();
+  await button('Mark as ready').click({ timeout: 90000 });
+  await expect(page.getByText(/Test the sum · not reviewed/)).toBeVisible();
+  await nav.getByRole('link', { name: 'Rubrics' }).click();
+  await expect(page.getByRole('link', { name: 'Order total' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Mark the sum' }).click();
+  await button('Start trial').click();
+  await expect(page.getByText('Checked total')).toBeVisible({ timeout: 90000 });
+  await expect(page.getByText('“42”')).toBeVisible();
+  await expect(page.getByText('Judge · qwen4-max')).toBeVisible();
+  await expect(page.getByText('Score 100 of 100 · Pass mark 90% · Passed')).toBeVisible();
 });
