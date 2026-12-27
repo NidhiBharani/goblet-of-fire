@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
+import { toJson } from '../database/to-json.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { isId } from '../is-id.js';
 import type {
@@ -44,7 +45,7 @@ export class Experiments {
     ownerId: string,
   ): Promise<{ id: string }> {
     return this.database.experiment.create({
-      data: { projectId, name, ownerId, plan: emptyPlan },
+      data: { projectId, name, ownerId, plan: toJson(emptyPlan) },
       select: { id: true },
     });
   }
@@ -105,7 +106,7 @@ export class Experiments {
       const madeFrom = await saveConfigChanges(transaction, configChanges);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
-        data: { name, plan: withVersions(plan, madeFrom) },
+        data: { name, plan: toJson(withVersions(plan, madeFrom)) },
       });
       if (count === 0) throw noSuchExperiment();
     });
