@@ -7,6 +7,7 @@ import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { callApi } from '../api/call-api';
 import { showCost } from '../trials/trace-figures';
+import { nameCriteria } from '../reviews/review';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -213,7 +214,9 @@ function test() {
       <StateLine v-for="id in last.consistency?.inconsistent" :key="id" tone="warn"
         >Marked both ways: {{ task.criteria.find((c) => c.id === id)?.text ?? id }}</StateLine
       >
-      <StateLine v-for="w in last.warnings" :key="w" tone="warn">{{ w }}</StateLine>
+      <StateLine v-for="w in last.warnings" :key="w" tone="warn">{{
+        nameCriteria(w, task.criteria)
+      }}</StateLine>
       <StateLine v-if="!last.judgeCalibrated" tone="warn">The judge is not calibrated.</StateLine>
     </template>
     <p v-if="price">
