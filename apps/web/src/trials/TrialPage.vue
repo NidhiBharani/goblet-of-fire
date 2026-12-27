@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { categoryNames } from './categories';
+import FailureCategory from './FailureCategory.vue';
+import DiagnosisCard from './DiagnosisCard.vue';
+import { nameOfSetting } from '@goblet/api/plan-settings';
+import LongText from './LongText.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -6,7 +11,7 @@ import { trialSchema } from '@goblet/api/trial';
 import { parseTraceEvent } from '@goblet/contracts';
 import { computed, ref, watch } from 'vue';
 import { networkPolicyNames } from '@goblet/api/task';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
@@ -14,7 +19,6 @@ import StateBadge from '../ui/StateBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
 import CallTotals from './CallTotals.vue';
-import TrialRubric from './TrialRubric.vue';
 import CheckResults from './CheckResults.vue';
 import { measureTime, showCost, showCount, showDuration } from './trace-figures';
 import { trialResults, trialStates } from './trial-results';
@@ -23,8 +27,22 @@ import TrialTimeline from './TrialTimeline.vue';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
 const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
-const { data: trial, failure, refused, readAgain } = useAnswer(address, trialSchema);
-// Once it has its result or is cancelled, nothing about it changes.
+const route = useRoute();
+const selection = computed(() => {
+  const params = new URLSearchParams();
+  for (const key of ['scoreVersion', 'scoring']) {
+    const value = route.query[key];
+    if (typeof value === 'string') params.set(key, value);
+  }
+  return params.size ? '?' + params.toString() : '';
+});
+const {
+  data: trial,
+  failure,
+  refused,
+  readAgain,
+} = useAnswer(() => address() + selection.value, trialSchema);
+
 const isOver = computed(() => trial.value?.result !== null || trial.value.state === 'cancelled');
 useChanges(
   () => (trial.value && !isOver.value && !refused.value ? `${address()}/progress` : undefined),
@@ -67,7 +85,7 @@ const figures = computed(() => {
             :to="{
               name: 'experiment-results',
               params: { projectId, experimentId: trial.run.experiment.id },
-              query: $route.query,
+              query: { ...$route.query, scoreVersion: undefined, scoring: undefined },
             }"
             >{{ trial.run.experiment.name }} results</RouterLink
           >
@@ -88,11 +106,50 @@ const figures = computed(() => {
           }}</StateBadge>
         </span></template
       >
+      <span
+        >{{ trial.task.name }} · {{ trial.config.name }} · Memory
+        {{ trial.settings.memoryMode.replaceAll('_', ' ') }}. {{ trial.memoryUnavailable }}</span
+      >
       <span v-if="trace.length > 0" class="muted">
         <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
         >{{ figures }}.
       </span>
     </PageHead>
+    <div v-if="trial.run" class="card page-actions">
+      <b
+        >{{ route.query.scoring === 'recorded' ? 'Recorded result' : 'Trial result' }} · Score
+        version {{ trial.scoreVersion ?? 1 }}</b
+      >
+      <RouterLink
+        v-if="trial.scoredTaskVersionId"
+        class="link"
+        :to="{ name: 'task', params: { projectId, versionId: trial.scoredTaskVersionId } }"
+        >Task used for scoring</RouterLink
+      >
+      <RouterLink
+        v-if="selection"
+        class="link"
+        :to="{ query: { ...route.query, scoreVersion: undefined, scoring: undefined } }"
+        >Open current trial</RouterLink
+      >
+    </div>
+    <p v-if="trial.crossCheckId" class="card">
+      Cross-check trial · Counts in no verdict.
+      <RouterLink
+        v-if="typeof $route.query.original === 'string' && trial.crossCheckId"
+        class="link"
+        :to="{
+          name: 'cross-check',
+          params: { projectId, trialId: $route.query.original, crossCheckId: trial.crossCheckId },
+          query: { ...$route.query, original: undefined },
+        }"
+        >Cross-check grid</RouterLink
+      >
+    </p>
+    <p v-for="item in trial.leftOut" :key="item.what" class="card">
+      {{ item.what === 'changed_files' ? 'Changed files' : 'Tool output' }} left out by
+      {{ nameOfSetting(item.setting) }} ({{ item.value.replaceAll('_', ' ') }}).
+    </p>
     <section v-if="trial.result !== null" class="card outcome" aria-label="Outcome">
       <StateBadge :tone="trialResults[trial.result].tone">{{
         trialResults[trial.result].label
@@ -108,26 +165,58 @@ const figures = computed(() => {
           @update:shown="chosen = $event"
         />
         <TrialTimeline
+          :key="trialId + '-' + String(shown?.number)"
+          :cut-off-after="shown?.cutOffAfter ?? null"
+          :steps="shown?.steps"
           :trace="trace"
           :attempt-ended="shown !== undefined && shown.state !== 'running'"
         />
+        <section v-if="shown?.output?.finalAnswer" class="card stack">
+          <h2>Final answer</h2>
+          <LongText :text="shown.output.finalAnswer" />
+        </section>
       </div>
       <div class="column">
-        <section v-if="trial.grade" class="card stack">
-          <h2>Score {{ trial.grade.score }} of 100 · Pass mark {{ trial.grade.pass_mark }}%</h2>
-          <p v-for="part in trial.grade.parts" :key="part.name">
-            {{ part.name }} · Weight {{ part.weight }} {{ part.required ? '· Required' : '' }} ·
-            Earned {{ part.earned }}
-          </p>
-          <TrialRubric
-            :project-id
-            :version-id="trial.scoredTaskVersionId ?? trial.task.versionId"
-            v-if="trial.grade.rubric_result"
-            :result="trial.grade.rubric_result"
-            :model="trial.realModel"
+        <CheckResults :project-id :trial="trial" />
+        <section v-if="trial.category" class="card stack" aria-label="Failure category">
+          <h2>Failure category</h2>
+          <span v-if="selection">{{ categoryNames[trial.category] }}</span>
+          <FailureCategory
+            v-else
+            :key="trialId"
+            :project-id="projectId"
+            :trial-id="trialId"
+            :category="trial.category"
+            :suggestion="trial.suggestion"
+            @saved="readAgain"
           />
         </section>
-        <CheckResults v-if="trial.checkResults.length > 0" :results="trial.checkResults" />
+        <DiagnosisCard
+          v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
+          :snapshot="!!selection"
+          :key="trialId"
+          :trial="trial"
+          :project-id="projectId"
+          @saved="readAgain"
+        />
+        <section
+          v-if="shown?.output && !trial.leftOut.some((item) => item.what === 'changed_files')"
+          class="card stack"
+        >
+          <h2>Changed files</h2>
+          <p
+            v-if="!shown.output.changedFiles.length && !shown.output.removedFiles.length"
+            class="muted"
+          >
+            No changes
+          </p>
+          <p v-for="file in shown.output.changedFiles" :key="file.path" class="mono">
+            {{ file.path }}
+          </p>
+          <p v-for="path in shown.output.removedFiles" :key="path" class="mono">
+            {{ path }} · Removed
+          </p>
+        </section>
         <CallTotals :trial="trial" />
         <section class="card stack" aria-labelledby="versions">
           <h2 id="versions">Versions</h2>
