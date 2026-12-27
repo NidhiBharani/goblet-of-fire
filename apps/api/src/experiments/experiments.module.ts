@@ -1,3 +1,4 @@
+import { InsightController } from './insight.controller.js';
 import { ExportController } from '../reports/export.controller.js';
 import { ReportController } from '../reports/report.controller.js';
 import { RunsController } from '../reports/runs.controller.js';
@@ -16,6 +17,7 @@ import { SampleSizePlanner } from './sample-size-planner.js';
     ExportController,
     ReportController,
     RunsController,
+    InsightController,
     ExperimentsController,
     SampleSizeController,
   ],
