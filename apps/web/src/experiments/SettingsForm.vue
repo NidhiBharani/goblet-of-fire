@@ -64,7 +64,7 @@ const minimumDifference = computed({
 
 /** The execution settings that are a number. */
 const amounts: {
-  setting: Exclude<keyof Plan['execution'], 'addresses'>;
+  setting: Exclude<keyof Plan['execution'], 'addresses' | 'spendingCap'>;
   unit?: string;
   /** The limit that holds it. */
   limit?: (typeof numberLimits)[number];

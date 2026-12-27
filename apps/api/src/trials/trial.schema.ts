@@ -11,7 +11,14 @@ export type NewTrial = z.infer<typeof newTrialSchema>;
 export const startedTrialSchema = z.object({ id: z.string() });
 export type StartedTrial = z.infer<typeof startedTrialSchema>;
 
-const attemptStates = ['running', 'completed', 'timed_out', 'fault', 'graded'] as const;
+const attemptStates = [
+  'running',
+  'completed',
+  'timed_out',
+  'fault',
+  'graded',
+  'cancelled',
+] as const;
 export const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
 export type TrialState = z.infer<typeof trialStateSchema>;
 
@@ -132,7 +139,10 @@ export const trialSchema = z.object({
   /** Counts the trials of its config version on its task version, from 1, within its run if it has one. */
   index: z.number(),
   state: trialStateSchema,
-  /** Null until the trial is over: its last attempt has ended and, if it is to be graded, is. */
+  /**
+   * Null until the trial is over: its last attempt has ended and, if it is to be graded, is. A
+   * cancelled trial never has one.
+   */
   result: trialResultSchema.nullable(),
   /** Null for a trial made before they were kept. */
   terms: trialTermsSchema.nullable(),

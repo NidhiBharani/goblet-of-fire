@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, runPrisma, usePasswordLink, Visitor } from './platform.js';
 
 /** The last migration of milestone 1. */
@@ -152,6 +153,11 @@ test('an earlier run still opens and a saved plan starts with the same config ve
     plan,
     review: { comparisons: [{ finding: 'matches' }] },
   });
+  // It is from before spending caps, and needs one to start.
+  const saved = await readExperiment(admin, draft);
+  const execution = { ...saved.plan.execution, spendingCap: { unit: 'tokens', amount: 1_000_000 } };
+  const body = { name: saved.name, plan: { ...saved.plan, execution } };
+  expect((await admin.call('PUT', draft, body)).status).toBe(200);
   expect((await admin.call('POST', draft + '/start')).body).toMatchObject({
     state: 'running',
     plan,

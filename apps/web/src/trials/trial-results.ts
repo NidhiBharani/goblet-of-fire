@@ -10,6 +10,7 @@ export const trialStates: Record<TrialState, { tone: 'neutral' | 'bad'; label: s
   timed_out: { tone: 'bad', label: 'Timed out' },
   fault: { tone: 'bad', label: 'Fault' },
   graded: { tone: 'neutral', label: 'Graded' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
 };
 
 /** The trial results as docs/prd/rules.md and ADR-0011 name them. */

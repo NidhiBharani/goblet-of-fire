@@ -4,14 +4,14 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
 import ExperimentTabs from './ExperimentTabs.vue';
+import { showMoment } from './show-moment';
 
 /** The top of every page of an experiment: its name, its state, when its plan was locked, what it was copied from and the tabs. */
 const props = defineProps<{ projectId: string; experiment: ExperimentAnswer }>();
 
 const lockedAt = computed(() => {
   const at = props.experiment.lock?.at;
-  if (at === undefined) return undefined;
-  return new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  return at === undefined ? undefined : showMoment(at);
 });
 </script>
 

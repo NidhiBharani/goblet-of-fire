@@ -1,46 +1,71 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
 
-/** Four real trials. */
+/** Four real trials each. */
 test.setTimeout(180_000);
+
+const region = (page: Page, name: string) => page.getByRole('region', { name });
+
+/** Signs in, makes a draft that compares a config with the House config, and saves it. */
+async function saveDraft(
+  page: Page,
+  draft: { compared: string; agent: string; tasks: string[]; trials: number },
+): Promise<void> {
+  const { compared, agent, tasks: names, trials } = draft;
+  await signIn(page, 'engineer');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await page.getByLabel('Name').fill(compared);
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
+
+  const configs = region(page, 'Configs');
+  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByRole('button', { name: 'Add config' }).click();
+  await configs.getByLabel('Config version').selectOption(`${compared}, version 1`);
+  await configs.getByLabel('Label').fill(compared);
+  await page.getByLabel('Expected outcome').fill('The second passes more often.');
+  await region(page, 'Agents').getByLabel(agent).check();
+  const tasks = region(page, 'Tasks');
+  await tasks.getByRole('checkbox', { name: 'Use all shown', exact: true }).uncheck();
+  for (const name of names) {
+    await tasks.getByRole('checkbox', { name: `Use ${name}`, exact: true }).check();
+    await tasks.getByRole('checkbox', { name: `Main ${name}`, exact: true }).check();
+  }
+  await tasks.getByLabel('Trials per main task').fill(String(trials));
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
+  // Ready, but what would be locked is what is saved.
+  await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+}
+
+/** The Run tab is read again until it says that the run is over. */
+async function waitUntilCompleted(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.reload();
+    const badge = page.getByRole('main').getByText('Completed', { exact: true }).first();
+    await expect(badge).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 150_000 });
+}
 
 test('an engineer locks a plan and runs it, and its Run tab counts the trials', async ({
   page,
 }) => {
   const navigation = page.getByRole('navigation', { name: 'Main' });
-  const region = (name: string) => page.getByRole('region', { name });
   const badge = (state: string) => page.getByRole('main').getByText(state, { exact: true }).first();
-
-  await signIn(page, 'engineer');
-  await navigation.getByText('Experiments').click();
-  await page.getByLabel('Name').fill('Second model');
-  await page.getByRole('button', { name: 'New experiment' }).click();
   const start = page.getByRole('button', { name: 'Lock plan and run' });
-  await expect(start).toBeDisabled();
-
-  const configs = region('Configs');
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Second model, version 1');
-  await configs.getByLabel('Label').fill('Second model');
-  await page.getByLabel('Expected outcome').fill('The second model remembers more.');
-  await region('Agents').getByLabel('Shop assistant').check();
-  const tasks = region('Tasks');
-  await tasks.getByRole('checkbox', { name: 'Use all shown', exact: true }).uncheck();
-  const task = 'Recall 01, second model only';
-  await tasks.getByRole('checkbox', { name: `Use ${task}`, exact: true }).check();
-  await tasks.getByRole('checkbox', { name: `Main ${task}`, exact: true }).check();
-  await tasks.getByLabel('Trials per main task').fill('2');
-  // Ready, but what would be locked is what is saved.
-  await expect(start).toBeDisabled();
-  await page.getByRole('button', { name: 'Save draft' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved');
+  await saveDraft(page, {
+    compared: 'Second model',
+    agent: 'Shop assistant',
+    tasks: ['Recall 01, second model only'],
+    trials: 2,
+  });
 
   // 2 configs x 1 task x 2 trials, and nothing takes them yet.
   compose('pause', 'orchestrator');
   const count = (name: string) =>
-    region('Trials')
+    region(page, 'Trials')
       .getByRole('definition')
       .nth(['Finished', 'Running', 'Waiting', 'Not scored'].indexOf(name));
   try {
@@ -48,7 +73,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(page).toHaveURL(/\/run$/);
     await expect(badge('Running')).toBeVisible();
     await expect(page.getByText(/^Plan locked \d+ \w+ \d{4}, \d\d:\d\d$/)).toBeVisible();
-    await expect(region('Trials').getByRole('term')).toHaveText([
+    await expect(region(page, 'Trials').getByRole('term')).toHaveText([
       'Finished',
       'Running',
       'Waiting',
@@ -75,14 +100,41 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     compose('unpause', 'orchestrator');
   }
 
-  await expect(async () => {
-    await page.reload();
-    await expect(badge('Completed')).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 120_000 });
+  await waitUntilCompleted(page);
   await expect(count('Finished')).toHaveText('4');
   await expect(count('Waiting')).toHaveText('0');
   await expect(page.getByText('Pass rates are hidden')).toBeHidden();
   await navigation.getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Second model' });
   await expect(row.getByRole('cell')).toHaveText(['Completed', 'Engineer', 'Duplicate']);
+});
+
+test('the Run tab lists what happened in the run, the newest first', async ({ page }) => {
+  await saveDraft(page, {
+    compared: 'Second build',
+    agent: 'Platform tester',
+    tasks: ['Rate limit', 'Provider outage'],
+    trials: 1,
+  });
+  await page.getByRole('button', { name: 'Lock plan and run' }).click();
+  const rows = region(page, 'Event log').getByRole('row');
+  await expect(rows.last()).toContainText('Started');
+
+  await waitUntilCompleted(page);
+
+  // The heads, the start and the end, one wait of two trials, and for each trial of the outage
+  // three retries and then no score.
+  await expect(rows).toHaveCount(1 + 2 + 1 + 2 * 4);
+  await expect(rows.nth(1)).toContainText('Completed');
+  await expect(rows.last()).toContainText('Started');
+  await expect(rows.filter({ hasText: 'Rate limited' }).getByRole('cell').last()).toHaveText(
+    /^2 trials waited 2\d s for deepseek-v4-pro$/,
+  );
+  const reason = 'The model could not be reached, for a reason that is not in the request.';
+  const ofHouse = rows.filter({ hasText: `House config, Provider outage. ${reason}` });
+  await expect(ofHouse.getByRole('cell').first()).toHaveText('Not scored');
+  await expect(ofHouse.filter({ hasText: 'Retried' })).toHaveCount(3);
+
+  await ofHouse.first().getByRole('link', { name: 'House config, Provider outage' }).click();
+  await expect(page.getByRole('main')).toContainText('Not scored: provider fault');
 });

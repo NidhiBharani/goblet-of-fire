@@ -485,6 +485,7 @@ test('trials keep the profile version locked by their config after the profile c
     agentIds: [task.agent.id],
     tasks: [{ taskVersionId, main: true }],
     trialsPerTask: { main: 1, other: 1 },
+    execution: { spendingCap: { unit: 'tokens', amount: 1_000_000 } },
   };
   await call('PUT', address, { name: 'Test', plan });
   await make(address + '/start', {});

@@ -412,7 +412,7 @@ test('once the run has started changes outside the spending cap and concurrent t
   const concurrent = `${address}/concurrent-trials`;
   expect(await engineer.call('PUT', concurrent, { concurrentTrials: 2 })).toMatchObject({
     status: 409,
-    body: { message: 'The run has not started. Change the draft instead.' },
+    body: { message: 'The experiment has not started, so it cannot be changed.' },
   });
   await engineer.call('POST', `${address}/start`);
   const locked = await readExperiment(engineer, address);
@@ -429,13 +429,11 @@ test('once the run has started changes outside the spending cap and concurrent t
 
   expect(await engineer.call('PUT', concurrent, { concurrentTrials: 8 })).toMatchObject({
     status: 200,
-    body: { review: { settings: { concurrentTrials: ownValue(8, 4) } } },
+    body: { concurrentTrials: 8 },
   });
   const { plan, lock } = await readExperiment(engineer, address);
-  expect(plan).toEqual({
-    ...locked.plan,
-    execution: { ...locked.plan.execution, concurrentTrials: 8 },
-  });
+  // The plan stays as it was locked.
+  expect(plan).toEqual(locked.plan);
   expect(lock).toEqual(locked.lock);
 });
 
@@ -447,7 +445,7 @@ test('concurrent trials during a run are held to the limit, and are for the owne
   await setLimits({ concurrentTrials: 6 });
 
   expect(await change(engineer, 7)).toMatchObject({
-    status: 400,
+    status: 409,
     body: { message: 'Concurrent trials: 7 asked for, at most 6, set by Mara.' },
   });
   for (const value of [0, 1.5, 'two']) expect((await change(engineer, value)).status).toBe(400);

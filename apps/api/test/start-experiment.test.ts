@@ -12,6 +12,8 @@ import {
   Visitor,
 } from './platform.js';
 
+const anyId: unknown = expect.any(String);
+
 const testPassword = newPassword();
 
 /** There is no orchestrator here, so what is started stays as the start left it. */
@@ -131,6 +133,20 @@ test('the lock keeps its time, and no part of the plan changes after it', async 
   expect(await readExperiment(engineer, address)).toEqual(locked);
 });
 
+test('the run events begin with the start, and a draft has none', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const events = async () => engineer.call('GET', `${address}/run-events`);
+  expect(await events()).toEqual({ status: 200, body: [] });
+
+  await engineer.call('POST', `${address}/start`);
+
+  const { lock } = await readExperiment(engineer, address);
+  expect(await events()).toEqual({
+    status: 200,
+    body: [{ type: 'started', id: anyId, at: lock?.at, by: 'Engineer' }],
+  });
+});
+
 test('there is a run for each config, numbered within the project', async () => {
   const [first, second] = [
     await makeDraft(engineer, project, small),
@@ -189,7 +205,13 @@ test('every config gets the same tasks and the same number of trials, each tied 
   const trials = await readTrials(address);
 
   expect(trials).toHaveLength(24);
-  expect(lock?.trials).toEqual({ finished: 0, running: 0, waiting: 24, notScored: 0 });
+  expect(lock?.trials).toEqual({
+    finished: 0,
+    running: 0,
+    waiting: 24,
+    notScored: 0,
+    cancelled: 0,
+  });
   const expected = plan.tasks.flatMap(({ taskVersionId, main }) =>
     (main ? [1, 2, 3] : [1, 2]).map((index) => `${taskVersionId} ${String(index)}`),
   );
@@ -423,4 +445,110 @@ test('the locked grid counts tasks by agent, by distinct grader or by what each 
       groups: expected[groupBy].map((one) => ({ ...one, grouping: groupBy })),
     });
   }
+});
+
+test('a start needs a cap, and without every price only a token cap will do', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const { name, plan } = await readExperiment(engineer, address);
+  const save = async (spendingCap: unknown) =>
+    engineer.call('PUT', address, {
+      name,
+      plan: { ...plan, execution: { spendingCap } },
+    });
+  const start = async () => engineer.call('POST', address + '/start');
+  expect(await save(null)).toMatchObject({ status: 200, body: { review: { ready: false } } });
+  const noCap = await start();
+  expect(noCap.status).toBe(409);
+  expect(noCap.body).toHaveProperty('message', expect.stringContaining('Set a spending cap'));
+  expect(await save({ unit: 'usd', amount: 10 })).toMatchObject({ status: 200 });
+  const noPrice = await start();
+  expect(noPrice.status).toBe(409);
+  expect(noPrice.body).toHaveProperty(
+    'readiness',
+    expect.arrayContaining([
+      {
+        state: 'missing',
+        text: 'Enter a price for deepseek-v4-pro and qwen4-max or accept a cap in tokens',
+      },
+    ]),
+  );
+  for (const cap of [
+    { unit: 'usd', amount: 0 },
+    { unit: 'tokens', amount: 1.5 },
+  ]) {
+    expect((await save(cap)).status).toBe(400);
+  }
+  expect(await save({ unit: 'tokens', amount: 100 })).toMatchObject({ status: 200 });
+  expect((await start()).status).toBe(202);
+});
+
+test('the estimate prices each config and shows the arithmetic for the whole plan', async () => {
+  const address = await makeDraft(engineer, project, mixed);
+  const { name, plan } = await readExperiment(engineer, address);
+  const { body } = await engineer.call('GET', '/api/model-entries');
+  const models = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
+  const priceOf = (inputUsdPerMillion: number) => ({ inputUsdPerMillion, outputUsdPerMillion: 5 });
+  const prices = Object.fromEntries(
+    models.map(({ name, id }) => [id, priceOf(name === 'qwen4-max' ? 3 : 1)]),
+  );
+  // Eight trials per config. The two builds of the first model each cost
+  // 8 x (50,000 x 1 + 10,000 x 5)/1M = $0.80. The second model costs $1.60.
+  const execution = { spendingCap: { unit: 'usd', amount: 10 }, concurrentTrials: 2 };
+  const save = async (changes: object) =>
+    engineer.call('PUT', address, { name, plan: { ...plan, execution, prices, ...changes } });
+  expect(await save({})).toMatchObject({
+    status: 200,
+    body: {
+      review: { ready: true },
+      estimate: {
+        configs: [
+          {
+            trials: 8,
+            costUsd: 0.8,
+            formula: '(2 × 3 + 1 × 2) × (50000 × $1 + 10000 × $5) / 1000000',
+          },
+          { trials: 8, costUsd: 1.6 },
+          { trials: 8, costUsd: 0.8 },
+        ],
+        costUsd: 3.2,
+        tokens: 1440000,
+        seconds: 855,
+        costFormula: '$0.8 + $1.6 + $0.8',
+        timeFormula: '(8 × 71.25 + 8 × 71.25 + 8 × 71.25) / 2',
+      },
+    },
+  });
+  // Only the two builds, one task each, one trial each, back to four at once.
+  expect(
+    await save({
+      tasks: plan.tasks.slice(0, 1),
+      compared: plan.compared.slice(1),
+      trialsPerTask: { main: 1, other: 1 },
+      execution: { ...execution, concurrentTrials: 4 },
+      prices: Object.fromEntries(models.map(({ id }) => [id, priceOf(2)])),
+    }),
+  ).toMatchObject({
+    status: 200,
+    body: { estimate: { costUsd: 0.3, seconds: 35.625 } },
+  });
+  expect(await save({ prices: {} })).toMatchObject({
+    status: 200,
+    body: { estimate: { costUsd: null } },
+  });
+});
+
+test('a draft gives the inputs for estimates of unsaved choices and the lock keeps the original estimate', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const draft = await engineer.call('GET', address);
+  // There are no earlier finished trials in this project.
+  expect(draft.body).toMatchObject({
+    trialAverages: {},
+    estimate: { tokens: 120000, costUsd: null, seconds: 35.625 },
+  });
+  const locked = await engineer.call('POST', address + '/start');
+  expect(locked.body).toMatchObject({ trialAverages: null });
+  const changed = await engineer.call('PUT', address + '/concurrent-trials', {
+    concurrentTrials: 1,
+  });
+  expect(changed.body).toMatchObject({ estimate: { seconds: 35.625 }, concurrentTrials: 1 });
 });

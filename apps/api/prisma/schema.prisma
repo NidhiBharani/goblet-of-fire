@@ -37,6 +37,7 @@ model Account {
   trials                        Trial[]
   savedLimits                   ExperimentLimitsVersion[]
   experiments                   Experiment[]
+  runEvents                     RunEvent[]
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -258,7 +259,9 @@ model TaskVersion {
 enum ExperimentState {
   draft
   running
+  paused
   completed
+  cancelled
 }
 
 model Experiment {
@@ -275,13 +278,32 @@ model Experiment {
   /// What the presets of the plan vary, in words. Null without a preset.
   variable               String?
   createdAt              DateTime                @default(now()) @db.Timestamptz(3)
-  /// When the run started, which locked the plan. This and the two below are empty in a draft.
+  /// When the run started, which locked the plan. This and the fields of the run
+  /// below are empty in a draft.
   lockedAt               DateTime?               @db.Timestamptz(3)
   /// How many comparisons were planned when the plan was locked.
   plannedComparisons     Int?
   /// Where the random numbers of the run order start, and those of its results.
   seed                   Int?
+  /// The most of its trials that run at once: the plan's, copied by the lock. It can change while the
+  /// experiment runs.
+  concurrentTrials       Int?
+  /// `spendingCapSchema` in src/experiments/plan.ts: the plan's, copied by the lock. It can change
+  /// while the experiment runs. Empty in one that started before there were caps.
+  spendingCap            Json?
+  /// `estimateSchema` in src/experiments/estimate.ts, as it was when the plan was locked. Empty in one
+  /// that started before there were estimates.
+  estimate               Json?
+  /// Why it is paused. Empty unless it is.
+  pauseReason            PauseReason?
+  /// Consecutive attempts ending in provider fault, from the first until recovery.
+  providerFaults         Int                     @default(0)
+  firstFaultAt           DateTime?               @db.Timestamptz(3)
+  /// When one of its trials was last given a place. The experiment for which that is longest ago has
+  /// the next turn. Empty before the first.
+  lastTurnAt             DateTime?               @db.Timestamptz(3)
   runs                   Run[]
+  runEvents              RunEvent[]
   results                ExperimentResults?
   /// Of its design. Made when the plan is locked, so a draft has none.
   statisticalCalibration StatisticalCalibration?
@@ -329,6 +351,54 @@ model StatisticalCalibration {
   @@index([state])
 }
 
+/// Why an experiment is paused.
+enum PauseReason {
+  by_hand
+  spending_cap
+  proxy_link
+}
+
+enum RunEventType {
+  started
+  rate_limited
+  retried
+  not_scored
+  paused
+  resumed
+  concurrent_trials_changed
+  spending_cap_changed
+  completed
+  cancelled
+}
+
+/// Something that happened to an experiment while it ran.
+model RunEvent {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  experimentId String       @db.Uuid
+  experiment   Experiment   @relation(fields: [experimentId], references: [id])
+  at           DateTime     @default(now()) @db.Timestamptz(3)
+  type         RunEventType
+  /// Who did it. Empty when the platform did.
+  byId         String?      @db.Uuid
+  by           Account?     @relation(fields: [byId], references: [id])
+  /// The trial it happened to. Empty when it happened to the whole experiment.
+  trialId      String?      @db.Uuid
+  trial        Trial?       @relation(fields: [trialId], references: [id], onDelete: Restrict)
+  /// Of `retried` and `not_scored`: why the attempt before it had no score.
+  reason       String?
+  /// Of `rate_limited`: the model asked for.
+  model        String?
+  /// Of `rate_limited`: how long one call waited from `at` on. Of a pause because of the proxy link
+  /// and the resume after it: how long the proxy link had been away by then.
+  lastedMs     Int?
+  /// Of `paused`.
+  pauseReason  PauseReason?
+  /// Of the two changes: `{ from, to }`, each a number of trials or a spending cap.
+  change       Json?
+
+  @@index([experimentId, at])
+}
+
 /// One config version in one experiment. Locking the plan makes it.
 model Run {
   id              String        @id @default(uuid(7)) @db.Uuid
@@ -347,7 +417,8 @@ model Run {
 }
 
 /// `completed` is a container that ended by itself, whatever the result. `fault` is a harness,
-/// provider or container fault. The last attempt says which.
+/// provider or container fault. The last attempt says which. `cancelled` is a trial that had no trial
+/// result when its experiment was cancelled, and never gets one.
 enum TrialState {
   planned
   queued
@@ -356,6 +427,7 @@ enum TrialState {
   timed_out
   fault
   graded
+  cancelled
 }
 
 model Trial {
@@ -389,6 +461,7 @@ model Trial {
   createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
   attempts         Attempt[]
   checkResults     CheckResult[]
+  runEvents        RunEvent[]
 
   /// NULLS NOT DISTINCT in the migration, so that it also holds for the trials outside any run.
   @@unique([runId, configVersionId, taskVersionId, index])
@@ -403,6 +476,7 @@ enum AttemptState {
   timed_out
   fault
   graded
+  cancelled
 }
 
 /// The trial results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds.
@@ -427,6 +501,9 @@ model Attempt {
   number     Int
   /// Empty for an attempt from before it was kept.
   startedAt  DateTime?    @default(now()) @db.Timestamptz(3)
+  /// When its container had ended and what it left was saved. Empty until then, and for an attempt
+  /// from before it was kept.
+  endedAt    DateTime?    @db.Timestamptz(3)
   state      AttemptState @default(running)
   /// Which trial result it ended with. Only the last attempt decides the trial's.
   ending     TrialResult?

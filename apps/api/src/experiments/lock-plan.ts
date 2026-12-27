@@ -3,6 +3,7 @@ import { trialProfiles } from '../configs/lock-profiles.js';
 import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { trialTermsSchema } from '../trials/trial.schema.js';
+import type { Estimate } from './estimate.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
 import { designOf, isWithinLimits } from './statistical-calibration.js';
@@ -12,6 +13,7 @@ interface Lock {
   experimentId: string;
   /** A plan that is ready. */
   plan: Plan;
+  estimate: Estimate;
   seed: number;
   startedById: string;
 }
@@ -23,7 +25,7 @@ interface Lock {
  */
 export async function lockPlan(
   transaction: Prisma.TransactionClient,
-  { projectId, experimentId, plan, seed, startedById }: Lock,
+  { projectId, experimentId, plan, estimate, seed, startedById }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   // Starts in the same project take turns, so no two runs get the same number.
@@ -81,13 +83,20 @@ export async function lockPlan(
   });
   await transaction.trial.createMany({ data: trials });
   const request = designOf(plan, seed);
+  const at = new Date();
+  await transaction.runEvent.create({
+    data: { experimentId, type: 'started', at, byId: startedById },
+  });
   await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
-      lockedAt: new Date(),
+      estimate,
+      lockedAt: at,
       plannedComparisons: request.comparisons,
       seed,
+      concurrentTrials: plan.execution.concurrentTrials,
+      ...(plan.execution.spendingCap && { spendingCap: plan.execution.spendingCap }),
     },
   });
   // Its design is known now. The orchestrator has it worked out, beside the run.

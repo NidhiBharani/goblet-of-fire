@@ -20,9 +20,10 @@ import TrialTimeline from './TrialTimeline.vue';
 const props = defineProps<{ projectId: string; trialId: string }>();
 const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
 const { data: trial, failure, refused, readAgain } = useAnswer(address, trialSchema);
-// Once it has its result, nothing about it changes.
+// Once it has its result or is cancelled, nothing about it changes.
+const isOver = computed(() => trial.value?.result !== null || trial.value.state === 'cancelled');
 useChanges(
-  () => (trial.value?.result === null && !refused.value ? `${address()}/progress` : undefined),
+  () => (trial.value && !isOver.value && !refused.value ? `${address()}/progress` : undefined),
   readAgain,
 );
 

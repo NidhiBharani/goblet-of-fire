@@ -11,7 +11,7 @@ export interface NamedPlan {
   other?: string[];
   trialsPerTask?: { main: number; other: number };
   analysis?: Partial<Plan['analysis']>;
-  /** What differs from the platform's defaults. */
+  /** What differs from the platform's defaults, and from a cap that no test here reaches. */
   execution?: Partial<Plan['execution']>;
 }
 
@@ -74,7 +74,11 @@ export async function makeDraft(
     name,
     plan: {
       ...(await planOf(visitor, projectId, plan)),
-      execution: { ...execution, ...plan.execution },
+      execution: {
+        ...execution,
+        spendingCap: { unit: 'tokens', amount: 1_000_000 },
+        ...plan.execution,
+      },
     },
   });
   if (saved.status !== 200) throw new Error(`Not saved: ${JSON.stringify(saved.body)}`);

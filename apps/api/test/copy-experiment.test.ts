@@ -394,7 +394,10 @@ test('before a copy is made, its components are listed, with the tasks that have
     },
   ]);
   // Only what differs from its default, beside the trials and the tasks above.
-  expect(shown.settings).toEqual([{ name: 'Confidence level', value: '90%' }]);
+  expect(shown.settings).toEqual([
+    { name: 'Spending cap', value: '1,000,000 tokens' },
+    { name: 'Confidence level', value: '90%' },
+  ]);
 });
 
 test('a part that is above a limit or needs an address that is not allowed is marked, by version', async () => {

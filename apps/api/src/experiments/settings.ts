@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Measure } from '../tasks/task.schema.js';
-import { emptyPlan, planSchema, type Execution, type Plan } from './plan.js';
+import { emptyPlan, planSchema, type Execution, type Plan, type SpendingCap } from './plan.js';
 
 /**
  * Where the value of a setting comes from, the furthest from the experiment first. A project's own
@@ -32,6 +32,7 @@ const settingsSchema = z.object({
   memoryGb: settingSchema(execution.memoryGb.unwrap()),
   diskGb: settingSchema(execution.diskGb.unwrap()),
   addresses: settingSchema(z.array(z.string())),
+  spendingCap: settingSchema(execution.spendingCap.unwrap()),
   confidenceLevel: settingSchema(analysis.confidenceLevel.unwrap()),
   minimumDifference: settingSchema(analysis.minimumDifference.unwrap()),
   maximumUnscored: settingSchema(analysis.maximumUnscored.unwrap()),
@@ -169,11 +170,26 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
   memoryGb: ofExecution('memoryGb', 'Memory', gigabytes),
   diskGb: ofExecution('diskGb', 'Disk', gigabytes),
   addresses: ofExecution('addresses', 'Outside addresses', (value) => value.join(', ') || 'Off'),
+  spendingCap: ofExecution('spendingCap', 'Spending cap', (value) =>
+    value === null ? 'None' : sayCap(value),
+  ),
   confidenceLevel: ofAnalysis('confidenceLevel', 'Confidence level', percent),
   minimumDifference: ofAnalysis('minimumDifference', 'Minimum difference', points),
   maximumUnscored: ofAnalysis('maximumUnscored', 'Maximum unscored trials', percent),
   groupBy: ofAnalysis('groupBy', 'Group results by', (value) => groupingNames[value]),
 };
+
+/** A spending cap in words. */
+export function sayCap({ unit, amount: most }: SpendingCap): string {
+  return unit === 'usd' ? sayUsd(most) : amount(most, ' tokens');
+}
+
+/** Dollars, with as many decimals as a small sum needs to be told from zero. */
+export function sayUsd(value: number): string {
+  if (!Number.isFinite(value)) return 'No number';
+  const digits = value === 0 || value >= 0.01 ? 2 : 6;
+  return `$${value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: digits })}`;
+}
 
 export function nameOfSetting(name: SettingName): string {
   return definitions[name].name;
@@ -236,6 +252,7 @@ export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview
     memoryGb: review('memoryGb'),
     diskGb: review('diskGb'),
     addresses: review('addresses'),
+    spendingCap: review('spendingCap'),
     confidenceLevel: review('confidenceLevel'),
     minimumDifference: review('minimumDifference'),
     maximumUnscored: review('maximumUnscored'),

@@ -32,6 +32,7 @@ test('an engineer follows the statistical calibration of a locked experiment on 
   const tasks = region('Tasks');
   await tasks.getByRole('checkbox', { name: 'Main all shown' }).check();
   await tasks.getByLabel('Trials per main task').fill('1');
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
 
