@@ -1,47 +1,63 @@
 <script setup lang="ts">
 import type { SpendingCap } from '@goblet/api/plan';
 import { sayCap, sayUsd } from '@goblet/api/plan-settings';
-defineProps<{
+import { computed } from 'vue';
+import ShareBar from '../ui/charts/ShareBar.vue';
+import { sayTokens } from './estimate-words';
+
+/** What is spent or expected, against the cap. The unit of the cap comes first. */
+const props = defineProps<{
   cap: SpendingCap | null;
   costUsd: number | null;
   tokens: number | null;
   share: number | null;
 }>();
+const figures = computed(() => {
+  const cost = props.costUsd === null ? 'Cost unknown' : sayUsd(props.costUsd);
+  const tokens = props.tokens === null ? 'Tokens unknown' : sayTokens(props.tokens);
+  return props.cap?.unit === 'tokens'
+    ? { first: tokens, other: cost }
+    : { first: cost, other: tokens };
+});
 </script>
+
 <template>
   <div class="usage">
-    <div>
-      <b
-        >{{ costUsd === null ? 'Cost unknown' : sayUsd(costUsd) }} ·
-        {{ tokens === null ? 'Tokens unknown' : tokens.toLocaleString('en') + ' tokens' }}</b
+    <div class="split">
+      <span
+        ><b>{{ figures.first }}</b
+        ><span class="muted">{{
+          cap ? ` of ${sayCap(cap)} cap` : ' · No spending cap'
+        }}</span></span
       >
-      <span v-if="cap"> of {{ sayCap(cap) }} cap</span>
-      <span v-else class="muted"> · No spending cap</span>
+      <span v-if="cap" class="muted">{{
+        share === null
+          ? 'Share unknown'
+          : share.toLocaleString('en', { style: 'percent', maximumFractionDigits: 1 })
+      }}</span>
     </div>
-    <b v-if="cap">{{
-      share === null
-        ? 'Share unknown'
-        : share.toLocaleString('en', { style: 'percent', maximumFractionDigits: 2 })
-    }}</b>
-  </div>
-  <div v-if="cap && share !== null" class="track" aria-hidden="true">
-    <div :style="{ width: Math.min(100, share * 100) + '%' }"></div>
+    <ShareBar v-if="cap && share !== null" :share="Math.min(1, share)" thin />
+    <div class="split muted">
+      <span>{{ figures.other }}</span>
+      <!-- What stands opposite the second figure, such as the duration. -->
+      <slot />
+    </div>
   </div>
 </template>
+
 <style scoped>
 .usage {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 6px;
 }
-.track,
-.track div {
-  height: 8px;
-  border-radius: 3px;
-  background: var(--track);
+
+.split {
+  align-items: baseline;
+  gap: 2px 12px;
 }
-.track div {
-  background: var(--accent);
+
+b {
+  font-size: 15px;
+  line-height: 1.35;
 }
 </style>

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Plan } from '@goblet/api/plan';
 import type { PlannedSize } from '@goblet/api/sample-size';
-import { computed, ref } from 'vue';
+import { computed, ref, useId } from 'vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import StateBadge from '../ui/StateBadge.vue';
+import FormField from '../ui/FormField.vue';
 import {
   methodWords,
   percentOf,
@@ -20,10 +22,9 @@ const props = defineProps<{
   projectId: string;
   mainTaskCount: number;
   mayChange: boolean;
-  /** The plan is being saved, so nothing changes. */
-  busy: boolean;
 }>();
 const plan = defineModel<Plan>('plan', { required: true });
+const form = useId();
 
 /** What a number field holds. An empty one holds text. */
 type Entered = number | '';
@@ -95,93 +96,90 @@ const outdated = computed(() => {
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="sample-size">
-    <h2 id="sample-size">Sample size</h2>
-    <form v-if="mayChange" @submit.prevent="choose">
-      <fieldset class="stack" :disabled="busy">
-        <div class="numbers">
-          <div class="field">
-            <label for="baseline-rate">Baseline, %</label>
-            <input
-              id="baseline-rate"
-              v-model.number="baseline"
-              type="number"
-              min="0"
-              max="100"
-              step="any"
-              required
-            />
-          </div>
-          <div class="field">
-            <label for="expected-rate">Expected, %</label>
-            <input
-              id="expected-rate"
-              v-model.number="expected"
-              type="number"
-              min="0"
-              max="100"
-              step="any"
-              required
-            />
-          </div>
-          <div class="field">
-            <label for="tried-trials">Trials</label>
-            <input
-              id="tried-trials"
-              v-model.number="trials"
-              type="number"
-              min="1"
-              max="1000"
-              step="1"
-              required
-            />
-          </div>
-        </div>
-        <template v-if="failure">
-          <ErrorNote>{{ failure }}</ErrorNote>
-          <button class="button" type="button" @click="askAgain">Try again</button>
+  <AppCard title="Sample size">
+    <template v-if="mayChange">
+      <!-- A form of its own: an unfinished question to the planner stops no saving of the plan. -->
+      <Teleport to="body"><form :id="form" @submit.prevent="choose"></form></Teleport>
+      <div class="fields">
+        <FormField v-slot="{ field }" label="Baseline, %">
+          <input
+            v-bind="field"
+            v-model.number="baseline"
+            :form="form"
+            type="number"
+            min="0"
+            max="100"
+            step="any"
+            required
+          />
+        </FormField>
+        <FormField v-slot="{ field }" label="Expected, %">
+          <input
+            v-bind="field"
+            v-model.number="expected"
+            :form="form"
+            type="number"
+            min="0"
+            max="100"
+            step="any"
+            required
+          />
+        </FormField>
+        <FormField v-slot="{ field }" label="Trials">
+          <input
+            v-bind="field"
+            v-model.number="trials"
+            :form="form"
+            type="number"
+            min="1"
+            max="1000"
+            step="1"
+            required
+          />
+        </FormField>
+      </div>
+      <ErrorNote v-if="failure"
+        >{{ failure
+        }}<template #actions
+          ><button class="button" type="button" @click="askAgain">Try again</button></template
+        ></ErrorNote
+      >
+      <div v-else class="stack" aria-live="polite">
+        <p v-if="!size" class="muted">
+          Enter both pass rates and the trials per main task to see the tasks required.
+        </p>
+        <p v-else-if="!answer" class="muted">Simulating runs</p>
+        <template v-else>
+          <p class="required">{{ tasksRequired(answer) }}</p>
+          <AppNote :tone="sufficiency(answer).tone">{{ sufficiency(answer).text }}</AppNote>
+          <p class="muted">{{ methodWords(answer) }}</p>
         </template>
-        <div v-else class="stack" aria-live="polite">
-          <p v-if="!size" class="muted">
-            Enter both pass rates and the trials per main task to see the tasks required.
-          </p>
-          <p v-else-if="!answer" class="muted">Simulating runs</p>
-          <template v-else>
-            <p class="required">{{ tasksRequired(answer) }}</p>
-            <p>
-              <StateBadge :tone="sufficiency(answer).tone">{{
-                sufficiency(answer).text
-              }}</StateBadge>
-            </p>
-            <p class="muted">{{ methodWords(answer) }}</p>
+      </div>
+      <template v-if="answer">
+        <h3 :id="form + '-approximation'">Approximation</h3>
+        <dl class="values" :aria-labelledby="form + '-approximation'">
+          <template v-for="[name, value] in approximation" :key="name">
+            <dt>{{ name }}</dt>
+            <dd>{{ value }}</dd>
           </template>
-        </div>
-        <template v-if="answer">
-          <div>
-            <h3 id="approximation">Approximation</h3>
-            <dl class="values" aria-labelledby="approximation">
-              <template v-for="[name, value] in approximation" :key="name">
-                <dt>{{ name }}</dt>
-                <dd>{{ value }}</dd>
-              </template>
-            </dl>
-          </div>
-          <div class="field">
-            <label for="size-reason">Reason</label>
-            <textarea
-              id="size-reason"
-              v-model.trim="reason"
-              rows="2"
-              maxlength="2000"
-              required
-            ></textarea>
-          </div>
-          <button class="button" type="submit">Use {{ trialsWords(answer.request.trials) }}</button>
-        </template>
-      </fieldset>
-    </form>
-    <div v-if="chosen" class="stack" role="group" aria-labelledby="chosen-size">
-      <h3 id="chosen-size">Chosen</h3>
+        </dl>
+        <FormField v-slot="{ field }" label="Reason">
+          <textarea
+            v-bind="field"
+            v-model.trim="reason"
+            :form="form"
+            rows="2"
+            maxlength="2000"
+            required
+          ></textarea>
+        </FormField>
+        <button class="button" type="submit" :form="form">
+          Use {{ trialsWords(answer.request.trials) }}
+        </button>
+      </template>
+    </template>
+    <div v-if="chosen" class="stack" role="group" :aria-labelledby="form + '-chosen'">
+      <h3 :id="form + '-chosen'">Chosen</h3>
       <dl class="values">
         <dt>Trials</dt>
         <dd>{{ trialsWords(chosen.request.trials) }}</dd>
@@ -192,29 +190,15 @@ const outdated = computed(() => {
         <dt>Answer</dt>
         <dd>{{ tasksRequired(chosen) }}. {{ sufficiency(chosen).text }}</dd>
       </dl>
-      <p v-if="outdated">
-        <StateBadge tone="warn">The plan has changed since</StateBadge>
-      </p>
+      <AppNote v-if="outdated" tone="warn">The plan has changed since.</AppNote>
     </div>
     <p v-else-if="!mayChange" class="muted">No sample size chosen.</p>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>
-fieldset {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.numbers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-}
-
-.numbers .field {
-  width: 110px;
+.fields {
+  --field-width: 80px;
 }
 
 .required {
@@ -222,30 +206,20 @@ fieldset {
   font-weight: 600;
 }
 
-h3 {
-  margin: 0 0 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.stack > h3 {
-  margin: 0;
-}
-
 .values {
-  grid-template-columns: 170px minmax(0, 1fr);
+  --label-width: 150px;
 }
 
-/* The state is a sentence here, which a narrow screen has to break. */
-.badge {
-  white-space: normal;
+[role='group'] .values {
+  --label-width: 80px;
+}
+
+[role='group'] {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
 }
 
 .reason {
   white-space: pre-wrap;
-}
-
-.field textarea {
-  max-width: 640px;
 }
 </style>

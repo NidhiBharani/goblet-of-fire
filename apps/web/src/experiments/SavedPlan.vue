@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { experimentSchema } from '@goblet/api/experiment';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import ConfigName from '../ui/ConfigName.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import { counted } from '../ui/words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
+import OverridesCard from './OverridesCard.vue';
 
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
@@ -12,18 +18,26 @@ const { data, failure } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
 );
+const configs = computed(() => {
+  if (!data.value) return [];
+  const { baselineId, compared } = data.value.plan;
+  return [
+    ...(baselineId ? [{ id: baselineId, label: 'Baseline' }] : []),
+    ...compared.map(({ configVersionId, label }) => ({ id: configVersionId, label })),
+  ];
+});
 </script>
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-  <template v-else-if="data">
+  <LoadingState v-else-if="!data" />
+  <template v-else>
     <ExperimentHead :project-id="projectId" :experiment="data" />
-    <section v-if="settings" class="card stack">
-      <h2>Settings</h2>
+    <AppCard v-if="settings" title="Settings">
       <dl class="values">
         <dt>Confidence level</dt>
         <dd>{{ data.plan.analysis.confidenceLevel }}%</dd>
         <dt>Time limit</dt>
-        <dd>{{ data.plan.execution.timeLimitMinutes }} minutes</dd>
+        <dd>{{ counted(data.plan.execution.timeLimitMinutes, 'minute') }}</dd>
         <dt>Concurrent trials</dt>
         <dd>{{ data.plan.execution.concurrentTrials }}</dd>
         <dt>Processors</dt>
@@ -33,30 +47,53 @@ const { data, failure } = useAnswer(
         <dt>Disk</dt>
         <dd>{{ data.plan.execution.diskGb }} GB</dd>
       </dl>
-    </section>
-    <section v-else class="card stack">
-      <h2>Hypothesis</h2>
-      <p>{{ data.plan.hypothesis || 'None' }}</p>
-      <h2>Configs</h2>
-      <RouterLink
-        v-if="data.plan.baselineId"
-        class="link"
-        :to="{ name: 'config', params: { projectId, versionId: data.plan.baselineId } }"
-        >Baseline</RouterLink
-      >
-      <RouterLink
-        v-for="config in data.plan.compared"
-        :key="config.configVersionId"
-        class="link"
-        :to="{ name: 'config', params: { projectId, versionId: config.configVersionId } }"
-        >{{ config.label }}</RouterLink
-      >
-      <h2>Tasks ({{ data.plan.tasks.length }})</h2>
-      <p>
-        Trials per main task · {{ data.plan.trialsPerTask.main }} · Other tasks ·
-        {{ data.plan.trialsPerTask.other }}
-      </p>
-    </section>
-    <CostEstimate v-if="!settings && data.estimate" :plan="data.plan" :estimate="data.estimate" />
+    </AppCard>
+    <div v-else class="columns">
+      <div class="column">
+        <AppCard title="Configs">
+          <ul class="rows">
+            <li v-for="({ id, label }, place) in configs" :key="id">
+              <ConfigName :name="label" :place="place"
+                ><RouterLink
+                  class="name"
+                  :to="{ name: 'config', params: { projectId, versionId: id } }"
+                  >{{ label }}</RouterLink
+                ></ConfigName
+              >
+            </li>
+          </ul>
+          <p v-if="!configs.length" class="muted">No config chosen.</p>
+        </AppCard>
+        <AppCard title="Hypothesis">
+          <p :class="{ muted: !data.plan.hypothesis }">
+            {{ data.plan.hypothesis || 'No hypothesis.' }}
+          </p>
+        </AppCard>
+        <AppCard title="Tasks">
+          <dl class="values">
+            <dt>Main tasks</dt>
+            <dd>
+              {{ data.review.mainTaskCount }}, {{ counted(data.plan.trialsPerTask.main, 'trial') }}
+              each
+            </dd>
+            <dt>Other tasks</dt>
+            <dd>
+              {{ data.review.otherTaskCount }},
+              {{ counted(data.plan.trialsPerTask.other, 'trial') }} each
+            </dd>
+          </dl>
+        </AppCard>
+      </div>
+      <div class="column">
+        <CostEstimate v-if="data.estimate" :plan="data.plan" :estimate="data.estimate" />
+        <OverridesCard :overrides="data.review.overrides" />
+      </div>
+    </div>
   </template>
 </template>
+
+<style scoped>
+.values {
+  --label-width: 130px;
+}
+</style>

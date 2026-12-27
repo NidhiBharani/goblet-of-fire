@@ -2,3 +2,8 @@
 export function showMoment(at: string): string {
   return new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 }
+
+/** The day of a moment, where the time of day is of no use. */
+export function showDay(at: string): string {
+  return new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium' });
+}

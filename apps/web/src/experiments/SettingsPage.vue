@@ -1,11 +1,30 @@
 <script setup lang="ts">
+import type { Estimate } from '@goblet/api/estimate';
+import type { PlanReview } from '@goblet/api/plan-review';
+import { sayUsd } from '@goblet/api/plan-settings';
+import FigureStrip from '../ui/FigureStrip.vue';
 import ConfigsUnderTest from './ConfigsUnderTest.vue';
+import { sayDuration, sayTokens } from './estimate-words';
 import { holds, useSession } from '../access/session';
 import SavedPlan from './SavedPlan.vue';
 import ExperimentDraft from './ExperimentDraft.vue';
 import SettingsForm from './SettingsForm.vue';
 
 const session = useSession();
+
+function figuresOf(review: PlanReview, estimate: Estimate | null) {
+  const cost = estimate?.configs.length ? estimate.costUsd : null;
+  return [
+    { name: 'Trials', value: review.trialCount.toLocaleString('en') },
+    {
+      name: 'Estimated cost',
+      value: cost === null ? 'Unknown' : sayUsd(cost),
+      note: sayTokens(estimate?.tokens ?? 0),
+    },
+    { name: 'Estimated duration', value: sayDuration(estimate?.seconds ?? 0) },
+    { name: 'Overrides', value: String(review.overrides.length) },
+  ];
+}
 defineProps<{ projectId: string; experimentId: string }>();
 </script>
 
@@ -18,10 +37,12 @@ defineProps<{ projectId: string; experimentId: string }>();
   />
   <ExperimentDraft
     v-else
-    v-slot="{ draft, parts, review }"
+    v-slot="{ draft, parts, review, estimate }"
     :project-id="projectId"
     :experiment-id="experimentId"
+    note="These settings apply to this experiment only."
   >
+    <FigureStrip :figures="figuresOf(review, estimate)" />
     <ConfigsUnderTest
       :project-id="projectId"
       v-model:changes="draft.configChanges"
