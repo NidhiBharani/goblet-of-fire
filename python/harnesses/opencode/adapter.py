@@ -5,10 +5,11 @@ import os
 import sqlite3
 import subprocess
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, JsonValue, ValidationError
 
@@ -57,7 +58,7 @@ class _Details(BaseModel):
 
 class _Error(BaseModel):
     name: str
-    data: _Details = _Details()
+    data: _Details = _Details(responseBody="")
 
 
 class _Body(BaseModel):
@@ -192,11 +193,19 @@ class Adapter(HarnessAdapter):
         yield _message("user", question)
         lines = self._process.lines(_COMMAND, env=self._env, cwd=self._workspace, stdin=question)
         text, reasoning = "", ""
-        for value in read_json_lines(lines):
+        running: set[str] = set()
+        for value in self._events(lines):
+            if isinstance(value, _Tool):
+                if value.call_id not in running:
+                    running.add(value.call_id)
+                    yield value.call()
+                continue
             match value.get("type"):
                 case "tool_use":
                     tool = _Tool.model_validate(value["part"])
-                    yield tool.call()
+                    if tool.call_id not in running:
+                        yield tool.call()
+                    running.discard(tool.call_id)
                     yield tool.result()
                 case "reasoning":
                     reasoning += _Text.model_validate(value["part"]).text
@@ -219,10 +228,32 @@ class Adapter(HarnessAdapter):
                         self._answer = text
                         yield _message("assistant", text, reasoning or None)
                     text, reasoning = "", ""
+                case _:
+                    pass
 
-        if self._process.exit_status:
-            for tool in _in_progress(self._database):
-                yield tool.call()
+    def _events(self, lines: Iterator[bytes]) -> Iterator[dict[str, Any] | _Tool]:
+        # While a long tool holds up stdout, surface its start so a trial can be stopped.
+        events = read_json_lines(lines)
+        with ThreadPoolExecutor(max_workers=1) as reader:
+            try:
+                started = False
+                while True:
+                    pending = reader.submit(next, events, None)
+                    while started and not pending.done():
+                        try:
+                            pending.result(timeout=0.2)
+                        except TimeoutError:
+                            yield from _in_progress(self._database)
+                    event = pending.result()
+                    if event is None:
+                        break
+                    if event.get("type") == "step_start":
+                        started = True
+                    yield event
+                if started and self._process.exit_status:
+                    yield from _in_progress(self._database)
+            finally:
+                self._process.stop()
 
     def cancel(self) -> None:
         self._process.stop()
