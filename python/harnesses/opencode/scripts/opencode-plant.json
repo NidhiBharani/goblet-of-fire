@@ -1,0 +1,21 @@
+{
+  "replies": [
+    {
+      "tool_calls": [{ "name": "read", "arguments": { "filePath": "planted.txt" } }],
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
+    },
+    {
+      "tool_calls": [
+        {
+          "name": "write",
+          "arguments": { "filePath": "planted.txt", "content": "planted in the workspace\n" }
+        }
+      ],
+      "usage": { "prompt_tokens": 1100, "completion_tokens": 30 }
+    },
+    {
+      "text": "I changed the file.",
+      "usage": { "prompt_tokens": 1200, "completion_tokens": 10 }
+    }
+  ]
+}
