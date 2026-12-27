@@ -47,7 +47,11 @@ export const dashboardSchema = z.object({
     comparedWith: z.union([z.number(), z.literal('No budget set')]),
     unknownPriceCalls: z.number(),
   }),
-  liveUsage: figure.extend({ chats: z.number(), agents: z.number() }),
+  liveUsage: figure.extend({
+    chats: z.number(),
+    agents: z.number(),
+    callsByDay: z.array(z.number()),
+  }),
   runs: z.array(run),
   pendingActions: z.array(action),
   latestVerdicts: z.array(
