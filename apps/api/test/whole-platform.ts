@@ -182,32 +182,61 @@ export class WholePlatform {
   }
 
   /**
-   * Reads a trial and holds the read up half way, where it comes to the config version, until
-   * `meanwhile` is over. It locks that table, and writes nothing.
+   * Reads a completed trial, and has its grade saved half way: after the read has found the trial and
+   * before it comes to the attempts. `letItBeGraded` lets the grading service answer. The order comes
+   * from locks on the database, and nothing is written:
+   *
+   * 1. A lock on the trial's row stops the orchestrator at the last step of saving the grade. By then
+   *    it has written the attempt. Others still read all of it as it was before.
+   * 2. A lock on the table of attempts is asked for. It waits for the orchestrator.
+   * 3. The read finds the trial, and at the attempts it waits behind the second lock.
+   *
+   * Letting the row go saves the grade, then gives and ends the second lock, and then the read goes on.
    */
-  async readTrialDuring(id: string, meanwhile: () => Promise<void>): Promise<TrialAnswer> {
+  async readTrialWhileGraded(id: string, letItBeGraded: () => Promise<void>): Promise<TrialAnswer> {
+    const api = await this.addressInside(`${this.name}-api-1`);
     return this.useDatabase(async (database) => {
-      const reading = await database.$transaction(
+      const { lock, read } = await database.$transaction(
         async (transaction) => {
-          await transaction.$executeRaw`LOCK TABLE "ConfigVersion" IN ACCESS EXCLUSIVE MODE`;
-          const read = this.readTrial(id);
-          // Its failure is for whoever waits for it below.
-          read.catch(() => undefined);
-          const deadline = Date.now() + 4_000;
-          for (;;) {
-            const waiting = await transaction.$queryRaw<unknown[]>`
+          await transaction.$queryRaw`
+            SELECT 1 FROM "Trial" WHERE "id" = ${id}::uuid FOR NO KEY UPDATE`;
+          await letItBeGraded();
+          await waitForRow(
+            'The orchestrator never came to the last step of saving the grade',
+            () => transaction.$queryRaw`
+              SELECT 1 FROM pg_locks AS held JOIN pg_locks AS awaited USING ("pid")
+              WHERE held."relation" = '"Attempt"'::regclass AND held."mode" = 'RowExclusiveLock'
+                AND held."granted" AND NOT awaited."granted"`,
+          );
+          const lock = database.$transaction(
+            async (other) => other.$executeRaw`LOCK TABLE "Attempt" IN ACCESS EXCLUSIVE MODE`,
+            { timeout: 60_000 },
+          );
+          // A failure of either is for whoever waits for it below.
+          lock.catch(() => undefined);
+          await waitForRow(
+            'The table of attempts was never about to be locked',
+            () => transaction.$queryRaw`
               SELECT 1 FROM pg_locks
-              WHERE "relation" = '"ConfigVersion"'::regclass AND NOT "granted"`;
-            if (waiting.length > 0) break;
-            if (Date.now() > deadline) throw new Error('The read never came to the lock');
-            await setTimeout(20);
-          }
-          await meanwhile();
-          return { read };
+              WHERE "relation" = '"Attempt"'::regclass AND "mode" = 'AccessExclusiveLock'
+                AND NOT "granted"`,
+          );
+          const read = this.readTrial(id);
+          read.catch(() => undefined);
+          // The orchestrator reads attempts too, so this looks for the API by its address.
+          await waitForRow(
+            'The read never came to the attempts',
+            () => transaction.$queryRaw`
+              SELECT 1 FROM pg_locks JOIN pg_stat_activity USING ("pid")
+              WHERE "relation" = '"Attempt"'::regclass AND NOT "granted"
+                AND "client_addr" = ${api}::inet`,
+          );
+          return { lock, read };
         },
-        { timeout: 30_000 },
+        { timeout: 60_000 },
       );
-      return reading.read;
+      await lock;
+      return read;
     });
   }
 
@@ -395,6 +424,17 @@ export class WholePlatform {
 function pickStandInNetwork(): string {
   const offset = randomInt(2 ** 13 - 16) * 16;
   return `198.${String(18 + (offset >> 16))}.${String((offset >> 8) & 255)}.${String(offset & 255)}/28`;
+}
+
+/** Asks the database again and again until it gives a row. */
+async function waitForRow(otherwise: string, ask: () => Promise<unknown>): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const rows = await ask();
+    if (Array.isArray(rows) && rows.length > 0) return;
+    if (Date.now() > deadline) throw new Error(otherwise);
+    await setTimeout(20);
+  }
 }
 
 /** Not in a blocking way: the connections a test holds open would go stale unnoticed. */

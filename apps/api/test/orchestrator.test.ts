@@ -154,6 +154,34 @@ describe('with the default limits', () => {
     await ended;
   });
 
+  test('a message that is not valid JSON changes nothing, and the next change is sent at once', async () => {
+    const id = await platform.startTrial('Listener');
+    await platform.waitForTrial(id, usesATool);
+    const { events, ended } = platform.followTrial(id);
+    const unchanged = () => events.filter(({ type }) => type === 'unchanged');
+    await expect.poll(unchanged, { timeout: 10_000 }).toHaveLength(1);
+    const quietFrom = events.length - 1;
+
+    // No part of the platform sends this: see Test seams in docs/agents/workflow.md.
+    const redis = new Redis(`redis://${await platform.address('redis', 6379)}`);
+    expect(await redis.publish('trial-changes', `{"trialId":"${id}"`)).toBeGreaterThan(0);
+    redis.disconnect();
+    await expect.poll(unchanged, { timeout: 10_000 }).toHaveLength(2);
+    const changedFrom = events.length - 1;
+    await stopListeners();
+    await ended;
+
+    // Only the look every five seconds, and not one for the message.
+    const quiet = events.slice(quietFrom, changedFrom + 1);
+    expect(Math.min(...gaps(quiet))).toBeGreaterThan(4_000);
+    expect(events.at(-1)).toMatchObject({
+      type: 'message',
+      data: { state: 'graded', result: 'passed', attempt: 1 },
+    });
+    // Without Redis a trial is only looked at every five seconds.
+    expect(Math.min(...gaps(events.slice(changedFrom)))).toBeLessThan(4_000);
+  });
+
   test('a change that Redis never told of is sent too', async () => {
     const id = await platform.startTrial('Listener');
     await platform.waitForTrial(id, usesATool);
@@ -186,17 +214,11 @@ describe('with the default limits', () => {
     });
     await platform.compose('pause', 'grading');
     const id = await platform.startTrial('Order total');
-    const { events } = platform.followTrial(id);
     await platform.waitForTrial(id, ({ state }) => state === 'completed');
-    // Then the orchestrator only waits for the grade, and reads nothing that is locked below.
-    await platform.waitUntilClean();
 
     // This goes past the API: see Test seams in docs/agents/workflow.md.
-    const trial = await platform.readTrialDuring(id, async () => {
+    const trial = await platform.readTrialWhileGraded(id, async () => {
       await platform.compose('unpause', 'grading');
-      await expect
-        .poll(() => events.at(-1)?.data, { timeout: 4_000 })
-        .toMatchObject({ state: 'graded' });
     });
 
     // The read began before the grade was saved, so it shows nothing of it.
