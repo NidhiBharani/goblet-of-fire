@@ -197,8 +197,8 @@ test('config options intersect limits, explain conditional and unavailable setti
       itemName: adapter.label,
       reason: 'Smaller output',
       number: 2,
-      by: expect.objectContaining({ name: 'Mara' }),
-      effect: expect.objectContaining({ kind: 'new_runs' }),
+      by: expect.objectContaining({ name: 'Mara' }) as unknown,
+      effect: expect.objectContaining({ kind: 'new_runs' }) as unknown,
     }),
   );
   expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 2048 } });
