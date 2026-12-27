@@ -5,6 +5,7 @@ import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema } from '@goblet/api/results';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import CostAndSpend from './CostAndSpend.vue';
 import TaskChanges from './TaskChanges.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
@@ -113,6 +114,7 @@ function nameOf(config: string): string {
         :name-of="nameOf"
         :leaves-out="leavesOut"
       />
+      <CostAndSpend :address="address()" :configs="shown.configs" :name-of="nameOf" />
     </template>
   </template>
 </template>
