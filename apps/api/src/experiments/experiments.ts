@@ -36,7 +36,7 @@ import {
   readStoredCalibration,
   type StatisticalCalibrationAnswer,
 } from './statistical-calibration.schema.js';
-import { readComparisonRequest } from './comparison-request.js';
+import { endedStates, readComparisonRequest } from './comparison-request.js';
 import { workOutResults } from './work-out-results.js';
 import { taskGroups } from './task-groups.js';
 import { readTaskResults } from './task-results.js';
@@ -147,7 +147,7 @@ export class Experiments {
       : null;
     if (!experiment) throw noSuchExperiment();
     const { state, results } = experiment;
-    if (state !== 'completed') return { state: 'trials not ended' };
+    if (!endedStates.includes(state)) return { state: 'trials not ended' };
     if (!results) return { state: 'being worked out' };
     return {
       state: 'worked out',

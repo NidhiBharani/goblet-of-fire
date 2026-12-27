@@ -1,23 +1,34 @@
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
-import type { Prisma, TrialResult } from '../generated/prisma/client.js';
+import { ExperimentState, type Prisma, type TrialResult } from '../generated/prisma/client.js';
 import { readTotalsOfAttempts } from '../trials/call-totals.js';
 import { planSchema, type Plan } from './plan.js';
 import { agentGroup, taskGroups } from './task-groups.js';
 import type { ExploratoryPair } from './results.schema.js';
+
+const cancelled = (state: string) => state === 'cancelled';
+
+/** Only these experiments have finished with their trials, including cancellation (#33). */
+export const endedStates = Object.values(ExperimentState).filter(
+  (state) => state === 'completed' || cancelled(state),
+);
 
 /** So many attempts have their traces in memory at once. */
 const BATCH = 200;
 
 /**
  * What the grading service has to know to compare the configs of an experiment: its locked plan and
- * every trial as its last attempt left it. Each trial must have its result.
+ * every trial that ended with a result. A cancelled trial has none.
  */
 export async function readComparisonRequest(
   database: Prisma.TransactionClient,
   experimentId: string,
   pair?: ExploratoryPair,
 ): Promise<Omit<ComparisonRequest, 'awaiting_diagnosis'>> {
-  const { plan: stored, seed } = await database.experiment.findUniqueOrThrow({
+  const {
+    plan: stored,
+    seed,
+    state,
+  } = await database.experiment.findUniqueOrThrow({
     where: { id: experimentId },
   });
   const plan = planSchema.parse(stored);
@@ -54,8 +65,7 @@ export async function readComparisonRequest(
     minimum_difference:
       analysis.minimumDifference === null ? null : analysis.minimumDifference / 100,
     maximum_unscored: analysis.maximumUnscored / 100,
-    // Only a completed experiment gets here.
-    cancelled: false,
+    cancelled: cancelled(state),
     seed,
   };
 }
@@ -76,7 +86,7 @@ async function readTrials(
   const ofExperiment = { trial: where };
   const trials = await database.trial.findMany({
     where,
-    select: { id: true, configVersionId: true, taskVersionId: true },
+    select: { id: true, configVersionId: true, taskVersionId: true, state: true },
     orderBy: { place: 'asc' },
   });
   const attempts = await database.attempt.findMany({
@@ -95,6 +105,7 @@ async function readTrials(
 
   const byConfigAndTask = new Map<string, ComparedTrial[]>();
   for (const trial of trials) {
+    if (cancelled(trial.state)) continue;
     const last = lastOf.get(trial.id);
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
     const { costUsd, inputTokens, outputTokens } = totalsOf(last.id);
