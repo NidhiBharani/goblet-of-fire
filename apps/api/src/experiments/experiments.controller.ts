@@ -82,8 +82,9 @@ export class ExperimentsController {
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
     @Body({ schema: draftSchema }) draft: Draft,
+    @CurrentCaller() caller: Caller,
   ): Promise<ExperimentAnswer> {
-    return this.experiments.save(projectId, id, draft);
+    return this.experiments.save(projectId, id, draft, caller.id);
   }
 
   /** What a copy would hold, for a person to look at before it is made. */

@@ -15,6 +15,8 @@
     "./experiment": "./src/experiments/experiment.schema.ts",
     "./experiment-limits": "./src/experiment-limits/experiment-limits.schema.ts",
     "./permissions": "./src/access/permissions.ts",
+    "./profile": "./src/profiles/profile.schema.ts",
+    "./project": "./src/projects/project.schema.ts",
     "./plan": "./src/experiments/plan.ts",
     "./plan-review": "./src/experiments/review-plan.ts",
     "./plan-settings": "./src/experiments/settings.ts",
@@ -47,6 +49,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "tar-stream": "^3.3.0",
+    "yaml": "2.9.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

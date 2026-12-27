@@ -36,8 +36,10 @@ export function previewCopy(
     configs: planned.flatMap(({ configVersionId, label }) => {
       const version = configVersions.find(({ versionId }) => versionId === configVersionId);
       if (!version) return [];
-      const { versionId, name, number, harness, model } = version;
-      return [{ versionId, name, number, harness, model, label, misfits: misfitsOf(versionId) }];
+      const { configId, versionId, name, number, harness, model } = version;
+      return [
+        { configId, versionId, name, number, harness, model, label, misfits: misfitsOf(versionId) },
+      ];
     }),
     agents: agents.filter(({ id }) => plan.agentIds.includes(id)).map(({ name }) => name),
     tasks: plan.tasks.flatMap(({ taskVersionId, main }) => {
