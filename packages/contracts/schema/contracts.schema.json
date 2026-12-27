@@ -1064,7 +1064,7 @@
           }
         },
         "configs": {
-          "description": "The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.",
+          "description": "The pass rate and the secondary figures of each config on its own: the baseline, then the others in the order of the request. They never change a verdict.",
           "type": "array",
           "minItems": 2,
           "items": {
@@ -1641,15 +1641,18 @@
       }
     },
     "ConfigFigures": {
-      "description": "What one config's trials cost and took, over all the tasks and over each group of them.",
+      "description": "What one config's trials passed, cost and took, over all the tasks and over each group of them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["config", "figures", "groups"],
+      "required": ["config", "pass_rate", "figures", "groups"],
       "properties": {
         "config": {
           "description": "The config's id, which can be the baseline's.",
           "type": "string",
           "minLength": 1
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
         },
         "figures": {
           "$ref": "#/$defs/SecondaryFigures"
@@ -1664,10 +1667,10 @@
       }
     },
     "GroupFigures": {
-      "description": "What one config's trials on one group of tasks cost and took.",
+      "description": "What one config's trials on one group of tasks passed, cost and took.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["grouping", "group", "figures"],
+      "required": ["grouping", "group", "pass_rate", "pass_rate_change", "figures"],
       "properties": {
         "grouping": {
           "description": "What the tasks are grouped by.",
@@ -1679,8 +1682,97 @@
           "type": "string",
           "minLength": 1
         },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "pass_rate_change": {
+          "description": "This pass rate minus the baseline's on the same group, each as it is given. Null for the baseline itself, and when either has no pass rate.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
         "figures": {
           "$ref": "#/$defs/SecondaryFigures"
+        }
+      }
+    },
+    "MeanPassRate": {
+      "description": "One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.",
+      "type": "object",
+      "required": ["state"],
+      "discriminator": {
+        "propertyName": "state"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KnownPassRate"
+        },
+        {
+          "$ref": "#/$defs/MissingPassRate"
+        }
+      ]
+    },
+    "KnownPassRate": {
+      "description": "A pass rate that could be worked out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value", "interval"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "known"
+        },
+        "value": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interval": {
+          "$ref": "#/$defs/PassRateInterval"
+        }
+      }
+    },
+    "PassRateInterval": {
+      "description": "The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level asked for. No correction applies, because this pass rate decides nothing.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "high": {
+          "description": "The upper limit.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "MissingPassRate": {
+      "description": "A pass rate that cannot be given. It is not zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "missing"
+        },
+        "reason": {
+          "description": "No task has more than half of the config's trials scored.",
+          "type": "string",
+          "const": "no_task_mostly_scored"
         }
       }
     },
@@ -1793,7 +1885,7 @@
       }
     },
     "GroupVariation": {
-      "description": "The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.",
+      "description": "The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.",
       "type": "object",
       "additionalProperties": false,
       "required": ["grouping", "config", "highest", "lowest", "difference"],
