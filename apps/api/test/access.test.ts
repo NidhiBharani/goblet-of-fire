@@ -1746,6 +1746,7 @@ test('archive is reversible for each item and a dependent trial protects its ver
     ['profile', 'id', 'profiles', p.profileId],
   ] as const) {
     const url = items + kind + '/' + id;
+    if(kind!=='experiment'){const ownerId:unknown=expect.any(String);expect((await admin.call('GET',base+path)).body).toEqual(containsRow({[key]:id,ownerId}));}
     const list = async () =>
       z
         .array(z.record(z.string(), z.unknown()))
@@ -1773,7 +1774,7 @@ test('archive is reversible for each item and a dependent trial protects its ver
   expect(await admin.call('DELETE', items + 'task/' + p.taskId)).toMatchObject({
     status: 409,
     body: {
-      dependents: containsRow({ kind: 'trial', id: p.trialId }),
+      dependents: containsRow({ kind: 'trial', id: p.trialId,openAt:base.slice(4)+'trials/'+p.trialId }),
     },
   });
   expect((await admin.call('GET', base + 'items?show=unused')).body).toContainEqual(

@@ -40,9 +40,24 @@ async function removeExperiment(tx: Tx, experimentId: string) {
   await tx.experiment.delete({ where: { id: experimentId } });
 }
 
-export async function removeItem(tx: Tx, { kind, id }: ItemAnswer) {
+export async function removeItem(tx: Tx, { kind, id,projectId }: ItemAnswer) {
   const dependents = deleteConflict.shape.dependents.parse(
-    await tx.$queryRaw`SELECT DISTINCT * FROM item_dependents(${kind},${id}::uuid)`,
+    await tx.$queryRaw`SELECT DISTINCT d.*, '/projects/' || ${projectId}::text || '/' ||
+    CASE d.kind
+    WHEN 'experiment' THEN 'experiments/' || d.id
+    WHEN 'report' THEN 'experiments/' || d.id || '/report?version=' || substring(d.name from '[0-9]+$')
+    WHEN 'report_decision' THEN 'experiments/' || ${id}::text || '/report?version=' || decision.number
+    WHEN 'run' THEN 'runs/' || d.id
+    WHEN 'chat' THEN 'chats/' || d.id
+    WHEN 'live_config' THEN 'configs/' || d.id
+    WHEN 'config' THEN 'configs/' || (SELECT v.id FROM "ConfigVersion" v WHERE v."configId"=d.id ORDER BY number DESC LIMIT 1)
+    WHEN 'task' THEN 'tasks/' || d.id || '/versions'
+    WHEN 'calibration_reply' THEN 'trials/' || reply."trialId"
+    ELSE 'trials/' || d.id
+    END AS "openAt"
+    FROM item_dependents(${kind},${id}::uuid) d
+    LEFT JOIN "ReportDecision" decision ON d.kind='report_decision' AND decision.id=d.id
+    LEFT JOIN "AddedReply" reply ON d.kind='calibration_reply' AND reply.id=d.id`,
   );
   if (dependents.length)
     throw new ConflictException({ message: 'Other work still depends on this item.', dependents });

@@ -53,6 +53,7 @@ function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boo
   const checkTypes = c?.checks.map((x) => x.type) ?? [];
   return taskListSchema.element.parse({
     taskId: t.id,
+    ownerId:t.ownerId,
     ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
     name: t.name,

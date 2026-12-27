@@ -312,7 +312,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   expect((await load()).decisionRequired?.openAt).not.toBe(reportAt);
   expect(await platform.admin.call('DELETE', item)).toMatchObject({
     status: 409,
-    body: { dependents: containsRow({ kind: 'report_decision' }) },
+    body: { dependents: containsRow({ kind: 'report_decision',openAt:report.slice(4)+'?version=2' }) },
   });
   expect((await platform.admin.call('POST', item + '/archive')).status).toBe(201);
   expect((await load()).runs).toHaveLength(0);
