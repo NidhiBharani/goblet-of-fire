@@ -7,4 +7,3 @@ ALTER TABLE "ConfigVersion" ADD CONSTRAINT "ConfigVersion_savedById_fkey" FOREIG
 
 -- AddForeignKey
 ALTER TABLE "ConfigVersion" ADD CONSTRAINT "ConfigVersion_startedFromId_fkey" FOREIGN KEY ("startedFromId") REFERENCES "ConfigVersion"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
