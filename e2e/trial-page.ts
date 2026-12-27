@@ -5,11 +5,14 @@ export function rowsOf(page: Page): Locator {
   return page.getByRole('region', { name: 'Timeline' }).getByRole('listitem');
 }
 
+/** The result of the trial beside its title, or its state while it has none. */
+export function resultOf(page: Page): Locator {
+  return page.locator('.page-head').getByRole('status');
+}
+
 /** Waits for the trial's result, which is the last thing that changes on its page. */
 export async function waitForEnd(page: Page, result: string): Promise<void> {
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(result, {
-    timeout: 90_000,
-  });
+  await expect(resultOf(page)).toHaveText(result, { timeout: 90_000 });
 }
 
 /** The value a page shows beside a name. */

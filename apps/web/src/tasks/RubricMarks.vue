@@ -43,6 +43,7 @@ defineProps<{
 <style scoped>
 /* The marks stand in one line down the left, the words beside them. */
 li {
+  align-items: start;
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 4px 10px;

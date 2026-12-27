@@ -24,7 +24,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
 | `CheckField` | A checkbox with its label and a line about it. `v-model` takes a yes or no, or a list with `value`. |
-| `ChoiceButtons` | One of a few short choices, all in view. |
+| `ChoiceButtons` | One of a few short choices, all in view. `label` names the choice where nothing around it does. |
 | `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. Each option can say itself that it is `pressed`. |
 | `CheckOption` | Several of a few things, side by side: each a bordered checkbox with a name and a short note. `CheckField` is for one yes or no in a form. |
 | `FileButton` | A button that opens the file chooser. |
@@ -43,6 +43,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `PersonName` | A person with a coloured initial. The slot is a second line, such as the role. |
 | `ConfigName` | A config of an experiment with its chart colour. Place 0 is the baseline. |
 | `ValueChange` | An old value and the new one. |
+| `MarkedText` | A text with the `words` that something here is about marked in it. |
 | `CodeBlock` | Code, a command or a file as it is. |
 | `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
@@ -68,7 +69,7 @@ A config has the same colour in every chart of its experiment: `configColour(pla
 
 ## Classes in `src/style.css`
 
-`button` (`primary`), `link` (an action or page), `name` (a thing with its own page), `muted`, `mono`, `quoted`, `stack`, `rows`, `split`, `columns` (`even`, `three`), `column`, `values` (names and values, `--label-width`), `field`, `fields` (`--field-width`), `toolbar`, `page-actions`, `number`, `hidden-text`, `screen-only`.
+`button` (`primary`), `link` (an action or page), `name` (a thing with its own page), `muted`, `mono`, `quoted` (`new` for the text that takes the place of another), `stack`, `rows`, `split`, `columns` (`even`, `three`), `column`, `values` (names and values, `--label-width`), `field`, `fields` (`--field-width`), `toolbar`, `page-actions`, `number`, `hidden-text`, `screen-only`.
 
 ## Paper
 
