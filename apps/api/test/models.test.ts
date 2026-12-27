@@ -272,11 +272,23 @@ test('trials keep their prices and map versions, and disabling the model names a
   await admin.call('POST', '/api/' + path + '/approve', {});
 });
 
-test('an admin adds a named model as a draft and can see which configs and runs a change affects',async()=>{
- const name='mistral-small-2603';
- const add=()=>admin.call('POST','/api/model-entries',{name,reason:'Register the proxy name'});
- expect(await add()).toMatchObject({status:201,body:{state:'draft',family:'mistral',currentVersion:{number:1,content:{contextWindow:262144}}}});
- expect((await add()).status).toBe(409);
- const {model}=await parts();
- expect(await read('model-entries/'+model.id)).toMatchObject({configs:[{name:'House config'}],runs:[],requiresRescore:false});
+test('an admin adds a named model as a draft and can see which configs and runs a change affects', async () => {
+  const name = 'mistral-small-2603';
+  const add = () =>
+    admin.call('POST', '/api/model-entries', { name, reason: 'Register the proxy name' });
+  expect(await add()).toMatchObject({
+    status: 201,
+    body: {
+      state: 'draft',
+      family: 'mistral',
+      currentVersion: { number: 1, content: { contextWindow: 262144 } },
+    },
+  });
+  expect((await add()).status).toBe(409);
+  const { model } = await parts();
+  expect(await read('model-entries/' + model.id)).toMatchObject({
+    configs: [{ name: 'House config' }],
+    runs: [],
+    requiresRescore: false,
+  });
 });
