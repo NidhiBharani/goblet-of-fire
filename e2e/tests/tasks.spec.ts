@@ -4,6 +4,20 @@ import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { valueOf } from '../trial-page.js';
 
+/** The limits in what the experiment limits route answers. */
+function limitsAnswer(answer: unknown): { addresses: unknown[] } {
+  const limits: unknown =
+    answer && typeof answer === 'object' && 'limits' in answer ? answer.limits : undefined;
+  if (
+    !limits ||
+    typeof limits !== 'object' ||
+    !('addresses' in limits) ||
+    !Array.isArray(limits.addresses)
+  )
+    throw new Error('Missing experiment limits');
+  return { ...limits, addresses: limits.addresses };
+}
+
 test('the task list shows agents and tags and narrows to one agent, and a task shows its own', async ({
   page,
 }) => {
@@ -11,12 +25,16 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
   await page.getByRole('link', { name: 'Tasks' }).click();
   const filter = page.getByRole('group', { name: 'Agent' });
   const button = (name: RegExp) => filter.getByRole('button', { name });
-  const tasks = page.getByRole('main').getByRole('rowheader');
+  // Low-signal tasks have a table of their own on this page.
+  const list = page
+    .getByRole('table')
+    .filter({ has: page.getByRole('columnheader', { name: 'Graders' }) });
+  const tasks = list.getByRole('rowheader');
 
   // The tasks made for tests have an agent of their own.
   await expect(button(/^All/)).toHaveAttribute('aria-pressed', 'true');
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
-  const seeded = page.getByRole('row').filter({ hasText: 'Order total' });
+  const seeded = list.getByRole('row').filter({ hasText: 'Order total' });
   await expect(seeded.getByRole('cell')).toHaveText([
     /File analyst\s*File analysis/,
     'Control',
@@ -142,6 +160,11 @@ test('an author writes, validates and publishes a task and starts a new version 
     );
     await button('Weighted score').click();
     await field('Task pass mark (%)').fill('90');
+    await button('Save version').click();
+    await expect(field('Reason for version')).toHaveAccessibleDescription(
+      'Give a reason to save a version.',
+    );
+    await expect(field('Reason for version')).toBeFocused();
     await field('Reason for version').fill('Check arithmetic');
     await button('Save version').click();
     await expect(page.getByRole('alert')).toContainText('checks.name');
@@ -195,6 +218,11 @@ test('an author writes, validates and publishes a task and starts a new version 
       });
       expect(made.ok()).toBe(true);
     }
+    const inForce = limitsAnswer(await (await admin.request.get('/api/experiment-limits')).json());
+    const allowed = await admin.request.post('/api/experiment-limits', {
+      data: { ...inForce, addresses: [...new Set([...inForce.addresses, 'example.org'])] },
+    });
+    expect(allowed.ok()).toBe(true);
     await admin.goto(base + '/experiments');
     const { address } = await startExperiment(admin, 'Original question', {
       main: ['Calculate total'],
@@ -213,6 +241,10 @@ test('an author writes, validates and publishes a task and starts a new version 
     ).toBeVisible();
     await field('Reason for version').fill('Accept words');
     await button('Save version').click();
+    await expect(page.getByText('Version 2. Accept words')).toBeVisible();
+    // A version that was never validated says what a validation does, and nothing failed.
+    await expect(validation).toContainText('Checks that the reference solution passes');
+    await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByRole('link', { name: 'Versions' }).click();
     const checks = page.getByRole('row', { name: /^Checks/ });
     await expect(checks).toContainText('42');
@@ -236,7 +268,20 @@ test('an author writes, validates and publishes a task and starts a new version 
     await expect(button('Mark as ready')).toHaveCount(0);
     await button('Run validation').click();
     await expect(validation).toContainText(/Validation\s*Passed/, { timeout: 90000 });
+    // Several sessions, so pilot trials with memory off say whether it tests memory.
+    await field('Memory check config').selectOption({ label: 'House config, version 1' });
+    await button('Estimate memory check cost').click();
+    await expect(validation).toContainText(/3 trials, 6 calls, /);
+    await button('Start memory check').click();
+    await expect(page.getByRole('row', { name: /Cannot be solved with memory off/ })).toContainText(
+      /(Memory required|Warning).*of 3 pilot trials passed with memory off/,
+      {
+        timeout: 120000,
+      },
+    );
     await page.getByRole('link', { name: 'Rubric', exact: true }).click();
+    // The page left behind has a Reviewer field too, so wait for the editor.
+    await expect(field('Reason for version')).toBeVisible();
     await field('Reviewer').selectOption({ label: 'Reviewer' });
     await expect(field('Reviewer').getByRole('option', { name: 'Author' })).toHaveCount(0);
     await button('Send for review').click();
@@ -250,7 +295,13 @@ test('an author writes, validates and publishes a task and starts a new version 
     await field('From').selectOption({ label: 'Version 1' });
     await expect(page.getByRole('row', { name: /^Checks/ })).toContainText('Unchanged');
     await expect(page.getByRole('row', { name: /Judge consistency/ })).toContainText('No judge');
+    // The rubric editor opened a private draft, which this one would replace.
+    const question = page.waitForEvent('dialog').then(async (dialog) => {
+      await dialog.accept();
+      return dialog.message();
+    });
     await button('Draft from version 3').click();
+    expect(await question).toBe('Replace your private draft with this version?');
     await field('Session 1').fill('Add 41 and 1.');
     await expect(page.getByText(/Effect on results\. Rerun this task/)).toBeVisible();
     await field('Reason for version').fill('Change the operands');
@@ -281,6 +332,8 @@ test('an author writes, validates and publishes a task and starts a new version 
     await button('Import sample tasks').click();
     await expect(page.getByRole('main').getByRole('status')).toHaveText('32 drafts imported.');
     await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Decide a refund');
+    // A draft that was never a version is described by what it holds.
+    await expect(page.getByRole('row', { name: /MIX-07/ })).toContainText('Final answer equals');
   } finally {
     await admin.request.post('/api' + base + '/archive');
     await admin.close();
@@ -316,7 +369,7 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   expect(
     (
       await page.request.put('/api/model-assignments/judge', {
-        data: { modelEntryId: model.modelEntryId },
+        data: { modelEntryId: model.modelEntryId, reason: 'Mark with the canned judge' },
       })
     ).ok(),
   ).toBe(true);
@@ -333,6 +386,11 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
     await button('Save labels').click();
     await expect(page.getByText('Reply ' + String(n) + ' saved.')).toBeVisible();
   }
+  // The labels of a finished set are read, not changed.
+  await expect(field('Mark 1')).toHaveCount(0);
+  const labels = page.getByRole('dialog', { name: 'Labelled replies' });
+  await expect(labels).toContainText('Its marks are final');
+  await expect(labels.getByRole('cell', { name: 'Human mark 1' })).toBeVisible();
   await button('Close').click();
   await button('qwen4-max').click();
   await button('Estimate calibration cost').click();
@@ -363,7 +421,8 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await expect(judge.locator('option')).not.toContainText(['deepseek-v4-pro']);
   await expect(page.getByText(/The judge is a model under comparison/).first()).toBeVisible();
   await button('Save draft').click();
-  await expect(page.getByRole('status')).toHaveText('Saved');
+  // A part of the page that is loading is a status too.
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
   await page.reload();
   await expect(passMark).toHaveValue('85');
   await expect(judge).toHaveValue(model.modelEntryId);
