@@ -43,6 +43,8 @@ class Capability:
     """The model gateway applies what every model call carries. Null when it is not supported."""
     reason: str
     """Why, in words a person choosing settings can use."""
+    max_characters: int | None = None
+    """The largest seed the harness can load, when bounded."""
 
 
 type SessionEvent = (

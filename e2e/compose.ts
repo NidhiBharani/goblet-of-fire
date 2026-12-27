@@ -40,13 +40,13 @@ export function setupLog(): string {
   return execFileSync('docker', args, { cwd: root(), encoding: 'utf8' });
 }
 
-/** The manifest of every harness folder, by folder name. Setup seeds the config on the first. */
+/** The manifest of every harness folder, by folder name. The sample config uses the default. */
 export function manifests(): [HarnessManifest, ...HarnessManifest[]] {
   const harnesses = resolve(root(), 'python/harnesses');
   const files = globSync('*/manifest.json', { cwd: harnesses }).sort();
-  const [first, ...others] = files.map((file) =>
-    parseHarnessManifest(JSON.parse(readFileSync(resolve(harnesses, file), 'utf8'))),
-  );
+  const [first, ...others] = files
+    .map((file) => parseHarnessManifest(JSON.parse(readFileSync(resolve(harnesses, file), 'utf8'))))
+    .sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false));
   if (!first) throw new Error(`No harness in ${harnesses}`);
   return [first, ...others];
 }

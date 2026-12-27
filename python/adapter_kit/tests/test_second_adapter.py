@@ -21,14 +21,19 @@ _PREFIX = "second-adapter-"
 @pytest.fixture
 def second() -> Iterator[Harness]:
     """A copy of a real harness under a new name, for as long as the test takes."""
-    first = next(iter(read_manifests().values()))
+    first = next(m for m in read_manifests().values() if m.other_versions)
     # Runs on one machine at once never meet: each has its own name, and so its own image.
     name = f"{_PREFIX}{uuid4().hex[:8]}"
-    manifest = first.model_copy(update={"name": name, "image": f"goblet-runner-{name}"})
+    manifest = first.model_copy(
+        update={"name": name, "default": False, "image": f"goblet-runner-{name}"}
+    )
     folder = HARNESSES / name
     try:
         shutil.copytree(HARNESSES / first.name, folder)
         (folder / "manifest.json").write_text(json.dumps(manifest.model_dump()))
+        (folder / "kit-results.json").unlink(missing_ok=True)
+        entry = folder / "capabilities.json"
+        entry.write_text(json.dumps({**json.loads(entry.read_text()), "name": name}))
         for script in list(folder.rglob(f"{first.name}-*.json")):
             script.rename(script.with_name(name + script.name.removeprefix(first.name)))
         yield Harness(manifest)
@@ -48,7 +53,11 @@ def test_a_harness_is_one_folder_and_no_other_edit(second: Harness) -> None:
     code, printed = run_kit(second.manifest.name)
 
     assert code == 0, printed
-    assert f"test_finishes_with_its_answer[{second.manifest.name}] PASSED" in printed
+    results = json.loads((folder / "kit-results.json").read_text())
+    for version in [second.manifest.version, *(v.root for v in second.manifest.other_versions)]:
+        assert f"test_finishes_with_its_answer[{second.manifest.name}-{version}] PASSED" in printed
+        assert results[version]["passed"] == results[version]["total"] > 0
+        assert results[version]["failures"] == []
     after = files_outside(folder)
     assert {file for file in before | after if before.get(file) != after.get(file)} == set()
     assert images_of(second.manifest.image) == []

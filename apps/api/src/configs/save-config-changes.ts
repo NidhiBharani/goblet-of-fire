@@ -1,3 +1,4 @@
+import { requireBuild } from '../adapters/builds.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { differencesBetween } from './config-difference.js';
 import { versionParts } from './config-versions.js';
@@ -27,9 +28,7 @@ export async function saveConfigChanges(
       where: { id: configVersionId },
       include: versionParts,
     });
-    const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
-      where: { id: harnessBuildId },
-    });
+    const harnessBuild = await requireBuild(database, harnessBuildId);
     const modelEntry = await database.modelEntry.findUniqueOrThrow({ where: { id: modelEntryId } });
     const differences = differencesBetween(
       {
