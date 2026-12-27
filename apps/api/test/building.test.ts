@@ -1,3 +1,6 @@
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -491,4 +494,66 @@ test('trials keep the profile version locked by their config after the profile c
       }),
     ]),
   );
+});
+/** A capability entry for the installed build, only for testing its settings. No trial runs. */
+async function withMemory(check: (visitor: Visitor) => Promise<void>) {
+  const { harnessBuildId } = await parts();
+  const build = named
+    .extend({ version: z.string() })
+    .array()
+    .parse(await read('/api/harness-builds'))
+    .find((b) => b.id === harnessBuildId);
+  if (!build) throw new Error('No build');
+  const root = mkdtempSync(join(tmpdir(), 'b3-configs-'));
+  try {
+    mkdirSync(join(root, build.name));
+    writeFileSync(
+      join(root, build.name, 'capabilities.json'),
+      JSON.stringify({
+        kind: 'adapter',
+        name: build.name,
+        harness_versions: [build.version],
+        settings: {
+          memory_mode: {
+            support: 'yes',
+            values: ['on', 'on_from_seed', 'shared', 'off'],
+            max_characters: 10,
+          },
+          skills: { support: 'yes' },
+        },
+      }),
+    );
+    const started = await platform.startApi({ env: { HARNESSES_FOLDER: root } });
+    try {
+      const visitor = new Visitor(started.origin);
+      visitor.cookie = admin.cookie;
+      await check(visitor);
+    } finally {
+      await started.app.close();
+    }
+  } finally {
+    rmSync(root, { recursive: true });
+  }
+}
+
+test('a harness with memory starts from seed when available and shares only when explicitly asked', async () => {
+  await withMemory(async (visitor) => {
+    const base = { ...(await parts()), reason };
+    const create = (name: string, settings: object) =>
+      call('POST', sample + '/configs', { ...base, name, settings }, visitor);
+    const plain = saved.parse(
+      await make(sample + '/profiles', { name: 'Plain', instructions: 'Hello', reason }),
+    );
+    expect(
+      await create('Plain', { profiles: { mode: 'named', profileVersionId: plain.versionId } }),
+    ).toMatchObject({ settings: { memoryMode: 'on' } });
+    expect(await create('Seeded', {})).toMatchObject({ settings: { memoryMode: 'on_from_seed' } });
+    expect(await create('Explicit', { memoryMode: 'off' })).toMatchObject({
+      settings: { memoryMode: 'off' },
+    });
+    expect(await create('Shared', { memoryMode: 'shared' })).toMatchObject({
+      settings: { memoryMode: 'shared' },
+      warning: expect.stringMatching(/no verdict/i),
+    });
+  });
 });

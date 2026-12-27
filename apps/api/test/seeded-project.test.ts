@@ -78,6 +78,7 @@ test('the first start seeds one project with one config, on the harness its mani
     ...configs[0],
     note: 'Made by setup',
     startedFromId: null,
+    warning: null,
     savedById: null,
     createdAt: expect.any(String),
     contentHash: hash,

@@ -1,3 +1,4 @@
+import { AdapterSettings } from './adapter-settings.js';
 import { compareConfigs } from './config-difference.js';
 import { saveConfigChanges } from './save-config-changes.js';
 import {
@@ -32,6 +33,7 @@ import {
 export class ConfigsController {
   constructor(
     @Inject(Database) private readonly database: Database,
+    @Inject(AdapterSettings) private readonly adapters: AdapterSettings,
     @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
   ) {}
 
@@ -70,6 +72,7 @@ export class ConfigsController {
         projectId,
         createdById: caller.id,
         savedById: caller.id,
+        adapters: this.adapters,
         name,
         harnessBuild,
         modelEntry,
