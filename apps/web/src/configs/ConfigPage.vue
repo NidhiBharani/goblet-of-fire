@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemActions from '../project-settings/ItemActions.vue';
 import { configVersionSchema } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -47,7 +48,8 @@ const base = computed(() =>
         ></template
       >
       <span class="muted">Version {{ config.number }}</span>
-      <template #actions
+      <ItemActions :project-id kind="config" :id="config.configId" :name="config.name" :owner-id="config.ownerId" :archived-at="config.archivedAt"/>
+      <template v-if="!config.archivedAt" #actions
         ><RouterLink
           v-if="holds(session, 'config.edit', projectId) && version"
           class="button primary"

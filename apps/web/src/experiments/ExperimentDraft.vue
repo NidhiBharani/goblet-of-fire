@@ -128,9 +128,9 @@ const holdsAll = (...permissions: Permission[]) =>
     holds(session.value, permission, props.projectId, experiment.value?.owner.id),
   );
 const mayChange = computed(
-  () => isDraft.value && holdsAll('experiment.run', 'config.edit', 'report.edit'),
+  () => isDraft.value && !experiment.value?.archivedAt && holdsAll('experiment.run', 'config.edit', 'report.edit'),
 );
-const mayStart = computed(() => isDraft.value && holdsAll('experiment.run', 'experiment.control'));
+const mayStart = computed(() => isDraft.value && !experiment.value?.archivedAt && holdsAll('experiment.run', 'experiment.control'));
 
 const parts = computed(() =>
   experiment.value &&
@@ -252,7 +252,7 @@ const problem = computed(() =>
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment && draft">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
-      <template v-if="isDraft">
+      <template v-if="isDraft && !experiment.archivedAt">
         <span v-if="mayChange" class="muted">{{ note }}</span>
         <span v-else class="muted">
           Only its owner, {{ experiment.owner.name }}, or an admin can change it.

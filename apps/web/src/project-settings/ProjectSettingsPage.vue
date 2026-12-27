@@ -17,6 +17,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import ReviewPolicyCard from '../reviews/ReviewPolicyCard.vue';
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 
+import ArchiveCard from './ArchiveCard.vue';
 import ProjectBudget from './ProjectBudget.vue';
 import ExperimentDefaults from './ExperimentDefaults.vue';
 const router = useRouter();
@@ -67,16 +68,17 @@ function archive(id: string, restore: boolean) {
       <button class="button primary" @click="edit()">New project</button>
     </template>
   </PageHead>
-  <div v-if="project" :key="project.id + '-defaults'" class="columns even">
+  <div v-if="project && !project.demo && holds(session,'project.manage')" :key="project.id + '-defaults'" class="columns even">
     <ExperimentDefaults v-if="holds(session, 'project.manage')" :project-id="project.id" />
     <ProjectBudget v-if="holds(session, 'budget.manage')" :project-id="project.id" />
   </div>
   <ReviewPolicyCard
-    v-if="project && holds(session, 'policy.edit')"
+    v-if="project && !project.demo && holds(session, 'policy.edit')"
     :key="project.id"
     :project-id="project.id"
   />
-  <ExperimentLimitsCard />
+  <ExperimentLimitsCard v-if="holds(session,'limits.configure') && !project?.demo"/>
+<ArchiveCard v-if="project && !project.demo" :project-id="project.id"/>
   <AppCard v-if="holds(session, 'project.manage')" title="Projects">
     <ErrorNote v-if="readFailure || (!editing && failure)">{{ readFailure || failure }}</ErrorNote>
     <LoadingState v-if="!projects && !readFailure" />
@@ -91,10 +93,10 @@ function archive(id: string, restore: boolean) {
       <tbody>
         <tr v-for="p in projects" :key="p.id">
           <th scope="row">
-            <span v-if="p.archivedAt">{{ p.name }}</span><RouterLink
+            <StateBadge v-if="p.demo" tone="neutral" sign="locked">Demo</StateBadge><span v-if="p.archivedAt">{{ p.name }}</span><RouterLink
               v-else
               class="name"
-              :to="'/projects/' + p.id + '/profiles'"
+              :to="'/projects/' + p.id + (p.demo?'/experiments':'/profiles')"
               >{{ p.name }}</RouterLink
             >
           </th>
@@ -104,7 +106,7 @@ function archive(id: string, restore: boolean) {
           </td>
           <td>
             <div class="page-actions">
-              <button v-if="!p.archivedAt" class="button" @click="edit({ id: p.id, name: p.name })">
+              <button v-if="!p.archivedAt && !p.demo" class="button" @click="edit({ id: p.id, name: p.name })">
                 Rename
               </button>
               <button class="button" :disabled="busy" @click="archive(p.id, !!p.archivedAt)">

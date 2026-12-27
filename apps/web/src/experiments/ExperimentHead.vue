@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemActions from '../project-settings/ItemActions.vue';
 import PageHead from '../ui/PageHead.vue';
 import type { ExperimentAnswer } from '@goblet/api/experiment';
 import { computed } from 'vue';
@@ -58,7 +59,7 @@ const lockedAt = computed(() => {
     </span>
     <slot />
 
-    <template #actions><slot name="actions" /></template>
+    <template #actions><div class="page-actions"><slot v-if="!experiment.archivedAt" name="actions" /><ItemActions :project-id kind="experiment" :id="experiment.id" :name="experiment.name" :owner-id="experiment.owner.id" :archived-at="experiment.archivedAt" :running="['running','paused'].includes(experiment.state)"/></div></template>
   </PageHead>
   <ExperimentTabs
     :project-id="projectId"
