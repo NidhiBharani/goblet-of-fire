@@ -53,6 +53,26 @@ The [Prisma schema](../../apps/api/prisma/schema.prisma) separates editable iden
 - Attempt belongs to a trial and keeps its own timing, ending and output. TraceEvent is ordered by attempt ID and position. A ModelCall row at that position makes spend searchable. Trace, output and check evidence use PostgreSQL JSON where escaped NUL must survive. The last attempt determines the original result.
 - TrialScore and ScoreVersion preserve scoring history. A rescore uses stored outputs and can become official. Diagnosis can change the effective result. RevisedResults remains distinguishable from the recorded comparison. ReportDraft is editable and ReportVersion freezes a publication.
 
+### Database enforcement of insert-only records
+
+The [SQL migrations](../../apps/api/prisma/migrations) define the guards. A version number, hash or foreign key alone does not prevent edits.
+
+| Tables | What PostgreSQL refuses |
+| --- | --- |
+| `HarnessBuild`, `TaskSetVersion`, `ModelEntryVersion`, `CapabilityEntry`, `ModelAssignment`, `SkillVersion`, `SeedMemoryVersion`, `ExperimentLimitsVersion`, `LiveConfig` | The `insert_only` row trigger rejects updates to any column and deletes. |
+| `ProjectBudget`, `BudgetAlert`, `CapabilityTest`, `CalibrationLabel`, `SuggestionResponse`, `ReportVersion`, `ReportDecision`, `DemoPage` | The same unconditional row guard rejects updates and deletes. |
+| `ConfigVersion`, `TaskVersion`, `BehaviourProfileVersion`, `Diagnosis`, `RevisedResults`, `FailureLabel`, `PlatformModelCall` | Updates always fail. Deletes fail unless the transaction sets `goblet.delete_item` to `on`. The [archive migration](../../apps/api/prisma/migrations/20261228008613_archive/migration.sql) permits this exception for [permanent deletion](../../apps/api/src/platform/delete.ts). |
+| `AddedReply` | Updates and deletes fail only when the old state is `labelled`. The transition into that state is allowed. |
+| `ActivityEntry` | The statement trigger rejects UPDATE, DELETE and TRUNCATE, even when no row matches. The row guards above do not cover TRUNCATE. |
+
+No insert-only guard applies just to deletes or just to particular columns. The `slug` triggers on `Agent` and `Config` generate a slug on insert or an update targeting that column. They do not refuse changes. The [model versions migration](../../apps/api/prisma/migrations/20261228006661_model_versions/migration.sql) dropped the original guard on `ModelEntry`. The temporary suspension of the `TaskVersion` guard during backfill ended within its migration.
+
+The following records have **no insert-only trigger**. Application rules and relational constraints still apply.
+
+- Identities, drafts and status include `Project`, `Agent`, `Config`, `Task`, `TaskSet`, `ModelEntry`, `BehaviourProfile`, `Skill`, `SeedMemory`, `HarnessBuildStatus`, `VersionDraft`, `TaskDraft`, `TaskVersionState`, `TaskValidation` and `ReportDraft`.
+- Execution and evidence include `Experiment` (including the locked plan), `Run`, `RunEvent`, `Trial`, `Attempt`, `TraceEvent`, `ModelCall` and `CrossCheck`. In particular, the guard on `PlatformModelCall` does not extend to an attempt's `ModelCall` rows.
+- Scoring and analysis include `TrialScore`, `ScoreVersion`, `ExperimentResults`, `StatisticalCalibration` and `JudgeCalibration`. The official score selection can change while the application retains earlier scores.
+
 ## Isolation and reproduction
 
 [Trial containers](../../apps/api/src/orchestrator/trial-containers.ts) get a fresh container and isolated internal network per attempt. A read-only root, dropped capabilities, bounded processors, memory, processes, workspace and time limit the attempt. Disk usage is monitored, so a burst can exceed the limit before detection. Cleanup removes the container and network. The gateway is reachable under every policy. No internet is the default. Limited permits listed domains through the egress proxy. Internet allows public destinations through it. Private, link-local, host and other trial destinations are excluded by design. Configure the host's own public addresses in `EGRESS_REFUSED_ADDRESSES`. Experiment settings allow only no outside access or an allowed list, so unrestricted Internet tasks are for standalone use.

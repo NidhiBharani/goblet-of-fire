@@ -1,6 +1,6 @@
 # Known limits
 
-This inventory covers the code integrated through `abc75e6` on build/v1. It distinguishes code present from behaviour observed. The development check excludes tests, so the examples and browser journeys still need a running-platform walk.
+This inventory covers the code integrated through `0cbe128` on build/v1. It distinguishes code present from behaviour observed. The development check excludes tests, so the examples and browser journeys still need a running-platform walk.
 
 ## What can be inferred
 
@@ -24,7 +24,7 @@ This inventory covers the code integrated through `abc75e6` on build/v1. It dist
 - **HAR-05/06, PLT-01** — Install restores an existing release. A new release needs a folder update and image build. This checkout has no generated kit results. New config selection requires installed releases with passing records. The [setup guide](../README.md#set-up) includes that preparation.
 - **TSK-04, GRD-06** — Shipped versions carry “came with the platform” and their review mode. They have no fabricated reviewer approval. The initial calibration set has no human labels supplied. Plans needing a judge require an eligible one.
 - **INS-05/06, TSK-06, GRD-07, REP-04/07 and diagnosis suggestions** — Backend support for changed files, side-by-side trials, low-signal tasks, additional calibration replies, dashboard figures, decisions and history-based suggestions has landed. The corresponding insight screens are outside this snapshot. Older omitted file bodies cannot recover their sizes or reasons.
-- **ACC-07/08/09, PLT-09/10** — Custom roles, personal notification choices, the activity log and archive/delete workflows are outside this snapshot. Existing Setup covers dependencies including PostgreSQL, Redis, grading and the proxy link. It lacks the complete worker and storage checklist.
+- **ACC-07/08/09, PLT-09/10** — The API supports custom roles, personal notification choices, the activity log, archive and deletion, and Setup probes for workers and storage. The corresponding expanded screens are outside this snapshot.
 - **PLT-06** — No recorded demo experiment is available. The sample tasks and canned scripts do not supply a finished experiment.
 - **PLT-04/05/07** — The full no-key gate, language split tests and live walkthroughs of all four guides await the testing phase. Source review cannot establish their runtime results.
 - **Explicit exclusions** — No single sign-on or second factor (ACC-10), planned early stopping (RUN-10), automatic release gate (REP-05), production monitoring (REP-06) or multi-machine execution (PLT-08). The dispatcher assumes one orchestrator. Running trials can finish after a spending pause. See [cost and missing usage](cost-estimate.md).
