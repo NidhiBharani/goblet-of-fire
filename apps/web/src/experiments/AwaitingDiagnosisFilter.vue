@@ -2,7 +2,7 @@
 import TrialsLink from './TrialsLink.vue';
 import { useId } from 'vue';
 import { useAwaitingDiagnosis, type AwaitingDiagnosis } from './awaiting-diagnosis';
-import ChoiceButtons from './ChoiceButtons.vue';
+import ChoiceButtons from '../ui/ChoiceButtons.vue';
 
 /** The filter of every view that shows a pass rate or a verdict. The choice is in the address. */
 defineProps<{

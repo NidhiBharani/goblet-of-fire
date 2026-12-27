@@ -1,0 +1,1 @@
+An empty batch has length zero. Dividing its cost by that length raises ZeroDivisionError and stops dispatch.

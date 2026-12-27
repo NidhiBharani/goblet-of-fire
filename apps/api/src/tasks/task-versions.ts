@@ -1,3 +1,4 @@
+import { versionLabel } from '../reviews/labels.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TaskVersionSummary } from './task.schema.js';
 
@@ -11,12 +12,15 @@ export async function readTaskVersions(
     select: {
       id: true,
       taskId: true,
+      state: true,
+      source: true,
       number: true,
       networkPolicy: true,
       allowedDomains: true,
       task: {
         select: {
           name: true,
+          reviewMode: true,
           focus: true,
           measures: true,
           agent: { select: { id: true, name: true } },
@@ -25,11 +29,14 @@ export async function readTaskVersions(
     },
     orderBy: [{ task: { createdAt: 'asc' } }, { taskId: 'asc' }, { number: 'desc' }],
   });
-  return versions.map(({ id, task: { name, agent, focus, measures }, ...version }) => ({
-    ...version,
-    versionId: id,
-    name,
-    agent,
-    tags: { focus, measures },
-  }));
+  return versions.map(
+    ({ id, state, source, task: { reviewMode, name, agent, focus, measures }, ...version }) => ({
+      ...version,
+      review: versionLabel(source, reviewMode, state),
+      versionId: id,
+      name,
+      agent,
+      tags: { focus, measures },
+    }),
+  );
 }

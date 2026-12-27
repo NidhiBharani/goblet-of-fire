@@ -1,0 +1,13 @@
+{
+  "when_user_contains": ["For 17 desks, Moss"],
+  "replies": [
+    {
+      "text": "Clay 684",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}

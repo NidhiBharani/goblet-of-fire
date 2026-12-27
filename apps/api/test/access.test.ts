@@ -57,6 +57,8 @@ type Access =
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
       refusedWith?: 400 | 404 | 409 | 422;
       also?: string;
+      /** No review exists until the orchestrator validates a task. The live roles are covered in reviews.test.ts. */
+      missingTarget?: boolean;
     };
 
 /** A project with something in it to call each route about. */
@@ -91,6 +93,123 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'GET /api/projects/:projectId/tasks/:taskId/reviewers': {
+    permission: 'review.assign',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/reviews': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/reviews`),
+    body: () => ({}),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/reviews': {
+    permission: 'rubric.view',
+    at: inProject(() => 'reviews'),
+  },
+  'GET /api/projects/:projectId/reviews/:reviewId': {
+    permission: 'rubric.view',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/withdraw': {
+    permission: 'task.edit',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'PUT /api/projects/:projectId/reviews/:reviewId/reviewer': {
+    permission: 'review.assign',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/decline': {
+    permission: 'task.review',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'PUT /api/projects/:projectId/reviews/:reviewId/answers/:check': {
+    permission: 'task.review',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/findings': {
+    permission: 'task.review',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'PUT /api/projects/:projectId/reviews/:reviewId/findings/:findingId': {
+    permission: 'task.review',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/finish': {
+    permission: 'task.review',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/messages': {
+    permission: 'rubric.view',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/findings/:findingId/dismiss': {
+    permission: 'task.edit',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/reviews/:reviewId/findings/:findingId/apply': {
+    permission: 'task.edit',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/review-policy': {
+    permission: 'project.view',
+    at: inProject(() => 'review-policy'),
+  },
+  'PUT /api/projects/:projectId/review-policy': {
+    permission: 'policy.edit',
+    at: inProject(() => 'review-policy'),
+    body: () => ({ startingMode: 'ai_and_human', incompleteReview: 'block' }),
+  },
+  'GET /api/projects/:projectId/tasks/:taskId/test-replies': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `tasks/${p.taskId}/test-replies`),
+  },
+  'POST /api/projects/:projectId/tasks/:taskId/test-replies': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `tasks/${p.taskId}/test-replies`),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/rubric-tests/estimate': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/rubric-tests/estimate`),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/rubric-tests': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/rubric-tests`),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'GET /api/projects/:projectId/task-versions/:versionId/rubric-tests': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/rubric-tests`),
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/pilot-trials/estimate': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/pilot-trials/estimate`),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/pilot-trials': {
+    permission: 'rubric.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/pilot-trials`),
+    body: () => ({}),
+    refusedWith: 400,
+  },
   'POST /api/projects/:projectId/drafts/:draftId/save': {
     permission: 'project.view',
     at: inProject(() => 'drafts/:draftId/save'),
@@ -565,6 +684,19 @@ const routes: Record<string, Access> = {
   'POST /api/projects/:projectId/task-versions/:versionId/validation': {
     permission: 'task.edit',
     at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
+  },
+  // Allowed callers reach the single-session refusal without starting a pilot.
+  'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required/estimate': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required/estimate`),
+    body: ({ configVersionId }) => ({ configVersionId }),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required`),
+    body: ({ configVersionId }) => ({ configVersionId, estimateId: 'stale' }),
+    refusedWith: 409,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/ready': {
     permission: 'task.edit',
@@ -1045,7 +1177,7 @@ test('every route allows and refuses each role as its row says', async () => {
     }
     for (const role of projectRoles) {
       const visitor = member(role);
-      if (row[role]) {
+      if (row[role] && !access.missingTarget) {
         if (access.also && !sheet.find((r) => r.permission === access.also)?.[role]) {
           expect(await call(visitor, engineersProject), route).toMatchObject({
             status: 403,
