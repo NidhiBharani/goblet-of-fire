@@ -321,8 +321,8 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   const { send, create, base } = await setup(page);
   await page.goto(base + '/settings');
   const card = page.getByRole('region', { name: 'Review', exact: true });
-  const mode = card.getByLabel('Starting mode');
-  const policy = card.getByLabel('Incomplete review');
+  const mode = card.getByRole('combobox', { name: 'Starting mode' });
+  const policy = card.getByRole('combobox', { name: 'Incomplete review' });
   await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
     'href',
     '/models#assignments',
@@ -368,9 +368,10 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(button(page, 'Apply change')).toHaveCount(0);
 
   await button(page, 'Submit version 2').click();
-  await expect(page.getByText('Give 42 dollars [canned-model: review-problem]')).toBeVisible({
-    timeout: 90000,
-  });
+  await expect(page.getByRole('region', { name: 'Prompt', exact: true })).toContainText(
+    'Give 42 dollars [canned-model: review-problem]',
+    { timeout: 90000 },
+  );
   await expect(page.getByText(/Review mode: AI only\./)).toBeVisible();
   const manual = await send(await create('REVIEW-MANUAL', 'ai_only'), 'review-clear');
   await page.goto(manual.url);
