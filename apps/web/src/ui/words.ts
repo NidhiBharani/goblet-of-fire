@@ -22,6 +22,6 @@ export function inWords(value: string): string {
 }
 
 /** One or more of a thing, as in "1 task" and "1,200 tasks". */
-export function counted(count: number, noun: string): string {
-  return `${count.toLocaleString('en')} ${noun}${count === 1 ? '' : 's'}`;
+export function counted(count: number, noun: string, plural = noun + 's'): string {
+  return `${count.toLocaleString('en')} ${count === 1 ? noun : plural}`;
 }

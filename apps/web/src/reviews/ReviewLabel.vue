@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import type { ReviewLabel } from '@goblet/api/reviews';
-import { computed } from 'vue';
+import { inWords } from '../ui/words';
 
-/** How a task version was reviewed, as a line of its own. */
-const props = defineProps<{ review: ReviewLabel; projectId: string }>();
-/** The API words it for the middle of a sentence. */
-const label = computed(
-  () => props.review.label.charAt(0).toUpperCase() + props.review.label.slice(1),
-);
+/** How a task version was reviewed, with the issues its author dismissed. */
+defineProps<{ review: ReviewLabel; projectId: string }>();
 </script>
 <template>
   <div class="muted">
@@ -15,9 +11,9 @@ const label = computed(
       v-if="review.reviewId"
       class="link"
       :to="'/projects/' + projectId + '/reviews/' + review.reviewId"
-      >{{ label }}</RouterLink
+      >{{ inWords(review.label) }}</RouterLink
     >
-    <span v-else>{{ label }}</span>
-    <p v-for="(d, i) in review.dismissed" :key="i">{{ d.finding }} · {{ d.reason }}</p>
+    <template v-else>{{ inWords(review.label) }}</template>
+    <p v-for="(d, i) in review.dismissed" :key="i">Dismissed. {{ d.finding }}: {{ d.reason }}</p>
   </div>
 </template>

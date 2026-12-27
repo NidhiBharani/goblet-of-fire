@@ -1,102 +1,134 @@
 <script setup lang="ts">
-import ValueChange from '../ui/ValueChange.vue';
-import AppCard from '../ui/AppCard.vue';
-import {
-  changesSchema,
-  taskSetVersionSchema,
-  taskVersionListSchema,
-  type TaskSummary,
-} from '@goblet/api/task';
+import { taskSetVersionSchema, taskVersionListSchema, type TaskSummary } from '@goblet/api/task';
 import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
-import { useAnswer } from '../api/use-answer';
-import { useAction } from '../api/use-action';
 import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
+import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import ModalDialog from '../ui/ModalDialog.vue';
+import StateLine from '../ui/StateLine.vue';
+import ValueChange from '../ui/ValueChange.vue';
+import { useTaskSet } from './task-set';
+
+/** What the next version of a task set would change, and publishing it. */
 const props = defineProps<{
   projectId: string;
-  setId: string;
-  name: string;
+  path: string;
+  /** Said only where the project has more than one set. */
+  name?: string | undefined;
   tasks: TaskSummary[];
 }>();
 const session = useSession();
-const base = () => '/projects/' + props.projectId;
-const path = () => base() + '/task-sets/' + props.setId;
-const {
-  data: versions,
-  readAgain: reload,
-  failure: versionError,
-} = useAnswer(() => path() + '/versions', taskSetVersionSchema.array());
-const {
-  data: diff,
-  readAgain,
-  failure: diffError,
-} = useAnswer(() => path() + '/changes', changesSchema);
-const { data: all } = useAnswer(() => base() + '/task-versions', taskVersionListSchema);
-const number = computed(() => versions.value?.[0]?.number ?? 0);
+const { number, count, diff, readAgain } = useTaskSet(() => props.path);
+const { data: all } = useAnswer(
+  () => '/projects/' + props.projectId + '/task-versions',
+  taskVersionListSchema,
+);
+const mayPublish = computed(() => holds(session.value, 'task.publish', props.projectId));
+const label = computed(
+  () =>
+    (mayPublish.value ? 'Publish version ' + String(number.value + 1) : 'View changes') +
+    (props.name ? ' of ' + props.name : ''),
+);
 const { run, busy, failure } = useAction();
-const note = ref(''),
-  open = ref(false);
+const note = ref('');
+const open = ref(false);
 function version(id: string) {
   const v = all.value?.find((x) => x.versionId === id);
-  return v ? v.name + ' v' + String(v.number) : id;
+  return v ? `${v.name}, version ${String(v.number)}` : 'A version that is gone';
 }
 function publish() {
   return run(async () => {
-    await callApi('POST', path() + '/versions', {
+    await callApi('POST', props.path + '/versions', {
       body: { note: note.value },
       answer: taskSetVersionSchema,
     });
-    await Promise.all([reload(), readAgain()]);
+    await readAgain();
     note.value = '';
     open.value = false;
   });
 }
 </script>
+
 <template>
-  <ErrorNote v-if="versionError || diffError">{{ versionError || diffError }}</ErrorNote>
-  <AppCard v-if="versions && diff">
-    <div class="page-head">
-      <div>
-        <strong>{{ name }}</strong> ·
-        {{ number ? 'Set version ' + number + ' is in use.' : 'No published version.' }} Version
-        {{ number + 1 }} is a draft with
-        {{ diff.added.length + diff.removed.length + diff.changed.length }} changes.
-        <span v-if="diff.blocked.length">{{ diff.blocked.length }} blocked.</span>
+  <template v-if="diff && (count || diff.blocked.length)">
+    <button class="button" :class="{ primary: mayPublish }" @click="open = true">
+      {{ label }}
+    </button>
+    <ModalDialog v-if="open" :title="'Changes in version ' + (number + 1)" @close="open = false">
+      <div class="changes">
+        <dl class="values">
+          <template v-if="diff.added.length">
+            <dt>Added</dt>
+            <dd>
+              <p v-for="id in diff.added" :key="id">{{ version(id) }}</p>
+            </dd>
+          </template>
+          <template v-if="diff.changed.length">
+            <dt>Changed</dt>
+            <dd>
+              <p v-for="pair in diff.changed" :key="pair.to">
+                <ValueChange :before="version(pair.from)" :after="version(pair.to)" />
+              </p>
+            </dd>
+          </template>
+          <template v-if="diff.removed.length">
+            <dt>Removed</dt>
+            <dd>
+              <p v-for="id in diff.removed" :key="id">{{ version(id) }}</p>
+            </dd>
+          </template>
+          <template v-if="diff.incompleteReviewIds.length">
+            <dt>Review not finished</dt>
+            <dd>
+              <StateLine v-for="id in diff.incompleteReviewIds" :key="id" tone="warn">{{
+                version(id)
+              }}</StateLine>
+            </dd>
+          </template>
+          <template v-if="diff.blocked.length">
+            <dt>Needs a ready version</dt>
+            <dd>
+              <StateLine v-for="id in diff.blocked" :key="id" tone="bad">{{
+                tasks.find((t) => t.taskId === id)?.name ?? 'A task that is gone'
+              }}</StateLine>
+            </dd>
+          </template>
+        </dl>
       </div>
-      <div class="page-actions">
-        <button class="button" :aria-expanded="open" @click="open = !open">View changes</button>
-        <form
-          v-if="holds(session, 'task.publish', projectId)"
-          class="page-actions"
-          @submit.prevent="publish"
+      <form v-if="mayPublish" id="publish" @submit.prevent="publish">
+        <FormField
+          v-slot="{ field }"
+          label="Publication reason"
+          :hint="
+            diff.blocked.length
+              ? 'It can be published once every task has a ready version.'
+              : undefined
+          "
+          ><input v-bind="field" v-model="note" required
+        /></FormField>
+      </form>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <template #actions="{ close }">
+        <button
+          v-if="mayPublish"
+          class="button primary"
+          form="publish"
+          :disabled="busy || !!diff.blocked.length || !diff.taskVersionIds.length"
         >
-          <input
-            v-model="note"
-            class="input"
-            required
-            aria-label="Publication reason"
-            placeholder="Publication reason"
-          /><button
-            class="button primary"
-            :disabled="busy || !!diff.blocked.length || !diff.taskVersionIds.length"
-          >
-            Publish version {{ number + 1 }}
-          </button>
-        </form>
-      </div>
-    </div>
-    <p v-for="id in diff.incompleteReviewIds" :key="id">Review not finished · {{ version(id) }}</p>
-    <div v-if="open">
-      <p v-for="id in diff.added" :key="id">Added · {{ version(id) }}</p>
-      <p v-for="id in diff.removed" :key="id">Removed · {{ version(id) }}</p>
-      <p v-for="pair in diff.changed" :key="pair.to">
-        <ValueChange :before="version(pair.from)" :after="version(pair.to)" />
-      </p>
-      <p v-for="id in diff.blocked" :key="id">
-        Needs a ready version · {{ tasks.find((t) => t.taskId === id)?.name ?? id }}
-      </p>
-    </div>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-  </AppCard>
+          Publish
+        </button>
+        <button class="button" type="button" @click="close">Close</button>
+      </template>
+    </ModalDialog>
+  </template>
 </template>
+
+<style scoped>
+.changes {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+</style>

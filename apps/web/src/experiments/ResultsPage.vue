@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LowSignalTasks from '../experiments/LowSignalTasks.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
 import { taskVersionListSchema } from '@goblet/api/task';
@@ -338,7 +337,7 @@ const scored = computed(() => {
         :labels="labels"
         :leaves-out="leavesOut"
       />
-      <LowSignalTasks v-if="!experiment.demo" :project-id :address="address()" />
+      <LowSignalTasks v-if="!experiment.demo" :project-id :experiment-id />
       <CostAndSpend :address="address()" :configs="shown.configs" :labels="labels" />
       <AppCard
         v-if="experiment.state === 'completed' && experiment.plan.compared.length > 1"
