@@ -46,12 +46,13 @@ test('private sign-up, single-use confirmation, pending access and one request a
   expect(first.status).toBe(202);
   expect((await who.signIn(email, password)).status).toBe(401);
   const token = await confirmation(email);
+  expect((await confirm(who, token)).status).toBe(204);
+  expect((await confirm(visitor(), token)).status).toBe(410);
   expect(await signUp(email, newPassword())).toEqual(first);
   expect(await readMail(inbox.url, email, 'Email confirmation', 1)).toContain(
     'already has an account',
   );
-  expect((await confirm(who, token)).status).toBe(204);
-  expect((await confirm(visitor(), token)).status).toBe(410);
+  expect((await visitor().signIn(email, password)).status).toBe(204);
   expect((await who.call('GET', '/api/account')).body).toMatchObject({ state: 'pending', email });
   expect((await who.call('GET', '/api/session')).status).toBe(403);
   expect((await who.call('GET', '/api/access-contacts')).body).toEqual([{ name: 'Mara' }]);
@@ -65,6 +66,19 @@ test('private sign-up, single-use confirmation, pending access and one request a
     .array(z.object({ kind: z.string() }))
     .parse((await admin.call('GET', '/api/emails')).body);
   expect(emails.filter((m) => m.kind === 'access_request')).toHaveLength(2);
+});
+
+test('a later sign-up replaces the password of an address nobody confirmed', async () => {
+  const email = 'claimed@shop.example',
+    earlier = newPassword(),
+    owners = newPassword();
+  await signUp(email, earlier);
+  const oldToken = await confirmation(email);
+  expect((await signUp(email, owners)).status).toBe(202);
+  expect((await confirm(visitor(), oldToken)).status).toBe(410);
+  expect((await confirm(visitor(), await confirmation(email, 1))).status).toBe(204);
+  expect((await visitor().signIn(email, earlier)).status).toBe(401);
+  expect((await visitor().signIn(email, owners)).status).toBe(204);
 });
 
 test('replacement confirmation ends the old one and expiry frees the address', async () => {
