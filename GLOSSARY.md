@@ -118,8 +118,12 @@ _Avoid_: queue, schedule
 One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
 _Avoid_: block, batch
 
+**Run event**:
+Something that happened to an **Experiment** while it ran, such as a pause, with its time and who did it.
+_Avoid_: log entry, notification
+
 **Trial**:
-One go at one **Task** by one **Config version**. It has one **Trial result**, however many **Attempts** it took.
+One go at one **Task** by one **Config version**. One that ends has exactly one **Trial result**, however many **Attempts** it took. One that had not ended when its **Experiment** was cancelled has none, and reads Cancelled.
 _Avoid_: sample, episode, rollout
 
 **Attempt**:
@@ -131,7 +135,7 @@ What one **Trial** may use, saved with it when it is made: its time limit, proce
 _Avoid_: quota, resource config
 
 **Trial result**:
-The single outcome of a **Trial**: passed, one of the failed results, or one of the not scored results.
+The single outcome of a **Trial** that ended: passed, one of the failed results, or one of the not scored results. Cancelled is not one: a cancelled **Trial** has no result and is in no **Pass rate**.
 
 **Not scored**:
 A **Trial result** caused by the provider, the container, the **Judge** or a settings mismatch. Left out of the pass rate, never counted against a **Config**.
