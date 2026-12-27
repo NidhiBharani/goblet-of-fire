@@ -592,6 +592,34 @@ test('a config that passes less is worse, and one that passes the same is inconc
   expect((await readExperiment(admin, address)).lock).toEqual(first.lock);
 });
 
+test('a follow-up looks for the gap on the side where it was observed', async () => {
+  const address = await start({
+    baseline: 'Second model',
+    compared: ['House config'],
+    main: [
+      // The first four only the baseline passes, the last neither.
+      ...recall.slice(0, 4),
+      'Recall 11, both models',
+      'Recall 12, both models',
+      'Order total',
+      'Priced calls',
+      'Missing price',
+      'Wrong answer',
+    ],
+  });
+  const { countedAsFailures } = await waitForResults(address);
+  expect(nth(countedAsFailures.comparisons, 0)).toMatchObject({
+    verdict: 'inconclusive',
+    main_tasks: { baseline_pass_rate: 0.9, config_pass_rate: 0.5 },
+  });
+  const { admin } = platform;
+  const answer = await admin.call('POST', address + '/follow-up', { gapPoints: 5 });
+  const next = z.object({ id: z.string() }).parse(answer.body);
+  const { id } = await readExperiment(admin, address);
+  const { plan } = await readExperiment(admin, address.replace(id, next.id));
+  expect(plan.sampleSize?.request.expected_pass_rate).toBeCloseTo(0.85);
+});
+
 test('without the grading service an experiment still completes, and gets its verdict when it is back', async () => {
   // Neither task is graded: a crash and a refusal have their result without it.
   const address = await start({ main: ['Harness crash'], other: ['Model refusal'] });
