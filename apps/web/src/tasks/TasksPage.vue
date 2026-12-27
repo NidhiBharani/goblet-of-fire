@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import AppCard from '../ui/AppCard.vue';
 import { holds, useSession } from '../access/session';
 import StateBadge from '../ui/StateBadge.vue';
@@ -120,7 +121,14 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
               ].join(', ')
             }}
           </td>
-          <td>{{ modes[task.reviewMode] }}</td>
+          <td>
+            {{ modes[task.reviewMode]
+            }}<ReviewLabel
+              v-if="task.review.reviewId"
+              :review="task.review"
+              :project-id="projectId"
+            />
+          </td>
           <td>
             <StateBadge
               :tone="task.versionId && task.versionId === task.inUseVersionId ? 'good' : 'neutral'"
