@@ -1,7 +1,8 @@
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
 import type { Prisma, TrialResult } from '../generated/prisma/client.js';
 import { readTotalsOfAttempts } from '../trials/call-totals.js';
-import { planSchema } from './plan.js';
+import { planSchema, type Plan } from './plan.js';
+import type { ExploratoryPair } from './results.schema.js';
 
 /** So many attempts have their traces in memory at once. */
 const BATCH = 200;
@@ -13,11 +14,17 @@ const BATCH = 200;
 export async function readComparisonRequest(
   database: Prisma.TransactionClient,
   experimentId: string,
+  pair?: ExploratoryPair,
 ): Promise<Omit<ComparisonRequest, 'awaiting_diagnosis'>> {
   const { plan: stored, seed } = await database.experiment.findUniqueOrThrow({
     where: { id: experimentId },
   });
-  const { baselineId, compared, tasks, analysis } = planSchema.parse(stored);
+  const plan = planSchema.parse(stored);
+  const { tasks, analysis } = plan;
+  const baselineId = pair?.baselineId ?? plan.baselineId;
+  const compared: Pick<Plan['compared'][number], 'configVersionId' | 'verdictAgentIds'>[] = pair
+    ? [pair]
+    : plan.compared;
   if (baselineId === null || seed === null) throw new Error('The plan is not locked');
   const versions = await database.taskVersion.findMany({
     where: { id: { in: tasks.map(({ taskVersionId }) => taskVersionId) } },
@@ -31,13 +38,13 @@ export async function readComparisonRequest(
       analysis.groupBy === 'agent' || planned.has(task.agentId) ? [agent(task.agentId)] : [],
     ]),
   );
-  const trials = await readTrials(database, experimentId);
+  const trials = await readTrials(database, experimentId, pair);
   const trialsOf = (configVersionId: string, taskVersionId: string) =>
     trials.get(keyOf({ configVersionId, taskVersionId })) ?? [];
 
   return {
     baseline: baselineId,
-    exploratory: false,
+    exploratory: pair !== undefined,
     comparisons: compared.map(({ configVersionId, verdictAgentIds = [] }) => ({
       config: configVersionId,
       planned_groups: verdictAgentIds.map(agent),
@@ -70,10 +77,15 @@ const keyOf = (of: { configVersionId: string; taskVersionId: string }) =>
 async function readTrials(
   database: Prisma.TransactionClient,
   experimentId: string,
+  pair?: ExploratoryPair,
 ): Promise<Map<string, ComparedTrial[]>> {
-  const ofExperiment = { trial: { run: { experimentId } } };
+  const where = {
+    run: { experimentId },
+    ...(pair ? { configVersionId: { in: [pair.baselineId, pair.configVersionId] } } : {}),
+  };
+  const ofExperiment = { trial: where };
   const trials = await database.trial.findMany({
-    where: { run: { experimentId } },
+    where,
     select: { id: true, configVersionId: true, taskVersionId: true },
     orderBy: { place: 'asc' },
   });

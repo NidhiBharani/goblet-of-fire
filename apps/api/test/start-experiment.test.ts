@@ -370,3 +370,17 @@ test('locked comparisons name what changed, what was held constant and when the 
     },
   ]);
 });
+
+test('an exploratory pair gives no figures before completion and accepts no instructions to award a verdict', async () => {
+  const address = await makeDraft(engineer, project, {
+    ...small,
+    compared: ['Second model', 'Second build'],
+  });
+  const { plan } = await readExperiment(engineer, address);
+  const [one, two] = plan.compared.map(({ configVersionId }) => configVersionId);
+  const pair = `${address}/results/exploratory?baselineId=${one ?? ''}&configVersionId=${two ?? ''}`;
+  expect((await engineer.call('GET', pair)).status).toBe(409);
+  await engineer.call('POST', `${address}/start`);
+  expect((await engineer.call('GET', pair)).status).toBe(409);
+  expect((await engineer.call('GET', `${pair}&exploratory=false`)).status).toBe(400);
+});
