@@ -73,3 +73,40 @@ test('a project switch leaves detail behind and keeps the project across Setup',
     expect((await page.request.post('/api' + path + '/archive')).ok()).toBe(true);
   }
 });
+
+test('a reviewer lands on Tasks and sees Reviews without experiment or config access', async ({
+  page,
+}) => {
+  await page.route('**/api/session', (route) =>
+    route.fulfill({
+      json: {
+        account: { id: 'reader', name: 'Ines', email: 'ines@test.example' },
+        roles: ['reviewer'],
+        permissions: {},
+        projects: [
+          {
+            id: 'review',
+            name: 'Review project',
+            permissions: {
+              'project.view': 'yes',
+              'task.view': 'yes',
+              'rubric.view': 'yes',
+              'task.review': 'not-own',
+              'chat.use': 'yes',
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/projects/review/tasks', (route) => route.fulfill({ json: [] }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByText('Reviews', { exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(nav.getByText('Change history')).toBeVisible();
+  for (const label of ['Dashboard', 'Experiments', 'Configs', 'Agent profiles', 'Platform']) {
+    await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
+  }
+});

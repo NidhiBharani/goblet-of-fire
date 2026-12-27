@@ -63,7 +63,7 @@ async function prepareFirstAdmin(
 ): Promise<{ id: string; lines: string[] }> {
   const email = settings.adminEmail;
   const existing = await database.account.findFirst({
-    where: { admin: true },
+    where: { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } },
     orderBy: { createdAt: 'asc' },
     include: { passwordLink: true },
   });

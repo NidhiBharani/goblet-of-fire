@@ -2,7 +2,7 @@
 import { LogOut } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { holds, signOut, useProject, useSession } from '../access/session';
+import { holds, projectHome, signOut, useProject, useSession } from '../access/session';
 import { reasonOf } from '../api/call-api';
 import BrandMark from '../BrandMark.vue';
 import { navigation } from './navigation';
@@ -13,7 +13,13 @@ const route = useRoute();
 const router = useRouter();
 const signOutFailed = ref<string>();
 
-const roles = { admin: 'Admin', engineer: 'Engineer' };
+const roles = {
+  admin: 'Admin',
+  engineer: 'Engineer',
+  author: 'Author',
+  reviewer: 'Reviewer',
+  decision_maker: 'Decision maker',
+};
 const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
 
 /** A screen the person may not open is not offered. */
@@ -25,7 +31,12 @@ const groups = computed(() =>
         .filter(
           ({ permission, inProject }) =>
             (!inProject || project.value !== undefined) &&
-            holds(session.value, permission, project.value?.id),
+            // A reviewer can open the list even though individual tasks exclude their own.
+            (holds(session.value, permission, project.value?.id) ||
+              (permission === 'task.review' &&
+                [session.value?.permissions, project.value?.permissions].some(
+                  (grants) => grants?.[permission] === 'not-own',
+                ))),
         )
         .map(({ to, inProject, ...item }) => ({
           ...item,
@@ -54,7 +65,7 @@ async function switchProject(event: Event): Promise<void> {
         isOpen(`/projects/${project.value?.id ?? ''}${item.to}`) &&
         holds(session.value, item.permission, id),
     );
-  await router.push(`/projects/${id}${section?.to ?? '/configs'}`);
+  await router.push(section?.to ? `/projects/${id}${section.to}` : projectHome(session.value, id));
 }
 
 async function leave(): Promise<void> {
@@ -112,7 +123,7 @@ async function leave(): Promise<void> {
         <span class="avatar" aria-hidden="true">{{ session.account.name.charAt(0) }}</span>
         <span class="names">
           <b>{{ session.account.name }}</b>
-          <span>{{ role }}</span>
+          <span class="roles">{{ role }}</span>
         </span>
         <button type="button" aria-label="Sign out" title="Sign out" @click="leave">
           <LogOut :size="15" :stroke-width="1.9" aria-hidden="true" />
@@ -167,6 +178,10 @@ aside :focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.names .roles {
+  white-space: normal;
 }
 
 .names b {

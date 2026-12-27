@@ -13,6 +13,7 @@ export function startPlatform(kind: string, ...upOptions: string[]): () => void 
     // The runner images have names of their own, which runs would otherwise share.
     IMAGE_TAG: project,
     WEB_PORT: '0',
+    INBOX_PORT: '0',
   });
 
   const remove = () => {

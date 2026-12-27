@@ -63,6 +63,7 @@ export function storeLockedConfig(
     data: {
       projectId,
       createdById,
+      ownerId: createdById,
       name,
       versions: { create: { number: 1, savedById, ...versionContent(version) } },
     },

@@ -22,6 +22,11 @@ model Account {
   /// Goes up each time the password changes, which ends every session of an earlier one.
   passwordVersion               Int                       @default(0)
   createdAt                     DateTime                  @default(now()) @db.Timestamptz(3)
+  emailConfirmedAt              DateTime?                 @default(now()) @db.Timestamptz(3)
+  deactivatedAt                 DateTime?                 @db.Timestamptz(3)
+  pendingEmail                  String?
+  confirmationHash              String?                   @unique
+  confirmationExpiresAt         DateTime?                 @db.Timestamptz(3)
   sessions                      Session[]
   passwordLink                  PasswordLink?
   roles                         ProjectRole[]
@@ -31,16 +36,22 @@ model Account {
   savedBehaviourProfileVersions BehaviourProfileVersion[]
   savedSeedMemoryVersions       SeedMemoryVersion[]
   savedSkillVersions            SkillVersion[]
-  configs                       Config[]
-  agents                        Agent[]
-  tasks                         Task[]
+  ownedProfiles                 BehaviourProfile[]        @relation("ownerProfile")
+  createdProfiles               BehaviourProfile[]        @relation("createdProfile")
+  configs                       Config[]                  @relation("createdByConfig")
+  ownerConfigs                  Config[]                  @relation("ownerConfig")
+  agents                        Agent[]                   @relation("createdByAgent")
+  ownerAgents                   Agent[]                   @relation("ownerAgent")
+  tasks                         Task[]                    @relation("createdByTask")
+  ownerTasks                    Task[]                    @relation("ownerTask")
   trials                        Trial[]
   savedLimits                   ExperimentLimitsVersion[]
-  experiments                   Experiment[]
   runEvents                     RunEvent[]
   assignments                   ModelAssignment[]
   savedModels                   ModelEntryVersion[]
   capabilities                  CapabilityEntry[]
+  experiments                   Experiment[]              @relation("ownerExperiment")
+  createdByExperiments          Experiment[]              @relation("createdByExperiment")
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -97,6 +108,9 @@ model Project {
 /// The roles a person can have in a project. Admin is not one: it is on the account.
 enum Role {
   engineer
+  author
+  reviewer
+  decision_maker
 }
 
 model ProjectRole {
@@ -161,11 +175,13 @@ model ModelEntry {
 
 model Config {
   id          String          @id @default(uuid(7)) @db.Uuid
+  ownerId     String          @db.Uuid
+  owner       Account         @relation("ownerConfig", fields: [ownerId], references: [id])
   projectId   String          @db.Uuid
   project     Project         @relation(fields: [projectId], references: [id])
   name        String
   createdById String          @db.Uuid
-  createdBy   Account         @relation(fields: [createdById], references: [id])
+  createdBy   Account         @relation("createdByConfig", fields: [createdById], references: [id])
   createdAt   DateTime        @default(now()) @db.Timestamptz(3)
   versions    ConfigVersion[]
 
@@ -203,14 +219,16 @@ model ConfigVersion {
 /// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
 model Agent {
   id          String            @id @default(uuid(7)) @db.Uuid
+  ownerId     String            @db.Uuid
+  owner       Account           @relation("ownerAgent", fields: [ownerId], references: [id])
   projectId   String            @db.Uuid
   project     Project           @relation(fields: [projectId], references: [id])
   name        String
+  createdById String            @db.Uuid
+  createdBy   Account           @relation("createdByAgent", fields: [createdById], references: [id])
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   profileId   String?           @db.Uuid
   profile     BehaviourProfile? @relation(fields: [profileId, projectId], references: [id, projectId], onDelete: Restrict)
-  createdById String            @db.Uuid
-  createdBy   Account           @relation(fields: [createdById], references: [id])
-  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   tasks       Task[]
 
   @@unique([projectId, name])
@@ -227,6 +245,8 @@ enum Measure {
 
 model Task {
   id          String        @id @default(uuid(7)) @db.Uuid
+  ownerId     String        @db.Uuid
+  owner       Account       @relation("ownerTask", fields: [ownerId], references: [id])
   projectId   String        @db.Uuid
   project     Project       @relation(fields: [projectId], references: [id])
   agentId     String        @db.Uuid
@@ -237,7 +257,7 @@ model Task {
   measures    Measure
   name        String
   createdById String        @db.Uuid
-  createdBy   Account       @relation(fields: [createdById], references: [id])
+  createdBy   Account       @relation("createdByTask", fields: [createdById], references: [id])
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   versions    TaskVersion[]
 
@@ -287,11 +307,13 @@ enum ExperimentState {
 
 model Experiment {
   id                     String                  @id @default(uuid(7)) @db.Uuid
+  createdById            String                  @db.Uuid
+  createdBy              Account                 @relation("createdByExperiment", fields: [createdById], references: [id])
   projectId              String                  @db.Uuid
   project                Project                 @relation(fields: [projectId], references: [id])
-  /// Who made it.
+  /// Who controls it.
   ownerId                String                  @db.Uuid
-  owner                  Account                 @relation(fields: [ownerId], references: [id])
+  owner                  Account                 @relation("ownerExperiment", fields: [ownerId], references: [id])
   name                   String
   state                  ExperimentState         @default(draft)
   /// `planSchema` in src/experiments/plan.ts (ADR-0013). It never changes once it is locked.
@@ -736,6 +758,64 @@ model PlatformModelCall {
   @@index([projectId, purpose])
 }
 
+model AccountSettings {
+  id     Int  @id
+  policy Json
+}
+
+model Invitation {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  email       String
+  projectId   String?          @db.Uuid
+  role        Role?
+  invitedBy   String
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime         @db.Timestamptz(3)
+  acceptedAt  DateTime?        @db.Timestamptz(3)
+  cancelledAt DateTime?        @db.Timestamptz(3)
+  links       InvitationLink[]
+}
+
+model InvitationLink {
+  tokenHash    String     @id
+  invitationId String     @db.Uuid
+  invitation   Invitation @relation(fields: [invitationId], references: [id])
+  ended        Boolean    @default(false)
+}
+
+model MailServer {
+  id                Int     @id
+  host              String
+  port              Int
+  security          String
+  username          String
+  encryptedPassword String?
+  from              String
+}
+
+model Email {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  kind      String
+  to        String
+  text      String?
+  senderId  String?   @db.Uuid
+  projectId String?   @db.Uuid
+  state     String    @default("waiting")
+  tries     Int       @default(0)
+  lastError String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  sentAt    DateTime? @db.Timestamptz(3)
+  nextAt    DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime? @db.Timestamptz(3)
+
+  @@index([state, nextAt])
+}
+
+model AccessRequest {
+  key     String   @id
+  askedAt DateTime @db.Timestamptz(3)
+}
+
 model Skill {
   id        String         @id @default(uuid(7)) @db.Uuid
   projectId String         @db.Uuid
@@ -797,13 +877,17 @@ model SeedMemoryVersion {
 }
 
 model BehaviourProfile {
-  agents    Agent[]
-  id        String                    @id @default(uuid(7)) @db.Uuid
-  projectId String                    @db.Uuid
-  project   Project                   @relation(fields: [projectId], references: [id])
-  name      String
-  createdAt DateTime                  @default(now()) @db.Timestamptz(3)
-  versions  BehaviourProfileVersion[]
+  ownerId     String                    @db.Uuid
+  owner       Account                   @relation("ownerProfile", fields: [ownerId], references: [id])
+  createdById String                    @db.Uuid
+  createdBy   Account                   @relation("createdProfile", fields: [createdById], references: [id])
+  agents      Agent[]
+  id          String                    @id @default(uuid(7)) @db.Uuid
+  projectId   String                    @db.Uuid
+  project     Project                   @relation(fields: [projectId], references: [id])
+  name        String
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  versions    BehaviourProfileVersion[]
 
   @@unique([id, projectId])
   @@index([projectId])

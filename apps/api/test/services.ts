@@ -107,3 +107,18 @@ export async function startSilentServer(): Promise<{ port: number; stop: () => P
     },
   };
 }
+
+export async function startInbox() {
+  const container = await new GenericContainer(composeImage('mailpit'))
+    .withExposedPorts(8025, 1025)
+    .withWaitStrategy(Wait.forHttp('/api/v1/messages', 8025))
+    .start();
+  return {
+    url: `http://${container.getHost()}:${String(container.getMappedPort(8025))}`,
+    host: container.getHost(),
+    port: container.getMappedPort(1025),
+    stop: async () => {
+      await container.stop();
+    },
+  };
+}

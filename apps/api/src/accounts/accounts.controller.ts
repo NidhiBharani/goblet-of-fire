@@ -18,7 +18,7 @@ import type { Request, Response } from 'express';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { IN_ANY_PROJECT, Needs, NeedsNoSignIn, NeedsOnlySignIn } from '../access/needs.js';
 import { Database } from '../database/database.js';
-import { SETTINGS, type Settings } from '../settings.js';
+import { Policy } from './policy.js';
 import {
   newPasswordSchema,
   passwordLinkSchema,
@@ -39,7 +39,7 @@ export class AccountsController {
   constructor(
     @Inject(Database) private readonly database: Database,
     @Inject(Accounts) private readonly accounts: Accounts,
-    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(Policy) private readonly policy: Policy,
     @Inject(SignInLimit) private readonly limit: SignInLimit,
     @Inject(Sessions) private readonly sessions: Sessions,
   ) {}
@@ -52,8 +52,9 @@ export class AccountsController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    const { signInPauseMinutes: pause, signInTriesPerAccount: tries } = this.settings;
-    const attempt = await this.limit.attempt(email, request.ip ?? '');
+    const settings = await this.policy.read();
+    const { signInPauseMinutes: pause, signInTriesPerAccount: tries } = settings;
+    const attempt = await this.limit.attempt(email, request.ip ?? '', settings);
     if (!attempt) {
       throw new HttpException(
         `Sign-in is paused after too many incorrect attempts. Try again in ${String(pause)} minutes.`,
@@ -70,7 +71,7 @@ export class AccountsController {
     await this.sessions.start(account, response);
   }
 
-  /** Refused to an account with no role, which may only sign out. */
+  /** Refused to an account with no role, which can read /account instead. */
   @Get('session')
   @Needs('project.view', IN_ANY_PROJECT)
   async readSession(@CurrentCaller() caller: Caller): Promise<SessionAnswer> {
@@ -113,7 +114,7 @@ export class AccountsController {
   ): Promise<PasswordLinkOwner> {
     const owner = await this.accounts.ownerOfLink(token);
     if (!owner) throw linkIsGone();
-    return { email: owner.email, passwordMinLength: this.settings.passwordMinLength };
+    return { email: owner.email, passwordMinLength: (await this.policy.read()).passwordMinLength };
   }
 
   @Post('password-link/use')
@@ -124,7 +125,7 @@ export class AccountsController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
     if (!(await this.accounts.ownerOfLink(token))) throw linkIsGone();
-    const reason = reasonToRefuse(password, this.settings.passwordMinLength);
+    const reason = reasonToRefuse(password, (await this.policy.read()).passwordMinLength);
     if (reason !== undefined) throw new BadRequestException(reason);
     const account = await this.accounts.setPassword(token, password);
     if (!account) throw linkIsGone();
@@ -134,6 +135,6 @@ export class AccountsController {
 
 function linkIsGone(): GoneException {
   return new GoneException(
-    'This link has expired or was already used. The setup log holds the newest one.',
+    'This link has expired or was already used. Request a new password link or check the setup log.',
   );
 }

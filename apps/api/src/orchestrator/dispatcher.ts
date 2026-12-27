@@ -1,3 +1,5 @@
+import { Emails } from '../email/emails.js';
+import { SETTINGS, type Settings } from '../settings.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import { mayStart } from '../experiments/may-run.js';
@@ -27,6 +29,7 @@ export class Dispatcher {
   private readonly left = new Set<string>();
 
   constructor(
+    @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(Database) private readonly database: Database,
     @Inject(TrialQueue) private readonly queue: TrialQueue,
     @Inject(TrialStates) private readonly states: TrialStates,
@@ -89,15 +92,27 @@ export class Dispatcher {
   }
 
   private async completeExperiments(): Promise<void> {
-    await this.database.$transaction(async (transaction) => {
-      const completed = await transaction.experiment.updateManyAndReturn({
+    await this.database.$transaction(async (tx) => {
+      const completed = await tx.experiment.updateManyAndReturn({
         where: { state: 'running', runs: { none: { trials: { some: unfinished } } } },
         data: { state: 'completed' },
-        select: { id: true },
+        select: { id: true, projectId: true, name: true, owner: { select: { email: true } } },
       });
-      await transaction.runEvent.createMany({
+      await tx.runEvent.createMany({
         data: completed.map(({ id: experimentId }) => ({ experimentId, type: 'completed' })),
       });
+      for (const item of completed) {
+        const link = new URL(
+          `/projects/${item.projectId}/experiments/${item.id}/run`,
+          this.settings.publicUrl,
+        );
+        await Emails.queue(tx, {
+          kind: 'experiment_status',
+          to: item.owner.email,
+          text: `${item.name} has finished.
+${link.href}`,
+        });
+      }
     });
   }
 
