@@ -587,6 +587,8 @@ class OutputFile(Contract):
     """
     A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
     """
+    size: Annotated[int | None, Field(ge=0)] = None
+    omitted: Literal["too_large", "not_text"] | None = None
     content: str | None
     """
     The file's text, or null when it is not UTF-8 text or is too large to carry.

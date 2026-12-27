@@ -980,6 +980,14 @@ test('only a person can cross-check a failure after its estimate, with no effect
         passed.configVersionId,
     ),
   ).toEqual({ left: failed.id, right: passed.id });
+  const comparison = await read(
+    '/api/projects/' + project + '/trial-comparison?left=' + failed.id + '&right=' + passed.id,
+  );
+  expect(comparison).toMatchObject({
+    firstDifference: { session: 1, step: expect.any(Number) },
+    steps: expect.arrayContaining([expect.objectContaining({ same: false })]),
+    files: { left: { files: [] }, right: { files: [] } },
+  });
   const trial = await platform.readTrial(failed.id);
   expect(trial.crossChecks).toEqual([]);
   const spend = await read(address + '/results/spend');
@@ -1083,6 +1091,14 @@ test('tools and files are omitted only after grading and categorisation', async 
     if (retainedFiles === 'every_changed_file')
       expect(attempt.output?.changedFiles).toHaveLength(1);
     else {
+      expect(
+        (
+          await admin.call(
+            'GET',
+            '/api/projects/' + platform.project + '/trials/' + passed.id + '/files',
+          )
+        ).body,
+      ).toEqual({ leftOutBy: 'retainedFiles: ' + retainedFiles, files: [] });
       expect(attempt.output?.changedFiles).toEqual([]);
       expect(attempt.trace.filter((e) => e.type === 'tool_result').map((e) => e['output'])).toEqual(
         [''],
