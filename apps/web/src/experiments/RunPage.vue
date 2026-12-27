@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { experimentSchema, runEventsSchema } from '@goblet/api/experiment';
+import { experimentSchema } from '@goblet/api/experiment';
+import { runEventsSchema } from '@goblet/api/run-event';
 import { computed, ref } from 'vue';
 import ErrorNote from '../access/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
@@ -74,8 +75,9 @@ const counts = computed(() => {
     <p v-if="!experiment.lock" class="card">The run has not started.</p>
     <template v-else>
       <p v-if="experiment.pause" class="card">
-        Paused by {{ experiment.pause.by ?? 'the platform' }},
-        {{ showMoment(experiment.pause.at) }}. No new trial starts. Trials that are going finish.
+        Paused by {{ experiment.pause.by ?? 'the platform' }}, {{ showMoment(experiment.pause.at)
+        }}<template v-if="!experiment.pause.by">: {{ experiment.pause.reason }}</template
+        >. No new trial starts. Trials that are going finish.
       </p>
       <p v-if="experiment.state === 'cancelled'" class="card">
         The run was cancelled. Finished trials can still be read. There is no verdict.
@@ -103,7 +105,7 @@ const counts = computed(() => {
         :busy="busy"
         @change="control('PUT', 'concurrent-trials', { concurrentTrials: $event })"
       />
-      <RunEventLog v-if="events" :events="events" />
+      <RunEventLog v-if="events" :project-id="projectId" :events="events" />
     </template>
   </template>
 </template>

@@ -114,13 +114,13 @@ _Avoid_: execution, batch
 The order in which the **Trials** of an **Experiment** start, fixed by a seed when its **Plan** is locked. It goes in **Rounds**, shuffled.
 _Avoid_: queue, schedule
 
+**Run event**:
+Something that happened to an **Experiment** while it ran, such as a rate limit, a retry or a pause, with its time and, when a person did it, who. It never tells whether a **Trial** passed.
+_Avoid_: log entry, alert, notification
+
 **Round**:
 One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
 _Avoid_: block, batch
-
-**Run event**:
-Something that happened to an **Experiment** while it ran, such as a pause, with its time and who did it.
-_Avoid_: log entry, notification
 
 **Trial**:
 One go at one **Task** by one **Config version**. One that ends has exactly one **Trial result**, however many **Attempts** it took. One that had not ended when its **Experiment** was cancelled has none, and reads Cancelled.

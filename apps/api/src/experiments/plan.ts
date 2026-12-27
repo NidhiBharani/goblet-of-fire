@@ -17,6 +17,24 @@ export type ChosenSampleSize = z.infer<typeof chosenSampleSizeSchema>;
 
 const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 trial per task');
 
+const concurrentTrialsRule = 'Concurrent trials is a whole number of 1 or more';
+
+/** How the trials run. What a saved plan lacks has the default of the Settings sheet. */
+export const executionSchema = z.strictObject({
+  /** The most trials of the experiment that run together, however many places the machine has. */
+  concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule).default(4),
+});
+
+const usdRule = 'A spending cap is a number of dollars above zero';
+const tokensRule = 'A cap in tokens is a whole number of 1 or more';
+
+/** What an experiment may spend before it pauses. In tokens, no price has to be known. */
+export const spendingCapSchema = z.discriminatedUnion('unit', [
+  z.strictObject({ unit: z.literal('usd'), amount: z.number(usdRule).positive(usdRule) }),
+  z.strictObject({ unit: z.literal('tokens'), amount: z.int(tokensRule).min(1, tokensRule) }),
+]);
+export type SpendingCap = z.infer<typeof spendingCapSchema>;
+
 export const confidenceLevels = [90, 95, 99] as const;
 export const resultGroupings = ['agent', 'grader', 'measure', 'off'] as const;
 
@@ -70,6 +88,7 @@ export const planSchema = z.strictObject({
     }),
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
+  execution: executionSchema.prefault({}),
   analysis: analysisSchema.prefault({}),
   /** Null until one is chosen, and in a draft from before the planner. */
   sampleSize: chosenSampleSizeSchema.nullable().default(null),
@@ -84,6 +103,7 @@ export const emptyPlan: Plan = {
   agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
+  execution: executionSchema.parse({}),
   analysis: analysisSchema.parse({}),
   sampleSize: null,
 };

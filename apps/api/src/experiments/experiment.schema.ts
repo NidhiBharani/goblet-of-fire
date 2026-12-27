@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { configChangeSchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
-import { planSchema } from './plan.js';
+import { executionSchema, planSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
+import { pauseReasonSchema } from './run-event.schema.js';
 
 export const experimentStateSchema = z.enum([
   'draft',
@@ -96,6 +97,7 @@ export const experimentSchema = experimentSummarySchema.extend({
       at: z.string(),
       /** The name of the person who paused it, or null when the platform did. */
       by: z.string().nullable(),
+      reason: pauseReasonSchema,
     })
     .nullable(),
 });
@@ -110,36 +112,11 @@ export const startSchema = z
   .prefault({});
 export type Start = z.infer<typeof startSchema>;
 
-const concurrentTrialsRule = 'Use a whole number of 1 or more';
-
 /** What `PUT /api/projects/:projectId/experiments/:experimentId/concurrent-trials` takes. */
 export const concurrentTrialsSchema = z.strictObject({
-  concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule),
+  concurrentTrials: executionSchema.shape.concurrentTrials.unwrap(),
 });
 export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
-
-const runEventTypeSchema = z.enum(['paused', 'resumed', 'cancelled', 'concurrent_trials_changed']);
-
-export const runEventNames: Record<z.infer<typeof runEventTypeSchema>, string> = {
-  paused: 'Paused',
-  resumed: 'Resumed',
-  cancelled: 'Cancelled',
-  concurrent_trials_changed: 'Concurrent trials changed',
-};
-
-const runEventSchema = z.object({
-  id: z.string(),
-  at: z.string(),
-  type: runEventTypeSchema,
-  /** The name of the person who did it, or null when the platform did. */
-  by: z.string().nullable(),
-  /** More about it, in plain words. */
-  detail: z.string().nullable(),
-});
-export type RunEvent = z.infer<typeof runEventSchema>;
-
-/** What `GET /api/projects/:projectId/experiments/:experimentId/run-events` answers, oldest first. */
-export const runEventsSchema = z.array(runEventSchema);
 
 const experimentTrialSchema = z.object({
   id: z.string(),

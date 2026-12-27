@@ -48,19 +48,18 @@ export class TrialStates {
    * `change` gave. A cancel may come at any moment, and a cancelled trial stays as it is: then
    * nothing is changed, and the answer is undefined.
    *
-   * With `starts` the same holds for a trial of an experiment that is not Running, so that none
-   * starts once a pause has been saved.
+   * The same holds when `may` says no. It is asked first, before the trial's row is locked, so it can
+   * lock the experiment: whoever takes both locks takes them in that order.
    */
   async moveWith<T>(
     trialId: string,
     to: TrialState,
     change: (transaction: Prisma.TransactionClient) => Promise<T>,
-    { starts = false } = {},
+    may: (transaction: Prisma.TransactionClient) => Promise<boolean> = () => Promise.resolve(true),
   ): Promise<T | undefined> {
     const moved = await this.database.$transaction(
       async (transaction) => {
-        // A cancel locks the experiment and then its trials, so this keeps to the same order.
-        if (starts && !(await mayStart(transaction, trialId))) return undefined;
+        if (!(await may(transaction))) return undefined;
         await transaction.$executeRaw`
           SELECT 1 FROM "Trial" WHERE "id" = ${trialId}::uuid FOR UPDATE`;
         const { state } = await transaction.trial.findUniqueOrThrow({
@@ -95,21 +94,4 @@ export class TrialStates {
       this.logger.warn(`Cannot publish on ${channel}: ${String(error)}`);
     }
   }
-}
-
-/**
- * Whether the trial is in no experiment, or in one that is Running and stays so until the end of the
- * transaction.
- */
-async function mayStart(transaction: Prisma.TransactionClient, trialId: string): Promise<boolean> {
-  await transaction.$executeRaw`
-    SELECT 1 FROM "Experiment" WHERE "id" = (
-      SELECT "experimentId" FROM "Run" JOIN "Trial" ON "Trial"."runId" = "Run"."id"
-      WHERE "Trial"."id" = ${trialId}::uuid
-    ) FOR SHARE`;
-  const { run } = await transaction.trial.findUniqueOrThrow({
-    where: { id: trialId },
-    select: { run: { select: { experiment: { select: { state: true } } } } },
-  });
-  return run === null || run.experiment.state === 'running';
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { emptyPlan, planSchema, type Plan, type SpendingCap } from './plan.js';
 
 /**
  * Where the value of a setting comes from, the furthest from the experiment first. A project's own
@@ -15,6 +15,7 @@ const settingSchema = <T extends z.ZodType>(value: T) =>
     reset: z.object({ value, source: sourceSchema }),
   });
 
+const { shape: execution } = planSchema.shape.execution.unwrap();
 const { shape: analysis } = planSchema.shape.analysis.unwrap();
 
 const settingsSchema = z.object({
@@ -22,6 +23,7 @@ const settingsSchema = z.object({
   tasksUsed: settingSchema(z.array(z.string())),
   trialsPerMainTask: settingSchema(z.number()),
   trialsPerOtherTask: settingSchema(z.number()),
+  concurrentTrials: settingSchema(execution.concurrentTrials.unwrap()),
   confidenceLevel: settingSchema(analysis.confidenceLevel.unwrap()),
   minimumDifference: settingSchema(analysis.minimumDifference.unwrap()),
   maximumUnscored: settingSchema(analysis.maximumUnscored.unwrap()),
@@ -121,11 +123,32 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
   },
   trialsPerMainTask: trialsPer('main', 'Trials per main task'),
   trialsPerOtherTask: trialsPer('other', 'Trials per other task'),
+  concurrentTrials: {
+    name: 'Concurrent trials',
+    read: ({ execution }) => execution.concurrentTrials,
+    reset: (plan) => ({
+      ...plan,
+      execution: { ...plan.execution, concurrentTrials: emptyPlan.execution.concurrentTrials },
+    }),
+    say: (value) => amount(value),
+  },
   confidenceLevel: ofAnalysis('confidenceLevel', 'Confidence level', percent),
   minimumDifference: ofAnalysis('minimumDifference', 'Minimum difference', points),
   maximumUnscored: ofAnalysis('maximumUnscored', 'Maximum unscored trials', percent),
   groupBy: ofAnalysis('groupBy', 'Group results by', (value) => groupingNames[value]),
 };
+
+/** A spending cap in words. */
+export function sayCap({ unit, amount: most }: SpendingCap): string {
+  return unit === 'usd' ? sayUsd(most) : amount(most, ' tokens');
+}
+
+/** Dollars, with as many decimals as a small sum needs to be told from zero. */
+export function sayUsd(value: number): string {
+  if (!Number.isFinite(value)) return 'No number';
+  const digits = value === 0 || value >= 0.01 ? 2 : 6;
+  return `$${value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: digits })}`;
+}
 
 export function nameOfSetting(name: SettingName): string {
   return definitions[name].name;
@@ -166,6 +189,7 @@ export function reviewSettings(plan: Plan, tasks: PlannableTask[]): SettingsRevi
     tasksUsed: review('tasksUsed'),
     trialsPerMainTask: review('trialsPerMainTask'),
     trialsPerOtherTask: review('trialsPerOtherTask'),
+    concurrentTrials: review('concurrentTrials'),
     confidenceLevel: review('confidenceLevel'),
     minimumDifference: review('minimumDifference'),
     maximumUnscored: review('maximumUnscored'),

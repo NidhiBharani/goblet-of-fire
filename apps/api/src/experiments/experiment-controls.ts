@@ -1,15 +1,11 @@
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Database } from '../database/database.js';
-import type {
-  Experiment,
-  ExperimentState,
-  Prisma,
-  RunEventType,
-} from '../generated/prisma/client.js';
+import type { Experiment, ExperimentState, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { reasonOverLimit, ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { cancelTrials } from './experiment-trials.js';
 import { noSuchExperiment } from './no-such-experiment.js';
+import { pauseExperiment, resumeExperiment } from './run-state.js';
 
 /** An experiment can have many trials to cancel. */
 const CHANGE_LIMIT_MS = 60_000;
@@ -35,55 +31,60 @@ export class ExperimentControls {
 
   /** Starts no new trial. The trials that are going end with their results. */
   async pause(control: Control): Promise<void> {
+    const { accountId: byId } = control;
     await this.change(control, { from: ['running'], verb: 'paused' }, async (transaction, id) => {
-      await transaction.experiment.update({ where: { id }, data: { state: 'paused' } });
-      return { type: 'paused' };
+      await pauseExperiment(transaction, id, { reason: 'by_hand', byId });
     });
   }
 
   /** Goes on with the trials that have no result. */
   async resume(control: Control): Promise<void> {
+    const { accountId: byId } = control;
     await this.change(control, { from: ['paused'], verb: 'resumed' }, async (transaction, id) => {
-      await transaction.experiment.update({ where: { id }, data: { state: 'running' } });
-      return { type: 'resumed' };
+      await resumeExperiment(transaction, id, { byId });
     });
   }
 
   /** Stops the experiment for good. Every trial that has no result yet is cancelled with it. */
   async cancel(control: Control): Promise<void> {
+    const { accountId: byId } = control;
     const rule = { from: started, verb: 'cancelled' };
     await this.change(control, rule, async (transaction, id) => {
-      await transaction.experiment.update({ where: { id }, data: { state: 'cancelled' } });
+      await transaction.experiment.update({
+        where: { id },
+        data: { state: 'cancelled', pauseReason: null },
+      });
       await cancelTrials(transaction, id);
-      return { type: 'cancelled' };
+      await transaction.runEvent.create({ data: { experimentId: id, type: 'cancelled', byId } });
     });
   }
 
   /** Sets how many trials run at once, at most, from the next start on. */
   async changeConcurrentTrials(control: Control, concurrentTrials: number): Promise<void> {
+    const { accountId: byId } = control;
     const rule = { from: started, verb: 'changed' };
-    await this.change(control, rule, async (transaction, id, { concurrentTrials: before }) => {
-      if (before === concurrentTrials) return undefined;
+    await this.change(control, rule, async (transaction, id, { concurrentTrials: from }) => {
+      if (from === concurrentTrials) return;
       const limits = await this.limits.read(transaction);
       const reason = reasonOverLimit(limits, 'concurrentTrials', concurrentTrials);
       if (reason !== undefined) throw new ConflictException(reason);
       await transaction.experiment.update({ where: { id }, data: { concurrentTrials } });
-      return {
-        type: 'concurrent_trials_changed',
-        detail: `From ${String(before)} to ${String(concurrentTrials)}`,
-      };
+      const change = { from, to: concurrentTrials };
+      await transaction.runEvent.create({
+        data: { experimentId: id, type: 'concurrent_trials_changed', byId, change },
+      });
     });
   }
 
-  /** Makes one change and its run event together. Changes to one experiment take turns. */
+  /** Makes one change, with its run event. Changes to one experiment take turns. */
   private async change(
-    { projectId, experimentId: id, accountId }: Control,
+    { projectId, experimentId: id }: Control,
     { from, verb }: { from: ExperimentState[]; verb: string },
     apply: (
       transaction: Prisma.TransactionClient,
       id: string,
       experiment: Experiment,
-    ) => Promise<{ type: RunEventType; detail?: string } | undefined>,
+    ) => Promise<void>,
   ): Promise<void> {
     if (!isId(id)) throw noSuchExperiment();
     await this.database.$transaction(
@@ -95,11 +96,7 @@ export class ExperimentControls {
         if (!from.includes(experiment.state)) {
           throw new ConflictException(reasonNot(experiment.state, verb));
         }
-        const event = await apply(transaction, id, experiment);
-        if (!event) return;
-        await transaction.runEvent.create({
-          data: { ...event, experimentId: id, byId: accountId },
-        });
+        await apply(transaction, id, experiment);
       },
       { timeout: CHANGE_LIMIT_MS },
     );

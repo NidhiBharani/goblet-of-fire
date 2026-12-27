@@ -15,11 +15,11 @@ import {
   type ExperimentTrial,
   type MadeExperiment,
   type NewExperiment,
-  type RunEvent,
   type Start,
 } from './experiment.schema.js';
 import { ExperimentControls } from './experiment-controls.js';
 import { Experiments } from './experiments.js';
+import type { RunEvent } from './run-event.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
 const experimentInAddress: FindTarget = async (params, database) => {
@@ -146,7 +146,7 @@ export class ExperimentsController {
     return this.experiments.read(projectId, experimentId);
   }
 
-  /** What happened while it ran, oldest first. */
+  /** What happened while it ran, in order. Empty for a draft. */
   @Get(':experimentId/run-events')
   @Needs('experiment.view', projectInAddress)
   async runEvents(

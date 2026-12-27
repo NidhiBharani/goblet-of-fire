@@ -5,6 +5,8 @@ import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js'
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 
+const anyId: unknown = expect.any(String);
+
 const testPassword = newPassword();
 
 /** There is no orchestrator here, so what is started stays as the start left it. */
@@ -122,6 +124,20 @@ test('the lock keeps its time, and no part of the plan changes after it', async 
     }
   }
   expect(await readExperiment(engineer, address)).toEqual(locked);
+});
+
+test('the run events begin with the start, and a draft has none', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const events = async () => engineer.call('GET', `${address}/run-events`);
+  expect(await events()).toEqual({ status: 200, body: [] });
+
+  await engineer.call('POST', `${address}/start`);
+
+  const { lock } = await readExperiment(engineer, address);
+  expect(await events()).toEqual({
+    status: 200,
+    body: [{ type: 'started', id: anyId, at: lock?.at, by: 'Engineer' }],
+  });
 });
 
 test('there is a run for each config, numbered within the project', async () => {

@@ -13,7 +13,7 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
 - An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. It also sets the tasks used, the trials per task and how the results will be analysed, for that experiment only: each value says where it comes from and can be reset, and what is looser than the default is listed as a limitation.
-- Its owner or an admin locks a ready plan and runs it. Every config then runs every task the same number of times, several trials at once, in a shuffled order that mixes the configs. The Run tab shows when the plan was locked and how many trials are finished, running, waiting and not scored. The experiment is Completed when every trial has a result.
+- Its owner or an admin locks a ready plan and runs it. Every config then runs every task the same number of times, several trials at once, in a shuffled order that mixes the configs. The Run tab shows when the plan was locked and how many trials are finished, running, waiting and not scored, and lists the run events: rate limits, retries and trials that are not scored, with the reason. Experiments that run at once take turns. The experiment is Completed when every trial has a result.
 - While it runs, its owner or an admin can pause it, resume it, cancel it for good and change how many of its trials run at once. The Run tab lists each as a run event.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
@@ -106,14 +106,16 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 The database holds the order and what has finished; the queue is only the hand-off (ADR-0014). `apps/api/src/orchestrator/dispatcher.ts` puts the next trial on the queue when one of the `CONCURRENT_TRIALS` places is free and the experiment is under its own number of concurrent trials, and completes an experiment when each of its trials has a result. A trial started from a task's page takes a place too, but belongs to no run.
 
-`POST .../pause`, `.../resume` and `.../cancel`, and `PUT .../concurrent-trials`, change an experiment that has started. The API only saves the change with its run event, which `GET .../run-events` lists; the orchestrator reads what is saved:
+Running experiments take turns: a free place goes to the one that got a place longest ago, as long as it is under its own concurrent trials, which its plan sets (4 by default). While a model call waits on a rate limit, no new trial of an experiment starts on that model; the model gateway says which models those are. The next trial in the run order on another model starts instead. The trial that waits goes on when the wait is over, and the wait does not count against its time limit.
+
+`POST .../pause`, `.../resume` and `.../cancel`, and `PUT .../concurrent-trials`, change an experiment that has started. The API only saves the change with its run event, and the orchestrator reads what is saved:
 
 - After a pause no trial gets its first attempt, not even one that already has a place: starting one checks the state of the experiment under a lock that the pause waits for. A trial that is going ends with its result, retries after platform faults included.
 - Resuming goes on in the run order with the trials that have no result.
 - Concurrent trials start at 4, the default of the Settings sheet, and go up to the admin's limit. A new number counts from the next start; it stops nothing.
 - A cancel marks every trial without a result, and the attempt it has going, as `cancelled` in the same transaction. No result can be saved for them after that. The orchestrator looks about once a second, kills the container of a cancelled attempt, stores the rest of its trace and removes what it had. The change of such a trial's state is published then; that of a cancelled trial with no attempt going is not.
 
-`GET /api/projects/:projectId/experiments/:experimentId` has the lock, the pause and the counts, and `.../trials` every trial in the run order, with its state and when its first attempt started. Neither says how many trials passed.
+`GET /api/projects/:projectId/experiments/:experimentId` has the lock, the pause with its reason, and the counts, and `.../trials` every trial in the run order, with its state and when its first attempt started. `.../run-events` has its run events, in order (`apps/api/src/experiments/run-event.schema.ts`). Rate-limit waits on one model that overlap are one event, with the number of trials that waited. None of these says how many trials passed.
 
 ## Trials
 
