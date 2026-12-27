@@ -2,17 +2,23 @@
 import AuthLayout from './AuthLayout.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 
-defineProps<{ reason: string }>();
+const props = defineProps<{
+  reason: string;
+  /** The page that was asked for, where it is not the one in the address. */
+  path?: string;
+}>();
 
 function tryAgain(): void {
-  window.location.reload();
+  const { pathname, search } = window.location;
+  if (props.path && props.path !== pathname + search) window.location.assign(props.path);
+  else window.location.reload();
 }
 </script>
 
 <template>
   <AuthLayout>
     <div class="stack">
-      <h1>Platform not available</h1>
+      <h1>{{ path ? 'Page' : 'Platform' }} not available</h1>
       <ErrorNote>{{ reason }}</ErrorNote>
       <button class="button" type="button" @click="tryAgain">Try again</button>
     </div>

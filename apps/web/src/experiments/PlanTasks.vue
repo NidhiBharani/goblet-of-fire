@@ -194,7 +194,7 @@ const size = computed(() => {
     </div>
     <p>{{ size }}</p>
     <p v-if="covered.length === 0" class="muted">Tasks appear once an agent is chosen.</p>
-    <DataTable v-else class="list" :min-width="600" :max-rows="8">
+    <DataTable v-else class="list" :min-width="570" :max-rows="8">
       <thead>
         <tr>
           <th scope="col">

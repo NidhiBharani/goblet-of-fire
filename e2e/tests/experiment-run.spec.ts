@@ -28,9 +28,9 @@ async function saveDraft(
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption(`${compared}, version 1`);
+  await configs.getByLabel('Config version').selectOption(`${compared} v1`);
   await configs.getByLabel('Label').fill(compared);
   await page.getByLabel('Expected outcome').fill('The second passes more often.');
   await region(page, 'Agents').getByLabel(agent).check();

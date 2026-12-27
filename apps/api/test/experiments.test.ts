@@ -307,15 +307,13 @@ test('the same config version twice is refused, as the baseline or among the oth
   const again = (name: string) => ({ configVersionId: config(name), label: 'Again' });
 
   expect(await refusalOf({ compared: [again('House config')] })).toBe(
-    'House config, version 1 is in the plan twice.',
+    'House config v1 is in the plan twice.',
   );
   expect(await refusalOf({ compared: [again('Other model'), again('Other model')] })).toBe(
-    'Other model, version 1 is in the plan twice.',
+    'Other model v1 is in the plan twice.',
   );
   const shouted = { configVersionId: config('House config').toUpperCase(), label: 'Again' };
-  expect(await refusalOf({ compared: [shouted] })).toBe(
-    'House config, version 1 is in the plan twice.',
-  );
+  expect(await refusalOf({ compared: [shouted] })).toBe('House config v1 is in the plan twice.');
 });
 
 test('a version, task or agent of another project is refused', async () => {
@@ -697,7 +695,7 @@ test('a change to a config that the plan does not name, or two to one, are refus
     'There is a change to a config version that the plan does not name.',
   );
   expect(await refusalOfChanges([steps, { ...steps, reason: 'Again' }])).toBe(
-    'There are two changes to Fewer steps, version 1.',
+    'There are two changes to Fewer steps v1.',
   );
 });
 

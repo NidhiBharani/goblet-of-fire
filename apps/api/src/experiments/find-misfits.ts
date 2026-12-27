@@ -25,9 +25,7 @@ export function findMisfits(
     ...configVersions.flatMap(({ versionId, name, number, settings }) => {
       const reason = reasonOverLimit(limits, 'tokensPerTrial', settings.tokenBudget);
       if (reason === undefined) return [];
-      return [
-        { versionId, text: `${name}, version ${String(number)}, is over a limit. ${reason}` },
-      ];
+      return [{ versionId, text: `${name} v${String(number)} is over a limit. ${reason}` }];
     }),
     ...tasks.flatMap(({ versionId, name, networkPolicy, allowedDomains }) => {
       const tooWide = reasonTooWide(networkPolicy, limits.widestNetworkPolicy);

@@ -8,25 +8,44 @@ import { z } from 'zod';
 import { useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { useCoverage } from './coverage';
 import ConfigEditor from './ConfigEditor.vue';
 const props = defineProps<{ projectId: string; versionId?: string }>();
 const route = useRoute();
 const root = '/projects/' + props.projectId;
-const { data, failure } = useCoverage(props.projectId);
-const { data: models, failure: noModels } = useAnswer(() => '/model-entries', modelSchema.array());
-const { data: jobs, failure: noJobs } = useAnswer(() => '/model-assignments', assignmentsSchema);
-const { data: limits, failure: noLimits } = useAnswer(
-  () => '/experiment-limits',
-  limitsInForceSchema,
-);
-const { data: builds, failure: noBuilds } = useAnswer(
-  () => '/harness-builds',
-  harnessBuildListSchema,
-);
-const { data: agents, failure: noAgents } = useAnswer(() => root + '/agents', agentListSchema);
-const { data: drafts, failure: noDrafts } = useAnswer(
+const { data, failure, retry } = useCoverage(props.projectId);
+const {
+  data: models,
+  failure: noModels,
+  retry: retryModels,
+} = useAnswer(() => '/model-entries', modelSchema.array());
+const {
+  data: jobs,
+  failure: noJobs,
+  retry: retryJobs,
+} = useAnswer(() => '/model-assignments', assignmentsSchema);
+const {
+  data: limits,
+  failure: noLimits,
+  retry: retryLimits,
+} = useAnswer(() => '/experiment-limits', limitsInForceSchema);
+const {
+  data: builds,
+  failure: noBuilds,
+  retry: retryBuilds,
+} = useAnswer(() => '/harness-builds', harnessBuildListSchema);
+const {
+  data: agents,
+  failure: noAgents,
+  retry: retryAgents,
+} = useAnswer(() => root + '/agents', agentListSchema);
+const {
+  data: drafts,
+  failure: noDrafts,
+  retry: retryDrafts,
+} = useAnswer(
   () => root + '/drafts',
   z.array(
     z.object({
@@ -59,7 +78,13 @@ const problem = computed(
 );
 </script>
 <template>
-  <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+  <PageFailure
+    v-if="problem"
+    title="Config editor"
+    :retry="[retry, retryModels, retryJobs, retryLimits, retryBuilds, retryAgents, retryDrafts]"
+    ><template #breadcrumb><RouterLink :to="root + '/configs'">Configs</RouterLink></template
+    >{{ problem }}</PageFailure
+  >
   <LoadingState v-else-if="!models || !jobs || !limits || !data || !builds || !drafts || !agents" />
   <ErrorNote v-else-if="versionId && !source">This version is unavailable.</ErrorNote>
   <ErrorNote v-else-if="!builds.length || !models.some((m) => m.state === 'approved')"
