@@ -119,6 +119,7 @@ export const validationSchema = z.object({
       outcome: z.enum(['passed', 'failed', 'warning', 'not_run']),
       detail: z.string(),
       judgeCalibrated: z.boolean().optional(),
+      trialIds: z.array(z.guid()).optional(),
       grade: z.custom<GradeResult>(isGradeResult).nullable(),
     }),
   ),

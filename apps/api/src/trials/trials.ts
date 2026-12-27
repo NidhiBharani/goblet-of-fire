@@ -48,9 +48,17 @@ export class Trials {
   ) {}
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
-  async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
-    const terms = await this.checkVersions(projectId, versions);
-    const { id } = await this.plan(projectId, versions, startedById, terms);
+  async start(
+    projectId: string,
+    versions: NewTrial & { memoryPilot?: true },
+    startedById: string,
+    pilot = false,
+  ): Promise<{ id: string }> {
+    const terms = await this.checkVersions(projectId, versions, pilot);
+    const { id } = await this.plan(projectId, versions, startedById, {
+      ...terms,
+      ...(versions.memoryPilot ? { memoryPilot: true as const } : {}),
+    });
     try {
       await this.queue.add(id);
     } catch (error) {
@@ -68,7 +76,11 @@ export class Trials {
     return { id };
   }
 
-  private async checkVersions(projectId: string, { configVersionId, taskVersionId }: NewTrial) {
+  private async checkVersions(
+    projectId: string,
+    { configVersionId, taskVersionId }: NewTrial,
+    pilot: boolean,
+  ) {
     const [config, task] = await Promise.all([
       this.database.configVersion.findUnique({
         where: { id: configVersionId, config: { projectId } },
@@ -84,9 +96,7 @@ export class Trials {
 
     if (Array.isArray(task.criteria) && task.criteria.length)
       requireJudge(await judgeChoice(this.database));
-    if (Array.isArray(task.sessions) && task.sessions.length > 1)
-      throw new ConflictException('Running several sessions needs TSK-03.');
-    if (!['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
+    if (!pilot && !['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
     if (reason !== undefined) {

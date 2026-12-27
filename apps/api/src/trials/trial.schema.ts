@@ -47,6 +47,7 @@ export type TrialResult = z.infer<typeof trialResultSchema>;
 
 /** What one trial may use. It is saved with the trial when it is made, and never changes. */
 export const trialTermsSchema = z.object({
+  memoryPilot: z.literal(true).optional(),
   /** Waiting on a rate limit does not count. */
   timeLimitMinutes: z.number().positive(),
   processors: z.number().positive(),
