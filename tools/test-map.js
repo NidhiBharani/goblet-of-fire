@@ -1,0 +1,151 @@
+// One vocabulary across all seams. A file with several tags runs once in a full check.
+export const modules = [
+  'experiments',
+  'results',
+  'configs',
+  'models',
+  'tasks',
+  'reviews',
+  'reports',
+  'chat',
+  'accounts',
+  'platform',
+];
+export const roles = ['admin', 'engineer', 'author', 'reviewer', 'decision-maker'];
+
+// First matching rule wins. More specific entries precede shared directories.
+const sources = [
+  [/^apps\/(api|web)\/src\/experiments\/(Report|RunMatrix)/, 'reports'],
+  [
+    /^apps\/(api|web)\/src\/experiments\/(.*(result|verdict|failure|validity|calibration|diagnosis)|trial|comparison-request|insight|spend|task-groups|CostAndSpend|ScoreVersions|TaskChanges|GroupResults|RateComparison|LowSignalTasks|ExploratoryComparison)/i,
+    'results',
+  ],
+  [/^apps\/(api|web)\/src\/(experiments|experiment-limits)\//, 'experiments'],
+  [/^apps\/(api|web)\/src\/trials\//, 'results'],
+  [/^apps\/api\/src\/orchestrator\//, 'results experiments'],
+  [/^apps\/(api|web)\/src\/(agents|configs|profiles)\//, 'configs'],
+  [/^apps\/(api|web)\/src\/(adapters|capabilities|models)\//, 'models'],
+  [
+    /^apps\/web\/src\/tasks\/(Judge|judges|Calibration|Rubric|ReplyMarks|Disagreement|SendReview)/,
+    'reviews',
+  ],
+  [/^apps\/(api|web)\/src\/tasks\/|^tasks\/|^python\/run_checks.py$/, 'tasks'],
+  [/^apps\/(api|web)\/src\/(reviews|judge)\//, 'reviews'],
+  [/^apps\/(api|web)\/src\/(reports|trail)\//, 'reports'],
+  [/^apps\/(api|web)\/src\/chat\//, 'chat'],
+  [/^apps\/(api|web)\/src\/(accounts|people|email|sharing)\//, 'accounts'],
+  [
+    /^apps\/web\/src\/access\/(AccountPage|SignInPage|SetPasswordPage|EmailChoices|RequestPage)/,
+    'accounts',
+  ],
+  [/^apps\/(api|web)\/src\/(platform|projects|status|project-settings|setup)\//, 'platform'],
+  [
+    /^apps\/(api|web)\/src\/(database|redis|secrets|api|access|ui|shell)\/|^apps\/(api|web)\/src\/[^/]+$/,
+    '*',
+  ],
+  [/^apps\/gateway\//, 'models results reviews chat experiments'],
+  [/^apps\/egress-proxy\//, 'results platform experiments'],
+  [/^apps\/canned-model\//, '*'],
+  [/^python\/grading\/src\/grading\/checks\.py$/, 'tasks'],
+  [/^python\/grading\/src\/grading\/judge\.py$/, 'reviews tasks'],
+  [/^python\/grading\/src\/grading\/planner\.py$/, 'experiments results'],
+  [
+    /^python\/grading\/src\/grading\/(comparison|permutation|simulation|secondary_figures|statistical_calibration)/,
+    'results',
+  ],
+  [/^python\/grading\//, 'experiments results tasks reviews'],
+  [/^python\/(adapter_kit|harnesses)\//, 'models experiments results tasks chat platform'],
+  [
+    /^(python\/(runner|contracts)\/|packages\/contracts\/|apps\/api\/prisma\/|apps\/api\/test\/|e2e\/|tools\/|.*compose[^/]*\.ya?ml$)/,
+    '*',
+  ],
+  [
+    /^(package\.json|pnpm-.*|Dockerfile|python\/(Dockerfile|pyproject.toml|uv.lock)|tsconfig.base.json|apps\/api\/vitest.config.ts)$/,
+    '*',
+  ],
+];
+
+// Part, module tags, files. Names are relative to the seam's directory, without extensions.
+const rows = [
+  [
+    'api',
+    'experiments',
+    'control-experiment copy-experiment execution-settings experiment-limits experiment-options experiments presets start-experiment test-experiments',
+  ],
+  ['api-size', 'experiments', 'sample-size'],
+  ['api', 'results', 'trial-progress trials'],
+  ['api', 'configs platform', 'building'],
+  ['api', 'models', 'adapters models proxy-link'],
+  ['api', 'tasks', 'task-imports test-tasks'],
+  ['api', 'reviews', 'reviewed'],
+  ['api', 'reports', 'trail'],
+  ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
+  ['api', 'platform', 'demo health sample-project seeded-project start-up status upgrade'],
+  ['trials-1', 'experiments', 'experiment-run'],
+  ['trials-2', 'results reports', 'experiment-results'],
+  ['trials-3', 'results', 'orchestrator'],
+  ['trials-4', 'tasks', 'samples'],
+  ['trials-4', 'reviews', 'reviews judge'],
+  ['trials-5', 'chat', 'chat'],
+  ['trials-5', 'results', 'network-policies model-calls'],
+  ['trials-5', 'platform', 'interrupted record-demo'],
+  [
+    'browser-1',
+    'experiments',
+    'experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
+  ],
+  ['browser-2', 'results reports', 'experiment-results'],
+  ['browser-3', 'results', 'trial statistical-calibration'],
+  ['browser-4', 'reviews', 'reviews'],
+  ['browser-4', 'tasks reviews', 'tasks'],
+  ['browser-5', 'accounts', 'accounts refusals'],
+  ['browser-5', 'configs', 'configs'],
+  ['browser-5', 'models', 'models runner-images'],
+  ['browser-5', 'chat', 'chat'],
+  ['browser-5', 'platform', 'navigation platform project-defaults projects status left-behind'],
+  ['python', 'experiments', 'sample_size'],
+  ['python', 'results', 'compare pass_rates secondary_figures statistical_calibration'],
+  ['python', 'reviews', 'judge'],
+  ['python', 'tasks', 'grade health'],
+];
+export function inventory(files) {
+  const tests = new Map();
+  function add(file, part, tags) {
+    if (tests.has(file)) throw Error('Duplicate test file ' + file);
+    tests.set(file, { file, part, tags: tags.split(' ') });
+  }
+  for (const [part, tags, names] of rows)
+    for (const name of names.split(' ')) {
+      const file = part.startsWith('browser')
+        ? 'e2e/tests/' + name + '.spec.ts'
+        : part === 'python'
+          ? 'python/grading/tests/test_' + name + '.py'
+          : 'apps/api/test/' + name + '.test.ts';
+      add(file, part, tags);
+    }
+  for (const role of roles) add('e2e/tests/' + role + '-journey.spec.ts', 'journeys', role);
+  add('e2e/clean-clone/first-start.spec.ts', 'browser-clean', 'platform');
+  for (const file of files) {
+    if (/^python\/(harnesses\/[^/]+|adapter_kit)\/tests\/test_.*\.py$/.test(file))
+      add(file, 'harness', 'models');
+    if (/^(python\/harnesses\/[^/]+\/tests|apps\/api\/test)\/trial-api.test.ts$/.test(file))
+      add(file, 'trials-5', 'models');
+    if (/^apps\/(gateway|canned-model)\/test\/.*\.test.ts$/.test(file)) add(file, 'node', 'models');
+    if (file === 'packages/contracts/test/contracts.test.ts') add(file, 'node', 'platform');
+    if (file === 'python/contracts/tests/test_contracts.py') add(file, 'python', 'platform');
+  }
+  return tests;
+}
+export function affected(file, tests) {
+  return tests.get(file)?.tags ?? sources.find(([pattern]) => pattern.test(file))?.[1].split(' ');
+}
+export function isTest(file) {
+  return /^(apps|packages|python|e2e)\/.*(\.(test|spec)\.[cm]?[jt]sx?$|\/(test_[^/]+|[^/]+_test)\.py$)/.test(
+    file,
+  );
+}
+export function isSource(file) {
+  return /^(apps|packages)\/[^/]+\/src\/|^python\/[^/]+\/src\/|^python\/harnesses\/[^/]+\//.test(
+    file,
+  );
+}

@@ -1,3 +1,4 @@
+import { timed } from '../tools/platform.js';
 import { randomBytes } from 'node:crypto';
 import { compose, publishedAddress, removeRunnerImages, removeTrials } from './compose.js';
 
@@ -6,7 +7,7 @@ import { compose, publishedAddress, removeRunnerImages, removeTrials } from './c
  * project name and a port Docker picks, so runs on one machine never meet. Tests inherit the
  * environment set here.
  */
-export function startPlatform(kind: string, ...upOptions: string[]): () => void {
+export function startPlatform(kind: 'clean' | 'e2e'): () => void {
   const project = `gof-${kind}-${randomBytes(4).toString('hex')}`;
   Object.assign(process.env, {
     COMPOSE_PROJECT_NAME: project,
@@ -22,14 +23,17 @@ export function startPlatform(kind: string, ...upOptions: string[]): () => void 
     removeRunnerImages(project);
   };
   try {
-    compose('up', ...upOptions, '--wait', '--wait-timeout', '180');
+    if (kind === 'e2e')
+      timed('build', () => {
+        compose('build');
+      });
+    timed('start', () => {
+      compose('up', '--wait', '--wait-timeout', '180');
+    });
     process.env['PLATFORM_URL'] = publishedAddress();
   } catch (error) {
-    try {
-      compose('logs');
-    } finally {
-      remove();
-    }
+    // The migration log contains a one-time link.
+    remove();
     throw error;
   }
   return remove;
