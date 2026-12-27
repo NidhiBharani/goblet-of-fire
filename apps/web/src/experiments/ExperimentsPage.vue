@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvaluationTabs from '../reports/EvaluationTabs.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -116,6 +117,7 @@ async function create(): Promise<void> {
       </form></template
     >
   </PageHead>
+  <EvaluationTabs :project-id />
   <ErrorNote v-if="refusal ?? failure">{{ refusal ?? failure }}</ErrorNote>
   <LoadingState v-else-if="!experiments" />
   <EmptyState v-if="experiments?.length === 0" title="No experiments yet">
