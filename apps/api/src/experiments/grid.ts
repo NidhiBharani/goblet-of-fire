@@ -168,6 +168,7 @@ export async function buildGrid(
       versionId: t.id,
       hasRubric: Array.isArray(t.criteria) && !!t.criteria.length,
     })),
+    limits,
     defaultJudgeId: (await currentJudge(db))?.modelEntryId,
   });
   if (ownerId)

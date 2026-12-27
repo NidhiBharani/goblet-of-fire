@@ -237,12 +237,12 @@ export class WholePlatform {
    * before it comes to the attempts. `letItBeGraded` lets the grading service answer. The order comes
    * from locks on the database, and nothing is written:
    *
-   * 1. A lock on the trial's row stops the orchestrator at the last step of saving the grade. By then
-   *    it has written the attempt. Others still read all of it as it was before.
+   * 1. A share lock lets the grader read the attempt and blocks its update.
+   *    The grader now takes the trial row lock before it writes the attempt.
    * 2. A lock on the table of attempts is asked for. It waits for the orchestrator.
    * 3. The read finds the trial, and at the attempts it waits behind the second lock.
    *
-   * Letting the row go saves the grade, then gives and ends the second lock, and then the read goes on.
+   * Releasing the share lock saves the grade, then gives and ends the second lock, and then the read goes on.
    */
   async readTrialWhileGraded(id: string, letItBeGraded: () => Promise<void>): Promise<TrialAnswer> {
     const api = await this.addressInside(`${this.name}-api-1`);
@@ -250,14 +250,14 @@ export class WholePlatform {
       const { lock, read } = await database.$transaction(
         async (transaction) => {
           await transaction.$queryRaw`
-            SELECT 1 FROM "Trial" WHERE "id" = ${id}::uuid FOR NO KEY UPDATE`;
+            LOCK TABLE "Attempt" IN SHARE MODE`;
           await letItBeGraded();
           await waitForRow(
             'The orchestrator never came to the last step of saving the grade',
             () => transaction.$queryRaw`
-              SELECT 1 FROM pg_locks AS held JOIN pg_locks AS awaited USING ("pid")
+              SELECT 1 FROM pg_locks AS held
               WHERE held."relation" = '"Attempt"'::regclass AND held."mode" = 'RowExclusiveLock'
-                AND held."granted" AND NOT awaited."granted"`,
+                AND NOT held."granted"`,
           );
           const lock = database.$transaction(
             async (other) => other.$executeRaw`LOCK TABLE "Attempt" IN ACCESS EXCLUSIVE MODE`,

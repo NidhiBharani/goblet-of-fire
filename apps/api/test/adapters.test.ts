@@ -105,6 +105,11 @@ test('the adapters section explains failed and missing checks and neither build 
       (await admin.call('GET', `/api/projects/${projectId}/config-versions`)).body,
     );
     if (!house) throw new Error('Expected a sample version');
+    const paired = await makeDraft(admin, projectId, { main: ['Order total'], compared: [] });
+    expect(
+      (await readExperiment(admin, paired)).review.readiness.map((c) => c.text).join(),
+    ).toContain('unavailable');
+    expect((await admin.call('POST', paired + '/start')).status).toBe(409);
     for (const release of sections.flatMap(({ builds }) => builds)) {
       const saved = await admin.call('PUT', address, {
         name: 'Try a build',
@@ -113,7 +118,7 @@ test('the adapters section explains failed and missing checks and neither build 
           {
             configVersionId: house.versionId,
             modelEntryId: house.modelEntryId,
-            settings: house.settings,
+            settings: { ...house.settings, memoryMode: 'off' },
             harnessBuildId: release.id,
             reason: 'Check the build',
           },

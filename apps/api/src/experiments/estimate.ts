@@ -25,7 +25,7 @@ const figures = {
 export interface EstimateBasis {
   tasks: { versionId: string; hasRubric?: boolean }[];
   defaultJudgeId?: string | null | undefined;
-  workerLimit?: number | undefined;
+  limits?: { workerLimit?: number | undefined } | null;
 }
 export function judgeAllowance(calls: number, price?: Price) {
   const inputTokens = 1000 * calls,
@@ -69,6 +69,7 @@ export const estimateSchema = z.object({
     }),
   ),
   costFormula: z.string(),
+  effectiveConcurrency: z.number().optional(),
   timeFormula: z.string(),
   ...figures,
 });
@@ -133,7 +134,10 @@ export function estimatePlan(
     modelEntryId,
   };
   const lines = calls ? [...configs, judge] : configs;
-  const { concurrentTrials } = plan.execution;
+  const concurrentTrials = Math.min(
+    plan.execution.concurrentTrials,
+    basis.limits?.workerLimit ?? Infinity,
+  );
   const time = configs
     .map(({ averages }) => `${String(trials)} × ${String(averages.seconds)}`)
     .join(' + ');
@@ -143,6 +147,9 @@ export function estimatePlan(
     costFormula: lines
       .map(({ costUsd }) => (costUsd === null ? 'unknown' : '$' + String(costUsd)))
       .join(' + '),
+    ...(concurrentTrials < plan.execution.concurrentTrials
+      ? { effectiveConcurrency: concurrentTrials }
+      : {}),
     timeFormula: `(${time || '0'}) / ${String(concurrentTrials)}`,
     costUsd: lines.reduce<number | null>(
       (sum, { costUsd }) => (sum === null || costUsd === null ? null : sum + costUsd),

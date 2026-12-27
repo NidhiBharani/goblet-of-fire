@@ -53,6 +53,7 @@ export const limitsInForceSchema = limitsVersionSchema.extend({
   /** For each limit, the save that gave it the value it has now. */
   lastSet: z.record(experimentLimitsSchema.keyof(), doneSchema),
   /** Under No internet the list of addresses must be empty. */
+  workerLimit: z.number().optional(),
   widestNetworkPolicy: networkPolicySchema,
 });
 export type LimitsInForce = z.infer<typeof limitsInForceSchema>;
