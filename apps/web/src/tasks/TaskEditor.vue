@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionNote from '../ui/ActionNote.vue';
 import FormField from '../ui/FormField.vue';
 import AppNote from '../ui/AppNote.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -49,6 +50,18 @@ const task = ref<TaskSummary>(),
 const basedOn = ref<string | null>(null),
   newer = ref<TaskVersionAnswer>(),
   problems = ref<Refusal['problems']>();
+const latest = ref<TaskVersionAnswer>();
+const impact = computed(() => {
+  const previous = newer.value ?? latest.value;
+  const current = draft.value;
+  if (!previous || !current) return 'No earlier results.';
+  const changed = parts.filter((part) => describe(previous, part) !== describe(current, part));
+  if (changed.includes('question')) return 'Rerun this task. The question changed.';
+  if (!changed.length) return 'No change to earlier results.';
+  return changed.every((part) => part === 'checks')
+    ? 'Rescore saved replies for free.'
+    : 'Rescore saved replies.';
+});
 const reply = ref('');
 const tryResult = z.object({
   rubric: z.custom<RubricResult>(isRubricResult).nullable(),
@@ -75,6 +88,11 @@ watch(
         answer: privateDraftSchema,
         body: t.hasMyDraft ? undefined : { fromVersionId: t.versionId },
       });
+      latest.value = t.versionId
+        ? await callApi('GET', base.value + '/task-versions/' + t.versionId, {
+            answer: taskVersionSchema,
+          })
+        : undefined;
       basedOn.value = saved.basedOnVersionId;
       task.value = t;
       originalMode = t.reviewMode;
@@ -158,7 +176,8 @@ function tryReply() {
 }
 </script>
 <template>
-  <ErrorNote v-if="failure || agentError">{{ failure || agentError }}</ErrorNote>
+  <ErrorNote v-if="agentError">{{ agentError }}</ErrorNote>
+  <ActionNote v-if="!draft" :failure />
   <LoadingState v-if="busy && !draft" />
   <template v-if="task && draft">
     <PageHead :title="task.name"
@@ -178,10 +197,10 @@ function tryReply() {
           <button class="button primary" :disabled="busy" @click="save(true)">
             {{ newer ? 'Save over newer version' : 'Save version' }}
           </button>
-        </div></template
-      >
+          <ActionNote :failure :notice /></div
+      ></template>
     </PageHead>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <AppNote>Effect on results · {{ impact }}</AppNote>
     <ErrorNote v-if="problems"
       ><p v-for="(problem, i) in problems" :key="i">
         {{ problem.field }} · {{ problem.message }}

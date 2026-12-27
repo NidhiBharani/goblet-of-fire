@@ -102,6 +102,8 @@ export const pageSchema = z.object({
 });
 export type Page = z.infer<typeof pageSchema>;
 export const shareSchema = pageSchema.extend({
+  version: z.int().positive().optional(),
+  'awaiting-diagnosis': z.enum(['counted-as-failures', 'left-out']).optional(),
   toAccountId: z.guid(),
   message: typedText.max(500).default(''),
 });

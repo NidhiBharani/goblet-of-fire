@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import ActionNote from '../ui/ActionNote.vue';
 import type { Page } from '@goblet/api/email';
+import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { ref } from 'vue';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import ShareDelivery from './ShareDelivery.vue';
@@ -15,8 +16,10 @@ const props = defineProps<{
   type: Page['type'];
   id: string;
   rescore?: boolean;
+  version?: number;
 }>();
 const session = useSession();
+const { choice } = useAwaitingDiagnosis();
 const recipients = z.array(z.object({ id: z.guid(), name: z.string(), email: z.string() }));
 const people = ref<z.infer<typeof recipients>>([]);
 const toAccountId = ref(''),
@@ -46,6 +49,7 @@ function send() {
       id: props.id,
       toAccountId: toAccountId.value,
       message: message.value,
+      ...(props.version ? { version: props.version, 'awaiting-diagnosis': choice.value } : {}),
     };
     const result = await callApi('POST', base() + '/shares', {
       body,
@@ -69,7 +73,6 @@ function send() {
     :title="rescore ? 'Request rescoring from an Engineer' : `Share ${type} by email`"
     @close="open = false"
   >
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <ShareDelivery v-if="sent" :path="base() + '/shares/' + sent" />
     <form v-else id="share" class="stack" @submit.prevent="send">
       <FormField v-slot="{ field }" label="Recipient">
@@ -91,6 +94,7 @@ function send() {
       </FormField>
     </form>
     <template #actions="{ close }">
+      <ActionNote :failure />
       <button v-if="!sent" class="button primary" form="share" :disabled="busy || !toAccountId">
         Send email
       </button>

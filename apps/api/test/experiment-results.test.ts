@@ -199,6 +199,46 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     notes: 'Updated',
   });
   expect(await get(report + '/versions/1')).toEqual(first);
+  expect(await get(report)).toMatchObject({ latestVersion: 2 });
+  const toAccountId = z
+    .object({ account: z.object({ id: z.string() }) })
+    .parse((await platform.engineer.call('GET', '/api/session')).body).account.id;
+  const share = {
+    type: 'report',
+    id: address.split('/').at(-1),
+    toAccountId,
+    message: 'Read the first version',
+    'awaiting-diagnosis': 'left-out',
+  };
+  const shares = '/api/projects/' + platform.project + '/shares';
+  expect((await platform.admin.call('POST', shares, { ...share, version: 3 })).status).toBe(404);
+  const role = z.object({ id: z.guid() }).parse(
+    (
+      await platform.admin.call('POST', '/api/roles', {
+        name: 'Other reports',
+        grants: { 'experiment.view': 'not-own', 'report.edit': 'not-own' },
+      })
+    ).body,
+  );
+  const person = '/api/projects/' + platform.project + '/people/' + toAccountId;
+  const choose = (on: boolean) =>
+    platform.engineer.call('PUT', '/api/account/emails', [{ kind: 'shared_page', on }]);
+  try {
+    expect((await platform.admin.call('PUT', person, { roles: [role.id] })).status).toBe(204);
+    expect((await platform.engineer.call('GET', report)).body).toMatchObject({
+      state: 'draft',
+      latestVersion: 2,
+    });
+    expect((await platform.engineer.call('GET', report + '/versions/1')).body).toEqual(first);
+    expect((await choose(false)).status).toBe(200);
+    expect((await platform.admin.call('POST', shares, { ...share, version: 1 })).status).toBe(422);
+    expect((await choose(true)).status).toBe(200);
+    expect((await platform.admin.call('POST', shares, { ...share, version: 1 })).status).toBe(202);
+  } finally {
+    await choose(true);
+    await platform.admin.call('PUT', person, { roles: ['engineer'] });
+    await platform.admin.call('DELETE', '/api/roles/' + role.id);
+  }
   const row = z.object({
     id: z.string(),
     number: z.number(),

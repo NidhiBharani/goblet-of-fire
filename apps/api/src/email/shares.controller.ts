@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { customRoles } from '../platform/roles.js';
 import { z } from 'zod';
-import { checkTarget } from '../access/access.guard.js';
+import { checkTarget, covers } from '../access/access.guard.js';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -47,7 +47,12 @@ async function recipients(
   engineersOnly = false,
 ): Promise<Recipient[]> {
   const { permission } = pages[type];
-  checkTarget(caller, permission, { projectId });
+  const report =
+    type === 'report'
+      ? await tx.experiment.findFirst({ where: { id, projectId }, select: { ownerId: true } })
+      : null;
+  const target = { projectId, ...report };
+  checkTarget(caller, permission, target);
   const select = { id: true } as const;
   const where = { id, projectId };
   if (
@@ -57,8 +62,7 @@ async function recipients(
     throw new NotFoundException();
   if (type === 'trial' && !(await tx.trial.findFirst({ where, select })))
     throw new NotFoundException();
-  if (type === 'report' && !(await tx.experiment.findFirst({ where, select })))
-    throw new NotFoundException();
+  if (type === 'report' && !report) throw new NotFoundException();
   if (type === 'review' && !(await tx.taskReview.findFirst({ where, select })))
     throw new NotFoundException();
   const people = await tx.account.findMany({
@@ -85,7 +89,7 @@ async function recipients(
     .filter(
       (person) =>
         platformGrants(person)[permission] === 'yes' ||
-        projectGrants({ ...person, custom }, projectId)[permission] === 'yes',
+        covers(projectGrants({ ...person, custom }, projectId)[permission], person, target),
     )
     .map(({ id, name, email }) => ({ id, name, email }));
 }
@@ -122,6 +126,16 @@ export class SharesController {
       if (!to) throw new UnprocessableEntityException('Choose a person who can open this page.');
       const path = '/projects/' + projectId + '/' + pages[input.type].path(input.id);
       const link = new URL(path, this.settings.publicUrl);
+      if (input.type === 'report' && input.version !== undefined) {
+        const published = await tx.reportVersion.findFirst({
+          where: { experimentId: input.id, number: input.version },
+          select: { number: true },
+        });
+        if (!published) throw new NotFoundException();
+        link.searchParams.set('version', String(input.version));
+        if (input['awaiting-diagnosis'] === 'left-out')
+          link.searchParams.set('awaiting-diagnosis', 'left-out');
+      }
       const queued = await Emails.queue(tx, {
         kind: 'shared_page',
         projectId,
