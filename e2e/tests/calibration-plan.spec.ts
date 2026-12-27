@@ -1,0 +1,26 @@
+import { expect, test } from '@playwright/test';
+import { signIn } from '../sign-in.js';
+test('Validity is unavailable while an Engineer prepares a draft', async ({ page }) => {
+  const region = (name: string) => page.getByRole('region', { name });
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Experiments' }).click();
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Calibration draft');
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Calibration draft' })).toBeVisible();
+  await expect(tabs.getByText('Validity')).toHaveAttribute('aria-disabled', 'true');
+  const configs = region('Configs');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
+  await configs.getByRole('button', { name: 'Add config' }).click();
+  await configs.getByLabel('Config version').selectOption('Second model v1');
+  await configs.getByLabel('Label').fill('Second model');
+  await page.getByLabel('Expected outcome').fill('The second model remembers more.');
+  await region('Agents').getByLabel('Shop assistant').check();
+  const tasks = region('Tasks');
+  await tasks.getByRole('checkbox', { name: 'Main all shown' }).check();
+  await tasks.getByLabel('Trials per main task').fill('1');
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+});

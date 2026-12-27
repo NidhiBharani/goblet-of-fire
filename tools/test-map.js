@@ -92,7 +92,7 @@ const rows = [
   [
     'browser-1',
     'experiments',
-    'recall-plan experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
+    'calibration-plan recall-plan experiment-controls experiment-limits experiment-plan experiment-presets experiment-run experiment-settings experiments-copy sample-size',
   ],
   ['browser-2', 'results reports', 'experiment-results'],
   ['browser-3', 'results', 'recall-results trial statistical-calibration'],
