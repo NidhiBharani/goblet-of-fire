@@ -35,6 +35,7 @@ const environment = z
     RESET_LINK_HOURS: optional(z.coerce.number().positive().default(1)),
     INVITATION_LINK_DAYS: optional(z.coerce.number().positive().default(7)),
     SESSION_DAYS: optional(z.coerce.number().positive().default(7)),
+    CONCURRENT_TRIALS: optional(z.coerce.number().int().positive().default(4)),
     WIDEST_NETWORK_POLICY: optional(networkPolicySchema.default('no_internet')),
     TRIAL_TIME_LIMIT_MINUTES: optional(z.coerce.number().pipe(terms.timeLimitMinutes).default(10)),
     TRIAL_PROCESSORS: optional(z.coerce.number().pipe(terms.processors).default(2)),
@@ -72,6 +73,7 @@ const environment = z
     invitationLinkDays: env.INVITATION_LINK_DAYS,
     sessionDays: env.SESSION_DAYS,
     /** A trial of a task version that asks for more is refused. */
+    workerLimit: env.CONCURRENT_TRIALS,
     widestNetworkPolicy: env.WIDEST_NETWORK_POLICY,
     /** The terms of a trial, in an experiment or not. */
     defaultTrialTerms: {

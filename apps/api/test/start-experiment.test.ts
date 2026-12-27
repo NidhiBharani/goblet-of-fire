@@ -647,3 +647,16 @@ test('publishing a smaller set leaves a run pinned and excludes outside versions
     ).status,
   ).toBe(400);
 });
+
+test('a duration estimate cannot use more places than the workers have', async () => {
+  const draft = await makeDraft(engineer, project, {
+    ...small,
+    execution: { concurrentTrials: 8 },
+  });
+  const { estimate } = await readExperiment(engineer, draft);
+  expect(estimate).toMatchObject({
+    effectiveConcurrency: 4,
+    seconds: 35.625,
+    timeFormula: '(1 × 71.25 + 1 × 71.25) / 4',
+  });
+});

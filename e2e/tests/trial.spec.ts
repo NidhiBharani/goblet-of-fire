@@ -1,3 +1,4 @@
+import { attemptReason } from '../../apps/web/src/ui/words.js';
 import { scriptAdapter } from '../adapter-fixtures.js';
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -367,4 +368,13 @@ test('a stopped trial shows before and after, with sizes alone for binary conten
   const changed = files.locator('details').filter({ hasText: 'changed.txt' });
   await changed.locator('summary').click();
   await expect(changed.locator('pre')).toHaveText(['before', 'after']);
+});
+
+test('the attempt list and run log explain a container refusal without daemon text', () => {
+  expect(
+    attemptReason('Docker refused: all predefined address pools have been fully subnetted'),
+  ).toBe('Container failed to start.');
+  expect(attemptReason('The container ended with code 143.')).toBe(
+    'The container ended with code 143.',
+  );
 });

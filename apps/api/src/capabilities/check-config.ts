@@ -1,3 +1,4 @@
+import { requireBuild } from '../adapters/builds.js';
 import { settingNames, configSettingsSchema } from '../configs/config.schema.js';
 import { refusals, type Refusal } from './allowed-options.js';
 import { BadRequestException } from '@nestjs/common';
@@ -117,6 +118,7 @@ export function refuseInvalid(reasons: Refusal[]) {
 
 export async function trialVersions(database: Prisma.TransactionClient, configVersionId: string) {
   const config = await database.configVersion.findUniqueOrThrow({ where: { id: configVersionId } });
+  await requireBuild(database, config.harnessBuildId);
   const checked = await inspectConfig(database, {
     ...config,
     settings: configSettingsSchema.parse(config.settings),

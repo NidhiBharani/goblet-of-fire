@@ -1,3 +1,7 @@
+export function attemptReason(reason: string) {
+  return reason.startsWith('Docker refused:') ? 'Container failed to start.' : reason;
+}
+
 const harnesses: Record<string, string> = { hermes: 'Hermes', opencode: 'OpenCode', pi: 'Pi' };
 
 /** A harness as people write it. The API knows it by the name of its adapter. */

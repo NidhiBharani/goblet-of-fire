@@ -296,6 +296,8 @@ describe('with the default limits', () => {
       state: 'fault',
       ending: 'not_scored_container_fault',
       reason: first?.reason,
+      cutOffAfter: 0,
+      steps: [],
       output: null,
       networkUse: null,
       totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
@@ -1181,6 +1183,8 @@ checks:
     expect(lastAttempt(trial).output?.changedFiles).toContainEqual({
       path: 'binary.dat',
       content: null,
+      size: 1,
+      omitted: 'not_text',
     });
     expect(trial).toMatchObject({
       result: 'passed',
