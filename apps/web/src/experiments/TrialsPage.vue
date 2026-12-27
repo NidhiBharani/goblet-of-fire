@@ -164,14 +164,14 @@ const narrowedTo = computed(() => {
         </p>
       </div>
       <p v-if="!rows.length" class="muted">No matching trials.</p>
-      <DataTable v-else class="trials" :min-width="640" :max-rows="20">
+      <DataTable v-else class="trials" :max-rows="20">
         <thead>
           <tr>
             <th>Task</th>
             <th>Trial</th>
             <th>Result</th>
-            <th>Config</th>
-            <th>Failure category</th>
+            <th class="wide">Config</th>
+            <th class="wide">Failure category</th>
           </tr>
         </thead>
         <tbody>
@@ -179,6 +179,11 @@ const narrowedTo = computed(() => {
             <th scope="row">
               <b v-if="trial.demo">Demo · </b>{{ trial.taskName }}
               <span v-if="!trial.main" class="muted">other task</span>
+              <ConfigName
+                class="narrow muted"
+                :name="labels.name(trial.configVersionId)"
+                :place="labels.place(trial.configVersionId)"
+              />
             </th>
             <td class="trial">
               <RouterLink
@@ -199,14 +204,17 @@ const narrowedTo = computed(() => {
               >
                 left out</span
               >
+              <p v-if="trial.category" class="narrow muted">
+                Category: {{ categoryNames[trial.category] }}
+              </p>
             </td>
-            <td>
+            <td class="wide">
               <ConfigName
                 :name="labels.name(trial.configVersionId)"
                 :place="labels.place(trial.configVersionId)"
               />
             </td>
-            <td>
+            <td class="wide">
               <template v-if="trial.category">{{ categoryNames[trial.category] }}</template>
             </td>
           </tr>
@@ -220,6 +228,31 @@ const narrowedTo = computed(() => {
 /* A row is as high as its badge. */
 .trials {
   --lines: 1.18;
+}
+
+/* On a phone the config stands under the task and the category under the result, all in view. */
+.trials .narrow {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .trials {
+    --lines: 3;
+  }
+
+  .wide {
+    display: none;
+  }
+
+  .trials .narrow {
+    display: flex;
+  }
+}
+
+@media (min-width: 861px) {
+  .trials :deep(table) {
+    min-width: 640px;
+  }
 }
 
 .trial {

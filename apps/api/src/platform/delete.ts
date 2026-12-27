@@ -58,6 +58,7 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
     WHEN 'chat' THEN 'chats/' || d.id
     WHEN 'live_config' THEN 'configs/' || d.id
     WHEN 'config' THEN 'configs/' || (SELECT v.id FROM "ConfigVersion" v WHERE v."configId"=d.id ORDER BY number DESC LIMIT 1)
+    WHEN 'task_set' THEN 'tasks'
     WHEN 'task' THEN 'tasks/' || d.id || '/versions'
     WHEN 'calibration_reply' THEN 'trials/' || reply."trialId"
     ELSE 'trials/' || d.id

@@ -150,4 +150,12 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     /Concurrent trials changed/,
     /Started/,
   ]);
+
+  // It never completes, so nothing here waits for that. Its one finished trial can be read.
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await tabs.getByRole('link', { name: 'Failures', exact: true }).click();
+  await expect(region('No failure counts')).toContainText('The run was cancelled');
+  await region('No failure counts').getByRole('link', { name: 'Trials' }).click();
+  await expect(region('Trials').getByRole('button', { name: /^All/ })).toContainText('4');
+  await expect(region('Trials').getByRole('row').filter({ hasText: 'Cancelled' })).toHaveCount(3);
 });

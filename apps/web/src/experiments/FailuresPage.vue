@@ -108,6 +108,12 @@ function refresh() {
     >{{ failure || problem || missing }}</ExperimentFailure
   >
   <LoadingState v-else-if="!data || !experiment || !labels || !unknown" />
+  <EmptyState v-else-if="data.state === 'cancelled'" title="No failure counts">
+    The run was cancelled, so its failures are not counted. Finished trials can still be read.
+    <template #actions
+      ><RouterLink class="link" :to="{ name: 'experiment-trials', query }">Trials</RouterLink>
+    </template>
+  </EmptyState>
   <EmptyState v-else-if="data.state !== 'completed'" title="Failures unavailable"
     >Failure counts are shown only after the experiment completes.</EmptyState
   >
