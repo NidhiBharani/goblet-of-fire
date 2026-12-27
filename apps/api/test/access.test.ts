@@ -101,6 +101,10 @@ const routes: Record<string, Access> = {
     permission: 'task.view',
     at: inProject(() => 'tasks'),
   },
+  'GET /api/projects/:projectId/task-versions': {
+    permission: 'task.view',
+    at: inProject(() => 'task-versions'),
+  },
   'GET /api/projects/:projectId/task-versions/:versionId': {
     permission: 'task.view',
     at: inProject(({ taskVersionId }) => `task-versions/${taskVersionId}`),

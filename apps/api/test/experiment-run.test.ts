@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
   experimentTrialsSchema,
+  madeExperimentSchema,
   type ExperimentAnswer,
 } from '../src/experiments/experiment.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
@@ -173,4 +174,26 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     expect(starts).not.toContain(NaN);
   }
+});
+
+test('a copy of a completed experiment is a draft with its plan, and none of its results', async () => {
+  const address = await start({ main: ['Recall 11, both models'] });
+  const completed = (await follow(address)).at(-1);
+  expect(completed).toMatchObject({ state: 'completed', lock: { trials: { finished: 2 } } });
+
+  const { status, body } = await platform.admin.call('POST', `${address}/copies`);
+
+  expect(status).toBe(201);
+  const { id } = madeExperimentSchema.parse(body);
+  const copy = `/api/projects/${platform.project}/experiments/${id}`;
+  const copied = await readExperiment(platform.admin, copy);
+  expect(copied).toMatchObject({
+    state: 'draft',
+    lock: null,
+    copiedFrom: { id: completed?.id, name: completed?.name },
+  });
+  expect(completed?.plan.hypothesis).not.toBe('');
+  expect(copied.plan).toEqual({ ...completed?.plan, hypothesis: '' });
+  expect((await platform.admin.call('GET', `${copy}/trials`)).body).toEqual([]);
+  expect(await readExperiment(platform.admin, address)).toEqual(completed);
 });
