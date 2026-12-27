@@ -59,7 +59,7 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
 }
 </script>
 <template>
-  <section class="card stack">
+  <section id="assignments" class="card stack">
     <h2>Model assignments</h2>
     <ErrorNote v-if="failure || error || familyError">{{
       failure || error || familyError
