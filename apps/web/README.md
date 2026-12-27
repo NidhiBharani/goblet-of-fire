@@ -23,6 +23,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. |
 | `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
+| `CheckField` | A checkbox with its label and a line about it. `v-model` takes a yes or no, or a list with `value`. |
 | `ChoiceButtons` | One of a few short choices, all in view. |
 | `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. |
 | `ListDetail` | Choose one of many things and show it below. |
@@ -32,6 +33,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. |
 | `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did, `locked` if it says what is kept back for now. |
 | `ErrorNote` | A failure with its reason, announced. |
+| `ActionNote` | How an action went: the `failure` and `notice` of `useAction`, beside the button that started it. |
 | `EmptyState` | What would be here, and the action that fills it. |
 | `LoadingState` | A pending read. |
 | `ModalDialog` | A modal with `title` and `actions`. Remove it on `close`. Escape dismisses it. |

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { z } from 'zod';
 import { useAnswer } from '../api/use-answer';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 const props = defineProps<{ path: string }>();
 const { data, failure } = useAnswer(
@@ -14,9 +15,9 @@ const { data, failure } = useAnswer(
   <ErrorNote v-else-if="data?.state === 'failed'"
     >Email delivery failed. Ask an admin to send it again from Setup.</ErrorNote
   >
-  <p v-else-if="data?.state === 'sent'" role="status">Email sent.</p>
-  <p v-else-if="data?.tries" role="alert">
-    Delivery failed. The platform will retry automatically.
-  </p>
-  <p v-else role="status">Email queued.</p>
+  <AppNote v-else-if="data?.state === 'sent'" tone="good" announce>Email sent.</AppNote>
+  <ErrorNote v-else-if="data?.tries"
+    >Delivery failed. The platform will retry automatically.</ErrorNote
+  >
+  <AppNote v-else announce>Email queued.</AppNote>
 </template>
