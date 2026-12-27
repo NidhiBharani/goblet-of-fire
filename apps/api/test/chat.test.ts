@@ -330,7 +330,10 @@ test('publishing an unsaved setup needs config.edit only to create the version',
   const setup = await unsaved();
   const decider = await platform.decisionMaker();
   const publish = (who: Visitor, path: string) =>
-    who.call('POST', controls + '/live-config', { chatId: path.split('/').at(-1), confirmed: true });
+    who.call('POST', controls + '/live-config', {
+      chatId: path.split('/').at(-1),
+      confirmed: true,
+    });
   const a = await start({ setup }, decider);
   expect((await publish(decider, a)).status).toBe(403);
   const b = await start({ setup });

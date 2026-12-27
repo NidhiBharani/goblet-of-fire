@@ -58,7 +58,9 @@ export class ChatWorker implements OnApplicationBootstrap {
     if (this.active.has(chat.id)) return;
     this.active.add(chat.id);
     void this.run(chat)
-      .catch((error: unknown) => this.report(chat.id, 'closing chat', error))
+      .catch((error: unknown) => {
+        this.report(chat.id, 'closing chat', error);
+      })
       .finally(() => this.active.delete(chat.id));
   }
   private report(id: string, action: string, error: unknown) {
