@@ -2,7 +2,7 @@
 import StateBadge from '../ui/StateBadge.vue';
 import { verdictNames, verdictTones, type Verdict } from './verdict-words';
 
-defineProps<{ verdict: Verdict }>();
+defineProps<{ verdict: Verdict; narrow?: boolean }>();
 
 const signs = {
   better: 'rise',
@@ -14,7 +14,7 @@ const signs = {
 </script>
 
 <template>
-  <StateBadge :tone="verdictTones[verdict]" :sign="signs[verdict]">{{
+  <StateBadge :tone="verdictTones[verdict]" :sign="signs[verdict]" :narrow>{{
     verdictNames[verdict]
   }}</StateBadge>
 </template>

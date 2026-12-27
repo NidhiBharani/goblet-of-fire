@@ -1,15 +1,22 @@
 <script setup lang="ts">
-import { experimentStateNames } from '@goblet/api/experiment';
-import { computed, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
-import { showDayOf } from '../experiments/show-moment';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
+import { counted } from '../ui/words';
 import RateRange from '../ui/charts/RateRange.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
-import { measuresInOrder, splits, type Detail, type Run } from './runs';
+import {
+  endOf,
+  isOver,
+  measuresInOrder,
+  missingFigure,
+  splits,
+  type Detail,
+  type Run,
+} from './runs';
 
 /** Runs side by side, a column each, with every figure on the tasks they share. */
 const props = defineProps<{
@@ -17,7 +24,6 @@ const props = defineProps<{
   leftOutTasks: Detail['leftOutTasks'];
   projectId: string;
   selectable: boolean;
-  scoring: string;
   /** The two runs were never planned as a comparison, so neither column has a verdict. */
   unplanned: boolean;
 }>();
@@ -32,25 +38,19 @@ const pair = computed(() => {
 /** One heading over the runs of one experiment. */
 const experiments = computed(() => {
   const groups: { id: string; name: string; when: string; runs: number }[] = [];
-  for (const { experiment, endedAt, state } of props.runs) {
+  for (const run of props.runs) {
+    const { experiment } = run;
     const last = groups.at(-1);
     if (last?.id === experiment.id) last.runs += 1;
-    else
-      groups.push({
-        ...experiment,
-        when: endedAt ? showDayOf(endedAt) : experimentStateNames[state],
-        runs: 1,
-      });
+    else groups.push({ ...experiment, when: endOf(run), runs: 1 });
   }
   return groups;
 });
 const split = ref<(typeof measuresInOrder)[number]['key']>('passRate');
 const measure = computed(() => measuresInOrder.find(({ key }) => key === split.value));
-/** Why there is no figure. */
-const missing = (run: Run) =>
-  run.state === 'completed' || run.state === 'cancelled' ? 'Unknown' : 'Pending';
+const parts = computed(() => splits(props.runs, props.leftOutTasks));
 const groups = computed(() =>
-  splits(props.runs, props.leftOutTasks).map((group) => {
+  parts.value.groups.map((group) => {
     const rows = group.rows.map((row) => ({
       ...row,
       cells: row.values.map((value, i) => {
@@ -60,13 +60,9 @@ const groups = computed(() =>
           value: figure?.value,
           words: figure
             ? (measure.value?.format(figure.value) ?? '')
-            : value
-              ? run
-                ? missing(run)
-                : ''
-              : run?.taskVersions.some((t) => t.taskId === row.id)
-                ? 'Left out'
-                : 'Not in this run',
+            : row.reason
+              ? 'Left out'
+              : missingFigure(run?.state ?? '', split.value),
         };
       }),
     }));
@@ -85,11 +81,36 @@ const groups = computed(() =>
     };
   }),
 );
-// The newest runs stand last, and are what a person comes for.
+// More runs than fit scroll, in columns that are as wide as a whole number of them needs.
 const box = useTemplateRef<HTMLElement>('box');
+const column = ref<number>();
+async function fit() {
+  if (!box.value) return;
+  const style = getComputedStyle(box.value);
+  const [side, least] = ['--side', '--least'].map((name) =>
+    Number.parseFloat(style.getPropertyValue(name)),
+  );
+  if (!side || !least) return;
+  const room = box.value.clientWidth - side;
+  const before = column.value;
+  column.value = room / Math.max(1, Math.floor(room / least));
+  await nextTick();
+  const table = box.value.querySelector('.scroll');
+  if (!table) return;
+  // The newest runs stand last, and are what a person comes for.
+  table.scrollLeft = before
+    ? Math.round(table.scrollLeft / before) * column.value
+    : table.scrollWidth;
+}
+const resized = new ResizeObserver(() => {
+  // In the next frame, as this changes the height of what is observed.
+  requestAnimationFrame(() => void fit());
+});
 onMounted(() => {
-  const table = box.value?.querySelector('.scroll');
-  if (table) table.scrollLeft = table.scrollWidth;
+  if (box.value) resized.observe(box.value);
+});
+onBeforeUnmount(() => {
+  resized.disconnect();
 });
 </script>
 
@@ -109,23 +130,30 @@ onMounted(() => {
         <button v-else class="button" type="button" disabled>Compare runs</button>
       </template>
     </template>
-    <div ref="box" class="runs" :style="{ '--runs': runs.length }">
+    <div
+      ref="box"
+      class="runs"
+      :class="{ many: runs.length > 6 }"
+      :style="{ '--runs': runs.length, '--column': column && column + 'px' }"
+    >
       <DataTable fixed>
         <thead>
           <tr>
             <td class="side"></td>
             <th v-for="e in experiments" :key="e.id" scope="colgroup" :colspan="e.runs">
               <div class="experiment">
-                <RouterLink
-                  class="name"
-                  :to="{
-                    name: 'experiment-results',
-                    params: { projectId, experimentId: e.id },
-                    query,
-                  }"
-                  >{{ e.name }}</RouterLink
-                >
-                <p class="muted">{{ e.when }}</p>
+                <div>
+                  <RouterLink
+                    class="name"
+                    :to="{
+                      name: 'experiment-results',
+                      params: { projectId, experimentId: e.id },
+                      query,
+                    }"
+                    >{{ e.name }}</RouterLink
+                  >
+                  <p class="muted">{{ e.when }}</p>
+                </div>
               </div>
             </th>
           </tr>
@@ -155,7 +183,7 @@ onMounted(() => {
                   :to="{
                     name: 'run',
                     params: { projectId, runId: r.id },
-                    query: { ...query, scoring },
+                    query,
                   }"
                   >Run {{ r.number }}</RouterLink
                 >
@@ -205,14 +233,14 @@ onMounted(() => {
                     }}
                   </p>
                 </template>
-                <span v-else class="muted">{{ missing(r) }}</span>
+                <span v-else class="muted">{{ missingFigure(r.state, m.key) }}</span>
               </td>
             </tr>
             <tr v-if="m.key === 'passRate'">
               <th scope="row" class="side">Verdict</th>
               <td v-for="r in runs" :key="r.id" :class="{ chosen: selected.includes(r.id) }">
-                <VerdictBadge v-if="unplanned" verdict="no_verdict" />
-                <VerdictBadge v-else-if="r.verdict" :verdict="r.verdict" />
+                <VerdictBadge v-if="unplanned && isOver(r.state)" verdict="no_verdict" narrow />
+                <VerdictBadge v-else-if="r.verdict" :verdict="r.verdict" narrow />
                 <span v-else class="muted">{{
                   r.role === 'baseline' ? 'Baseline' : 'Pending'
                 }}</span>
@@ -220,7 +248,7 @@ onMounted(() => {
                   v-if="!unplanned && r.revised && r.revised.verdict !== r.verdict"
                   class="revised"
                 >
-                  Revised <VerdictBadge :verdict="r.revised.verdict" />
+                  Revised <VerdictBadge :verdict="r.revised.verdict" narrow />
                 </p>
               </td>
             </tr>
@@ -261,7 +289,11 @@ onMounted(() => {
         </tbody>
       </DataTable>
     </div>
-    <slot />
+    <p v-if="parts.unshared" class="muted">
+      {{ counted(parts.unshared, 'task') }}
+      {{ parts.unshared === 1 ? 'is' : 'are' }} not in every run and not in these figures. Scoring,
+      below, names {{ parts.unshared === 1 ? 'it' : 'them' }}.
+    </p>
   </AppCard>
 </template>
 
@@ -269,13 +301,18 @@ onMounted(() => {
 /* A few runs do not spread over the card, and many scroll. */
 .runs {
   --side: 240px;
-  --run: 128px;
+  --least: 124px;
 
   max-width: calc(var(--side) + var(--runs) * 260px);
 }
 
 .runs :deep(table) {
-  min-width: calc(var(--side) + var(--runs) * var(--run));
+  min-width: calc(var(--side) + var(--runs) * var(--column, var(--least)));
+}
+
+.many {
+  --side: 156px;
+  --least: 83px;
 }
 
 .measure {
@@ -310,6 +347,14 @@ thead tr:first-child > * {
   padding-bottom: 5px;
   border-bottom: 2px solid var(--border-strong);
   color: var(--text);
+}
+
+/* The name of an experiment stays in view while its first runs are behind the names of the rows. */
+.experiment > div {
+  position: sticky;
+  left: calc(var(--side) + 4px);
+  width: fit-content;
+  margin: 0 auto;
 }
 
 .experiment p {
@@ -368,10 +413,9 @@ thead tr:last-child > * {
 @media (max-width: 860px) {
   .runs {
     --side: 104px;
-    --run: 113px;
+    --least: 83px;
   }
 
-  /* The longest verdict fits its column. */
   td:not(.side) {
     padding-right: 0;
     padding-left: 0;

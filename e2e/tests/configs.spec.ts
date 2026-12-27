@@ -147,7 +147,12 @@ test('an engineer builds a profile, compares config versions and plans with both
           configVersionId: v.versionId,
           harnessBuildId: v.harnessBuildId,
           modelEntryId: v.modelEntryId,
-          settings: { ...v.settings, stepBudget: 12 },
+          settings: {
+            ...v.settings,
+            stepBudget: 12,
+            memoryMode: 'off',
+            profiles: { mode: 'each_agents_own', versions: [] },
+          },
           reason: 'Concurrent edit',
         },
       })
@@ -174,6 +179,15 @@ test('an engineer builds a profile, compares config versions and plans with both
   await expect(select('Behaviour profile, Baseline').locator('option:checked')).toHaveText(
     'Returns v2',
   );
+
+  // The trail names the profiles that a version changed, before and after.
+  await page.goto((root ?? '') + '/history');
+  const changed = page.getByRole('row').filter({ hasText: 'Reason: Concurrent edit' });
+  await expect(changed).toContainText(
+    /Behaviour profile\s*Before: Returns v2\s*→\s*After: Each agent’s own/,
+  );
+  await expect(changed).toContainText(/Step budget\s*Before: 15\s*→\s*After: 12/);
+  await expect(changed).not.toContainText('profileVersionId');
 });
 
 test('coverage selects versions in baseline order', async ({ page }) => {

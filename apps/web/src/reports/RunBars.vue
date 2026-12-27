@@ -2,13 +2,12 @@
 import type { Dashboard } from '@goblet/api/dashboard';
 import { computed, onMounted, useTemplateRef, type ComponentPublicInstance } from 'vue';
 import { RouterLink, type LocationQueryRaw } from 'vue-router';
-import { showDayOf } from '../experiments/show-moment';
 import { showPercent } from '../experiments/verdict-words';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import DataTable from '../ui/DataTable.vue';
 import RateRange from '../ui/charts/RateRange.vue';
 import { percent } from '../ui/charts/scale';
-import { inWords } from '../ui/words';
+import { endOf, isOver, missingFigure } from './runs';
 
 type Run = Dashboard['runs'][number];
 /** The pass rate of every run, oldest first, under each experiment what it tried and its verdicts. */
@@ -72,7 +71,11 @@ onMounted(() => {
                 ></b
               >
             </template>
-            <template v-else><RateRange /><span class="muted none">No pass rate</span></template>
+            <template v-else
+              ><RateRange /><span class="muted none">{{
+                missingFigure(run.state, 'passRate')
+              }}</span></template
+            >
           </div>
         </td>
         <td></td>
@@ -86,8 +89,8 @@ onMounted(() => {
         <th scope="row"><span class="hidden-text">Verdict</span></th>
         <td v-for="run in ordered" :key="run.id" class="verdict">
           <span v-if="run.role === 'baseline'" class="muted">Baseline</span>
-          <VerdictBadge v-else-if="run.state === 'completed'" :verdict="run.verdict" />
-          <span v-else class="muted">{{ inWords(run.state) }}</span>
+          <VerdictBadge v-else-if="isOver(run.state)" :verdict="run.verdict" />
+          <span v-else class="muted">Pending</span>
         </td>
         <td></td>
       </tr>
@@ -104,7 +107,7 @@ onMounted(() => {
               first.experiment.name
             }}</RouterLink>
             <p class="muted">
-              {{ first.endedAt ? showDayOf(first.endedAt) : inWords(first.state) }}
+              {{ endOf(first) }}
             </p>
             <p v-if="first.whatWasTried" class="muted tried" :title="first.whatWasTried">
               {{ first.whatWasTried }}
