@@ -153,6 +153,11 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(conditions).toContainText('10%, default 5%');
   await expect(conditions).toContainText('1, default 5');
 
+  const changes = region(page, 'Main tasks');
+  const rows = changes.locator('tbody > tr');
+  await expect(rows).toHaveCount(11);
+  await expect(rows.first()).toContainText('Slow check');
+  await expect(rows.last()).toContainText('+100');
   await expect(filter(page)).toContainText('Awaiting diagnosis: 2');
   const counted = filter(page).getByRole('button', { name: 'Counted as failures' });
   const leftOut = filter(page).getByRole('button', { name: 'Left out' });
@@ -166,6 +171,22 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     '2 trials awaiting diagnosis are left out. The recorded verdict counts them as failures: Better.',
   );
 
+  await expect(rows.last()).toContainText('Left out because half or fewer');
+  const name = 'Recall 01, second model only';
+  await changes.getByRole('button', { name }).click();
+  const trials = changes.getByRole('table', { name: 'Trials of ' + name });
+  await expect(trials.getByRole('row')).toHaveCount(3);
+  await expect(trials).toContainText('Run order');
+  await expect(trials).toContainText('1 · Failed: wrong result');
+  await trials
+    .getByRole('row')
+    .filter({ hasText: 'Failed: wrong result' })
+    .getByRole('link')
+    .click();
+  await expect(region(page, 'Timeline')).toContainText('Model call');
+  await page.getByRole('link', { name: 'Verdict results' }).click();
+  await expect(trials).toBeVisible();
+  await expect(leftOut).toHaveAttribute('aria-pressed', 'true');
   // The address keeps the choice, through a reload and the other tabs.
   await page.reload();
   await expect(leftOut).toHaveAttribute('aria-pressed', 'true');
@@ -220,7 +241,15 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   // The cases that would take many more trials, or cannot happen yet, are the contract's examples.
   let shown: ComparisonResult;
   await page.route('**/api/projects/*/experiments/*/results', async (route) => {
-    const json = { state: 'worked out', awaitingDiagnosis: 0, countedAsFailures: shown };
+    const json = {
+      state: 'worked out',
+      taskSetVersionId: null,
+      taskSetName: null,
+      taskSetNumber: null,
+      incompleteReviewIds: [],
+      awaitingDiagnosis: 0,
+      countedAsFailures: shown,
+    };
     await route.fulfill({ json: { ...json, leftOut: shown } });
   });
   const cases: [example: string, words: string[]][] = [

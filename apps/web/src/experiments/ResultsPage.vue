@@ -3,7 +3,9 @@ import ListDetail from '../ui/ListDetail.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema } from '@goblet/api/results';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import TaskChanges from './TaskChanges.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import AnalysisConditions from './AnalysisConditions.vue';
@@ -34,10 +36,11 @@ const shown = computed(() =>
   leavesOut.value ? workedOut.value?.leftOut : workedOut.value?.countedAsFailures,
 );
 
-const chosen = ref<string>();
+const route = useRoute();
+const router = useRouter();
 const outcome = computed(
   () =>
-    shown.value?.comparisons.find(({ config }) => config === chosen.value) ??
+    shown.value?.comparisons.find(({ config }) => config === route.query.config) ??
     shown.value?.comparisons[0],
 );
 const leftOut = computed(() => {
@@ -75,7 +78,9 @@ function nameOf(config: string): string {
         :items="shown.comparisons"
         :selected="outcome"
         :item-key="(item) => item.config"
-        @choose="chosen = $event.config"
+        @choose="
+          router.replace({ query: { ...route.query, config: $event.config, task: undefined } })
+        "
       >
         <template #item="{ item: one }"
           ><b class="name">{{ nameOf(one.config) }}</b>
@@ -99,6 +104,15 @@ function nameOf(config: string): string {
             :overrides="experiment.review.overrides"
           /></div
       ></ListDetail>
+      <TaskChanges
+        v-if="experiment.state === 'completed' && experiment.plan.baselineId"
+        :address="address()"
+        :project-id="projectId"
+        :baseline="experiment.plan.baselineId"
+        :outcome="outcome"
+        :name-of="nameOf"
+        :leaves-out="leavesOut"
+      />
     </template>
   </template>
 </template>
