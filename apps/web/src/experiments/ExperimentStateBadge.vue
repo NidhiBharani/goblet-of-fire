@@ -4,17 +4,17 @@ import StateBadge from '../ui/StateBadge.vue';
 
 defineProps<{ state: ExperimentState }>();
 
-const tones = {
-  draft: 'neutral',
-  running: 'neutral',
-  paused: 'warn',
-  completed: 'good',
-  cancelled: 'neutral',
-} as const satisfies Record<ExperimentState, string>;
+const looks = {
+  draft: { tone: 'neutral', sign: 'waiting' },
+  running: { tone: 'warn', sign: 'live' },
+  paused: { tone: 'warn', sign: 'waiting' },
+  completed: { tone: 'good' },
+  cancelled: { tone: 'neutral', sign: 'over' },
+} as const satisfies Record<ExperimentState, object>;
 </script>
 
 <template>
-  <StateBadge :tone="tones[state]">
+  <StateBadge v-bind="looks[state]">
     {{ experimentStateNames[state] }}
   </StateBadge>
 </template>

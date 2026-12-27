@@ -9,7 +9,7 @@ withDefaults(
   defineProps<{
     /** From 0 to 1. */
     share: number;
-    colour?: string;
+    colour?: string | undefined;
     /** Low, for progress and use of a limit. */
     thin?: boolean;
     /** A line at this share, such as a pass mark. */
