@@ -205,6 +205,7 @@
   },
   {
     "name": "Frozen harness",
+    "limits": { "minutes": 1 },
     "question": "Change some files, then freeze your own process. [canned-model: pi-freeze]",
     "startingFiles": [
       { "path": "binary.dat", "content": "plain text" },
