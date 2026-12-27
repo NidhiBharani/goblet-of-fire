@@ -11,7 +11,11 @@ import ErrorNote from '../ui/ErrorNote.vue';
 const props = defineProps<{ base: string; versionId: string; reviewerId: string | null }>();
 const router = useRouter();
 const version = props.base + '/task-versions/' + props.versionId;
-const { data, failure: readError } = useAnswer(
+const {
+  data,
+  failure: readError,
+  retry,
+} = useAnswer(
   () => version + '/validation',
   validationSchema.nullable(),
   (v) => (v?.state === 'waiting' || v?.state === 'running' ? 1500 : false),
@@ -34,7 +38,7 @@ watch(
 </script>
 <template>
   <AppCard title="Version saved">
-    <ErrorNote v-if="readError || failure">{{ readError || failure }}</ErrorNote>
+    <ErrorNote v-if="readError || failure" :retry>{{ readError || failure }}</ErrorNote>
     <ErrorNote v-else-if="data?.state === 'failed'"
       >Validation failed. Open the saved version to see what needs fixing.</ErrorNote
     >

@@ -101,7 +101,7 @@ function archive({ id, name }: { id: string; name: string }, restore: boolean) {
   <ExperimentLimitsCard v-if="holds(session, 'limits.configure') && project && !project.demo" />
   <ArchiveCard v-if="project && !project.demo" :project-id="project.id" />
   <AppCard v-if="holds(session, 'project.manage')" title="Projects">
-    <ErrorNote v-if="readFailure || (!editing && failure)" :retry>{{
+    <ErrorNote v-if="readFailure || (!editing && !archiving && failure)" :retry>{{
       readFailure || failure
     }}</ErrorNote>
     <LoadingState v-if="!projects && !readFailure" />
@@ -159,10 +159,10 @@ function archive({ id, name }: { id: string; name: string }, restore: boolean) {
     </p>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <template #actions>
-      <button class="button" @click="archiving = undefined">Cancel</button>
       <button class="button primary" :disabled="busy" @click="archive(archiving, false)">
         Confirm archive
       </button>
+      <button class="button" @click="archiving = undefined">Cancel</button>
     </template>
   </ModalDialog>
   <ModalDialog

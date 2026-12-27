@@ -25,7 +25,7 @@ const labels: Record<EmailChoice['kind'], string> = {
 };
 const path = '/account/emails';
 const answer = emailChoice.array();
-const { data, failure: loadError, readAgain } = useAnswer(() => path, answer);
+const { data, failure: loadError, readAgain, retry } = useAnswer(() => path, answer);
 const { run, busy, failure } = useAction();
 async function choose({ kind, on }: EmailChoice, event: Event) {
   const box = event.target;
@@ -41,7 +41,7 @@ async function choose({ kind, on }: EmailChoice, event: Event) {
 
 <template>
   <AppCard title="Email notifications">
-    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <ErrorNote v-if="loadError" :retry>{{ loadError }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <ul v-else class="rows" :aria-busy="busy">
       <li v-for="choice in data" :key="choice.kind">

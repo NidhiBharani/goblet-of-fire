@@ -34,16 +34,22 @@ import { harnessBuild, inWords } from '../ui/words';
 const props = defineProps<{ projectId: string }>();
 const path = () => '/projects/' + props.projectId + '/defaults';
 
-const { data: saved, failure: readFailure, readAgain } = useAnswer(path, defaultsSchema);
-const { data: limits, failure: noLimits } = useAnswer(
-  () => '/experiment-limits',
-  limitsInForceSchema,
-);
-const { data: builds, failure: noBuilds } = useAnswer(
-  () => '/harness-builds',
-  harnessBuildListSchema,
-);
-const { data: models, failure: noModels } = useAnswer(() => '/model-entries', modelSchema.array());
+const { data: saved, failure: readFailure, retry, readAgain } = useAnswer(path, defaultsSchema);
+const {
+  data: limits,
+  failure: noLimits,
+  retry: retryLimits,
+} = useAnswer(() => '/experiment-limits', limitsInForceSchema);
+const {
+  data: builds,
+  failure: noBuilds,
+  retry: retryBuilds,
+} = useAnswer(() => '/harness-builds', harnessBuildListSchema);
+const {
+  data: models,
+  failure: noModels,
+  retry: retryModels,
+} = useAnswer(() => '/model-entries', modelSchema.array());
 const { data: coverage } = useCoverage(props.projectId);
 const { busy, failure, notice, run } = useAction();
 const refusal = computed(
@@ -131,7 +137,9 @@ function unfold({ target }: Event) {
 
 <template>
   <AppCard title="Experiment defaults">
-    <ErrorNote v-if="refusal">{{ refusal }}</ErrorNote>
+    <ErrorNote v-if="refusal" :retry="[retry, retryLimits, retryBuilds, retryModels]">{{
+      refusal
+    }}</ErrorNote>
     <LoadingState v-else-if="!saved || !limits || !builds || !models" />
     <form
       v-if="draft && plan && limits && review"

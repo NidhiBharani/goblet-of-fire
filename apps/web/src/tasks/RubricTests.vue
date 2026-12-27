@@ -38,6 +38,7 @@ const {
   data,
   readAgain,
   failure: readError,
+  retry,
 } = useAnswer(repliesPath, collection, (d) =>
   d?.pilots.some(
     (p) => !p.reply && !['graded', 'fault', 'timed_out', 'cancelled'].includes(p.state),
@@ -45,10 +46,11 @@ const {
     ? 2000
     : false,
 );
-const { data: configs, failure: configError } = useAnswer(
-  () => props.base + '/configs',
-  configListSchema,
-);
+const {
+  data: configs,
+  failure: configError,
+  retry: retryConfigs,
+} = useAnswer(() => props.base + '/configs', configListSchema);
 const tests = z.array(
   z.object({
     state: z.string(),
@@ -61,6 +63,7 @@ const {
   data: jobs,
   readAgain: reload,
   failure: testError,
+  retry: retryJobs,
 } = useAnswer(
   () => version() + '/rubric-tests',
   tests,
@@ -227,9 +230,11 @@ function test() {
     >
       {{ price ? 'Test rubric' : 'Estimate rubric test cost' }}
     </button>
-    <ErrorNote v-if="failure || readError || configError || testError">{{
-      failure || readError || configError || testError
-    }}</ErrorNote>
+    <ErrorNote
+      v-if="failure || readError || configError || testError"
+      :retry="[retry, retryConfigs, retryJobs]"
+      >{{ failure || readError || configError || testError }}</ErrorNote
+    >
   </AppCard>
 </template>
 

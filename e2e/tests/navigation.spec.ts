@@ -219,6 +219,31 @@ test('the code of a page is asked for again, and a page that stays lost says so'
   await page.unroute(file);
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('heading', { name: 'Agent profiles', exact: true })).toBeVisible();
+
+  // Lost before the app has started, when only the page itself can say so.
+  const start = '**/assets/index-*.js';
+  await page.route(start, (route) => route.abort());
+  await page.goto(root + '/profiles');
+  await expect(page.getByText('Goblet of Fire has not started.')).toBeVisible();
+  await page.unroute(start);
+  await page.getByRole('link', { name: 'Load the page again' }).click();
+  await expect(page.getByRole('heading', { name: 'Agent profiles', exact: true })).toBeVisible();
+});
+
+test('a card whose read failed is read again on its own', async ({ page }) => {
+  await signIn(page, 'admin');
+  let answers = false;
+  await page.route('**/api/mail-server', (route) =>
+    answers ? route.fallback() : route.fulfill({ status: 500, json: { message: 'Broken' } }),
+  );
+  await page.goto('/setup');
+  const card = page.getByRole('region', { name: 'Email server' });
+  // The page asks a few times by itself before it says so.
+  await expect(card.getByRole('alert')).toContainText('did not answer', { timeout: 20_000 });
+  answers = true;
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(card.getByLabel('From address')).toBeVisible();
+  await expect(card.getByRole('alert')).toHaveCount(0);
 });
 
 test('a phone keeps the open tab, the account and what a failed read is about in view', async ({

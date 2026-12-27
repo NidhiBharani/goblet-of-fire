@@ -9,13 +9,14 @@ const selected = defineModel<string>({ required: true });
 onMounted(() => {
   selected.value = '';
 });
-const { data: setups, failure } = useAnswer(
-  () => '/projects/' + props.projectId + '/saved-setups',
-  setupsSchema,
-);
+const {
+  data: setups,
+  failure,
+  retry,
+} = useAnswer(() => '/projects/' + props.projectId + '/saved-setups', setupsSchema);
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <FormField
     v-if="setups?.length"
     v-slot="{ field }"

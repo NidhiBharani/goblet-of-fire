@@ -42,6 +42,7 @@ const {
   data: rows,
   failure: historyError,
   readAgain: refresh,
+  retry: retryRows,
 } = useAnswer(() => path.value + '/live-config', history);
 const create = ref(false);
 watch(path, () => {
@@ -82,7 +83,9 @@ async function restored(notice: string) {
       </div>
     </div>
     <AppCard title="Deployment history">
-      <ErrorNote v-if="historyError || notMadeLive">{{ historyError || notMadeLive }}</ErrorNote>
+      <ErrorNote v-if="historyError || notMadeLive" :retry="retryRows">{{
+        historyError || notMadeLive
+      }}</ErrorNote>
       <AppNote v-else-if="madeLive" tone="good" announce>{{ madeLive }}</AppNote>
       <LoadingState v-if="!rows && !historyError" />
       <p v-else-if="rows && !rows.length" class="muted">

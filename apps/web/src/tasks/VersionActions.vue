@@ -16,6 +16,7 @@ const {
   data: task,
   failure,
   readAgain,
+  retry,
 } = useAnswer(
   () => base + '/task-versions/' + props.versionId,
   taskVersionSchema,
@@ -23,7 +24,7 @@ const {
 );
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <template v-if="task">
     <RubricTests v-if="task.criteria.length" :base :task />
     <AppCard v-if="maySend(session, projectId, task)" title="Review">
