@@ -57,13 +57,16 @@ export async function lockPlan(
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
   });
   await transaction.trial.createMany({ data: trials });
+  const at = new Date();
+  await transaction.runEvent.create({ data: { experimentId, type: 'started', at } });
   await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
-      lockedAt: new Date(),
+      lockedAt: at,
       plannedComparisons: compared.length,
       seed,
+      concurrentTrials: plan.execution.concurrentTrials,
     },
   });
 }

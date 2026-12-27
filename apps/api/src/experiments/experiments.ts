@@ -29,6 +29,8 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { readRunEvents } from './run-events.js';
+import type { RunEvent } from './run-event.schema.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
@@ -109,6 +111,16 @@ export class Experiments {
   }
 
   async readTrials(projectId: string, id: string): Promise<ExperimentTrial[]> {
+    await this.checkExists(projectId, id);
+    return readRunOrder(this.database, id);
+  }
+
+  async readEvents(projectId: string, id: string): Promise<RunEvent[]> {
+    await this.checkExists(projectId, id);
+    return readRunEvents(this.database, id);
+  }
+
+  private async checkExists(projectId: string, id: string): Promise<void> {
     const experiment = isId(id)
       ? await this.database.experiment.findUnique({
           where: { id, projectId },
@@ -116,7 +128,6 @@ export class Experiments {
         })
       : null;
     if (!experiment) throw noSuchExperiment();
-    return readRunOrder(this.database, id);
   }
 
   private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {

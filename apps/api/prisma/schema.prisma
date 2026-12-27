@@ -250,9 +250,43 @@ model Experiment {
   plannedComparisons Int?
   /// Where the random numbers of the run order start.
   seed               Int?
+  /// The most of its trials that run together: the plan's, copied by the lock. Means nothing in a
+  /// draft.
+  concurrentTrials   Int             @default(4)
+  /// When one of its trials was last given a place. The experiment for which that is longest ago has
+  /// the next turn. Empty before the first.
+  lastTurnAt         DateTime?       @db.Timestamptz(3)
   runs               Run[]
+  runEvents          RunEvent[]
 
   @@index([projectId])
+}
+
+enum RunEventType {
+  started
+  rate_limited
+  retried
+  not_scored
+  completed
+}
+
+/// Something that happened to an experiment while it ran.
+model RunEvent {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  experimentId String       @db.Uuid
+  experiment   Experiment   @relation(fields: [experimentId], references: [id])
+  at           DateTime     @default(now()) @db.Timestamptz(3)
+  type         RunEventType
+  /// The trial it happened to. Empty when it happened to the whole experiment.
+  trialId      String?      @db.Uuid
+  trial        Trial?       @relation(fields: [trialId], references: [id], onDelete: Restrict)
+  /// Of `retried` and `not_scored`: why the attempt before it had no score.
+  reason       String?
+  /// Of `rate_limited`: the model asked for, and how long one call waited from `at` on.
+  model        String?
+  waitedMs     Int?
+
+  @@index([experimentId, at])
 }
 
 /// One config version in one experiment. Locking the plan makes it.
@@ -313,6 +347,7 @@ model Trial {
   createdAt       DateTime       @default(now()) @db.Timestamptz(3)
   attempts        Attempt[]
   checkResults    CheckResult[]
+  runEvents       RunEvent[]
 
   /// NULLS NOT DISTINCT in the migration, so that it also holds for the trials outside any run.
   @@unique([runId, configVersionId, taskVersionId, index])
