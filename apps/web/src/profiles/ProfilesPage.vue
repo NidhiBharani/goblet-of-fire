@@ -34,6 +34,8 @@ const current = computed(
 );
 const profileName = (id: string) => profiles.value?.find((p) => p.id === id)?.name ?? 'None';
 const creating = ref(false);
+/** A save opens the editor anew. A version someone else saves leaves what is typed there. */
+const saves = ref(0);
 const name = ref('');
 const profileId = ref('');
 const { run, failure, busy } = useAction();
@@ -41,6 +43,7 @@ async function saved(id: string) {
   await readAgain();
   selected.value = id;
   creating.value = false;
+  saves.value += 1;
 }
 function add() {
   return run(async () => {
@@ -111,7 +114,7 @@ function add() {
           <input id="agent-name" v-model.trim="name" required autocomplete="off" />
         </div>
         <div class="field">
-          <label for="agent-profile">Agent profile</label>
+          <label for="agent-profile">Behaviour profile</label>
           <select id="agent-profile" v-model="profileId" required>
             <option value="">None chosen</option>
             <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option>
@@ -139,7 +142,7 @@ function add() {
           ></template
         >
         <ProfileEditor
-          :key="creating ? 'new' : current.versionId"
+          :key="creating ? 'new' : current.id + '/' + saves"
           :project-id="projectId"
           :profiles="profiles"
           :source="current"
