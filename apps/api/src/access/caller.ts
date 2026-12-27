@@ -1,6 +1,6 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
-import type { Role } from '../generated/prisma/client.js';
+
 import { grantsOf, type Grants } from './permissions.js';
 
 /** The signed-in person making a request. */
@@ -11,7 +11,7 @@ export interface Caller {
   /** An admin covers the whole platform, every project included. */
   admin: boolean;
   /** Every other role is given in one project. */
-  roles: { projectId: string; role: Role }[];
+  roles: { projectId: string; role: string }[]; custom?:ReadonlyMap<string,Grants>;
 }
 
 /** What the caller holds wherever they are. */
@@ -21,7 +21,7 @@ export function platformGrants(caller: Caller): Grants {
   }
   return grantsOf(
     caller.roles.map(({ role }) => role),
-    'everywhere',
+    'everywhere',caller.custom,
   );
 }
 
@@ -30,7 +30,7 @@ export function projectGrants(caller: Caller, projectId: string): Grants {
   const there = caller.roles.filter((role) => role.projectId === projectId);
   return grantsOf(
     there.map(({ role }) => role),
-    'their-projects',
+    'their-projects',caller.custom,
   );
 }
 

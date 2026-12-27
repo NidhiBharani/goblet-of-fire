@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { projectRoleSchema } from '@goblet/api/account';
+import { builtInProjectRole } from '@goblet/api/account';
 import { ref } from 'vue';
 import { z } from 'zod';
 import { invitation, roles } from '../access/answers';
@@ -71,7 +71,7 @@ function copy(link: string) {
       <label class="field">Email<input v-model="email" type="email" required /></label>
       <label class="stack"
         >Role<select v-model="role" class="input">
-          <option v-for="key in projectRoleSchema.options" :key="key" :value="key">
+          <option v-for="key in builtInProjectRole.options" :key="key" :value="key">
             {{ roles[key] }}
           </option>
           <option value="admin">Admin, everywhere</option>

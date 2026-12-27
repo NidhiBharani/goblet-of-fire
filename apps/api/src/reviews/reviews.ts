@@ -1,3 +1,4 @@
+import {granting} from '../platform/roles.js';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { toJson } from '../database/to-json.js';
@@ -78,7 +79,7 @@ export async function eligible(
       deactivatedAt: null,
       emailConfirmedAt: { not: null },
       id: { notIn: [...excluded] },
-      OR: [{ admin: true }, { roles: { some: { projectId, role: 'reviewer' } } }],
+      OR: [{ admin: true }, { roles: { some: { projectId, role: {in:['reviewer',...await granting(db,'task.review')]} } } }],
     },
     select: { id: true, name: true },
     orderBy: { name: 'asc' },
