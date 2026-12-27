@@ -46,11 +46,17 @@ test('an engineer builds a profile, compares config versions and plans with both
     .selectOption({ label: 'Returns' });
   await button('Add agent').click();
   await expect(page.getByRole('row', { name: /Returns clerk/ })).toContainText('10 main tasks');
+  // The editor waits for the profiles as they are now, however slowly they are read.
+  await page.route('**/config-coverage?*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
   await link('Use in config').click();
   const select = (name: string) => page.getByRole('combobox', { name, exact: true });
   const step = page.getByRole('spinbutton', { name: 'Step budget' });
   await page.getByRole('textbox', { name: 'Config name' }).fill('Returns policy');
   await expect(select('Behaviour profile').locator('option:checked')).toHaveText('Returns v2');
+  await page.unroute('**/config-coverage?*');
   /** One of the cards of a choice, such as a harness or a memory mode. */
   const card = (group: string, name: string | RegExp) =>
     page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
