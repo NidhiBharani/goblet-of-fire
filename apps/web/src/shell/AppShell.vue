@@ -57,6 +57,14 @@ function isOpen(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`);
 }
 
+/** The screen the person is in. A reviewer's own Reviews comes before Tasks, which only covers them. */
+const current = computed(() => {
+  const items = groups.value.flatMap((group) => group.items);
+  return (
+    items.find(({ to }) => to && isOpen(to)) ?? items.find(({ covers }) => covers && isOpen(covers))
+  )?.label;
+});
+
 // On a phone the screens are one row that scrolls, so the open one is brought into it.
 const menu = useTemplateRef<HTMLElement>('menu');
 watch(
@@ -126,9 +134,7 @@ async function leave(): Promise<void> {
               v-if="item.to"
               class="item"
               :to="item.to"
-              :aria-current="
-                isOpen(item.to) || (item.covers && isOpen(item.covers)) ? 'page' : undefined
-              "
+              :aria-current="item.label === current ? 'page' : undefined"
             >
               <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
               {{ item.label }}

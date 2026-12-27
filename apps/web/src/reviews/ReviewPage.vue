@@ -22,6 +22,7 @@ import { showMoment } from '../experiments/show-moment';
 import ReviewTask from './ReviewTask.vue';
 import ReviewChecklist from './ReviewChecklist.vue';
 import ReturnedChanges from './ReturnedChanges.vue';
+import ReviewOutcome from './ReviewOutcome.vue';
 import { reasonFor, requested, titles, type Edit } from './review';
 const props = defineProps<{ projectId: string; reviewId: string }>();
 const session = useSession();
@@ -162,7 +163,7 @@ function edit({ path: part, method, body, success }: Edit) {
       ><b>Declined.</b> {{ r.declineReason }} Choose another reviewer on the task.</AppNote
     >
     <AppNote v-if="r.state === 'ai_failed'" tone="bad"
-      >AI review failed. This version has not been accepted.</AppNote
+      >{{ r.ai?.failure ?? 'No reason was recorded.' }} This version has not been accepted.</AppNote
     >
     <AppNote v-if="r.state === 'ai_running'">AI review in progress.</AppNote>
     <AppNote v-if="r.outcome === 'accepted'" tone="good"
@@ -184,7 +185,7 @@ function edit({ path: part, method, body, success }: Edit) {
       </button></AppCard
     >
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <AppNote v-if="r.answersHidden">The reference solution and review details are hidden.</AppNote>
+    <ReviewOutcome v-if="r.answersHidden" :review="r" />
     <div v-else :key="reviewId" class="columns" :class="{ even: !returned }">
       <div class="column">
         <ReturnedChanges v-if="returned" :review="r" :base="base" :pending="busy" @edit="edit" />
@@ -229,15 +230,21 @@ function edit({ path: part, method, body, success }: Edit) {
             >Kept as is: {{ reasonFor(f, r) }}</StateLine
           >
         </AppCard>
+        <ReturnedChanges
+          v-else-if="revising"
+          :review="r"
+          :base="base"
+          :pending="busy"
+          @edit="edit"
+        />
         <ReviewChecklist
           v-else-if="!['ai_running', 'withdrawn'].includes(r.state)"
           :review="r"
           :can-review="canReview"
           :busy="busy"
-          :revising="revising"
+          :revising="false"
           @edit="edit"
         />
-        <ReturnedChanges v-if="revising" :review="r" :base="base" :pending="busy" @edit="edit" />
         <AppCard
           v-if="r.reviewer && (author || r.mine) && r.state !== 'withdrawn'"
           title="Discussion"
