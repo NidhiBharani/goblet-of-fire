@@ -26,9 +26,10 @@ const labels = {
   priceDate: 'Price date',
 };
 const initial = props.initial;
-const fields = ref(Object.fromEntries(Object.keys(labels).map((key) => [key, ''])));
-for (const [key, value] of Object.entries(initial)) {
-  if (key in labels) fields.value[key] = value === null ? '' : String(value);
+const fields = ref<Record<string, string>>({});
+for (const key of Object.keys(labels)) {
+  const value: unknown = Reflect.get(initial, key);
+  fields.value[key] = typeof value === 'number' || typeof value === 'string' ? String(value) : '';
 }
 const json = ref(JSON.stringify(initial.capabilities, null, 2));
 const reason = ref('');

@@ -10,12 +10,41 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await expect(page.getByLabel('Proxy key')).toHaveValue('');
   await button('Test link').click();
   await expect(page.getByRole('dialog')).toContainText('Connected to the proxy link.');
+  for (const [result, message] of [
+    ['wrong_address', 'Check the address.'],
+    ['key_refused', 'Key refused.'],
+    ['no_models', 'No models found.'],
+  ] as const) {
+    await page.route(
+      '**/api/proxy-link/test',
+      (route) => route.fulfill({ json: { result, message, modelCount: 0 } }),
+      { times: 1 },
+    );
+    await button('Test link').click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(message);
+  }
+  await page.route(
+    '**/api/proxy-link',
+    (route) => route.fulfill({ status: 409, json: { message: 'Trials are running.' } }),
+    { times: 1 },
+  );
+  await button('Save link').click();
+  await expect(button('Confirm change')).toBeVisible();
   await button('Cancel').click();
   await button('Sync models').click();
   const row = page.getByRole('row').filter({ hasText: 'acme-large-2' });
   await expect(row).toContainText('Unknown');
   await expect(page.getByText(/Last synced/)).not.toContainText('never');
   await expect(row.getByRole('link', { name: 'Register' })).toBeVisible();
+  const dated = await page.getByText(/Last synced/).innerText();
+  await page.route(
+    '**/api/model-entries/sync',
+    (route) => route.fulfill({ status: 502, json: {} }),
+    { times: 1 },
+  );
+  await button('Sync models').click();
+  await expect(page.getByRole('alert')).toContainText('previous list is unchanged');
+  await expect(page.getByText(/Last synced/)).toHaveText(dated);
   await row.getByRole('link', { name: 'Register' }).click();
   const json = page.getByLabel('Capability JSON');
   await expect(json).toHaveValue(/docs\.litellm\.ai/);

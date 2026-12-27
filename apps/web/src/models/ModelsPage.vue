@@ -153,7 +153,7 @@ function price(value: number | null) {
               <StateBadge v-else-if="m.state === 'retired'" tone="neutral">Retired</StateBadge>
               <StateBadge v-else-if="m.state === 'disabled'" tone="neutral">Disabled</StateBadge>
               <StateBadge v-else tone="warn">{{
-                action(m) === 'Register'
+                !m.family && m.currentVersion.content.origin === 'template'
                   ? 'Registration required'
                   : m.state === 'draft'
                     ? 'Draft'
