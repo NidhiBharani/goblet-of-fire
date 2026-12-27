@@ -40,9 +40,8 @@ test('local inbox, write-only credentials, a server error and retry without losi
   expect((await send()).body).toEqual({ success: true });
   expect(await readMail(inbox.url, to, 'Goblet of Fire mail test')).toContain('accepted');
   const password = newPassword();
-  expect((await admin.call('PUT', '/api/mail-server', { ...server, password })).body).toMatchObject(
-    { message: expect.stringContaining('SECRETS_KEY') },
-  );
+  const refusal = await admin.call('PUT', '/api/mail-server', { ...server, password });
+  expect(z.object({ message: z.string() }).parse(refusal.body).message).toContain('SECRETS_KEY');
   const keyed = await platform.startApi({
     env: { SECRETS_KEY: newPassword() + newPassword() + newPassword().slice(0, 16) },
   });
@@ -61,10 +60,10 @@ test('local inbox, write-only credentials, a server error and retry without losi
     await keyed.app.close();
   }
   await admin.call('PUT', '/api/mail-server', { ...server, port: 1, password: '' });
-  expect((await send()).body).toMatchObject({
-    success: false,
-    error: expect.stringMatching(/refused/i),
-  });
+  const failed = z
+    .object({ success: z.literal(false), error: z.string() })
+    .parse((await send()).body);
+  expect(failed.error).toMatch(/refused/i);
   expect((await admin.call('POST', '/api/invitations', { email: to, admin: true })).status).toBe(
     201,
   );
@@ -78,14 +77,15 @@ test('local inbox, write-only credentials, a server error and retry without losi
             state: z.string(),
             lastError: z.string().nullable(),
           })
-          .passthrough(),
+          .loose(),
       )
       .parse((await admin.call('GET', '/api/emails')).body);
   await expect
     .poll(async () => (await rows())[0]?.tries, { timeout: 15000 })
     .toBeGreaterThanOrEqual(2);
   const [row] = await rows();
-  expect(row).toMatchObject({ state: 'waiting', lastError: expect.stringMatching(/refused/i) });
+  expect(row?.state).toBe('waiting');
+  expect(row?.lastError).toMatch(/refused/i);
   expect(row).not.toHaveProperty('text');
   await admin.call('PUT', '/api/mail-server', server);
   expect((await admin.call('POST', `/api/emails/${row?.id ?? ''}/send-again`)).status).toBe(202);
