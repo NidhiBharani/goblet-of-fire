@@ -6,6 +6,7 @@ import { RouterLink } from 'vue-router';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import { sayPauseReason } from './pause-words';
 import { showDayAndTime, showMoment } from './show-moment';
 
 /** What happened to an experiment while it ran, the newest first. */
@@ -50,7 +51,7 @@ function describe(event: RunEvent): string {
       return `${waiting} waited ${seconds(waitedMs)} for ${model}`;
     }
     case 'paused':
-      return event.by === null ? capitalised(event.reason) : '';
+      return event.by === null ? capitalised(sayPauseReason(event.reason)) : '';
     case 'resumed':
       return event.proxyLinkAwayMs === null
         ? ''

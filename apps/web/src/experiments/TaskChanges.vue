@@ -16,6 +16,7 @@ import PairPlot from '../ui/charts/PairPlot.vue';
 import PassPips from '../ui/charts/PassPips.vue';
 import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
+import TrialsLink from './TrialsLink.vue';
 import { showPercent, showPoints } from './verdict-words';
 
 const props = defineProps<{
@@ -67,6 +68,7 @@ const others = computed(() => rows.value.filter((row) => !row.main));
 const expanded = computed(
   () => route.query.others === 'show' || others.value.some((row) => row.id === route.query.task),
 );
+const pair = computed(() => sides.value.join(','));
 const summary = computed(() => props.outcome.other_tasks);
 function toggleTask(id: string) {
   void router.replace({
@@ -121,10 +123,21 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
               </button>
             </th>
             <template v-if="summary">
-              <td>{{ showPercent(summary.baseline_pass_rate) }}</td>
-              <td>{{ showPercent(summary.config_pass_rate) }}</td>
+              <td>
+                <TrialsLink :filters="{ main: 'false', config: baseline, 'counts-as': 'scored' }">{{
+                  showPercent(summary.baseline_pass_rate)
+                }}</TrialsLink>
+              </td>
+              <td>
+                <TrialsLink
+                  :filters="{ main: 'false', config: outcome.config, 'counts-as': 'scored' }"
+                  >{{ showPercent(summary.config_pass_rate) }}</TrialsLink
+                >
+              </td>
               <td class="number" :class="direction(summary.difference)">
-                {{ showPoints(100 * summary.difference) }}
+                <TrialsLink :filters="{ main: 'false', pair }">{{
+                  showPoints(100 * summary.difference)
+                }}</TrialsLink>
               </td>
               <td class="plot">
                 <PairPlot
@@ -157,12 +170,20 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                 </button>
                 <template v-for="side in row.configs" :key="side.configVersionId">
                   <p v-if="side.notScored" class="muted note">
-                    {{ labels.name(side.configVersionId) }} · {{ side.notScored }}
+                    {{ labels.name(side.configVersionId) }} ·
+                    <TrialsLink
+                      :filters="{ task: row.id, config: side.configVersionId, only: 'faults' }"
+                      >{{ side.notScored }}</TrialsLink
+                    >
                     {{ reasons(side) }}
                   </p>
                   <p v-if="leavesOut && side.awaitingDiagnosis" class="muted note">
-                    {{ labels.name(side.configVersionId) }} · {{ side.awaitingDiagnosis }} awaiting
-                    diagnosis left out
+                    {{ labels.name(side.configVersionId) }} ·
+                    <TrialsLink
+                      :filters="{ task: row.id, config: side.configVersionId, only: 'awaiting' }"
+                      >{{ side.awaitingDiagnosis }}</TrialsLink
+                    >
+                    awaiting diagnosis left out
                   </p>
                 </template>
               </th>
@@ -172,11 +193,16 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                     :passed="rate.passed"
                     :scored="rate.scored"
                     :colour="colourOf(sides[i] ?? baseline)"
-                  />{{ showPercent(rate.pass_rate) }}
+                  /><TrialsLink
+                    :filters="{ task: row.id, config: sides[i], 'counts-as': 'scored' }"
+                    >{{ showPercent(rate.pass_rate) }}</TrialsLink
+                  >
                   <span class="muted count">{{ rate.passed }} of {{ rate.scored }}</span>
                 </td>
                 <td class="number" :class="direction(row.change.difference)">
-                  {{ showPoints(100 * row.change.difference) }}
+                  <TrialsLink :filters="{ task: row.id, pair, 'counts-as': 'scored' }">{{
+                    showPoints(100 * row.change.difference)
+                  }}</TrialsLink>
                 </td>
                 <td class="plot">
                   <PairPlot
@@ -188,7 +214,10 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
               </template>
               <template v-else>
                 <td v-for="(count, i) in row.counts" :key="i">
-                  {{ count.scored }} of {{ 'trials' in count ? count.trials : 0 }} scored
+                  <TrialsLink :filters="{ task: row.id, config: sides[i] }"
+                    >{{ count.scored }} of
+                    {{ 'trials' in count ? count.trials : 0 }} scored</TrialsLink
+                  >
                 </td>
                 <td colspan="2" class="muted">
                   Left out because half or fewer of the trials were scored in at least one config.

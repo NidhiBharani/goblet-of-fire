@@ -18,6 +18,7 @@ import ShadeCell from '../ui/charts/ShadeCell.vue';
 import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
 import { displayFigure, measureLabels, type Measure } from './result-figures';
+import TrialsLink from './TrialsLink.vue';
 import { describeRule, showInterval, showPercent, showPoints } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
 
@@ -98,6 +99,18 @@ const groupSides = computed((): Side[] => [
       };
     }),
 ]);
+/** The trials behind a figure of the grid. */
+function evidence(config: string, group: string, measure: Measure) {
+  return {
+    config,
+    ...(group ? { [by.value]: group } : {}),
+    main:
+      measure === 'main_pass_rate' ? 'true' : measure === 'other_pass_rate' ? 'false' : undefined,
+    'counts-as': 'scored',
+  };
+}
+/** The same of the baseline and the config together, behind a change. */
+const pairOf = (config: string) => [props.plan.baselineId, config].join(',');
 const isRate = computed(() => selected.value.endsWith('pass_rate'));
 const grid = computed(() => {
   const configs = props.result.configs.map(({ config }): Side => ({
@@ -116,6 +129,8 @@ const grid = computed(() => {
         : all;
       return {
         colour: configColour(props.labels.place(config)),
+        config,
+        filters: evidence(config, group, selected.value),
         figure: figures ? displayFigure(figures, selected.value) : undefined,
       };
     }),
@@ -209,8 +224,16 @@ const tooSmall = computed(() => {
             </th>
             <td v-for="(cell, i) in row.cells" :key="i">
               <ShadeCell :share="cell.share" :colour="cell.colour">
-                <b>{{ cell.figure?.text ?? 'Unavailable' }}</b>
-                <p v-if="cell.figure?.change">{{ cell.figure.change }}</p>
+                <b v-if="cell.figure"
+                  ><TrialsLink :filters="cell.filters">{{ cell.figure.text }}</TrialsLink></b
+                >
+                <b v-else>Unavailable</b>
+                <p v-if="cell.figure?.change">
+                  <TrialsLink
+                    :filters="{ ...cell.filters, config: undefined, pair: pairOf(cell.config) }"
+                    >{{ cell.figure.change }}</TrialsLink
+                  >
+                </p>
               </ShadeCell>
             </td>
           </tr>
@@ -218,8 +241,15 @@ const tooSmall = computed(() => {
       >
       <p v-if="variation" class="variation">
         Largest variation in pass rate, all tasks: {{ labels.inSentence(variation.config) }} ranges
-        from {{ showPercent(variation.lowest.pass_rate) }} on {{ label(variation.lowest.group) }} to
-        {{ showPercent(variation.highest.pass_rate) }} on {{ label(variation.highest.group) }}.
+        from
+        <TrialsLink :filters="evidence(variation.config, variation.lowest.group, 'pass_rate')">{{
+          showPercent(variation.lowest.pass_rate)
+        }}</TrialsLink>
+        on {{ label(variation.lowest.group) }} to
+        <TrialsLink :filters="evidence(variation.config, variation.highest.group, 'pass_rate')">{{
+          showPercent(variation.highest.pass_rate)
+        }}</TrialsLink>
+        on {{ label(variation.highest.group) }}.
       </p>
       <p class="muted">Second line: change from the baseline. {{ tooSmall }}</p>
     </template>
@@ -230,8 +260,10 @@ const tooSmall = computed(() => {
           <b>{{ name }} · {{ labels.name(config) }}</b>
           <VerdictBadge :verdict="group.verdict" />
           <span v-if="group.main_tasks"
-            >{{ showPoints(group.main_tasks.points) }} points,
-            {{ showPercent(group.main_tasks.interval.level) }} interval
+            ><TrialsLink
+              :filters="{ [group.grouping]: group.group, main: 'true', pair: pairOf(config) }"
+              >{{ showPoints(group.main_tasks.points) }} points</TrialsLink
+            >, {{ showPercent(group.main_tasks.interval.level) }} interval
             {{ showInterval(group.main_tasks.interval) }}, on {{ group.main_tasks.tasks }} main
             tasks</span
           >

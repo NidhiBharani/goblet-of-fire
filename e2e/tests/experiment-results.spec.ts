@@ -43,14 +43,17 @@ async function startExperiment(
     other = [],
     draft = false,
     secondBuild = false,
+    scripts = false,
     ...settings
   }: {
     main: string[];
     other?: string[];
     draft?: boolean;
     secondBuild?: boolean;
+    scripts?: boolean;
     trialsPerTask?: object;
     analysis?: object;
+    inspection?: object;
   },
 ): Promise<{ address: string; baselineId: string; comparedId: string }> {
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
@@ -71,8 +74,8 @@ async function startExperiment(
   };
   const tasks = await find('tasks', [...main, ...other]);
   const [baselineId = '', comparedId = ''] = [
-    ...(await find('configs', ['House config'])),
-    ...(await find('configs', ['Second model'])),
+    ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
+    ...(await find('configs', [scripts ? 'Script comparison' : 'Second model'])),
   ].map(({ versionId }) => versionId);
   const compared = [{ configVersionId: comparedId, label: 'Qwen' }];
   if (secondBuild) {
@@ -144,6 +147,9 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     await expect(page.getByText('Results are shown once every trial has ended.')).toBeVisible();
     await expect(region(page, 'Verdict')).toBeHidden();
     await expect(page.getByText(/pass rate/i)).toBeHidden();
+    await page.getByRole('link', { name: 'Failures', exact: true }).click();
+    await expect(page.getByText('Failures unavailable')).toBeVisible();
+    await page.getByRole('link', { name: 'Results', exact: true }).click();
   } finally {
     compose('unpause', 'orchestrator');
   }
@@ -261,6 +267,26 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await tabs.getByRole('link', { name: 'Results' }).click();
   await expect(page.getByText('Official score version 2')).toBeVisible();
   await expect(page.getByText('Left out · Slow check · Check did not finish')).toBeVisible();
+  const revisions = region(page, 'Revised results');
+  await expect(revisions).toContainText('Recorded verdict · Score version 1');
+  await expect(revisions).toContainText('Revised · Score version 2');
+  await revisions.getByRole('link', { name: /Recorded trials/ }).click();
+  await expect(page).toHaveURL(/scoring=recorded/);
+  const evidence = region(page, 'Trials');
+  await expect(evidence).toContainText('Score version 1');
+  const slow = evidence.getByRole('row').filter({ hasText: 'Slow check' });
+  await expect(slow).toHaveCount(2);
+  await slow.first().getByRole('link').click();
+  await expect(page.getByText('Recorded result · Score version 1')).toBeVisible();
+  await expect(region(page, 'Outcome')).toContainText('Failed: awaiting diagnosis');
+  await page.getByRole('link', { name: 'Verdict results' }).click();
+  await revisions.getByRole('link', { name: /Revised trials/ }).click();
+  await expect(page).toHaveURL(/scoreVersion=2/);
+  await expect(evidence).toContainText('Score version 2');
+  await expect(slow).toHaveCount(0);
+  await evidence.getByRole('link', { name: 'Trial 1', exact: true }).first().click();
+  await expect(page.getByText('Trial result · Score version 2')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Task used for scoring' })).toBeVisible();
 });
 
 /** What the contract's examples of a comparison result hold, as far as it is read here. */
@@ -439,4 +465,168 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   await page.getByRole('link', { name: 'Back to planned comparisons' }).click();
   await expect(verdict).toBeVisible();
   await expect(filter(page)).toContainText('Awaiting diagnosis: 3');
+});
+
+test('from verdict to a failed trial, a cross-check and a corrected diagnosis', async ({
+  page,
+  browser,
+}) => {
+  await openExperiments(page);
+  const name = 'Recall 01, second model only';
+  const { address } = await startExperiment(page, 'Inspection', {
+    main: [name, 'Slow check'],
+    trialsPerTask: { main: 1, other: 1 },
+    inspection: { traceDetail: 'without_tool_output', retainedFiles: 'none' },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  const tab = (name: string) =>
+    page.getByRole('navigation', { name: 'Experiment' }).getByRole('link', { name, exact: true });
+  await region(page, 'Verdict')
+    .getByRole('definition')
+    .filter({ hasText: '0%' })
+    .first()
+    .getByRole('link')
+    .click();
+  await expect(page).toHaveURL(/counts-as=scored/);
+  await expect(region(page, 'Trials').getByRole('row')).toHaveCount(3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await tab('Failures').click();
+  await filter(page).getByRole('button', { name: 'Left out' }).click();
+  const pending = region(page, 'Needs classification');
+  await expect(pending.getByRole('article')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await pending.getByRole('button', { name: 'Classify' }).click();
+  await pending.getByRole('combobox').selectOption('loop');
+  await pending.getByRole('button', { name: 'Save category' }).click();
+  await expect(pending).toContainText('No trials need classification');
+  const loop = region(page, 'Failures by category').getByRole('row').filter({ hasText: 'Loop' });
+  await expect(loop).toContainText('(-1)');
+  await loop.getByRole('link', { name: '1', exact: true }).click();
+  await expect(page).toHaveURL(/category=loop/);
+  await expect(filter(page).getByRole('button', { name: 'Left out' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const list = region(page, 'Trials');
+  await expect(list.getByRole('row')).toHaveCount(2);
+  await list.getByRole('link', { name: 'Trial 1' }).click();
+  const category = region(page, 'Failure category');
+  await expect(category).toContainText('Loop');
+  await category.getByRole('button', { name: 'Classify' }).click();
+  await category.getByRole('combobox').selectOption('unknown');
+  await category.getByRole('button', { name: 'Save category' }).click();
+  await expect(category).toContainText('Unknown');
+  await page.goto(address + '/results');
+  await region(page, 'Main tasks').getByRole('button', { name }).click();
+  await page
+    .getByRole('table', { name: 'Trials of ' + name })
+    .getByRole('row')
+    .filter({ hasText: 'Failed: wrong result' })
+    .getByRole('link')
+    .click();
+  await expect(region(page, 'Grader results')).toContainText('Failed: wrong result');
+  await expect(page.getByText(/Tool output left out by Trace detail/)).toBeVisible();
+  await expect(page.getByText(/Changed files left out by Retained files/)).toBeVisible();
+  const reader = await browser.newPage();
+  try {
+    await signIn(reader, 'decision maker');
+    await expect(reader.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await reader.goto(page.url());
+    await expect(region(reader, 'Diagnosis')).toContainText('No diagnosis yet');
+    await expect(
+      reader.getByRole('button', { name: /Classify|Cross-check|Save diagnosis/ }),
+    ).toHaveCount(0);
+    await expect(region(reader, 'Grader results')).not.toContainText('Reference solution');
+  } finally {
+    await reader.close();
+  }
+  const diagnosis = region(page, 'Diagnosis');
+  await diagnosis.getByRole('button', { name: 'Cross-check' }).press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('checkbox', { name: /Second model, version 1/ }).check();
+  await dialog.getByLabel('Trials per config').fill('1');
+  await dialog.getByLabel('Hypothesis').fill('Only the second model passes');
+  const start = dialog.getByRole('button', { name: 'Start cross-check' });
+  await expect(start).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Estimate spend' }).click();
+  await expect(dialog).toContainText('Estimated spend');
+  await start.click();
+  await expect(page.getByText(/count in no verdict/)).toBeVisible();
+  const row = page.getByRole('row').filter({ hasText: 'Second model' });
+  await expect(row).toContainText('Model');
+  await row.getByRole('link', { name: 'Passed' }).click({ timeout: 90000 });
+  await expect(page.getByText(/Cross-check trial · Counts in no verdict/)).toBeVisible();
+  await page.getByRole('link', { name: 'Cross-check grid' }).click();
+  await page.getByRole('link', { name: 'Original trial' }).click();
+  const cause = diagnosis.getByLabel('Cause');
+  await expect(cause).toHaveValue('');
+  await cause.selectOption('model');
+  await expect(diagnosis).toContainText('Counts as a failure');
+  await diagnosis.getByLabel('Diagnosis note').fill('Only the baseline failed');
+  await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
+  await expect(diagnosis.getByText('Only the baseline failed')).toBeVisible();
+  await cause.selectOption('task');
+  await expect(diagnosis).toContainText('Left out of the pass rate');
+  await diagnosis.getByLabel('Diagnosis note').fill('The check was too narrow');
+  await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
+  await expect(region(page, 'Outcome')).toContainText('Not scored: task fault');
+  await expect(diagnosis).toContainText('Only the baseline failed');
+  await expect(diagnosis.getByRole('link', { name: 'View task' })).toBeVisible();
+  await expect(diagnosis.getByRole('link', { name: 'Rescoring on Validity' })).toHaveAttribute(
+    'href',
+    /validity/,
+  );
+  await page.getByRole('link', { name: 'Inspection results' }).click();
+  await expect(async () => {
+    await page.reload();
+    const revision = region(page, 'Revised results');
+    await expect(revision).toContainText('The check was too narrow', { timeout: 2000 });
+    await expect(revision).toContainText('Recorded verdict · Score version 1');
+    await expect(revision).toContainText('Revised · Score version 1');
+  }).toPass({ timeout: 60000 });
+});
+
+test('a suggestion remains separate from the failure category until accepted', async ({ page }) => {
+  await signIn(page, 'admin');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
+  const models: unknown = await (await page.request.get('/api/judges')).json();
+  if (!Array.isArray(models)) throw new Error('Expected models');
+  const model: unknown = models.find(
+    (entry: unknown) =>
+      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max',
+  );
+  if (!model || typeof model !== 'object' || !('modelEntryId' in model))
+    throw new Error('Missing canned model');
+  const assignment = await page.request.put('/api/model-assignments/default_model', {
+    data: { modelEntryId: model.modelEntryId },
+  });
+  expect(assignment.ok()).toBe(true);
+  const { address } = await startExperiment(page, 'Failure suggestions', {
+    scripts: true,
+    main: ['Suggestion evidence'],
+    trialsPerTask: { main: 1, other: 1 },
+    inspection: { suggestFailureCauses: true },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await page.getByRole('link', { name: 'Failures', exact: true }).click();
+  const entry = region(page, 'Needs classification')
+    .getByRole('article')
+    .filter({ hasText: 'Script tools' });
+  await expect(entry).toContainText('Unknown');
+  await expect(entry).toContainText('AI suggestion · Wrong tool');
+  await expect(entry).toContainText('Reply with the total');
+  await entry.getByRole('button', { name: 'Accept' }).click();
+  await expect(entry).toHaveCount(0);
+  await region(page, 'Failures by category')
+    .getByRole('row')
+    .filter({ hasText: 'Wrong tool' })
+    .getByRole('link', { name: '1', exact: true })
+    .click();
+  await region(page, 'Trials').getByRole('link', { name: 'Trial 1' }).click();
+  await expect(region(page, 'Failure category')).toContainText('Wrong tool');
+  await expect(region(page, 'Grader results').getByText('Reference solution')).toBeVisible();
 });

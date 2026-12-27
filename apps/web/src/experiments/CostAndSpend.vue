@@ -10,6 +10,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import type { PlanLabels } from './plan-labels';
 import { displayFigure, dollars, measureLabels, sayFormula, type Measure } from './result-figures';
+import TrialsLink from './TrialsLink.vue';
 
 const props = defineProps<{
   address: string;
@@ -52,7 +53,9 @@ const list = new Intl.ListFormat('en-GB');
             :key="i"
             class="number"
           >
-            {{ figure.text }}
+            <TrialsLink :filters="{ config: row.config, 'counts-as': 'scored' }">{{
+              figure.text
+            }}</TrialsLink>
             <p v-if="figure.range" class="muted" :title="figure.interval">{{ figure.range }}</p>
           </td>
         </tr>
@@ -78,8 +81,12 @@ const list = new Intl.ListFormat('en-GB');
         <tbody>
           <tr>
             <th scope="row">Agents</th>
-            <td class="number">{{ dollars(spend.agents.estimatedUsd) }}</td>
-            <td class="number">{{ dollars(spend.agents.actualUsd) }}</td>
+            <td class="number">
+              <TrialsLink>{{ dollars(spend.agents.estimatedUsd) }}</TrialsLink>
+            </td>
+            <td class="number">
+              <TrialsLink>{{ dollars(spend.agents.actualUsd) }}</TrialsLink>
+            </td>
           </tr>
           <tr>
             <th scope="row">Judge</th>
@@ -87,30 +94,39 @@ const list = new Intl.ListFormat('en-GB');
               {{ spend.none.includes('Judge') ? 'None' : 'Not estimated' }}
             </td>
             <td class="number">
-              {{ spend.none.includes('Judge') ? 'None' : dollars(spend.judge.actualUsd) }}
+              <template v-if="spend.none.includes('Judge')">None</template>
+              <TrialsLink v-else>{{ dollars(spend.judge.actualUsd) }}</TrialsLink>
             </td>
           </tr>
           <tr>
             <th scope="row">Retries after platform errors</th>
             <td class="number muted">{{ spend.retries.estimated }}</td>
-            <td class="number">{{ dollars(spend.retries.actualUsd) }}</td>
+            <td class="number">
+              <TrialsLink>{{ dollars(spend.retries.actualUsd) }}</TrialsLink>
+            </td>
           </tr>
           <tr v-if="spend.failureSuggestions.actualUsd !== 0">
-            <th scope="row">Failure suggestions</th>
+            <th scope="row">AI failure suggestions</th>
             <td class="number muted">Not estimated</td>
-            <td class="number">{{ dollars(spend.failureSuggestions.actualUsd) }}</td>
+            <td class="number">
+              <TrialsLink :filters="{ 'counts-as': 'failed' }">{{
+                dollars(spend.failureSuggestions.actualUsd)
+              }}</TrialsLink>
+            </td>
           </tr>
         </tbody>
         <tfoot>
           <tr>
             <th scope="row"><b>Total</b></th>
             <td class="number">
-              <b>{{ dollars(spend.estimate?.costUsd ?? null) }}</b>
+              <b
+                ><TrialsLink>{{ dollars(spend.estimate?.costUsd ?? null) }}</TrialsLink></b
+              >
             </td>
             <td class="number">
-              <b>{{ dollars(spend.total.actualUsd) }}</b><span v-if="spend.total.incomplete">
-                · Incomplete</span
-              >
+              <b
+                ><TrialsLink>{{ dollars(spend.total.actualUsd) }}</TrialsLink></b
+              ><span v-if="spend.total.incomplete"> · Incomplete</span>
             </td>
           </tr>
         </tfoot>

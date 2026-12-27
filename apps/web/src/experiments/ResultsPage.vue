@@ -2,17 +2,19 @@
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
 import { taskVersionListSchema } from '@goblet/api/task';
-import { computed, ref, watch } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import ComparisonAxis from './ComparisonAxis.vue';
 import ExploratoryComparison from './ExploratoryComparison.vue';
 import CostAndSpend from './CostAndSpend.vue';
 import GroupResults from './GroupResults.vue';
 import TaskChanges from './TaskChanges.vue';
+import TrialsLink from './TrialsLink.vue';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ConfigName from '../ui/ConfigName.vue';
+import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import ListDetail from '../ui/ListDetail.vue';
@@ -54,12 +56,14 @@ watch(
 const workedOut = computed(() =>
   results.value?.state === 'worked out' ? results.value : undefined,
 );
+/** After a rescoring or a diagnosis, the page shows the revised result and lists what was recorded. */
+const current = computed(() => workedOut.value?.revised ?? workedOut.value);
 /** With no trial awaiting diagnosis there is nothing to leave out. */
 const leavesOut = computed(
-  () => choice.value === 'left-out' && (workedOut.value?.awaitingDiagnosis ?? 0) > 0,
+  () => choice.value === 'left-out' && (current.value?.awaitingDiagnosis ?? 0) > 0,
 );
 const shown = computed(() =>
-  leavesOut.value ? workedOut.value?.leftOut : workedOut.value?.countedAsFailures,
+  leavesOut.value ? current.value?.leftOut : current.value?.countedAsFailures,
 );
 
 const route = useRoute();
@@ -70,12 +74,51 @@ const outcome = computed(
     shown.value?.comparisons[0],
 );
 const leftOut = computed(() => {
-  const recorded = workedOut.value?.countedAsFailures.comparisons.find(
+  const counted = current.value?.countedAsFailures.comparisons.find(
     ({ config }) => config === outcome.value?.config,
   );
-  return leavesOut.value && workedOut.value && recorded
-    ? { trials: workedOut.value.awaitingDiagnosis, recorded: recorded.verdict }
+  return leavesOut.value && current.value && counted
+    ? { trials: current.value.awaitingDiagnosis, recorded: counted.verdict }
     : undefined;
+});
+/** Each result of the chosen comparison that stands, the recorded ones first. Nothing recorded is altered. */
+const revisions = computed(() => {
+  const result = workedOut.value;
+  if (!result?.revised || !outcome.value) return [];
+  const { scoreVersion = 1, recordedAtScore } = result;
+  const forms = [{ number: 1, comparisons: result.countedAsFailures.comparisons }];
+  if (recordedAtScore)
+    forms.push({
+      number: scoreVersion,
+      comparisons: recordedAtScore.countedAsFailures.comparisons,
+    });
+  const pairs = [experiment.value?.plan.baselineId, outcome.value.config].join(',');
+  return [
+    ...forms.flatMap(({ number, comparisons }) => {
+      const comparison = comparisons.find(({ config }) => config === outcome.value?.config);
+      if (!comparison) return [];
+      return [
+        {
+          name: `Recorded verdict · Score version ${String(number)}`,
+          comparison,
+          trials: 'Recorded trials',
+          filters: {
+            scoring: 'recorded',
+            scoreVersion: String(number),
+            pair: pairs,
+            main: 'true',
+            'awaiting-diagnosis': undefined,
+          },
+        },
+      ];
+    }),
+    {
+      name: `Revised · Score version ${String(scoreVersion)}`,
+      comparison: outcome.value,
+      trials: 'Revised trials',
+      filters: { scoring: 'current', pair: pairs, main: 'true' },
+    },
+  ];
 });
 
 const axis = computed(() =>
@@ -88,6 +131,10 @@ const pair = computed(() => {
   });
   return parsed.success ? parsed.data : undefined;
 });
+provide(
+  'comparisonScore',
+  computed(() => (pair.value ? undefined : String(workedOut.value?.scoreVersion ?? 1))),
+);
 const first = ref<string>();
 const second = ref<string>();
 const fromConfig = computed(
@@ -111,13 +158,6 @@ function explore() {
   });
 }
 const labels = computed(() => experiment.value && labelPlan(experiment.value.plan));
-/** Once a later score or diagnosis changed the result, both are told: nothing recorded is altered. */
-const revised = computed(() => {
-  const newer = workedOut.value?.revised;
-  const form = leavesOut.value ? newer?.leftOut : newer?.countedAsFailures;
-  const now = form?.comparisons.find(({ config }) => config === outcome.value?.config);
-  return newer && now ? { why: newer.why, at: newer.at, now } : undefined;
-});
 const limitations = computed(() => [
   ...new Set([
     ...(experiment.value?.review.limitations ?? []),
@@ -174,7 +214,7 @@ const scored = computed(() => {
       :labels="labels"
     />
     <template v-else-if="workedOut && shown && outcome">
-      <AwaitingDiagnosisFilter :count="workedOut.awaitingDiagnosis" />
+      <AwaitingDiagnosisFilter link-trials :count="current?.awaitingDiagnosis ?? 0" />
       <ListDetail
         label="Compared config"
         :items="shown.comparisons"
@@ -194,19 +234,48 @@ const scored = computed(() => {
             <span class="muted"> points</span>
           </span>
         </template>
-        <AppNote v-if="revised" tone="warn">
-          <p class="revised">
-            <b>Revised{{ revised.at ? ' ' + showMoment(revised.at) : '' }}</b>
-            <VerdictBadge :verdict="revised.now.verdict" />
-            <span v-if="revised.now.main_tasks">
-              {{ showPoints(revised.now.main_tasks.points) }} points,
-              {{ showPercent(revised.now.main_tasks.interval.level) }} interval
-              {{ showInterval(revised.now.main_tasks.interval) }}
-            </span>
+        <AppCard v-if="workedOut.revised" title="Revised results">
+          <template v-if="workedOut.revised.at" #aside>{{
+            showMoment(workedOut.revised.at)
+          }}</template>
+          <p>Reason: {{ workedOut.revised.why }}</p>
+          <DataTable :min-width="620">
+            <thead>
+              <tr>
+                <th scope="col">Result</th>
+                <th scope="col">Verdict</th>
+                <th scope="col" class="number">Points</th>
+                <th scope="col" class="number">Interval</th>
+                <th scope="col" class="number">Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="one in revisions" :key="one.name">
+                <th scope="row">{{ one.name }}</th>
+                <td><VerdictBadge :verdict="one.comparison.verdict" /></td>
+                <td class="number">
+                  {{
+                    one.comparison.main_tasks ? showPoints(one.comparison.main_tasks.points) : '—'
+                  }}
+                </td>
+                <td class="number">
+                  {{
+                    one.comparison.main_tasks
+                      ? `${showInterval(one.comparison.main_tasks.interval)}, ${showPercent(one.comparison.main_tasks.interval.level)}`
+                      : '—'
+                  }}
+                </td>
+                <td class="number">
+                  <TrialsLink :filters="one.filters">{{ one.trials }}</TrialsLink>
+                </td>
+              </tr>
+            </tbody>
+          </DataTable>
+          <p class="muted">
+            Recorded verdicts count trials awaiting diagnosis as failures. The figures below are the
+            revised ones.
           </p>
-          <p>Reason: {{ revised.why }}</p>
-          <p class="muted">The figures below are as first recorded.</p>
-        </AppNote>
+        </AppCard>
         <VerdictCard
           v-if="experiment.plan.baselineId"
           :baseline="experiment.plan.baselineId"
@@ -280,14 +349,6 @@ const scored = computed(() => {
 </template>
 
 <style scoped>
-.revised {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  margin-bottom: 2px;
-}
-
 .label {
   min-width: 0;
   overflow-wrap: anywhere;

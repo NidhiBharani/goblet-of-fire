@@ -11,6 +11,7 @@ import ComparisonAxis from './ComparisonAxis.vue';
 import type { PlanLabels } from './plan-labels';
 import RateComparison from './RateComparison.vue';
 import TaskChanges from './TaskChanges.vue';
+import TrialsLink from './TrialsLink.vue';
 import { showInterval, showPercent, showPoints } from './verdict-words';
 
 const props = defineProps<{
@@ -31,6 +32,11 @@ const leavesOut = computed(
 const outcome = computed(
   () => (leavesOut.value ? data.value?.leftOut : data.value?.countedAsFailures)?.comparisons[0],
 );
+const evidence = computed(() => ({
+  pair: [props.pair.baselineId, props.pair.configVersionId].join(','),
+  main: 'true',
+  'counts-as': 'scored',
+}));
 const main = computed(() => outcome.value?.main_tasks);
 </script>
 <template>
@@ -42,7 +48,7 @@ const main = computed(() => outcome.value?.main_tasks);
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data || !outcome" />
   <template v-else>
-    <AwaitingDiagnosisFilter :count="data.awaitingDiagnosis" />
+    <AwaitingDiagnosisFilter link-trials :count="data.awaitingDiagnosis" />
     <section class="card pair" aria-label="Exploratory comparison">
       <div class="stack">
         <h2>
@@ -52,12 +58,18 @@ const main = computed(() => outcome.value?.main_tasks);
         <dl v-if="main" class="values">
           <dt>Change</dt>
           <dd>
-            <b>{{ showPoints(main.points) }} points</b>
+            <b
+              ><TrialsLink :filters="evidence">{{ showPoints(main.points) }} points</TrialsLink></b
+            >
           </dd>
           <dt>{{ showPercent(main.interval.level) }} interval</dt>
-          <dd>{{ showInterval(main.interval) }}</dd>
+          <dd>
+            <TrialsLink :filters="evidence">{{ showInterval(main.interval) }}</TrialsLink>
+          </dd>
           <dt>Main tasks</dt>
-          <dd>{{ main.tasks }}</dd>
+          <dd>
+            <TrialsLink :filters="evidence">{{ main.tasks }}</TrialsLink>
+          </dd>
         </dl>
         <p v-else>No main task had enough scored trials to compare.</p>
         <ComparisonAxis :comparison="data.comparison" />
