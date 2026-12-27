@@ -183,7 +183,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(qwen.locator('td .muted')).toHaveCount(3);
   await expect(qwen.getByText('Unknown', { exact: true })).toHaveCount(2);
   const spend = region(page, 'Estimated and actual spend');
-  await expect(spend).toContainText('/ 1000000');
+  await expect(spend).toContainText('/ 1,000,000');
   await expect(spend).toContainText('Incomplete');
   const grid = region(page, 'Results by agent');
   await expect(grid).toContainText('Platform tester');
@@ -292,6 +292,8 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await page.route('**/api/projects/*/experiments/*/results', async (route) => {
     const json = {
       state: 'worked out',
+      revised: null,
+      reviews: [],
       taskSetVersionId: null,
       taskSetName: null,
       taskSetNumber: null,

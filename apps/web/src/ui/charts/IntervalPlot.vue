@@ -13,7 +13,7 @@ const props = withDefaults(
     value: number;
     /** The scale goes from minus this to plus this. */
     reach?: number;
-    tone?: 'good' | 'bad' | 'warn' | 'neutral';
+    tone?: 'good' | 'bad' | 'warn' | 'neutral' | undefined;
     axis?: { below: string; above: string } | undefined;
   }>(),
   { reach: 100, tone: 'neutral' },

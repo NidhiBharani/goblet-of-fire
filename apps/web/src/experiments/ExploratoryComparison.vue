@@ -8,14 +8,16 @@ import LoadingState from '../ui/LoadingState.vue';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import ComparisonAxis from './ComparisonAxis.vue';
+import type { PlanLabels } from './plan-labels';
+import RateComparison from './RateComparison.vue';
 import TaskChanges from './TaskChanges.vue';
-import { showPercent, showPoints } from './verdict-words';
+import { showInterval, showPercent, showPoints } from './verdict-words';
 
 const props = defineProps<{
   address: string;
   projectId: string;
   pair: ExploratoryPair;
-  nameOf: (id: string) => string;
+  labels: PlanLabels;
 }>();
 const route = useRoute();
 const { data, failure } = useAnswer(
@@ -41,34 +43,67 @@ const main = computed(() => outcome.value?.main_tasks);
   <LoadingState v-else-if="!data || !outcome" />
   <template v-else>
     <AwaitingDiagnosisFilter :count="data.awaitingDiagnosis" />
-    <section class="card stack" aria-label="Exploratory comparison">
-      <h2>Exploratory · {{ nameOf(outcome.config) }} against {{ nameOf(data.baselineId) }}</h2>
-      <p>This pair was not planned and carries no verdict.</p>
-      <ComparisonAxis :comparison="data.comparison" />
-      <dl v-if="main" class="values">
-        <dt>Main tasks</dt>
-        <dd>{{ main.tasks }}</dd>
-        <dt>{{ nameOf(data.baselineId) }}</dt>
-        <dd>{{ showPercent(main.baseline_pass_rate) }}</dd>
-        <dt>{{ nameOf(outcome.config) }}</dt>
-        <dd>{{ showPercent(main.config_pass_rate) }}</dd>
-        <dt>Change</dt>
-        <dd>{{ showPoints(main.points) }} points</dd>
-        <dt>{{ showPercent(main.interval.level) }} interval</dt>
-        <dd>
-          {{ showPoints(100 * main.interval.low) }} to
-          {{ showPoints(100 * main.interval.high) }} points
-        </dd>
-      </dl>
-      <p v-else>No main task had enough scored trials to compare.</p>
+    <section class="card pair" aria-label="Exploratory comparison">
+      <div class="stack">
+        <h2>
+          Exploratory · {{ labels.name(outcome.config) }} against {{ labels.name(data.baselineId) }}
+        </h2>
+        <p>This pair was not planned and carries no verdict.</p>
+        <dl v-if="main" class="values">
+          <dt>Change</dt>
+          <dd>
+            <b>{{ showPoints(main.points) }} points</b>
+          </dd>
+          <dt>{{ showPercent(main.interval.level) }} interval</dt>
+          <dd>{{ showInterval(main.interval) }}</dd>
+          <dt>Main tasks</dt>
+          <dd>{{ main.tasks }}</dd>
+        </dl>
+        <p v-else>No main task had enough scored trials to compare.</p>
+        <ComparisonAxis :comparison="data.comparison" />
+      </div>
+      <RateComparison
+        v-if="main"
+        :baseline="data.baselineId"
+        :compared="outcome.config"
+        :main="main"
+        :labels="labels"
+      />
     </section>
     <TaskChanges
       :project-id="projectId"
       :address="address"
       :baseline="data.baselineId"
       :outcome="outcome"
-      :name-of="nameOf"
+      :labels="labels"
       :leaves-out="leavesOut"
     />
   </template>
 </template>
+
+<style scoped>
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 14px 28px;
+}
+
+.values {
+  --label-width: 130px;
+}
+
+h2 {
+  font-size: 15px;
+}
+
+.link {
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

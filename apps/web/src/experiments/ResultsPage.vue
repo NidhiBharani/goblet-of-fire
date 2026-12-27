@@ -1,33 +1,50 @@
 <script setup lang="ts">
-import ListDetail from '../ui/ListDetail.vue';
-import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
-import { computed, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, ref, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import ComparisonAxis from './ComparisonAxis.vue';
 import ExploratoryComparison from './ExploratoryComparison.vue';
 import CostAndSpend from './CostAndSpend.vue';
 import GroupResults from './GroupResults.vue';
 import TaskChanges from './TaskChanges.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import ConfigName from '../ui/ConfigName.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import ListDetail from '../ui/ListDetail.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import { labelPlan } from './plan-labels';
+import { showMoment } from './show-moment';
 import AnalysisConditions from './AnalysisConditions.vue';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import ExperimentHead from './ExperimentHead.vue';
-import { showPoints } from './verdict-words';
+import { showInterval, showPercent, showPoints } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
 import VerdictCard from './VerdictCard.vue';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
-const { data: experiment, failure } = useAnswer(address, experimentSchema);
+const { data: experiment, failure, readAgain } = useAnswer(address, experimentSchema);
+/** Until there is a verdict, the page looks for it by itself. */
+const LOOK_AGAIN_MS = 5_000;
 const { data: results, failure: noResults } = useAnswer(
   () => `${address()}/results`,
   resultsSchema,
+  (answer) => (answer && answer.state !== 'worked out' ? LOOK_AGAIN_MS : false),
 );
-const { choice } = useAwaitingDiagnosis();
+const { choice, query } = useAwaitingDiagnosis();
+
+// The state of the experiment above and its results change together.
+watch(
+  () => results.value?.state,
+  (_, before) => {
+    if (before) void readAgain();
+  },
+);
 
 const workedOut = computed(() =>
   results.value?.state === 'worked out' ? results.value : undefined,
@@ -88,31 +105,54 @@ function explore() {
     },
   });
 }
-/** The label the plan gives a config. */
-function nameOf(config: string): string {
-  const plan = experiment.value?.plan;
-  if (config === plan?.baselineId) return 'the baseline';
-  return plan?.compared.find(({ configVersionId }) => configVersionId === config)?.label ?? config;
-}
+const labels = computed(() => experiment.value && labelPlan(experiment.value.plan));
+/** Once a later score or diagnosis changed the result, both are told: nothing recorded is altered. */
+const revised = computed(() => {
+  const newer = workedOut.value?.revised;
+  const form = leavesOut.value ? newer?.leftOut : newer?.countedAsFailures;
+  const now = form?.comparisons.find(({ config }) => config === outcome.value?.config);
+  return newer && now ? { why: newer.why, at: newer.at, now } : undefined;
+});
+const limitations = computed(() => [
+  ...new Set([
+    ...(experiment.value?.review.limitations ?? []),
+    ...(workedOut.value?.limitations ?? []),
+  ]),
+]);
+const scored = computed(() => {
+  const trials = experiment.value?.lock?.trials;
+  if (!trials) return undefined;
+  const all = Object.values(trials).reduce((total, count) => total + count, 0);
+  return `${trials.finished.toLocaleString('en')} of ${all.toLocaleString('en')} trials scored`;
+});
 </script>
 
 <template>
   <ErrorNote v-if="failure ?? noResults">{{ failure ?? noResults }}</ErrorNote>
-  <LoadingState v-else-if="!results" />
-  <template v-if="experiment">
-    <ExperimentHead :project-id="projectId" :experiment="experiment" />
-    <p v-if="results?.state === 'trials not ended'" class="card">
+  <LoadingState v-else-if="!results || !experiment" />
+  <template v-if="experiment && labels">
+    <ExperimentHead :project-id="projectId" :experiment="experiment">
+      <span v-if="scored" class="muted">{{ scored }}</span>
+    </ExperimentHead>
+    <AppNote v-if="results?.state === 'trials not ended'" locked>
       Results are shown once every trial has ended.
-    </p>
-    <p v-else-if="results?.state === 'being worked out'" class="card">
+      <template #actions>
+        <RouterLink
+          class="link"
+          :to="{ name: 'experiment-run', params: { projectId, experimentId }, query }"
+          >Run progress</RouterLink
+        >
+      </template>
+    </AppNote>
+    <AppNote v-else-if="results?.state === 'being worked out'">
       Every trial has ended. The verdict is being worked out.
-    </p>
+    </AppNote>
     <ExploratoryComparison
       v-else-if="experiment.state === 'completed' && pair"
       :pair="pair"
       :project-id="projectId"
       :address="address()"
-      :name-of="nameOf"
+      :labels="labels"
     />
     <template v-else-if="workedOut && shown && outcome">
       <AwaitingDiagnosisFilter :count="workedOut.awaitingDiagnosis" />
@@ -126,33 +166,51 @@ function nameOf(config: string): string {
         "
       >
         <template #item="{ item: one }"
-          ><b class="name">{{ nameOf(one.config) }}</b>
+          ><b class="label"
+            ><ConfigName :name="labels.name(one.config)" :place="labels.place(one.config)"
+          /></b>
           <VerdictBadge :verdict="one.verdict" />
           <span v-if="one.main_tasks" class="change">
             <b>{{ showPoints(one.main_tasks.points) }}</b>
             <span class="muted"> points</span>
           </span>
         </template>
-        <div class="columns">
-          <VerdictCard
-            :label="nameOf(outcome.config)"
-            :outcome="outcome"
-            :method="shown.method"
-            :name-of="nameOf"
-            :minimum-difference="experiment.plan.analysis.minimumDifference"
-            :left-out="leftOut"
-            ><ComparisonAxis v-if="axis" :comparison="axis"
-          /></VerdictCard>
-          <AnalysisConditions
-            :limitations="experiment.review.limitations"
-            :overrides="experiment.review.overrides"
-          /></div
-      ></ListDetail>
+        <AppNote v-if="revised" tone="warn">
+          <p class="revised">
+            <b>Revised{{ revised.at ? ' ' + showMoment(revised.at) : '' }}</b>
+            <VerdictBadge :verdict="revised.now.verdict" />
+            <span v-if="revised.now.main_tasks">
+              {{ showPoints(revised.now.main_tasks.points) }} points,
+              {{ showPercent(revised.now.main_tasks.interval.level) }} interval
+              {{ showInterval(revised.now.main_tasks.interval) }}
+            </span>
+          </p>
+          <p>Reason: {{ revised.why }}</p>
+          <p class="muted">The figures below are as first recorded.</p>
+        </AppNote>
+        <VerdictCard
+          v-if="experiment.plan.baselineId"
+          :baseline="experiment.plan.baselineId"
+          :outcome="outcome"
+          :method="shown.method"
+          :labels="labels"
+          :confidence-level="experiment.plan.analysis.confidenceLevel"
+          :minimum-difference="experiment.plan.analysis.minimumDifference"
+          :left-out="leftOut"
+          ><ComparisonAxis v-if="axis" :comparison="axis"
+        /></VerdictCard>
+      </ListDetail>
+      <AnalysisConditions
+        :limitations="limitations"
+        :overrides="experiment.review.overrides"
+        :reviews="workedOut.reviews"
+      />
       <GroupResults
         :project-id="projectId"
         :plan="experiment.plan"
+        :groups="experiment.lock?.groups ?? []"
         :result="shown"
-        :name-of="nameOf"
+        :labels="labels"
       />
       <TaskChanges
         v-if="experiment.state === 'completed' && experiment.plan.baselineId"
@@ -160,67 +218,67 @@ function nameOf(config: string): string {
         :project-id="projectId"
         :baseline="experiment.plan.baselineId"
         :outcome="outcome"
-        :name-of="nameOf"
+        :labels="labels"
         :leaves-out="leavesOut"
       />
-      <CostAndSpend :address="address()" :configs="shown.configs" :name-of="nameOf" />
-      <form
+      <CostAndSpend :address="address()" :configs="shown.configs" :labels="labels" />
+      <AppCard
         v-if="experiment.state === 'completed' && experiment.plan.compared.length > 1"
-        class="card pairs"
-        @submit.prevent="explore"
+        title="Compare other configs"
       >
-        <h2>Compare other configs</h2>
-        <label
-          >Baseline
-          <select :value="fromConfig" @change="first = selectedConfig($event)">
-            <option
-              v-for="c in experiment.plan.compared"
-              :key="c.configVersionId"
-              :value="c.configVersionId"
-            >
-              {{ c.label }}
-            </option>
-          </select></label
-        >
-        <label
-          >Compared config
-          <select :value="toConfig" @change="second = selectedConfig($event)">
-            <option
-              v-for="c in experiment.plan.compared"
-              :key="c.configVersionId"
-              :value="c.configVersionId"
-            >
-              {{ c.label }}
-            </option>
-          </select></label
-        >
-        <button class="button" :disabled="fromConfig === toConfig">Exploratory comparison</button>
-      </form>
+        <form class="toolbar" @submit.prevent="explore">
+          <FormField v-slot="{ field }" label="Baseline">
+            <select v-bind="field" :value="fromConfig" @change="first = selectedConfig($event)">
+              <option
+                v-for="c in experiment.plan.compared"
+                :key="c.configVersionId"
+                :value="c.configVersionId"
+              >
+                {{ c.label }}
+              </option>
+            </select>
+          </FormField>
+          <FormField v-slot="{ field }" label="Compared config">
+            <select v-bind="field" :value="toConfig" @change="second = selectedConfig($event)">
+              <option
+                v-for="c in experiment.plan.compared"
+                :key="c.configVersionId"
+                :value="c.configVersionId"
+              >
+                {{ c.label }}
+              </option>
+            </select>
+          </FormField>
+          <button class="button" type="submit" :disabled="fromConfig === toConfig">
+            Exploratory comparison
+          </button>
+        </form>
+        <p class="muted">A pair that was not planned carries no verdict.</p>
+      </AppCard>
     </template>
   </template>
 </template>
 
 <style scoped>
-.pairs {
+.revised {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 10px 16px;
-}
-.pairs h2 {
-  margin-right: auto;
-}
-.name {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  align-items: center;
+  gap: 2px 8px;
+  margin-bottom: 2px;
 }
 
-b {
-  font-weight: 600;
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .change {
   margin-left: auto;
   white-space: nowrap;
+}
+
+.change b {
+  font-size: 15px;
 }
 </style>

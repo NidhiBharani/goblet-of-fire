@@ -1,12 +1,14 @@
 <script setup lang="ts">
+import { experimentSchema } from '@goblet/api/experiment';
 import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
-import RepeatPreview from './RepeatPreview.vue';
-import LoadingState from '../ui/LoadingState.vue';
-import { experimentSchema } from '@goblet/api/experiment';
-import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import ExperimentHead from './ExperimentHead.vue';
+import RepeatPreview from './RepeatPreview.vue';
 import StatisticalCalibrationCard from './StatisticalCalibrationCard.vue';
 
 const session = useSession();
@@ -22,21 +24,30 @@ const { data: experiment, failure } = useAnswer(
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment" />
-    <p v-if="!experiment.lock" class="card">The run has not started.</p>
-    <div v-else class="cards">
+    <AppNote v-if="!experiment.lock">The run has not started.</AppNote>
+    <div v-else class="columns even">
       <StatisticalCalibrationCard :project-id="projectId" :experiment-id="experimentId" />
-      <section class="card stack" aria-labelledby="reproduce">
-        <h2 id="reproduce">Reproduce run</h2>
-        <p v-for="change in experiment.repeatChanges" :key="change">{{ change }}</p>
+      <AppCard title="Reproduce run">
+        <template v-if="experiment.repeatChanges.length && experiment.repeatedFrom">
+          <h3>Changes from {{ experiment.repeatedFrom.name }}</h3>
+          <ul>
+            <li v-for="change in experiment.repeatChanges" :key="change">{{ change }}</li>
+          </ul>
+        </template>
         <template v-if="experiment.repeats.length">
           <h3>Repeats</h3>
-          <div v-for="repeat in experiment.repeats" :key="repeat.id">
-            <RouterLink
-              class="link"
-              :to="{ name: 'experiment-validity', params: { projectId, experimentId: repeat.id } }"
-              >{{ repeat.name }}</RouterLink
-            >
-            <p v-for="change in repeat.repeatChanges" :key="change">{{ change }}</p>
+          <div class="rows">
+            <div v-for="repeat in experiment.repeats" :key="repeat.id">
+              <RouterLink
+                class="name"
+                :to="{
+                  name: 'experiment-validity',
+                  params: { projectId, experimentId: repeat.id },
+                }"
+                >{{ repeat.name }}</RouterLink
+              >
+              <p v-for="change in repeat.repeatChanges" :key="change" class="muted">{{ change }}</p>
+            </div>
           </div>
         </template>
         <RepeatPreview
@@ -45,23 +56,20 @@ const { data: experiment, failure } = useAnswer(
           :project-id
           :experiment-id
         />
-        <p v-else class="muted">Running again requires permission to start experiments.</p>
-      </section>
+        <AppNote v-else locked>Running again requires permission to start experiments.</AppNote>
+      </AppCard>
     </div>
   </template>
 </template>
 
 <style scoped>
-.cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 14px;
+h3 {
+  color: var(--muted);
+  font-weight: 500;
 }
 
-@media (max-width: 1100px) {
-  .cards {
-    grid-template-columns: minmax(0, 1fr);
-  }
+ul {
+  margin: 0;
+  padding-left: 16px;
 }
 </style>
