@@ -54,7 +54,7 @@ test('setup imports six sourced model families and the installed adapter once', 
 });
 
 test('capability edits keep the author, time and reason, reject invalid JSON and survive setup', async () => {
-  const path = 'capability-entries/model_family/deepseek/versions';
+  const path = 'capability-entries/model_family/qwen/versions';
   const first = z
     .array(z.object({ id: z.string(), entry: z.record(z.string(), z.json()) }))
     .parse(await read(path))[0];
@@ -66,7 +66,7 @@ test('capability edits keep the author, time and reason, reject invalid JSON and
   const invalid = await edit({ ...first?.entry, label: 0 });
   expect(invalid.status).toBe(400);
   expect(JSON.stringify(invalid.body)).toContain('label');
-  const entry = { ...first?.entry, label: 'DeepSeek family' };
+  const entry = { ...first?.entry, label: 'Qwen family' };
   expect((await edit(entry)).status).toBe(201);
   expect((await edit(entry)).status).toBe(409);
   await platform.setUp();
