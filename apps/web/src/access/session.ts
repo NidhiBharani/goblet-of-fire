@@ -79,7 +79,10 @@ export function useProject(): ComputedRef<SessionAnswer['projects'][number] | un
   );
   return computed(() => {
     const projects = session.value?.projects ?? [];
-    return projects.find(({ id }) => id === selected.value) ?? projects[0];
+    return (
+      projects.find(({ id }) => id === selected.value) ??
+      (route.params['projectId'] ? undefined : projects[0])
+    );
   });
 }
 

@@ -34,8 +34,10 @@ test('an admin sets up a project, copies a profile and config and restores the a
   await button('Save name').click();
   await expect(row).toContainText('review');
   await row.getByText('Archive project').click();
+  await button('Confirm archive').click();
   await row.getByText('Restore').click();
   await expect(row).toContainText('Active');
   await row.getByText('Archive project').click();
+  await button('Confirm archive').click();
   await expect(row).toContainText('Archived');
 });
