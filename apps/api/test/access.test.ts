@@ -373,16 +373,16 @@ const routes: Record<string, Access> = {
   'GET /api/judges': { permission: 'model.view' },
   'GET /api/judges/:modelEntryId': {
     permission: 'model.view',
-    at: (p) => '/api/judges/' + p.modelEntryId,
+    at: (p: Project) => '/api/judges/' + p.modelEntryId,
   },
   'POST /api/judges/:modelEntryId/calibrations': {
     permission: 'model.assign',
-    at: (p) => '/api/judges/' + p.modelEntryId + '/calibrations',
+    at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations',
     refusedWith: 409,
   },
   'POST /api/judges/:modelEntryId/calibrations/estimate': {
     permission: 'model.assign',
-    at: (p) => '/api/judges/' + p.modelEntryId + '/calibrations/estimate',
+    at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations/estimate',
   },
   'POST /api/projects/:projectId/rubric-tries': {
     permission: 'rubric.edit',
