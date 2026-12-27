@@ -907,6 +907,7 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await button('Build from grid').click();
   const dialog = page.getByRole('dialog', { name: 'Build from grid' });
+  await expect(dialog.getByText('Extra high', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('deepseek-v4-pro')).toBeChecked();
   await dialog.getByLabel('Step budget').fill('30, 41, -1');
   await expect(dialog).toContainText('Step budget must be above zero');
