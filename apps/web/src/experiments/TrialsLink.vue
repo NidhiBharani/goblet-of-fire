@@ -4,7 +4,10 @@ import { RouterLink } from 'vue-router';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 defineProps<{ filters?: Record<string, string | undefined> }>();
 /** A figure that leads to the trials behind it. It keeps the look of the figure it is on. */
-const scoreVersion = inject<ComputedRef<string | undefined>>('comparisonScore');
+const scoreVersion = inject<ComputedRef<string | undefined> | undefined>(
+  'comparisonScore',
+  undefined,
+);
 const { query } = useAwaitingDiagnosis();
 </script>
 <template>

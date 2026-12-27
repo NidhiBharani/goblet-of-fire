@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import FormField from '../ui/FormField.vue';
-import ChoiceButtons from '../ui/ChoiceButtons.vue';
-import AppCard from '../ui/AppCard.vue';
+import { X } from '@lucide/vue';
 import { ref } from 'vue';
 import { z } from 'zod';
 import type { CheckType } from '@goblet/api/task';
+import AppCard from '../ui/AppCard.vue';
+import CheckField from '../ui/CheckField.vue';
+import ChoiceButtons from '../ui/ChoiceButtons.vue';
+import FormField from '../ui/FormField.vue';
 import { blankCheck, lines, type Editor } from './draft';
 import FileFields from './FileFields.vue';
 import { checkTypeNames } from './check-types';
@@ -44,72 +46,145 @@ function chooseRule(rule: Editor['scoring']['rule']) {
 </script>
 <template>
   <AppCard title="Graders">
-    <div v-for="(c, i) in draft.checks" :key="i" class="stack">
-      <div class="page-head">
-        <strong>{{ i + 1 }}. {{ checkTypeNames[c.type] }}</strong
-        ><button class="button" @click="remove(i)">Remove check</button>
-      </div>
-      <FormField v-slot="{ field }" label="Check name"
-        ><input v-bind="field" v-model="c.name"
-      /></FormField>
-      <label v-if="c.path !== undefined" class="field">File path<input v-model="c.path" /></label>
-      <label v-if="c.paths" class="field"
-        >Allowed paths, one per line<textarea
-          :value="c.paths.join('\n')"
-          @change="c.paths = lines($event)"
-        />
-      </label>
-      <label v-if="c.pattern !== undefined" class="field"
-        >Pattern<input v-model="c.pattern"
-      /></label>
-      <template v-if="c.type === 'file_json_equals'">
-        <FormField v-slot="{ field }" label="JSON Pointer"
-          ><input v-bind="field" v-model="c.pointer"
+    <p v-if="!draft.checks.length" class="muted">
+      {{ draft.criteria.length ? 'The rubric is the only grader.' : 'No graders yet.' }}
+    </p>
+    <ol v-else class="rows">
+      <li v-for="(c, i) in draft.checks" :key="i" class="stack">
+        <div class="split">
+          <h3>{{ i + 1 }}. {{ checkTypeNames[c.type] }}</h3>
+          <button
+            class="button remove"
+            :aria-label="'Remove check ' + (i + 1)"
+            title="Remove check"
+            @click="remove(i)"
+          >
+            <X :size="14" aria-hidden="true" />
+          </button>
+        </div>
+        <FormField v-slot="{ field }" label="Check name"
+          ><input v-bind="field" v-model="c.name"
         /></FormField>
-        <FormField v-slot="{ field }" label="Expected JSON value">
-          <textarea v-bind="field" :value="JSON.stringify(c.expected)" @change="json($event, i)" />
+        <FormField v-if="c.path !== undefined" v-slot="{ field }" label="File path"
+          ><input v-bind="field" v-model="c.path" class="mono"
+        /></FormField>
+        <FormField v-if="c.paths" v-slot="{ field }" label="Allowed paths, one per line">
+          <textarea
+            v-bind="field"
+            class="mono"
+            :value="c.paths.join('\n')"
+            @change="c.paths = lines($event)"
+          />
         </FormField>
-        <p v-if="invalid.has(i)" role="alert">Enter valid JSON.</p>
-      </template>
-      <label v-else-if="typeof c.expected === 'string'" class="field"
-        >Expected value<textarea v-model="c.expected" />
-      </label>
-      <template v-if="c.test_files">
-        <FormField v-slot="{ field }" label="Command"
-          ><input v-bind="field" v-model="c.command"
+        <FormField v-if="c.pattern !== undefined" v-slot="{ field }" label="Pattern"
+          ><input v-bind="field" v-model="c.pattern" class="mono"
         /></FormField>
-        <FileFields v-model="c.test_files" label="Hidden tests" />
-        <p class="muted">Added after the agent finishes.</p>
-      </template>
-      <div class="page-actions">
-        <label
-          >Weight <input v-model.number="c.weight" class="input" type="number" min="0" step="any"
-        /></label>
-        <label><input v-model="c.required" type="checkbox" />Required</label>
-      </div>
-    </div>
-    <div class="page-actions">
-      <select v-model="type" class="input" aria-label="Check type">
+        <template v-if="c.type === 'file_json_equals'">
+          <FormField v-slot="{ field }" label="JSON Pointer"
+            ><input v-bind="field" v-model="c.pointer" class="mono"
+          /></FormField>
+          <FormField
+            v-slot="{ field }"
+            label="Expected JSON value"
+            :error="invalid.has(i) ? 'Enter valid JSON.' : undefined"
+          >
+            <textarea
+              v-bind="field"
+              class="mono"
+              :value="JSON.stringify(c.expected)"
+              @change="json($event, i)"
+            />
+          </FormField>
+        </template>
+        <FormField
+          v-else-if="typeof c.expected === 'string'"
+          v-slot="{ field }"
+          label="Expected value"
+        >
+          <textarea v-bind="field" v-model="c.expected" class="mono" />
+        </FormField>
+        <template v-if="c.test_files">
+          <FormField v-slot="{ field }" label="Command"
+            ><input v-bind="field" v-model="c.command" class="mono"
+          /></FormField>
+          <FileFields v-model="c.test_files" label="Hidden tests" />
+          <p class="muted">Added after the agent finishes.</p>
+        </template>
+        <div class="weight">
+          <FormField v-slot="{ field }" label="Weight"
+            ><input v-bind="field" v-model.number="c.weight" type="number" min="0" step="any"
+          /></FormField>
+          <CheckField v-model="c.required" label="Required" />
+        </div>
+      </li>
+    </ol>
+    <div class="add">
+      <select v-model="type" aria-label="Check type">
         <option v-for="(label, id) in checkTypeNames" :key="id" :value="id">
-          {{ label }}{{ id === 'final_answer_equals' ? ' (exact match)' : '' }}
+          {{ label }}
         </option></select
       ><button class="button" @click="draft.checks.push(blankCheck(type))">Add check</button>
     </div>
-    <div role="group" aria-label="Pass condition" class="stack">
-      <h2>Pass condition</h2>
-      <ChoiceButtons :choices="rules" :chosen="draft.scoring.rule" @choose="chooseRule" />
-    </div>
+    <h3>Pass condition</h3>
+    <ChoiceButtons
+      label="Pass condition"
+      :choices="rules"
+      :chosen="draft.scoring.rule"
+      @choose="chooseRule"
+    />
     <template v-if="draft.scoring.rule === 'weighted'">
-      <FormField v-slot="{ field }" label="Task pass mark (%)"
-        ><input v-bind="field" v-model.number="draft.scoring.passMark" type="number"
-      /></FormField>
-      <FormField v-slot="{ field }" label="Rubric weight"
-        ><input v-bind="field" v-model.number="draft.scoring.rubricWeight" type="number" step="any"
-      /></FormField>
-      <p>
-        Passed check weights plus the rubric weight times its score fraction, divided by total
-        weight. Every required check and criterion must pass.
+      <div class="fields">
+        <FormField v-slot="{ field }" label="Task pass mark (%)"
+          ><input v-bind="field" v-model.number="draft.scoring.passMark" type="number"
+        /></FormField>
+        <FormField v-slot="{ field }" label="Rubric weight"
+          ><input
+            v-bind="field"
+            v-model.number="draft.scoring.rubricWeight"
+            type="number"
+            step="any"
+        /></FormField>
+      </div>
+      <p class="muted">
+        The weight of the checks that pass, plus the rubric’s weight times its score, as a share of
+        all weight. Every required check and criterion must pass.
       </p>
     </template>
   </AppCard>
 </template>
+
+<style scoped>
+.rows > li:first-child {
+  padding-top: 0;
+}
+
+.remove {
+  padding: 0 8px;
+}
+
+.fields {
+  --field-width: 110px;
+}
+
+.weight {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: end;
+  gap: 14px;
+}
+
+/* In line with the middle of the field beside it. */
+.weight > :last-child {
+  padding-bottom: 5px;
+}
+
+.add {
+  display: flex;
+  gap: 8px;
+}
+
+.add select {
+  flex: 1;
+  min-width: 0;
+}
+</style>

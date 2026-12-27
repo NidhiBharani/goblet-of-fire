@@ -1,30 +1,40 @@
 <script setup lang="ts">
-import ActionNote from '../ui/ActionNote.vue';
-import { computed, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
 import { experimentSchema } from '@goblet/api/experiment';
 import type { ReportText } from '@goblet/api/report';
-import { useSession, holds } from '../access/session';
+import { computed, provide, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
-import { showMoment } from '../experiments/show-moment';
-import { trialResults } from '../trials/trial-results';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
 import ExperimentTabs from '../experiments/ExperimentTabs.vue';
 import OverridesCard from '../experiments/OverridesCard.vue';
+import { labelPlan } from '../experiments/plan-labels';
+import { showMoment } from '../experiments/show-moment';
 import ShareDialog from '../sharing/ShareDialog.vue';
+import { trialResults } from '../trials/trial-results';
+import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
-import StateBadge from '../ui/StateBadge.vue';
-import PageHead from '../ui/PageHead.vue';
-import LoadingState from '../ui/LoadingState.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import AppNote from '../ui/AppNote.vue';
 import EmptyState from '../ui/EmptyState.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
+import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { counted } from '../ui/words';
+import EvidenceLink from './EvidenceLink.vue';
+import ExportLinks from './ExportLinks.vue';
+import { reportAnswer } from './report';
+import ReportFigures from './ReportFigures.vue';
+import ReportLimitations from './ReportLimitations.vue';
 import ReportResults from './ReportResults.vue';
+import ReportSetup from './ReportSetup.vue';
 import TrialPicker from './TrialPicker.vue';
-import { reportAnswer, configName } from './report';
+
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const session = useSession(),
   route = useRoute(),
@@ -43,6 +53,7 @@ const {
   data: report,
   failure,
   refused,
+  readAgain,
 } = useAnswer(
   () =>
     base.value +
@@ -55,8 +66,14 @@ const mayEdit = computed(() =>
 );
 const { run, busy, notice, failure: saveError } = useAction();
 const draft = ref<ReportText>();
+/** The draft as it would be published. */
+const preview = ref(false);
 watch(address, () => {
   draft.value = undefined;
+  preview.value = false;
+});
+watch(version, () => {
+  preview.value = false;
 });
 watch(
   report,
@@ -68,51 +85,80 @@ watch(
   },
   { immediate: true },
 );
-const ready = computed(
-  () => experiment.value?.state === 'completed' && report.value?.results.state === 'worked out',
+const labels = computed(() => report.value && labelPlan(report.value.setup));
+const results = computed(() =>
+  report.value?.results.state === 'worked out' ? report.value.results : undefined,
 );
-const trials = computed(() => ({
-  path: address.value + '/trials',
-  query: {
-    ...query.value,
-    scoring: 'recorded',
-    scoreVersion:
-      report.value?.results.state === 'worked out'
-        ? (report.value.results.scoreVersion ?? 1)
-        : undefined,
-  },
-}));
+provide(
+  'comparisonScore',
+  computed(() => (results.value ? String(results.value.scoreVersion ?? 1) : undefined)),
+);
+const awaiting = computed(() => results.value?.awaitingDiagnosis ?? 0);
 const latest = computed(() => report.value?.latestVersion ?? report.value?.number ?? 0);
-function save(publish: boolean) {
-  return run(async () => {
+const isDraft = computed(() => report.value?.number === null);
+const writing = computed(() => isDraft.value && mayEdit.value && !preview.value);
+
+const trialsNeeded = computed(() => Math.min(2, report.value?.n.trials ?? 2));
+/** What the API asks of a report before it is published. */
+const conditions = computed(() => {
+  const text = draft.value;
+  const trials = text?.chosenTrialIds.length ?? 0;
+  return [
+    {
+      met: experiment.value?.state === 'completed' && !!results.value,
+      words: 'Experiment completed, with results',
+    },
+    {
+      met: trials >= trialsNeeded.value,
+      words: `${counted(trialsNeeded.value, 'trial')} selected`,
+    },
+    { met: !!text?.recommendation.trim(), words: 'Recommendation written' },
+    { met: !!text?.conclusion.trim(), words: 'Conclusion written' },
+  ];
+});
+const publishable = computed(() => conditions.value.every(({ met }) => met));
+
+async function saveDraft() {
+  await callApi('PUT', base.value + form.value, { body: draft.value, answer: reportAnswer });
+  await readAgain();
+}
+const save = () =>
+  run(async () => {
+    await saveDraft();
+    return 'Draft saved.';
+  });
+const show = () =>
+  run(async () => {
+    await saveDraft();
+    preview.value = true;
+  });
+const publish = () =>
+  run(async () => {
     const path = base.value;
     await callApi('PUT', path + form.value, { body: draft.value, answer: reportAnswer });
-    if (!publish) return 'Draft saved.';
     const saved = await callApi('POST', path + '/publish' + form.value, { answer: reportAnswer });
     if (path === base.value) {
       await router.push({ query: { ...query.value, version: saved.number } });
       draft.value = undefined;
     }
   });
-}
 </script>
+
 <template>
   <PageHead :title="report?.name ?? experiment?.name ?? 'Report'">
     <template #breadcrumb
       ><RouterLink :to="'/projects/' + projectId + '/experiments'">Experiments</RouterLink> /
-      Report</template
+      {{ report?.name ?? experiment?.name ?? 'Report' }}</template
     >
-    <StateBadge v-if="experiment?.demo" tone="neutral" sign="locked"
-      >Demo · canned model</StateBadge
-    >
-    <template v-if="report"
+    <template v-if="report" #state
+      ><StateBadge v-if="experiment?.demo" tone="neutral" sign="locked"
+        >Demo · canned model</StateBadge
       ><StateBadge v-if="report.number" tone="neutral" sign="locked"
         >Published · version {{ report.number }}</StateBadge
-      ><StateBadge v-else tone="neutral">Draft</StateBadge>
-      <span v-if="report.publishedAt" class="muted">{{
-        showMoment(report.publishedAt)
-      }}</span></template
+      ><StateBadge v-else tone="neutral" sign="waiting">Draft</StateBadge></template
     >
+    <span v-if="report?.publishedAt" class="muted">{{ showMoment(report.publishedAt) }}</span>
+    <span v-else-if="report" class="muted">Report, version {{ latest + 1 }}</span>
     <template #actions>
       <div v-if="report" class="page-actions">
         <template v-if="report.number">
@@ -124,121 +170,175 @@ function save(publish: boolean) {
             :id="experimentId"
             :version="report.number"
           />
-          <template v-if="holds(session, 'result.export', projectId)">
-            <a
-              v-for="format in ['json', 'csv']"
-              :key="format"
-              class="button"
-              :href="'/api' + address + '/export' + form + '&format=' + format"
-              download
-              >Download {{ format.toUpperCase() }}</a
-            >
-          </template></template
-        >
+        </template>
         <template v-else-if="mayEdit && draft">
-          <button class="button" :disabled="busy" @click="save(false)">Save draft</button>
+          <button v-if="preview" class="button" type="button" @click="preview = false">
+            Edit draft
+          </button>
+          <template v-else>
+            <button class="button" type="button" :disabled="busy" @click="save">Save draft</button>
+            <button class="button" type="button" :disabled="busy" @click="show">Preview</button>
+          </template>
           <button
             class="button primary"
-            :disabled="
-              busy ||
-              !ready ||
-              !draft.recommendation.trim() ||
-              !draft.conclusion.trim() ||
-              draft.chosenTrialIds.length < Math.min(2, report.n.trials)
-            "
-            @click="save(true)"
+            type="button"
+            :disabled="busy || !publishable"
+            @click="publish"
           >
             Publish
           </button>
-          <ActionNote :failure="saveError" :notice />
         </template>
-      </div> </template
-  ></PageHead>
+      </div>
+    </template></PageHead
+  >
   <ExperimentTabs :project-id :experiment-id started />
+  <ActionNote :failure="saveError" :notice />
   <EmptyState v-if="refused && !version && !problem" title="No published report yet"
     >The report will appear here when the owner publishes it.</EmptyState
   >
   <ErrorNote v-else-if="failure || problem">{{ failure || problem }}</ErrorNote>
-  <LoadingState v-else-if="!report || !experiment" />
+  <LoadingState v-else-if="!report || !experiment || !labels" />
   <template v-else>
-    <div class="toolbar">
-      <AwaitingDiagnosisFilter />
-      <RouterLink
-        v-for="n in latest"
-        :key="n"
-        class="link"
-        :to="{ query: { ...query, version: n } }"
-        >Version {{ n }}</RouterLink
-      >
+    <div class="toolbar screen-only">
+      <AwaitingDiagnosisFilter link-trials :count="awaiting" />
+      <nav v-if="latest > 1 || (latest && !report.number)" class="toolbar" aria-label="Versions">
+        <span class="muted">Published</span>
+        <RouterLink
+          v-for="n in latest"
+          :key="n"
+          class="version"
+          :aria-current="n === report.number ? 'page' : undefined"
+          :to="{ query: { ...query, version: n } }"
+          >Version {{ n }}</RouterLink
+        >
+      </nav>
       <RouterLink v-if="version && !mayEdit" class="link" :to="{ query }">Latest report</RouterLink>
     </div>
+    <AppNote v-if="awaiting && choice === 'left-out'"
+      >{{ counted(awaiting, 'trial') }} awaiting diagnosis {{ awaiting === 1 ? 'is' : 'are' }} left
+      out of every figure on this page.</AppNote
+    >
+    <template v-if="!writing">
+      <AppCard title="Recommendation">
+        <p class="recommendation">{{ report.recommendation || 'Not written yet' }}</p>
+        <p v-if="report.conclusion" class="text">{{ report.conclusion }}</p>
+      </AppCard>
+      <ReportResults :report :labels />
+      <ReportSetup :report :labels />
+    </template>
     <div class="columns">
       <div class="column">
-        <AppCard v-if="report.number" title="Recommendation"
-          ><strong class="quoted">{{ report.recommendation }}</strong>
-          <p class="quoted">{{ report.conclusion }}</p></AppCard
-        >
-        <ReportResults :report :trials />
-        <template v-if="report.number">
-          <AppCard title="Evidence">
-            <RouterLink
-              v-for="t in report.chosenTrials"
-              :key="t.id"
-              class="link"
-              :to="{ name: 'trial', params: { projectId, trialId: t.id }, query: trials.query }"
-              >{{ experiment?.demo ? 'Demo · ' : '' }}{{ t.name }} ·
-              {{ configName(report, t.configVersionId) }} · Trial {{ t.index }}
-              {{ t.result ? trialResults[t.result].label : '' }}</RouterLink
+        <template v-if="writing">
+          <ReportResults :report :labels />
+          <ReportSetup :report :labels />
+          <TrialPicker
+            v-if="experiment.state === 'completed' && results && draft"
+            v-model="draft.chosenTrialIds"
+            :labels
+            :address
+          />
+          <AppCard v-if="draft" title="Conclusion">
+            <FormField
+              v-slot="{ field }"
+              label="Recommendation"
+              hint="What to do, in one sentence."
             >
-            <RouterLink class="link" :to="trials">All trials</RouterLink>
+              <textarea v-bind="field" v-model="draft.recommendation" rows="2" required />
+            </FormField>
+            <FormField v-slot="{ field }" label="Conclusion" hint="What the results show.">
+              <textarea v-bind="field" v-model="draft.conclusion" rows="4" required />
+            </FormField>
+            <FormField v-slot="{ field }" label="Notes">
+              <textarea v-bind="field" v-model="draft.notes" rows="3" />
+            </FormField>
           </AppCard>
-          <AppCard v-if="report.notes" title="Notes"
-            ><p class="quoted">{{ report.notes }}</p></AppCard
-          >
         </template>
-        <TrialPicker
-          v-else-if="ready && draft && mayEdit"
-          :report
-          :address
-          v-model="draft.chosenTrialIds"
-        />
+        <ReportFigures :report :labels />
+        <template v-if="!writing">
+          <AppCard v-if="report.notes" title="Notes"
+            ><p class="text">{{ report.notes }}</p></AppCard
+          >
+          <AppCard title="Evidence">
+            <ul class="rows">
+              <li v-for="t in report.chosenTrials" :key="t.id" class="split">
+                <span
+                  ><RouterLink
+                    class="link"
+                    :to="{ name: 'trial', params: { projectId, trialId: t.id }, query }"
+                    >{{ experiment.demo ? 'Demo · ' : '' }}{{ t.name }}</RouterLink
+                  >
+                  <span class="muted block"
+                    >{{ labels.name(t.configVersionId) }}, trial {{ t.index }}</span
+                  ></span
+                >
+                <StateBadge v-if="t.result" :tone="trialResults[t.result].tone">{{
+                  trialResults[t.result].label
+                }}</StateBadge>
+              </li>
+              <li>
+                <EvidenceLink>All {{ counted(report.n.trials, 'trial') }}</EvidenceLink>
+              </li>
+            </ul>
+            <div class="page-actions"><ExportLinks :project-id :experiment-id /></div>
+          </AppCard>
+        </template>
       </div>
+      <!-- The decision on a published version stands first in this column. -->
       <div class="column">
-        <AppCard v-if="!report.number && draft && mayEdit" title="Conclusion">
-          <FormField label="Recommendation" v-slot="{ field }">
-            <textarea v-bind="field" v-model="draft.recommendation" rows="3" required />
-          </FormField>
-          <FormField label="Conclusion" v-slot="{ field }">
-            <textarea v-bind="field" v-model="draft.conclusion" rows="5" required />
-          </FormField>
-          <FormField label="Notes" v-slot="{ field }">
-            <textarea v-bind="field" v-model="draft.notes" rows="3" />
-          </FormField>
-          <p v-if="!ready" class="muted">
-            Publication requires a completed experiment and its results.
-          </p>
+        <AppCard v-if="writing" title="Publication">
+          <ul class="stack conditions">
+            <li v-for="{ met, words } in conditions" :key="words">
+              <StateLine :tone="met ? 'good' : 'neutral'" :state="met ? undefined : 'Missing'">{{
+                words
+              }}</StateLine>
+            </li>
+          </ul>
+          <p class="muted">A published version never changes. An update makes a new one.</p>
         </AppCard>
-        <AppCard title="Confidence and limitations">
-          <div v-for="l in report.limitations" :key="l.code">
-            <StateBadge :tone="l.limits ? 'warn' : 'neutral'">{{
-              l.limits ? 'Limitation' : 'Checked'
-            }}</StateBadge>
-            <RouterLink
-              class="link"
-              :to="{
-                path: trials.path,
-                query: {
-                  ...trials.query,
-                  'counts-as': l.code === 'trials_not_scored' ? 'not-scored' : undefined,
-                  main: l.code === 'few_tasks' ? 'true' : undefined,
-                },
-              }"
-              >{{ l.words }}</RouterLink
-            >
-          </div>
-        </AppCard>
-        <OverridesCard :overrides="report.overrides" :trials />
+        <ReportLimitations :project-id :report />
+        <OverridesCard :overrides="report.overrides" />
       </div>
     </div>
   </template>
 </template>
+
+<style scoped>
+.recommendation {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.recommendation,
+.text {
+  max-width: 90ch;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.block {
+  display: block;
+}
+
+.conditions {
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.version[aria-current] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .version {
+    padding: 12px 0;
+  }
+}
+</style>

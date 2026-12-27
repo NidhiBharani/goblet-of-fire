@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
+import { resultOf } from '../trial-page.js';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
@@ -134,7 +135,7 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
   const failed = page.getByRole('row').filter({ hasText: 'Failed' }).first();
   await expect(failed).toContainText('Demo');
   await failed.getByRole('link', { name: /Trial \d+/ }).click();
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('Failed');
+  await expect(resultOf(page)).toContainText('Failed');
   await expect(
     page.getByText(/Recorded with a real harness and the canned model\. Read-only/),
   ).toBeVisible();

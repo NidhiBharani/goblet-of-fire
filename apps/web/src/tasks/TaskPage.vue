@@ -1,30 +1,33 @@
 <script setup lang="ts">
+import { measureNames, networkPolicyNames, taskVersionSchema } from '@goblet/api/task';
+import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
+import { holds, useSession } from '../access/session';
+import { useAnswer } from '../api/use-answer';
 import ItemActions from '../project-settings/ItemActions.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
-import CodeBlock from '../ui/CodeBlock.vue';
-import AppNote from '../ui/AppNote.vue';
-import StateBadge from '../ui/StateBadge.vue';
-import AppCard from '../ui/AppCard.vue';
-import VersionActions from './VersionActions.vue';
-import TaskValidation from './TaskValidation.vue';
-import { modes, explanation } from './modes';
-import { describe } from './parts';
-import PageTabs from '../ui/PageTabs.vue';
-import LoadingState from '../ui/LoadingState.vue';
 import ShareDialog from '../sharing/ShareDialog.vue';
-import PageHead from '../ui/PageHead.vue';
-import DataTable from '../ui/DataTable.vue';
-import { measureNames, taskVersionSchema } from '@goblet/api/task';
-import { RouterLink } from 'vue-router';
-import ErrorNote from '../ui/ErrorNote.vue';
-import { useAnswer } from '../api/use-answer';
-import { holds, useSession } from '../access/session';
-const session = useSession();
 import StartTrial from '../trials/StartTrial.vue';
-import { checkTypeNames } from './check-types';
-import NetworkPolicyCard from './NetworkPolicyCard.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
+import PageTabs from '../ui/PageTabs.vue';
+import StateBadge from '../ui/StateBadge.vue';
+import CheckTable from './CheckTable.vue';
+import CriteriaTable from './CriteriaTable.vue';
+import FileList from './FileList.vue';
+import { maySend } from './may-send';
+import { explanation, modes } from './modes';
+import RubricTests from './RubricTests.vue';
+import SendReview from './SendReview.vue';
+import { versionState } from './states';
+import StateTag from './StateTag.vue';
+import TaskValidation from './TaskValidation.vue';
 
 const props = defineProps<{ projectId: string; versionId: string }>();
+const session = useSession();
 const {
   data: task,
   failure,
@@ -32,7 +35,21 @@ const {
 } = useAnswer(
   () => `/projects/${props.projectId}/task-versions/${props.versionId}`,
   taskVersionSchema,
+  (version) => (version?.state === 'in_review' ? 3000 : false),
 );
+const base = computed(() => '/projects/' + props.projectId);
+const mayEdit = computed(
+  () => !task.value?.archivedAt && holds(session.value, 'task.edit', props.projectId),
+);
+const limits = computed(() => {
+  const { steps, minutes, memoryGb } = task.value?.limits ?? {};
+  const given = [
+    steps && `${String(steps)} steps`,
+    minutes && `${String(minutes)} minutes`,
+    memoryGb && `${String(memoryGb)} GB of memory`,
+  ].filter(Boolean);
+  return given.length ? given.join(', ') : 'Those of the experiment';
+});
 </script>
 
 <template>
@@ -41,16 +58,17 @@ const {
   <template v-if="task">
     <PageHead :title="task.name">
       <template #breadcrumb>
-        <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> / {{ task.key }}
+        <RouterLink :to="base + '/tasks'">Tasks</RouterLink> / {{ task.key }}
       </template>
-
-      <template v-if="task.archivedAt" #state
-        ><StateBadge tone="neutral" sign="over">Archived</StateBadge></template
+      <template #state
+        ><StateTag :state="versionState(task.state)" /><StateBadge
+          v-if="task.archivedAt"
+          tone="neutral"
+          sign="over"
+          >Archived</StateBadge
+        ></template
       >
-      <span class="muted"
-        >Version {{ task.number }}. {{ task.note }} · {{ task.state.replaceAll('_', ' ') }}</span
-      >
-
+      <span class="muted">Version {{ task.number }}. {{ task.note }}</span>
       <template #actions
         ><div class="page-actions">
           <ItemActions
@@ -61,50 +79,49 @@ const {
             :owner-id="task.ownerId"
             :archived-at="task.archivedAt"
           /><RouterLink
-            v-if="!task.archivedAt && holds(session, 'task.edit', projectId)"
+            v-if="mayEdit"
             class="button"
-            :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/edit'"
+            :to="base + '/tasks/' + task.taskId + '/edit'"
             >{{ task.hasMyDraft ? 'My draft' : 'Edit task' }}</RouterLink
           ><ShareDialog
             v-if="!task.archivedAt"
-            :key="versionId"
-            :project-id="projectId"
             :id="versionId"
+            :key="versionId"
+            :project-id
             type="task"
           /><StartTrial
             v-if="!task.archivedAt && holds(session, 'experiment.run', projectId)"
-            :project-id="projectId"
+            :project-id
             :task-version-id="versionId"
           /></div></template
     ></PageHead>
     <PageTabs label="Task"
-      ><RouterLink :to="'/projects/' + projectId + '/tasks/' + versionId">Definition</RouterLink>
+      ><RouterLink :to="base + '/tasks/' + versionId">Definition</RouterLink>
       <RouterLink
         v-if="!task.archivedAt && holds(session, 'rubric.edit', projectId)"
-        :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/rubric'"
+        :to="base + '/tasks/' + task.taskId + '/rubric'"
         >Rubric</RouterLink
       >
-      <RouterLink :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/versions'"
-        >Versions</RouterLink
-      ></PageTabs
-    >
-    <AppNote v-if="task.answersHidden"
-      >Answers are hidden. Check expectations remain visible.</AppNote
+      <RouterLink :to="base + '/tasks/' + task.taskId + '/versions'">Versions</RouterLink></PageTabs
     >
     <div class="columns">
       <div class="column">
-        <AppCard title="Question">
-          <div v-for="(s, i) in task.sessions" :key="i">
-            <b v-if="task.sessions.length > 1">Session {{ i + 1 }}</b>
+        <AppCard title="Prompt">
+          <div v-for="(s, i) in task.sessions" :key="i" class="stack session">
+            <h3 v-if="task.sessions.length > 1">Session {{ i + 1 }}</h3>
             <p class="quoted">{{ s.prompt }}</p>
           </div>
+          <p v-if="task.sessions.length > 1" class="muted">Files are reset between sessions.</p>
+          <template v-if="task.startingFiles.length">
+            <h3>Starting files</h3>
+            <FileList :files="task.startingFiles" :open="task.startingFiles.length === 1" />
+          </template>
+          <p v-else class="muted">No starting files.</p>
         </AppCard>
-        <AppCard title="Starting files">
-          <p v-if="task.startingFiles.length === 0" class="muted">None</p>
-          <div v-for="file in task.startingFiles" :key="file.path">
-            <p class="mono file">{{ file.path }}</p>
-            <CodeBlock :label="file.path" :text="file.content" wrap />
-          </div>
+        <AppCard v-if="task.criteria.length" title="Rubric">
+          <template #aside>Pass mark {{ task.passMark }}%</template>
+          <p v-if="task.reasoning">{{ task.reasoning }}</p>
+          <CriteriaTable :criteria="task.criteria" :examples="!task.answersHidden" />
         </AppCard>
         <TaskValidation
           v-if="!task.archivedAt"
@@ -113,68 +130,44 @@ const {
           :task
           @ready="readAgain"
         />
-        <AppCard v-if="task.criteria.length" title="Rubric">
-          <p class="quoted">{{ task.reasoning }}</p>
-          <p class="quoted">{{ describe(task, 'criteria') }}</p>
-        </AppCard>
-        <AppCard v-if="task.answer" title="Reference solution">
-          <p class="quoted">{{ describe(task, 'answer') }}</p>
-        </AppCard>
+        <RubricTests v-if="mayEdit && task.criteria.length" :key="versionId" :base :task />
       </div>
       <div class="column">
-        <AppCard title="Checks">
-          <DataTable>
-            <thead>
-              <tr>
-                <th scope="col">Check</th>
-                <th scope="col">Type</th>
-                <th scope="col">Expected</th>
-                <th>Weight</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="check in task.checks" :key="check.name">
-                <th scope="row">{{ check.name }}</th>
-                <td>
-                  {{ checkTypeNames[check.type] }}
-                  <span v-if="check.path !== null" class="mono file">{{ check.path }}</span>
-                </td>
-                <td>
-                  <span class="mono expected"
-                    >{{ check.pointer }}
-                    {{
-                      check.type === 'file_json_equals'
-                        ? JSON.stringify(check.expected)
-                        : (check.expected ??
-                          check.command ??
-                          check.paths?.join(', ') ??
-                          (check.type === 'file_absent' ? 'File absent' : 'File present'))
-                    }}</span
-                  >
-                  <div v-for="file in check.test_files" :key="file.path">
-                    {{ file.path }}<CodeBlock :text="file.content" :label="file.path" wrap />
+        <CheckTable :task />
+        <AppCard title="Reference solution">
+          <AppNote v-if="!task.answer" locked
+            >Answers are hidden from your role. What each check expects stays visible.</AppNote
+          >
+          <template v-else>
+            <p v-if="task.answer.finalAnswer" class="quoted">{{ task.answer.finalAnswer }}</p>
+            <FileList :files="task.answer.files" />
+            <p v-for="path in task.answer.removedFiles" :key="path">
+              Removes <span class="mono">{{ path }}</span>
+            </p>
+            <details v-if="task.answer.goodReplies.length + task.answer.badReplies.length">
+              <summary>
+                {{ task.answer.goodReplies.length }} good and
+                {{ task.answer.badReplies.length }} bad validation replies
+              </summary>
+              <div class="stack replies">
+                <template
+                  v-for="(replies, name) in {
+                    Good: task.answer.goodReplies,
+                    Bad: task.answer.badReplies,
+                  }"
+                  :key="name"
+                >
+                  <div v-for="(text, i) in replies" :key="i">
+                    <span class="muted">{{ name }}</span>
+                    <p class="quoted">{{ text.trim() }}</p>
                   </div>
-                </td>
-                <td>{{ check.weight }} {{ check.required ? 'Required' : '' }}</td>
-              </tr>
-            </tbody>
-          </DataTable>
-          <p v-if="task.scoring.rule === 'weighted'">
-            Weighted score · Pass mark {{ task.scoring.passMark }}% · Rubric weight
-            {{ task.scoring.rubricWeight }}. Every required check and criterion must pass.
-          </p>
-          <p v-else class="muted">All graders must pass.</p>
+                </template>
+              </div>
+            </details>
+            <p class="muted">Hidden from agents and Engineers.</p>
+          </template>
         </AppCard>
-        <AppCard title="Agent and tags">
-          <h2>Review mode · {{ modes[task.reviewMode] }}</h2>
-          <p>{{ explanation[task.reviewMode] }}</p>
-          <ReviewLabel :review="task.review" :project-id="projectId" />
-
-          <p>
-            Steps {{ task.limits.steps ?? 'inherited' }} · Minutes
-            {{ task.limits.minutes ?? 'inherited' }} · Memory (GB)
-            {{ task.limits.memoryGb ?? 'inherited' }}
-          </p>
+        <AppCard title="Limits and tags">
           <dl class="values">
             <dt>Agent</dt>
             <dd>{{ task.agent.name }}</dd>
@@ -182,29 +175,47 @@ const {
             <dd>{{ task.tags.focus }}</dd>
             <dt>Measures</dt>
             <dd>{{ measureNames[task.tags.measures] }}</dd>
+            <dt>Limits</dt>
+            <dd>{{ limits }}</dd>
+            <dt>Network policy</dt>
+            <dd>{{ networkPolicyNames[task.networkPolicy] }}</dd>
+            <template v-if="task.networkPolicy === 'limited'">
+              <dt>Allowed domains</dt>
+              <dd>
+                <div v-for="domain in task.allowedDomains" :key="domain" class="mono">
+                  {{ domain }}
+                </div>
+              </dd>
+            </template>
           </dl>
         </AppCard>
-        <VersionActions
-          v-if="!task.archivedAt && holds(session, 'task.edit', projectId)"
-          :key="versionId"
-          :project-id
-          :version-id
-        />
-        <NetworkPolicyCard :policy="task.networkPolicy" :allowed-domains="task.allowedDomains" />
+        <AppCard title="Review">
+          <template #aside>{{ modes[task.reviewMode] }}</template>
+          <p>{{ explanation[task.reviewMode] }}</p>
+          <ReviewLabel
+            v-if="task.review.reviewId || task.state !== 'draft'"
+            :review="task.review"
+            :project-id="projectId"
+          />
+          <SendReview
+            v-if="!task.archivedAt && maySend(session, projectId, task)"
+            :key="versionId"
+            :base
+            :task
+            @changed="readAgain"
+          />
+        </AppCard>
       </div>
     </div>
   </template>
 </template>
 
 <style scoped>
-.file {
-  display: block;
-  margin-bottom: 4px;
-  overflow-wrap: anywhere;
+.session {
+  gap: 4px;
 }
 
-.expected {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+.replies {
+  margin-top: 8px;
 }
 </style>

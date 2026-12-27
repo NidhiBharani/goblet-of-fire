@@ -1,4 +1,4 @@
-import type { ReviewCheck, ReviewDetail } from '@goblet/api/reviews';
+import type { Finding, ReviewCheck, ReviewDetail } from '@goblet/api/reviews';
 export const titles = {
   prompt: 'Prompt clarity',
   scoring: 'Scoring precision',
@@ -35,3 +35,19 @@ export function requested(r: ReviewDetail) {
   ];
 }
 export const checkNumber = (check: ReviewCheck) => Object.keys(titles).indexOf(check) + 1;
+
+/**
+ * The reason of a finding, with the criterion or check it is about in its own words. The platform
+ * names them by the id they have in the task's files.
+ */
+export function reasonFor({ reason }: Finding, { task }: ReviewDetail): string {
+  for (const { id, text } of task?.criteria ?? []) {
+    if (reason.startsWith(`criterion ${id} has`))
+      return `Criterion “${text}”` + reason.slice(`criterion ${id}`.length);
+    if (reason.startsWith(`${id} was marked`)) return `“${text}”` + reason.slice(id.length);
+  }
+  return reason.replace(/^check (.+) has no verified link/, 'Check “$1” has no verified link');
+}
+
+export const sources = { ai: 'AI', platform: 'Platform', reviewer: 'Reviewer' };
+export const decisions = { keep: 'Kept as is', change: 'Change requested', dismiss: 'Dismissed' };

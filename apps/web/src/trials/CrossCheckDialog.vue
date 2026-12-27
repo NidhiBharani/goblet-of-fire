@@ -6,18 +6,24 @@ import {
   type CrossCheckEstimate,
 } from '@goblet/api/cross-check';
 import { startedTrialSchema } from '@goblet/api/trial';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import { sayFormula } from '../experiments/result-figures';
+import AppNote from '../ui/AppNote.vue';
+import CheckOption from '../ui/CheckOption.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
+import { harnessName } from '../ui/words';
 import { showCost, showCount, showDuration } from './trace-figures';
 
 const props = defineProps<{ projectId: string; trialId: string; original: string }>();
 defineEmits<{ close: [] }>();
+const form = useId();
 const route = useRoute(),
   router = useRouter();
 const { data, failure } = useAnswer(
@@ -61,65 +67,102 @@ function submit() {
 </script>
 <template>
   <ModalDialog title="Cross-check" @close="$emit('close')">
-    <form class="stack" @submit.prevent="submit">
-      <p>The same task version runs on other configs. These trials count in no verdict.</p>
-      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-      <LoadingState v-else-if="!configs" />
-      <p v-else-if="!configs.length">No other config versions available.</p>
-      <fieldset v-else class="stack" :disabled="busy">
+    <p class="muted">
+      The same task version runs on other configs. These trials count in no verdict.
+    </p>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <LoadingState v-else-if="!configs" />
+    <p v-else-if="!configs.length">No other config versions available.</p>
+    <form v-else :id="form" class="stack" @submit.prevent="submit">
+      <fieldset :disabled="busy">
         <legend>Config versions</legend>
         <div class="options">
-          <label v-for="c in configs" :key="c.versionId"
-            ><input type="checkbox" v-model="configVersionIds" :value="c.versionId" /> {{ c.name }},
-            version {{ c.number }} · {{ c.harness.name }} · {{ c.model }}</label
-          >
+          <CheckOption
+            v-for="c in configs"
+            :key="c.versionId"
+            v-model="configVersionIds"
+            :value="c.versionId"
+            :name="`${c.name}, version ${c.number}`"
+            :note="`${harnessName(c.harness.name)}, ${c.model}`"
+            stacked
+          />
         </div>
-        <label class="stack"
-          >Trials per config<input
-            class="input"
-            required
-            type="number"
-            :min="limits.minimum"
-            :max="limits.maximum"
-            v-model.number="trialsPerConfig"
-        /></label>
-        <label class="stack"
-          >Hypothesis<textarea required maxlength="5000" v-model.trim="hypothesis" />
-        </label>
-        <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
-        <div v-if="estimate" class="card stack" role="status">
-          <b
-            >Estimated spend ·
-            {{ estimate.costUsd === null ? 'Unknown' : showCost(estimate.costUsd) }}</b
-          >
-          <p>
-            {{ showCount(estimate.tokens) }} tokens · {{ showDuration(estimate.seconds * 1000) }}
-          </p>
-          <p class="muted">{{ estimate.formula }}</p>
-        </div>
-        <button class="button primary" :disabled="!configVersionIds.length || !hypothesis">
-          {{ estimate ? 'Start cross-check' : 'Estimate spend' }}
-        </button>
       </fieldset>
-      <button type="button" class="button" @click="$emit('close')">Cancel</button>
+      <FormField
+        v-slot="{ field }"
+        label="Trials per config"
+        :hint="`From ${limits.minimum} to ${limits.maximum}.`"
+      >
+        <input
+          v-bind="field"
+          v-model.number="trialsPerConfig"
+          class="few"
+          required
+          type="number"
+          :disabled="busy"
+          :min="limits.minimum"
+          :max="limits.maximum"
+        />
+      </FormField>
+      <FormField v-slot="{ field }" label="Hypothesis">
+        <textarea
+          v-bind="field"
+          v-model.trim="hypothesis"
+          required
+          rows="2"
+          maxlength="5000"
+          :disabled="busy"
+        />
+      </FormField>
+      <AppNote v-if="estimate" announce>
+        <b
+          >Estimated spend:
+          {{ estimate.costUsd === null ? 'unknown' : showCost(estimate.costUsd) }}</b
+        >, {{ showCount(estimate.tokens) }} tokens, {{ showDuration(estimate.seconds * 1000) }}
+        <p class="muted">{{ sayFormula(estimate.formula) }}</p>
+      </AppNote>
     </form>
+    <template #actions="{ close }">
+      <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+      <button
+        v-if="configs?.length"
+        class="button primary"
+        :form="form"
+        :disabled="busy || !configVersionIds.length || !hypothesis"
+      >
+        {{ estimate ? 'Start cross-check' : 'Estimate spend' }}
+      </button>
+      <button type="button" class="button" @click="close()">Cancel</button>
+    </template>
   </ModalDialog>
 </template>
+
 <style scoped>
 fieldset {
-  border: 0;
+  min-width: 0;
   margin: 0;
   padding: 0;
-  min-width: 0;
+  border: 0;
 }
+
+legend {
+  margin-bottom: 4px;
+  padding: 0;
+  color: var(--muted);
+}
+
 .options {
-  max-height: 28vh;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 8px;
+  max-height: 32vh;
   overflow: auto;
 }
-.options label {
-  display: block;
-  padding: 5px 0;
+
+.few {
+  max-width: 120px;
 }
+
 form {
   overflow-wrap: anywhere;
 }

@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { checks, type Finding, type ReviewCheck } from '@goblet/api/reviews';
 import { taskParts } from '@goblet/api/trail';
 import FormField from '../ui/FormField.vue';
+import { inWords } from '../ui/words';
 import { titles, type Edit } from './review';
 const props = defineProps<{ check?: ReviewCheck; finding?: Finding; busy: boolean }>();
 const emit = defineEmits<{ edit: [edit: Edit]; close: [] }>();
@@ -31,7 +32,7 @@ function save() {
 }
 </script>
 <template>
-  <form class="stack" @submit.prevent="save">
+  <form class="stack box" @submit.prevent="save">
     <FormField v-if="!check" v-slot="{ field }" label="Check"
       ><select v-model="selected" v-bind="field">
         <option v-for="key in checks" :key="key" :value="key">{{ titles[key] }}</option>
@@ -42,20 +43,22 @@ function save() {
     </FormField>
     <FormField v-slot="{ field }" label="Task part"
       ><select v-model="part" v-bind="field">
-        <option v-for="key in taskParts" :key="key">{{ key }}</option>
+        <option v-for="key in taskParts" :key="key" :value="key">{{ inWords(key) }}</option>
       </select></FormField
     >
-    <FormField v-slot="{ field }" label="Original text" hint="Copy the exact words to replace.">
-      <textarea v-model="old" v-bind="field" />
-    </FormField>
-    <FormField v-slot="{ field }" label="Suggested text">
-      <textarea v-model="replacement" v-bind="field" />
-    </FormField>
+    <div class="fields">
+      <FormField v-slot="{ field }" label="Original text" hint="Copy the exact words to replace.">
+        <textarea v-model="old" v-bind="field" />
+      </FormField>
+      <FormField v-slot="{ field }" label="Suggested text">
+        <textarea v-model="replacement" v-bind="field" />
+      </FormField>
+    </div>
     <div class="page-actions">
-      <button class="button" :disabled="busy || !reason.trim() || old === replacement">
+      <button class="button primary" :disabled="busy || !reason.trim() || old === replacement">
         {{ check ? 'Save change' : 'Save issue' }}</button><button
         type="button"
-        class="link"
+        class="button"
         @click="emit('close')"
       >
         Cancel
@@ -63,3 +66,11 @@ function save() {
     </div>
   </form>
 </template>
+
+<style scoped>
+.box {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+</style>
