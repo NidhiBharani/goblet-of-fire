@@ -1029,7 +1029,20 @@ test('a token cap counts calls of all attempts, even when their cost is unknown'
     lock: { trials: { waiting: 1, notScored: 1 } },
   });
   expect((await readTrials(address)).map(({ attempts }) => attempts.length)).toEqual([4, 0]);
-  await platform.admin.call('POST', address + '/cancel');
+  const budget = '/api/projects/' + platform.project + '/budget';
+  try {
+    expect((await platform.admin.call('PUT', budget, { amountUsd: 0 })).status).toBe(200);
+    const raised = await platform.admin.call('PUT', address + '/spending-cap', {
+      unit: 'tokens',
+      amount: 9000,
+    });
+    expect(raised).toMatchObject({ status: 409, body: { code: 'project_budget' } });
+    expect((await readExperiment(platform.admin, address)).state).toBe('paused');
+    expect((await readEvents(address)).some((event) => event.type === 'resumed')).toBe(false);
+  } finally {
+    await platform.admin.call('POST', address + '/cancel');
+    await platform.admin.call('PUT', budget, { amountUsd: null });
+  }
 });
 
 test('provider faults with an answer in between do not pause an experiment', async () => {

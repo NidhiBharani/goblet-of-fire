@@ -89,6 +89,7 @@ export class ExperimentControls {
           data: { experimentId: id, type: 'spending_cap_changed', byId, change: { from, to } },
         });
         if (experiment.pauseReason === 'spending_cap') {
+          await admitSpend(transaction, control.projectId);
           await resumeExperiment(transaction, id, { ifPausedFor: 'spending_cap', byId });
         }
       },

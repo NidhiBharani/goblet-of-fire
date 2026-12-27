@@ -1,3 +1,4 @@
+import { trialCalls, platformCalls } from './priced-calls.js';
 import { recordActivity } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
@@ -88,6 +89,16 @@ export async function checkCap(
 
 /** A budget change and the periodic dispatcher both reconcile pauses, including at UTC rollover. */
 export async function enforceBudget(tx: Db, projectId: string) {
+  // A dispatcher using an old budget must not pause runs after an admin removed it.
+  await lockProject(tx, projectId);
+  return reconcileBudget(tx, projectId);
+}
+
+async function lockProject(tx: Db, projectId: string) {
+  await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR NO KEY UPDATE`;
+}
+
+async function reconcileBudget(tx: Db, projectId: string) {
   const current = await budget(tx, projectId);
   const { month, spentUsd, alertAtUsd, leftUsd } = current;
   if (alertAtUsd !== null && spentUsd >= alertAtUsd) {
@@ -127,7 +138,7 @@ export async function setBudget(
   amountUsd: number | null,
 ) {
   if (!(await tx.project.findUnique({ where: { id: projectId } }))) throw new NotFoundException();
-  await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR NO KEY UPDATE`;
+  await lockProject(tx, projectId);
   await tx.projectBudget.create({ data: { projectId, savedBy, amountUsd, savedAt: new Date() } });
   await recordActivity(tx, {
     accountId: savedBy,
@@ -137,7 +148,7 @@ export async function setBudget(
     targetName: 'Project budget',
     projectId,
   });
-  return enforceBudget(tx, projectId);
+  return reconcileBudget(tx, projectId);
 }
 
 // Preserve the price in effect at the call. A later registry edit must not
@@ -146,34 +157,20 @@ export async function setBudget(
 // Look up only the call by its primary key: a tool event can contain a NUL (ADR-0009).
 function projectCharges(projectId: string) {
   return Prisma.sql`
- SELECT t.id AS trial, COALESCE((
+ SELECT m."trialId" AS trial, COALESCE((
    SELECT (trace.event->>'time')::timestamptz FROM "TraceEvent" trace
-   WHERE trace."attemptId"=m."attemptId" AND trace.position=m.position
- ),a."startedAt") AS at,
+   WHERE trace."attemptId"=m.attempt AND trace.position=m.position
+ ),m."startedAt") AS at,
  CASE WHEN m.purpose='pilot' THEN 'pilot_run'
  WHEN m.purpose <> 'agent' THEN m.purpose::text
- WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=t.id AND newer.number>a.number) THEN 'retries'
- WHEN t."crossCheckId" IS NOT NULL THEN 'cross_check'
- WHEN t."runId" IS NULL THEN 'pilot_run' ELSE 'agent' END AS purpose,
- COALESCE(m."costUsd",(
- m."inputTokens" * COALESCE((e.plan->'prices'->(v."modelEntryId"::text)->>'inputUsdPerMillion')::numeric,price."inputPricePerMillion")+
- m."outputTokens" * COALESCE((e.plan->'prices'->(v."modelEntryId"::text)->>'outputUsdPerMillion')::numeric,price."outputPricePerMillion")
- )/1000000) AS usd
- FROM "ModelCall" m JOIN "Attempt" a ON a.id=m."attemptId"
- JOIN "Trial" t ON t.id=a."trialId" JOIN "ConfigVersion" v ON v.id=t."configVersionId"
- LEFT JOIN "ModelEntryVersion" price ON price.id=t."modelEntryVersionId"
- LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
- WHERE t."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
+ WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=m."trialId" AND newer.number>m.number) THEN 'retries'
+ WHEN m."crossCheckId" IS NOT NULL THEN 'cross_check'
+ WHEN m."runId" IS NULL THEN 'pilot_run' ELSE 'agent' END AS purpose, m.usd
+ FROM (${trialCalls}) m
+ WHERE m."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
  UNION ALL
- SELECT m."trialId",m."createdAt",CASE WHEN m.purpose='pilot' THEN 'pilot_run' ELSE m.purpose::text END,
- COALESCE(m."costUsd",(
- m."inputTokens" * COALESCE((e.plan->'prices'->(m."modelEntryId"::text)->>'inputUsdPerMillion')::numeric,price."inputPricePerMillion")+
- m."outputTokens" * COALESCE((e.plan->'prices'->(m."modelEntryId"::text)->>'outputUsdPerMillion')::numeric,price."outputPricePerMillion")
- )/1000000)
- FROM "PlatformModelCall" m LEFT JOIN "ScoreVersion" s ON m.purpose='judge' AND s.id=m."workId"
- LEFT JOIN "Experiment" e ON e.id=s."experimentId"
- LEFT JOIN LATERAL (SELECT * FROM "ModelEntryVersion" v WHERE v."modelEntryId"=m."modelEntryId"
- AND v."createdAt"<=m."createdAt" ORDER BY v.number DESC LIMIT 1) price ON true
+ SELECT m."trialId",m."createdAt",CASE WHEN m.purpose='pilot' THEN 'pilot_run' ELSE m.purpose::text END, m.usd
+ FROM (${platformCalls}) m
  WHERE m."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
  UNION ALL
  SELECT NULL::uuid,COALESCE((
