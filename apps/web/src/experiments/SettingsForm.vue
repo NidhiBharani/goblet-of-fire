@@ -14,6 +14,7 @@ import { measureNames, measureSchema, type TaskVersionSummary } from '@goblet/ap
 import { computed } from 'vue';
 import StateBadge from '../ui/StateBadge.vue';
 import ChoiceButtons from './ChoiceButtons.vue';
+import SpendingCapField from './SpendingCapField.vue';
 import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
@@ -183,6 +184,9 @@ function resetAll(): void {
           required
           :aria-labelledby="labelledBy"
         />
+      </SettingRow>
+      <SettingRow setting="spendingCap" :review="review" @reset="reset('spendingCap')">
+        <SpendingCapField v-model="plan.execution.spendingCap" />
       </SettingRow>
       <SettingRow
         setting="addresses"
