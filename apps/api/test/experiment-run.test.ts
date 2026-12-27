@@ -178,9 +178,9 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
 });
 
 test('a comparison runs the same task in the exact releases selected by its configs', async () => {
-  const {admin, project} = platform;
+  const { admin, project } = platform;
   const sections = adapterListSchema.parse((await admin.call('GET', '/api/adapters')).body);
-  const pair = sections.find(({builds}) => builds.length > 1);
+  const pair = sections.find(({ builds }) => builds.length > 1);
   const [latest, earlier] = pair?.builds ?? [];
   if (!latest || !earlier) throw new Error('Expected two shipped releases');
   const task = 'Order total';
@@ -189,18 +189,26 @@ test('a comparison runs the same task in the exact releases selected by its conf
 
   const baseline = 'Fewer steps';
   const compared = 'Second model';
-  const address = await makeDraft(admin, project, {baseline, compared:[compared], main:[task]}, 'Harness upgrade');
-  const {plan, name} = await readExperiment(admin, address);
+  const address = await makeDraft(
+    admin,
+    project,
+    { baseline, compared: [compared], main: [task] },
+    'Harness upgrade',
+  );
+  const { plan, name } = await readExperiment(admin, address);
   const versions = configVersionListSchema.parse(
     (await admin.call('GET', `/api/projects/${project}/config-versions`)).body,
   );
   const house = versions.find((version) => version.versionId === original.config.versionId);
   if (!house) throw new Error('Expected the original config');
-  const configChanges = [earlier,latest].map(({id},index) => ({
+  const configChanges = [earlier, latest].map(({ id }, index) => ({
     configVersionId: index ? plan.compared[0]?.configVersionId : plan.baselineId,
-    harnessBuildId: id, modelEntryId:house.modelEntryId, settings:house.settings, reason:'Compare releases',
+    harnessBuildId: id,
+    modelEntryId: house.modelEntryId,
+    settings: house.settings,
+    reason: 'Compare releases',
   }));
-  const saved = await admin.call('PUT', address, {name,plan,configChanges});
+  const saved = await admin.call('PUT', address, { name, plan, configChanges });
   expect(saved.status).toBe(200);
   expect((await admin.call('POST', `${address}/start`, {})).status).toBe(202);
   await follow(address);
@@ -211,10 +219,11 @@ test('a comparison runs the same task in the exact releases selected by its conf
     expect(trial.result).toBe('passed');
     const release = trial.config.name === baseline ? earlier : latest;
     expect(trial.attempts[0]?.trace[0]).toMatchObject({
-      type: 'session_started', harness_version: release.version,
+      type: 'session_started',
+      harness_version: release.version,
     });
     expect(trial.attempts[0]?.output?.finalAnswer).toBe('The total is 42.');
     expect(trial.totals.modelCalls).toBe(1);
   }
-  expect(new Set(trials.map(({config})=>config.name))).toEqual(new Set([baseline, compared]));
+  expect(new Set(trials.map(({ config }) => config.name))).toEqual(new Set([baseline, compared]));
 });
