@@ -21,7 +21,7 @@ Read the [design document](docs/design/design-document.md), [known limits](docs/
 
 3. For creating or editing configs, check for `kit-results.json` in each harness folder. If absent, install uv and run `uv run --directory python pytest adapter_kit` before building. Read the results as in [Add a harness](#add-a-harness). Setup registers the shipped builds and creates House config separately.
 4. Run `docker compose up --build -d` from the repository root. This builds the runners and starts the services in [compose.yaml](compose.yaml). Wait for migrations and setup. Open [sign-in](http://localhost:8080) (change the port if you set `WEB_PORT`). In a private terminal use `docker compose logs migrate` to find the first admin's single-use link. Open it, set a password and sign in with the admin email. The link lasts 24 hours by default (`FIRST_ADMIN_LINK_HOURS`). If it expires unused, bring the stack up again. For recovery use `docker compose run --rm migrate node dist/setup.js --new-link`.
-5. In **Sample project**, open **Tasks** → **Total a messy sales file**. Use **House config** and **Start trial**. Watch **Outcome** and open the trace. The check expects `The total is 42.`, the canned model's default reply. With a proxy link inspect the actual response and usage. With neither source configured expect a provider fault.
+5. In **Sample project**, open **Tasks** → **Total a messy sales file**. Use **House config** and **Start trial**. Watch the status beside the trial number. Read the **Timeline** and **Grader results**. The check expects `The total is 42.`, the canned model's default reply. With a proxy link inspect the actual response and usage. With neither source configured expect a provider fault.
 6. Use `docker compose down` to stop and keep data. After changing model source, bring the stack up again. Keep the local installation private. Anyone on the host can read links in the [local inbox](http://127.0.0.1:8025). Set a mail server before inviting real users. To store credentials in Setup, set a private, stable `SECRETS_KEY` as described in [.env.example](.env.example).
 
 ## Add a task
@@ -44,7 +44,7 @@ checks:
 - In `prompt.md` write `Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.`
 - In `solution/answer.md` write `The total is 42.`
 
-1. Open **Tasks** → **Import tasks** → **Choose folder** and select **SUM-01** itself. Open **Add three amounts (draft)**. Fix any import errors in the named files and import again.
+1. Open **Tasks** → **Import tasks** → **Choose folder** and select **SUM-01** itself. Open the draft named **Add three amounts**. Fix any import errors in the named files and import again.
 2. Enter a **Reason for version**, for example “First arithmetic check”, and **Save version**. Choose **Run validation**. The reference answer must pass and the untouched workspace must fail. Once validation passes choose **Mark as ready**. This example needs no review.
 3. Open the saved task from **Tasks**, select House config and **Start trial**. Compare the expected and actual final answer under **Total**. Publishing a task set version is a separate step for using it in experiments.
 
