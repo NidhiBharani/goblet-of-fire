@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import StateBadge from '../ui/StateBadge.vue';
-import { verdictNames, type Verdict } from './verdict-words';
+import { verdictNames, verdictTones, type Verdict } from './verdict-words';
 
 defineProps<{ verdict: Verdict }>();
 
-const tones = {
-  better: 'good',
-  worse: 'bad',
-  inconclusive: 'warn',
-  same: 'neutral',
-  no_verdict: 'neutral',
-} as const;
+const signs = {
+  better: 'rise',
+  worse: 'fall',
+  inconclusive: 'unsure',
+  same: undefined,
+  no_verdict: undefined,
+} as const satisfies Record<Verdict, string | undefined>;
 </script>
 
 <template>
-  <StateBadge :tone="tones[verdict]">{{ verdictNames[verdict] }}</StateBadge>
+  <StateBadge :tone="verdictTones[verdict]" :sign="signs[verdict]">{{
+    verdictNames[verdict]
+  }}</StateBadge>
 </template>

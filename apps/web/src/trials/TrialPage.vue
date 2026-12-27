@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { categoryNames } from './categories';
 import FailureCategory from './FailureCategory.vue';
 import DiagnosisCard from './DiagnosisCard.vue';
@@ -115,6 +116,7 @@ const figures = computed(() => {
         >{{ figures }}.
       </span>
     </PageHead>
+    <ReviewLabel :review="trial.review" :project-id="projectId" />
     <div v-if="trial.run" class="card page-actions">
       <b
         >{{ route.query.scoring === 'recorded' ? 'Recorded result' : 'Trial result' }} · Score

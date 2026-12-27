@@ -13,7 +13,7 @@ const colour = computed(() => {
 <template>
   <span class="person">
     <i :style="{ background: colour }" aria-hidden="true">{{ name.charAt(0).toUpperCase() }}</i>
-    <span
+    <span class="text"
       >{{ name }}<span v-if="$slots.default" class="muted"><slot /></span
     ></span>
   </span>
@@ -38,6 +38,11 @@ i {
   font-style: normal;
   font-weight: 600;
   line-height: 1;
+}
+
+.text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .muted {
