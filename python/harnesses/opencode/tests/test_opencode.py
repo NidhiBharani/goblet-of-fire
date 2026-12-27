@@ -1,7 +1,9 @@
 """OpenCode's own tools, driven by the canned model."""
 
-from adapter_kit import Cancelled, Harness, Trials, check, read_manifests
-from contracts import ToolCall
+import pytest
+
+from adapter_kit import Cancelled, Finished, Harness, Trials, check, read_manifests
+from contracts import SkillOffered, SkillUsed, ToolCall, ToolResult
 
 OPENCODE = Harness(read_manifests()["opencode"])
 
@@ -18,3 +20,45 @@ def test_a_tool_call_is_visible_while_it_can_still_be_stopped(trials: Trials) ->
         ("bash", "terminal")
     ]
     assert run.output and run.output.changed_files == []
+
+
+def test_lists_available_skills_and_reports_the_one_loaded_without_memory(trials: Trials) -> None:
+    files = {
+        ".opencode/skills/total/SKILL.md": (
+            "---\nname: total\ndescription: Total the orders.\n---\nAdd the amount column."
+        )
+    }
+    run = trials.run(OPENCODE.manifest, trials.spec(OPENCODE.script("skill"), files))
+
+    events = check(run, OPENCODE.manifest, Finished())
+    assert [e.type for e in events] == [
+        "session_started",
+        "skill_offered",
+        "message",
+        "tool_call",
+        "tool_result",
+        "skill_used",
+        "message",
+        "session_ended",
+    ]
+    assert [[s.name for s in e.skills] for e in events if isinstance(e, SkillOffered)] == [
+        ["customize-opencode", "total"]
+    ]
+    assert [(e.skill.name, e.skill.version) for e in events if isinstance(e, SkillUsed)] == [
+        ("total", None)
+    ]
+    assert any(isinstance(e, ToolResult) and "Add the amount column." in e.output for e in events)
+
+
+@pytest.mark.parametrize("model", ["mistral-large-4", "deepseek-v4-pro"])
+def test_each_model_runs_a_tool_and_answers(trials: Trials, model: str) -> None:
+    spec = trials.spec(OPENCODE.script("orders"), {"orders.csv": "amount\n12\n9\n21\n"})
+    spec.settings.model = model
+    run = trials.run(OPENCODE.manifest, spec)
+
+    events = check(run, OPENCODE.manifest, Finished())
+    assert [(e.tool, e.purpose_group) for e in events if isinstance(e, ToolCall)] == [
+        ("read", "files")
+    ]
+    assert any(isinstance(e, ToolResult) and "amount" in e.output for e in events)
+    assert run.output and run.output.final_answer == f"{model} answered 42."

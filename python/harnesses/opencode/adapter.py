@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import subprocess
+import tempfile
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -11,9 +12,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, JsonValue, ValidationError
+from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 
-from contracts import MessageEvent, ToolCall, ToolResult, TrialSpec
+from contracts import MessageEvent, Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
 from runner.adapter import (
     BudgetReached,
     Failed,
@@ -28,6 +29,15 @@ from runner.process import HarnessProcess, read_json_lines
 from runner.trial import as_time, now
 
 _COMMAND = ["opencode", "run", "--format", "json", "--thinking", "--title", "Trial"]
+
+
+class _Skill(BaseModel):
+    name: str
+    description: str | None = None
+
+
+class _Metadata(BaseModel):
+    name: str | None = None
 
 
 class _Text(BaseModel):
@@ -75,6 +85,7 @@ class _State(BaseModel):
     input: dict[str, JsonValue]
     output: str = ""
     error: str = ""
+    metadata: _Metadata = _Metadata()
     time: _Time
 
 
@@ -163,6 +174,7 @@ class Adapter(HarnessAdapter):
             "model": f"gateway/{model}",
             "enabled_providers": ["gateway"],
             "provider": {"gateway": provider},
+            "skills": {"paths": [str(workspace / ".opencode/skills")]},
             "share": "disabled",
             "snapshot": False,
             "lsp": False,
@@ -187,9 +199,25 @@ class Adapter(HarnessAdapter):
             stdout=subprocess.PIPE,
             text=True,
         )
+        # Ask OpenCode itself. Its list includes its built-in skill and resolves duplicates.
+        # This command can exit before a pipe drains the entire built-in skill.
+        with tempfile.TemporaryFile() as listing:
+            subprocess.run(
+                ["opencode", "debug", "skill"],  # noqa: S607
+                env=self._env,
+                cwd=workspace,
+                check=True,
+                stdout=listing,
+            )
+            listing.seek(0)
+            available = TypeAdapter(list[_Skill]).validate_json(listing.read())
+        self._skills = [
+            Skill(name=s.name, version=None) for s in available if s.description is not None
+        ]
         return version.stdout.strip()
 
     def run_session(self, question: str) -> Iterator[SessionEvent]:
+        yield SkillOffered(type="skill_offered", time=now(), skills=self._skills)
         yield _message("user", question)
         lines = self._process.lines(_COMMAND, env=self._env, cwd=self._workspace, stdin=question)
         text, reasoning = "", ""
@@ -207,6 +235,14 @@ class Adapter(HarnessAdapter):
                         yield tool.call()
                     running.discard(tool.call_id)
                     yield tool.result()
+                    if (
+                        tool.tool == "skill"
+                        and tool.state.status == "completed"
+                        and (name := tool.state.metadata.name)
+                    ):
+                        yield SkillUsed(
+                            type="skill_used", time=now(), skill=Skill(name=name, version=None)
+                        )
                 case "reasoning":
                     reasoning += _Text.model_validate(value["part"]).text
                 case "text":
@@ -288,6 +324,8 @@ def _failure(error: _Error) -> BudgetReached | Failed:
     else:
         if gateway := find_gateway_error(json.dumps(body.error)):
             return ending_after(gateway)
+    if error.name == "APIError":
+        return Failed("provider", MODEL_CALL, "OpenCode could not complete the model call.")
     if error.name == "ContentFilterError":
         return Failed("provider", MODEL_CALL, "The model refused the request.")
     return Failed("harness", "the harness process", error.name)
