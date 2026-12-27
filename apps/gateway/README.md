@@ -31,6 +31,7 @@ For the orchestrator. It listens only at `CONTROL_HOST`, the service's name on t
 | `DELETE /attempts/ATTEMPT/token` | Revokes the token, ends the calls still open and answers with the final record |
 | `DELETE /attempts/ATTEMPT` | Forgets the attempt, once its record is saved. It also revokes the token, and can be repeated |
 | `GET /rate-limits` | `{ "models": [...] }`: the models that a call waits on a rate limit of, until that wait has passed. The orchestrator starts no trial of an experiment on them meanwhile |
+| `GET /status/proxy-link` | Whether the proxy link answers a request for its model list, as `{ "reachable": true }` or `false`. No model is called. |
 | `GET /status` | `{ "proxy_link": "set" }`, or `not_set`, or `canned_model` |
 
 A retried trial needs a new name and token for each attempt, so that each has its own budgets and marks.

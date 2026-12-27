@@ -13,6 +13,15 @@ class HealthController {
   }
 }
 
+@Controller('v1/models')
+class ModelsController {
+  /** A reachability check never spends a scripted reply. */
+  @Get()
+  list() {
+    return { object: 'list', data: [] };
+  }
+}
+
 @Module({})
 class AppModule {}
 
@@ -23,7 +32,7 @@ class AppModule {}
 export async function createApp(scriptFolders: string[]): Promise<NestExpressApplication> {
   const app = await NestFactory.create<NestExpressApplication>({
     module: AppModule,
-    controllers: [HealthController, ChatController],
+    controllers: [HealthController, ModelsController, ChatController],
     providers: [{ provide: SCRIPTS, useValue: loadScripts(scriptFolders) }],
   });
   // A harness sends the whole conversation with every call, far past the usual 100 kB.
