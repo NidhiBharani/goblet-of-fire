@@ -18,7 +18,7 @@ defineProps<{ projectId: string; experimentId: string }>();
   />
   <ExperimentDraft
     v-else
-    v-slot="{ draft, parts, review }"
+    v-slot="{ draft, parts, review, changedVersions }"
     :project-id="projectId"
     :experiment-id="experimentId"
   >
@@ -30,6 +30,7 @@ defineProps<{ projectId: string; experimentId: string }>();
       :comparisons="review.comparisons"
     />
     <SettingsForm
+      :configs="changedVersions"
       v-model:plan="draft.plan"
       :basis="parts"
       :limits="parts.limits"

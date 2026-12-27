@@ -814,6 +814,45 @@ const routes: Record<string, Access> = {
       addresses: [],
     }),
   },
+  'GET /api/projects/:projectId/runs': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `runs?config-version=${experimentId}`),
+  },
+  'GET /api/projects/:projectId/runs/compare': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `runs/compare?a=${experimentId}&b=${experimentId}`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/runs/:runId': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `runs/${experimentId}`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/export': {
+    permission: 'result.export',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/export?format=json`),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/report/versions/:number': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/report/versions/1`),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/report/publish': {
+    permission: 'report.edit',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/report/publish`),
+    refusedWith: 409,
+  },
+  'PUT /api/projects/:projectId/experiments/:experimentId/report': {
+    permission: 'report.edit',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/report`),
+    body: () => ({ recommendation: '', conclusion: '', notes: '', chosenTrialIds: [] }),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/report': {
+    permission: 'experiment.view',
+    at: inProject(({ taskId }) => `experiments/${taskId}/report`),
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/experiments': {
     permission: 'experiment.view',
     at: inProject(() => 'experiments'),

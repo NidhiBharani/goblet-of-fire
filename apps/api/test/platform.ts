@@ -66,6 +66,8 @@ export class Visitor {
       return { status: response.status, body: undefined };
     }
     const text = await response.text();
+    if (response.headers.get('content-type')?.startsWith('text/csv'))
+      return { status: response.status, body: text };
     return { status: response.status, body: text === '' ? undefined : JSON.parse(text) };
   }
 
