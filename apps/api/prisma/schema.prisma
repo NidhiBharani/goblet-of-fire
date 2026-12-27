@@ -11,29 +11,30 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
-  savedSkillVersions SkillVersion[]
-  id                 String                    @id @default(uuid(7)) @db.Uuid
+  savedSeedMemoryVersions SeedMemoryVersion[]
+  savedSkillVersions      SkillVersion[]
+  id                      String                    @id @default(uuid(7)) @db.Uuid
   /// Always lower case.
-  email              String                    @unique
-  name               String
+  email                   String                    @unique
+  name                    String
   /// Covers the whole platform. Every other role is given per project.
-  admin              Boolean                   @default(false)
+  admin                   Boolean                   @default(false)
   /// Argon2id with its parameters and salt. Empty until the person sets a password.
-  passwordHash       String?
+  passwordHash            String?
   /// Goes up each time the password changes, which ends every session of an earlier one.
-  passwordVersion    Int                       @default(0)
-  createdAt          DateTime                  @default(now()) @db.Timestamptz(3)
-  sessions           Session[]
-  passwordLink       PasswordLink?
-  roles              ProjectRole[]
-  projects           Project[]                 @relation("Created")
-  archivedProjects   Project[]                 @relation("Archived")
-  configs            Config[]
-  agents             Agent[]
-  tasks              Task[]
-  trials             Trial[]
-  savedLimits        ExperimentLimitsVersion[]
-  experiments        Experiment[]
+  passwordVersion         Int                       @default(0)
+  createdAt               DateTime                  @default(now()) @db.Timestamptz(3)
+  sessions                Session[]
+  passwordLink            PasswordLink?
+  roles                   ProjectRole[]
+  projects                Project[]                 @relation("Created")
+  archivedProjects        Project[]                 @relation("Archived")
+  configs                 Config[]
+  agents                  Agent[]
+  tasks                   Task[]
+  trials                  Trial[]
+  savedLimits             ExperimentLimitsVersion[]
+  experiments             Experiment[]
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -66,6 +67,7 @@ model SignInTries {
 }
 
 model Project {
+  seedMemories SeedMemory[]
   skills       Skill[]
   id           String        @id @default(uuid(7)) @db.Uuid
   name         String        @unique
@@ -485,4 +487,33 @@ model SkillVersion {
   files         Json
 
   @@unique([skillId, number])
+}
+
+model SeedMemory {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  projectId String              @db.Uuid
+  project   Project             @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  versions  SeedMemoryVersion[]
+
+  @@index([projectId])
+}
+
+model SeedMemoryVersion {
+  id            String              @id @default(uuid(7)) @db.Uuid
+  seedMemoryId  String              @db.Uuid
+  seedMemory    SeedMemory          @relation(fields: [seedMemoryId], references: [id])
+  number        Int
+  note          String
+  savedById     String?             @db.Uuid
+  savedBy       Account?            @relation(fields: [savedById], references: [id])
+  startedFromId String?             @db.Uuid
+  startedFrom   SeedMemoryVersion?  @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       SeedMemoryVersion[] @relation("StartedFrom")
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  contentHash   String
+  text          String
+
+  @@unique([seedMemoryId, number])
 }

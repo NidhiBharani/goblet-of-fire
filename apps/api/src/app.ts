@@ -16,6 +16,7 @@ import { ExperimentLimitsModule } from './experiment-limits/experiment-limits.mo
 import { ExperimentsModule } from './experiments/experiments.module.js';
 import { HealthController } from './health.controller.js';
 import { SkillsController } from './profiles/skills.controller.js';
+import { SeedMemoriesController } from './profiles/seed-memories.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SettingsModule, type Settings } from './settings.js';
@@ -41,6 +42,7 @@ class AppModule {
       controllers: [
         HealthController,
         ProjectsController,
+        SeedMemoriesController,
         SkillsController,
         AgentsController,
         ConfigsController,
