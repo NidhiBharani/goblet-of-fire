@@ -138,6 +138,8 @@ def _check_conversation(run: Run, events: list[Event]) -> None:
             open_calls[event.call_id] = event.tool
         if isinstance(event, ToolResult) and open_calls.pop(event.call_id, None) != event.tool:
             _breach(f"the tool result {event.call_id} has no tool call before it")
+    if open_calls and run.exit_code == 0:
+        _breach(f"No tool result for {list(open_calls)}")
     asked = [e.text for e in events if isinstance(e, MessageEvent) and e.sender == "user"]
     if asked and asked[0] != run.spec.question:
         _breach("the first user message is not the question")
