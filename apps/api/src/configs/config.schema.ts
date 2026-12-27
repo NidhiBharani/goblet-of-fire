@@ -58,7 +58,7 @@ export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 export const thinkingEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 export const configSummarySchema = z.object({
-  ownerId:z.guid().optional(),
+  ownerId: z.guid().optional(),
   archivedAt: z.iso.datetime().optional(),
   configId: z.string(),
   versionId: z.string(),

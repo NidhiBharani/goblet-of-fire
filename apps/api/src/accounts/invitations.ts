@@ -107,7 +107,7 @@ export class Invitations {
     const row = await live(this.db, token);
     return {
       ...describe(row, row.projectId ? await projectName(this.db, row.projectId) : null),
-      ...(row.role ? {roleName: await roleName(this.db,row.role)} : {}),
+      ...(row.role ? { roleName: await roleName(this.db, row.role) } : {}),
       passwordMinLength: (await this.policy.read()).passwordMinLength,
     };
   }

@@ -64,6 +64,7 @@ test.runIf(process.env.RECORD_DEMO === '1')(
         '/results/spend',
         '/results/tasks',
         '/run-events',
+        '/progress',
         '/report',
         '/report/versions/1',
         '/failures',

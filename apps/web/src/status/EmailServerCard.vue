@@ -40,6 +40,7 @@ function save() {
     password.value = '';
     refusal.value = undefined;
     await readAgain();
+    emit('saved');
     return 'Email server saved.';
   });
 }
@@ -56,6 +57,7 @@ function testMail() {
   });
 }
 
+const emit = defineEmits<{ saved: [] }>();
 const server = useTemplateRef<HTMLInputElement>('server');
 defineExpose({
   async focus() {

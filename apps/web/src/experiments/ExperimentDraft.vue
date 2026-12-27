@@ -128,9 +128,17 @@ const holdsAll = (...permissions: Permission[]) =>
     holds(session.value, permission, props.projectId, experiment.value?.owner.id),
   );
 const mayChange = computed(
-  () => isDraft.value && !experiment.value?.archivedAt && holdsAll('experiment.run', 'config.edit', 'report.edit'),
+  () =>
+    isDraft.value &&
+    !experiment.value?.archivedAt &&
+    holdsAll('experiment.run', 'config.edit', 'report.edit'),
 );
-const mayStart = computed(() => isDraft.value && !experiment.value?.archivedAt && holdsAll('experiment.run', 'experiment.control'));
+const mayStart = computed(
+  () =>
+    isDraft.value &&
+    !experiment.value?.archivedAt &&
+    holdsAll('experiment.run', 'experiment.control'),
+);
 
 const parts = computed(() =>
   experiment.value &&

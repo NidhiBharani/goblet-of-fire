@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useProject } from '../access/session';
+const project = useProject();
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
@@ -168,7 +170,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                     :size="14"
                     aria-hidden="true"
                   />
-                  <span>{{ row.name }}</span>
+                  <span>{{ project?.demo ? 'Demo · ' : '' }}{{ row.name }}</span>
                 </button>
                 <div v-if="row.review" class="muted note">
                   <ReviewLabel :review="row.review" :project-id="projectId" />
@@ -257,7 +259,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                             params: { projectId, trialId: trial.id },
                             query: route.query,
                           }"
-                          >Trial {{ trial.index }}</RouterLink
+                          >{{ project?.demo ? 'Demo · ' : '' }}Trial {{ trial.index }}</RouterLink
                         >
                       </td>
                       <td class="number">{{ trial.place }}</td>

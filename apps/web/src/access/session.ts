@@ -47,9 +47,13 @@ export function holds(
   ownerId?: string,
 ): boolean {
   const project = session?.projects.find(({ id }) => id === projectId);
-  if(project?.demo && !permission.endsWith('.view') && permission!=='limits.configure') return false;
+  if (project?.demo && !permission.endsWith('.view') && permission !== 'limits.configure')
+    return false;
   const grants = [session?.permissions, project?.permissions].map((held) => held?.[permission]);
-  return grants.includes('yes') || (ownerId!==undefined && grants.includes(ownerId===session?.account.id?'own':'not-own'));
+  return (
+    grants.includes('yes') ||
+    (ownerId !== undefined && grants.includes(ownerId === session?.account.id ? 'own' : 'not-own'))
+  );
 }
 
 export function projectHome(session: SessionAnswer, id: string): string {

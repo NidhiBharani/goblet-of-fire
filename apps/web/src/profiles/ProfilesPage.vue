@@ -77,7 +77,8 @@ function add() {
             <th scope="col">Agent</th>
             <th scope="col">Behaviour profile</th>
             <th scope="col" class="number">Tasks</th>
-            <th scope="col">Verdict of its own</th><th scope="col">Actions</th>
+            <th scope="col">Verdict of its own</th>
+            <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -91,10 +92,19 @@ function add() {
             <td>
               <StateLine v-if="a.warning" tone="warn">Needs at least 10 main tasks</StateLine>
               <StateLine v-else tone="good">Possible when planned</StateLine>
-            </td><td><ItemActions :project-id kind="agent" :id="a.id" :name="a.name" :owner-id="a.ownerId" list/></td>
-          </tr>
-        </tbody></DataTable
-      >
+            </td>
+            <td>
+              <ItemActions
+                :project-id
+                kind="agent"
+                :id="a.id"
+                :name="a.name"
+                :owner-id="a.ownerId"
+                list
+              />
+            </td>
+          </tr></tbody
+      ></DataTable>
       <form v-if="holds(session, 'agent.edit', projectId)" class="toolbar" @submit.prevent="add">
         <div class="field">
           <label for="agent-name">Agent name</label>

@@ -33,14 +33,18 @@ const groups = computed(() =>
             (!inProject || project.value !== undefined) &&
             // A reviewer can open the list even though individual tasks exclude their own.
             (holds(session.value, permission, project.value?.id) ||
-              (permission==='limits.configure' && !!project.value?.permissions['item.archive']) || (permission === 'task.review' &&
+              (permission === 'limits.configure' && !!project.value?.permissions['item.archive']) ||
+              (permission === 'task.review' &&
                 [session.value?.permissions, project.value?.permissions].some(
                   (grants) => grants?.[permission] === 'not-own',
                 ))),
         )
         .map(({ to, inProject, ...item }) => ({
           ...item,
-          label:item.permission==='limits.configure' && !holds(session.value,'limits.configure')?'Archive and cleanup':item.label,
+          label:
+            item.permission === 'limits.configure' && !holds(session.value, 'limits.configure')
+              ? 'Archive and cleanup'
+              : item.label,
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
@@ -144,7 +148,12 @@ async function leave(): Promise<void> {
         </button>
       </div>
     </aside>
-    <main id="content" ref="content" tabindex="-1"><AppNote v-if="project?.demo && route.params.projectId" locked><strong>Demo</strong> · Recorded with a real harness and the canned model. Read-only.</AppNote><slot /></main>
+    <main id="content" ref="content" tabindex="-1">
+      <AppNote v-if="project?.demo && route.params.projectId" locked
+        ><strong>Demo</strong> · Recorded with a real harness and the canned model.
+        Read-only.</AppNote
+      ><slot />
+    </main>
   </div>
 </template>
 

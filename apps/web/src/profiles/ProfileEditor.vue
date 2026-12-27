@@ -160,7 +160,14 @@ function save() {
   <div class="page-head">
     <h2>{{ creating ? 'New profile' : source.name + ' · Version ' + source.number }}</h2>
     <div v-if="!creating" class="page-actions">
-      <ItemActions :project-id kind="profile" :id="source.id" :name="source.name" :owner-id="source.ownerId" list/>
+      <ItemActions
+        :project-id
+        kind="profile"
+        :id="source.id"
+        :name="source.name"
+        :owner-id="source.ownerId"
+        list
+      />
       <CopyToProject :id="source.id" :project-id="projectId" kind="profiles" />
       <RouterLink
         v-if="holds(session, 'config.edit', projectId)"

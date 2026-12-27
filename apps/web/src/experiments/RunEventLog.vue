@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useProject } from '../access/session';
+const project = useProject();
 import { sayCap } from '@goblet/api/plan-settings';
 import { runEventNames, type RunEvent } from '@goblet/api/run-event';
 import { computed, ref } from 'vue';
@@ -86,6 +88,7 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
       <tbody>
         <tr v-for="event in shown" :key="event.id">
           <th scope="row" class="mono muted">
+            <span v-if="project?.demo">Demo · </span>
             <time :datetime="event.at" :title="showMoment(event.at)">{{
               showDayAndTime(event.at)
             }}</time>

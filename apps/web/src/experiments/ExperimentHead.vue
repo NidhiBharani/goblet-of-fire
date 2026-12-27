@@ -59,7 +59,18 @@ const lockedAt = computed(() => {
     </span>
     <slot />
 
-    <template #actions><div class="page-actions"><slot v-if="!experiment.archivedAt" name="actions" /><ItemActions :project-id kind="experiment" :id="experiment.id" :name="experiment.name" :owner-id="experiment.owner.id" :archived-at="experiment.archivedAt" :running="['running','paused'].includes(experiment.state)"/></div></template>
+    <template #actions
+      ><div class="page-actions">
+        <slot v-if="!experiment.archivedAt" name="actions" /><ItemActions
+          :project-id
+          kind="experiment"
+          :id="experiment.id"
+          :name="experiment.name"
+          :owner-id="experiment.owner.id"
+          :archived-at="experiment.archivedAt"
+          :running="['running', 'paused'].includes(experiment.state)"
+        /></div
+    ></template>
   </PageHead>
   <ExperimentTabs
     :project-id="projectId"
