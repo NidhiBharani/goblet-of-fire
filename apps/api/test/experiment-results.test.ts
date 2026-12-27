@@ -604,7 +604,8 @@ test('a follow-up looks for the gap on the side where it was observed', async ()
       ...recall.slice(0, 4),
       'Recall 11, both models',
       'Recall 12, both models',
-      'Order total',
+      // Leave Order total unused until the saved-reply count is checked.
+      'Report 01, both models',
       'Priced calls',
       'Missing price',
       'Wrong answer',
