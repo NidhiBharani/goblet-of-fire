@@ -55,6 +55,17 @@ export function locked(field: Field, options: Options, settings: ConfigSettings)
   }
   return null;
 }
+/** What is wrong with the value of each setting, in words for its field. */
+export function problemsWith(options: Options, settings: ConfigSettings, mostTokens: number) {
+  const problems: Partial<Record<string, string>> = {};
+  for (const { path, message } of configSettingsSchema.safeParse(settings).error?.issues ?? [])
+    problems[String(path[0])] ??= message + '.';
+  for (const { setting, reason, instead } of refusals(options, settings))
+    problems[setting] ??= reason + ' ' + instead;
+  if (settings.tokenBudget > mostTokens)
+    problems.tokenBudget ??= `Above the maximum. Use at most ${mostTokens.toLocaleString('en')}.`;
+  return problems;
+}
 export function supportedChanges(before: Options, after: Options) {
   return fields
     .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))

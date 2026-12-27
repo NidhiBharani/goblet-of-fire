@@ -176,8 +176,8 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   // The lists of configs and of versions say what is live too.
   const live = page.url();
   await link(page, 'Configs').click();
-  const evaluated = page.getByRole('region', { name: 'Evaluated configs' });
-  const config = (name: string) => evaluated.getByRole('row').filter({ hasText: name });
+  const saved = page.getByRole('region', { name: 'Saved configs' });
+  const config = (name: string) => saved.getByRole('row').filter({ hasText: name });
   await expect(config('Script tools')).toContainText('Live for Shop assistant');
   await expect(config('House config')).not.toContainText('Shop assistant');
   await page.goto(root + '/configs/' + script + '/versions');
