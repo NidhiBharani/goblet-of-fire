@@ -50,6 +50,15 @@ export const draftSchema = z.strictObject({
 });
 export type Draft = z.infer<typeof draftSchema>;
 
+/** What `POST /api/projects/:projectId/experiments/:experimentId/copies` takes. */
+export const copySchema = z
+  .strictObject({
+    /** The copy has these in place of the versions of the same tasks that the plan names. */
+    newerTaskVersionIds: z.array(z.guid().toLowerCase()).default([]),
+  })
+  .prefault({});
+export type Copy = z.infer<typeof copySchema>;
+
 /** What starting an experiment fixes. */
 const lockSchema = z.object({
   /** When the run started. The plan does not change after it. */

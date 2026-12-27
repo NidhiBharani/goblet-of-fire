@@ -18,6 +18,7 @@ import { reasonTooWide } from '../tasks/widest-policy.js';
 import {
   LARGEST_SEED,
   LONGEST_NAME,
+  type Copy,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -31,6 +32,7 @@ import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import { takeNewerTasks } from './take-newer-tasks.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -75,9 +77,18 @@ export class Experiments {
    * Makes a draft with the whole plan of an experiment, so that every part a plan gains is copied
    * too. Only the hypothesis stays behind: a new experiment asks its own question.
    */
-  async copy(projectId: string, id: string, ownerId: string): Promise<{ id: string }> {
+  async copy(
+    projectId: string,
+    id: string,
+    { newerTaskVersionIds }: Copy,
+    ownerId: string,
+  ): Promise<{ id: string }> {
     const source = await this.findExperiment(projectId, id);
-    const plan: Plan = { ...planSchema.parse(source.plan), hypothesis: '' };
+    const plan = await takeNewerTasks(
+      this.database,
+      { ...planSchema.parse(source.plan), hypothesis: '' },
+      newerTaskVersionIds,
+    );
     return this.database.experiment.create({
       data: {
         projectId,

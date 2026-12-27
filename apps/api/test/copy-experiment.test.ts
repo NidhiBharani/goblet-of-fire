@@ -4,7 +4,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { sessionSchema } from '../src/accounts/account.schema.js';
-import { madeExperimentSchema } from '../src/experiments/experiment.schema.js';
+import {
+  experimentListSchema,
+  madeExperimentSchema,
+} from '../src/experiments/experiment.schema.js';
+import { Database } from '../src/database/database.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
@@ -163,4 +167,84 @@ test('an experiment that is not in the project is not copied', async () => {
     status: 403,
     body: { permission: 'experiment.view' },
   });
+});
+
+/** Saves a next version of a task, with these changes, and returns its id. No route does yet. */
+async function saveNextVersion(
+  name: string,
+  changes: { networkPolicy?: 'limited'; allowedDomains?: string[] } = {},
+): Promise<string> {
+  const database = new Database(platform.settings());
+  try {
+    const { id, number, startingFiles, checks, ...last } =
+      await database.taskVersion.findFirstOrThrow({
+        where: { task: { name, projectId: project } },
+        orderBy: { number: 'desc' },
+      });
+    const next = await database.taskVersion.create({
+      data: {
+        ...last,
+        number: number + 1,
+        note: `After ${id}`,
+        startingFiles: startingFiles ?? [],
+        checks: checks ?? [],
+        createdAt: new Date(),
+        ...changes,
+      },
+    });
+    return next.id;
+  } finally {
+    await database.$disconnect();
+  }
+}
+
+test('a newer version of a task is taken only when it is asked for, and for that task alone', async () => {
+  const tasks = { main: ['Recall 02, second model only', 'Recall 03, second model only'] };
+  const source = await makeDraft(engineer, project, tasks);
+  const newer = await saveNextVersion('Recall 02, second model only');
+  await saveNextVersion('Recall 03, second model only');
+  const before = await readExperiment(engineer, source);
+
+  const kept = await readExperiment(engineer, await copy(engineer, source));
+  const taken = await readExperiment(
+    engineer,
+    await copy(engineer, source, { newerTaskVersionIds: [newer] }),
+  );
+
+  const [second, third] = before.plan.tasks;
+  expect(kept.plan).toEqual({ ...before.plan, hypothesis: '' });
+  expect(taken.plan).toEqual({
+    ...before.plan,
+    hypothesis: '',
+    tasks: [{ ...second, taskVersionId: newer }, third],
+  });
+  expect(await readExperiment(engineer, source)).toEqual(before);
+});
+
+test('a version to take that is not newer than one in the plan is refused, and nothing is copied', async () => {
+  const [recall, report] = ['Recall 04, second model only', 'Report 01, both models'];
+  const source = await makeDraft(engineer, project, { main: [recall] });
+  const { plan: planned } = await readExperiment(engineer, source);
+  const elsewhere = await saveNextVersion(report);
+  const newer = [await saveNextVersion(recall), await saveNextVersion(recall)];
+  const latest = await copy(engineer, source, { newerTaskVersionIds: newer.slice(1) });
+  const count = async () =>
+    experimentListSchema.parse(
+      (await engineer.call('GET', `/api/projects/${project}/experiments`)).body,
+    ).length;
+  const before = await count();
+
+  const notNewer = 'A task version to take is not a newer version of a task in the plan.';
+  const refusals: [string, string[], string][] = [
+    [source, [planned.tasks[0]?.taskVersionId ?? ''], notNewer],
+    [source, [elsewhere], notNewer],
+    [source, ['00000000-0000-7000-8000-000000000000'], notNewer],
+    [latest, newer.slice(0, 1), notNewer],
+    [source, newer, 'There are two versions to take of one task.'],
+  ];
+  for (const [address, newerTaskVersionIds, message] of refusals) {
+    const answer = await engineer.call('POST', `${address}/copies`, { newerTaskVersionIds });
+    expect(answer).toMatchObject({ status: 400, body: { message } });
+  }
+  expect(await count()).toBe(before);
 });
