@@ -140,6 +140,8 @@ test('every part of a plan that can be set is copied', async () => {
   // A setting that is added to the plan fails here until this test changes it too.
   expect(sameParts(untouched.plan, changed.plan)).toEqual([]);
 
+  // The dialog can show the exact plan, including the sample size and all settings.
+  expect(await preview(source)).toMatchObject({ plan: { ...tuned, hypothesis: '' } });
   const copied = await readExperiment(engineer, await copy(engineer, source));
 
   expect(copied.plan).toEqual({ ...tuned, hypothesis: '' });
