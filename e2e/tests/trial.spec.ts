@@ -111,6 +111,18 @@ test('a model call shows what was asked for, what answered, its settings and its
   await expect(page.getByText('Reasoning')).toHaveCount(0);
 });
 
+test('a trial shows what its model calls add up to', async ({ page }) => {
+  await startTrial(page, 'Priced calls');
+  await waitForEnd(page, 'Passed');
+
+  const calls = page.getByRole('region', { name: 'Model calls' });
+  await expect(calls.getByRole('row')).toHaveText([
+    /^\s*Calls\s*Tokens in\s*Tokens out\s*Cost\s*$/,
+    /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.300\s*$/,
+  ]);
+  await expect(page.locator('main header')).toContainText('2,130 tokens, $0.300');
+});
+
 test('the reasoning a model shows stands apart from what it says', async ({ page }) => {
   await startTrial(page, 'Visible reasoning');
   await waitForEnd(page, 'Passed');
@@ -174,6 +186,18 @@ test('a retried trial shows each attempt, with its own result and trace', async 
   await expect(attempts).toHaveCount(4);
   await expect(attempts.first()).toContainText('Not scored: container fault');
   await expect(attempts.first()).toContainText('The container ended with code 143.');
+  // The first three are the trial's retries, and count too. No reply said what it cost.
+  await expect(page.getByRole('region', { name: 'Model calls' }).getByRole('row')).toHaveText([
+    /Calls/,
+    ...[1, 2, 3].map(
+      (number) => new RegExp(`^\\s*Attempt ${String(number)}\\s*1\\s*1,000\\s*30\\s*Unknown\\s*$`),
+    ),
+    /^\s*Attempt 4, last\s*1\s*1,000\s*30\s*Unknown\s*$/,
+    /^\s*Trial\s*4\s*4,000\s*120\s*Unknown\s*$/,
+  ]);
+  // Where the page still has two columns, the table keeps to its card.
+  await page.setViewportSize({ width: 870, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(870);
   const button = (number: number) =>
     page.getByRole('button', { name: `Attempt ${String(number)}` });
   await expect(button(4)).toHaveAttribute('aria-pressed', 'true');
@@ -253,6 +277,7 @@ for (const width of [1280, 768, 390]) {
       'Outcome',
       'Timeline',
       'Check results',
+      'Model calls',
       'Versions',
       'Trial terms',
       'Network policy',

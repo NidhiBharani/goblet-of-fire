@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitest/config';
 
-const wholePlatform = ['test/orchestrator.test.ts', 'test/network-policies.test.ts'];
+const wholePlatform = [
+  'test/orchestrator.test.ts',
+  'test/network-policies.test.ts',
+  'test/model-calls.test.ts',
+];
 
 export default defineConfig({
   test: {
