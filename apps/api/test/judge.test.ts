@@ -1,3 +1,5 @@
+import { coverageSchema } from '../src/configs/config.schema.js';
+import { parseComparisonResult } from '@goblet/contracts';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { versionsToRun } from './platform.js';
 import { setTimeout } from 'node:timers/promises';
@@ -29,9 +31,10 @@ test('only people label the calibration set, and only an eligible real model sco
     .parse((await admin.call('GET', '/api/judges')).body);
   const id = judges.find((m) => m.name === 'qwen4-max')?.modelEntryId ?? '';
   const path = '/api/judges/' + id;
-  expect(
-    (await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId: id })).status,
-  ).toBe(200);
+  const choose = async (modelEntryId: string, reason?: string) =>
+    (await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId, reason })).status;
+  expect(await choose(id)).toBe(400);
+  expect(await choose(id, 'First judge')).toBe(200);
   const base = '/api/projects/' + project;
   const agentId = z
     .array(z.object({ agent: z.object({ id: z.string() }) }))
@@ -314,6 +317,60 @@ test('only people label the calibration set, and only an eligible real model sco
     base + '/configs/' + (compared?.configId ?? '') + '/versions',
   );
   expect(history.body).toMatchObject([{ runs: [{ scoreVersion: 2, role: 'compared' }] }]);
+  async function checkCoverage(number: number, results: unknown) {
+    const figures = z
+      .object({
+        awaitingDiagnosis: z.number(),
+        countedAsFailures: z.unknown(),
+        leftOut: z.unknown(),
+      })
+      .parse(results);
+    for (const [choice, form] of [
+      ['counted-as-failures', figures.countedAsFailures],
+      ['left-out', figures.leftOut],
+    ] as const) {
+      const coverage = coverageSchema.parse(
+        (await admin.call('GET', base + '/config-coverage?awaiting-diagnosis=' + choice)).body,
+      );
+      expect(coverage.awaitingDiagnosis).toBe(figures.awaitingDiagnosis);
+      const [comparison] = parseComparisonResult(form).comparisons;
+      if (!comparison) throw new Error('Missing planned comparison');
+      expect(coverage.versions.find((v) => v.versionId === comparison.config)).toMatchObject({
+        scoreVersion: number,
+        verdict: comparison.verdict,
+      });
+    }
+  }
+  await checkCoverage(2, after[1]?.results);
+  const other = judges.find((m) => m.modelEntryId !== id)?.modelEntryId ?? '';
+  expect(await choose(other, 'Try another')).toBe(200);
+  expect(await choose(id, 'Go back')).toBe(200);
+  const trail = z
+    .object({
+      entries: z.array(
+        z.object({
+          number: z.number(),
+          reason: z.string(),
+          by: z.object({ id: z.string() }),
+          differences: z.array(z.object({ part: z.literal('judge') })).nonempty(),
+          effect: z.object({ kind: z.string(), savedReplies: z.number(), free: z.boolean() }),
+          usedBy: z.object({ configs: z.array(z.unknown()), runs: z.array(z.unknown()) }),
+        }),
+      ),
+    })
+    .parse((await admin.call('GET', base + '/trail?changed=judge')).body).entries;
+  expect(trail.map((e) => [e.number, e.reason])).toEqual([
+    [3, 'Go back'],
+    [2, 'Try another'],
+    [1, 'First judge'],
+  ]);
+  expect(trail[0]?.effect).toMatchObject({ kind: 'rescore', free: false });
+  expect(trail[0]?.effect.savedReplies).toBeGreaterThan(1);
+  expect(trail.map((e) => [e.usedBy.configs.length, e.usedBy.runs.length])).toEqual([
+    [0, 0],
+    [0, 0],
+    [2, 2],
+  ]);
   const assignment =
     z
       .object({ entries: z.array(z.object({ versionId: z.string() })) })
@@ -337,6 +394,7 @@ test('only people label the calibration set, and only an eligible real model sco
   expect(updated.attempts[0]?.ending).toBe('passed');
   expect((await admin.call('POST', versions + '/1/official')).status).toBe(201);
   expect((await admin.call('GET', address + '/results')).body).toEqual(worked);
+  await checkCoverage(1, worked);
   await admin.call('POST', task + '/draft', { fromVersionId: question });
   await admin.call('PUT', task + '/draft', {
     ...content,

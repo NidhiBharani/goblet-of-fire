@@ -62,7 +62,13 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'config.view',
       },
-      { label: 'Agent profiles', icon: Bot, permission: 'config.view', inProject: true },
+      {
+        label: 'Agent profiles',
+        icon: Bot,
+        to: '/profiles',
+        permission: 'config.view',
+        inProject: true,
+      },
       {
         label: 'Chat and API',
         icon: MessageSquare,

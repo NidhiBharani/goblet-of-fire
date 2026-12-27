@@ -23,6 +23,7 @@ defineProps<{ projectId: string; experimentId: string }>();
     :experiment-id="experimentId"
   >
     <ConfigsUnderTest
+      :project-id="projectId"
       v-model:changes="draft.configChanges"
       :plan="draft.plan"
       :parts="parts"
