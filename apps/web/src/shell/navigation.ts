@@ -95,7 +95,13 @@ export const navigation: NavigationGroup[] = [
         permission: 'rubric.view',
         inProject: true,
       },
-      { label: 'Reviews', icon: ClipboardCheck, permission: 'task.review', inProject: true },
+      {
+        label: 'Reviews',
+        to: '/reviews',
+        icon: ClipboardCheck,
+        permission: 'task.review',
+        inProject: true,
+      },
     ],
   },
   {
