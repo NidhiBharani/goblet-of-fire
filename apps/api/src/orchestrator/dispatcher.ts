@@ -1,3 +1,5 @@
+import { Emails } from '../email/emails.js';
+import { SETTINGS, type Settings } from '../settings.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import { TrialQueue } from '../trials/trial-queue.js';
@@ -21,6 +23,7 @@ export class Dispatcher {
   private lookAgain = false;
 
   constructor(
+    @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(Database) private readonly database: Database,
     @Inject(TrialQueue) private readonly queue: TrialQueue,
     @Inject(TrialStates) private readonly states: TrialStates,
@@ -56,9 +59,24 @@ export class Dispatcher {
   }
 
   private async completeExperiments(): Promise<void> {
-    await this.database.experiment.updateMany({
-      where: { state: 'running', runs: { none: { trials: { some: unfinished } } } },
-      data: { state: 'completed' },
+    await this.database.$transaction(async (tx) => {
+      const completed = await tx.experiment.updateManyAndReturn({
+        where: { state: 'running', runs: { none: { trials: { some: unfinished } } } },
+        data: { state: 'completed' },
+        select: { id: true, projectId: true, name: true, owner: { select: { email: true } } },
+      });
+      for (const item of completed) {
+        const link = new URL(
+          `/projects/${item.projectId}/experiments/${item.id}/run`,
+          this.settings.publicUrl,
+        );
+        await Emails.queue(tx, {
+          kind: 'experiment_status',
+          to: item.owner.email,
+          text: `${item.name} has finished.
+${link.href}`,
+        });
+      }
     });
   }
 

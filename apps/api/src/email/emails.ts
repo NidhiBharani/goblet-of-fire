@@ -1,0 +1,37 @@
+import type { Prisma } from '../generated/prisma/client.js';
+import { emailKinds, type EmailKind } from './email.schema.js';
+
+interface Message {
+  kind: EmailKind;
+  to: string;
+  text: string;
+  expiresAt?: Date;
+  senderId?: string;
+  intro?: string;
+}
+
+/** Call in the transaction that makes the change. Only the delivery worker talks to SMTP. */
+export const Emails = {
+  async queue(
+    tx: Prisma.TransactionClient,
+    { kind, to, text, expiresAt, senderId, intro = emailKinds[kind].intro }: Message,
+  ) {
+    return tx.email.create({
+      data: {
+        kind,
+        to,
+        text: [intro, text].filter(Boolean).join('\n\n'),
+        expiresAt: expiresAt ?? null,
+        senderId: senderId ?? null,
+      },
+      select: { id: true },
+    });
+  },
+  async admins(tx: Prisma.TransactionClient, message: Omit<Message, 'to'>) {
+    const admins = await tx.account.findMany({
+      where: { admin: true, deactivatedAt: null, emailConfirmedAt: { not: null } },
+      select: { email: true },
+    });
+    for (const { email } of admins) await Emails.queue(tx, { ...message, to: email });
+  },
+};

@@ -9,6 +9,7 @@
   ],
   "exports": {
     "./account": "./src/accounts/account.schema.ts",
+    "./email": "./src/email/email.schema.ts",
     "./agent": "./src/agents/agent.schema.ts",
     "./config": "./src/configs/config.schema.ts",
     "./config-difference": "./src/configs/config-difference.ts",
@@ -40,6 +41,7 @@
     "bullmq": "^6.9.1",
     "cookie": "^2.0.2",
     "ioredis": "^6.2.0",
+    "nodemailer": "^11.3.1",
     "prisma": "^7.10.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
@@ -48,6 +50,7 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/tar-stream": "^3.1.5",
     "testcontainers": "^12.2.3",
     "vitest": "^5.1.2"

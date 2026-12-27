@@ -1,0 +1,107 @@
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { z } from 'zod';
+import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { startInbox } from './services.js';
+import { readMail } from './inbox.js';
+import { emailKinds } from '../src/email/email.schema.js';
+
+let inbox: Awaited<ReturnType<typeof startInbox>>;
+let platform: Platform;
+let api: Awaited<ReturnType<Platform['startApi']>>;
+let admin: Visitor;
+beforeAll(async () => {
+  inbox = await startInbox();
+  platform = await Platform.start({ INBOX_HOST: inbox.host, INBOX_SMTP_PORT: String(inbox.port) });
+  api = await platform.startApi();
+  admin = new Visitor(api.origin);
+  await usePasswordLink(admin, await platform.setUp(), newPassword());
+});
+afterAll(async () => {
+  await api.app.close();
+  await platform.stop();
+  await inbox.stop();
+});
+
+test('local inbox, write-only credentials, a server error and retry without losing an invitation', async () => {
+  const to = 'invite@mail.example';
+  const send = () => admin.call('POST', '/api/mail-server/test', { to });
+  const server = {
+    host: inbox.host,
+    port: inbox.port,
+    security: 'none',
+    username: '',
+    from: 'team@mail.example',
+  };
+  expect((await admin.call('GET', '/api/mail-server')).body).toMatchObject({
+    ...server,
+    from: 'goblet@localhost.example',
+    testInbox: true,
+  });
+  expect((await send()).body).toEqual({ success: true });
+  expect(await readMail(inbox.url, to, 'Goblet of Fire mail test')).toContain('accepted');
+  const password = newPassword();
+  expect((await admin.call('PUT', '/api/mail-server', { ...server, password })).body).toMatchObject(
+    { message: expect.stringContaining('SECRETS_KEY') },
+  );
+  const keyed = await platform.startApi({
+    env: { SECRETS_KEY: newPassword() + newPassword() + newPassword().slice(0, 16) },
+  });
+  try {
+    const same = new Visitor(keyed.origin);
+    same.cookie = admin.cookie;
+    for (const method of ['PUT', 'GET']) {
+      const answer = await same.call(
+        method,
+        '/api/mail-server',
+        method === 'PUT' ? { ...server, password } : undefined,
+      );
+      expect(answer.body).toEqual({ ...server, testInbox: false, passwordSet: true });
+    }
+  } finally {
+    await keyed.app.close();
+  }
+  await admin.call('PUT', '/api/mail-server', { ...server, port: 1, password: '' });
+  expect((await send()).body).toMatchObject({
+    success: false,
+    error: expect.stringMatching(/refused/i),
+  });
+  expect((await admin.call('POST', '/api/invitations', { email: to, admin: true })).status).toBe(
+    201,
+  );
+  const rows = async () =>
+    z
+      .array(
+        z
+          .object({
+            id: z.string(),
+            tries: z.number(),
+            state: z.string(),
+            lastError: z.string().nullable(),
+          })
+          .passthrough(),
+      )
+      .parse((await admin.call('GET', '/api/emails')).body);
+  await expect
+    .poll(async () => (await rows())[0]?.tries, { timeout: 15000 })
+    .toBeGreaterThanOrEqual(2);
+  const [row] = await rows();
+  expect(row).toMatchObject({ state: 'waiting', lastError: expect.stringMatching(/refused/i) });
+  expect(row).not.toHaveProperty('text');
+  await admin.call('PUT', '/api/mail-server', server);
+  expect((await admin.call('POST', `/api/emails/${row?.id ?? ''}/send-again`)).status).toBe(202);
+  expect(await readMail(inbox.url, to, 'Invitation to Goblet of Fire')).toContain('/invitation/');
+  await expect.poll(async () => (await rows())[0]?.state).toBe('sent');
+});
+
+test('all thirteen email kinds have wording and only the four account kinds are required', () => {
+  expect(Object.keys(emailKinds)).toHaveLength(13);
+  expect(
+    Object.entries(emailKinds)
+      .filter(([, kind]) => kind.required)
+      .map(([name]) => name),
+  ).toEqual(['email_confirmation', 'password_reset', 'invitation', 'access_change']);
+  for (const kind of Object.values(emailKinds)) {
+    expect(kind.subject).toBeTruthy();
+    expect(kind.intro).toBeTruthy();
+  }
+});
