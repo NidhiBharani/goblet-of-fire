@@ -121,6 +121,7 @@ test('every part of a plan that can be set is copied', async () => {
   const planned = await readExperiment(engineer, source);
   const tuned = {
     ...planned.plan,
+    presets: ['model comparison'],
     analysis: {
       confidenceLevel: 90,
       minimumDifference: 3,
@@ -142,6 +143,8 @@ test('every part of a plan that can be set is copied', async () => {
   const copied = await readExperiment(engineer, await copy(engineer, source));
 
   expect(copied.plan).toEqual({ ...tuned, hypothesis: '' });
+  // What the presets vary is that of the copy too.
+  expect(copied.variable).toBe('Model');
 });
 
 test('the name of a copy is cut where an experiment name must end', async () => {
@@ -314,7 +317,8 @@ test('before a copy is made, its components are listed, with the tasks that have
     'Memory pilot',
   );
   const { plan: planned } = await readExperiment(engineer, source);
-  const loose = { ...planned, analysis: { ...planned.analysis, confidenceLevel: 90 } };
+  const presets = ['model comparison'];
+  const loose = { ...planned, presets, analysis: { ...planned.analysis, confidenceLevel: 90 } };
   await engineer.call('PUT', source, { name: 'Memory pilot', plan: loose });
   await saveNextVersion(recall);
   const newest = await saveNextVersion(recall);
@@ -323,6 +327,7 @@ test('before a copy is made, its components are listed, with the tasks that have
 
   expect(shown).toMatchObject({
     name: 'Memory pilot',
+    variable: 'Model',
     configs: [
       { label: null, name: 'House config', number: 1, model: 'deepseek-v4-pro', misfits: [] },
       { label: 'Second model', name: 'Second model', number: 1, model: 'qwen4-max', misfits: [] },

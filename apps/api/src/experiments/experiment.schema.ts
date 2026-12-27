@@ -62,6 +62,8 @@ const misfitsSchema = z.array(z.string());
 export const copyPreviewSchema = z.object({
   /** Of the experiment to copy. */
   name: z.string(),
+  /** What the presets of the plan vary, in words. Null without a preset. */
+  variable: z.string().nullable(),
   /** The baseline first, which has no label. */
   configs: z.array(
     configSummarySchema.extend({ label: z.string().nullable(), misfits: misfitsSchema }),
