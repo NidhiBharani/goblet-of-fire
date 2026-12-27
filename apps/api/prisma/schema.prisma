@@ -11,6 +11,9 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
+  budgets ProjectBudget[]
+  setups SavedSetup[]
+  capabilityTests CapabilityTest[]
   id                            String                    @id @default(uuid(7)) @db.Uuid
   /// Always lower case.
   email                         String                    @unique
@@ -84,6 +87,11 @@ model SignInTries {
 }
 
 model Project {
+  experimentDefaults Json?
+  budgets ProjectBudget[]
+  budgetAlerts BudgetAlert[]
+  setups SavedSetup[]
+  capabilityTests CapabilityTest[]
   id            String              @id @default(uuid(7)) @db.Uuid
   name          String              @unique
   archivedAt    DateTime?           @db.Timestamptz(3)
@@ -326,6 +334,9 @@ enum ExperimentState {
 }
 
 model Experiment {
+  followsId String? @db.Uuid
+  follows Experiment? @relation("FollowUp", fields:[followsId],references:[id],onDelete:Restrict)
+  followUps Experiment[] @relation("FollowUp")
   id                     String                  @id @default(uuid(7)) @db.Uuid
   createdById            String                  @db.Uuid
   createdBy              Account                 @relation("createdByExperiment", fields: [createdById], references: [id])
@@ -424,6 +435,7 @@ model StatisticalCalibration {
 
 /// Why an experiment is paused.
 enum PauseReason {
+  project_budget
   by_hand
   spending_cap
   proxy_link
@@ -614,6 +626,7 @@ model TraceEvent {
 
 /// What a model call was made for.
 enum ModelCallPurpose {
+  model_test
   web_draft
   /// The agent's own, in a trial. Those of an attempt that was not its trial's last are its retries.
   agent
@@ -758,6 +771,7 @@ model CapabilityEntry {
 }
 
 model ModelEntryVersion {
+  capabilityTests CapabilityTest[]
   trials                Trial[]
   id                    String      @id @default(uuid(7)) @db.Uuid
   modelEntryId          String      @db.Uuid
@@ -1091,4 +1105,46 @@ model ChatModelCall {
   ending          String
 
   @@id([replyId, position])
+}
+
+model ProjectBudget {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  amountUsd Decimal?
+  savedBy String @db.Uuid
+  account Account @relation(fields:[savedBy],references:[id])
+  savedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([projectId,savedAt])
+}
+
+model BudgetAlert {
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  month String
+  @@id([projectId, month])
+}
+
+model SavedSetup {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  ownerId String @db.Uuid
+  owner Account @relation(fields:[ownerId],references:[id])
+  name String
+  plan Json
+  @@unique([projectId,name])
+}
+
+model CapabilityTest {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  versionId String @db.Uuid
+  version ModelEntryVersion @relation(fields:[versionId],references:[id])
+  testedById String @db.Uuid
+  testedBy Account @relation(fields:[testedById],references:[id])
+  testedAt DateTime @default(now()) @db.Timestamptz(3)
+  results Json
+  @@index([versionId])
 }
