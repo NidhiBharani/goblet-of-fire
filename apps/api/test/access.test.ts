@@ -549,6 +549,7 @@ const routes: Record<string, Access> = {
   'POST /api/judges/:modelEntryId/calibrations': {
     permission: 'model.assign',
     at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations',
+    body: (p: Project) => ({ projectId: p.id }),
     refusedWith: 409,
   },
   'POST /api/judges/:modelEntryId/calibrations/estimate': {
@@ -1041,6 +1042,88 @@ const routes: Record<string, Access> = {
       const passRates = 'baselinePassRate=0.2&expectedPassRate=0.8';
       return `sample-size?${passRates}&trials=5&mainTasks=12&comparedConfigs=1`;
     }),
+  },
+
+  'GET /api/projects/:projectId/budget': {
+    permission: 'experiment.view',
+    at: inProject(() => 'budget'),
+  },
+  'PUT /api/projects/:projectId/budget': {
+    permission: 'budget.manage',
+    at: inProject(() => 'budget'),
+    body: () => ({ amountUsd: null }),
+  },
+  'GET /api/projects/:projectId/defaults': {
+    permission: 'project.view',
+    at: inProject(() => 'defaults'),
+  },
+  'PUT /api/projects/:projectId/defaults': {
+    permission: 'project.manage',
+    at: inProject(() => 'defaults'),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'GET /api/projects/:projectId/saved-setups': {
+    permission: 'experiment.run',
+    at: inProject(() => 'saved-setups'),
+  },
+  'POST /api/projects/:projectId/saved-setups': {
+    permission: 'experiment.run',
+    at: inProject(() => 'saved-setups'),
+    body: ({ experimentId }) => ({ experimentId, name: randomUUID() }),
+  },
+  'DELETE /api/projects/:projectId/saved-setups/:setupId': {
+    permission: 'experiment.run',
+    at: inProject(() => 'saved-setups/' + randomUUID()),
+    refusedWith: 404,
+  },
+  'GET /api/model-entries/:id/capability-tests/estimate': {
+    permission: 'model.manage',
+    at: (p: Project) => '/api/model-entries/' + p.modelEntryId + '/capability-tests/estimate',
+  },
+  'GET /api/model-entries/:id/capability-tests': {
+    permission: 'model.manage',
+    at: (p: Project) => '/api/model-entries/' + p.modelEntryId + '/capability-tests',
+  },
+  'POST /api/model-entries/:id/capability-tests': {
+    permission: 'model.manage',
+    at: (p: Project) => '/api/model-entries/' + p.modelEntryId + '/capability-tests',
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/capability-tests/:testId/approve': {
+    permission: 'model.manage',
+    at: () => '/api/capability-tests/' + randomUUID() + '/approve',
+    body: () => ({ settings: ['tool_calls'] }),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/grid': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/grid`),
+    also: 'config.edit',
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/grid/preview': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/grid/preview`),
+    also: 'config.edit',
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/follow-up': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/follow-up`),
+    body: () => ({ gapPoints: 10 }),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/progress': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/progress`),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/progress/stream': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/progress/stream`),
   },
   'GET /api/status': { permission: 'status.view' },
 };

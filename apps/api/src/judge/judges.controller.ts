@@ -1,4 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
+import { admitSpend } from '../experiments/project-budget.js';
+import { startCalibrationSchema, type StartCalibration } from './judge.schema.js';
 import { rubricProblems } from '../reviews/checks.js';
 import {
   BadRequestException,
@@ -129,7 +131,13 @@ export class JudgesController {
 
   @Post('judges/:modelEntryId/calibrations')
   @Needs('model.assign')
-  async start(@Param('modelEntryId', { schema: z.guid() }) modelEntryId: string) {
+  async start(
+    @Param('modelEntryId', { schema: z.guid() }) modelEntryId: string,
+    @Body({ schema: startCalibrationSchema }) { projectId }: StartCalibration,
+  ) {
+    if (!(await this.db.project.findUnique({ where: { id: projectId, archivedAt: null } })))
+      throw new NotFoundException();
+    await admitSpend(this.db, projectId);
     const judge = requireJudge(await judgeChoice(this.db, modelEntryId), false);
     const labels = await this.db.calibrationLabel.findMany({
       select: { number: true, labels: true },
@@ -143,6 +151,7 @@ export class JudgesController {
     });
     return this.db.judgeCalibration.create({
       data: {
+        projectId,
         modelEntryId,
         realModel: judge.realModel,
         state: 'waiting',

@@ -1,3 +1,4 @@
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { beforeAll, afterAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -324,11 +325,21 @@ async function scripted(key: string, script: string, mode = 'ai_only') {
 test('AI accepts a clean version, a failed review accepts nothing and can restart', async () => {
   await assignModel();
   const clean = await scripted('CLEAN', 'clear');
+  await admin.call('PUT', base + '/budget', { amountUsd: 0 });
+  try {
+    expect((await admin.call('POST', clean.version + '/reviews', {})).status).toBe(409);
+  } finally {
+    await admin.call('PUT', base + '/budget', { amountUsd: null });
+  }
   expect(await wait(await send(clean.version), 'finished')).toMatchObject({
     outcome: 'accepted',
     review: { label: 'checked by AI' },
     ai: { model: 'qwen4-max', costUsd: 0.01, judgeCalibrated: false },
   });
+  const budget = projectBudgetSchema.parse((await admin.call('GET', base + '/budget')).body);
+  expect(budget.byPurpose.find((p) => p.purpose === 'ai_review')?.spentUsd).toBeGreaterThanOrEqual(
+    0.01,
+  );
   const retry = await scripted('RETRY', 'retry');
   expect(await wait(await send(retry.version), 'ai_failed')).toMatchObject({ outcome: null });
   expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
@@ -435,6 +446,18 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   const all = z.object({ replies: z.array(id) }).parse(await add([{ reply: '41', good: false }]));
   const replyIds = [...saved.replies.slice(1), ...all.replies.slice(-1)].map((r) => r.id);
   const cost = (await admin.call('POST', tests + '/estimate', { replyIds })).body;
+  await admin.call('PUT', base + '/budget', { amountUsd: 0 });
+  try {
+    expect(
+      (await admin.call('POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await admin.call('POST', pilots, { configVersionId, estimateId: pilot.estimateId })).status,
+    ).toBe(409);
+  } finally {
+    await admin.call('PUT', base + '/budget', { amountUsd: null });
+  }
   expect(cost).toMatchObject({ calls: 15, judgeCalibrated: false });
   expect((await admin.call('POST', tests, { replyIds, estimateId: 'stale' })).status).toBe(409);
   expect(

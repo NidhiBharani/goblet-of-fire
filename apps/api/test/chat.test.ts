@@ -1,3 +1,4 @@
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -321,6 +322,36 @@ test('a replay longer than the calls per minute waits for a free minute and stop
     ],
   });
   await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
+});
+
+test('the project budget covers chat and keyed calls including new replies', async () => {
+  await live(saved);
+  const key = await issue(false);
+  const chat = await start({ configVersionId: saved });
+  await ready(chat);
+  const read = async () =>
+    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const before = await read();
+  await message(chat, '[canned-model: chat-turns]');
+  await send(key.key);
+  const after = await read();
+  for (const purpose of ['chat', 'api_call']) {
+    const cost = (b: typeof before) =>
+      b.byPurpose.find((p) => p.purpose === purpose)?.spentUsd ?? 0;
+    expect(cost(after) - cost(before)).toBeCloseTo(0.1);
+  }
+  const set = (amountUsd: number | null) => admin.call('PUT', root + '/budget', { amountUsd });
+  try {
+    await set(0);
+    expect((await send(key.key)).body).toMatchObject({ error: { code: 'project_budget' } });
+    expect((await admin.call('POST', chat + '/messages', { text: 'Hello' })).status).toBe(409);
+    expect(
+      (await admin.call('POST', root + '/chats', { agentId, configVersionId: saved })).status,
+    ).toBe(409);
+  } finally {
+    await set(null);
+    await close(chat);
+  }
 });
 
 test('the fifth concurrent chat is refused until a place opens', async () => {

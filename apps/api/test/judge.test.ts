@@ -1,3 +1,4 @@
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { replayExport } from './replay-export.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { parseComparisonResult } from '@goblet/contracts';
@@ -136,7 +137,9 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await engineer.call('PUT', collection + '/1/labels', labels)).status).toBe(403);
   for (const r of examples) {
     if (r.number === 30) {
-      expect((await admin.call('POST', path + '/calibrations')).status).toBe(409);
+      expect(
+        (await admin.call('POST', path + '/calibrations', { projectId: project })).status,
+      ).toBe(409);
       const saved = z
         .array(z.object({ labels: z.unknown() }))
         .parse((await admin.call('GET', collection)).body);
@@ -151,7 +154,9 @@ test('only people label the calibration set, and only an eligible real model sco
     calls: 30,
     costUsd: null,
   });
-  expect((await admin.call('POST', path + '/calibrations')).status).toBe(201);
+  expect((await admin.call('POST', path + '/calibrations', { projectId: project })).status).toBe(
+    201,
+  );
   const done = await waitFor(
     path,
     (v) => z.object({ eligible: z.literal(true) }).safeParse(v).success,
@@ -224,6 +229,20 @@ test('only people label the calibration set, and only an eligible real model sco
         }),
       )
       .parse((await platform.admin.call('GET', versions)).body);
+  const budget = projectBudgetSchema.parse((await admin.call('GET', base + '/budget')).body);
+  const spent = (purpose: string) => budget.byPurpose.find((p) => p.purpose === purpose)?.spentUsd;
+  expect(spent('calibration')).toBeCloseTo(0.3);
+  expect(spent('judge')).toBeGreaterThan(0);
+  await admin.call('PUT', base + '/budget', { amountUsd: 0 });
+  try {
+    expect((await admin.call('POST', versions, { reason: 'Judge again' })).status).toBe(409);
+    expect((await admin.call('POST', path + '/calibrations', { projectId: project })).status).toBe(
+      409,
+    );
+    expect((await admin.call('POST', tries, { versionId: first, reply: '42' })).status).toBe(409);
+  } finally {
+    await admin.call('PUT', base + '/budget', { amountUsd: null });
+  }
   const initial = await read();
   for (const format of ['json', 'csv']) {
     const file = (await admin.call('GET', address + '/export?format=' + format)).body;
@@ -558,7 +577,9 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('POST', path + '/calibrations/estimate')).body).toMatchObject({
     calls: 31,
   });
-  expect((await admin.call('POST', path + '/calibrations')).status).toBe(201);
+  expect((await admin.call('POST', path + '/calibrations', { projectId: project })).status).toBe(
+    201,
+  );
   await waitFor(
     path,
     (v) =>

@@ -309,3 +309,61 @@ test('the assigned default drafts from public pages only, keeps verified sources
     nock.enableNetConnect();
   }
 });
+
+import { capabilityTestSchema } from '../src/models/models.schema.js';
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
+
+test('capability probes charge the selected project and change only the settings approved by a person', async () => {
+  await admin.call('PUT', '/api/proxy-link', { address, key });
+  await sync();
+  const projectId = await sampleProject(admin);
+  const entry = (await models()).find((m) => m.name === 'deepseek-v4-pro');
+  if (!entry) throw new Error('No sample model');
+  const url = '/api/model-entries/' + entry.id + '/capability-tests';
+  const current = async () => (await models()).find((m) => m.id === entry.id)?.currentVersion;
+  expect((await admin.call('GET', url + '/estimate')).body).toEqual({ calls: 5, costUsd: null });
+  expect((await admin.call('GET', url)).body).toEqual([]);
+  const run = async () =>
+    capabilityTestSchema.parse((await admin.call('POST', url, { projectId })).body);
+  const result = await run();
+  expect(result.results.find((r) => r.setting === 'tool_calls')).toMatchObject({
+    outcome: 'differs',
+    correction: { support: 'no' },
+  });
+  expect(result.results.filter((r) => r.setting === 'thinking_effort').map((r) => r.value)).toEqual(
+    ['none', 'low', 'high', 'max'],
+  );
+  expect((await admin.call('GET', url)).body).toEqual([result]);
+  expect(await current()).toEqual(entry.currentVersion);
+  const budget = projectBudgetSchema.parse(
+    (await admin.call('GET', '/api/projects/' + projectId + '/budget')).body,
+  );
+  expect(budget.byPurpose.find((p) => p.purpose === 'model_test')).toMatchObject({
+    unknownPriceCalls: 5,
+  });
+  expect(
+    budget.byPurpose.find((p) => p.purpose === 'web_draft')?.unknownPriceCalls,
+  ).toBeGreaterThan(0);
+  const approve = () =>
+    admin.call('POST', '/api/capability-tests/' + result.id + '/approve', {
+      settings: ['tool_calls'],
+    });
+  expect((await approve()).status).toBe(201);
+  expect(await current()).toMatchObject({
+    number: entry.currentVersion.number + 1,
+    startedFromId: entry.currentVersion.id,
+    content: { capabilities: { settings: { tool_calls: { support: 'no' } } } },
+  });
+  expect((await approve()).status).toBe(409);
+  await admin.call('PUT', '/api/proxy-link', { address: 'http://127.0.0.1:1', key: newPassword() });
+  try {
+    const failed = await run();
+    expect(
+      failed.results
+        .filter((r) => r.setting === 'tool_calls' || r.setting === 'thinking_effort')
+        .every((r) => r.outcome === 'untested' && r.correction === null),
+    ).toBe(true);
+  } finally {
+    await admin.call('PUT', '/api/proxy-link', { address, key });
+  }
+});
