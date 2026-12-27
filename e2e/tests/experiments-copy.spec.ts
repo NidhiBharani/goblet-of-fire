@@ -2,37 +2,30 @@ import { expect, test, type Page } from '@playwright/test';
 import { query } from '../compose.js';
 import { signIn } from '../sign-in.js';
 
-const kept = 'Recall 03, second model only';
-const taken = 'Recall 04, second model only';
+const [kept, taken] = ['Recall 03, second model only', 'Recall 04, second model only'];
 
-/** Saves a next version of a task that needs an outside address. No route makes a version yet. */
-function saveNextVersion(task: string): void {
+/** Saves a next version of a task, which needs an outside address, and publishes it in the task set. */
+function publishNextVersion(task: string): void {
   query(`
-    INSERT INTO "TaskVersion" ("id", "taskId", "number", "note", "question", "startingFiles",
-      "checks", "networkPolicy", "allowedDomains", "contentHash", "authorId", "sessions")
-    SELECT gen_random_uuid(), v."taskId", v."number" + 1, 'Needs an address', v."question",
-      v."startingFiles", v."checks", 'limited', ARRAY['prices.example'], v."contentHash" || '-next',
-      v."authorId", v."sessions"
-    FROM "TaskVersion" v JOIN "Task" t ON t."id" = v."taskId"
-      JOIN "Project" p ON p."id" = t."projectId"
-    WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1`);
-}
-
-/** Publishes the first version of one task with the second of another, dated before the other sets. */
-function publishTogether(first: string, second: string): void {
-  query(`
-    WITH made AS (
-      INSERT INTO "TaskSet" ("id", "projectId", "name", "taskIds")
-      SELECT gen_random_uuid(), p."id", 'Copied tasks', array_agg(t."id")
-      FROM "Task" t JOIN "Project" p ON p."id" = t."projectId"
-      WHERE p."name" = 'Sample project' AND t."name" IN ('${first}', '${second}')
-      GROUP BY p."id" RETURNING "id", "projectId")
-    INSERT INTO "TaskSetVersion" ("id", "setId", "number", "note", "taskVersionIds", "createdAt")
-    SELECT gen_random_uuid(), made."id", 1, 'For a copy', array_agg(v."id"), '2026-01-01'
-    FROM made JOIN "Task" t ON t."projectId" = made."projectId"
-      JOIN "TaskVersion" v ON v."taskId" = t."id"
-    WHERE (t."name" = '${first}' AND v."number" = 1) OR (t."name" = '${second}' AND v."number" = 2)
-    GROUP BY made."id"`);
+    WITH last AS (
+      SELECT v.* FROM "TaskVersion" v JOIN "Task" t ON t."id" = v."taskId"
+        JOIN "Project" p ON p."id" = t."projectId"
+      WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1
+    ), next AS (
+      INSERT INTO "TaskVersion" ("id", "taskId", "authorId", "number", "note", "question",
+        "sessions", "startingFiles", "checks", "networkPolicy", "allowedDomains", "contentHash")
+      SELECT gen_random_uuid(), "taskId", "authorId", "number" + 1, 'Needs an address', "question",
+        "sessions", "startingFiles", "checks", 'limited', ARRAY['prices.example'],
+        "contentHash" || '-next'
+      FROM last RETURNING "id"
+    ), state AS (
+      INSERT INTO "TaskVersionState" ("versionId", "state") SELECT "id", 'not_reviewed' FROM next
+    )
+    INSERT INTO "TaskSetVersion" ("id", "setId", "number", "note", "taskVersionIds")
+    SELECT gen_random_uuid(), s."setId", s."number" + 1, 'Publish for copy',
+      array_replace(s."taskVersionIds", last."id", next."id")
+    FROM "TaskSetVersion" s, last, next
+    WHERE last."id" = ANY(s."taskVersionIds") ORDER BY s."number" DESC LIMIT 1`);
 }
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
@@ -62,8 +55,8 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await page.getByLabel('Spending cap in tokens').fill('1000000');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
-  for (const task of [kept, taken]) saveNextVersion(task);
-  publishTogether(kept, taken);
+  // The set in between holds the old version of one beside the new one of the other.
+  for (const task of [taken, kept]) publishNextVersion(task);
 
   await navigation.getByText('Experiments').click();
   await page.getByRole('button', { name: 'Duplicate Memory pilot' }).click();
@@ -103,7 +96,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await expect(versionOf(taken)).toHaveText('2');
   const missing = region(page, 'Readiness checks')
     .getByRole('listitem')
-    .filter({ hasText: /^\s*No |which is not in/ });
+    .filter({ hasText: 'Missing' });
   await expect(missing).toHaveText([/No hypothesis/, /needs prices\.example/]);
 
   // A change to the tasks leaves the version that was kept.

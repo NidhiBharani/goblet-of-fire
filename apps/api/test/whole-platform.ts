@@ -1,3 +1,4 @@
+import { reusablePlatform } from '../../../tools/platform.js';
 import { execFile } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -38,12 +39,22 @@ export interface FollowedTrial {
  */
 export class WholePlatform {
   /** No other platform on this machine has this name, nor do its images. */
-  readonly name = `gof-api-${randomBytes(4).toString('hex')}`;
+  readonly name: string;
   private env: Record<string, string> = {};
   private changedEnv: Record<string, string> = {};
-  private readonly standInNetwork = pickStandInNetwork();
-  private readonly password = randomBytes(16).toString('hex');
-  private readonly testAccountsPassword = newPassword();
+  private readonly standInNetwork: string;
+  private readonly password: string;
+  private readonly testAccountsPassword: string;
+  private readonly reuse = process.env['GOF_REUSE'] === '1';
+
+  private constructor(env: Record<string, string>) {
+    const stack = this.reuse ? reusablePlatform('reset', env) : undefined;
+    this.name = stack?.COMPOSE_PROJECT_NAME ?? `gof-api-${randomBytes(4).toString('hex')}`;
+    this.password = stack?.POSTGRES_PASSWORD ?? newPassword();
+    this.testAccountsPassword = stack?.TEST_ACCOUNTS_PASSWORD ?? newPassword();
+    this.standInNetwork = stack?.STAND_IN_NETWORK ?? pickStandInNetwork();
+    this.env = env;
+  }
   admin = new Visitor('');
   /** Someone whose only role is Engineer, in the same project. */
   engineer = new Visitor('');
@@ -51,11 +62,13 @@ export class WholePlatform {
   taskCount = 0;
 
   static async start(env: Record<string, string> = {}): Promise<WholePlatform> {
-    const platform = new WholePlatform();
-    platform.env = env;
+    const platform = new WholePlatform(env);
     try {
-      await platform.compose('up', '--build', '--wait', '--wait-timeout', '180');
-      await platform.signIn();
+      if (!platform.reuse) {
+        await measure('build', () => platform.compose('build'));
+        await measure('start', () => platform.compose('up', '--wait', '--wait-timeout', '180'));
+      }
+      await measure('sign in', () => platform.signIn());
     } catch (error) {
       await platform.stop();
       throw error;
@@ -124,6 +137,8 @@ export class WholePlatform {
       WEB_PORT: '0',
       INBOX_PORT: '0',
       CANNED_MODEL: '1',
+      PROXY_LINK_KEY: '',
+      PROXY_LINK_URL: '',
       TEST_TASKS: '1',
       TEST_ACCOUNTS_PASSWORD: this.testAccountsPassword,
       STAND_IN_NETWORK: this.standInNetwork,
@@ -369,16 +384,18 @@ export class WholePlatform {
     until: (trial: TrialAnswer) => boolean,
     seconds = 90,
   ): Promise<TrialAnswer> {
-    const deadline = Date.now() + seconds * 1000;
-    for (;;) {
-      const trial = await this.readTrial(id);
-      if (until(trial)) return trial;
-      if (Date.now() > deadline) {
-        const log = await this.compose('logs', '--tail', '40', 'orchestrator');
-        throw new Error(`Still waiting for the trial:\n${JSON.stringify(trial)}\n${log}`);
+    return measure('trial wait', async () => {
+      const deadline = Date.now() + seconds * 1000;
+      for (;;) {
+        const trial = await this.readTrial(id);
+        if (until(trial)) return trial;
+        if (Date.now() > deadline) {
+          const log = await this.compose('logs', '--tail', '40', 'orchestrator');
+          throw new Error(`Still waiting for the trial:\n${JSON.stringify(trial)}\n${log}`);
+        }
+        await setTimeout(200);
       }
-      await setTimeout(200);
-    }
+    });
   }
 
   /** Runs a trial of a task until it has its result. */
@@ -466,6 +483,7 @@ export class WholePlatform {
   }
 
   async stop(): Promise<void> {
+    if (this.reuse) return;
     await this.compose('kill', 'orchestrator');
     const filter = ['--filter', `label=${PLATFORM_LABEL}=${this.name}`];
     const containers = lines(await docker(['ps', '--all', '--quiet', ...filter]));
@@ -535,4 +553,14 @@ export function waitToConnect(host: string, port: string): string {
 
 function lines(text: string): string[] {
   return text.split('\n').filter(Boolean);
+}
+
+async function measure<T>(label: string, run: () => Promise<T>) {
+  const start = performance.now();
+  try {
+    return await run();
+  } finally {
+    if (process.env['GOF_TIMES'])
+      console.log(label + ' (ms)', Math.round(performance.now() - start));
+  }
 }
