@@ -33,7 +33,8 @@ const {
   failure: readFailure,
 } = useAnswer(
   () => path() + '/validation',
-  validationSchema.nullable(),
+  // The API answers nothing at all while a version was never validated.
+  validationSchema.nullish().transform((v) => v ?? null),
   (v) => (pending(v?.state) || v?.checks.some((c) => c.unfinishedTrials) ? 1000 : false),
 );
 const { run, busy, failure } = useAction();

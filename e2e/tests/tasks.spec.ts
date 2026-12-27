@@ -241,6 +241,10 @@ test('an author writes, validates and publishes a task and starts a new version 
     ).toBeVisible();
     await field('Reason for version').fill('Accept words');
     await button('Save version').click();
+    await expect(page.getByText('Version 2. Accept words')).toBeVisible();
+    // A version that was never validated says what a validation does, and nothing failed.
+    await expect(validation).toContainText('Checks that the reference solution passes');
+    await expect(page.getByRole('alert')).toHaveCount(0);
     await page.getByRole('link', { name: 'Versions' }).click();
     const checks = page.getByRole('row', { name: /^Checks/ });
     await expect(checks).toContainText('42');
