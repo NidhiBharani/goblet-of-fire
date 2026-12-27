@@ -221,6 +221,20 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'task.view' } },
     },
     {
+      path: '/projects/:projectId/runs',
+      name: 'runs',
+      props: true,
+      component: () => import('./reports/RunsPage.vue'),
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
+      path: '/projects/:projectId/runs/:runId',
+      name: 'run',
+      props: true,
+      component: () => import('./reports/RunsPage.vue'),
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
       path: '/projects/:projectId/history',
       name: 'change-history',
       props: true,

@@ -437,3 +437,74 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   await expect(verdict).toBeVisible();
   await expect(filter(page)).toContainText('Awaiting diagnosis: 3');
 });
+
+test('an engineer compares runs, publishes evidence and shares that version with a decision maker', async ({
+  page,
+}) => {
+  test.setTimeout(420_000);
+  await openExperiments(page);
+  const name = 'Recall report';
+  const { address } = await startExperiment(page, name, {
+    main: Array.from(
+      { length: 10 },
+      (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
+    ),
+    secondBuild: true,
+    trialsPerTask: { main: 1, other: 1 },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Experiments' })
+    .click();
+  await page.getByRole('link', { name: 'Runs', exact: true }).click();
+  const matrix = region(page, 'Run figures');
+  const header = (config: string) =>
+    matrix.getByRole('columnheader').filter({ hasText: name }).filter({ hasText: config });
+  await expect(header('House config')).toBeVisible({ timeout: 30000 });
+  for (const label of ['Config', 'Model', 'Harness', 'Agent']) {
+    const select = page.getByRole('combobox', { name: label, exact: true });
+    await select.selectOption({ index: 1 });
+    await expect(matrix).toBeVisible();
+    await select.selectOption('');
+    await expect(header('House config')).toBeVisible();
+  }
+  await header('House config')
+    .getByRole('link', { name: /^Run \d/ })
+    .click();
+  const versions = region(page, 'Versions used');
+  await expect(versions.getByRole('link', { name: /House config v/ })).toBeVisible();
+  await versions.getByText(/Tasks, checks and rubrics/).click();
+  await expect(versions.getByRole('link', { name: /Recall 01/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Original scoring' }).click();
+  await expect(page).toHaveURL(/scoring=original/);
+  await page.getByRole('link', { name: 'All runs' }).click();
+  async function compare(first: string, second: string) {
+    for (const label of [first, second]) await header(label).getByRole('checkbox').check();
+    await page.getByRole('link', { name: 'Compare runs' }).click();
+    await expect(page.getByRole('heading', { name: 'Largest task changes' })).toBeVisible();
+  }
+  await compare('Second build', 'Second model');
+  await expect(page.getByText(/This comparison was not planned/)).toBeVisible();
+  await expect(matrix).toContainText('No verdict');
+  await expect(page.getByRole('button', { name: 'Plan experiment' })).toBeVisible();
+  await page.getByRole('link', { name: 'All runs' }).click();
+  await compare('House config', 'Second model');
+  await expect(matrix).toContainText('Better');
+  for (const label of [
+    'Pass rate, interval',
+    'Verdict',
+    'Cost per trial',
+    'Median time',
+    'Tokens per trial',
+    'By agent',
+    'By task',
+  ])
+    await expect(matrix).toContainText(label);
+  await page.getByRole('button', { name: 'Current scoring' }).click();
+  await filter(page).getByText('Left out').click();
+  await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
+  await expect(page.getByRole('main')).toContainText('+100 points');
+  await page.getByRole('link', { name: 'Experiment report' }).click();
+});

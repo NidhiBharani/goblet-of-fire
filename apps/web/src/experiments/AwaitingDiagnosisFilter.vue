@@ -6,7 +6,7 @@ import ChoiceButtons from '../ui/ChoiceButtons.vue';
 /** The filter of every view that shows a pass rate or a verdict. The choice is in the address. */
 defineProps<{
   /** How many trials are Failed: awaiting diagnosis. */
-  count: number;
+  count?: number;
 }>();
 
 const { choice, choose } = useAwaitingDiagnosis();
@@ -20,10 +20,12 @@ const choices: { value: AwaitingDiagnosis; name: string }[] = [
 <template>
   <div class="filter" role="group" :aria-labelledby="label">
     <span class="muted">
-      <span :id="label">Awaiting diagnosis</span>:
-      {{ count === 0 ? 'none' : count.toLocaleString('en') }}
+      <span :id="label">Awaiting diagnosis</span
+      ><template v-if="count !== undefined"
+        >: {{ count === 0 ? 'none' : count.toLocaleString('en') }}</template
+      >
     </span>
-    <ChoiceButtons v-if="count > 0" :choices="choices" :chosen="choice" @choose="choose" />
+    <ChoiceButtons v-if="count !== 0" :choices="choices" :chosen="choice" @choose="choose" />
   </div>
 </template>
 
