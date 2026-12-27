@@ -122,7 +122,7 @@ export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }
   settings: configChangeSchema.shape.settings
     .extend({
       temperature: configSettingsSchema.shape.temperature.default(null),
-      memoryMode: configSettingsSchema.shape.memoryMode.removeDefault().optional(),
+      memoryMode: configSettingsSchema.shape.memoryMode.unwrap().optional(),
       thinkingEffort: configChangeSchema.shape.settings.shape.thinkingEffort.default(null),
       maxOutputTokens: configSettingsSchema.shape.maxOutputTokens.default(null),
       stepBudget: countOf('stepBudget').default(30),

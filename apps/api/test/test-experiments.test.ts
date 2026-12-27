@@ -19,6 +19,7 @@ const taskSchema = z.object({
   tags: z.object({ focus: z.string(), measures: z.string() }),
 });
 
+const anyId: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -112,8 +113,8 @@ test('there is a config for each pair of two models and two builds of one harnes
       profiles: {
         mode: 'each_agents_own',
         versions: Array.from({ length: 4 }, () => ({
-          agentId: expect.any(String),
-          profileVersionId: expect.any(String),
+          agentId: anyId,
+          profileVersionId: anyId,
         })),
       },
     });

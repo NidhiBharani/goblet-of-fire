@@ -80,7 +80,7 @@ test('the first start seeds one project with one config, on the harness its mani
     startedFromId: null,
     warning: null,
     savedById: null,
-    createdAt: expect.any(String),
+    createdAt: anyId,
     contentHash: hash,
     harnessBuildId: anyId,
     modelEntryId: anyId,
@@ -96,8 +96,8 @@ test('the first start seeds one project with one config, on the harness its mani
       profiles: {
         mode: 'each_agents_own',
         versions: Array.from({ length: 4 }, () => ({
-          agentId: expect.any(String),
-          profileVersionId: expect.any(String),
+          agentId: anyId,
+          profileVersionId: anyId,
         })),
       },
     },

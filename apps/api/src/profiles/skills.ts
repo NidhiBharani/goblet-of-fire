@@ -44,7 +44,7 @@ function readFolder(files: SkillUpload['files']) {
     return text;
   };
   const name = field('name');
-  if (/[\\\/]|^\.\.?$/.test(name))
+  if (/[\\/]|^\.\.?$/.test(name))
     throw new BadRequestException('SKILL.md needs a name without a path.');
   const description = field('description');
   return { name, description, files: files.map((file) => ({ ...file })) };

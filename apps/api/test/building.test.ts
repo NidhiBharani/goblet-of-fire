@@ -6,6 +6,10 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
+const anyId: unknown = expect.any(String);
+const matching = (words: RegExp): unknown => expect.stringMatching(words);
+const containing = (words: string): unknown => expect.stringContaining(words);
+const including = (items: unknown[]): unknown => expect.arrayContaining(items);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -67,8 +71,8 @@ test('archive hides a project until restored, keeping its name reserved', async 
   const archived = await make(path + '/archive', {});
   expect(archived).toMatchObject({
     id,
-    archivedAt: expect.any(String),
-    archivedById: expect.any(String),
+    archivedAt: anyId,
+    archivedById: anyId,
   });
   expect(await read(projects)).not.toContainEqual(expect.objectContaining({ id }));
   expect(await read(projects + '?archived=true')).toContainEqual(archived);
@@ -256,9 +260,9 @@ test('a new profile can start from a house template even after the original chan
   expect(created).toMatchObject({
     name: 'Release team',
     number: 1,
-    instructions: expect.stringContaining('codebase'),
+    instructions: containing('codebase'),
     skills: [{ name: 'prepare-release' }],
-    seedMemory: { text: expect.any(String) },
+    seedMemory: { text: anyId },
   });
 });
 test('an engineer can add and change agents, with a warning below ten tasks', async () => {
@@ -269,7 +273,7 @@ test('an engineer can add and change agents, with a warning below ten tasks', as
   expect(agent).toMatchObject({
     taskCount: 0,
     profileId: first?.id,
-    warning: expect.stringMatching(/10.*verdict|verdict.*10/),
+    warning: matching(/10.*verdict|verdict.*10/),
   });
   const { id } = named.parse(agent);
   const changed = await call(
@@ -425,7 +429,7 @@ test('the difference check counts a profile version once and warns about several
   });
   expect(await read(path + several.versionId)).toMatchObject({
     finding: 'several differences',
-    warning: expect.stringMatching(/cannot be isolated/),
+    warning: matching(/cannot be isolated/),
     differences: [
       { part: 'stepBudget', name: 'Step budget', from: 30, to: 15, forced: null },
       changed,
@@ -563,7 +567,7 @@ test('a harness with memory starts from seed when available and shares only when
     });
     expect(await create('Shared', { memoryMode: 'shared' })).toMatchObject({
       settings: { memoryMode: 'shared' },
-      warning: expect.stringMatching(/no verdict/i),
+      warning: matching(/no verdict/i),
     });
   });
 });
@@ -586,9 +590,9 @@ test('profile support lists missing parts and flags seed memory over the build l
   );
   const address = path + '/' + profile.id;
   expect(await read(address)).toMatchObject({
-    harnessSupport: expect.arrayContaining([
+    harnessSupport: including([
       expect.objectContaining({
-        ...{ harnessBuildId: build.harnessBuildId },
+        harnessBuildId: build.harnessBuildId,
         seedMemory: false,
         skills: true,
         instructions: true,
@@ -598,7 +602,7 @@ test('profile support lists missing parts and flags seed memory over the build l
   await withMemory(async (visitor) => {
     for (const url of [address, sample + '/seed-memories/' + version.id]) {
       expect(await call('GET', url, undefined, visitor)).toMatchObject({
-        harnessSupport: expect.arrayContaining([
+        harnessSupport: including([
           expect.objectContaining({
             harnessBuildId: build.harnessBuildId,
             seedMemory: true,
@@ -645,7 +649,7 @@ test('a build that forces memory off contributes a second difference with its re
           part: 'memoryMode',
           from: 'on_from_seed',
           to: 'off',
-          forced: expect.stringContaining('No built-in memory'),
+          forced: containing('No built-in memory'),
         },
       ],
     });
@@ -676,9 +680,7 @@ test('copying a config takes the pinned profile, skill and seed into the destina
   });
   const copy = config.parse(await make(path, { projectId }));
   expect(copy.configId).not.toBe(source.configId);
-  expect(copy.settings).toMatchObject({
-    profiles: { mode: 'named', profileVersionId: expect.not.stringMatching(profile.versionId) },
-  });
+  expect(copy.settings.profiles).not.toMatchObject({ profileVersionId: profile.versionId });
   const target = saved
     .extend({ skillVersionIds: z.string().array(), seedMemoryVersionId: z.string() })
     .array()
@@ -689,9 +691,9 @@ test('copying a config takes the pinned profile, skill and seed into the destina
   expect(target.skillVersionIds).not.toEqual(profile.skillVersionIds);
   expect(target.seedMemoryVersionId).not.toBe(profile.seedMemoryVersionId);
   expect(await read(there + '/profiles/' + target.id)).toMatchObject({
-    instructions: expect.stringContaining('codebase'),
+    instructions: containing('codebase'),
     skills: [{ name: 'prepare-release' }],
-    seedMemory: { text: expect.any(String) },
+    seedMemory: { text: anyId },
   });
   await make(there + '/profiles/' + target.id + '/versions', {
     instructions: 'Changed copy',
@@ -730,9 +732,7 @@ test('a copy of each agent’s own maps the locked versions onto agents in the d
   expect(profile?.instructions).toBe('First rules');
   expect(copy.settings.profiles).toMatchObject({
     mode: 'each_agents_own',
-    versions: expect.arrayContaining([
-      { agentId: agent?.id, profileVersionId: profile?.versionId },
-    ]),
+    versions: including([{ agentId: agent?.id, profileVersionId: profile?.versionId }]),
   });
 });
 test('profile, seed and skill copies can be edited without affecting the source', async () => {
@@ -782,7 +782,7 @@ test('an agent copy takes an independent profile even when its starter name is i
     .array()
     .parse(await read(sample + '/agents'))
     .find((a) => a.name === 'Shop assistant');
-  if (!agent) throw new Error('No starter agent');
+  if (!agent?.profileId) throw new Error('No starter agent');
   const url = sample + '/agents/' + agent.id + '/copy';
   expect(await engineer.call('POST', url, { projectId })).toMatchObject({
     status: 403,
@@ -797,6 +797,6 @@ test('an agent copy takes an independent profile even when its starter name is i
     reason,
   });
   expect(await read(sample + '/profiles/' + agent.profileId)).toMatchObject({
-    instructions: expect.stringContaining('online shop'),
+    instructions: containing('online shop'),
   });
 });

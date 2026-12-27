@@ -546,7 +546,7 @@ test('a changed config is saved with the plan as its next version, with the reas
   expect(newest).toMatchObject({
     number: 2,
     startedFromId: startedFrom.versionId,
-    savedById: expect.any(String),
+    savedById: anyId,
     note: 'Steps past 12 were never used',
     harnessBuildId: startedFrom.harnessBuildId,
     modelEntryId: startedFrom.modelEntryId,
