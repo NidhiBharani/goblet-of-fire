@@ -90,7 +90,7 @@ export function checkTarget(
   throw refusal(permission, onlyOwn ? 'Only the owner or an admin can do this.' : undefined);
 }
 
-function covers(grant: Grant | undefined, caller: Caller, { ownerId }: Target): boolean {
+export function covers(grant: Grant | undefined, caller: Caller, { ownerId }: Target): boolean {
   if (grant === 'yes') return true;
   if (grant === undefined || ownerId === undefined) return false;
   return (grant === 'own') === (ownerId === caller.id);
