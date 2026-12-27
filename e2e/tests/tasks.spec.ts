@@ -39,7 +39,27 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
   await expect(button(/^File analyst/)).toHaveAttribute('aria-pressed', 'true');
   await expect(tasks).toHaveText(['Order total']);
 
+  await page.route('**/task-versions/*/validation', async (route) => {
+    const id = route.request().url().split('/').at(-2);
+    await route.fulfill({
+      json: {
+        versionId: id,
+        state: 'passed',
+        checks: [
+          {
+            name: 'memory_required',
+            outcome: 'warning',
+            detail: '1 of 3 pilot trials passed',
+            grade: null,
+          },
+        ],
+      },
+    });
+  });
   await page.getByRole('link', { name: 'Order total' }).click();
+  await expect(page.getByRole('row', { name: /memory required/ })).toContainText(
+    '1 of 3 pilot trials passed',
+  );
   await expect(page.getByText(/Answers are hidden/)).toBeVisible();
   await expect(page.locator('.expected').first()).toBeVisible();
   await expect(valueOf(page, 'Agent')).toHaveText('File analyst');
@@ -342,6 +362,7 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await expect(page.getByText('Checked total')).toBeVisible({ timeout: 90000 });
   await expect(page.getByText('“42”')).toBeVisible();
   await expect(page.getByText('Judge · qwen4-max')).toBeVisible();
+  await expect(page.getByText(/Gives 42 · Weight 5/)).toBeVisible();
   await page.route('**/api/judges', async (route) => {
     const response = await route.fetch();
     const entries: unknown = await response.json();
