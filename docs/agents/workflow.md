@@ -42,6 +42,7 @@ Checks that are not tests of behaviour are allowed beside the seams, and each ki
 - Contract checks hold the generated types to the schema's examples: `packages/contracts/test/contracts.test.ts` and `python/contracts/tests/test_contracts.py`.
 - Test equipment is tested where a fault in it would hide a fault in the product: `python/adapter_kit/tests/test_contract.py` (the kit's own `check()`) and `apps/canned-model/test/smoke.test.ts`.
 - Platform checks run against the whole platform but open no browser, because what they show is outside every interface: `e2e/tests/runner-images.spec.ts`, `e2e/tests/left-behind.spec.ts` and "the trials left nothing behind" in `e2e/clean-clone/first-start.spec.ts`.
+- Platform checks of what an interruption keeps read everything through the API, but kill, stop and rebuild the platform, which no interface does: `apps/api/test/interrupted.test.ts`. An experiment carries on after its orchestrator is killed; the stack is stopped and started with its volumes kept; its images are rebuilt and the migrations run again. What must read the same afterwards is one list there, `KEPT`. A ticket that stores something more for an experiment adds it to that list.
 
 One exception is temporary. Some tests in `apps/api/test/trials.test.ts` and `apps/api/test/trial-progress.test.ts` write the orchestrator's rows and publish on its channels themselves. Issue #19 moves them to the whole platform and removes this paragraph.
 
