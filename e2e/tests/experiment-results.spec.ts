@@ -735,6 +735,14 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'href',
     /config=/,
   );
+  await page.emulateMedia({ media: 'print' });
+  await expect(
+    page
+      .locator('a')
+      .filter({ hasText: /in chat and make live/ })
+      .first(),
+  ).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
   await page.getByRole('button', { name: 'Change decision' }).click();
   await page.getByRole('button', { name: /^Request more evidence/ }).click();
   await page.getByLabel('Reason', { exact: true }).fill('Check other agents');
@@ -778,6 +786,13 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
     .getByRole('link', { name: 'Dashboard' })
     .click();
   const runs = region(page, 'Pass rate by run');
+  await expect(runs.getByRole('group', { name: 'Run colours' })).toContainText('Baseline');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await runs.locator('.scroll').evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect(runs.getByText('50%', { exact: true })).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(runs.locator('.neutral').filter({ hasText: 'No verdict' }).last()).toBeVisible();
   await runs.getByRole('link', { name: 'Compare saved replies' }).last().click();
   await region(page, 'Main tasks').getByRole('button', { name }).click();
@@ -799,6 +814,13 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await page.getByRole('button', { name: 'Compare trials' }).click();
   await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
   await expect(page.getByText('First difference', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cells = page.locator('#first-difference td');
+  const bounds = await cells.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  expect(bounds).toHaveLength(2);
+  expect(bounds[1]?.top).toBeGreaterThanOrEqual(bounds[0]?.bottom ?? Infinity);
+  for (const cell of bounds) expect(cell.right).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(region(page, 'Output: final answer')).toBeVisible();
   await page
     .getByLabel('Compared trial', { exact: true })
