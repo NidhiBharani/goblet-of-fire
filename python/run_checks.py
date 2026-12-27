@@ -7,8 +7,10 @@ from pathlib import Path
 request = json.loads(Path("/input/check.json").read_bytes())
 for file in request["files"]:
     path = Path(file["path"])
-    if path.is_absolute() or ".." in path.parts or file["content"] is None:
+    if path.is_absolute() or ".." in path.parts:
         raise SystemExit(125)
+    if file["content"] is None:
+        continue
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(file["content"], encoding="utf-8")
 os.dup2(1, 2)
