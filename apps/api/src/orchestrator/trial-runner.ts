@@ -128,7 +128,7 @@ export class TrialRunner {
           data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
         });
       },
-      async (transaction) => may(transaction, trial.id),
+      async (transaction) => !trial.run || may(transaction, trial.run.experimentId),
     );
   }
 

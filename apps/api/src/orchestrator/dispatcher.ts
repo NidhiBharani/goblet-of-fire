@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database/database.js';
+import { mayStart } from '../experiments/may-run.js';
 import { TrialQueue } from '../trials/trial-queue.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { handedOver, unfinished } from '../trials/unfinished.js';
@@ -139,10 +140,15 @@ export class Dispatcher {
       orderBy: { place: 'asc' },
     });
     if (!next) return false;
-    await this.database.experiment.update({
-      where: { id: experimentId },
-      data: { lastTurnAt: new Date() },
+    const allowed = await this.database.$transaction(async (transaction) => {
+      if (!(await mayStart(transaction, experimentId))) return false;
+      await transaction.experiment.update({
+        where: { id: experimentId },
+        data: { lastTurnAt: new Date() },
+      });
+      return true;
     });
+    if (!allowed) return false;
     // In this order: one that is on the queue and still planned is only handed over again.
     await this.queue.add(next.id);
     await this.states.move(next.id, 'planned', 'queued');

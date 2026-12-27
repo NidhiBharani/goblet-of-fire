@@ -104,9 +104,15 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 `POST /api/projects/:projectId/experiments/:experimentId/start` locks the plan of a draft and starts its run. It writes one run per config version, numbered within the project, and every trial with its place in the run order, and then the plan takes no more changes. The order goes in rounds: a round holds one trial of every config for the same task and trial number. `apps/api/src/experiments/run-order.ts` shuffles the rounds and the configs within each by the seed, which is stored; sending `{ "seed": ... }` along uses that seed again. A plan that is not ready is refused with the readiness list, and so is one of more than 20,000 trials.
 
+Before a start, set a spending cap in dollars or tokens in `plan.execution.spendingCap`. A dollar cap needs a price for each model entry. The plan holds these in `prices`, by entry id, in dollars per million input and output tokens. The Plan form can set a token cap.
+
+The API returns the estimate with its arithmetic for each config and the total. To recalculate for an unsaved plan, use `estimatePlan` from `@goblet/api/estimate` with the config versions and the draft's `trialAverages`. A version with no usable earlier trials starts at 50,000 input tokens, 10,000 output tokens and 71.25 seconds per trial. The lock keeps the original estimate.
+
 The database holds the order and what has finished; the queue is only the hand-off (ADR-0014). `apps/api/src/orchestrator/dispatcher.ts` puts the next trial on the queue when one of the `CONCURRENT_TRIALS` places is free and the experiment is under its own number of concurrent trials, and completes an experiment when each of its trials has a result. A trial started from a task's page takes a place too, but belongs to no run.
 
 Running experiments take turns: a free place goes to the one that got a place longest ago, as long as it is under its own concurrent trials, which its plan sets (4 by default). While a model call waits on a rate limit, no new trial of an experiment starts on that model; the model gateway says which models those are. The next trial in the run order on another model starts instead. The trial that waits goes on when the wait is over, and the wait does not count against its time limit.
+
+The run's `budget` gives the current cap, spend and share used. Each recorded call of every attempt counts at its reported cost, or at the plan's prices if only tokens were reported. Missing figures leave the corresponding total unknown. Known spend still counts towards the cap. At the cap no new trial starts. Trials already going finish. `PUT .../spending-cap` with a higher amount in the same unit, above spend so far, resumes a run paused for this reason.
 
 `POST .../pause`, `.../resume` and `.../cancel`, and `PUT .../concurrent-trials`, change an experiment that has started. The API only saves the change with its run event, and the orchestrator reads what is saved:
 

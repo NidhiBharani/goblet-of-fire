@@ -42,9 +42,16 @@ export class ExperimentControls {
   /** Goes on with the trials that have no result. */
   async resume(control: Control): Promise<void> {
     const { accountId: byId } = control;
-    await this.change(control, { from: ['paused'], verb: 'resumed' }, async (transaction, id) => {
-      await resumeExperiment(transaction, id, { byId });
-    });
+    await this.change(
+      control,
+      { from: ['paused'], verb: 'resumed' },
+      async (transaction, id, experiment) => {
+        if (experiment.pauseReason === 'spending_cap') {
+          throw new ConflictException('Raise the spending cap to resume this experiment.');
+        }
+        await resumeExperiment(transaction, id, { byId });
+      },
+    );
   }
 
   /** Stops the experiment for good. Every trial that has no result yet is cancelled with it. */
@@ -77,6 +84,9 @@ export class ExperimentControls {
         await transaction.runEvent.create({
           data: { experimentId: id, type: 'spending_cap_changed', byId, change: { from, to } },
         });
+        if (experiment.pauseReason === 'spending_cap') {
+          await resumeExperiment(transaction, id, { ifPausedFor: 'spending_cap', byId });
+        }
       },
     );
   }

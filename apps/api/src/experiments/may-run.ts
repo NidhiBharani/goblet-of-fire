@@ -1,36 +1,46 @@
 import type { Prisma } from '../generated/prisma/client.js';
+import { running } from '../trials/unfinished.js';
+import { spendingCapSchema } from './plan.js';
+import { pauseExperiment } from './run-state.js';
+import { readSpend } from './spend.js';
+
+/** The experiment is locked before any of its trials, as for a cancel. */
+export async function holdExperiment(transaction: Prisma.TransactionClient, id: string) {
+  await transaction.$executeRaw`
+    SELECT 1 FROM "Experiment" WHERE "id" = ${id}::uuid FOR UPDATE`;
+  return transaction.experiment.findUniqueOrThrow({
+    where: { id },
+    select: { state: true, pauseReason: true, concurrentTrials: true, spendingCap: true },
+  });
+}
 
 /**
- * Whether a trial that waited for a place may begin an attempt: it is in no experiment, or in one
- * that is Running and stays so until the end of the transaction.
+ * Check before hand-off, and again when a place on the queue turns into a first attempt.
+ * A pause, another call or a change of concurrent trials may have come in between.
  */
 export async function mayStart(
   transaction: Prisma.TransactionClient,
-  trialId: string,
+  experimentId: string,
 ): Promise<boolean> {
-  const experiment = await holdExperiment(transaction, trialId);
-  return experiment === null || experiment.state === 'running';
+  const experiment = await holdExperiment(transaction, experimentId);
+  if (experiment.state !== 'running') return false;
+  const cap = spendingCapSchema.nullable().parse(experiment.spendingCap);
+  if (cap && (await readSpend(transaction, experimentId)).reaches(cap)) {
+    await pauseExperiment(transaction, experimentId, { reason: 'spending_cap' });
+    return false;
+  }
+  if (experiment.concurrentTrials === null) return true;
+  const going = await transaction.trial.count({
+    where: { AND: [running, { run: { experimentId } }] },
+  });
+  return going < experiment.concurrentTrials;
 }
 
-/** Whether a trial that is going may begin another attempt. A pause lets it, as it does its first. */
+/** A trial that has started can finish during a manual or spending cap pause. */
 export async function mayTryAgain(
   transaction: Prisma.TransactionClient,
-  trialId: string,
+  experimentId: string,
 ): Promise<boolean> {
-  await holdExperiment(transaction, trialId);
-  return true;
-}
-
-/** The experiment of a trial, which nobody else changes until the end of the transaction. */
-async function holdExperiment(transaction: Prisma.TransactionClient, trialId: string) {
-  await transaction.$executeRaw`
-    SELECT 1 FROM "Experiment" WHERE "id" = (
-      SELECT "experimentId" FROM "Run" JOIN "Trial" ON "Trial"."runId" = "Run"."id"
-      WHERE "Trial"."id" = ${trialId}::uuid
-    ) FOR SHARE`;
-  const { run } = await transaction.trial.findUniqueOrThrow({
-    where: { id: trialId },
-    select: { run: { select: { experiment: { select: { id: true, state: true } } } } },
-  });
-  return run && run.experiment;
+  const experiment = await holdExperiment(transaction, experimentId);
+  return experiment.state !== 'cancelled';
 }
