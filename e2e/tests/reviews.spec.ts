@@ -172,7 +172,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     const row = page.getByRole('row').filter({ hasText: 'REVIEW-BOTH' });
     await expect(row).toContainText('AI + human');
     await expect(row.getByRole('cell').nth(2)).not.toBeEmpty();
-    await row.getByRole('link').click();
+    await row.getByRole('link', { name: 'REVIEW-BOTH', exact: true }).click();
     await expect(page.getByText('4 decisions remaining')).toBeVisible();
     await expect(page.getByText('Prompt: “Give 42”')).toBeVisible();
     for (const name of ['Prompt', 'Reference solution', 'Graders', 'Validation'])
@@ -199,6 +199,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(changes).toContainText('Check the total');
     await expect(changes).toContainText('Use the new total');
     await expect(page.getByText('Approved in version 1')).toHaveCount(2);
+    await expect(page.getByText(/1 decision remaining/)).toBeVisible();
     await button(page, 'View full task').click();
     await expect(page.getByText('Give 42 [canned-model: review-problem]')).toBeVisible();
     await button(page, 'Decline review').click();
@@ -262,6 +263,13 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(submitted).toContainText('Check the total in USD');
     await expect(submitted.locator('ins')).toHaveText(['USD', 'in USD']);
     await expect(admin.getByRole('heading', { name: 'Prompt', exact: true })).toBeVisible();
+    await expect(admin.getByText(/version 2 \/ Review/)).toBeVisible({ timeout: 90000 });
+    await expect(admin.getByRole('region', { name: 'Prompt', exact: true })).toContainText(
+      'Give 42 USD',
+    );
+    await expect(admin.getByRole('region', { name: 'Purpose', exact: true })).toContainText(
+      'Check the total in USD',
+    );
     await expect(admin.getByText(/Review mode: human only\./)).toBeVisible();
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
@@ -306,6 +314,9 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     );
     await admin.goto(flagged.url);
     await expect(button(admin, 'Approve')).toHaveCount(0);
+    await button(admin, 'Share').click();
+    await expect(admin.getByRole('dialog', { name: 'Share review by email' })).toBeVisible();
+    await admin.keyboard.press('Escape');
     await button(admin, 'Withdraw').click();
     await expect(page.getByText(/author withdrew this review/)).toBeVisible();
     await expect(button(page, 'Approve')).toHaveCount(0);
@@ -321,7 +332,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   const { send, create, base } = await setup(page);
   await page.goto(base + '/settings');
   const card = page.getByRole('region', { name: 'Review', exact: true });
-  const mode = card.getByRole('combobox', { name: 'Starting mode' });
+  const mode = card.getByRole('combobox', { name: 'Starting mode', exact: true });
   const policy = card.getByRole('combobox', { name: 'Incomplete review' });
   await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
     'href',

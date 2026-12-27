@@ -1,7 +1,9 @@
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { requireBuild } from '../adapters/builds.js';
+import { settingNames, configSettingsSchema } from '../configs/config.schema.js';
 import { refusals, type Refusal } from './allowed-options.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
+import { withOutputLimit } from './capabilities.schema.js';
 import { allowedOptions } from './allowed-options.js';
 import { adapterSchema, familySchema, pairSchema } from './capabilities.schema.js';
 
@@ -17,7 +19,7 @@ export async function adapterEntry(
     where: { kind: 'adapter', name: build.name },
     orderBy: { number: 'desc' },
   });
-  return adapters.find((row) => row.harnessVersions.includes(build.version)) ?? adapters[0];
+  return adapters.find((row) => row.harnessVersions.includes(build.version));
 }
 
 export async function configOptions(
@@ -45,7 +47,7 @@ export async function configOptions(
     throw new BadRequestException('No adapter entry. Choose a harness with a capability entry.');
   const adapter = adapterSchema.parse(chosen.entry);
   const version = model.currentVersion;
-  const family = familySchema.parse(version.capabilities);
+  const family = withOutputLimit(familySchema.parse(version.capabilities), version.maxOutputTokens);
   const overrides = pairs
     .map((row) => ({ id: row.id, entry: pairSchema.parse(row.entry) }))
     .filter(({ entry }) => entry.adapter === adapter.name);
@@ -86,7 +88,7 @@ async function inspectConfig(database: Prisma.TransactionClient, config: Config)
   if (!options.toolCalls?.allowed)
     reasons.push({
       setting: 'toolCalls',
-      reason: options.toolCalls?.reason ?? 'Tool calls are unknown.',
+      reason: model.name + ' cannot be used for tool calls with this configuration.',
       instead: 'Choose a model that can call tools on Chat Completions.',
     });
   reasons.push(...refusals(options, config.settings));
@@ -97,17 +99,27 @@ export async function checkConfig(database: Prisma.TransactionClient, config: Co
   return (await inspectConfig(database, config)).reasons;
 }
 
+export function explainRefusal(r: Refusal) {
+  const name =
+    r.setting === 'modelEntryId'
+      ? 'Model'
+      : r.setting === 'toolCalls'
+        ? 'Tool calls'
+        : (Object.entries(settingNames).find(([key]) => key === r.setting)?.[1] ?? r.setting);
+  return name + ' — ' + r.reason + ' ' + r.instead;
+}
 export function refuseInvalid(reasons: Refusal[]) {
   if (reasons.length)
     throw new BadRequestException({
       statusCode: 400,
-      message: reasons.map((r) => r.setting + ' — ' + r.reason + ' ' + r.instead).join(' '),
+      message: reasons.map(explainRefusal).join(' '),
       refusals: reasons,
     });
 }
 
 export async function trialVersions(database: Prisma.TransactionClient, configVersionId: string) {
   const config = await database.configVersion.findUniqueOrThrow({ where: { id: configVersionId } });
+  await requireBuild(database, config.harnessBuildId);
   const checked = await inspectConfig(database, {
     ...config,
     settings: configSettingsSchema.parse(config.settings),

@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import {
   BadRequestException,
   Body,
@@ -53,6 +54,7 @@ export function describeAgent({
 export class AgentsController {
   constructor(@Inject(Database) private readonly database: Database) {}
 
+  @RecordedPages()
   @Get()
   @Needs('agent.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<AgentSummary[]> {

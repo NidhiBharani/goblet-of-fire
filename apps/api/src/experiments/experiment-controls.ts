@@ -77,12 +77,12 @@ export class ExperimentControls {
       control,
       { from: started, verb: 'changed' },
       async (transaction, id, experiment) => {
-        await checkCap(transaction, control.projectId, to);
         const from = spendingCapSchema.nullable().parse(experiment.spendingCap);
         if (from && (from.unit !== to.unit || from.amount >= to.amount)) {
           throw new ConflictException('Raise the spending cap in the same unit.');
         }
         const spend = await readSpend(transaction, id);
+        await checkCap(transaction, control.projectId, to, spend.dollars);
         if (spend.reaches(to)) throw new ConflictException('Set a cap above the spend so far.');
         await transaction.experiment.update({ where: { id }, data: { spendingCap: to } });
         await transaction.runEvent.create({

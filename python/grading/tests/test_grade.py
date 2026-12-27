@@ -442,6 +442,7 @@ def test_weighted_workspace_and_required_check() -> None:
     }
     client = TestClient(app)
     result = client.post("/grade", json=request).json()
+    assert result["checks"][1]["found"] == '["old"]'
     assert result["score"] == result["pass_mark"] == 80
     assert result["passed"]
     assert [p["earned"] for p in result["parts"]] == [3, 0, 1]

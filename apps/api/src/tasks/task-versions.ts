@@ -13,6 +13,7 @@ export async function readTaskVersions(
       id: true,
       taskId: true,
       state: true,
+      criteria: true,
       source: true,
       number: true,
       networkPolicy: true,
@@ -30,8 +31,16 @@ export async function readTaskVersions(
     orderBy: [{ task: { createdAt: 'asc' } }, { taskId: 'asc' }, { number: 'desc' }],
   });
   return versions.map(
-    ({ id, state, source, task: { reviewMode, name, agent, focus, measures }, ...version }) => ({
+    ({
+      id,
+      state,
+      criteria,
+      source,
+      task: { reviewMode, name, agent, focus, measures },
+      ...version
+    }) => ({
       ...version,
+      hasRubric: Array.isArray(criteria) && criteria.length > 0,
       review: versionLabel(source, reviewMode, state),
       versionId: id,
       name,

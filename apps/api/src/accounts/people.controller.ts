@@ -13,6 +13,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { Needs } from '../access/needs.js';
+import { SETTINGS, type Settings } from '../settings.js';
 import { Database } from '../database/database.js';
 import { Emails } from '../email/emails.js';
 import { projectInAddress } from '../projects/projects.controller.js';
@@ -37,7 +38,10 @@ import { removeExpired } from './registration.js';
 
 @Controller()
 export class PeopleController {
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(
+    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(Database) private readonly db: Database,
+  ) {}
   @Get('projects/:projectId/people')
   @Needs('user.view', projectInAddress)
   members(@Param('projectId') projectId: string) {
@@ -101,21 +105,27 @@ export class PeopleController {
     @Param('accountId') id: string,
     @Body({ schema: adminSchema }) change: { admin: boolean },
   ) {
-    return this.db.$transaction((tx) => changeAccess(tx, caller.id, id, change));
+    return this.db.$transaction((tx) =>
+      changeAccess(tx, caller.id, id, change, this.settings.publicUrl),
+    );
   }
 
   @Post('accounts/:accountId/deactivate')
   @Needs('user.manage')
   @HttpCode(204)
   deactivate(@CurrentCaller() caller: Caller, @Param('accountId') id: string) {
-    return this.db.$transaction((tx) => changeAccess(tx, caller.id, id, { deactivate: true }));
+    return this.db.$transaction((tx) =>
+      changeAccess(tx, caller.id, id, { deactivate: true }, this.settings.publicUrl),
+    );
   }
 
   @Post('accounts/:accountId/activate')
   @Needs('user.manage')
   @HttpCode(204)
   activate(@CurrentCaller() caller: Caller, @Param('accountId') id: string) {
-    return this.db.$transaction((tx) => changeAccess(tx, caller.id, id, { deactivate: false }));
+    return this.db.$transaction((tx) =>
+      changeAccess(tx, caller.id, id, { deactivate: false }, this.settings.publicUrl),
+    );
   }
 
   @Post('accounts/:accountId/decline')

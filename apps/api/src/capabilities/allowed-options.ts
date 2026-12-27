@@ -45,9 +45,12 @@ export function allowedOptions({ adapter, model, pair }: Match): Options {
     const entries = override ? [override] : [a, m].filter((s): s is Setting => !!s);
     const unsupported = entries.find((s) => s.support === 'unknown' || s.support === 'no');
     const setting = override ?? m ?? a;
-    let reason =
-      unsupported?.reason ?? (unsupported ? 'Support is ' + unsupported.support + '.' : null);
-    if (!override && shared && (!a || !m)) reason = 'Support is unknown.';
+    let reason = unsupported?.reason ?? (unsupported ? 'Not supported.' : null);
+    if (unsupported?.support === 'unknown' || (!override && shared && (!a || !m)))
+      reason =
+        'Support is unknown. Ask an admin to complete the ' +
+        ((unsupported === a && a) || (!a && !override) ? 'adapter' : 'model') +
+        ' entry.';
     if (name === 'tool_calls' && setting?.api === 'responses')
       reason = 'This model requires the Responses API for tool calls.';
     const minimums = entries.flatMap((s) => s.fixed ?? s.min ?? []);

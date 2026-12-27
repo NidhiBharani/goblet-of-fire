@@ -5,6 +5,7 @@ import { OptionsController } from './options.controller.js';
 import { ExportController } from '../reports/export.controller.js';
 import { ReportController } from '../reports/report.controller.js';
 import { RunsController } from '../reports/runs.controller.js';
+import { BlockingRedisConnection } from '../redis/redis-connection.js';
 import { CheckReply } from '../reports/check-reply.js';
 import { Module } from '@nestjs/common';
 import { ExperimentLimitsModule } from '../experiment-limits/experiment-limits.module.js';
@@ -27,6 +28,12 @@ import { SampleSizePlanner } from './sample-size-planner.js';
     ExperimentsController,
     SampleSizeController,
   ],
-  providers: [CheckReply, Experiments, ExperimentControls, SampleSizePlanner],
+  providers: [
+    BlockingRedisConnection,
+    CheckReply,
+    Experiments,
+    ExperimentControls,
+    SampleSizePlanner,
+  ],
 })
 export class ExperimentsModule {}

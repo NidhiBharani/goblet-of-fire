@@ -26,11 +26,12 @@ async function openExperiments(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
 }
 
-async function waitForVerdict(page: Page): Promise<void> {
+async function waitForVerdict(page: Page, timeout = 280_000): Promise<void> {
+  await expect(page).toHaveURL(/\/results(?:\?|$)/);
   await expect(async () => {
     await page.reload();
     await expect(region(page, 'Verdict')).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 280_000 });
+  }).toPass({ timeout });
 }
 
 test('an engineer opens the verdict of a completed experiment, and leaves out the trials awaiting diagnosis', async ({
@@ -42,6 +43,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   let address: string;
   try {
     ({ address } = await startExperiment(page, 'Verdict', {
+      baselinePrice: { inputUsdPerMillion: 1, outputUsdPerMillion: 2 },
       // The second model passes the ten, and Slow check awaits a diagnosis on both.
       main: [
         ...Array.from(
@@ -89,6 +91,8 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Better');
+  await expect(page.getByText('Model price unknown', { exact: true })).toHaveCount(1);
+  await expect(page.getByText(/× unknown/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Plan follow-up' })).toHaveCount(0);
   // Ten differences of +1 and one of 0: p = 4 / 2^11, and one comparison corrects nothing.
   await expect(figure(page, 'Change')).toHaveText('+90.9 points');
@@ -97,6 +101,18 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(figure(page, 'Corrected p-value')).toHaveText('0.00195');
   await expect(figure(page, 'Failed trials')).toContainText('11 of 11 → 1 of 11');
   await expect(figure(page, 'Failed trials')).toContainText('11 times fewer');
+  expect(
+    await figure(page, 'Failed trials').evaluate((el) => {
+      const [count, ratio] = Array.from(el.children, (child) => child.getBoundingClientRect());
+      return !!count && !!ratio && (ratio.left > count.right || ratio.top >= count.bottom);
+    }),
+  ).toBe(true);
+  expect(
+    await comparison
+      .locator('b')
+      .first()
+      .evaluate((el) => el.clientWidth >= Math.min(el.parentElement?.clientWidth ?? 0, 70)),
+  ).toBe(true);
   await expect(figure(page, 'Baseline')).toHaveText('0%');
   await expect(figure(page, 'Qwen')).toHaveText('90.9%');
   await expect(verdict).toContainText(
@@ -121,6 +137,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(qwen.getByText('Unknown', { exact: true })).toHaveCount(2);
   const spend = region(page, 'Estimated and actual spend');
   await expect(spend).toContainText('/ 1,000,000');
+  await expect(spend).not.toContainText(/\d\.\d+ × \$/);
   await expect(spend).toContainText('Incomplete');
   const grid = region(page, 'Results by agent');
   await expect(grid).toContainText('Platform tester');
@@ -308,7 +325,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
     for (const text of words) await expect(verdict, example).toContainText(text);
   }
 
-  shown = readExample('worse, and inconclusive', { 'opencode-v2': comparedId });
+  shown = readExample('worse, and inconclusive', { 'candidate-v2': comparedId });
   await page.reload();
   await page.getByRole('group', { name: 'Compared config' }).getByRole('button').last().click();
   await expect(verdict).toContainText('Inconclusive');
@@ -338,9 +355,11 @@ test('the plan locks a separate agent comparison and the grid keeps its measure 
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address);
-  const shop = page.getByLabel('Shop assistant · Qwen');
+  const shop = page.getByRole('checkbox', { name: 'Shop assistant Qwen', exact: true });
   await expect(shop).toBeVisible();
-  await expect(page.getByLabel('Code helper · Qwen')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Code helper Qwen', exact: true })).toHaveCount(
+    0,
+  );
   await shop.check();
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
@@ -468,6 +487,9 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(resultOf(page)).toHaveText('Failed: wrong result');
   await expect(page.getByText(/Tool output left out by Trace detail/)).toBeVisible();
   await expect(page.getByText(/Changed files left out by Retained files/)).toBeVisible();
+  await expect(
+    region(page, 'Grader results').locator('summary').filter({ hasText: 'Reference solution' }),
+  ).toHaveCount(0);
   const reader = await browser.newPage();
   try {
     await signIn(reader, 'decision maker');
@@ -518,6 +540,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     /validity/,
   );
   await page.locator('.crumb').getByRole('link', { name: 'Inspection' }).click();
+  await expect(page).toHaveURL(/\/results\?task=/);
   await expect(async () => {
     await page.reload();
     const revision = region(page, 'Revised results');
@@ -566,13 +589,15 @@ test('a suggestion remains separate from the failure category until accepted', a
     .click();
   await region(page, 'Trials').getByRole('link', { name: 'Trial 1' }).click();
   await expect(region(page, 'Failure category')).toContainText('Wrong tool');
-  await expect(region(page, 'Grader results').getByText('Reference solution')).toBeVisible();
+  await expect(
+    region(page, 'Grader results').getByText('Reference solution', { exact: true }),
+  ).toBeVisible();
 });
 
 test('an engineer compares runs, publishes evidence and shares that version with a decision maker', async ({
   page,
 }) => {
-  test.setTimeout(420_000);
+  test.setTimeout(720_000);
   await openExperiments(page);
   const name = 'Recall report';
   const { address } = await startExperiment(page, name, {
@@ -584,17 +609,55 @@ test('an engineer compares runs, publishes evidence and shares that version with
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address + '/results');
-  await waitForVerdict(page);
+  // Three configurations run 30 trials before the report can be written.
+  await waitForVerdict(page, 560_000);
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Experiments' })
     .click();
-  // The harness build this experiment added reads in words, and only a version 1 is a first version.
+  // The two installed releases may be on a later page behind the task records.
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Change history' })
     .click();
+  const harness = page.getByRole('button', { name: /^Harness \d/ });
+  await harness.click();
   const later = page.getByRole('row').filter({ hasText: /, version ([2-9]|\d\d)/ });
+  await expect(later.filter({ hasText: 'Harness build' }).first()).toContainText(
+    /Version\s*Before: \d.*After: \d/s,
+  );
+  await expect(later.filter({ hasText: 'First version' })).toHaveCount(0);
+
+  // The shipped releases have identical settings. Also show a release that added a setting.
+  await page.route('**/trail?changed=harness', async (route) => {
+    const response = await route.fetch();
+    const data: unknown = await response.json();
+    if (!data || typeof data !== 'object' || !('entries' in data) || !Array.isArray(data.entries))
+      throw new Error('Missing trail entries');
+    const entries: unknown[] = data.entries;
+    for (const entry of entries) {
+      if (
+        entry &&
+        typeof entry === 'object' &&
+        'kind' in entry &&
+        entry.kind === 'harness_build' &&
+        'number' in entry &&
+        entry.number === 2 &&
+        'differences' in entry &&
+        Array.isArray(entry.differences)
+      ) {
+        entry.differences.push({
+          part: 'harness',
+          name: 'settings',
+          before: JSON.stringify({ settings: {} }),
+          after: JSON.stringify({ settings: { temperature: { support: 'yes' } } }),
+        });
+      }
+    }
+    await route.fulfill({ response, json: data });
+  });
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await harness.click();
   await expect(later.filter({ hasText: 'Harness build' }).first()).toContainText(
     /Version\s*Before: \d.*Supported settings/s,
   );
@@ -670,7 +733,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
     '+100 points',
   );
-  await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
+  await expect(region(page, 'Confidence and limitations')).toContainText(
+    '10 of 10 planned main tasks compared.',
+  );
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
   const publication = region(page, 'Publication').getByRole('listitem');
@@ -772,6 +837,14 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'href',
     /config=/,
   );
+  await page.emulateMedia({ media: 'print' });
+  await expect(
+    page
+      .locator('a')
+      .filter({ hasText: /in chat and make live/ })
+      .first(),
+  ).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
   await page.getByRole('button', { name: 'Change decision' }).click();
   await page.getByRole('button', { name: /^Request more evidence/ }).click();
   await page.getByLabel('Reason', { exact: true }).fill('Check other agents');
@@ -815,6 +888,13 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
     .getByRole('link', { name: 'Dashboard' })
     .click();
   const runs = region(page, 'Pass rate by run');
+  await expect(runs.getByRole('group', { name: 'Run colours' })).toContainText('Baseline');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await runs.locator('.scroll').evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect(runs.getByText('50%', { exact: true })).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(runs.locator('.neutral').filter({ hasText: 'No verdict' }).last()).toBeVisible();
   await runs.getByRole('link', { name: 'Compare saved replies' }).last().click();
   await region(page, 'Main tasks').getByRole('button', { name }).click();
@@ -836,6 +916,13 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await page.getByRole('button', { name: 'Compare trials' }).click();
   await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
   await expect(page.getByText('First difference', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cells = page.locator('#first-difference td');
+  const bounds = await cells.evaluateAll((els) => els.map((el) => el.getBoundingClientRect()));
+  expect(bounds).toHaveLength(2);
+  expect(bounds[1]?.top).toBeGreaterThanOrEqual(bounds[0]?.bottom ?? Infinity);
+  for (const cell of bounds) expect(cell.right).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(region(page, 'Output: final answer')).toBeVisible();
   await page
     .getByLabel('Compared trial', { exact: true })
@@ -922,6 +1009,7 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await button('Build from grid').click();
   const dialog = page.getByRole('dialog', { name: 'Build from grid' });
+  await expect(dialog.getByText('Extra high', { exact: true })).toBeVisible();
   await expect(dialog.getByLabel('deepseek-v4-pro')).toBeChecked();
   await dialog.getByLabel('Step budget').fill('30, 41, -1');
   await expect(dialog).toContainText('Step budget must be above zero');

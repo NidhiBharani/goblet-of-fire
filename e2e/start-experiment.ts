@@ -26,6 +26,7 @@ export async function startExperiment(
     draft = false,
     secondBuild = false,
     scripts = false,
+    baselinePrice,
     addresses = [],
     ...settings
   }: {
@@ -34,6 +35,7 @@ export async function startExperiment(
     draft?: boolean;
     secondBuild?: boolean;
     scripts?: boolean;
+    baselinePrice?: { inputUsdPerMillion: number; outputUsdPerMillion: number };
     addresses?: string[];
     trialsPerTask?: object;
     analysis?: object;
@@ -67,6 +69,18 @@ export async function startExperiment(
     if (!build) throw new Error('Missing build');
     compared.push({ configVersionId: build.versionId, label: 'New build' });
   }
+  const prices: Record<string, NonNullable<typeof baselinePrice>> = {};
+  if (baselinePrice) {
+    const baseline = await call('GET', 'config-versions/' + baselineId);
+    if (
+      !baseline ||
+      typeof baseline !== 'object' ||
+      !('modelEntryId' in baseline) ||
+      typeof baseline.modelEntryId !== 'string'
+    )
+      throw new Error('Missing baseline model');
+    prices[baseline.modelEntryId] = baselinePrice;
+  }
   const made = await call('POST', 'experiments', { name });
   if (!hasId(made)) throw new Error('The API made no experiment');
   const { id } = made;
@@ -83,6 +97,7 @@ export async function startExperiment(
       })),
       trialsPerTask: { main: 5, other: 5 },
       execution: { addresses, spendingCap: { unit: 'tokens', amount: 1_000_000 } },
+      ...(baselinePrice ? { prices } : {}),
       ...settings,
     },
   });

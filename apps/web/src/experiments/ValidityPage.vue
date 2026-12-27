@@ -42,11 +42,7 @@ const {
     <template v-else>
       <div class="columns even">
         <div class="column">
-          <StatisticalCalibrationCard
-            v-if="!experiment.demo"
-            :project-id="projectId"
-            :experiment-id="experimentId"
-          />
+          <StatisticalCalibrationCard :project-id="projectId" :experiment-id="experimentId" />
           <AppCard title="Reproduce run">
             <template v-if="experiment.repeatChanges.length && experiment.repeatedFrom">
               <h3>Changes from {{ experiment.repeatedFrom.name }}</h3>
@@ -81,7 +77,7 @@ const {
             <AppNote v-else locked>Running again requires permission to start experiments.</AppNote>
           </AppCard>
         </div>
-        <div v-if="!experiment.demo" class="column">
+        <div class="column">
           <SettingsAppliedCard
             :key="experimentId"
             :project-id

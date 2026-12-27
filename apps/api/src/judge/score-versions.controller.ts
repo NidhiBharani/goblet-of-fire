@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import {
   Body,
@@ -15,7 +16,7 @@ import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { experimentInAddress } from '../experiments/experiments.controller.js';
 import { labels } from '../reviews/labels.js';
-import { prepare, storedResults } from './score-versions.js';
+import { prepare, requireReleased, storedResults } from './score-versions.js';
 import {
   changesSchema,
   excludedSchema,
@@ -30,6 +31,7 @@ type Address = z.infer<typeof address>;
 export class ScoreVersionsController {
   constructor(@Inject(Database) private readonly db: Database) {}
 
+  @RecordedPages()
   @Get()
   @Needs('experiment.view', experimentInAddress)
   async list(
@@ -148,6 +150,7 @@ export class ScoreVersionsController {
       if (!target) throw new NotFoundException();
       if (target.state !== 'completed' || (number !== 1 && !target.results))
         throw new ConflictException('Only a completed score version can be official.');
+      await requireReleased(tx, target.changes);
       await tx.scoreVersion.updateMany({
         where: { experimentId, official: true },
         data: { official: false },

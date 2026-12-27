@@ -47,12 +47,21 @@ async function entries(kind: string) {
   return z.object({ entries: entry.array() }).parse(await get('trail?kind=' + kind)).entries;
 }
 test('only visible sources appear, including usage and empty filters', async () => {
-  for (const kind of ['config', 'profile', 'skill', 'seed_memory', 'model_entry', 'harness_build'])
+  for (const kind of [
+    'config',
+    'profile',
+    'skill',
+    'seed_memory',
+    'model_entry',
+    'harness_build',
+    'adapter_map',
+  ])
     expect(await get('trail?kind=' + kind, reviewer)).toMatchObject({ total: 0, entries: [] });
   for (const kind of [
     'config',
     'model_entry',
     'harness_build',
+    'adapter_map',
     'profile',
     'seed_memory',
     'skill',

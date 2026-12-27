@@ -1,5 +1,5 @@
 import { containsRow } from './contains-row.js';
-import { randomUUID } from 'node:crypto';
+import { Database } from '../src/database/database.js';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -79,6 +79,7 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
   const { id, link } = await invite(email);
   expect(await status(id)).toBe('sent');
   const message = await readMail(inbox.url, email, 'Invitation to Goblet of Fire');
+  expect(message).toContain('invited you as Author in Sample project');
   expect(message.includes(link)).toBe(true);
   expect((await read(link)).body).toMatchObject({
     project: 'Sample project',
@@ -212,11 +213,25 @@ test('sharing checks both parties and sends only a message and a sign-in protect
   const toAccountId = await accountId(to);
   const reviewerId = await accountId('reviewer@test.example');
   const message = 'Please take a look';
+  const db = api.app.get(Database);
+  const version = await db.taskVersion.findUniqueOrThrow({ where: { id: versions.taskVersionId } });
+  const review = await db.taskReview.create({
+    data: {
+      projectId,
+      taskId: version.taskId,
+      versionId: version.id,
+      reviewerId,
+      authorId: toAccountId,
+      mode: 'human_only',
+      state: 'open',
+      record: {},
+    },
+  });
   const targets = [
     { type: 'trial', id: trial.id, path: 'trials/' + trial.id },
     { type: 'report', id: experiment.id, path: 'experiments/' + experiment.id + '/report' },
     { type: 'task', id: versions.taskVersionId, path: 'tasks/' + versions.taskVersionId },
-    { type: 'review', id: randomUUID(), path: '' },
+    { type: 'review', id: review.id, path: 'reviews/' + review.id },
   ];
   let skip = 0;
   for (const { type, id, path } of targets) {
@@ -275,6 +290,19 @@ test('sharing checks both parties and sends only a message and a sign-in protect
       .toMatchObject({ state: 'sent' });
     expect((await reviewer.call('GET', status)).status).toBe(404);
   }
+  const account = '/api/accounts/' + reviewerId;
+  expect((await admin.call('GET', account + '/owned')).body).toMatchObject({
+    openReviews: [{ id: review.id, projectId }],
+  });
+  expect((await admin.call('POST', account + '/deactivate')).status).toBe(204);
+  expect(await db.taskReview.findUniqueOrThrow({ where: { id: review.id } })).toMatchObject({
+    state: 'declined',
+    reviewerId: null,
+    record: { declineReason: 'The reviewer’s account was deactivated.' },
+  });
+  expect((await admin.call('GET', account + '/owned')).body).toMatchObject({ openReviews: [] });
+  expect((await admin.call('POST', account + '/activate')).status).toBe(204);
+  await reviewer.signIn('reviewer@test.example', password);
   expect((await visitor().call('GET', root + '/trials/' + trial.id)).status).toBe(401);
   expect((await reviewer.call('GET', root + '/trials/' + trial.id)).status).toBe(403);
 });

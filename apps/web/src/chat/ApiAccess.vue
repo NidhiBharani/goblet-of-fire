@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { roleAnswer } from '@goblet/api/platform';
 import { grantsOf } from '@goblet/api/permissions';
 import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -30,14 +31,23 @@ const {
   readAgain,
 } = useAnswer(() => props.path + '/api-keys', key.array());
 const { data: members, failure: peopleError } = useAnswer(() => props.root + '/people', people);
-const rows = computed(() =>
-  members.value
-    ?.filter((p) => p.state === 'active')
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      grants: grantsOf(p.admin ? ['admin'] : p.roles.map((r) => r.role), 'their-projects'),
-    })),
+const { data: roles, failure: roleError } = useAnswer(() => '/roles', roleAnswer.array());
+const custom = computed(() => new Map(roles.value?.map((r) => [r.id, r.grants])));
+const revoking = ref<z.infer<typeof key>>();
+const rows = computed(
+  () =>
+    roles.value &&
+    members.value
+      ?.filter((p) => p.state === 'active')
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        grants: grantsOf(
+          p.admin ? ['admin'] : p.roles.map((r) => r.role),
+          'their-projects',
+          custom.value,
+        ),
+      })),
 );
 const { run, busy, failure } = useAction();
 const name = ref('');
@@ -65,14 +75,15 @@ function revoke(id: string) {
     await callApi('DELETE', props.path + '/api-keys/' + id, {
       answer: key.pick({ revokedAt: true }),
     });
+    revoking.value = undefined;
     await readAgain();
   });
 }
 </script>
 <template>
   <AppCard title="Access">
-    <ErrorNote v-if="peopleError || keyError || (!open && failure)">{{
-      peopleError || keyError || failure
+    <ErrorNote v-if="roleError || peopleError || keyError || (!open && failure)">{{
+      roleError || peopleError || keyError || failure
     }}</ErrorNote>
     <DataTable>
       <thead>
@@ -99,7 +110,7 @@ function revoke(id: string) {
           <td><AllowedMark :allowed="entry.details && !entry.revokedAt" /></td>
           <td class="number">
             <span v-if="entry.revokedAt" class="muted">Revoked</span>
-            <button v-else class="link" :disabled="busy" @click="revoke(entry.id)">Revoke</button>
+            <button v-else class="link" :disabled="busy" @click="revoking = entry">Revoke</button>
           </td>
         </tr>
       </tbody>
@@ -110,6 +121,19 @@ function revoke(id: string) {
     </p>
     <RouterLink class="button" :to="root + '/people'">People and roles</RouterLink>
   </AppCard>
+  <ModalDialog v-if="revoking" title="Revoke key" @close="revoking = undefined">
+    <p>
+      Revoke {{ revoking.name }}? Clients using this key will lose access immediately. This cannot
+      be undone.
+    </p>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <template #actions>
+      <button class="button" :disabled="busy" @click="revoking = undefined">Cancel</button>
+      <button class="button primary" :disabled="busy" @click="revoke(revoking.id)">
+        Revoke key
+      </button>
+    </template>
+  </ModalDialog>
   <ModalDialog v-if="open" v-slot="{ close: dismiss }" title="Create key" @close="close">
     <template v-if="secret">
       <AppNote tone="warn">Copy this key now. It will only be shown once.</AppNote>

@@ -299,7 +299,7 @@
           ]
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "verdict": "no_verdict",
           "stopped_by": [
             {
@@ -310,7 +310,7 @@
             },
             {
               "rule": "too_many_unscored",
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "unscored": 1,
               "trials": 8,
               "share": 0.125,
@@ -519,7 +519,7 @@
                 },
                 {
                   "rule": "too_many_unscored",
-                  "config": "opencode-v2",
+                  "config": "candidate-v2",
                   "unscored": 1,
                   "trials": 4,
                   "share": 0.25,
@@ -574,7 +574,7 @@
                 },
                 {
                   "rule": "too_many_unscored",
-                  "config": "opencode-v2",
+                  "config": "candidate-v2",
                   "unscored": 1,
                   "trials": 4,
                   "share": 0.25,
@@ -1291,7 +1291,7 @@
           ]
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "pass_rate": {
             "state": "known",
             "value": 0.8333333333333334,
@@ -1894,7 +1894,7 @@
           "groups": []
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "verdict": "better",
           "stopped_by": [],
           "main_tasks": {
@@ -2412,7 +2412,7 @@
           "groups": []
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "pass_rate": {
             "state": "known",
             "value": 0.5,
@@ -2760,7 +2760,7 @@
           "groups": []
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "verdict": "inconclusive",
           "stopped_by": [],
           "main_tasks": {
@@ -3085,7 +3085,7 @@
           "groups": []
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "pass_rate": {
             "state": "known",
             "value": 0.95,
@@ -6088,7 +6088,7 @@
     "an exploratory pair, with no verdict": {
       "comparisons": [
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "verdict": "no_verdict",
           "stopped_by": [
             {
@@ -6099,7 +6099,7 @@
             },
             {
               "rule": "too_many_unscored",
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "unscored": 1,
               "trials": 8,
               "share": 0.125,
@@ -6282,7 +6282,7 @@
           "groups": []
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "pass_rate": {
             "state": "known",
             "value": 0.8333333333333334,
@@ -8288,7 +8288,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -8513,7 +8513,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -8719,7 +8719,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -8925,7 +8925,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -9128,7 +9128,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -9325,7 +9325,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -9526,7 +9526,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -9732,7 +9732,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -9938,7 +9938,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -10138,7 +10138,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,
@@ -10415,7 +10415,7 @@
             "groups": []
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "pass_rate": {
               "state": "known",
               "value": 0.8333333333333334,

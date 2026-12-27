@@ -106,6 +106,11 @@ def language_of(file: str, text: str) -> str | None:
 
 def problems(file: str, text: str) -> list[str]:
     """What breaks the split in one file, or nothing."""
+    # Only task workspaces and solutions are input files for the grader.
+    if re.fullmatch(r"tasks/[^/]+/(?:files|solution/files|graders)/.+", file):
+        return []
+    if file.startswith("apps/canned-model/scripts/") and file.endswith(".json"):
+        return []
     language = language_of(file, text)
     side = side_of(file)
     if language not in (None, side):
@@ -114,7 +119,7 @@ def problems(file: str, text: str) -> list[str]:
     if file in (GENERATOR, GATE, THIS_FILE) or file.endswith(".md"):
         return []
     if side == "TypeScript":
-        return [f"{file}: {found}" for found in _in_typescript(text)]
+        return [f"{file}: {found}" for found in _in_typescript(file, text)]
     # What an image installs is no worker source: a harness may be written in any language. The
     # adapter that drives it is Python, and is read below.
     if language != "Python":
@@ -124,9 +129,35 @@ def problems(file: str, text: str) -> list[str]:
     return [f"{file}: {found}" for found in _in_packages(text)]
 
 
-def _in_typescript(text: str) -> Iterator[str]:
-    for match in _QUOTED.finditer(_COMMENT.sub("", text)):
+def _in_typescript(file: str, text: str) -> Iterator[str]:
+    code = _COMMENT.sub("", text)
+    # The suite selector is the test gate. Only its pytest invocation crosses the split.
+    if file == "tools/suite.js":
+        code = re.sub(r"'uv',\s*'run',\s*'--directory',\s*'python',\s*'pytest',", "", code)
+        code = code.replace("['python', 'harness'].includes(part)", "")
+    if file == "tools/map.test.js":
+        # The map tests iterate over arrays of literal example filenames.
+        code = re.sub(r"for \(const \w+ of \[(?:\s*'[\w./-]+',?\s*)+\]\)", "", code)
+    for match in _QUOTED.finditer(code):
         quoted = next(group for group in match.groups() if group is not None)
+        # These literals are sent as data to a grader or typed into a task form.
+        before = code[max(0, match.start() - 50) : match.start()]
+        if (
+            file.endswith((".test.ts", ".spec.ts")) or file == "apps/web/src/tasks/draft.ts"
+        ) and re.search(
+            r"(?:\b(?:path|command|content)\s*:|\b(?:suite|fill|toContain)\()\s*$", before
+        ):
+            continue
+        # Test selection uses a group name and paths as data, including a changed-file example.
+        if file == "tools/test-map.js":
+            if quoted == "python" and re.search(r"(?:\[|part ===|add\(file,)\s*$", before):
+                continue
+            if (
+                quoted.startswith("python/")
+                and quoted.endswith(".py")
+                and re.search(r"file ===\s*$", before)
+            ):
+                continue
         if _PYTHON_PROGRAM.search(quoted):
             yield f"starts or imports Python: {quoted}"
         if quoted in _PYTHON_IN_JAVASCRIPT:
@@ -142,6 +173,8 @@ def _in_shell(text: str) -> Iterator[str]:
 def _in_python(text: str) -> Iterator[str]:
     tree = ast.parse(text)
     # A string that stands alone is a comment.
+    # Provider manifests use package managers as keys, not as executable commands.
+    keys = {id(key) for node in ast.walk(tree) if isinstance(node, ast.Dict) for key in node.keys}
     comments = {id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr)}
     for node in ast.walk(tree):
         match node:
@@ -150,7 +183,7 @@ def _in_python(text: str) -> Iterator[str]:
             case ast.ImportFrom(module=str(module)):
                 yield from _imports([module])
             case ast.Constant(value=str(value)) if id(node) not in comments:
-                if _JAVASCRIPT_PROGRAM.search(value):
+                if _JAVASCRIPT_PROGRAM.search(value) and not (value == "npm" and id(node) in keys):
                     yield f"starts TypeScript or JavaScript: {value}"
                 if _STATE_ADDRESS.search(value):
                     yield f"reaches the queue or the database: {value}"
@@ -214,6 +247,9 @@ def test_finds_a_file_on_the_wrong_side(file: str, text: str) -> None:
 @pytest.mark.parametrize(
     ("file", "text"),
     [
+        ("tools/map.test.js", "execFile('python/runner/run.py')"),
+        ("tools/suite.js", "spawn('python', ['-m', 'grading'])"),
+        ("tools/test-map.js", "exec('python/runner/worker.py')"),
         ("apps/api/src/a.ts", "spawn('python3', ['-m', 'grading'])"),
         ("apps/api/src/a.ts", "execFileSync('uv', ['run', 'uvicorn', app])"),
         ("apps/api/src/a.ts", 'exec("cd python && python -m runner")'),
@@ -263,6 +299,9 @@ def test_finds_python_at_the_queue_or_the_database(file: str, text: str) -> None
         ("python/runner/src/runner/a.py", "raise ValueError('The node has no tests')"),
         ("python/harnesses/new/Dockerfile", "RUN npm install --prefix /opt/new new-harness"),
         ("README.md", "`uv run pytest`"),
+        ("tasks/SUM-1/files/add.py", "print(42)"),
+        ("apps/web/src/tasks/draft.ts", "{ command: 'pytest' }"),
+        ("python/harnesses/new/adapter.py", "provider = {'npm': 'sdk'}"),
         (GENERATOR, "execFileSync('uv', ['run', 'datamodel-codegen'])"),
     ],
 )

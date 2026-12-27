@@ -37,6 +37,8 @@ const settingsSchema = z.object({
   diskGb: settingSchema(execution.diskGb.unwrap()),
   addresses: settingSchema(z.array(z.string())),
   spendingCap: settingSchema(execution.spendingCap.unwrap()),
+  rubricPassMark: settingSchema(analysis.rubricPassMark.unwrap()),
+  judgeModelEntryId: settingSchema(analysis.judgeModelEntryId.unwrap()),
   confidenceLevel: settingSchema(analysis.confidenceLevel.unwrap()),
   minimumDifference: settingSchema(analysis.minimumDifference.unwrap()),
   maximumUnscored: settingSchema(analysis.maximumUnscored.unwrap()),
@@ -203,6 +205,12 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
   spendingCap: ofExecution('spendingCap', 'Spending cap', (value) =>
     value === null ? 'None' : sayCap(value),
   ),
+  rubricPassMark: ofAnalysis('rubricPassMark', 'Rubric pass mark', (v) =>
+    v === null ? 'Each task’s pass mark' : percent(v),
+  ),
+  judgeModelEntryId: ofAnalysis('judgeModelEntryId', 'Judge', (v) =>
+    v === null ? 'Platform default' : 'Selected model',
+  ),
   confidenceLevel: ofAnalysis('confidenceLevel', 'Confidence level', percent),
   minimumDifference: ofAnalysis('minimumDifference', 'Minimum difference', points),
   maximumUnscored: ofAnalysis('maximumUnscored', 'Maximum unscored trials', percent),
@@ -253,16 +261,32 @@ export function tasksToPlan<Version extends { versionId: string; taskId: string 
 }
 
 /** Says how a plan is set. */
-export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview {
+export function reviewSettings(
+  plan: Plan,
+  basis: SettingsBasis & { modelEntries?: { id: string; name: string }[] },
+): SettingsReview {
   const overrides: SettingsReview['overrides'] = [];
 
+  const judgeName = (id: string) =>
+    basis.modelEntries?.find((m) => m.id === id)?.name ?? 'Unavailable judge';
   function review<Name extends SettingName>(setting: Name) {
     const { name, read, reset, say } = definitions[setting];
     const value = read(plan, basis);
     const above = read(reset(plan, basis), basis);
     const isOwn = JSON.stringify(value) !== JSON.stringify(above);
     if (isOwn) {
-      overrides.push({ setting, name, value: say(value, above), default: say(above, above) });
+      overrides.push({
+        setting,
+        name,
+        value:
+          setting === 'judgeModelEntryId' && typeof value === 'string'
+            ? judgeName(value)
+            : say(value, above),
+        default:
+          setting === 'judgeModelEntryId' && typeof above === 'string'
+            ? judgeName(above)
+            : say(above, above),
+      });
     }
     const source =
       basis.projectDefaults && !['tasksUsed', 'traceDetail', 'retainedFiles'].includes(setting)
@@ -290,6 +314,8 @@ export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview
     diskGb: review('diskGb'),
     addresses: review('addresses'),
     spendingCap: review('spendingCap'),
+    rubricPassMark: review('rubricPassMark'),
+    judgeModelEntryId: review('judgeModelEntryId'),
     confidenceLevel: review('confidenceLevel'),
     minimumDifference: review('minimumDifference'),
     maximumUnscored: review('maximumUnscored'),

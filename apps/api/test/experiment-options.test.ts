@@ -30,12 +30,55 @@ afterAll(async () => {
 
 const small = { main: ['Recall 01, second model only'] };
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { harnessBuildListSchema, configVersionListSchema } from '../src/configs/config.schema.js';
+import {
+  coverageSchema,
+  harnessBuildListSchema,
+  configVersionListSchema,
+} from '../src/configs/config.schema.js';
 import { gridAnswerSchema } from '../src/experiments/options.schema.js';
 
 const path = () => `/api/projects/${project}`;
 const versions = async () =>
   configVersionListSchema.parse((await engineer.call('GET', path() + '/config-versions')).body);
+test('a draft protects both configs and cannot start with an archived choice', async () => {
+  const address = await makeDraft(engineer, project, small, 'Keep both choices');
+  const draft = await readExperiment(engineer, address);
+  for (const id of [draft.plan.baselineId, draft.plan.compared[0]?.configVersionId]) {
+    const config = (await versions()).find((v) => v.versionId === id);
+    if (!config) throw new Error('Missing planned config');
+    const item = path() + '/items/config/' + config.configId;
+    expect((await admin.call('GET', path() + '/items?show=unused')).body).not.toContainEqual(
+      expect.objectContaining({ id: config.configId }),
+    );
+    const refused = await admin.call('DELETE', item);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({
+      dependents: containsRow({ kind: 'experiment', id: draft.id, name: 'Keep both choices' }),
+    });
+    expect((await admin.call('POST', item + '/archive')).status).toBe(201);
+    try {
+      const coverage = coverageSchema.parse(
+        (await admin.call('GET', path() + '/config-coverage')).body,
+      );
+      expect(coverage.versions.find((v) => v.versionId === id)?.modelState).toBe('approved');
+      const blocked = await readExperiment(engineer, address);
+      expect(blocked.review.ready).toBe(false);
+      expect(blocked.review.readiness).toContainEqual({
+        state: 'blocked',
+        text:
+          (id === draft.plan.baselineId ? 'The baseline' : 'Compared config Second model') +
+          ' is archived or deleted. Restore it or choose another config.',
+      });
+      expect(blocked.estimate).toBeNull();
+      expect((await engineer.call('POST', address + '/start', {})).status).toBe(409);
+    } finally {
+      await admin.call('POST', item + '/restore');
+    }
+    expect((await readExperiment(engineer, address)).review.ready).toBe(true);
+  }
+  await admin.call('DELETE', path() + '/items/experiment/' + draft.id);
+});
+
 test('a grid previews without writing, excludes the baseline and invalid values and reuses versions', async () => {
   const address = await makeDraft(engineer, project, small);
   const { plan } = await readExperiment(engineer, address);
@@ -101,6 +144,8 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   const draft = await makeDraft(engineer, project, small);
   const { name, plan } = await readExperiment(engineer, draft);
   plan.execution.spendingCap = { unit: 'usd', amount: 10 };
+  for (const v of await versions())
+    plan.prices[v.modelEntryId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 1 };
   expect((await set(8)).body).toMatchObject({ leftUsd: 8, alertAtUsd: 6.4 });
   expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
     entries: containsRow({ targetName: 'Project budget' }),
@@ -232,5 +277,51 @@ test('project values become reset targets, task review starts there and a disabl
     ]);
   } finally {
     await admin.call('POST', model + '/approve');
+  }
+});
+
+test('an ordinary draft uses the dated model entry prices and keeps explicit prices', async () => {
+  const base = (await versions())[0];
+  if (!base) throw new Error('Missing baseline');
+  const model = '/api/model-entries/' + base.modelEntryId;
+  const version = async () =>
+    z
+      .object({
+        currentVersion: z.object({ id: z.string(), content: z.record(z.string(), z.unknown()) }),
+      })
+      .parse((await admin.call('GET', model)).body).currentVersion;
+  const original = await version();
+  const set = async (content: unknown) => {
+    expect(
+      (
+        await admin.call('POST', model + '/versions', {
+          baseVersionId: (await version()).id,
+          content,
+          reason: 'Plan prices',
+        })
+      ).status,
+    ).toBe(201);
+  };
+  try {
+    await set({
+      ...original.content,
+      inputPricePerMillion: 0.3,
+      outputPricePerMillion: 1.2,
+      priceDate: '2026-12-01',
+    });
+    const address = await makeDraft(engineer, project, small);
+    const { plan, estimate, name } = await readExperiment(engineer, address);
+    expect(plan.prices[base.modelEntryId]).toEqual({
+      inputUsdPerMillion: 0.3,
+      outputUsdPerMillion: 1.2,
+    });
+    expect(estimate?.configs[0]?.costUsd).toBeCloseTo(0.027);
+    plan.prices[base.modelEntryId] = { inputUsdPerMillion: 2, outputUsdPerMillion: 3 };
+    expect((await engineer.call('PUT', address, { plan, name })).status).toBe(200);
+    expect((await readExperiment(engineer, address)).estimate?.configs[0]?.costUsd).toBeCloseTo(
+      0.13,
+    );
+  } finally {
+    await set(original.content);
   }
 });

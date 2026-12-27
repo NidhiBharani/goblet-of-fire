@@ -19,8 +19,8 @@ import ExperimentFailure from './ExperimentFailure.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import { draftEstimate } from '@goblet/api/estimate';
 import { useCoverage } from '../configs/coverage';
-import { estimatePlan } from '@goblet/api/estimate';
 import { harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
@@ -113,7 +113,14 @@ const projectBaseline = computed(() => {
       v.settings.profiles.mode === 'each_agents_own'
         ? { mode: 'each_agents_own', versions: [] }
         : v.settings.profiles;
-    return JSON.stringify({ ...v.settings, profiles }) === JSON.stringify(d.settings);
+    const expected =
+      d.settings.profiles.mode === 'each_agents_own'
+        ? { mode: 'each_agents_own', versions: [] }
+        : d.settings.profiles;
+    return (
+      JSON.stringify({ ...v.settings, profiles }) ===
+      JSON.stringify({ ...d.settings, profiles: expected })
+    );
   });
 });
 const changedBaseline = computed(() => {
@@ -182,6 +189,7 @@ const parts = computed(() =>
         ownProfiles: coverage.value?.ownProfiles,
         agents: agents.value,
         tasks: tasks.value,
+        defaultJudgeId: experiment.value.defaultJudgeId,
         limits: limits.value,
         executionDefaults: experiment.value.executionDefaults,
         projectDefaults: experiment.value.projectDefaults ?? null,
@@ -203,13 +211,18 @@ const estimate = computed(() => {
   const earlier = Object.fromEntries(
     Object.entries(saved.trialAverages ?? {}).filter(([id]) => !changedIds.has(id)),
   );
-  return estimatePlan(draft.value.plan, changedVersions.value, earlier);
+  return draftEstimate(draft.value.plan, changedVersions.value, earlier, parts.value);
 });
 const review = computed(() =>
   draft.value && parts.value
     ? reviewPlan(draft.value.plan, {
         ...parts.value,
         configVersions: changedVersions.value,
+        configProblems: Object.fromEntries(
+          Object.entries(experiment.value?.review.configProblems ?? {}).filter(
+            ([id]) => !draft.value?.configChanges.some((c) => c.configVersionId === id),
+          ),
+        ),
         // A new limit never touches a locked plan.
         limits: isDraft.value ? parts.value.limits : null,
       })

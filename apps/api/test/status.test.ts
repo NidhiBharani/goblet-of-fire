@@ -139,6 +139,9 @@ test('setup names every missing service while grading and the database still ans
     'people',
     'task_review',
   ]);
+  expect(checklist.find((row) => row.key === 'model_assignments')?.detail).toContain(
+    'Default model not assigned',
+  );
   expect(services).toHaveLength(7);
   for (const row of services) {
     expect(row.state).toBe(

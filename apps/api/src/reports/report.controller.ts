@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { covers } from '../access/access.guard.js';
 import { decisions } from './decisions.js';
 import { decisionInput } from './report.schema.js';
@@ -27,6 +28,7 @@ import { reportText, snapshotSchema, type ReportText } from './report.schema.js'
 type Address = { projectId: string; experimentId: string };
 type Choice = z.infer<typeof runQuery>;
 const left = (q: Choice) => q['awaiting-diagnosis'] === 'left-out';
+@RecordedPages()
 @Controller('projects/:projectId/experiments/:experimentId/report')
 export class ReportController {
   constructor(

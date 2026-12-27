@@ -25,7 +25,7 @@ Use two Hermes configs on the same DeepSeek model entry and profile. Vary only m
 | Agent cost | (16,000,000 P + 3,200,000 Q) / 1,000,000 | 16 P + 3.2 Q USD |
 | Elapsed time | 320 × 71.25 / 4 | 5,700 seconds or 95 minutes |
 
-The plan formula does not add a separate judge allowance. Ten rubric tasks at five trials on two configs would require 100 markings if each reaches the judge once. [The marking estimate](../apps/api/src/judge/judge-choice.ts) allows 1,000 input and 500 output tokens per call. Add 0.1 J + 0.05 K USD at judge input and output rates J and K per million. Budget separately for calibration, pilots, retries, reviews, suggestions and rescoring. New faults, queue contention and rate limits can increase duration or spend.
+The plan adds a judge allowance for rubric tasks. Ten rubric tasks at five trials on two configs would require 100 markings if each reaches the judge once. [The marking estimate](../apps/api/src/judge/judge-choice.ts) allows 1,000 input and 500 output tokens per call. This adds 0.1 J + 0.05 K USD at judge input and output rates J and K per million. Budget separately for calibration, pilots, retries, reviews, suggestions and rescoring. New faults, queue contention and rate limits can increase duration or spend.
 
 P, Q, J and K are open inputs. Obtain the prices for the actual upstream models from the proxy operator's dated rate card and record source and effective date before quoting dollars. No dated real price was supplied. Leave missing prices unknown and use a token cap if necessary.
 

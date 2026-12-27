@@ -53,6 +53,8 @@ const {
 } = useAnswer(() => (manage.value ? '/accounts' : path), people);
 const { run, busy, failure, notice } = useAction();
 const editing = ref<Person>();
+const invitations = useTemplateRef('invitations');
+const declining = ref<Person>();
 const leaving = ref<Person>();
 const chosen = ref<ProjectRoleName[]>([]);
 const admin = ref(false);
@@ -127,6 +129,7 @@ function save(person: Person) {
 function change(person: Person, action: 'activate' | 'decline') {
   return run(async () => {
     await callApi('POST', '/accounts/' + person.id + '/' + action, { answer: z.undefined() });
+    declining.value = undefined;
     await refresh();
     return action === 'activate' ? 'Account reactivated.' : 'Sign-up declined.';
   });
@@ -155,9 +158,7 @@ function change(person: Person, action: 'activate' | 'decline') {
               <button class="button" :disabled="busy || !available" @click="edit(person)">
                 Assign role
               </button>
-              <button class="button" :disabled="busy" @click="change(person, 'decline')">
-                Decline
-              </button>
+              <button class="button" :disabled="busy" @click="declining = person">Decline</button>
             </template>
           </AppNote>
         </li>
@@ -206,19 +207,21 @@ function change(person: Person, action: 'activate' | 'decline') {
             </tr>
           </tbody>
           <OpenInvitations
+            ref="invitations"
             v-if="manage"
             :names="names"
             @sent="
               invited = $event;
               rolesChanged();
             "
-          />
-        </DataTable>
+          /> </DataTable
+        ><ActionNote :failure="invitations?.failure" :notice="invitations?.notice" />
       </AppCard>
       <RolesCard
         v-if="available && holds(session, 'role.edit', projectId)"
         ref="roleEditor"
         :roles="available"
+        :member-ids="new Set(members.filter((m) => m.state === 'active').map((m) => m.id))"
         @changed="rolesChanged"
       />
     </div>
@@ -242,6 +245,19 @@ function change(person: Person, action: 'activate' | 'decline') {
     :link="invited.link"
     @close="invited = undefined"
   />
+  <ModalDialog v-if="declining" title="Decline sign-up" @close="declining = undefined">
+    <p>
+      Decline {{ declining.name }} ({{ declining.email }})? They will be notified and will need to
+      sign up again.
+    </p>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <template #actions>
+      <button class="button" @click="declining = undefined">Cancel</button>
+      <button class="button primary" :disabled="busy" @click="change(declining, 'decline')">
+        Confirm decline
+      </button>
+    </template>
+  </ModalDialog>
   <ModalDialog
     v-if="manage && editing"
     :title="`Roles of ${editing.name}`"

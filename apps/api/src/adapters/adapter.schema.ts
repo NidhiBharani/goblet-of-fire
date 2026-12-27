@@ -40,6 +40,7 @@ export const adapterListSchema = z.array(
           z.object({
             projectId: z.string(),
             configId: z.string(),
+            projectName: z.string(),
             name: z.string(),
             number: z.number(),
             runs: z.array(

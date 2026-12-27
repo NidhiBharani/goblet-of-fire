@@ -355,7 +355,8 @@ test("in an experiment a Limited task reaches its domains that the experiment's 
   });
   const { admin, project } = platform;
 
-  const closed = await makeDraft(admin, project, { main: [task] });
+  const pair = { baseline: 'Script tools', compared: ['Script comparison'] };
+  const closed = await makeDraft(admin, project, { ...pair, main: [task] });
   expect(await admin.call('POST', `${closed}/start`)).toMatchObject({
     status: 409,
     body: {
@@ -364,7 +365,7 @@ test("in an experiment a Limited task reaches its domains that the experiment's 
   });
 
   const addresses = ['allowed.example', 'other.example'];
-  const open = await makeDraft(admin, project, { main: [task], execution: { addresses } });
+  const open = await makeDraft(admin, project, { ...pair, main: [task], execution: { addresses } });
   expect((await admin.call('POST', `${open}/start`)).status).toBe(202);
   await vi.waitFor(
     async () => {

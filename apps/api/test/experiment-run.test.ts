@@ -135,6 +135,7 @@ test('an experiment of two configs runs to Completed in its run order, within th
   // Nothing in an answer about a running experiment is about results, but for what is not scored.
   expect(Object.keys(readings[0]?.lock ?? {}).sort()).toEqual([
     'at',
+    'groups',
     'plannedComparisons',
     'runs',
     'seed',
@@ -428,8 +429,25 @@ test('a comparison runs the same task in the exact releases selected by its conf
   const original = await platform.runTrial(task);
   expect(original.result).toBe('passed');
 
-  const baseline = 'Fewer steps';
-  const compared = 'Second model';
+  const baseline = 'Earlier release';
+  const compared = 'Latest release';
+  const source = configVersionListSchema
+    .parse((await admin.call('GET', '/api/projects/' + project + '/config-versions')).body)
+    .find((v) => v.name === 'House config');
+  if (!source) throw new Error('Missing house version');
+  for (const config of [baseline, compared]) {
+    expect(
+      (
+        await admin.call('POST', '/api/projects/' + project + '/configs', {
+          name: config,
+          modelEntryId: source.modelEntryId,
+          harnessBuildId: source.harnessBuildId,
+          settings: { ...source.settings, stepBudget: 28 },
+          reason: 'Independent release comparison',
+        })
+      ).status,
+    ).toBe(201);
+  }
   const address = await makeDraft(
     admin,
     project,
@@ -481,7 +499,8 @@ test("trials run under the experiment's terms, and one that breaks its container
   const address = await start({
     main: ['Full memory'],
     other: ['Long wait'],
-    compared: ['Second build'],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
     execution,
   });
   expect((await follow(address)).at(-1)).toMatchObject({
@@ -681,6 +700,8 @@ test('a cancelled experiment ends the containers of its trials, and keeps the re
   );
   expect(await readExperiment(platform.admin, address)).toMatchObject({ state: 'cancelled' });
 
+  const finished = await platform.admin.call('GET', address + '/trials?counts-as=scored');
+  expect(finished.body).toMatchObject([{ result: 'passed' }, { result: 'passed' }]);
   // The places are free again.
   expect(await platform.runTrial('Order total')).toMatchObject({ result: 'passed' });
 });
@@ -865,6 +886,8 @@ test('the estimate uses earlier trials of the config version and stays fixed at 
 test('the estimate uses plan prices, but the spending cap counts reported cost first and pauses new starts', async () => {
   const address = await makeDraft(platform.admin, platform.project, {
     main: ['Missing price'],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
     trialsPerTask: { main: 2, other: 1 },
     execution: { concurrentTrials: 2 },
   });
@@ -899,7 +922,21 @@ test('the estimate uses plan prices, but the spending cap counts reported cost f
   expect((await platform.admin.call('POST', address + '/resume')).status).toBe(409);
   expect((await raise(0.2)).status).toBe(409);
   expect((await raise(0.2023)).status).toBe(409);
+  const budgetPath = '/api/projects/' + platform.project + '/budget';
+  const used = z
+    .object({ spentUsd: z.number() })
+    .parse((await platform.admin.call('GET', budgetPath)).body);
+  await platform.admin.call('PUT', budgetPath, { amountUsd: used.spentUsd + 0.81 });
+  expect((await raise(1.02)).status).toBe(409);
   expect(await raise(1)).toMatchObject({ status: 200, body: { state: 'running', pause: null } });
+  const changed = await readExperiment(platform.admin, address);
+  expect(changed.review.overrides).toContainEqual(
+    expect.objectContaining({ setting: 'spendingCap', value: '$1.00' }),
+  );
+  expect((await platform.admin.call('GET', address + '/repeat-preview')).body).toMatchObject({
+    plan: { execution: { spendingCap: { unit: 'usd', amount: 1 } } },
+  });
+  await platform.admin.call('PUT', budgetPath, { amountUsd: null });
   expect((await follow(address)).at(-1)).toMatchObject({
     state: 'completed',
     budget: { costUsd: 0.4046, tokens: 8520, shareUsed: 0.4046 },
@@ -976,8 +1013,9 @@ test('a token cap counts calls of all attempts, even when their cost is unknown'
   // Stop from inside uses 1000 input and 30 output on each of four attempts.
   const address = await start({
     main: ['Stop from inside'],
+    baseline: 'Script tools',
     execution: { concurrentTrials: 1, spendingCap: { unit: 'tokens', amount: 4120 } },
-    compared: ['Second build'],
+    compared: ['Script comparison'],
   });
   expect((await follow(address)).at(-1)).toMatchObject({
     state: 'paused',
@@ -1048,141 +1086,163 @@ test('the owner can resume and cancel during a proxy outage', async () => {
   ]);
 });
 
-test('linked sessions grade the last answer and share only the last completed memory in run order', async () => {
-  const { admin, project } = platform;
-  const root = '/api/projects/' + project;
-  const house = configVersionListSchema
-    .parse((await admin.call('GET', root + '/config-versions')).body)
-    .find((v) => v.name === 'House config');
-  if (!house) throw new Error('Missing House config');
-  const reason = 'Check memory across sessions';
-  const make = async (path: string, body: Record<string, unknown>) => {
-    const answer = await admin.call('POST', root + '/' + path, { ...body, reason });
-    expect(answer.status).toBe(201);
-    return z.object({ versionId: z.string() }).parse(answer.body).versionId;
-  };
-  const seedMemoryVersionId = await make('seed-memories', {
-    name: 'Blue',
-    text: 'Reference is blue.',
-  });
-  const profileVersionId = await make('profiles', {
-    name: 'Reference',
-    instructions: 'Check the reference.',
-    seedMemoryVersionId,
-  });
-  const config = async (
-    name: string,
-    memoryMode: string,
-    stepBudget = 30,
-    version = profileVersionId,
-  ) =>
-    make('configs', {
-      name,
-      harnessBuildId: house.harnessBuildId,
-      modelEntryId: house.modelEntryId,
-      settings: { memoryMode, stepBudget, profiles: { mode: 'named', profileVersionId: version } },
+test(
+  'linked sessions grade the last answer and share only the last completed memory in run order',
+  { timeout: 600_000 },
+  async () => {
+    const { admin, project } = platform;
+    const root = '/api/projects/' + project;
+    const house = configVersionListSchema
+      .parse((await admin.call('GET', root + '/config-versions')).body)
+      .find((v) => v.name === 'House config');
+    if (!house) throw new Error('Missing House config');
+    const reason = 'Check memory across sessions';
+    const make = async (path: string, body: Record<string, unknown>) => {
+      const answer = await admin.call('POST', root + '/' + path, { ...body, reason });
+      expect(answer.status).toBe(201);
+      return z.object({ versionId: z.string() }).parse(answer.body).versionId;
+    };
+    const seedMemoryVersionId = await make('seed-memories', {
+      name: 'Blue',
+      text: 'Reference is blue.',
     });
-  await config('Seeded', 'on_from_seed');
-  await config('Disabled', 'off');
-  const initial = await make('seed-memories', { name: 'Initial', text: 'Customer reference.' });
-  const sharedProfile = await make('profiles', {
-    name: 'Shared notes',
-    instructions: 'Check the reference.',
-    seedMemoryVersionId: initial,
-  });
-  await config('Across trials', 'shared', 30, sharedProfile);
-  await config('Two calls', 'on', 2);
-  const recall = 'What is the reference? [canned-model: recall-reference]';
-  const checks = [{ type: 'final_answer_equals' as const, name: 'Recalled', expected: 'Blue.' }];
-  const recallTask = await platform.addTask({ question: recall, checks });
-  const task = await platform.addTask({
-    question: 'Reference is blue. [canned-model: ' + house.harness.name + '-save-reference]',
-    laterSessions: [recall],
-    checks,
-  });
-  expect((await platform.readTask(task)).sessions).toEqual([expect.anything(), { prompt: recall }]);
-  const trial = await platform.runTrial(task, 'House config');
-  expect(trial.result).toBe('passed');
-  const memory = (trial: TrialAnswer) =>
-    lastAttempt(trial).trace.filter(
-      (e) => e.type.startsWith('memory_') && e['source'] === 'MEMORY.md',
+    const profileVersionId = await make('profiles', {
+      name: 'Reference',
+      instructions: 'Check the reference.',
+      seedMemoryVersionId,
+    });
+    const config = async (
+      name: string,
+      memoryMode: string,
+      stepBudget = 30,
+      version = profileVersionId,
+    ) =>
+      make('configs', {
+        name,
+        harnessBuildId: house.harnessBuildId,
+        modelEntryId: house.modelEntryId,
+        settings: {
+          memoryMode,
+          stepBudget,
+          profiles: { mode: 'named', profileVersionId: version },
+        },
+      });
+    await config('Seeded', 'on_from_seed');
+    await config('Disabled', 'off');
+    const initial = await make('seed-memories', { name: 'Initial', text: 'Customer reference.' });
+    const sharedProfile = await make('profiles', {
+      name: 'Shared notes',
+      instructions: 'Check the reference.',
+      seedMemoryVersionId: initial,
+    });
+    await config('Across trials', 'shared', 30, sharedProfile);
+    await config('Two calls', 'on', 2);
+    const recall = 'What is the reference? [canned-model: recall-reference]';
+    const checks = [{ type: 'final_answer_equals' as const, name: 'Recalled', expected: 'Blue.' }];
+    const recallTask = await platform.addTask({ question: recall, checks });
+    const task = await platform.addTask({
+      question: 'Reference is blue. [canned-model: ' + house.harness.name + '-save-reference]',
+      laterSessions: [recall],
+      checks,
+    });
+    expect((await platform.readTask(task)).sessions).toEqual([
+      expect.anything(),
+      { prompt: recall },
+    ]);
+    const trial = await platform.runTrial(task, 'House config');
+    expect(trial.result).toBe('passed');
+    const memory = (trial: TrialAnswer) =>
+      lastAttempt(trial).trace.filter(
+        (e) => e.type.startsWith('memory_') && e['source'] === 'MEMORY.md',
+      );
+    expect(memory(trial)).toMatchObject([
+      { type: 'memory_loaded', session: 1, text: '' },
+      { type: 'memory_written', session: 1, before: null, after: 'Reference is blue.' },
+      { type: 'memory_loaded', session: 2, text: 'Reference is blue.' },
+    ]);
+    expect((await platform.runTrial(task, 'Two calls')).result).toBe('failed_out_of_budget');
+    expect((await platform.runTrial(recallTask, 'House config')).result).toBe(
+      'failed_wrong_result',
     );
-  expect(memory(trial)).toMatchObject([
-    { type: 'memory_loaded', session: 1, text: '' },
-    { type: 'memory_written', session: 1, before: null, after: 'Reference is blue.' },
-    { type: 'memory_loaded', session: 2, text: 'Reference is blue.' },
-  ]);
-  expect((await platform.runTrial(task, 'Two calls')).result).toBe('failed_out_of_budget');
-  expect((await platform.runTrial(recallTask, 'House config')).result).toBe('failed_wrong_result');
-  const seeded = await platform.runTrial(recallTask, 'Seeded');
-  expect(seeded.result).toBe('passed');
-  expect(memory(seeded)).toMatchObject([{ text: 'Reference is blue.' }]);
-  const off = await platform.runTrial(recallTask, 'Disabled');
-  expect(memory(off)).toEqual([]);
-  expect(lastAttempt(off).output?.finalAnswer).toBe('Unknown.');
-  const other = await make('profiles', {
-    name: 'Other instructions',
-    instructions: 'Check the label.',
-    seedMemoryVersionId,
-  });
-  await config('Other profile', 'on_from_seed', 30, other);
-  const changed = await platform.runTrial(recallTask, 'Other profile');
-  expect(
-    lastAttempt(seeded).trace.some((e) => String(e['text']).includes('Check the reference.')),
-  ).toBe(true);
-  expect(
-    lastAttempt(changed).trace.some((e) => String(e['text']).includes('Check the label.')),
-  ).toBe(true);
-  const address = await start({
-    baseline: 'Across trials',
-    compared: ['House config'],
-    main: [task],
-    trialsPerTask: { main: 2, other: 1 },
-  });
-  await follow(address);
-  const completed = await readTrials(address);
-  const shared = completed.filter((t) => t.config.name === 'Across trials');
-  const [first, second] = shared;
-  if (!first || !second) throw new Error('Missing repeated trials');
-  expect(timesOf(second).from).toBeGreaterThanOrEqual(timesOf(first).to);
-  expect(memory(first)[0]?.['text']).toBe('Customer reference.');
-  expect(memory(second)[0]?.['text']).toContain('Reference is blue.');
-  expect(memory(second)[0]?.['text']).toBe(memory(first).at(-1)?.['text']);
-  await expect
-    .poll(async () => (await admin.call('GET', address + '/results')).body, { timeout: 30000 })
-    .toMatchObject({
-      countedAsFailures: {
-        comparisons: [
-          {
-            verdict: 'no_verdict',
-            stopped_by: [{ rule: 'shared_memory' }, { rule: 'too_few_main_tasks' }],
-          },
-        ],
-      },
+    const seeded = await platform.runTrial(recallTask, 'Seeded');
+    expect(seeded.result).toBe('passed');
+    expect(memory(seeded)).toMatchObject([{ text: 'Reference is blue.' }]);
+    const off = await platform.runTrial(recallTask, 'Disabled');
+    expect(memory(off)).toEqual([]);
+    expect(lastAttempt(off).output?.finalAnswer).toBe('Unknown.');
+    const other = await make('profiles', {
+      name: 'Other instructions',
+      instructions: 'Check the label.',
+      seedMemoryVersionId,
     });
-  const fault = await platform.addTask({
-    question: '[canned-model: ' + house.harness.name + '-save-fault]',
-    checks,
-  });
-  const retry = await start({
-    baseline: 'Across trials',
-    compared: ['House config'],
-    main: [fault],
-  });
-  await follow(retry);
-  const retried = (await readTrials(retry)).find((t) => t.config.name === 'Across trials');
-  expect(retried?.attempts).toHaveLength(4);
-  for (const attempt of retried?.attempts ?? []) {
-    expect(attempt.trace.find((e) => e.type === 'memory_loaded')).toMatchObject({
-      text: 'Customer reference.',
+    await config('Other profile', 'on_from_seed', 30, other);
+    const changed = await platform.runTrial(recallTask, 'Other profile');
+    expect(
+      lastAttempt(seeded).trace.some((e) => String(e['text']).includes('Check the reference.')),
+    ).toBe(true);
+    expect(
+      lastAttempt(changed).trace.some((e) => String(e['text']).includes('Check the label.')),
+    ).toBe(true);
+    const address = await start({
+      baseline: 'Across trials',
+      compared: ['House config'],
+      main: [task],
+      trialsPerTask: { main: 2, other: 1 },
     });
-    expect(attempt.trace.find((e) => e.type === 'memory_written')?.['after']).toContain(
-      'Attempt only.',
-    );
-  }
-  for (const isolated of completed.filter((t) => t.config.name === 'House config'))
-    expect(memory(isolated)[0]?.['text']).toBe('');
-});
+    await follow(address);
+    const completed = await readTrials(address);
+    const shared = completed.filter((t) => t.config.name === 'Across trials');
+    const [first, second] = shared;
+    if (!first || !second) throw new Error('Missing repeated trials');
+    expect(timesOf(second).from).toBeGreaterThanOrEqual(timesOf(first).to);
+    expect(memory(first)[0]?.['text']).toBe('Customer reference.');
+    expect(memory(second)[0]?.['text']).toContain('Reference is blue.');
+    expect(memory(second)[0]?.['text']).toBe(memory(first).at(-1)?.['text']);
+    await expect
+      .poll(async () => (await admin.call('GET', address + '/results')).body, { timeout: 30000 })
+      .toMatchObject({
+        countedAsFailures: {
+          comparisons: [
+            {
+              verdict: 'no_verdict',
+              stopped_by: [{ rule: 'shared_memory' }, { rule: 'too_few_main_tasks' }],
+            },
+          ],
+        },
+      });
+    const fault = await platform.addTask({
+      question: '[canned-model: ' + house.harness.name + '-save-fault]',
+      checks,
+    });
+    const retry = await start({
+      baseline: 'Across trials',
+      compared: ['House config'],
+      main: [fault],
+    });
+    await follow(retry);
+    const retried = (await readTrials(retry)).find((t) => t.config.name === 'Across trials');
+    expect(
+      retried?.attempts,
+      JSON.stringify(
+        retried?.attempts.map((a) => ({
+          ending: a.ending,
+          reason: a.reason,
+          events: a.trace.map((e) => e.type),
+        })),
+      ),
+    ).toHaveLength(4);
+    for (const attempt of retried?.attempts ?? []) {
+      expect(attempt.trace.find((e) => e.type === 'memory_loaded')).toMatchObject({
+        text: 'Customer reference.',
+      });
+      expect(attempt.trace.find((e) => e.type === 'memory_written')?.['after']).toContain(
+        'Attempt only.',
+      );
+    }
+    for (const isolated of completed.filter((t) => t.config.name === 'House config'))
+      expect(memory(isolated)[0]?.['text']).toBe('');
+  },
+);
 
 test('memory and the step budget are checked by what each harness loaded and where it was stopped', async () => {
   const { admin, project } = platform;

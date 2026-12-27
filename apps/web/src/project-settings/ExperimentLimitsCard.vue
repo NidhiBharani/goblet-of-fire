@@ -78,11 +78,12 @@ async function save(): Promise<void> {
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-  <LoadingState v-else-if="!inForce" />
-  <AppCard v-if="inForce && numbers" id="experiment-limits" title="Experiment limits">
+  <AppCard id="experiment-limits" title="Experiment limits">
     <template #aside>The most any experiment may use, in every project</template>
-    <form class="stack" @submit.prevent="save">
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState
+      v-else-if="!inForce || !numbers"
+    />
+    <form v-else class="stack" @submit.prevent="save">
       <div class="fields">
         <FormField
           v-for="limit in numberLimits"

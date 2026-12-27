@@ -114,7 +114,10 @@ export const spendReportSchema = z.object({
   estimate: estimateSchema.nullable(),
   failureSuggestions: z.object({ actualUsd: z.number().nullable() }),
   agentCostOnly: z.boolean(),
-  judge: z.object({ actualUsd: z.number().nullable() }),
+  judge: z.object({
+    estimatedUsd: z.number().nullable().optional(),
+    actualUsd: z.number().nullable(),
+  }),
   agents: z.object({ estimatedUsd: z.number().nullable(), actualUsd: z.number().nullable() }),
   retries: z.object({ estimated: z.literal('Not estimated'), actualUsd: z.number().nullable() }),
   none: z.array(z.string()),
