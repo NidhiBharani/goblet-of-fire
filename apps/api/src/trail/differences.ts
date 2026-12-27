@@ -17,11 +17,17 @@ export interface SourceVersion extends Version {
   config?: Parameters<typeof compareConfigs>[0];
 }
 export function identity({
-  content: _content,
-  config: _config,
-  ...version
+  kind,
+  itemId,
+  itemName,
+  versionId,
+  at,
+  number,
+  startedFromId,
+  savedById,
+  reason,
 }: SourceVersion): Version {
-  return version;
+  return { kind, itemId, itemName, versionId, at, number, startedFromId, savedById, reason };
 }
 
 const hidden = { hidden: true } as const;

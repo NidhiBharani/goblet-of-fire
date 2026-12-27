@@ -235,11 +235,8 @@ test('registration uses the proxy template, requires approval for every assignme
     'GET',
     '/api/projects/' + (await sampleProject(admin)) + '/trail?kind=model_entry&itemId=' + model.id,
   );
-  expect(trail.body).toMatchObject({
-    entries: expect.arrayContaining([
-      expect.objectContaining({ by: null, number: 3, reason: changeWarning }),
-    ]),
-  });
+  const entries = z.object({ entries: z.array(z.unknown()) }).parse(trail.body).entries;
+  expect(entries[0]).toMatchObject({ by: null, number: 3, reason: changeWarning });
   await approve();
   expect((await admin.call('GET', path)).body).toMatchObject({ warning: null });
 });
