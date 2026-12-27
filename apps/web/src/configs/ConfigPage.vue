@@ -28,12 +28,10 @@ function shown(setting: keyof ConfigSettings, value: ConfigSettings[keyof Config
 const settings = computed(() => {
   if (!config.value) return [];
   const { settings } = config.value;
-  return configSettingsSchema
-    .keyof()
-    .options.map((setting) => ({
-      name: settingNames[setting],
-      value: shown(setting, settings[setting]),
-    }));
+  return configSettingsSchema.keyof().options.map((setting) => ({
+    name: settingNames[setting],
+    value: shown(setting, settings[setting]),
+  }));
 });
 </script>
 
