@@ -40,7 +40,7 @@ const results = computed(() =>
         }}<template v-if="results?.taskSetNumber">
           of {{ results.taskSetName ?? 'the task set' }}, version
           {{ results.taskSetNumber }}</template
-        >. {{ counted(report.n.mainTasks, 'main task') }} decide the verdict.
+        >. {{ counted(report.n.mainTasks, 'main task') }} planned.
       </dd>
       <template v-if="results?.reviews.length">
         <dt>Task review</dt>
