@@ -361,7 +361,7 @@ test('never gives the platform key away', async () => {
 
 test('the control interface checks whether the proxy answers without starting a model call', async () => {
   gateway = await TestGateway.start();
-  expect(await gateway.control('GET', '/status/proxy-link')).toEqual({
+  expect(await gateway.control('POST', '/status/proxy-link', {})).toEqual({
     status: 200,
     body: { reachable: true },
   });
@@ -370,7 +370,7 @@ test('the control interface checks whether the proxy answers without starting a 
 
 test('a configured but unreachable proxy link does not answer', async () => {
   gateway = await TestGateway.start({ PROXY_LINK_URL: 'http://127.0.0.1:1/v1' });
-  expect(await gateway.control('GET', '/status/proxy-link')).toEqual({
+  expect(await gateway.control('POST', '/status/proxy-link', {})).toEqual({
     status: 200,
     body: { reachable: false },
   });

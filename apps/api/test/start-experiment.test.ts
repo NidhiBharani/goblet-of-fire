@@ -17,6 +17,7 @@ const anyId: unknown = expect.any(String);
 const testPassword = newPassword();
 
 /** There is no orchestrator here, so what is started stays as the start left it. */
+const anyText: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -551,4 +552,33 @@ test('a draft gives the inputs for estimates of unsaved choices and the lock kee
     concurrentTrials: 1,
   });
   expect(changed.body).toMatchObject({ estimate: { seconds: 35.625 }, concurrentTrials: 1 });
+});
+
+test('a saved plan and the single trial both recheck a family edit before starting', async () => {
+  const path = '/api/capability-entries/model_family/deepseek/versions';
+  const draft = await makeDraft(engineer, project, small);
+  const versions = await versionsToRun(admin, project);
+  const first = z
+    .array(z.object({ entry: z.looseObject({ settings: z.record(z.string(), z.json()) }) }))
+    .parse((await admin.call('GET', path)).body)[0];
+  if (!first) throw new Error('Missing family');
+  const entry = {
+    ...first.entry,
+    settings: { ...first.entry.settings, tool_calls: { support: 'unknown' } },
+  };
+  const edit = await admin.call('POST', path, {
+    baseNumber: 1,
+    entry,
+    reason: 'Tool calls under review',
+  });
+  expect(edit.status).toBe(201);
+  const refusals: unknown = expect.arrayContaining([
+    expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
+  ]);
+  const refusal = { status: 400, body: { refusals } };
+  expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
+  expect(
+    await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
+  ).toMatchObject(refusal);
+  expect((await readExperiment(engineer, draft)).state).toBe('draft');
 });

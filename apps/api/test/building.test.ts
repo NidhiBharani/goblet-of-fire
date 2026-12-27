@@ -1,6 +1,4 @@
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -340,13 +338,13 @@ test('a config locks each agent’s current profile and supplies all Settings de
   const profileVersionId = profiles[0]?.versionId;
   const settings = {
     temperature: 0.6,
-    thinkingEffort: 'high',
+    thinkingEffort: 'none',
     maxOutputTokens: 2000,
     stepBudget: 11,
     tokenBudget: 5000,
     memoryMode: 'off',
-    skills: 'profile_only',
-    tools: ['files', 'terminal'],
+    skills: 'own_and_profile',
+    tools: null,
     profiles: { mode: 'named', profileVersionId },
   };
   expect(await make(path, { ...input, name: 'Custom', settings })).toMatchObject({ settings });
@@ -509,47 +507,60 @@ async function withMemory(check: (visitor: Visitor) => Promise<void>) {
     .parse(await read('/api/harness-builds'))
     .find((b) => b.id === harnessBuildId);
   if (!build) throw new Error('No build');
-  const root = mkdtempSync(join(tmpdir(), 'b3-configs-'));
-  try {
-    mkdirSync(join(root, build.name));
-    writeFileSync(
-      join(root, build.name, 'capabilities.json'),
-      JSON.stringify({
-        kind: 'adapter',
-        name: build.name,
-        harness_versions: [build.version],
-        settings: {
-          memory_mode: {
-            support: 'yes',
-            values: ['on', 'on_from_seed', 'shared', 'off'],
-            max_characters: 10,
-          },
-          skills: { support: 'yes' },
+  const path = '/api/capability-entries/adapter/' + build.name + '/versions';
+  const [latest] = capabilityVersionSchema.array().parse(await read(path));
+  if (latest?.entry.kind !== 'adapter') throw new Error('Missing adapter');
+  const original = latest.entry;
+  const save = (entry: typeof original, baseNumber: number) =>
+    make(path, { entry, baseNumber, reason });
+  await save({ ...original, harness_versions: [build.version + '-second'] }, latest.number);
+  await save(
+    {
+      ...original,
+      harness_versions: [build.version],
+      settings: {
+        ...original.settings,
+        memory_mode: {
+          support: 'yes',
+          applied_by: 'adapter',
+          source: 'https://docs.example/memory',
+          values: ['on', 'on_from_seed', 'shared', 'off'],
+          max_characters: 10,
         },
-      }),
-    );
-    mkdirSync(join(root, 'second-build'));
-    writeFileSync(
-      join(root, 'second-build', 'capabilities.json'),
-      JSON.stringify({
-        kind: 'adapter',
-        name: build.name,
-        harness_versions: [build.version + '-second'],
-        settings: { memory_mode: { support: 'no', reason: 'No built-in memory.' } },
-      }),
-    );
-    const started = await platform.startApi({ env: { HARNESSES_FOLDER: root } });
-    try {
-      const visitor = new Visitor(started.origin);
-      visitor.cookie = admin.cookie;
-      await check(visitor);
-    } finally {
-      await started.app.close();
-    }
+      },
+    },
+    latest.number + 1,
+  );
+  try {
+    await check(admin);
   } finally {
-    rmSync(root, { recursive: true });
+    await save(original, latest.number + 2);
   }
 }
+
+test('a config and a new version both refuse memory on a build without it', async () => {
+  const path = sample + '/configs';
+  const input = { ...(await parts()), name: 'Memory check', reason };
+  const first = config.parse(await make(path, input));
+  const refusal = {
+    status: 400,
+    body: {
+      refusals: [{ setting: 'memoryMode', reason: matching(/memory/i), instead: 'Use off.' }],
+    },
+  };
+  expect(
+    await admin.call('POST', path, { ...input, settings: { memoryMode: 'on' } }),
+  ).toMatchObject(refusal);
+  expect(
+    await admin.call('POST', path + '/' + first.configId + '/versions', {
+      harnessBuildId: first.harnessBuildId,
+      modelEntryId: first.modelEntryId,
+      configVersionId: first.versionId,
+      settings: { ...first.settings, memoryMode: 'shared' },
+      reason,
+    }),
+  ).toMatchObject(refusal);
+});
 
 test('a harness with memory starts from seed when available and shares only when explicitly asked', async () => {
   await withMemory(async (visitor) => {
@@ -595,7 +606,8 @@ test('profile support lists missing parts and flags seed memory over the build l
       expect.objectContaining({
         harnessBuildId: build.harnessBuildId,
         seedMemory: false,
-        skills: true,
+        // Its adapter does not take skills yet.
+        skills: false,
         instructions: true,
       }),
     ]),

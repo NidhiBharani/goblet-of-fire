@@ -1,5 +1,6 @@
-import { Controller, Get, Inject } from '@nestjs/common';
-import { SETTINGS, type Settings, type Upstream } from './settings.js';
+import { Body, Controller, Get, HttpCode, Inject, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { linkSchema, SETTINGS, upstreamFor, type Settings, type Upstream } from './settings.js';
 
 @Controller('status')
 export class StatusController {
@@ -11,10 +12,13 @@ export class StatusController {
     return { proxy_link: this.settings.upstream.kind };
   }
 
-  /** Ask for the model list with the same key, without calling a model. */
-  @Get('proxy-link')
-  async check(): Promise<{ reachable: boolean }> {
-    const { upstream } = this.settings;
+  /** Asks the link that trials use for its model list, without calling a model. */
+  @Post('proxy-link')
+  @HttpCode(200)
+  async check(@Body() body: unknown): Promise<{ reachable: boolean }> {
+    const parsed = z.object({ link: linkSchema.optional() }).safeParse(body);
+    if (!parsed.success) return { reachable: false };
+    const upstream = upstreamFor(this.settings, parsed.data.link);
     if (upstream.kind === 'not_set') return { reachable: false };
     try {
       const response = await fetch(`${upstream.url}/models`, {

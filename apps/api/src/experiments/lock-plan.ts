@@ -1,3 +1,4 @@
+import { trialVersions } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
 import { toJson } from '../database/to-json.js';
@@ -39,6 +40,8 @@ export async function lockPlan(
     baselineId ?? [],
     compared.map(({ configVersionId }) => configVersionId),
   ].flat();
+  const snapshots = new Map<string, Awaited<ReturnType<typeof trialVersions>>>();
+  for (const id of configVersionIds) snapshots.set(id, await trialVersions(transaction, id));
   const runs = await transaction.run.createManyAndReturn({
     data: configVersionIds.map((configVersionId, before) => ({
       projectId,
@@ -77,6 +80,7 @@ export async function lockPlan(
     const versions = {
       configVersionId,
       taskVersionId,
+      ...snapshots.get(configVersionId),
       profileVersionId: profileFor(configVersionId, taskVersionId),
     };
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];

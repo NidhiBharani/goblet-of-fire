@@ -25,6 +25,7 @@ export interface AttemptToRun {
   reach: Reach;
   limits: AttemptLimits;
   spec: CommonSpec;
+  thinkingParam: string;
 }
 
 export interface Ended {
@@ -85,7 +86,14 @@ export class AttemptRunner {
     await this.containers.removeNetwork(attemptId);
   }
 
-  private async start({ id, image, reach, limits, spec }: AttemptToRun): Promise<void> {
+  private async start({
+    id,
+    image,
+    reach,
+    limits,
+    spec,
+    thinkingParam,
+  }: AttemptToRun): Promise<void> {
     const egress = goesOut(reach);
     // An orchestrator that stopped half way through this may have left some of it.
     await this.cleanUp(id);
@@ -94,6 +102,7 @@ export class AttemptRunner {
     const { settings, step_budget, token_budget } = spec;
     const trialToken = await this.gateway.issue({
       attempt: id,
+      thinking_param: thinkingParam,
       network,
       settings,
       step_budget,
@@ -185,6 +194,7 @@ export class AttemptRunner {
     const networkUse = await this.readNetworkUse(attempt);
     const output = await this.containers.readOutput(id);
     const ending = decideEnding({
+      requested: spec.settings,
       record,
       exitCode: container.exitCode,
       outOfMemory: container.outOfMemory,

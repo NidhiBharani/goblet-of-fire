@@ -31,6 +31,7 @@ export class TestGateway {
     private readonly gateway: Gateway,
     /** Every try that reached the proxy link, in order. */
     readonly tries: Try[],
+    readonly cannedAddress: string,
     private readonly closeModel: () => Promise<void>,
   ) {}
 
@@ -51,7 +52,7 @@ export class TestGateway {
       ...env,
     });
     const gateway = await startReachable(settings);
-    return new TestGateway(gateway, tries, async () => {
+    return new TestGateway(gateway, tries, wire.url + '/v1', async () => {
       await wire.close();
       await model.close();
     });

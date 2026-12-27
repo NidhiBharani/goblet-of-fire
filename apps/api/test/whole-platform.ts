@@ -283,10 +283,10 @@ export class WholePlatform {
   async migrateModelCallsAgain(): Promise<void> {
     await this.useDatabase(async (database) =>
       database.$transaction([
-        database.$executeRaw`DROP TABLE "ModelCall"`,
+        database.$executeRaw`DROP TABLE "ModelCall", "PlatformModelCall"`,
         database.$executeRaw`DROP TYPE "ModelCallPurpose", "ModelCallEnding"`,
         database.$executeRaw`
-          DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261227110000_model_calls'`,
+          DELETE FROM "_prisma_migrations" WHERE "migration_name" IN ('20261227110000_model_calls','20261228006805_platform_calls')`,
       ]),
     );
     await this.compose('run', '--rm', '--no-deps', 'migrate');

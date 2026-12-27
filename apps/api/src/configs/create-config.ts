@@ -1,3 +1,4 @@
+import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import type { AdapterSettings } from './adapter-settings.js';
 import { contentHash } from '../content-hash.js';
 import type { HarnessBuild, ModelEntry, Prisma } from '../generated/prisma/client.js';
@@ -34,6 +35,15 @@ export async function createConfig(
       version.harnessBuild,
       settings.profiles,
     );
+  if (adapters) {
+    refuseInvalid(
+      await checkConfig(database, {
+        harnessBuildId: version.harnessBuild.id,
+        modelEntryId: version.modelEntry.id,
+        settings,
+      }),
+    );
+  }
   return storeLockedConfig(database, {
     projectId,
     createdById,

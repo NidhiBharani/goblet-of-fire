@@ -41,11 +41,13 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   const save = page.getByRole('button', { name: 'Save draft' });
   await save.click();
   await expect(setting('Reason')).toBeFocused();
-  await setting('Reason').fill('To see what temperature does');
+  // Temperature on this model only takes effect with thinking off.
+  await setting('Thinking effort').selectOption('none');
+  await setting('Reason').fill('To see what temperature does with thinking off');
   await save.click();
   await expect(page.getByRole('status')).toHaveText('Saved');
   await expect(grid.getByRole('columnheader').last()).toContainText('Fewer steps, version 2');
-  await expect(changed).toHaveText('Temperature');
+  await expect(changed).toContainText('Temperature, thinking effort');
 
   await tabs.getByRole('link', { name: 'Plan' }).click();
   await page.reload();
@@ -55,7 +57,9 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
     'House config, version 1',
   );
-  await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toHaveText('Temperature');
+  await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toContainText(
+    'Temperature, thinking effort',
+  );
 });
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });

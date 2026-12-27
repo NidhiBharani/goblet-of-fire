@@ -1,0 +1,117 @@
+import { configSettingsSchema } from '../configs/config.schema.js';
+import { refusals, type Refusal } from './allowed-options.js';
+import { BadRequestException } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
+import { allowedOptions } from './allowed-options.js';
+import { adapterSchema, familySchema, pairSchema } from './capabilities.schema.js';
+
+export interface Selection {
+  harnessBuildId: string;
+  modelEntryId: string;
+}
+export async function adapterEntry(
+  database: Prisma.TransactionClient,
+  build: { name: string; version: string },
+) {
+  const adapters = await database.capabilityEntry.findMany({
+    where: { kind: 'adapter', name: build.name },
+    orderBy: { number: 'desc' },
+  });
+  return adapters.find((row) => row.harnessVersions.includes(build.version)) ?? adapters[0];
+}
+
+export async function configOptions(
+  database: Prisma.TransactionClient,
+  { harnessBuildId, modelEntryId }: Selection,
+) {
+  const [build, model] = await Promise.all([
+    database.harnessBuild.findUnique({ where: { id: harnessBuildId } }),
+    database.modelEntry.findUnique({
+      where: { id: modelEntryId },
+      include: { currentVersion: true },
+    }),
+  ]);
+  if (!build || !model?.currentVersion)
+    throw new BadRequestException('Choose an installed build and a registered model.');
+  const [chosen, pairs] = await Promise.all([
+    adapterEntry(database, build),
+    database.capabilityEntry.findMany({
+      where: { kind: 'pair' },
+      distinct: ['name'],
+      orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
+    }),
+  ]);
+  if (!chosen)
+    throw new BadRequestException('No adapter entry. Choose a harness with a capability entry.');
+  const adapter = adapterSchema.parse(chosen.entry);
+  const version = model.currentVersion;
+  const family = familySchema.parse(version.capabilities);
+  const overrides = pairs
+    .map((row) => ({ id: row.id, entry: pairSchema.parse(row.entry) }))
+    .filter(({ entry }) => entry.adapter === adapter.name);
+  const pair =
+    overrides.find((p) => p.entry.model === model.name) ??
+    overrides.find((p) => p.entry.model === version.family);
+  const options = allowedOptions({ adapter, model: family, pair: pair?.entry ?? null });
+  for (const [setting, limit] of [
+    ['maxOutputTokens', version.maxOutputTokens],
+    ['contextWindow', version.contextWindow],
+  ] as const) {
+    const option = options[setting];
+    if (option && limit !== null) option.max = Math.min(option.max ?? limit, limit);
+  }
+  return {
+    options,
+    model,
+    adapterEntryId: chosen.id,
+    modelEntryVersionId: version.id,
+    pairEntryId: pair?.id ?? null,
+  };
+}
+
+interface Config extends Selection {
+  settings: Record<string, unknown>;
+}
+
+async function inspectConfig(database: Prisma.TransactionClient, config: Config) {
+  const reasons: Refusal[] = [];
+  const selected = await configOptions(database, config);
+  const { model, options, adapterEntryId, modelEntryVersionId, pairEntryId } = selected;
+  if (model.state !== 'approved')
+    reasons.push({
+      setting: 'modelEntryId',
+      reason: model.name + ' is ' + model.state + '.',
+      instead: 'Choose an approved model.',
+    });
+  if (!options.toolCalls?.allowed)
+    reasons.push({
+      setting: 'toolCalls',
+      reason: options.toolCalls?.reason ?? 'Tool calls are unknown.',
+      instead: 'Choose a model that can call tools on Chat Completions.',
+    });
+  reasons.push(...refusals(options, config.settings));
+  return { reasons, versions: { adapterEntryId, modelEntryVersionId, pairEntryId } };
+}
+
+export async function checkConfig(database: Prisma.TransactionClient, config: Config) {
+  return (await inspectConfig(database, config)).reasons;
+}
+
+export function refuseInvalid(reasons: Refusal[]) {
+  if (reasons.length)
+    throw new BadRequestException({
+      statusCode: 400,
+      message: reasons.map((r) => r.setting + ' — ' + r.reason + ' ' + r.instead).join(' '),
+      refusals: reasons,
+    });
+}
+
+export async function trialVersions(database: Prisma.TransactionClient, configVersionId: string) {
+  const config = await database.configVersion.findUniqueOrThrow({ where: { id: configVersionId } });
+  const checked = await inspectConfig(database, {
+    ...config,
+    settings: configSettingsSchema.parse(config.settings),
+  });
+  refuseInvalid(checked.reasons);
+  return checked.versions;
+}

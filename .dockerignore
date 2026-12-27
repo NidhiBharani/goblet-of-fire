@@ -1,6 +1,7 @@
 .git
 .claude
 docs
+!docs/reference/capability-map/**
 e2e
 **/.env*
 **/node_modules
