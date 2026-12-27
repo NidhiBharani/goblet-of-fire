@@ -56,6 +56,11 @@ export const router = createRouter({
       component: () => import('./access/PermissionRequiredPage.vue'),
     },
     {
+      path: '/adapters',
+      component: () => import('./models/AdaptersPage.vue'),
+      meta: { opensTo: { permission: 'adapter.view' } },
+    },
+    {
       path: '/models/:id',
       props: true,
       component: () => import('./models/ModelEntryPage.vue'),

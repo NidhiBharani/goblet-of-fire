@@ -1,3 +1,4 @@
+import { manifests } from '../compose.js';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 
@@ -73,5 +74,58 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await page.getByLabel('Model, Baseline').selectOption({ label: 'acme-large-2' });
   await expect(page.getByLabel('Model, Baseline').locator('option:checked')).toHaveText(
     'acme-large-2',
+  );
+});
+
+test('an admin edits the capability map and reinstalls an unused harness build', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  await page.getByRole('link', { name: 'Harness adapters' }).click();
+  const map = page.getByRole('table').first();
+  await expect(map.getByRole('columnheader')).toHaveCount(manifests().length + 1);
+  await expect(map.getByRole('button', { name: 'Not available' }).first()).toBeDisabled();
+  const header = map.getByRole('columnheader').nth(1);
+  await header.getByRole('button', { name: 'Edit JSON' }).click();
+  const dialog = page.getByRole('dialog');
+  const json = dialog.getByLabel('Capability JSON');
+  const before = await json.inputValue();
+  await json.fill('{');
+  await dialog.getByLabel('Reason').fill('Document the supported settings');
+  await dialog.getByRole('button', { name: 'Save version' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('position');
+  await json.fill(before.replace(/^{/, '{"note":"Settings reviewed",'));
+  await dialog.getByRole('button', { name: 'Save version' }).click();
+  await expect(header).toContainText('v2');
+  const row = page.getByRole('row');
+  await expect(
+    row.filter({ hasText: 'House config' }).getByRole('button', { name: 'Remove' }).first(),
+  ).toBeDisabled();
+  const unused = row.filter({ hasText: 'Not in use' }).first();
+  const version = await unused.getByRole('cell').first().innerText();
+  await unused.getByRole('button', { name: 'Remove' }).click();
+  await expect(row.filter({ hasText: 'Not in use' }).filter({ hasText: version })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Install version' }).click();
+  await expect(dialog).toContainText('harness folder and restart');
+  await dialog.getByRole('button', { name: 'Install', exact: true }).click();
+  await expect(row.filter({ hasText: version }).first()).toContainText('checks');
+  await page.getByRole('link', { name: 'Experiment limits' }).click();
+  await expect(page.getByRole('heading', { name: 'Experiment limits' })).toBeVisible();
+});
+
+test('an engineer can inspect models and adapters without editing them', async ({ page }) => {
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Models' }).click();
+  await expect(page.getByLabel('Judge', { exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Proxy link|Add model|Sync models/ })).toHaveCount(
+    0,
+  );
+  await page.getByRole('link', { name: 'deepseek-v4-pro' }).click();
+  await expect(page.getByLabel('Capability JSON')).not.toBeEditable();
+  await expect(page.getByRole('button', { name: /Approve|Disable|Save version/ })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Harness adapters' }).click();
+  await expect(page.getByRole('heading', { name: 'Installed versions' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Install version|Edit JSON|Remove/ })).toHaveCount(
+    0,
   );
 });
