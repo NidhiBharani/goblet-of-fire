@@ -123,7 +123,7 @@ test('the lock keeps its time, and no part of the plan changes after it', async 
       expect(await visitor.call('PUT', address, body), part).toMatchObject({
         status: 409,
         body: {
-          message: `The plan was locked at ${locked.lock?.at ?? ''}, when the run started. Only the concurrent trials can still change. Copy the experiment to change anything else.`,
+          message: `The plan was locked at ${locked.lock?.at ?? ''}, when the run started. Only the spending cap and concurrent trials can still change. Copy the experiment to change anything else.`,
         },
       });
     }
