@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import DataTable from '../ui/DataTable.vue';
 import type { AgentSummary } from '@goblet/api/agent';
 import { plannedComparisons, type Plan } from '@goblet/api/plan';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { measureNames, type TaskVersionSummary } from '@goblet/api/task';
 import { computed, ref } from 'vue';
+import AppCard from '../ui/AppCard.vue';
+import CheckOption from '../ui/CheckOption.vue';
+import DataTable from '../ui/DataTable.vue';
+import FormField from '../ui/FormField.vue';
+import { counted } from '../ui/words';
 
 /** The agents an experiment covers, and which of their tasks it uses. */
 const props = defineProps<{
@@ -100,55 +104,51 @@ const eligible = computed(() =>
 const size = computed(() => {
   const { configCount, mainTaskCount, otherTaskCount, trialCount } = props.review;
   const { main, other } = plan.value.trialsPerTask;
-  const counted = (count: number, noun: string) =>
-    `${count.toLocaleString('en')} ${noun}${count === 1 ? '' : 's'}`;
   const tasks = `(${counted(mainTaskCount, 'main task')} × ${counted(main, 'trial')} + ${counted(otherTaskCount, 'other task')} × ${counted(other, 'trial')})`;
   return `${counted(configCount, 'config')} × ${tasks} = ${counted(trialCount, 'trial')}`;
 });
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="agents">
-    <h2 id="agents">Agents</h2>
-    <div class="agents">
-      <label v-for="{ id, name, taskCount } in agents" :key="id" class="pick">
-        <input
-          type="checkbox"
-          :checked="plan.agentIds.includes(id)"
-          @change="cover(id, checkedOf($event))"
-        />
-        <b>{{ name }}</b>
-        <span class="muted">{{ taskCount }} {{ taskCount === 1 ? 'task' : 'tasks' }}</span>
-      </label>
+  <AppCard title="Agents">
+    <div class="fields">
+      <CheckOption
+        v-for="{ id, name, taskCount } in agents"
+        :key="id"
+        :name="name"
+        :note="counted(taskCount, 'task')"
+        :checked="plan.agentIds.includes(id)"
+        @change="cover(id, checkedOf($event))"
+      />
     </div>
     <template v-if="plan.compared.length">
       <h3>Separate verdicts by agent</h3>
       <p class="muted">
-        Each needs at least 10 main tasks and adds one comparison to the Holm correction. Planned
-        comparisons · {{ plannedComparisons(plan) }}
+        Each needs at least 10 main tasks and adds one comparison to the Holm correction.
+        {{ counted(plannedComparisons(plan), 'planned comparison') }}.
       </p>
-      <div v-for="agent in eligible" :key="agent.id" class="agents">
-        <label v-for="config in plan.compared" :key="config.configVersionId" class="pick">
-          <input
-            type="checkbox"
+      <div v-if="eligible.length" class="fields">
+        <template v-for="agent in eligible" :key="agent.id">
+          <CheckOption
+            v-for="config in plan.compared"
+            :key="config.configVersionId"
+            :name="agent.name"
+            :note="config.label"
             :checked="config.verdictAgentIds?.includes(agent.id) ?? false"
             @change="requestFor(config, agent.id, $event)"
           />
-          {{ agent.name }} · {{ config.label }}</label
-        >
+        </template>
       </div>
+      <p v-else class="muted">No chosen agent has 10 main tasks.</p>
     </template>
-  </section>
-  <section class="card stack" aria-labelledby="tasks">
-    <h2 id="tasks">Tasks</h2>
+  </AppCard>
+  <AppCard title="Tasks">
     <p>Main tasks decide the verdict. The others check for regressions.</p>
-    <div class="numbers">
-      <div>
-        <label for="main-trials">Trials per main task</label>
+    <div class="fields numbers">
+      <FormField v-slot="{ field }" label="Trials per main task">
         <input
-          id="main-trials"
+          v-bind="field"
           v-model.number="plan.trialsPerTask.main"
-          class="input"
           type="number"
           min="1"
           step="1"
@@ -164,13 +164,11 @@ const size = computed(() => {
         >
           Changed · Reset to {{ review.settings.trialsPerMainTask.reset.value }}
         </button>
-      </div>
-      <div>
-        <label for="other-trials">Trials per other task</label>
+      </FormField>
+      <FormField v-slot="{ field }" label="Trials per other task">
         <input
-          id="other-trials"
+          v-bind="field"
           v-model.number="plan.trialsPerTask.other"
-          class="input"
           type="number"
           min="1"
           step="1"
@@ -186,18 +184,17 @@ const size = computed(() => {
         >
           Changed · Reset to {{ review.settings.trialsPerOtherTask.reset.value }}
         </button>
-      </div>
-      <div>
-        <label for="tag">Tag</label>
-        <select id="tag" v-model="tag">
+      </FormField>
+      <FormField v-slot="{ field }" label="Tag">
+        <select v-bind="field" v-model="tag">
           <option :value="undefined">All</option>
           <option v-for="name in tags" :key="name" :value="name">{{ name }}</option>
         </select>
-      </div>
-      <p class="size">{{ size }}</p>
+      </FormField>
     </div>
+    <p>{{ size }}</p>
     <p v-if="covered.length === 0" class="muted">Tasks appear once an agent is chosen.</p>
-    <DataTable v-else class="list" :min-width="640">
+    <DataTable v-else class="list" :min-width="600" :max-rows="8">
       <thead>
         <tr>
           <th scope="col">
@@ -223,10 +220,9 @@ const size = computed(() => {
             </label>
           </th>
           <th scope="col">Task</th>
-          <th scope="col">Version</th>
+          <th scope="col" class="number">Version</th>
           <th scope="col">Agent</th>
-          <th scope="col">Focus</th>
-          <th scope="col">Measures</th>
+          <th scope="col">Tags</th>
         </tr>
       </thead>
       <tbody>
@@ -248,73 +244,49 @@ const size = computed(() => {
             />
           </td>
           <th scope="row">{{ task.name }}</th>
-          <td>{{ task.number }}</td>
+          <td class="number">{{ task.number }}</td>
           <td>{{ task.agent.name }}</td>
-          <td>{{ task.tags.focus }}</td>
-          <td>{{ measureNames[task.tags.measures] }}</td>
+          <td>
+            {{ task.tags.focus }}
+            <p class="muted">{{ measureNames[task.tags.measures] }}</p>
+          </td>
         </tr>
       </tbody>
     </DataTable>
-  </section>
+    <p v-if="covered.length" class="muted">
+      {{ counted(shown.length, 'task') }} shown, {{ shown.filter(isUsed).length }} used,
+      {{ shown.filter(isMain).length }} main
+    </p>
+  </AppCard>
 </template>
 
 <style scoped>
-.agents,
-.numbers {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 8px 14px;
-}
-
-.pick,
-.box {
-  display: inline-flex;
-  align-items: center;
+.fields {
+  --field-width: 240px;
   gap: 8px;
 }
 
-.pick {
-  min-height: 30px;
-  padding: 0 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.pick b {
-  font-weight: 600;
-}
-
-.numbers label {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--muted);
-}
-
-.numbers .input {
-  width: 130px;
-}
-
-.size {
-  padding-bottom: 6px;
+.numbers {
+  --field-width: 130px;
+  gap: 10px 14px;
 }
 
 .list {
-  max-height: 420px;
-  overflow-y: auto;
+  --lines: 2;
 }
 
-input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
+.box {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 
-@media (max-width: 860px) {
-  .pick {
-    min-height: 44px;
-  }
+/* A box in a cell is as high as its line, so that every row is of one height. */
+td > input {
+  display: block;
+}
+
+tbody > tr > * {
+  white-space: nowrap;
 }
 </style>

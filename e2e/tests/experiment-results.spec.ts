@@ -664,9 +664,10 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await button('Save setup').click();
   await expect(page.getByText('Setup saved · Step budgets')).toBeVisible();
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await button('New experiment').click();
   await page.getByLabel('Saved setup').selectOption({ label: 'Step budgets' });
   await page.getByLabel('Name', { exact: true }).fill('Equal outcomes');
-  await button('New experiment').click();
+  await button('Create draft').click();
   await expect(page.getByLabel('Expected outcome')).toHaveValue('');
   await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('1. deepseek-v4-pro');
   await page.getByLabel('Expected outcome').fill('More steps have no effect.');

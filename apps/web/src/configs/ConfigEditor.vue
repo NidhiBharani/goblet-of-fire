@@ -15,14 +15,20 @@ import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
 import { queryClient } from '../api/query-client';
 import { useAction } from '../api/use-action';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormRow from '../ui/FormRow.vue';
+import FormField from '../ui/FormField.vue';
+import OptionCards from '../ui/OptionCards.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import ValueChange from '../ui/ValueChange.vue';
+import { counted, harnessName, inWords } from '../ui/words';
 import Differences from './ConfigDifferences.vue';
 import PairSupport from './PairSupport.vue';
 import SettingControl from './SettingControl.vue';
-import type { ProfileName } from './coverage';
+import { memoryNames, type ProfileName } from './coverage';
 import { compatible, defaultMemory, fields, type Pair } from './options';
 
 const props = defineProps<{
@@ -102,9 +108,64 @@ function update(next: ConfigSettings) {
   if (next.memoryMode !== settings.value.memoryMode) autoMemory = false;
   settings.value = options.value ? applyDefaults(next, options.value) : next;
 }
-function selectHarness(event: Event) {
-  if (event.target instanceof HTMLSelectElement) buildId.value = newest(event.target.value);
-}
+const nextNumber = computed(
+  () =>
+    1 +
+    Math.max(
+      0,
+      ...props.versions
+        .filter((v) => v.configId === props.source?.configId)
+        .map(({ number }) => number),
+    ),
+);
+const harnesses = computed(() =>
+  [...new Set(props.builds.map((b) => b.name))].map((name) => {
+    const { length } = props.builds.filter((b) => b.name === name);
+    return { value: name, name: harnessName(name), text: counted(length, 'installed version') };
+  }),
+);
+/** Newest first. */
+const versionsOfHarness = computed(() =>
+  props.builds
+    .filter((b) => b.name === harness.value)
+    .toReversed()
+    .map(({ id, version }, index) => ({
+      value: id,
+      name: version,
+      text: index === 0 ? 'Latest' : 'Previous',
+    })),
+);
+const modelChoices = computed(() =>
+  props.models.map(({ id, name, state }) => ({
+    value: id,
+    name,
+    text: 'Approved',
+    locked: state === 'approved' ? undefined : inWords(state),
+  })),
+);
+/** What is not chosen from cards. The tools need a row of their own, so they come last. */
+const singleSettings = [
+  ...fields.filter((one) => one !== 'memoryMode' && one !== 'tools'),
+  'tools' as const,
+];
+const memoryTexts: Record<ConfigSettings['memoryMode'], string> = {
+  on: 'Kept within one trial',
+  on_from_seed: 'Starts with the profile’s seed memory',
+  shared: 'Carries over between trials',
+  off: 'Nothing is stored',
+};
+const memoryChoices = computed(() => {
+  const memory = options.value?.memoryMode;
+  return configSettingsSchema.shape.memoryMode.unwrap().options.map((value) => ({
+    value,
+    name: memoryNames[value],
+    text: memoryTexts[value],
+    locked:
+      value === 'off' || (memory?.allowed && (memory.values?.includes(value) ?? true))
+        ? undefined
+        : (memory?.reason ?? 'Support is unknown.'),
+  }));
+});
 const pending = ref(!!props.draft);
 let draftId: string | undefined;
 function resume() {
@@ -187,15 +248,22 @@ function save(publish: boolean) {
 <template>
   <PageHead :title="source?.name ?? 'New config'">
     <template #breadcrumb
-      ><RouterLink :to="root + '/configs'">Configs</RouterLink> / Settings</template
+      ><RouterLink :to="root + '/configs'">Configs</RouterLink> /
+      <RouterLink v-if="source" :to="root + '/configs/' + source.versionId">{{
+        source.name
+      }}</RouterLink><template v-else>New config</template></template
     >
-    <StateBadge tone="neutral">Private draft</StateBadge
-    ><span v-if="source">Based on version {{ source.number }}</span>
+    <template #state><StateBadge tone="neutral" sign="waiting">Private draft</StateBadge></template>
+    <span v-if="source" class="muted"
+      >Version {{ nextNumber }}, based on version {{ source.number }}</span
+    >
     <template #actions
       ><div class="page-actions">
+        <span v-if="notice" class="muted" role="status">{{ notice }}</span>
         <button
           v-if="source"
           class="button"
+          type="button"
           :disabled="busy || pending || !options"
           @click="save(false)"
         >
@@ -219,82 +287,113 @@ function save(publish: boolean) {
       </div></template
     >
   </PageHead>
-  <div v-if="pending" class="card page-actions">
+  <AppNote v-if="pending" tone="warn">
     A private draft already exists.
-    <button
-      v-if="draft?.basedOnVersionId === source?.versionId && saved"
-      class="button"
-      @click="resume"
-    >
-      Resume draft
-    </button>
-    <RouterLink v-else class="link" :to="root + '/configs/' + draft?.basedOnVersionId + '/edit'"
-      >Open draft</RouterLink
-    >
-    <button class="button" @click="pending = false">Replace draft on save</button>
-  </div>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote><span v-if="notice" role="status">{{
-    notice
-  }}</span>
+    <template #actions>
+      <button
+        v-if="draft?.basedOnVersionId === source?.versionId && saved"
+        class="button"
+        type="button"
+        @click="resume"
+      >
+        Resume draft
+      </button>
+      <RouterLink v-else class="button" :to="root + '/configs/' + draft?.basedOnVersionId + '/edit'"
+        >Open draft</RouterLink
+      >
+      <button class="button" type="button" @click="pending = false">Replace draft on save</button>
+    </template>
+  </AppNote>
+  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <form id="config-editor" class="columns" @submit.prevent="save(true)">
-    <section class="card">
-      <h2>Settings</h2>
-      <FormRow v-if="!source" v-slot="{ labelledBy }" label="Config name"
-        ><input v-model.trim="name" class="input" required :aria-labelledby="labelledBy"
-      /></FormRow>
-      <FormRow v-slot="{ labelledBy }" label="Harness"
-        ><select :value="harness" :aria-labelledby="labelledBy" @change="selectHarness">
-          <option v-for="h in new Set(builds.map((b) => b.name))" :key="h">{{ h }}</option>
-        </select></FormRow
-      >
-      <FormRow v-slot="{ labelledBy }" label="Harness version" :error="errors.harnessBuildId"
-        ><select v-model="buildId" :aria-labelledby="labelledBy" required>
-          <option
-            v-for="build in builds.filter((b) => b.name === harness)"
-            :key="build.id"
-            :value="build.id"
+    <div class="column">
+      <AppCard v-if="!source" title="Name">
+        <FormField v-slot="{ field }" label="Config name"
+          ><input v-bind="field" v-model.trim="name" required
+        /></FormField>
+      </AppCard>
+      <section class="card choices" aria-label="Harness, model and memory">
+        <div class="choice">
+          <h2>Harness</h2>
+          <OptionCards
+            label="Harness"
+            :options="harnesses"
+            :chosen="harness"
+            @choose="buildId = newest($event)"
+          />
+        </div>
+        <div class="choice">
+          <h2>Harness version</h2>
+          <OptionCards
+            label="Harness version"
+            :options="versionsOfHarness"
+            :chosen="buildId"
+            @choose="buildId = $event"
+          />
+          <StateLine v-if="errors.harnessBuildId" class="refusal" tone="bad">{{
+            errors.harnessBuildId
+          }}</StateLine>
+        </div>
+        <div class="choice">
+          <h2>Model</h2>
+          <OptionCards
+            label="Model"
+            :options="modelChoices"
+            :chosen="modelId"
+            @choose="modelId = $event"
+          />
+          <div class="refusal">
+            <StateLine v-if="errors.modelEntryId || errors.toolCalls" tone="bad">{{
+              errors.modelEntryId || errors.toolCalls
+            }}</StateLine>
+            <PairSupport :pair="content" @loaded="support" />
+          </div>
+        </div>
+        <div v-if="options" class="choice memory">
+          <h2>Memory</h2>
+          <OptionCards
+            label="Memory"
+            :options="memoryChoices"
+            :chosen="settings.memoryMode"
+            @choose="update({ ...settings, memoryMode: $event })"
+          />
+          <StateLine v-if="errors.memoryMode" class="refusal" tone="bad">{{
+            errors.memoryMode
+          }}</StateLine>
+        </div>
+      </section>
+      <AppCard v-if="options" title="Settings">
+        <div class="fields">
+          <FormField
+            v-for="setting in singleSettings"
+            :key="setting"
+            v-slot="{ field }"
+            :class="{ whole: setting === 'tools' }"
+            :label="settingNames[setting]"
+            :error="errors[setting]"
           >
-            {{ build.version }}
-          </option>
-        </select></FormRow
-      >
-      <FormRow
-        v-slot="{ labelledBy }"
-        label="Model"
-        :error="errors.modelEntryId || errors.toolCalls"
-        ><select v-model="modelId" :aria-labelledby="labelledBy" required>
-          <option v-for="m in models" :key="m.id" :value="m.id" :disabled="m.state !== 'approved'">
-            {{ m.name }}{{ m.state === 'approved' ? '' : ' · ' + m.state }}
-          </option>
-        </select></FormRow
-      >
-      <PairSupport :pair="content" @loaded="support" />
-      <template v-if="options">
-        <FormRow
-          v-for="field in fields"
-          :key="field"
-          :label="settingNames[field]"
-          :error="errors[field]"
-          ><div class="control">
             <SettingControl
-              :field="field"
+              :control="field"
+              :field="setting"
               :settings="settings"
               :options="options"
               :profiles="profiles"
               :limit="limit"
               @change="update"
-            /></div
-        ></FormRow>
-      </template>
-    </section>
+            />
+          </FormField>
+        </div>
+      </AppCard>
+    </div>
     <div class="column">
-      <section class="card stack">
-        <h2>Changes from baseline</h2>
-        <select v-if="versions.length" v-model="baselineId" aria-label="Baseline">
-          <option v-for="v in versions" :key="v.versionId" :value="v.versionId">
-            {{ v.name }} v{{ v.number }}
-          </option>
-        </select>
+      <AppCard title="Changes from baseline">
+        <FormField v-if="versions.length" v-slot="{ field }" label="Baseline">
+          <select v-bind="field" v-model="baselineId">
+            <option v-for="v in versions" :key="v.versionId" :value="v.versionId">
+              {{ v.name }} v{{ v.number }}
+            </option>
+          </select>
+        </FormField>
         <Differences
           v-if="baseline && options"
           :from="baseline"
@@ -304,34 +403,84 @@ function save(publish: boolean) {
           left="Baseline"
           right="This config"
         />
-        <span v-if="!baseline">No baseline yet</span>
-      </section>
-      <section class="card stack">
-        <label class="field"
-          >Change note<input
-            v-model.trim="reason"
-            required
-            maxlength="500"
-            placeholder="Why this version?"
-        /></label>
-        <p>This version needs its own runs. Earlier results stay unchanged.</p>
-        <template v-if="newer"
-          ><StateBadge tone="warn"
-            >Version {{ newer.version.number }} was saved since this base</StateBadge
-          >
-          <p v-for="d in newer.differences" :key="d.name">
-            {{ d.name }} · {{ d.before ?? 'Default' }} → {{ d.after ?? 'Default' }}
-          </p>
-          <p>Confirm to save from version {{ source?.number }}.</p></template
+        <AppNote v-if="settings.memoryMode === 'shared'" tone="warn"
+          >Shared memory gets no verdict. Trials run one after another.</AppNote
         >
-      </section>
+        <p v-if="!baseline" class="muted">No baseline yet</p>
+      </AppCard>
+      <AppCard title="Version">
+        <FormField
+          v-slot="{ field }"
+          label="Change note"
+          hint="This version needs its own runs. Earlier results stay unchanged."
+          ><input v-bind="field" v-model.trim="reason" required maxlength="500"
+        /></FormField>
+        <AppNote v-if="newer" tone="warn">
+          <p>
+            <b>Version {{ newer.version.number }} was saved since this one began.</b> Confirm to
+            save from version {{ source?.number }}.
+          </p>
+          <ul>
+            <li v-for="d in newer.differences" :key="d.name">
+              {{ d.name }}
+              <ValueChange :before="d.before ?? 'Default'" :after="d.after ?? 'Default'" />
+            </li>
+          </ul>
+        </AppNote>
+      </AppCard>
     </div>
   </form>
 </template>
 <style scoped>
-.control,
-.setting > select,
-.setting > .input {
-  width: min(100%, 320px);
+.choices {
+  padding-block: 2px;
+}
+
+.choice {
+  --option-width: 150px;
+
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 8px 14px;
+  padding: 12px 0;
+}
+
+.memory {
+  --option-width: 110px;
+}
+
+.choice + .choice {
+  border-top: 1px solid var(--border);
+}
+
+.refusal {
+  grid-column: 2;
+}
+
+.refusal:empty {
+  display: none;
+}
+
+.fields {
+  --field-width: 190px;
+}
+
+.whole {
+  grid-column: 1 / -1;
+}
+
+ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 860px) {
+  .choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .refusal {
+    grid-column: 1;
+  }
 }
 </style>

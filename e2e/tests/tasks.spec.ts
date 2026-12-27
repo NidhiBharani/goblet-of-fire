@@ -281,22 +281,26 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
     'Human mark 1',
   );
   await nav.getByRole('link', { name: 'Experiments' }).click();
-  await field('Name').fill('Judge overlap');
   await button('New experiment').click();
+  await field('Name').fill('Judge overlap');
+  await button('Create draft').click();
   await page
     .getByRole('region', { name: 'Configs' })
     .getByLabel('Baseline')
     .selectOption('Second model, version 1');
   await page.getByRole('navigation', { name: 'Experiment' }).getByText('Settings').click();
-  await field('Rubric pass mark (%)').fill('85');
-  await field('Judge').selectOption({ label: 'qwen4-max' });
-  await expect(field('Judge').locator('option')).not.toContainText(['deepseek-v4-pro']);
+  // The name is on the setting's group as well as on its control.
+  const passMark = page.getByRole('spinbutton', { name: 'Rubric pass mark (%)' });
+  const judge = page.getByRole('combobox', { name: 'Judge', exact: true });
+  await passMark.fill('85');
+  await judge.selectOption({ label: 'qwen4-max' });
+  await expect(judge.locator('option')).not.toContainText(['deepseek-v4-pro']);
   await expect(page.getByText(/The judge is a model under comparison/).first()).toBeVisible();
   await button('Save draft').click();
   await expect(page.getByRole('status')).toHaveText('Saved');
   await page.reload();
-  await expect(field('Rubric pass mark (%)')).toHaveValue('85');
-  await expect(field('Judge')).toHaveValue(model.modelEntryId);
+  await expect(passMark).toHaveValue('85');
+  await expect(judge).toHaveValue(model.modelEntryId);
   await field('Project').selectOption({ label: 'Other project' });
   await nav.getByRole('link', { name: 'Tasks' }).click();
   await page.getByText('Import tasks', { exact: true }).click();

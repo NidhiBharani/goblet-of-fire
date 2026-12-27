@@ -1,8 +1,9 @@
 import type { SampleSize } from '@goblet/api/sample-size';
+import { counted } from '../ui/words';
+
+export { counted };
 
 const tenths = (value: number) => String(Math.round(value * 1_000) / 10);
-export const counted = (count: number, noun: string) =>
-  `${count.toLocaleString('en')} ${noun}${count === 1 ? '' : 's'}`;
 
 /** A pass rate as people enter it: 0.95 is 95. */
 export function percentOf(passRate: number): number {

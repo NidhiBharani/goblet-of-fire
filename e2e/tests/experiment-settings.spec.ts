@@ -7,8 +7,9 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByLabel('Name').fill('Tuned steps');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Tuned steps');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = page.getByRole('region', { name: 'Configs' });
   await configs.getByLabel('Baseline').selectOption('House config, version 1');
   await configs.getByRole('button', { name: 'Add config' }).click();
@@ -19,9 +20,15 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
   const inspection = page.getByRole('region', { name: 'Inspection' });
-  await inspection.getByLabel('Trace detail').selectOption('without_tool_output');
-  await inspection.getByLabel('Retained files').selectOption('none');
-  await inspection.getByLabel('AI failure suggestions').selectOption('On');
+  for (const [name, choice] of [
+    ['Trace detail', 'Without tool output'],
+    ['Retained files', 'None'],
+    ['AI failure suggestions', 'On'],
+  ] as const)
+    await inspection
+      .getByRole('group', { name, exact: true })
+      .getByRole('button', { name: choice })
+      .click();
   await expect(inspection.getByText(/This experiment/)).toHaveCount(3);
   for (let i = 0; i < 3; i++)
     await inspection.getByRole('button', { name: 'Reset' }).first().click();
@@ -105,8 +112,9 @@ const setting = (page: Page, name: string) => page.getByRole('group', { name, ex
 test('an engineer tunes one experiment, sees each source, and resets', async ({ page }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill('Tuned');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Tuned');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await region(page, 'Agents').getByLabel('Platform tester').check();
   await region(page, 'Tasks').getByLabel('Trials per main task').fill('8');
   await expect(region(page, 'Overrides')).toContainText('8, was 5');
@@ -173,8 +181,9 @@ test('the tasks used are chosen by what they measure, and reset to all of them',
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill('Fewer tasks');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Fewer tasks');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await tab(page, 'Settings').click();
   const tasks = setting(page, 'Tasks used');
   await expect(tasks).toContainText('No agent chosen');
@@ -210,8 +219,9 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill('Long trials');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Long trials');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await tab(page, 'Settings').click();
 
   const time = setting(page, 'Time limit, minutes');
