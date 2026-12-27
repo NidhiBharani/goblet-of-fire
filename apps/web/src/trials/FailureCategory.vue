@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { categorySchema, labelSchema, type Category } from '@goblet/api/failures';
 import type { TrialAnswer } from '@goblet/api/trial';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { categoryNames } from './categories';
+import { categoryNames, descriptions } from './categories';
+/** The failure category of a trial, and choosing another. The slot takes the place of its badge in a list. */
 const props = defineProps<{
   projectId: string;
   trialId: string;
@@ -16,6 +18,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ saved: [] }>();
 const session = useSession();
+const mayLabel = computed(() => holds(session.value, 'trial.label', props.projectId));
 const editing = ref(false),
   chosen = ref<Category>(props.category),
   note = ref('');
@@ -35,35 +38,16 @@ function save(value: Category, reason?: string) {
 </script>
 <template>
   <div class="stack">
-    <div class="page-actions">
-      <StateBadge tone="neutral">{{ categoryNames[category] }}</StateBadge>
-      <span v-if="category === 'unknown' && !suggestion" class="muted">No suggestion</span>
-    </div>
-    <div v-if="suggestion">
-      <b>AI suggestion · {{ categoryNames[suggestion.category] }}</b>
-      <p v-for="item in suggestion.evidence" :key="item.position + item.quote">
-        Event {{ item.position }} · <q>{{ item.quote }}</q>
-      </p>
-    </div>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <template v-if="holds(session, 'trial.label', projectId)">
-      <form v-if="editing" class="stack" @submit.prevent="save(chosen, note)">
-        <label class="stack"
-          >Category<select v-model="chosen">
-            <option v-for="value in categorySchema.options" :key="value" :value="value">
-              {{ categoryNames[value] }}
-            </option>
-          </select></label
+    <div class="split">
+      <div class="what">
+        <slot
+          ><StateBadge tone="neutral">{{ categoryNames[category] }}</StateBadge>
+          <span v-if="category === 'unknown' && !suggestion" class="muted"
+            >No suggestion</span
+          ></slot
         >
-        <label class="stack"
-          >Note (optional)<textarea v-model.trim="note" maxlength="5000" />
-        </label>
-        <div class="page-actions">
-          <button class="button primary" :disabled="busy">Save category</button
-          ><button type="button" class="button" @click="editing = false">Cancel</button>
-        </div>
-      </form>
-      <div v-else class="page-actions">
+      </div>
+      <div v-if="mayLabel && !editing" class="page-actions">
         <button
           v-if="suggestion && category !== suggestion.category"
           class="button"
@@ -83,16 +67,48 @@ function save(value: Category, reason?: string) {
           Classify
         </button>
       </div>
-    </template>
+    </div>
+    <div v-if="suggestion">
+      <p><span class="muted">AI suggestion:</span> {{ categoryNames[suggestion.category] }}</p>
+      <p v-for="item in suggestion.evidence" :key="item.position + item.quote" class="muted">
+        Event {{ item.position }}: <q class="mono">{{ item.quote }}</q>
+      </p>
+    </div>
+    <form v-if="mayLabel && editing" class="stack" @submit.prevent="save(chosen, note)">
+      <FormField v-slot="{ field }" label="Category" :hint="descriptions[chosen]">
+        <select v-bind="field" v-model="chosen">
+          <option v-for="value in categorySchema.options" :key="value" :value="value">
+            {{ categoryNames[value] }}
+          </option>
+        </select>
+      </FormField>
+      <FormField v-slot="{ field }" label="Note (optional)">
+        <textarea v-bind="field" v-model.trim="note" rows="2" maxlength="5000" />
+      </FormField>
+      <div class="page-actions">
+        <button class="button primary" :disabled="busy">Save category</button
+        ><button type="button" class="button" @click="editing = false">Cancel</button>
+      </div>
+    </form>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   </div>
 </template>
+
 <style scoped>
 .stack {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-select,
-textarea {
-  max-width: 100%;
+
+.split {
+  flex-wrap: nowrap;
+}
+
+.what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
 }
 </style>

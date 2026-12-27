@@ -2,12 +2,18 @@ import type { ModelCall, TraceEvent } from '@goblet/contracts';
 
 /** The time an attempt took, by its trace. */
 export function measureTime(trace: TraceEvent[]): { ownMs: number; waitMs: number } {
-  const calls = trace.filter((event) => event.type === 'model_call');
-  const waitMs = calls.reduce((total, { rate_limit_wait_ms }) => total + rate_limit_wait_ms, 0);
-  const starts = trace.map(({ time }) => Date.parse(time));
-  // The time of a model call is when it began.
-  const ends = calls.map(({ time, duration_ms }) => Date.parse(time) + duration_ms);
-  const wholeMs = trace.length === 0 ? 0 : Math.max(...starts, ...ends) - Math.min(...starts);
+  const waitMs = trace.reduce(
+    (total, event) => total + (event.type === 'model_call' ? event.rate_limit_wait_ms : 0),
+    0,
+  );
+  let [first, last] = [Infinity, -Infinity];
+  for (const event of trace) {
+    // The time of a model call is when it began.
+    const start = Date.parse(event.time);
+    first = Math.min(first, start);
+    last = Math.max(last, start + (event.type === 'model_call' ? event.duration_ms : 0));
+  }
+  const wholeMs = trace.length === 0 ? 0 : last - first;
   // Its own time leaves out what it spent waiting on a rate limit.
   return { ownMs: Math.max(wholeMs - waitMs, 0), waitMs };
 }

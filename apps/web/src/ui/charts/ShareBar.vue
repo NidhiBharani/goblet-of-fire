@@ -12,6 +12,8 @@ withDefaults(
     colour?: string | undefined;
     /** Low, for progress and use of a limit. */
     thin?: boolean;
+    /** With no track, for a count beside others on one scale: there is no whole to fill. */
+    bare?: boolean;
     /** A line at this share, such as a pass mark. */
     mark?: number | undefined;
   }>(),
@@ -21,8 +23,8 @@ const x = scaleBetween(0, 1);
 </script>
 
 <template>
-  <svg :height="thin ? 6 : 16" aria-hidden="true">
-    <rect class="track" width="100%" height="100%" rx="3" />
+  <svg :height="thin ? 6 : bare ? 10 : 16" aria-hidden="true">
+    <rect v-if="!bare" class="track" width="100%" height="100%" rx="3" />
     <rect :width="percent(x(share))" height="100%" rx="3" :fill="colour" />
     <line
       v-if="mark !== undefined"
