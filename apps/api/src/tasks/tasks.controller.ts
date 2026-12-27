@@ -1,3 +1,6 @@
+import { differences, effect, taskValues } from '../trail/differences.js';
+import { taskRow, replies, replyCount } from '../trail/sources.js';
+import type { TaskHistory } from '../trail/trail.schema.js';
 import {
   Body,
   ConflictException,
@@ -189,7 +192,43 @@ export class TasksController {
   async versions(@Param() p: Address, @CurrentCaller() caller: Caller) {
     const t = await this.task(p);
     const mine = !!(await this.mine(t.id, caller.id));
-    return t.versions.map((v) => show(t, v, caller, mine));
+    const rows = t.versions.map((v) => taskRow(t, v));
+    const saved = await replies(this.db, p.projectId);
+    const answers = !hidden(caller, p.projectId);
+    const history: TaskHistory[] = [];
+    for (const v of [...t.versions].reverse()) {
+      const row = taskRow(t, v);
+      const prior = history.at(-1);
+      const changes = differences(
+        rows.find((r) => r.number === v.number - 1),
+        row,
+        answers,
+      );
+      const values = taskValues(row.content, answers);
+      function part(key: keyof typeof values): TaskHistory['parts']['answer'] {
+        const changed = changes.some((d) => d.part === key);
+        return {
+          state: !prior ? 'first' : changed ? 'changed' : 'unchanged',
+          since: changed ? v.number : (prior?.parts[key].since ?? v.number),
+          value: values[key],
+        };
+      }
+      history.push({
+        ...show(t, v, caller, mine),
+        savedById: v.savedById,
+        startedFromId: v.startedFromId,
+        differences: changes,
+        effect: effect('task', prior ? changes : [], replyCount(rows, saved, row, row.at)),
+        parts: {
+          question: part('question'),
+          reasoning: part('reasoning'),
+          answer: part('answer'),
+          criteria: part('criteria'),
+          checks: part('checks'),
+        },
+      });
+    }
+    return history.reverse();
   }
   @Post('tasks')
   @Needs('task.edit', projectInAddress)

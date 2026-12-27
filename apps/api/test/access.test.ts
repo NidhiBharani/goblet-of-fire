@@ -91,6 +91,20 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'GET /api/projects/:projectId/trail': {
+    permission: 'project.view',
+    at: inProject(() => 'trail'),
+  },
+  'GET /api/projects/:projectId/versions/compare': {
+    permission: 'project.view',
+    at: inProject(
+      (p) => 'versions/compare?kind=task&a=' + p.taskVersionId + '&b=' + p.taskVersionId,
+    ),
+  },
+  'GET /api/projects/:projectId/configs/:configId/versions': {
+    permission: 'config.view',
+    at: inProject((p) => 'configs/' + p.configId + '/versions'),
+  },
   'POST /v1/agents/:agentSlug/chat': 'key',
   'GET /v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {

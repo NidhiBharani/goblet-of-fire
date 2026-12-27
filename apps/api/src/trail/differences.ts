@@ -1,0 +1,150 @@
+import { compareConfigs, configPartNames } from '../configs/config-difference.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
+import { contentHash } from '../content-hash.js';
+import { versionContent } from '../tasks/task.schema.js';
+import { partsOfTask } from '../tasks/versions.js';
+import {
+  taskParts,
+  type Kind,
+  type Part,
+  type PartDifference,
+  type Effect,
+  type Version,
+} from './trail.schema.js';
+
+export interface SourceVersion extends Version {
+  content: Record<string, unknown>;
+  config?: Parameters<typeof compareConfigs>[0];
+}
+export function identity({
+  content: _content,
+  config: _config,
+  ...version
+}: SourceVersion): Version {
+  return version;
+}
+
+const hidden = { hidden: true } as const;
+export function taskValues(content: Record<string, unknown>, answers: boolean) {
+  const values = partsOfTask(versionContent.parse(content));
+  if (answers) return values;
+  return {
+    ...values,
+    answer: hidden,
+    criteria: {
+      ...values.criteria,
+      criteria: values.criteria.criteria.map((c) => ({
+        ...c,
+        passExample: hidden,
+        failExample: hidden,
+      })),
+    },
+    checks: values.checks.map((c) => (c.type === 'unit_tests' ? { ...c, test_files: hidden } : c)),
+  };
+}
+function text(value: unknown) {
+  if (value === hidden) return hidden;
+  if (value == null) return null;
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+}
+const partFor: Record<Kind, Part> = {
+  model_entry: 'model',
+  harness_build: 'harness',
+  config: 'settings',
+  profile: 'settings',
+  skill: 'settings',
+  seed_memory: 'settings',
+  task: 'question',
+  task_set: 'question',
+  judge: 'judge',
+  diagnosis: 'settings',
+};
+function configPart(key: string): Part {
+  if (key === 'model') return 'model';
+  return key === 'harness' || key === 'harnessVersion' ? 'harness' : 'settings';
+}
+export function differences(
+  a: SourceVersion | undefined,
+  b: SourceVersion,
+  answers: boolean,
+): PartDifference[] {
+  if (b.config) {
+    if (a?.config)
+      return compareConfigs(a.config, b.config).differences.map(({ part, name, from, to }) => ({
+        part: configPart(part),
+        name,
+        before: text(from),
+        after: text(to),
+      }));
+    const { harness, model, settings } = b.config;
+    return Object.entries({
+      harness: harness.name,
+      harnessVersion: harness.version,
+      model,
+      ...settings,
+    }).map(([key, value]) => ({
+      part: configPart(key),
+      name: Object.entries(configPartNames).find(([k]) => k === key)?.[1] ?? key,
+      before: null,
+      after: text(value),
+    }));
+  }
+  if (b.kind === 'task') {
+    const before = a && taskValues(a.content, answers);
+    const after = taskValues(b.content, answers);
+    const left = a && partsOfTask(versionContent.parse(a.content));
+    const right = partsOfTask(versionContent.parse(b.content));
+    return taskParts
+      .filter(
+        (part) =>
+          !left || contentHash({ value: left[part] }) !== contentHash({ value: right[part] }),
+      )
+      .map((part) => ({
+        part,
+        name: part,
+        before: text(before?.[part]),
+        after: text(after[part]),
+      }));
+  }
+  return Object.keys({ ...a?.content, ...b.content }).flatMap((key) => {
+    const before = a?.content[key],
+      after = b.content[key];
+    if (a && contentHash({ value: before }) === contentHash({ value: after })) return [];
+    return [
+      {
+        part: partFor[b.kind],
+        name: key.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
+        before: text(before),
+        after: text(after),
+      },
+    ];
+  });
+}
+export function compare(a: SourceVersion, b: SourceVersion, answers: boolean) {
+  const changes = differences(a, b, answers);
+  const parts = new Set(differences(undefined, b, answers).map((d) => d.part));
+  return {
+    a: identity(a),
+    b: identity(b),
+    differences: changes,
+    unchanged: [...parts].filter((p) => !changes.some((d) => d.part === p)),
+    oneThingChanged: b.kind === 'config' ? changes.length === 1 : null,
+  };
+}
+export function effect(kind: Kind, changes: PartDifference[], savedReplies = 0): Effect {
+  if (changes.length) {
+    if (kind === 'config') return { kind: 'new_runs', savedReplies: 0, free: false };
+    if (kind === 'task' && changes.some((d) => d.part === 'question'))
+      return { kind: 'rerun_task', savedReplies: 0, free: false };
+    if (kind === 'task' || kind === 'judge')
+      return { kind: 'rescore', savedReplies, free: changes.every((d) => d.part === 'checks') };
+  }
+  return { kind: 'none', savedReplies: 0, free: true };
+}
+export function comparedConfig(
+  harness: { name: string; version: string },
+  model: string,
+  settings: unknown,
+) {
+  return { harness, model, settings: configSettingsSchema.parse(settings) };
+}
