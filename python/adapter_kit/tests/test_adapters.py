@@ -66,7 +66,7 @@ def test_reports_its_tools_and_the_files_it_changed(harness: Harness, trials: Tr
     assert len(calls) == 2
     assert sorted(results) == sorted(calls)
     assert run.output
-    assert [file.model_dump() for file in run.output.changed_files] == [
+    assert [file.model_dump(exclude_none=True) for file in run.output.changed_files] == [
         {"path": "planted.txt", "content": "planted in the workspace\n"}
     ]
 

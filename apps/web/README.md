@@ -58,6 +58,7 @@ Own SVG on one scale (`scale.ts`). They are hidden from screen readers, so the f
 | --- | --- |
 | `ShareBar` | A pass rate, or how much of a limit is used (`thin`). `mark` draws a pass mark. `bare` for a count beside others on one scale. |
 | `IntervalPlot` | A change with its interval around no change. `axis` adds the scale. |
+| `SparkLine` | How one figure moved, the oldest value first. `FigureStrip` draws it from `trend`. |
 | `PairPlot` | The two pass rates of one task. `colour` when the baseline is not the experiment's own. |
 | `PartsBar` | The parts of a whole as one low bar, such as trials by where they are. |
 | `CountCells` | One cell for each thing, darker the more of its count is reached. |
