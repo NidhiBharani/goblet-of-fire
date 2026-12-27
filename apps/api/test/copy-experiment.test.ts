@@ -7,6 +7,7 @@ import { sessionSchema } from '../src/accounts/account.schema.js';
 import {
   copyPreviewSchema,
   experimentListSchema,
+  experimentStateSchema,
   madeExperimentSchema,
 } from '../src/experiments/experiment.schema.js';
 import { Database } from '../src/database/database.js';
@@ -65,17 +66,28 @@ async function copy(who: Visitor, source: string, body?: object): Promise<string
   return `/api/projects/${project}/experiments/${madeExperimentSchema.parse(answer.body).id}`;
 }
 
-test('a copy is a draft of whoever made it, with the plan but not the hypothesis', async () => {
-  const draft = await makeDraft(engineer, project, plan, 'Memory pilot');
-  const running = await makeDraft(engineer, project, plan, 'Memory pilot');
-  expect((await engineer.call('POST', `${running}/start`)).status).toBe(202);
-
-  for (const address of [draft, running]) {
+// Completion needs the orchestrator and is covered in experiment-run.test.ts.
+const steps = {
+  draft: [],
+  running: ['start'],
+  paused: ['start', 'pause'],
+  cancelled: ['start', 'cancel'],
+};
+test.each(experimentStateSchema.options.filter((state) => state !== 'completed'))(
+  'a copy of a %s experiment belongs to the copier and keeps the setup alone',
+  async (state) => {
+    const address = await makeDraft(engineer, project, plan, 'Memory pilot');
+    for (const step of steps[state]) {
+      const answer = await engineer.call('POST', `${address}/${step}`);
+      expect(answer.status).toBe(step === 'start' ? 202 : 200);
+    }
     const source = await readExperiment(engineer, address);
+    expect(source.state).toBe(state);
     expect(source.plan.hypothesis).not.toBe('');
     expect(source.copiedFrom).toBeNull();
 
-    const copied = await readExperiment(engineer, await copy(secondEngineer, address));
+    const duplicate = await copy(secondEngineer, address);
+    const copied = await readExperiment(engineer, duplicate);
 
     expect(copied).toMatchObject({
       name: 'Copy of Memory pilot',
@@ -86,9 +98,13 @@ test('a copy is a draft of whoever made it, with the plan but not the hypothesis
       copiedFrom: { id: source.id, name: 'Memory pilot' },
     });
     expect(copied.plan).toEqual({ ...source.plan, hypothesis: '' });
+    expect(await secondEngineer.call('GET', `${duplicate}/trials`)).toEqual({
+      status: 200,
+      body: [],
+    });
     expect(await readExperiment(engineer, address)).toEqual(source);
-  }
-});
+  },
+);
 
 /** The contracts' first valid example of a type. */
 function exampleOf(type: string): unknown {
