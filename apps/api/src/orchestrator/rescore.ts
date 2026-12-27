@@ -1,0 +1,88 @@
+import type { Database } from '../database/database.js';
+import { toJson } from '../database/to-json.js';
+import { readComparisonRequest } from '../experiments/comparison-request.js';
+import { planSchema } from '../experiments/plan.js';
+import { workOutResults } from '../experiments/work-out-results.js';
+import { scoringTasks } from '../judge/score-versions.js';
+import { judgeChoice } from '../judge/judge-choice.js';
+import { sameRealModel } from '../models/versions.js';
+import type { Settings } from '../settings.js';
+import { trialTermsSchema } from '../trials/trial.schema.js';
+import type { TrialGrader } from './trial-grader.js';
+
+/** Each saved trial score is a checkpoint. No attempt is started or changed here. */
+export async function rescore(db: Database, settings: Settings, grader: TrialGrader, id: string) {
+  const version = await db.scoreVersion.findFirst({
+    where: { id, state: { in: ['waiting', 'running'] } },
+  });
+  if (!version) return;
+  const { experimentId, number, judgeModelEntryId } = version;
+  const experiment = await db.experiment.findUniqueOrThrow({ where: { id: experimentId } });
+  const plan = planSchema.parse(experiment.plan);
+  const tasks = await scoringTasks(db, plan, version);
+  await db.scoreVersion.update({ where: { id }, data: { state: 'running' } });
+  const waiting = await db.trial.findMany({
+    where: {
+      run: { experimentId },
+      taskVersionId: { in: [...tasks.keys()] },
+      state: { not: 'cancelled' },
+      scores: { none: { number } },
+    },
+    select: { id: true },
+    orderBy: { place: 'asc' },
+  });
+  for (const { id: trialId } of waiting) {
+    const trial = await db.trial.findUniqueOrThrow({
+      where: { id: trialId },
+      include: { attempts: { orderBy: { number: 'desc' }, take: 1 } },
+    });
+    const attempt = trial.attempts[0];
+    const task = tasks.get(trial.taskVersionId);
+    if (!attempt?.ending || !task) throw new Error('Missing saved trial.');
+    const { ending, reason } = attempt;
+    if (
+      ![
+        'passed',
+        'failed_wrong_result',
+        'failed_awaiting_diagnosis',
+        'not_scored_judge_fault',
+        'failed_out_of_budget',
+      ].includes(ending)
+    ) {
+      await db.trialScore.create({
+        data: { trialId, number, taskVersionId: task.id, scoreVersionId: id, ending, reason },
+      });
+      continue;
+    }
+    const originalLimit = ending === 'failed_out_of_budget';
+    const score = await grader.score(
+      { ...attempt, ending: originalLimit ? ending : null, reason: originalLimit ? reason : null },
+      task,
+      trialTermsSchema.parse(trial.terms ?? settings.defaultTrialTerms),
+      trial.projectId,
+      version,
+      plan.analysis.rubricPassMark,
+    );
+    await db.trialScore.create({ data: score });
+  }
+  if (judgeModelEntryId) {
+    const judge = await judgeChoice(db, judgeModelEntryId);
+    if (
+      !judge?.eligible ||
+      !judge.realModel ||
+      !sameRealModel(version.realModel, judge.realModel)
+    ) {
+      await db.scoreVersion.update({
+        where: { id },
+        data: { state: 'failed', error: 'The judge is no longer calibrated.' },
+      });
+      return;
+    }
+  }
+  const request = await readComparisonRequest(db, experimentId, undefined, version);
+  const results = await workOutResults(settings.gradingUrl, request);
+  await db.scoreVersion.update({
+    where: { id },
+    data: { state: 'completed', results: toJson(results) },
+  });
+}

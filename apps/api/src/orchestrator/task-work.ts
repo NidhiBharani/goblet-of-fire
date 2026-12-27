@@ -1,3 +1,4 @@
+import { rescore } from './rescore.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import { calibrate } from '../judge/calibration.js';
@@ -15,7 +16,7 @@ import { PlatformFault } from './internal-call.js';
 import { TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
-const taskJob = z.object({ kind: z.enum(['validation', 'calibration']), id: z.guid() });
+const taskJob = z.object({ kind: z.enum(['validation', 'calibration', 'rescore']), id: z.guid() });
 const name = 'task-work';
 @Injectable()
 export class TaskWork implements OnApplicationBootstrap {
@@ -35,6 +36,7 @@ export class TaskWork implements OnApplicationBootstrap {
       name,
       async (job) => {
         const { id, kind } = taskJob.parse(job.data);
+        if (kind === 'rescore') return rescore(this.db, this.settings, this.grader, id);
         if (kind === 'calibration') {
           await calibrate(this.db, this.settings, id);
           return;
@@ -56,6 +58,16 @@ export class TaskWork implements OnApplicationBootstrap {
     });
     const dispatch = async () => {
       try {
+        const scores = await this.db.scoreVersion.findMany({
+          where: { state: { in: ['waiting', 'running'] } },
+          select: { id: true },
+        });
+        for (const { id } of scores)
+          await queue.add(
+            'rescore',
+            { kind: 'rescore', id },
+            { jobId: 'rescore-' + id, removeOnComplete: true, removeOnFail: true },
+          );
         const calibrations = await this.db.judgeCalibration.findMany({
           where: { state: { in: ['waiting', 'running'] } },
           select: { id: true },
