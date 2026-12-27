@@ -12,13 +12,13 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
-- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Nothing starts one yet.
+- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. Nothing starts one yet.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:
 
 - run an experiment and compare its configs: repeated trials and verdicts (milestone 2);
-- run Hermes or OpenCode, find models, or create and edit configs (milestone 3);
+- run Hermes or OpenCode, find models, or create a config (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);
 - add people, send email, or offer chat and an API for configs (milestone 6). Only the first admin can sign in.
@@ -82,7 +82,7 @@ Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job 
 
 `GET /api/projects/:projectId/trials/:trialId/progress` is a stream of server-sent events for a screen that shows the trial. The first message says where the trial is, and each later one that this has changed: its state, its result, its last attempt and how many trace events that has. The screen then reads the trial itself again. Redis only says when to look; what is sent comes from PostgreSQL, which is also looked at every 5 seconds. When nothing has changed an event of the type `unchanged` is sent, so a silent stream is a broken one. The stream ends with the trial's result. `apps/web/src/api/use-changes.ts` follows it and connects again when it is lost.
 
-An experiment is saved whole, with `PUT /api/projects/:projectId/experiments/:experimentId`: its name and its plan, which is one document (ADR-0013). `apps/api/src/experiments/review-plan.ts` works out the total of trials, the differences and the readiness checks, for the API's answer and for a plan that is not saved yet. `apps/api/src/configs/config-difference.ts` is the one place that says what differs between two config versions.
+An experiment is saved whole, with `PUT /api/projects/:projectId/experiments/:experimentId`: its name, its plan, which is one document (ADR-0013), and the changes to its configs. Each change becomes the next version of its config in the same transaction, and the plan names that version. `apps/api/src/experiments/review-plan.ts` works out the total of trials, the differences and the readiness checks, for the API's answer and for a plan that is not saved yet. `apps/api/src/configs/config-difference.ts` is the one place that says what differs between two config versions.
 
 `@goblet/contracts` has an `is` and a `parse` function for each contract and for each of its parts, such as `isStartingFile`, so no part is ever written again by hand.
 
@@ -90,7 +90,7 @@ To change a contract, edit `packages/contracts/schema/contracts.schema.json`, ad
 
 The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed: the trial ends Failed: awaiting diagnosis (ADR-0011). A malformed request gets status 422 with each field at fault.
 
-It also compares a config with the baseline: `POST /compare` takes a `ComparisonRequest`, the trial results of both on the same tasks, and answers with a `ComparisonResult`: the verdict on the main tasks with its interval and p-value, the change on each task, the other tasks as one line, and the tasks left out. The method is the Verdict method in `docs/prd/rules.md`, steps 3 to 8. The same request with the same seed gives the same result. The other rules that stop a verdict, such as fewer than 10 main tasks, are not applied yet. Nothing calls it yet.
+It also compares the configs of an experiment with its baseline: `POST /compare` takes a `ComparisonRequest`, the trial results of every config on the same tasks with the planned comparisons and the analysis settings, and answers with a `ComparisonResult`. Each comparison has its verdict, its interval, its raw and Holm-corrected p-value, the change on each task, the other tasks as one line, the tasks left out, and the same figures for each group of tasks the caller names. No verdict names every rule that stopped it and what would fix it. The method is the Verdict method in `docs/prd/rules.md`, steps 3 to 10. The same request with the same seed gives the same result. Defaults, such as at most 5% of trials not scored, are the caller's to send. Nothing calls it yet.
 
 And it plans the size of an experiment: `POST /sample-size` takes a `SampleSizeRequest`, the plan's main tasks, trials, configs and comparisons with the two pass rates to tell apart, and answers with a `SampleSizeResult`. `simulated` is the answer: the fewest main tasks with which 80% of 1,500 simulated runs find the gap, by the same permutation test at the strictest step of the Holm method, and never fewer than the 10 a verdict needs. It tries up to 2,000 tasks. When the plan has too few, it names the smallest gap they could detect; from a baseline near 100% that can be a fall, because a rise has no room. In each simulated run a task's pass rates vary around the two asked for, as far as pass rates between 0% and 100% can. `approximation` holds the formulas of `docs/prd/run-size.md`, whose answer is somewhat different: they let pass rates pass 100%. Another seed moves the tasks required by a few percent. An answer takes about two seconds. Nothing calls it yet.
 

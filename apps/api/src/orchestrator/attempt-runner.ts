@@ -129,11 +129,10 @@ export class AttemptRunner {
         const lookAgainAt = Date.now() + LOOK_EVERY_MS;
         do {
           await printed.next(lookAgainAt - Date.now());
-          if (trace.hasWaiting) await trace.store((await this.gateway.read(id)).calls);
+          if (trace.hasWaiting) await trace.storeSoFar(() => this.gateway.read(id));
         } while (Date.now() < lookAgainAt && !printed.isOver());
 
-        const record = await this.gateway.read(id);
-        await trace.store(record.calls);
+        const record = await trace.storeSoFar(() => this.gateway.read(id));
         if (stopped) continue;
         if ((await this.containers.diskUse(container)) >= diskBytes) {
           stopped = 'at the disk limit';
@@ -163,7 +162,7 @@ export class AttemptRunner {
     const record = await this.gateway.revoke(id);
     trace.startOver();
     for await (const line of this.containers.readLines(id)) trace.add(line);
-    await trace.store(record.calls);
+    await trace.storeRest(record.calls);
 
     const container = (await this.containers.find(id)) ?? seen;
     const networkUse = await this.readNetworkUse(attempt);
