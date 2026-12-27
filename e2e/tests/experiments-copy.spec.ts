@@ -4,16 +4,20 @@ import { signIn } from '../sign-in.js';
 
 const [kept, taken] = ['Recall 03, second model only', 'Recall 04, second model only'];
 
-/** Saves a next version of a task that needs an outside address. No route makes a version yet. */
+/** Puts a next version of a task, which needs an outside address, in use. */
 function saveNextVersion(task: string): void {
   query(`
-    INSERT INTO "TaskVersion" ("id", "taskId", "number", "note", "question", "startingFiles",
-      "checks", "networkPolicy", "allowedDomains", "contentHash")
-    SELECT gen_random_uuid(), v."taskId", v."number" + 1, 'Needs an address', v."question",
-      v."startingFiles", v."checks", 'limited', ARRAY['prices.example'], v."contentHash" || '-next'
+    WITH next AS (
+    INSERT INTO "TaskVersion" ("id", "taskId", "authorId", "number", "note", "question", "sessions",
+      "startingFiles", "checks", "networkPolicy", "allowedDomains", "contentHash")
+    SELECT gen_random_uuid(), v."taskId", v."authorId", v."number" + 1, 'Needs an address',
+      v."question", v."sessions", v."startingFiles", v."checks", 'limited',
+      ARRAY['prices.example'], v."contentHash" || '-next'
     FROM "TaskVersion" v JOIN "Task" t ON t."id" = v."taskId"
       JOIN "Project" p ON p."id" = t."projectId"
-    WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1`);
+    WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1
+    RETURNING "id")
+    INSERT INTO "TaskVersionState" ("versionId", "state") SELECT "id", 'not_reviewed' FROM next`);
 }
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
