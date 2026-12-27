@@ -172,7 +172,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     const row = page.getByRole('row').filter({ hasText: 'REVIEW-BOTH' });
     await expect(row).toContainText('AI + human');
     await expect(row.getByRole('cell').nth(2)).not.toBeEmpty();
-    await row.getByRole('link', { name: 'Open review' }).click();
+    await row.getByRole('link', { name: 'REVIEW-BOTH', exact: true }).click();
     await expect(page.getByText('4 decisions remaining')).toBeVisible();
     await expect(page.getByText('Prompt: “Give 42”')).toBeVisible();
     for (const name of ['Prompt', 'Reference solution', 'Graders', 'Validation'])
