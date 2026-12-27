@@ -6,20 +6,18 @@ test('only control can discover models and only the public model fields leave th
   try {
     expect((await gateway.fetch('/models', { method: 'POST' })).status).toBe(404);
     const { body } = await gateway.control('POST', '/models', {});
-    expect(body).toMatchObject({
-      result: 'ok',
-      models: expect.arrayContaining([
-        {
-          name: 'mistral-large-4',
-          realModel: 'mistral/mistral-large-4',
-          contextWindow: 1048576,
-          maxOutputTokens: null,
-          toolCalls: null,
-          inputPricePerMillion: 2,
-          outputPricePerMillion: 6,
-        },
-      ]),
-    });
+    const models: unknown = expect.arrayContaining([
+      {
+        name: 'mistral-large-4',
+        realModel: 'mistral/mistral-large-4',
+        contextWindow: 1048576,
+        maxOutputTokens: null,
+        toolCalls: null,
+        inputPricePerMillion: 2,
+        outputPricePerMillion: 6,
+      },
+    ]);
+    expect(body).toMatchObject({ result: 'ok', models });
   } finally {
     await gateway.close();
   }

@@ -8,6 +8,7 @@ import { trialSchema } from '../src/trials/trial.schema.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 import { freePort } from './services.js';
 
+const anyText: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -64,14 +65,15 @@ test('a started trial is queued, and names the exact versions it runs with', asy
 
   const id = await startedId();
 
+  const originalModel: unknown = expect.objectContaining({ family: 'deepseek' });
   expect(await read(id)).toEqual({
     status: 200,
     body: {
       id,
-      modelEntryVersionId: expect.any(String),
-      adapterEntryId: expect.any(String),
+      modelEntryVersionId: anyText,
+      adapterEntryId: anyText,
       pairEntryId: null,
-      modelEntryVersion: expect.objectContaining({ family: 'deepseek' }),
+      modelEntryVersion: originalModel,
       run: null,
       index: 1,
       state: 'queued',

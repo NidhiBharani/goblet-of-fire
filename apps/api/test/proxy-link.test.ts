@@ -1,3 +1,4 @@
+import nock from 'nock';
 import { z } from 'zod';
 import { modelSchema } from '../src/models/models.schema.js';
 import { resolve } from 'node:path';
@@ -9,6 +10,7 @@ import { startGateway, type Gateway } from '../../gateway/src/gateway.js';
 import { readSettingsOrExit } from '../../gateway/src/settings.js';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
+const anyText: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -20,7 +22,13 @@ const catalogue = { ...sampleCatalogue(), key };
 const gatewaySettings = readSettingsOrExit({ CONTROL_HOST: '127.0.0.1' });
 const secretsKey = newPassword();
 beforeAll(async () => {
-  canned = await createApp([resolve(import.meta.dirname, '../../canned-model/scripts')], catalogue);
+  canned = await createApp(
+    [
+      resolve(import.meta.dirname, '../../canned-model/scripts'),
+      resolve(import.meta.dirname, 'model-scripts'),
+    ],
+    catalogue,
+  );
   await canned.listen(0, '127.0.0.1');
   address = (await canned.getUrl()) + '/v1';
   gateway = await startGateway(gatewaySettings, { chat: 0, control: 0 });
@@ -60,7 +68,7 @@ test('a saved proxy link wins over the environment, even after restart, and neve
   expect(saved.body).toEqual({
     address,
     source: 'saved',
-    savedAt: expect.any(String),
+    savedAt: anyText,
     keySet: true,
   });
   const control = gateway.controlPort;
@@ -104,10 +112,10 @@ test('sync matches families, applies reported prices, retires missing names and 
         maxOutputTokens: 262144,
         inputPricePerMillion: 2,
         outputPricePerMillion: 6,
-        priceDate: expect.any(String),
+        priceDate: anyText,
       },
     },
-    lastSyncedAt: expect.any(String),
+    lastSyncedAt: anyText,
   });
   expect(list.find((m) => m.name === 'deepseek-chat')).toMatchObject({
     state: 'retired',
@@ -168,12 +176,79 @@ test('registration uses the proxy template, requires approval for every assignme
   });
   const item = catalogue.models.find((m) => m.model_name === model.name);
   if (!item) throw new Error('Missing proxy model');
+  const changeWarning: unknown = expect.stringContaining('acme-large-3');
   item.litellm_params.model = 'acme-large-3';
   await sync();
   expect((await admin.call('GET', path)).body).toMatchObject({
-    warning: expect.stringContaining('acme-large-3'),
+    warning: changeWarning,
     currentVersion: { savedById: null, number: 3, content: { realModel: 'acme-large-3' } },
   });
   await approve();
   expect((await admin.call('GET', path)).body).toMatchObject({ warning: null });
+});
+
+test('the assigned default drafts from public pages only, keeps verified sources and awaits approval', async () => {
+  await admin.call('PUT', '/api/proxy-link', { address, key });
+  catalogue.models.push({
+    model_name: 'new-model',
+    litellm_params: { model: 'new-model' },
+    model_info: {},
+  });
+  await sync();
+  const list = await models();
+  const model = list.find((m) => m.name === 'new-model');
+  const writer = list.find((m) => m.name === 'deepseek-v4-pro');
+  if (!model || !writer) throw new Error('Missing model');
+  const assign = (id: string) =>
+    admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId: id });
+  expect((await assign(writer.id)).status).toBe(200);
+  const { projects } = z
+    .object({ projects: z.array(z.object({ id: z.string() })) })
+    .parse((await admin.call('GET', '/api/session')).body);
+  const path = '/api/model-entries/' + model.id;
+  const draft = (page: string) =>
+    admin.call('POST', path + '/web-drafts', { projectId: projects[0]?.id, pages: [page] });
+  const site = 'https://93.184.216.34';
+  nock.disableNetConnect();
+  nock.enableNetConnect(/^127\.0\.0\.1/);
+  try {
+    for (const forbidden of [
+      'http://93.184.216.34/model',
+      'https://127.0.0.1',
+      'https://[::1]/',
+      'https://169.254.169.254/',
+      'https://10.2.0.1/',
+    ]) {
+      expect((await draft(forbidden)).status).toBe(400);
+    }
+    nock(site).get('/empty').reply(200, 'No figures');
+    expect((await draft(site + '/empty')).body).toMatchObject({
+      template: { capabilities: { settings: { temperature: { support: 'unknown' } } } },
+    });
+    const docs = nock(site)
+      .get('/model')
+      .reply(200, '[canned-model: draft] Temperature ranges from 0 to 1.');
+    const result = await draft(site + '/model');
+    expect(docs.isDone()).toBe(true);
+    expect(result.body).toMatchObject({
+      content: {
+        origin: 'web_lookup',
+        maxOutputTokens: null,
+        capabilities: {
+          settings: {
+            temperature: { support: 'yes', min: 0, max: 1, source: site + '/model' },
+            max_output_tokens: { support: 'unknown' },
+            thinking_effort: { support: 'unknown' },
+          },
+        },
+      },
+    });
+    expect((await admin.call('GET', path)).body).toMatchObject({ state: 'draft' });
+    expect((await assign(model.id)).status).toBe(400);
+    expect((await admin.call('POST', path + '/approve', {})).status).toBe(201);
+    expect((await assign(model.id)).status).toBe(200);
+  } finally {
+    nock.cleanAll();
+    nock.enableNetConnect();
+  }
 });

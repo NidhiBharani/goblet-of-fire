@@ -1,3 +1,6 @@
+import { PlatformCalls } from './platform-calls.js';
+import { draftFromPages } from './web-draft.js';
+import { webDraftSchema } from './models.schema.js';
 import { reported } from './proxy-link.js';
 import { initialContent } from './versions.js';
 import { ConflictException } from '@nestjs/common';
@@ -31,6 +34,7 @@ import {
 @Controller('model-entries')
 export class ModelsController {
   constructor(
+    @Inject(PlatformCalls) private readonly calls: PlatformCalls,
     @Inject(SETTINGS) private readonly settings: Settings,
     @Inject(Database) private readonly database: Database,
   ) {}
@@ -106,6 +110,23 @@ export class ModelsController {
       });
       return { configs };
     });
+  }
+
+  @Post(':id/web-drafts')
+  @Needs('model.manage')
+  async webDraft(
+    @Param('id') id: string,
+    @Body({ schema: webDraftSchema }) input: z.infer<typeof webDraftSchema>,
+  ) {
+    const model = await this.read(id);
+    return draftFromPages(
+      this.database,
+      this.calls,
+      id,
+      model.currentVersion.id,
+      await this.template(id),
+      input,
+    );
   }
 
   @Get(':id/template')
