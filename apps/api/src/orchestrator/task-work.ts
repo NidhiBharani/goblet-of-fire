@@ -1,3 +1,5 @@
+import { PlatformCalls } from '../models/platform-calls.js';
+import { reviewWithAi } from '../reviews/ai.js';
 import { rescore } from './rescore.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
@@ -16,13 +18,17 @@ import { PlatformFault } from './internal-call.js';
 import { TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
-const taskJob = z.object({ kind: z.enum(['validation', 'calibration', 'rescore']), id: z.guid() });
+const taskJob = z.object({
+  kind: z.enum(['validation', 'calibration', 'rescore', 'ai_review']),
+  id: z.guid(),
+});
 const name = 'task-work';
 @Injectable()
 export class TaskWork implements OnApplicationBootstrap {
   private readonly logger = new Logger(TaskWork.name);
   constructor(
     @Inject(Database) private readonly db: Database,
+    @Inject(PlatformCalls) private readonly calls: PlatformCalls,
     @Inject(RedisConnection) private readonly redis: RedisConnection,
     @Inject(BlockingRedisConnection) private readonly blocking: BlockingRedisConnection,
     @Inject(TrialGrader) private readonly grader: TrialGrader,
@@ -36,6 +42,8 @@ export class TaskWork implements OnApplicationBootstrap {
       name,
       async (job) => {
         const { id, kind } = taskJob.parse(job.data);
+        if (kind === 'ai_review')
+          return reviewWithAi(this.db, this.calls, this.settings.publicUrl, id);
         if (kind === 'rescore') return rescore(this.db, this.settings, this.grader, id);
         if (kind === 'calibration') {
           await calibrate(this.db, this.settings, id);
@@ -58,6 +66,16 @@ export class TaskWork implements OnApplicationBootstrap {
     });
     const dispatch = async () => {
       try {
+        const reviews = await this.db.taskReview.findMany({
+          where: { state: 'ai_running' },
+          select: { id: true },
+        });
+        for (const { id } of reviews)
+          await queue.add(
+            'ai_review',
+            { kind: 'ai_review', id },
+            { jobId: 'ai_review-' + id, removeOnComplete: true, removeOnFail: true },
+          );
         const scores = await this.db.scoreVersion.findMany({
           where: { state: { in: ['waiting', 'running'] } },
           select: { id: true },
