@@ -10,10 +10,10 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import { MOST_TRIALS } from './report';
 
 /** The trials a reader is sent to first. */
 const props = defineProps<{ labels: PlanLabels; address: string }>();
-const MOST = 3;
 const selected = defineModel<string[]>({ required: true });
 const next = ref('');
 const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
@@ -44,7 +44,7 @@ const offered = computed(() =>
     .filter((t) => t.trials.length > 0),
 );
 function add() {
-  if (next.value && selected.value.length < MOST && !selected.value.includes(next.value)) {
+  if (next.value && selected.value.length < MOST_TRIALS && !selected.value.includes(next.value)) {
     selected.value = [...selected.value, next.value];
     next.value = '';
   }
@@ -79,7 +79,11 @@ function add() {
           </span>
         </li>
       </ul>
-      <form v-if="selected.length < MOST && offered.length" class="add" @submit.prevent="add">
+      <form
+        v-if="selected.length < MOST_TRIALS && offered.length"
+        class="add"
+        @submit.prevent="add"
+      >
         <FormField v-slot="{ field }" label="Trial to add">
           <select v-bind="field" v-model="next">
             <option value="">Choose a trial</option>

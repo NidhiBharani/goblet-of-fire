@@ -782,6 +782,20 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await page
     .getByLabel('Baseline trial', { exact: true })
     .selectOption({ label: 'Trial 3, Failed: wrong result' });
+  const inReport = region(page, 'Selected trials').getByRole('button', { name: /^Remove / });
+  const add = page.getByRole('button', { name: 'Add to report' });
+  await add.click();
+  await expect(inReport).toHaveCount(2);
+  await page.goBack();
+  await page.getByLabel('Baseline trial', { exact: true }).selectOption({ index: 1 });
+  await add.click();
+  // The compared trial is in the report already.
+  await expect(inReport).toHaveCount(3);
+  await page.goBack();
+  await page.getByLabel('Baseline trial', { exact: true }).selectOption({ index: 0 });
+  await add.click();
+  await expect(page.getByText(/holds at most 3 selected trials/)).toBeVisible();
+  await page.getByLabel('Baseline trial', { exact: true }).selectOption({ index: 2 });
   await page.getByRole('link', { name: 'House config, trial 3' }).click();
   const suggestions = region(page, 'Suggested causes and fixes');
   const offer = (i: number) => suggestions.getByRole('article').filter({ hasText: notes[i] ?? '' });
