@@ -20,6 +20,7 @@ import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { describeVersion, readConfigVersions, versionParts } from './config-versions.js';
 import { configHistory } from '../trail/config-history.js';
+import { unfinished } from '../trials/unfinished.js';
 import { runQuery } from '../trail/trail.schema.js';
 import type { z } from 'zod';
 import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
@@ -79,7 +80,7 @@ export class ConfigsController {
       visible
         ? this.database.trial.groupBy({
             by: ['configVersionId'],
-            where: { projectId, result: { not: null } },
+            where: { projectId, NOT: [unfinished, { state: 'cancelled' }] },
           })
         : [],
     ]);

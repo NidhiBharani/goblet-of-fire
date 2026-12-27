@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { ConfigVersionAnswer } from '@goblet/api/config';
 import type { Estimate } from '@goblet/api/estimate';
+import type { Budget } from '@goblet/api/experiment-options';
+import type { Plan } from '@goblet/api/plan';
+import type { ReadinessItem } from '@goblet/api/plan-review';
+import { ref } from 'vue';
+import BuildGrid from './BuildGrid.vue';
 import ModelPrice from './ModelPrice.vue';
 import CostEstimate from './CostEstimate.vue';
 import SpendingCapField from './SpendingCapField.vue';
@@ -17,11 +22,18 @@ import SampleSizeCard from './SampleSizeCard.vue';
 import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
 
-import BuildGrid from './BuildGrid.vue';
-import { ref } from 'vue';
 const building = ref(false);
 const session = useSession();
 defineProps<{ projectId: string; experimentId: string }>();
+
+/** A cap in tokens cannot be held against a budget in dollars. */
+function checkBudget({ execution }: Plan, budget: Budget | undefined): ReadinessItem[] {
+  const { spendingCap: cap } = execution;
+  if (budget?.leftUsd == null || cap?.unit !== 'usd') return [];
+  return cap.amount > budget.leftUsd
+    ? [{ state: 'blocked', text: 'Cap above what is left of the project budget' }]
+    : [{ state: 'ready', text: 'Cap within project budget' }];
+}
 
 function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
   const ids = new Set(estimate.configs.map((one) => one.modelEntryId));
@@ -43,7 +55,8 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
     :experiment-id="experimentId"
     note="The plan locks when the run starts."
   >
-    <template #default="{ draft, parts, changedVersions, review, estimate, mayChange, changed }"
+    <template
+      #default="{ draft, parts, changedVersions, review, estimate, mayChange, changed, budget }"
       ><PresetCard v-model:plan="draft.plan" :review="review" />
       <div class="columns">
         <div class="column">
@@ -54,7 +67,7 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
             :comparisons="review.comparisons"
           >
             <template v-if="mayChange">
-              <span v-if="changed" class="muted">Save draft before building a grid.</span>
+              <span v-if="changed" class="muted">Save the draft to build a grid.</span>
               <button class="button" type="button" :disabled="changed" @click="building = true">
                 Build from grid
               </button>
@@ -80,7 +93,7 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
             :tasks="parts.tasks"
             :review="review"
           />
-          <ReadinessChecks :items="review.readiness" />
+          <ReadinessChecks :items="[...review.readiness, ...checkBudget(draft.plan, budget)]" />
         </div>
         <div class="column">
           <SampleSizeCard
@@ -90,7 +103,7 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
             :main-task-count="review.mainTaskCount"
             :may-change="mayChange"
           />
-          <CostEstimate v-if="estimate" :plan="draft.plan" :estimate>
+          <CostEstimate v-if="estimate" :plan="draft.plan" :estimate :budget>
             <div>
               <SettingRow
                 setting="spendingCap"
@@ -103,9 +116,9 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
             <template v-if="estimate.configs.length">
               <ModelPrice
                 v-for="[id, name] in pricedModels(estimate, changedVersions)"
+                :id
                 :key="experimentId + id"
                 v-model="draft.plan.prices"
-                :id
                 :name
               />
               <p class="muted">Without both prices of a model, only a cap in tokens holds.</p>

@@ -5,14 +5,17 @@ import { sayUsd } from '@goblet/api/plan-settings';
 import { computed, ref, watch } from 'vue';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import { useCoverage, profileName } from '../configs/coverage';
-import ModalDialog from '../ui/ModalDialog.vue';
-import FormField from '../ui/FormField.vue';
+import { profileName, shown, useCoverage } from '../configs/coverage';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import { inWords } from '../ui/words';
+import FormField from '../ui/FormField.vue';
+import ModalDialog from '../ui/ModalDialog.vue';
+import { counted, harnessBuild } from '../ui/words';
 import type { ConfigParts } from './config-changes';
+import { sayTokens } from './estimate-words';
+import GridChoices from './GridChoices.vue';
 
+/** Every combination of the chosen parts as a compared config, shown before the plan takes them. */
 const props = defineProps<{
   parts: ConfigParts;
   projectId: string;
@@ -22,60 +25,169 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 const { data: coverage } = useCoverage(props.projectId);
+const profiles = computed(() => coverage.value?.profiles ?? []);
 const { busy, run, failure } = useAction();
+
+const models = computed(() => props.parts.modelEntries.filter((m) => m.state === 'approved'));
 const baseline = ref(props.baselineId);
-const harnessBuildIds = ref<string[]>([]);
-const modelEntryIds = ref<string[]>([]);
-watch(
-  baseline,
-  (id) => {
-    const version = props.parts.configVersions.find((v) => v.versionId === id);
-    harnessBuildIds.value = version ? [version.harnessBuildId] : [];
-    modelEntryIds.value = version ? [version.modelEntryId] : [];
-  },
-  { immediate: true },
-);
-const shape = configSettingsSchema.shape;
-const choices = [
-  { key: 'memoryMode', values: shape.memoryMode.unwrap().options },
-  { key: 'skills', values: shape.skills.unwrap().options },
-  { key: 'thinkingEffort', values: [null, ...thinkingEfforts] },
-] as const;
-const picks = ref<{ memoryMode: string[]; skills: string[]; thinkingEffort: (string | null)[] }>({
+const base = computed(() => props.parts.configVersions.find((v) => v.versionId === baseline.value));
+
+/** What is ticked in each group. An empty text is the default of the setting. */
+type PickKey =
+  | 'harnessBuildIds'
+  | 'modelEntryIds'
+  | 'memoryMode'
+  | 'skills'
+  | 'thinkingEffort'
+  | 'profiles'
+  | 'tools';
+const picks = ref<Record<PickKey, string[]>>({
+  harnessBuildIds: [],
+  modelEntryIds: [],
   memoryMode: [],
   skills: [],
   thinkingEffort: [],
+  profiles: [],
+  tools: [],
 });
-const numbers = ref({ stepBudget: '', tokenBudget: '', temperature: '', maxOutputTokens: '' });
-const profiles = ref<string[]>([]);
-const tools = ref<string[]>([]);
+interface Group {
+  key: PickKey;
+  name: string;
+  options: { value: string; name: string }[];
+}
+watch(
+  base,
+  (version) => {
+    // A build or a model that can no longer be used is not offered, so it is not ticked either.
+    picks.value.harnessBuildIds = props.parts.harnessBuilds
+      .map(({ id }) => id)
+      .filter((id) => id === version?.harnessBuildId);
+    picks.value.modelEntryIds = models.value
+      .map(({ id }) => id)
+      .filter((id) => id === version?.modelEntryId);
+  },
+  { immediate: true },
+);
+
+const toolSets = [
+  'files',
+  'files+terminal',
+  'files+terminal+web_search',
+  'code_execution',
+] as const;
+const shape = configSettingsSchema.shape;
+const words = (key: keyof typeof shape, values: string[]) =>
+  values.map((value) => ({ value, name: shown(key, value, []) }));
+const combined = computed((): Group[] => [
+  {
+    key: 'harnessBuildIds',
+    name: 'Harness builds',
+    options: props.parts.harnessBuilds.map((b) => ({ value: b.id, name: harnessBuild(b) })),
+  },
+  {
+    key: 'modelEntryIds',
+    name: 'Models',
+    options: models.value.map((m) => ({ value: m.id, name: m.name })),
+  },
+]);
+const settingGroups = computed((): Group[] => [
+  {
+    key: 'memoryMode',
+    name: settingNames.memoryMode,
+    options: words('memoryMode', shape.memoryMode.unwrap().options),
+  },
+  {
+    key: 'thinkingEffort',
+    name: settingNames.thinkingEffort,
+    options: [{ value: '', name: 'Model default' }, ...words('thinkingEffort', thinkingEfforts)],
+  },
+  {
+    key: 'skills',
+    name: settingNames.skills,
+    options: words('skills', shape.skills.unwrap().options),
+  },
+]);
+const moreGroups = computed((): Group[] => [
+  {
+    key: 'profiles',
+    name: settingNames.profiles,
+    options: [
+      { value: '', name: 'Each agent’s own' },
+      ...profiles.value.map((p) => ({ value: p.id, name: profileName(p.id, profiles.value) })),
+    ],
+  },
+  {
+    key: 'tools',
+    name: settingNames.tools,
+    options: [
+      { value: '', name: 'Harness defaults without web' },
+      { value: 'none', name: 'None' },
+      ...toolSets.map((set) => ({ value: set, name: shown('tools', toolsOf(set), []) })),
+    ],
+  },
+]);
+function toolsOf(set: string) {
+  return shape.tools.parse(set === '' ? null : set === 'none' ? [] : set.split('+'));
+}
+
+const typed = ref({ stepBudget: '', tokenBudget: '', temperature: '', maxOutputTokens: '' });
+type NumberKey = keyof typeof typed.value;
+const numberKeys: NumberKey[] = ['stepBudget', 'tokenBudget', 'temperature', 'maxOutputTokens'];
+/** The numbers of each field, or what is wrong with the first that cannot be used. */
+const numbers = computed(() =>
+  numberKeys.map((key) => {
+    const values: (number | null)[] = [];
+    let error: string | undefined;
+    for (const text of typed.value[key].split(',').map((one) => one.trim())) {
+      if (!text) continue;
+      const value = text.toLowerCase() === 'default' ? null : Number(text);
+      const read = shape[key].safeParse(value);
+      if (Number.isNaN(value)) error ??= `“${text}” is not a number.`;
+      else if (!read.success)
+        error ??=
+          value === null
+            ? 'It has no model default.'
+            : `${text}: ${read.error.issues[0]?.message ?? 'Not allowed'}.`;
+      else values.push(value);
+    }
+    return { key, values, error };
+  }),
+);
+/** What the field keeps when it is left empty. */
+function kept(key: NumberKey): string {
+  return base.value ? shown(key, base.value.settings[key], []) : '';
+}
+
 const settings = computed(() => {
-  const entries: [string, unknown[]][] = Object.entries(picks.value);
-  for (const [key, text] of Object.entries(numbers.value)) {
-    if (text.trim())
-      entries.push([
-        key,
-        text.split(',').map((s) => (s.trim() === 'default' ? null : Number(s.trim()))),
-      ]);
-  }
-  entries.push([
-    'profiles',
-    profiles.value.map((id) =>
-      id ? { mode: 'named', profileVersionId: id } : { mode: 'each_agents_own', versions: [] },
-    ),
-  ]);
-  entries.push([
-    'tools',
-    tools.value.map((t) => (t === 'default' ? null : t === 'none' ? [] : t.split('+'))),
-  ]);
+  const { memoryMode, skills, thinkingEffort, profiles: ids, tools } = picks.value;
+  const entries: [string, unknown[]][] = [
+    ['memoryMode', memoryMode],
+    ['skills', skills],
+    ['thinkingEffort', thinkingEffort.map((effort) => effort || null)],
+    ...numbers.value.map(({ key, values }): [string, unknown[]] => [key, values]),
+    [
+      'profiles',
+      ids.map((id) =>
+        id ? { mode: 'named', profileVersionId: id } : { mode: 'each_agents_own', versions: [] },
+      ),
+    ],
+    ['tools', tools.map(toolsOf)],
+  ];
   return Object.fromEntries(entries.filter(([, values]) => values.length));
 });
 const grid = computed(() => ({
   baselineId: baseline.value,
-  harnessBuildIds: harnessBuildIds.value,
-  modelEntryIds: modelEntryIds.value,
+  harnessBuildIds: picks.value.harnessBuildIds,
+  modelEntryIds: picks.value.modelEntryIds,
   settings: settings.value,
 }));
+const complete = computed(
+  () =>
+    baseline.value !== null &&
+    picks.value.harnessBuildIds.length > 0 &&
+    picks.value.modelEntryIds.length > 0 &&
+    numbers.value.every(({ error }) => !error),
+);
 const preview = ref<GridAnswer>();
 watch(
   grid,
@@ -84,19 +196,16 @@ watch(
   },
   { deep: true },
 );
+
 function submit(apply: boolean) {
   return run(async () => {
     const body = gridSchema.parse(grid.value);
-    const answer = await callApi(
-      'POST',
-      '/projects/' +
-        props.projectId +
-        '/experiments/' +
-        props.experimentId +
-        '/grid' +
-        (apply ? '' : '/preview'),
-      { answer: gridAnswerSchema, body, limitMs: 65000 },
-    );
+    const path = `/projects/${props.projectId}/experiments/${props.experimentId}/grid`;
+    const answer = await callApi('POST', apply ? path : path + '/preview', {
+      answer: gridAnswerSchema,
+      body,
+      limitMs: 65000,
+    });
     if (!apply) {
       preview.value = answer;
       return;
@@ -105,45 +214,30 @@ function submit(apply: boolean) {
     emit('close');
   });
 }
-function describe(composition: GridAnswer['leftOut'][number]['composition']) {
-  const b = props.parts.harnessBuilds.find((b) => b.id === composition.harnessBuildId);
-  const m = props.parts.modelEntries.find((m) => m.id === composition.modelEntryId);
-  return [
-    b ? b.name + ' ' + b.version : 'Missing build',
-    m?.name,
-    ...shapeKeys
-      .filter((key) => key in settings.value)
-      .map((key) => {
-        const v = composition.settings[key];
-        if (key === 'profiles') {
-          const profile = shape.profiles.parse(v);
-          return profile.mode === 'named'
-            ? profileName(profile.profileVersionId, coverage.value?.profiles ?? [])
-            : 'Each agent’s own';
-        }
-        return (
-          settingNames[key] +
-          ' ' +
-          (v == null
-            ? 'default'
-            : Array.isArray(v)
-              ? v.join(' + ') || 'none'
-              : typeof v === 'string'
-                ? v.replaceAll('_', ' ')
-                : JSON.stringify(v))
-        );
-      }),
-  ].join(' · ');
+
+type Composition = GridAnswer['leftOut'][number]['composition'];
+function madeOf({ harnessBuildId, modelEntryId }: Composition): string {
+  const build = props.parts.harnessBuilds.find((b) => b.id === harnessBuildId);
+  const model = props.parts.modelEntries.find((m) => m.id === modelEntryId);
+  return `${build ? harnessBuild(build) : 'Missing build'}, ${model?.name ?? 'missing model'}`;
 }
-const shapeKeys = configSettingsSchema.keyof().options;
+/** The settings the grid varies, with their value in this config. */
+function varied({ settings: own }: Composition): string {
+  const values = configSettingsSchema.partial().safeParse(own).data;
+  return configSettingsSchema
+    .keyof()
+    .options.filter((key) => key in settings.value)
+    .map((key) => `${settingNames[key]}: ${shown(key, values?.[key] ?? null, profiles.value)}`)
+    .join(' · ');
+}
 </script>
 <template>
   <ModalDialog title="Build from grid" @close="!busy && emit('close')">
-    <p>
-      Blank settings keep the baseline value. Applying the grid replaces comparisons and clears
-      presets.
+    <p class="muted">
+      Every combination becomes a config compared with the baseline. They replace the compared
+      configs of the plan.
     </p>
-    <FormField label="Grid baseline" v-slot="{ field }">
+    <FormField v-slot="{ field }" label="Grid baseline">
       <select v-bind="field" v-model="baseline" :disabled="busy">
         <option :value="null">Choose one</option>
         <option v-for="v in parts.configVersions" :key="v.versionId" :value="v.versionId">
@@ -151,108 +245,103 @@ const shapeKeys = configSettingsSchema.keyof().options;
         </option>
       </select></FormField
     >
-    <div class="columns even">
-      <div class="stack">
-        <b>Harness builds</b>
-        <label v-for="b in parts.harnessBuilds" :key="b.id"
-          ><input v-model="harnessBuildIds" type="checkbox" :value="b.id" :disabled="busy" />
-          {{ b.name }} {{ b.version }}</label
-        >
-      </div>
-      <div class="stack">
-        <b>Models</b>
-        <label v-for="m in parts.modelEntries.filter((m) => m.state === 'approved')" :key="m.id"
-          ><input v-model="modelEntryIds" type="checkbox" :value="m.id" :disabled="busy" />
-          {{ m.name }}</label
-        >
-      </div>
-    </div>
-    <div v-for="c in choices" :key="c.key" class="page-actions">
-      <b>{{ settingNames[c.key] }}</b>
-      <label v-for="v in c.values" :key="String(v)"
-        ><input v-model="picks[c.key]" type="checkbox" :value="v" :disabled="busy" />
-        {{ v === null ? 'Model default' : inWords(v) }}</label
-      >
-    </div>
-    <p class="muted">
-      Separate numbers with commas. For temperature and max output tokens, use “default” for the
-      model default.
-    </p>
+    <GridChoices
+      v-for="g in combined"
+      :key="g.key"
+      v-model="picks[g.key]"
+      :name="g.name"
+      :options="g.options"
+      :disabled="busy"
+    />
+    <h3>Settings to vary</h3>
+    <p class="muted">A setting left empty keeps the value of the baseline.</p>
+    <GridChoices
+      v-for="g in settingGroups"
+      :key="g.key"
+      v-model="picks[g.key]"
+      :name="g.name"
+      :options="g.options"
+      :disabled="busy"
+    />
     <div class="fields">
       <FormField
-        v-for="(_, key) in numbers"
+        v-for="{ key, error } in numbers"
         :key="key"
-        :label="settingNames[key]"
         v-slot="{ field }"
+        :label="settingNames[key]"
+        :error="error"
       >
-        <input v-bind="field" v-model="numbers[key]" :disabled="busy"
+        <input
+          v-bind="field"
+          v-model="typed[key]"
+          :placeholder="kept(key)"
+          autocomplete="off"
+          :disabled="busy"
       /></FormField>
     </div>
+    <p class="muted">
+      Separate several numbers with commas. “default” is the model default of temperature and max
+      output tokens.
+    </p>
     <details>
       <summary>Behaviour profiles and tools</summary>
-      <div class="page-actions">
-        <label
-          ><input v-model="profiles" type="checkbox" value="" :disabled="busy" /> Each agent’s
-          own</label
-        >
-        <label v-for="p in coverage?.profiles" :key="p.id"
-          ><input v-model="profiles" type="checkbox" :value="p.id" :disabled="busy" />
-          {{ profileName(p.id, coverage?.profiles ?? []) }}</label
-        >
-      </div>
-      <div class="page-actions">
-        <b>Tool sets</b>
-        <label
-          v-for="t in [
-            'default',
-            'none',
-            'files',
-            'files+terminal',
-            'files+terminal+web_search',
-            'code_execution',
-          ]"
-          :key="t"
-          ><input v-model="tools" type="checkbox" :value="t" :disabled="busy" />
-          {{ inWords(t.replaceAll('+', ' + ')) }}</label
-        >
+      <div class="stack">
+        <GridChoices
+          v-for="g in moreGroups"
+          :key="g.key"
+          v-model="picks[g.key]"
+          :name="g.name"
+          :options="g.options"
+          :disabled="busy"
+        />
       </div>
     </details>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <div class="page-actions">
-      <button
-        type="button"
-        class="button"
-        :disabled="busy || !baseline || !harnessBuildIds.length || !modelEntryIds.length"
-        @click="submit(false)"
-      >
-        Preview grid
-      </button>
-    </div>
-    <template v-if="preview">
-      <b
-        >{{ preview.trials }} trials including baseline · Estimated cost
-        {{ preview.estimate.costUsd === null ? 'unknown' : sayUsd(preview.estimate.costUsd) }} ·
-        {{ preview.estimate.tokens.toLocaleString('en') }} tokens</b
-      >
-      <DataTable
-        ><thead>
+    <section v-if="preview" class="stack preview" aria-label="Preview" role="status">
+      <p>
+        <b>{{ counted(preview.trials, 'trial') }} including baseline</b>
+        <span class="muted">
+          · Estimated cost
+          {{ preview.estimate.costUsd === null ? 'unknown' : sayUsd(preview.estimate.costUsd) }},
+          {{ sayTokens(preview.estimate.tokens) }}</span
+        >
+      </p>
+      <DataTable v-if="preview.configs.length" :max-rows="6" style="--lines: 2">
+        <thead>
           <tr>
-            <th>Composition</th>
-            <th>Plan</th>
+            <th scope="col">Compared config</th>
+            <th scope="col">Version</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(one, i) in preview.configs" :key="i">
-            <td>{{ describe(one.composition) }}</td>
-            <td>{{ one.configVersionId ? 'Reuse version' : 'New config' }}</td>
+            <td>
+              {{ madeOf(one.composition) }}
+              <p class="muted">{{ varied(one.composition) }}</p>
+            </td>
+            <td>{{ one.configVersionId ? 'Saved before' : 'New' }}</td>
           </tr>
-          <tr v-for="(one, i) in preview.leftOut" :key="'out' + i">
-            <td>{{ describe(one.composition) }}</td>
-            <td>Left out · {{ one.reason }}</td>
+        </tbody>
+      </DataTable>
+      <p v-else>No combination can be used.</p>
+      <DataTable v-if="preview.leftOut.length" :max-rows="6" style="--lines: 2">
+        <thead>
+          <tr>
+            <th scope="col">Left out</th>
+            <th scope="col">Reason</th>
           </tr>
-        </tbody></DataTable
-      >
-    </template>
+        </thead>
+        <tbody>
+          <tr v-for="(one, i) in preview.leftOut" :key="i">
+            <td>
+              {{ madeOf(one.composition) }}
+              <p class="muted">{{ varied(one.composition) }}</p>
+            </td>
+            <td>{{ one.reason }}</td>
+          </tr>
+        </tbody>
+      </DataTable>
+    </section>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <template #actions>
       <button
         v-if="preview"
@@ -263,7 +352,31 @@ const shapeKeys = configSettingsSchema.keyof().options;
       >
         Apply grid
       </button>
+      <button
+        v-else
+        type="button"
+        class="button primary"
+        :disabled="busy || !complete"
+        @click="submit(false)"
+      >
+        Preview grid
+      </button>
       <button type="button" class="button" :disabled="busy" @click="emit('close')">Cancel</button>
     </template>
   </ModalDialog>
 </template>
+
+<style scoped>
+.fields {
+  --field-width: 130px;
+}
+
+details > .stack {
+  margin-top: 8px;
+}
+
+.preview {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+</style>

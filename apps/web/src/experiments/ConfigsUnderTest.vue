@@ -75,6 +75,13 @@ function change(now: ConfigChange, to: Partial<Omit<ConfigChange, 'configVersion
   changes.value = changesAnything(props.parts, next) ? [...others, next] : others;
 }
 
+/** The build of a saved version that can no longer be chosen, which still has to be read. */
+function goneBuild({ harnessBuildId }: ConfigChange): string | undefined {
+  if (props.parts.harnessBuilds.some(({ id }) => id === harnessBuildId)) return undefined;
+  const version = props.parts.configVersions.find((v) => v.harnessBuildId === harnessBuildId);
+  return version && `${harnessBuild(version.harness)} (unavailable)`;
+}
+
 const { data: coverage } = useCoverage(props.projectId);
 const options = ref<Record<string, Options | undefined>>({});
 function support(now: ConfigChange, allowed: Options | undefined) {
@@ -136,6 +143,9 @@ function valueOf({ target }: Event): string {
               :value="now.harnessBuildId"
               @change="change(now, { harnessBuildId: valueOf($event) })"
             >
+              <option v-if="goneBuild(now)" :value="now.harnessBuildId" disabled>
+                {{ goneBuild(now) }}
+              </option>
               <option v-for="build in parts.harnessBuilds" :key="build.id" :value="build.id">
                 {{ harnessBuild(build) }}
               </option>

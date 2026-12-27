@@ -10,6 +10,7 @@ import { harnessBuildListSchema, settingNames } from '@goblet/api/config';
 import { modelSchema } from '@goblet/api/models';
 import { emptyPlan, planSchema, type Plan } from '@goblet/api/plan';
 import { reviewPlan } from '@goblet/api/plan-review';
+import { nameOfSetting, settingsReviewSchema } from '@goblet/api/plan-settings';
 import type { Options } from '@goblet/api/allowed-options';
 
 import { callApi } from '../api/call-api';
@@ -22,10 +23,14 @@ import SettingControl from '../configs/SettingControl.vue';
 import SettingsForm from '../experiments/SettingsForm.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
+import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import FormRow from '../ui/FormRow.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import { harnessBuild, inWords } from '../ui/words';
 
+/** What a new experiment of the project starts with. The board's few come first, the rest is folded. */
 const props = defineProps<{ projectId: string }>();
 const path = () => '/projects/' + props.projectId + '/defaults';
 
@@ -41,6 +46,10 @@ const { data: builds, failure: noBuilds } = useAnswer(
 const { data: models, failure: noModels } = useAnswer(() => '/model-entries', modelSchema.array());
 const { data: coverage } = useCoverage(props.projectId);
 const { busy, failure, notice, run } = useAction();
+const refusal = computed(
+  () => readFailure.value ?? noLimits.value ?? noBuilds.value ?? noModels.value,
+);
+const folded = fields.filter((key) => key !== 'memoryMode');
 const draft = ref<SetDefaults>();
 const plan = ref<Plan>();
 const options = ref<Options>();
@@ -98,29 +107,49 @@ function save() {
     return 'Experiment defaults saved.';
   });
 }
+/** Without both there is no config to set. */
+const config = computed(() =>
+  draft.value?.harnessBuildId && draft.value.modelEntryId ? options.value : undefined,
+);
+function problemName(field: string): string {
+  if (field === 'harnessBuildId') return 'Harness build';
+  if (field === 'modelEntryId') return 'Model';
+  const setting = settingsReviewSchema.shape.settings.keyof().safeParse(field).data;
+  return setting ? nameOfSetting(setting) : inWords(field);
+}
+/** A saved default that can no longer be chosen still has to be read. */
+const goneBuild = computed(() => {
+  const id = draft.value?.harnessBuildId;
+  return !!id && !!builds.value && !builds.value.some((b) => b.id === id);
+});
+/** The browser cannot point at a field that is folded away, so its group opens. */
+function unfold({ target }: Event) {
+  const group = target instanceof Element ? target.closest('details') : null;
+  if (group) group.open = true;
+}
 </script>
+
 <template>
   <AppCard title="Experiment defaults">
-    <ErrorNote v-if="failure || readFailure || noLimits || noBuilds || noModels">{{
-      failure || readFailure || noLimits || noBuilds || noModels
-    }}</ErrorNote>
-    <template v-if="saved">
-      <AppNote v-for="problem in saved.problems" :key="problem.field + problem.reason" tone="warn"
-        >Invalid default · {{ problem.field }} · {{ problem.reason }}</AppNote
-      >
-      <p v-if="!saved.problems.length" class="muted">All defaults are current</p>
-    </template>
-    <form v-if="draft && plan && limits && review" class="stack" @submit.prevent="save">
+    <ErrorNote v-if="refusal">{{ refusal }}</ErrorNote>
+    <LoadingState v-else-if="!saved || !limits || !builds || !models" />
+    <form
+      v-if="draft && plan && limits && review"
+      class="stack"
+      @submit.prevent="save"
+      @invalid.capture="unfold"
+    >
       <div class="fields">
-        <FormField label="Harness build" v-slot="{ field }"
+        <FormField v-slot="{ field }" label="Harness build"
           ><select v-bind="field" v-model="draft.harnessBuildId">
             <option :value="null">None</option>
-            <option v-for="b in builds" :key="b.id" :value="b.id">
-              {{ b.name }} {{ b.version }}
+            <option v-if="goneBuild" :value="draft.harnessBuildId" disabled>
+              Unavailable build
             </option>
+            <option v-for="b in builds" :key="b.id" :value="b.id">{{ harnessBuild(b) }}</option>
           </select></FormField
         >
-        <FormField label="Model" v-slot="{ field }"
+        <FormField v-slot="{ field }" label="Model"
           ><select v-bind="field" v-model="draft.modelEntryId">
             <option :value="null">None</option>
             <option
@@ -129,23 +158,55 @@ function save() {
               :disabled="m.state !== 'approved'"
               :value="m.id"
             >
-              {{ m.name }}
+              {{ m.state === 'approved' ? m.name : `${m.name} (${m.state})` }}
             </option>
           </select></FormField
         >
+        <FormField v-if="config" v-slot="{ field }" :label="settingNames.memoryMode">
+          <SettingControl
+            field="memoryMode"
+            :options="config"
+            :profiles="[]"
+            :settings="draft.settings"
+            :control="field"
+            @change="draft.settings = $event"
+          />
+        </FormField>
+        <FormField v-slot="{ field }" label="Trials per main task"
+          ><input
+            v-bind="field"
+            v-model.number="plan.trialsPerTask.main"
+            type="number"
+            min="1"
+            step="1"
+            required
+        /></FormField>
+        <FormField v-slot="{ field }" label="Trials per other task"
+          ><input
+            v-bind="field"
+            v-model.number="plan.trialsPerTask.other"
+            type="number"
+            min="1"
+            step="1"
+            required
+        /></FormField>
       </div>
-      <template v-if="draft.harnessBuildId && draft.modelEntryId">
-        <PairSupport
-          :pair="{ harnessBuildId: draft.harnessBuildId, modelEntryId: draft.modelEntryId }"
-          @loaded="support"
-        />
-        <details v-if="options">
-          <summary>Config settings</summary>
-          <FormRow v-for="key in fields" :key="key" :label="settingNames[key]">
-            <div>
+      <PairSupport
+        v-if="draft.harnessBuildId && draft.modelEntryId"
+        :pair="{ harnessBuildId: draft.harnessBuildId, modelEntryId: draft.modelEntryId }"
+        @loaded="support"
+      />
+      <p v-else class="muted">
+        With a harness build and a model, a new experiment also starts with a baseline.
+      </p>
+      <div class="rows">
+        <details v-if="config">
+          <summary>Config</summary>
+          <FormRow v-for="key in folded" :key="key" :label="settingNames[key]">
+            <div class="control">
               <SettingControl
                 :field="key"
-                :options
+                :options="config"
                 :profiles="coverage?.profiles ?? []"
                 :settings="draft.settings"
                 :limit="limits.limits.tokensPerTrial"
@@ -154,12 +215,36 @@ function save() {
             </div>
           </FormRow>
         </details>
-      </template>
-      <SettingsForm defaults v-model:plan="plan" :configs="[]" :limits :basis :review />
-      <div class="page-actions">
-        <button class="button" :disabled="busy">Save defaults</button
-        ><AppNote v-if="notice" announce tone="good">{{ notice }}</AppNote>
+        <SettingsForm v-model:plan="plan" defaults :configs="[]" :limits :basis :review />
       </div>
+      <template v-if="saved">
+        <AppNote v-if="saved.problems.length" tone="warn">
+          <p v-for="problem in saved.problems" :key="problem.field + problem.reason">
+            <b>{{ problemName(problem.field) }} cannot be used.</b>
+            {{ problem.reason }}
+          </p>
+        </AppNote>
+        <AppNote v-else tone="good">All defaults are current</AppNote>
+      </template>
+      <button class="button" :disabled="busy">Save defaults</button>
+      <ActionNote :failure :notice />
     </form>
   </AppCard>
 </template>
+
+<style scoped>
+.rows {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+/* The groups of the settings form go on in the same list. */
+.rows > :deep(.rows) {
+  padding: 0;
+}
+
+.control {
+  width: 260px;
+  max-width: 100%;
+}
+</style>

@@ -7,13 +7,13 @@ import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
+import SetupPicker from './SetupPicker.vue';
+import { useUnsavedDrafts } from './unsaved-drafts';
 
 /** Names a new draft and opens its plan. */
 const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
-import SetupPicker from './SetupPicker.vue';
-import { useUnsavedDrafts } from './unsaved-drafts';
 const drafts = useUnsavedDrafts();
 const savedSetupId = ref('');
 const name = ref('');
@@ -35,7 +35,6 @@ function create() {
 <template>
   <ModalDialog v-slot="{ close }" title="New experiment" @close="emit('close')">
     <form class="stack" @submit.prevent="create">
-      <SetupPicker v-model="savedSetupId" :project-id />
       <FormField
         v-slot="{ field }"
         label="Name"
@@ -49,6 +48,7 @@ function create() {
           autocomplete="off"
         />
       </FormField>
+      <SetupPicker v-model="savedSetupId" :project-id />
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <div class="page-actions">
         <button class="button primary" type="submit" :disabled="busy">Create draft</button>

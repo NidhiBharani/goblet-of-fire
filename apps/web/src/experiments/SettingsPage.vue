@@ -42,21 +42,22 @@ defineProps<{ projectId: string; experimentId: string }>();
     :experiment-id="experimentId"
     note="These settings apply to this experiment only."
   >
-    <template #default="{ draft, parts, review, estimate, changedVersions }"
+    <template #default="{ draft, parts, review, estimate, changedVersions, budget }"
       ><FigureStrip :figures="figuresOf(review, estimate)" />
       <ConfigsUnderTest
-        :project-id="projectId"
         v-model:changes="draft.configChanges"
+        :project-id="projectId"
         :plan="draft.plan"
         :parts="parts"
         :comparisons="review.comparisons"
       />
       <SettingsForm
-        :configs="changedVersions"
         v-model:plan="draft.plan"
+        :configs="changedVersions"
         :basis="parts"
         :limits="parts.limits"
         :review="review"
+        :budget-left-usd="budget?.leftUsd"
       />
     </template>
     <template #after="{ changed, busy }">

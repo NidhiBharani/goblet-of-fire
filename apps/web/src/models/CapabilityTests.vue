@@ -1,148 +1,140 @@
 <script setup lang="ts">
 import {
-  capabilityEstimateSchema,
-  capabilityTestSchema,
   capabilityTestsSchema,
   modelVersionSchema,
+  type CapabilityResult,
 } from '@goblet/api/models';
-import { sayUsd } from '@goblet/api/plan-settings';
 import { computed, ref, watch } from 'vue';
-import { useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import { showMoment } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
+import CheckField from '../ui/CheckField.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import StateBadge from '../ui/StateBadge.vue';
 import { inWords } from '../ui/words';
-import { showMoment } from '../experiments/show-moment';
 import { values } from './setting';
+import TestOutcome from './TestOutcome.vue';
 
+/** What each test call found, and the corrections a person can approve. Absent until there is a test. */
 const props = defineProps<{ path: string; versionId: string; dirty: boolean }>();
-const emit = defineEmits<{ approved: [] }>();
-const projectId = defineModel<string | undefined>({ required: true });
-const session = useSession();
-const path = () => props.path + '/capability-tests';
-const { data: estimate, failure: noEstimate } = useAnswer(
-  () => path() + '/estimate',
-  capabilityEstimateSchema,
-);
-const { data: tests, failure: noTests, readAgain } = useAnswer(path, capabilityTestsSchema);
+const emit = defineEmits<{
+  approved: [];
+  /** What the newest test of the current version found. */
+  tested: [results: CapabilityResult[] | undefined];
+}>();
+const { data: tests, failure: noTests } = useAnswer(() => props.path, capabilityTestsSchema);
 const { run, busy, failure } = useAction();
-const selected = ref('');
-const test = computed(() => tests.value?.find((t) => t.id === selected.value) ?? tests.value?.[0]);
-const settings = ref<string[]>([]);
+
+const chosen = ref<string>();
+const test = computed(() => tests.value?.find((t) => t.id === chosen.value) ?? tests.value?.[0]);
+const ofCurrent = computed(() => tests.value?.find((t) => t.versionId === props.versionId));
+watch(
+  ofCurrent,
+  (current) => {
+    // A new test is shown by itself.
+    chosen.value = undefined;
+    emit('tested', current?.results);
+  },
+  { immediate: true },
+);
+
+const approved = ref<string[]>([]);
 watch(test, () => {
-  settings.value = [];
+  approved.value = [];
 });
-const corrections = computed(() => [
-  ...new Set(test.value?.results.filter((r) => r.correction).map((r) => r.setting)),
-]);
-function chooseTest(event: Event) {
-  if (event.target instanceof HTMLSelectElement) selected.value = event.target.value;
-}
-function probe() {
-  return run(async () => {
-    const result = await callApi('POST', path(), {
-      answer: capabilityTestSchema,
-      body: { projectId: projectId.value },
-      limitMs: 270000,
-    });
-    selected.value = result.id;
-    await readAgain();
-  });
+/** One for each setting to correct. Several calls can lead to the same correction. */
+const corrections = computed(() => {
+  if (test.value?.versionId !== props.versionId) return [];
+  const bySetting = new Map<string, string>();
+  for (const { setting, correction } of test.value.results) {
+    if (correction)
+      bySetting.set(
+        setting,
+        correction.support === 'no'
+          ? 'Not supported'
+          : correction.type === 'boolean'
+            ? 'Supported'
+            : values(correction, setting),
+      );
+  }
+  return [...bySetting].map(([setting, value]) => ({ setting, value }));
+});
+function showValue(value: CapabilityResult['value']): string {
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  return typeof value === 'number' ? value.toLocaleString('en') : inWords(value);
 }
 function approve() {
   const current = test.value;
-  if (!current || current.versionId !== props.versionId) return;
+  if (!current) return;
   return run(async () => {
     await callApi('POST', '/capability-tests/' + current.id + '/approve', {
       answer: modelVersionSchema,
-      body: { settings: settings.value },
+      body: { settings: approved.value },
     });
-    settings.value = [];
     emit('approved');
   });
 }
 </script>
+
 <template>
-  <AppCard title="Capability test">
+  <ErrorNote v-if="noTests">{{ noTests }}</ErrorNote>
+  <AppCard v-if="test && tests" title="Capability test">
     <template #aside>
-      <label
-        >Project charged for the test
-        <select v-model="projectId" :disabled="busy">
-          <option v-for="p in session?.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-        </select>
-      </label>
-      <button v-if="estimate" class="button" :disabled="busy || !projectId" @click="probe">
-        Run {{ estimate.calls }} test calls ({{
-          estimate.costUsd === null ? 'cost unknown' : sayUsd(estimate.costUsd)
-        }})
-      </button>
+      <span v-if="tests.length === 1">{{ showMoment(test.testedAt) }}</span>
+      <select v-else v-model="chosen" aria-label="Test shown" :disabled="busy">
+        <option v-for="(item, i) in tests" :key="item.id" :value="i === 0 ? undefined : item.id">
+          {{ showMoment(item.testedAt) }}, {{ item.versionId === versionId ? 'this' : 'earlier' }}
+          version
+        </option>
+      </select>
     </template>
-    <p class="muted">
-      Tests use the saved version. Only approved corrections create a new version.
+    <p v-if="test.versionId !== versionId" class="muted">
+      This test was of an earlier version. Run it again to check the current one.
     </p>
-    <ErrorNote v-if="failure || noEstimate || noTests">{{
-      failure || noEstimate || noTests
-    }}</ErrorNote>
-    <template v-if="test">
+    <DataTable :min-width="520">
+      <thead>
+        <tr>
+          <th scope="col">Setting</th>
+          <th scope="col">Value</th>
+          <th scope="col">Test result</th>
+          <th scope="col">Observed</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="row in test.results" :key="row.setting + String(row.value)">
+          <th scope="row">{{ inWords(row.setting) }}</th>
+          <td>{{ showValue(row.value) }}</td>
+          <td><TestOutcome :outcome="row.outcome" /></td>
+          <td>{{ row.observed }}</td>
+        </tr>
+      </tbody>
+    </DataTable>
+    <template v-if="corrections.length">
+      <h3>Proposed corrections</h3>
+      <CheckField
+        v-for="{ setting, value } in corrections"
+        :key="setting"
+        v-model="approved"
+        :label="inWords(setting)"
+        :hint="value"
+        :value="setting"
+        :disabled="busy"
+      />
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <div class="page-actions">
-        <label
-          >Test results
-          <select :value="test.id" :disabled="busy" @change="chooseTest">
-            <option v-for="item in tests" :key="item.id" :value="item.id">
-              {{ showMoment(item.testedAt) }} ·
-              {{ item.versionId === versionId ? 'Current version' : 'Earlier version' }}
-            </option>
-          </select></label
+        <button
+          type="button"
+          class="button"
+          :disabled="busy || !approved.length || dirty"
+          @click="approve"
         >
-      </div>
-      <DataTable
-        ><thead>
-          <tr>
-            <th>Setting</th>
-            <th>Value</th>
-            <th>Test result</th>
-            <th>Observation</th>
-            <th>Correction</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in test.results" :key="row.setting + String(row.value)">
-            <th scope="row">{{ inWords(row.setting) }}</th>
-            <td>{{ row.value }}</td>
-            <td>
-              <StateBadge v-if="row.outcome === 'differs'" tone="warn">Differs</StateBadge
-              ><StateBadge v-else-if="row.outcome === 'untested'" tone="neutral"
-                >Untested</StateBadge
-              ><StateBadge v-else tone="good">Confirmed</StateBadge>
-            </td>
-            <td>{{ row.observed }}</td>
-            <td>
-              {{
-                row.correction
-                  ? row.correction.support === 'no'
-                    ? 'Not supported'
-                    : row.correction.type === 'boolean'
-                      ? 'Supported'
-                      : values(row.correction, row.setting)
-                  : '—'
-              }}
-            </td>
-          </tr>
-        </tbody></DataTable
-      >
-      <div v-if="test.versionId === versionId && corrections.length" class="page-actions">
-        <label v-for="setting in corrections" :key="setting"
-          ><input v-model="settings" type="checkbox" :value="setting" :disabled="busy" />
-          {{ inWords(setting) }}</label
-        >
-        <button class="button" :disabled="busy || !settings.length || dirty" @click="approve">
           Approve corrections
         </button>
-        <span v-if="dirty" class="muted">Save edits before approving corrections.</span>
+        <span class="muted">{{
+          dirty ? 'Save your edits first.' : 'They are saved as a new version.'
+        }}</span>
       </div>
     </template>
   </AppCard>

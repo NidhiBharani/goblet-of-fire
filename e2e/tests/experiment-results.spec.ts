@@ -716,11 +716,13 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   const dialog = page.getByRole('dialog', { name: 'Build from grid' });
   await expect(dialog.getByLabel('deepseek-v4-pro')).toBeChecked();
   await dialog.getByLabel('Step budget').fill('30, 41, -1');
+  await expect(dialog).toContainText('Step budget must be above zero');
+  await expect(button('Preview grid')).toBeDisabled();
+  await dialog.getByLabel('Step budget').fill('30, 41');
   await button('Preview grid').click();
   await expect(dialog).toContainText('20 trials including baseline');
   await expect(dialog).toContainText('Estimated cost');
   await expect(dialog).toContainText('Equal to the baseline');
-  await expect(dialog).toContainText('Step budget must be above zero');
   await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('Qwen');
   await button('Apply grid').click();
   await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('1. deepseek-v4-pro');
@@ -738,7 +740,7 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await page.getByLabel('Expected outcome').fill('More steps have no effect.');
   await button('Save draft').click();
   await button('Lock plan and run').click();
-  await expect(region(page, 'Progress')).toContainText('20 trials');
+  await expect(region(page, 'Progress')).toContainText('of 10');
   await expect(page.getByRole('main').getByText('Completed', { exact: true }).first()).toBeVisible({
     timeout: 240000,
   });
