@@ -13,7 +13,7 @@ import type { Attempt, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readChecks } from '../tasks/task-content.js';
-import { networkPolicies, networkPolicyNames, type NetworkPolicy } from '../tasks/task.schema.js';
+import { reasonTooWide } from '../tasks/widest-policy.js';
 import { awaitsGrading } from './awaits-grading.js';
 import { readCallTotals } from './call-totals.js';
 import { TrialQueue } from './trial-queue.js';
@@ -77,11 +77,9 @@ export class Trials {
     if (!config) throw new NotFoundException('This project has no such config version.');
     if (!task) throw new NotFoundException('This project has no such task version.');
 
-    const widest = this.settings.widestNetworkPolicy;
-    if (isWider(task.networkPolicy, widest)) {
-      throw new ConflictException(
-        `The trial was not started: the task needs the network policy ${networkPolicyNames[task.networkPolicy]}, and the widest this platform allows is ${networkPolicyNames[widest]}.`,
-      );
+    const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
+    if (reason !== undefined) {
+      throw new ConflictException(`The trial was not started: the task ${reason}`);
     }
   }
 
@@ -95,7 +93,7 @@ export class Trials {
       await transaction.$queryRaw`
         SELECT "id" FROM "TaskVersion" WHERE "id" = ${taskVersionId}::uuid FOR NO KEY UPDATE`;
       const { _max: last } = await transaction.trial.aggregate({
-        where: { configVersionId, taskVersionId },
+        where: { configVersionId, taskVersionId, runId: null },
         _max: { index: true },
       });
       const index = (last.index ?? 0) + 1;
@@ -119,6 +117,7 @@ export class Trials {
       trial: await transaction.trial.findUnique({
         where: { id, projectId },
         include: {
+          run: { include: { experiment: { select: { id: true, name: true } } } },
           configVersion: { include: { config: true } },
           taskVersion: { include: { task: true } },
           attempts: {
@@ -131,10 +130,11 @@ export class Trials {
       totals: await readCallTotals(transaction, id),
     }));
     if (!trial) throw noSuchTrial();
-    const { index, state, configVersion, taskVersion, attempts, checkResults } = trial;
+    const { index, state, run, place, configVersion, taskVersion, attempts, checkResults } = trial;
     const checks = readChecks(taskVersion.checks);
     return {
       id,
+      run: run && { number: run.number, place, experiment: run.experiment },
       index,
       state,
       result: resultOf(state, attempts.at(-1)),
@@ -154,6 +154,7 @@ export class Trials {
       totals: totals.ofTrial,
       attempts: attempts.map((attempt) => ({
         number: attempt.number,
+        startedAt: attempt.startedAt?.toISOString() ?? null,
         state: attempt.state,
         ending: attempt.ending,
         reason: attempt.reason,
@@ -224,8 +225,4 @@ function noSuchTrial(): NotFoundException {
 function describeOutput(stored: unknown): TrialAnswer['attempts'][number]['output'] {
   const { final_answer, changed_files, removed_files } = parseTrialOutput(stored);
   return { finalAnswer: final_answer, changedFiles: changed_files, removedFiles: removed_files };
-}
-
-function isWider(policy: NetworkPolicy, than: NetworkPolicy): boolean {
-  return networkPolicies.indexOf(policy) > networkPolicies.indexOf(than);
 }
