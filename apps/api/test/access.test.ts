@@ -2020,3 +2020,63 @@ test('model and adapter usage only names configs in projects with config.view', 
     await admin.call('PUT', path, { roles: [] });
   }
 });
+
+test('a key cannot grant reply details its creator cannot see', async () => {
+  const root = '/api/projects/' + engineersProject.id;
+  const account = (await sessionOf(secondEngineer)).account.id;
+  const memberPath = root + '/people/' + account;
+  const role = z.object({ id: z.guid() }).parse(
+    (
+      await admin.call('POST', '/api/roles', {
+        name: 'Key issuer',
+        grants: { 'project.view': 'yes', 'api.manage': 'yes' },
+      })
+    ).body,
+  );
+  const keys = root + '/agents/' + engineersProject.agentId + '/api-keys';
+  try {
+    expect((await admin.call('PUT', memberPath, { roles: [role.id] })).status).toBe(204);
+    const issue = (details: boolean) =>
+      secondEngineer.call('POST', keys, { name: 'Integration', details });
+    const denied = await issue(true);
+    expect(denied.status).toBe(403);
+    expect(denied.body).toMatchObject({ permission: 'chat.details' });
+    const allowed = await issue(false);
+    expect(allowed.status).toBe(201);
+    const keyId = z.object({ id: z.guid() }).parse(allowed.body).id;
+    expect((await secondEngineer.call('DELETE', keys + '/' + keyId)).status).toBe(200);
+  } finally {
+    await admin.call('PUT', memberPath, { roles: ['engineer'] });
+    await admin.call('DELETE', '/api/roles/' + role.id);
+  }
+});
+
+test('publishing and archiving the same config cannot both succeed', async () => {
+  const { id, agentId, modelEntryId, harnessBuildId, settings } = engineersProject;
+  const root = '/api/projects/' + id;
+  const live = root + '/agents/' + agentId + '/live-config';
+  const created = await admin.call('POST', root + '/configs', {
+    name: 'Concurrent deployment',
+    modelEntryId,
+    harnessBuildId,
+    settings,
+    reason,
+  });
+  const { configId, versionId } = z
+    .object({ configId: z.guid(), versionId: z.guid() })
+    .parse(created.body);
+  const item = root + '/items/config/' + configId;
+  const [published, archived] = await Promise.all([
+    admin.call('POST', live, { configVersionId: versionId, confirmed: true }),
+    admin.call('POST', item + '/archive'),
+  ]);
+  if (published.status === 201) {
+    expect(archived.status).toBe(409);
+    expect((await admin.call('GET', live)).body).toMatchObject([
+      { state: 'live', configVersionId: versionId },
+    ]);
+  } else {
+    expect(archived.status).toBe(201);
+    expect([404, 409]).toContain(published.status);
+  }
+});

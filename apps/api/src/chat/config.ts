@@ -1,7 +1,7 @@
 import { BadRequestException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { available } from '../adapters/builds.js';
-import { checkConfig, configOptions } from '../capabilities/check-config.js';
+import { inspectConfig } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
@@ -39,8 +39,19 @@ export async function agent(tx: Tx, projectId: string, id: string) {
   return (await tx.agent.findUnique({ where: { id, projectId } })) ?? missing();
 }
 export async function current(tx: Tx, agentId: string) {
-  return (await tx.liveConfig.findFirst({ where: { agentId }, orderBy: { id: 'desc' } }))
-    ?.configVersionId;
+  const latest = await tx.liveConfig.findFirst({
+    where: { agentId },
+    orderBy: { id: 'desc' },
+    select: { configVersionId: true },
+  });
+  if (!latest) return;
+  // Installations predating the archive guard can still have an archived live config.
+  return (
+    await tx.configVersion.findUnique({
+      where: { id: latest.configVersionId, config: { archivedAt: null } },
+      select: { id: true },
+    })
+  )?.id;
 }
 export function buildReason(status: Parameters<typeof available>[0]) {
   return available(status)
@@ -53,21 +64,24 @@ export function buildReason(status: Parameters<typeof available>[0]) {
 export class ChatConfigs {
   constructor(@Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore) {}
   async reason(tx: Tx, input: Setup) {
+    return (await this.inspect(tx, input)).reason;
+  }
+  private async inspect(tx: Tx, input: Setup) {
     const build = await tx.harnessBuild.findUnique({
       where: { id: input.harnessBuildId },
       include: { status: true },
     });
     const locked = buildReason(build?.status ?? null);
-    if (locked) return locked;
+    if (!build || locked) return { reason: locked ?? 'This build is not installed.' };
     try {
-      const reasons = await checkConfig(tx, input);
-      return (
+      const { reasons, modelName, versions } = await inspectConfig(tx, input);
+      const reason =
         reasons[0]?.reason ??
-        reasonOverLimit(await this.limits.read(tx), 'tokensPerTrial', input.settings.tokenBudget) ??
-        null
-      );
+        reasonOverLimit(await this.limits.read(tx), 'tokensPerTrial', input.settings.tokenBudget);
+      if (reason) return { reason };
+      return { reason: null, build, modelName, versions };
     } catch (error) {
-      if (error instanceof BadRequestException) return error.message;
+      if (error instanceof BadRequestException) return { reason: error.message };
       throw error;
     }
   }
@@ -94,8 +108,14 @@ export class ChatConfigs {
         modelEntryId: saved?.modelEntryId,
         settings: saved?.settings,
       });
-    const reason = await this.reason(tx, input);
-    if (reason) fail(status, 'config_cannot_run', reason);
+    // Pin the same model and pair versions that passed validation.
+    const checked = await this.inspect(tx, input);
+    if (checked.reason !== null) fail(status, 'config_cannot_run', checked.reason);
+    const {
+      build,
+      modelName,
+      versions: { modelEntryVersionId, pairEntryId },
+    } = checked;
     const { settings } = input;
     if (setup) settings.profiles = await lockProfiles(tx, projectId, settings.profiles);
     const profiles = settings.profiles;
@@ -119,8 +139,6 @@ export class ChatConfigs {
       }))
     )
       missing();
-    const build = await tx.harnessBuild.findUniqueOrThrow({ where: { id: input.harnessBuildId } });
-    const { model, modelEntryVersionId, pairEntryId } = await configOptions(tx, input);
     return {
       configVersionId: id ?? null,
       config: {
@@ -129,7 +147,7 @@ export class ChatConfigs {
         slug: saved?.config.slug ?? null,
         version: saved?.number ?? null,
         harness: build.name + ' ' + build.version,
-        model: model.name,
+        model: modelName,
         memory: settings.memoryMode,
         profileVersionId,
         image: build.image,
@@ -151,19 +169,20 @@ const DAY_MS = 86_400_000;
 /** API calls to these agents on each of the last seven days, the oldest first. */
 export async function callsByDay(db: Tx, agentIds: string[]) {
   const end = new Date();
-  const replies = await db.chatReply.findMany({
-    where: {
-      agentId: { in: agentIds },
-      session: { chat: { keyId: { not: null } } },
-      createdAt: { gt: new Date(end.getTime() - DAYS * DAY_MS), lte: end },
-    },
-    select: { createdAt: true },
-  });
+  // One aggregate row per 24-hour interval, even for busy agents.
+  const rows = z.array(z.object({ age: z.int(), count: z.int() })).parse(
+    await db.$queryRaw`
+    SELECT floor(extract(epoch FROM (${end}::timestamptz - r."createdAt")) / 86400)::int AS age,
+           count(*)::int AS count
+    FROM "ChatReply" r
+    JOIN "ChatSession" s ON s.id=r."sessionId"
+    JOIN "Chat" c ON c.id=s."chatId"
+    WHERE r."agentId"=ANY(${agentIds}::uuid[]) AND c."keyId" IS NOT NULL
+      AND r."createdAt" > ${new Date(end.getTime() - DAYS * DAY_MS)} AND r."createdAt" <= ${end}
+    GROUP BY age`,
+  );
   const days = Array.from({ length: DAYS }, () => 0);
-  for (const { createdAt } of replies) {
-    const day = DAYS - 1 - Math.floor((end.getTime() - createdAt.getTime()) / DAY_MS);
-    days[day] = (days[day] ?? 0) + 1;
-  }
+  for (const row of rows) days[DAYS - 1 - row.age] = row.count;
   return days;
 }
 
@@ -175,15 +194,7 @@ export async function liveUsage(db: Tx, projectId: string) {
   const createdAt = { gte: new Date(Date.now() - DAYS * DAY_MS) };
   return Promise.all(
     agents.map(async (a) => {
-      const currentId = await current(db, a.id);
-      const id = currentId
-        ? (
-            await db.configVersion.findFirst({
-              where: { id: currentId, config: { archivedAt: null } },
-              select: { id: true },
-            })
-          )?.id
-        : undefined;
+      const id = await current(db, a.id);
       const chats = await db.chat.count({
         where: { agentId: a.id, keyId: null, createdAt },
       });
