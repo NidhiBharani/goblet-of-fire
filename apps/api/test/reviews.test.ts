@@ -201,6 +201,7 @@ test('human review excludes the saver, requires answers, carries only unaffected
   await validate(next.version);
   const second = await send(next.version, reviewerId);
   expect((await reviewer.call('GET', second)).body).toMatchObject({
+    previousNumber: 1,
     changes: [{ part: 'reasoning', old: '', new: 'Use dollars' }],
     answers: [
       { check: 'prompt', fromVersion: 1 },
@@ -243,7 +244,12 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
     .parse((await admin.call('GET', '/api/accounts')).body);
   const other = accounts.find((p) => p.email === 'engineer@test.example')?.id ?? '';
   await admin.call('PUT', base + '/people/' + other, { roles: ['engineer', 'reviewer'] });
-  expect((await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body).toMatchObject({
+  const changed = (await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body;
+  const times = z
+    .object({ assignedAt: z.iso.datetime(), reassignedAt: z.iso.datetime() })
+    .parse(changed);
+  expect(times.assignedAt).toBe(times.reassignedAt);
+  expect(changed).toMatchObject({
     answers: [],
     state: 'open',
   });
@@ -575,4 +581,21 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
   );
   await revise(first.versionId, third.versionId);
   expect(await candidates()).not.toContain(adminId);
+});
+
+test('the author can edit a requested change from a check in a private draft', async () => {
+  const { task, version } = await create('EDIT-RETURN', 'human_only');
+  await validate(version);
+  const path = await send(version, await reviewerFor(task));
+  const reviewer = await platform.reviewer();
+  await reviewer.call('PUT', path + '/answers/prompt', change);
+  for (const key of ['scoring', 'alignment'])
+    await reviewer.call('PUT', path + '/answers/' + key, keep);
+  await reviewer.call('POST', path + '/finish');
+  expect(
+    (await admin.call('POST', path + '/answers/prompt/apply', { replacement: 'Give 42 USD' })).body,
+  ).toMatchObject({ content: { sessions: [{ prompt: 'Give 42 USD' }] } });
+  expect((await admin.call('GET', path)).body).toMatchObject({
+    task: { sessions: [{ prompt: 'Give 42' }] },
+  });
 });

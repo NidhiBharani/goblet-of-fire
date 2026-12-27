@@ -13,6 +13,7 @@ import { changes, undecided } from './checks.js';
 import { versionLabel } from './labels.js';
 import {
   recordSchema,
+  reviewModeSchema,
   type ReviewRecord,
   type ReviewSummary,
   type ReviewDetail,
@@ -153,9 +154,10 @@ export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<Re
     authorId,
     reviewerId,
     state,
-    mode,
+    mode: reviewModeSchema.parse(mode),
     outcome,
     number,
+    assignedAt: recordSchema.parse(r.record).reassignedAt ?? createdAt.toISOString(),
     ...task,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
@@ -182,6 +184,7 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     ...record,
     review: versionLabel(v.source, r.mode, v.state),
     previousId: r.previousId,
+    previousNumber: prior?.number ?? null,
     changes: prior ? changes(prior, v) : [],
     aiCalls: await db.platformModelCall.count({ where: { workId: r.id, purpose: 'ai_review' } }),
     answersHidden: hidden,

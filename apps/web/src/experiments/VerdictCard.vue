@@ -1,25 +1,30 @@
 <script setup lang="ts">
-import TrialsLink from './TrialsLink.vue';
 import type { ComparisonMethod, ComparisonOutcome } from '@goblet/contracts';
 import { computed } from 'vue';
+import AppNote from '../ui/AppNote.vue';
+import type { PlanLabels } from './plan-labels';
+import RateComparison from './RateComparison.vue';
+import TrialsLink from './TrialsLink.vue';
 import {
   describeRule,
+  showInterval,
   showPercent,
   showPoints,
   showPValue,
   verdictNames,
+  verdictTones,
   type Verdict,
 } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
 
 /** The verdict of one planned comparison and what it rests on, as the grading service gave it. */
 const props = defineProps<{
-  /** The label of the compared config. */
-  label: string;
   baseline: string;
   outcome: ComparisonOutcome;
   method: ComparisonMethod;
-  nameOf: (config: string) => string;
+  labels: PlanLabels;
+  /** In percent, as planned. */
+  confidenceLevel: number;
   /** In points, as planned. */
   minimumDifference: number | null;
   /** Set when trials awaiting diagnosis are left out. */
@@ -27,100 +32,75 @@ const props = defineProps<{
 }>();
 
 const pair = computed(() => [props.baseline, props.outcome.config].join(','));
+/** The trials behind the figures of this comparison. */
 const evidence = computed(() => ({ pair: pair.value, main: 'true', 'counts-as': 'scored' }));
 const main = computed(() => props.outcome.main_tasks);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString('en')} ${value === 1 ? one : many}`;
 
-const passRates = computed(() =>
-  main.value
-    ? [
-        { name: 'Baseline', kind: 'baseline', rate: main.value.baseline_pass_rate },
-        { name: props.label, kind: 'compared', rate: main.value.config_pass_rate },
-      ]
-    : [],
-);
 const failed = computed(() => {
   if (!main.value) return undefined;
   const { baseline, config, ratio } = main.value.failed_trials;
   const of = (side: typeof baseline) =>
     `${side.failed.toLocaleString('en')} of ${side.scored.toLocaleString('en')}`;
-  const fewer =
-    ratio !== null && ratio > 1
-      ? `${ratio.toLocaleString('en', { maximumFractionDigits: 1 })} times fewer`
-      : undefined;
-  return { counts: `${of(baseline)} → ${of(config)}`, fewer };
+  const times = (value: number) =>
+    `${value.toLocaleString('en', { maximumFractionDigits: 1 })} times`;
+  const change =
+    ratio === null || ratio === 0 || ratio === 1
+      ? undefined
+      : ratio > 1
+        ? `${times(ratio)} fewer`
+        : `${times(1 / ratio)} as many`;
+  return { counts: `${of(baseline)} → ${of(config)}`, change };
 });
-const interval = computed(() => {
-  if (!main.value) return undefined;
-  const { level, low, high } = main.value.interval;
-  return {
-    level: showPercent(level),
-    range: `${showPoints(100 * low)} to ${showPoints(100 * high)} points`,
-    // The scale goes from -100 to +100 points.
-    band: { left: `${String(50 + 50 * low)}%`, right: `${String(50 - 50 * high)}%` },
-    middle: { left: `${String(50 + 50 * main.value.difference)}%` },
-  };
-});
+const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100));
 </script>
 
 <template>
-  <section class="card stack" aria-label="Verdict">
-    <h2>{{ label }} against the baseline <VerdictBadge :verdict="outcome.verdict" /></h2>
-    <slot />
-    <p v-if="leftOut" class="notice">
-      <TrialsLink :filters="{ only: 'awaiting' }">{{ count(leftOut.trials, 'trial') }}</TrialsLink>
-      awaiting diagnosis {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict
-      counts {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures' }}:
-      {{ verdictNames[leftOut.recorded] }}.
-    </p>
-    <div v-for="rule in outcome.stopped_by" :key="JSON.stringify(rule)" class="notice">
-      <p>
-        <b
-          ><TrialsLink :filters="{ pair, main: 'true' }">{{
-            describeRule(rule, nameOf)
-          }}</TrialsLink></b
+  <section class="card verdict" :class="verdictTones[outcome.verdict]" aria-label="Verdict">
+    <div class="finding stack">
+      <h2>
+        {{ labels.name(outcome.config) }} against the baseline
+        <VerdictBadge :verdict="outcome.verdict" />
+      </h2>
+      <AppNote v-for="rule in outcome.stopped_by" :key="JSON.stringify(rule)">
+        <p>
+          <b
+            ><TrialsLink :filters="{ pair, main: 'true' }">{{
+              describeRule(rule, labels.inSentence)
+            }}</TrialsLink></b
+          >
+        </p>
+        <p>{{ rule.fix }}</p>
+      </AppNote>
+      <p v-if="outcome.verdict === 'inconclusive' && main && main.largest_hidden_gap !== null">
+        A difference of up to
+        <TrialsLink :filters="{ ...evidence }"
+          >{{
+            (100 * main.largest_hidden_gap).toLocaleString('en', { maximumFractionDigits: 1 })
+          }}
+          points</TrialsLink
         >
+        could still be hidden.
       </p>
-      <p>{{ rule.fix }}</p>
-    </div>
-    <p v-if="outcome.verdict === 'inconclusive' && main && main.largest_hidden_gap !== null">
-      A difference of up to
-      <TrialsLink :filters="{ ...evidence }">{{
-        (100 * main.largest_hidden_gap).toLocaleString('en', { maximumFractionDigits: 1 })
-      }}</TrialsLink>
-      points could still be hidden.
-    </p>
-    <p v-if="outcome.verdict === 'same'">
-      The whole interval lies inside the minimum difference<template
-        v-if="minimumDifference !== null"
-      >
-        of
-        <TrialsLink :filters="{ ...evidence }">{{
-          count(minimumDifference, 'point')
-        }}</TrialsLink></template
-      >.
-    </p>
-    <template v-if="main && interval && failed">
-      <dl class="figures">
+      <p v-if="outcome.verdict === 'same'">
+        The whole interval lies inside the minimum difference<template
+          v-if="minimumDifference !== null"
+        >
+          of {{ count(minimumDifference, 'point') }}</template
+        >.
+      </p>
+      <dl v-if="main && failed" class="figures">
         <div>
           <dt>Change</dt>
-          <dd>
+          <dd class="change">
             <TrialsLink :filters="{ ...evidence }">{{ showPoints(main.points) }} points</TrialsLink>
           </dd>
         </div>
         <div>
-          <dt>
-            <TrialsLink :filters="{ ...evidence }">{{ interval.level }} interval</TrialsLink>
-          </dt>
+          <dt>{{ showPercent(main.interval.level) }} interval</dt>
           <dd>
-            <TrialsLink :filters="{ ...evidence }">{{ interval.range }}</TrialsLink>
-          </dd>
-        </div>
-        <div>
-          <dt>Raw p-value</dt>
-          <dd>
-            <TrialsLink :filters="{ ...evidence }">{{ showPValue(main.p_value) }}</TrialsLink>
+            <TrialsLink :filters="{ ...evidence }">{{ showInterval(main.interval) }}</TrialsLink>
           </dd>
         </div>
         <div v-if="main.corrected_p_value !== null">
@@ -132,69 +112,60 @@ const interval = computed(() => {
           </dd>
         </div>
         <div>
+          <dt>Raw p-value</dt>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{ showPValue(main.p_value) }}</TrialsLink>
+          </dd>
+        </div>
+        <div class="wide">
           <dt>Failed trials, main tasks</dt>
           <dd>
             <TrialsLink :filters="{ pair, main: 'true', 'counts-as': 'failed' }">{{
               failed.counts
             }}</TrialsLink>
-            <span v-if="failed.fewer" class="muted"
-              ><TrialsLink :filters="{ pair, main: 'true', 'counts-as': 'failed' }">{{
-                failed.fewer
-              }}</TrialsLink></span
-            >
+            <span v-if="failed.change" class="muted">{{ failed.change }}</span>
           </dd>
         </div>
       </dl>
-      <h3>Pass rate, main tasks</h3>
-      <dl class="rates">
-        <div v-for="{ name, kind, rate } in passRates" :key="kind">
-          <dt>{{ name }}</dt>
-          <dd>
-            <TrialsLink
-              :filters="{
-                config: kind === 'baseline' ? baseline : outcome.config,
-                main: 'true',
-                'counts-as': 'scored',
-              }"
-              >{{ showPercent(rate) }}</TrialsLink
-            >
-          </dd>
-          <div class="track" aria-hidden="true">
-            <i :class="kind" :style="{ width: `${String(100 * rate)}%` }"></i>
-          </div>
-        </div>
-      </dl>
-      <!-- It draws the change and the interval that are above in figures. -->
-      <div aria-hidden="true">
-        <div class="scale">
-          <i class="zero"></i>
-          <i class="band" :style="interval.band"></i>
-          <i class="point" :style="interval.middle"></i>
-        </div>
-        <div class="axis muted">
-          <span>−100</span><span>−50</span><span>0</span><span>+50</span><span>+100</span>
-        </div>
-        <div class="axis muted">
-          <span>Worse than baseline</span><span>Better than baseline</span>
-        </div>
-      </div>
+      <slot />
+      <AppNote v-if="leftOut">
+        <TrialsLink :filters="{ only: 'awaiting' }">{{
+          count(leftOut.trials, 'trial')
+        }}</TrialsLink>
+        awaiting diagnosis
+        {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict counts
+        {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures' }}:
+        {{ verdictNames[leftOut.recorded] }}.
+      </AppNote>
+    </div>
+    <div v-if="main" class="stack">
+      <RateComparison
+        :baseline="baseline"
+        :compared="outcome.config"
+        :main="main"
+        :labels="labels"
+        :tone="verdictTones[outcome.verdict]"
+      />
       <p class="muted">
         Paired permutation test on
         <TrialsLink :filters="{ ...evidence }">{{ count(main.tasks, 'main task') }}</TrialsLink>,
-        Holm-corrected for
-        <TrialsLink :filters="{ ...evidence }">{{
-          count(method.comparisons, 'planned comparison')
-        }}</TrialsLink>. Interval from
-        <TrialsLink :filters="{ ...evidence }">{{
-          method.resamples.toLocaleString('en')
-        }}</TrialsLink>
-        resamples of tasks and trials.
+        Holm-corrected for {{ count(method.comparisons, 'planned comparison') }}. Interval from
+        {{ method.resamples.toLocaleString('en') }} resamples of tasks and trials. Better or Worse
+        needs a corrected p-value below {{ threshold }}.
       </p>
-    </template>
+    </div>
+    <p v-else class="muted">No main task had enough scored trials to compare.</p>
   </section>
 </template>
 
 <style scoped>
+.verdict {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: 14px 28px;
+}
+
 h2 {
   display: flex;
   flex-wrap: wrap;
@@ -203,132 +174,51 @@ h2 {
   font-size: 15px;
 }
 
-h3 {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
-}
-
-b {
-  font-weight: 600;
-}
-
-.notice {
-  padding: 7px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--quiet);
-}
-
-dl {
-  margin: 0;
-}
-
-dt {
-  color: var(--muted);
-  overflow-wrap: anywhere;
-}
-
-dd {
-  margin: 0;
-  font-weight: 600;
-}
-
-dd .muted {
-  font-weight: 400;
-}
-
 .figures {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 16px;
-  padding: 10px 0;
+  margin: 2px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
 }
 
-.rates {
-  display: grid;
-  gap: 8px;
+.wide {
+  grid-column: 1 / -1;
 }
 
-.rates > div {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr) 48px;
-  gap: 10px;
-  align-items: center;
+dt {
+  color: var(--muted);
 }
 
-.rates dt {
-  color: var(--text);
+dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
-.rates dd {
-  grid-column: 3;
-  grid-row: 1;
-  text-align: right;
+dd .muted {
+  font-size: 13px;
+  font-weight: 400;
 }
 
-.track {
-  grid-column: 2;
-  grid-row: 1;
-  height: 16px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--track);
+.good .change {
+  color: var(--good);
 }
 
-.track i {
-  display: block;
-  height: 100%;
+.bad .change {
+  color: var(--bad);
 }
 
-.baseline {
-  background: var(--border-strong);
+.warn .change {
+  color: var(--warn);
 }
 
-.compared {
-  background: var(--accent);
-}
-
-.scale {
-  position: relative;
-  height: 22px;
-}
-
-.scale i {
-  position: absolute;
-}
-
-.zero {
-  top: 1px;
-  bottom: 1px;
-  left: 50%;
-  width: 1px;
-  background: var(--muted);
-}
-
-.band {
-  top: 8px;
-  height: 6px;
-  min-width: 2px;
-  border-radius: 3px;
-  background: var(--border-strong);
-}
-
-.point {
-  top: 4px;
-  width: 14px;
-  height: 14px;
-  margin-left: -7px;
-  border: 3px solid var(--accent);
-  border-radius: 50%;
-  background: var(--surface);
-}
-
-.axis {
-  display: flex;
-  justify-content: space-between;
+@media (max-width: 860px) {
+  .verdict {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
