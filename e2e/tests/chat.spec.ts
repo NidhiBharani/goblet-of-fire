@@ -55,6 +55,21 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   await button(page, 'Save limits').click();
   await expect(page.getByText('Limits saved.')).toBeVisible();
   await expect(page.getByText(/Spent today/)).toBeVisible();
+  const access = page.getByRole('table').filter({
+    has: page.getByRole('columnheader', { name: 'User or key' }),
+  });
+  await expect(access.getByRole('columnheader')).toHaveText([
+    'User or key',
+    'Chat',
+    'API',
+    'Details',
+    'Key',
+  ]);
+  const accessRow = (name: string) =>
+    access.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+  await expect(accessRow('Engineer').getByRole('cell')).toHaveText(['Yes', 'Yes', 'Yes', '']);
+  await expect(accessRow('Decision maker').getByRole('cell')).toHaveText(['Yes', 'No', 'Yes', '']);
+  await expect(accessRow('Reviewer').getByRole('cell')).toHaveText(['Yes', 'No', 'No', '']);
   for (const detailed of [false, true]) {
     const name = detailed ? 'Analysis app' : 'Shop app';
     await button(page, 'Create key').click();
@@ -82,9 +97,15 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
     await button(page, 'Done').click();
     await page.reload();
     await expect(page.getByLabel('New API key')).toHaveCount(0);
-    const row = page.getByRole('row').filter({ hasText: name });
+    const row = accessRow(name);
+    await expect(row.getByRole('cell')).toHaveText([
+      'No',
+      'Yes',
+      detailed ? 'Yes' : 'No',
+      'Revoke',
+    ]);
     await row.getByRole('button', { name: 'Revoke' }).click();
-    await expect(row).toContainText('Revoked');
+    await expect(row.getByRole('cell')).toHaveText(['No', 'No', 'No', 'Revoked']);
   }
   const previous = page
     .getByRole('row')
