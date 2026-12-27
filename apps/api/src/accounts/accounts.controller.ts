@@ -145,7 +145,5 @@ export class AccountsController {
 }
 
 function linkIsGone(): GoneException {
-  return new GoneException(
-    'This link has expired or was already used. Request a new password link or check the setup log.',
-  );
+  return new GoneException('This link has expired or was already used.');
 }

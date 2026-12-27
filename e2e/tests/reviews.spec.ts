@@ -289,6 +289,9 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     );
     await admin.goto(flagged.url);
     await expect(button(admin, 'Approve')).toHaveCount(0);
+    await button(admin, 'Share').click();
+    await expect(admin.getByRole('dialog', { name: 'Share review by email' })).toBeVisible();
+    await admin.keyboard.press('Escape');
     await button(admin, 'Withdraw').click();
     await expect(page.getByText(/author withdrew this review/)).toBeVisible();
     await expect(button(page, 'Approve')).toHaveCount(0);

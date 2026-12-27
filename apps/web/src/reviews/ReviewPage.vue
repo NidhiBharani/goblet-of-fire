@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ShareDialog from '../sharing/ShareDialog.vue';
 import { computed, ref, watch } from 'vue';
 import { reviewDetailSchema, summarySchema } from '@goblet/api/reviews';
 import { holds, useSession } from '../access/session';
@@ -123,6 +124,7 @@ function edit({ path: part, method, body, success }: Edit) {
       >
       <template #actions>
         <div class="page-actions">
+          <ShareDialog :key="reviewId" :project-id :id="reviewId" type="review" />
           <RouterLink
             v-if="
               r.mode === 'ai_only' &&

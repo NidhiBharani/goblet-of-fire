@@ -40,7 +40,7 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(page.getByLabel('Set up, tune and start experiments')).toBeChecked();
   await expect(page.getByLabel('Applies to: Rescore saved replies')).toHaveValue('own');
   await expect(page.getByLabel('Create custom roles')).toHaveCount(0);
-  await button(page, 'Cancel').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await button(page, 'Create role').click();
   await page.getByLabel('Role name').fill(role);
   await page.getByLabel(/See experiments, verdicts/).check();
@@ -79,7 +79,7 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(item).toHaveCount(0);
   await cleanup.getByRole('button', { name: 'Unused' }).click();
   await item.getByRole('button', { name: 'Delete' }).click();
-  await button(page, 'Cancel').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await item.getByRole('button', { name: 'Delete' }).click();
   await button(page, 'Confirm deletion').click();
   await expect(item).toHaveCount(0);
@@ -168,7 +168,7 @@ test('archiving the open project never points its settings at another project', 
   const archive = row.getByRole('button', { name: 'Archive project' });
   await archive.click();
   await expect(page.getByRole('dialog')).toContainText('Archive from here');
-  await button(page, 'Cancel').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await archive.click();
   await button(page, 'Confirm archive').click();
   await expect(page.getByText('Archive from here archived.')).toBeVisible();
