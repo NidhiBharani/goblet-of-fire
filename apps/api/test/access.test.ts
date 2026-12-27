@@ -55,6 +55,9 @@ type Access =
 
 /** A project with something in it to call each route about. */
 interface Project {
+  profileId: string;
+  seedMemoryId: string;
+  skillId: string;
   id: string;
   configVersionId: string;
   taskVersionId: string;
@@ -67,6 +70,13 @@ const inProject =
   (project: Project): string =>
     `/api/projects/${project.id}/${rest(project)}`;
 
+const reason = 'Prepare a comparison';
+const files = [
+  {
+    path: 'SKILL.md',
+    content: '---\nname: monthly-report\ndescription: Produce a report\n---\nCount the rows.',
+  },
+];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
   'GET /api/health': 'open',
@@ -108,6 +118,60 @@ const routes: Record<string, Access> = {
   },
   'GET /api/harness-builds': { permission: 'adapter.view' },
   'GET /api/model-entries': { permission: 'model.view' },
+  'GET /api/projects/:projectId/skills': {
+    permission: 'config.view',
+    at: inProject(() => 'skills'),
+  },
+  'GET /api/projects/:projectId/skills/:id': {
+    permission: 'config.view',
+    at: inProject(({ skillId }) => 'skills/' + skillId),
+  },
+  'POST /api/projects/:projectId/skills': {
+    permission: 'profile.edit',
+    at: inProject(() => 'skills'),
+    body: () => ({ files, reason }),
+  },
+  'POST /api/projects/:projectId/skills/:id/versions': {
+    permission: 'profile.edit',
+    at: inProject(({ skillId }) => 'skills/' + skillId + '/versions'),
+    body: () => ({ files, reason }),
+  },
+  'GET /api/projects/:projectId/seed-memories': {
+    permission: 'config.view',
+    at: inProject(() => 'seed-memories'),
+  },
+  'GET /api/projects/:projectId/seed-memories/:id': {
+    permission: 'config.view',
+    at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId),
+  },
+  'POST /api/projects/:projectId/seed-memories': {
+    permission: 'profile.edit',
+    at: inProject(() => 'seed-memories'),
+    body: () => ({ name: 'Test', text: 'Hours', reason }),
+  },
+  'POST /api/projects/:projectId/seed-memories/:id/versions': {
+    permission: 'profile.edit',
+    at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/versions'),
+    body: () => ({ text: 'Times', reason }),
+  },
+  'GET /api/projects/:projectId/profiles': {
+    permission: 'config.view',
+    at: inProject(() => 'profiles'),
+  },
+  'GET /api/projects/:projectId/profiles/:id': {
+    permission: 'config.view',
+    at: inProject(({ profileId }) => 'profiles/' + profileId),
+  },
+  'POST /api/projects/:projectId/profiles': {
+    permission: 'profile.edit',
+    at: inProject(() => 'profiles'),
+    body: () => ({ name: 'Test', instructions: 'Help', reason }),
+  },
+  'POST /api/projects/:projectId/profiles/:id/versions': {
+    permission: 'profile.edit',
+    at: inProject(({ profileId }) => 'profiles/' + profileId + '/versions'),
+    body: () => ({ instructions: 'Explain', reason }),
+  },
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
     at: inProject(() => 'agents'),
@@ -268,6 +332,14 @@ afterAll(async () => {
 /** Starts a trial and makes an experiment, so that there is one of each to read. */
 async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   const versions = await versionsToRun(admin, id);
+  const first = async (kind: string) => {
+    const { body } = await admin.call('GET', '/api/projects/' + id + '/' + kind);
+    const items = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
+    return (
+      (kind === 'skills' ? items.find((item) => item.name === 'monthly-report') : items[0])?.id ??
+      ''
+    );
+  };
   const make = async (kind: string, body: object) => {
     const answer = await owner.call('POST', `/api/projects/${id}/${kind}`, body);
     expect(answer.status, kind).toBeLessThan(300);
@@ -275,6 +347,9 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   };
   return {
     id,
+    skillId: await first('skills'),
+    seedMemoryId: await first('seed-memories'),
+    profileId: await first('profiles'),
     ...versions,
     trialId: await make('trials', versions),
     experimentId: await make('experiments', { name: 'To call' }),
