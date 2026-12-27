@@ -18,8 +18,10 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
-def trials(letters: str) -> list[dict[str, str]]:
-    return [{"result": RESULTS[letter]} for letter in letters]
+def trials(letters: str) -> list[dict[str, Any]]:
+    """Trials that all cost and took the same: no verdict depends on it."""
+    used = {"cost_usd": 0.01, "duration_ms": 60_000, "tokens": 50_000}
+    return [{"result": RESULTS[letter], **used} for letter in letters]
 
 
 def task(name: str, baseline: str, *configs: str, main: bool = True) -> dict[str, Any]:
