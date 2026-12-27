@@ -35,12 +35,22 @@ export async function installSamples(
       problems,
     );
     if (!item || problems.length) refuse(problems);
-    const { tags, ...metadata } = item.meta;
-    const state = metadata.reviewMode === 'none' ? 'not_reviewed' : 'accepted';
+    const { tags, reviewMode, ...metadata } = item.meta;
+    // A sample's mode is its own, not the project's starting mode.
+    if (!reviewMode)
+      refuse([{ file: key + '/task.yaml', field: 'reviewMode', message: 'Give a review mode.' }]);
+    const state = reviewMode === 'none' ? 'not_reviewed' : 'accepted';
     const version = await db.taskVersion.create({
       data: {
         task: {
-          create: { ...metadata, ...tags, projectId, createdById: adminId, ownerId: adminId },
+          create: {
+            ...metadata,
+            ...tags,
+            reviewMode,
+            projectId,
+            createdById: adminId,
+            ownerId: adminId,
+          },
         },
         ...snapshot(item.content),
         number: 1,
