@@ -5,12 +5,32 @@ import { planSchema, type Plan } from '../experiments/plan.js';
 import { readContent, snapshot } from '../tasks/versions.js';
 import { judgingCost, requireJudge } from './judge-choice.js';
 import { planJudge } from './plan-judge.js';
+import type { TrialScoring } from '../trials/failures.schema.js';
 import { changesSchema, excludedSchema, type Rescore } from './judge.schema.js';
 
 type Db = Prisma.TransactionClient;
 
 export function officialScore(db: Db, experimentId: string) {
   return db.scoreVersion.findFirst({ where: { experimentId, official: true } });
+}
+
+// Unversioned pages follow live diagnoses. Comparison links use the same cutoffs as exports.
+export async function trialScoring(db: Db, experimentId: string, q: TrialScoring) {
+  const number = q.scoreVersion ?? (q.scoring === 'recorded' ? 1 : undefined);
+  if (number === undefined)
+    return { version: await officialScore(db, experimentId), cutoff: false };
+  const version = await db.scoreVersion.findFirst({
+    where: { experimentId, number, state: 'completed' },
+  });
+  if (!version && number !== 1) throw new NotFoundException();
+  const revision =
+    q.scoring === 'recorded'
+      ? undefined
+      : (await latestRevisions(db, [experimentId])).get(experimentId + ':' + String(number));
+  return {
+    version,
+    cutoff: revision?.cutoff ?? (number === 1 ? true : (version?.scoredAt ?? true)),
+  };
 }
 
 /** Keep the original task version as the key for matching runs, including after an edit. */
