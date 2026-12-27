@@ -16,7 +16,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     const one = region('Trials').locator('dl > div').filter({ hasText: name });
     return Number(await one.getByRole('definition').textContent());
   };
-  /** The Run tab does not follow the trials by itself yet. */
+  /** Sooner than the Run tab follows the trials by itself. */
   const reloadUntil = async (check: () => Promise<void>) => {
     await expect(async () => {
       await page.reload();
@@ -52,10 +52,10 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   try {
     await button('Lock plan and run').click();
     await expect(page).toHaveURL(/\/run$/);
-    const concurrent = region('Concurrent trials');
-    await expect(concurrent.getByLabel('Trials at once')).toHaveValue('4');
+    const concurrent = page.getByRole('form', { name: 'Concurrent trials' });
+    await expect(concurrent.getByLabel('Concurrent trials')).toHaveValue('4');
     await expect(concurrent).toContainText(/Maximum \d/);
-    await concurrent.getByLabel('Trials at once').fill('1');
+    await concurrent.getByLabel('Concurrent trials').fill('1');
     await concurrent.getByRole('button', { name: 'Update' }).click();
     await expect(region('Event log').getByRole('row').nth(1)).toContainText('From 4 to 1');
   } finally {

@@ -12,3 +12,13 @@ export function showMoment(at: string): string {
 export function showDayOf(at: string): string {
   return new Date(at).toLocaleDateString('en-GB', { dateStyle: 'medium' });
 }
+
+/** The same without the year, for a list of what happened close together. */
+export function showDayAndTime(at: string): string {
+  return new Date(at).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

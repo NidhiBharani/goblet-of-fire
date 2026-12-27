@@ -92,8 +92,8 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(count('Finished')).toHaveText('0');
     await expect(page.getByText('Pass rates are hidden until all trials finish.')).toBeVisible();
 
-    const concurrent = region(page, 'Concurrent trials');
-    await concurrent.getByLabel('Trials at once').fill('1');
+    const concurrent = page.getByRole('form', { name: 'Concurrent trials' });
+    await concurrent.getByLabel('Concurrent trials').fill('1');
     await concurrent.getByRole('button', { name: 'Update' }).click();
     await expect(region(page, 'Event log')).toContainText('From 4 to 1');
     // The plan is read, and nothing changes it.
@@ -131,8 +131,9 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   await expect(budget).toContainText('tokens of 10 tokens cap');
   await expect(budget).toContainText('%');
   await expect(page.getByRole('button', { name: 'Resume' })).toBeHidden();
-  await budget.getByLabel('New cap in tokens').fill('1000000');
-  await budget.getByRole('button', { name: 'Update' }).click();
+  const cap = budget.getByRole('form', { name: 'New cap in tokens' });
+  await cap.getByLabel('New cap in tokens').fill('1000000');
+  await cap.getByRole('button', { name: 'Update' }).click();
   await expect(region(page, 'Event log')).toContainText('Spending cap changed');
   await expect(region(page, 'Event log')).toContainText('Resumed');
   await waitUntilCompleted(page);
@@ -207,7 +208,7 @@ test('the Run tab records the proxy pause and time away through automatic recove
     'Proxy link not reachable',
   );
   await expect(events.getByRole('row').filter({ hasText: 'Resumed' })).toContainText(
-    /Proxy link away for \d+ s/,
+    /Proxy link away for \d+ (s|min)/,
   );
 });
 

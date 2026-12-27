@@ -47,6 +47,10 @@ button {
   cursor: pointer;
 }
 
+button:hover {
+  border-color: var(--border-strong);
+}
+
 button[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-bg);

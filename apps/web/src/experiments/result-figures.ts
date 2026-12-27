@@ -12,14 +12,23 @@ export const measureLabels: Record<Measure, string> = {
   median_duration_ms: 'Median time',
   tokens_per_trial: 'Tokens per trial',
 };
+/** Dollars to the cent, or to three figures for a sum that cents would round away. */
 export function dollars(value: number | null) {
-  return value === null
-    ? 'Unknown'
-    : value.toLocaleString('en-US', {
-        style: 'currency',
-        currency: 'USD',
-        maximumFractionDigits: 10,
-      });
+  if (value === null) return 'Unknown';
+  const size = Math.abs(value);
+  const digits = size === 0 || size >= 1 ? 2 : Math.min(10, 2 - Math.floor(Math.log10(size)));
+  return value.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: Math.max(2, digits),
+  });
+}
+
+/** A formula of the API with its numbers as people read them. */
+export function sayFormula(formula: string): string {
+  return formula.replace(/\d+(\.\d+)?/g, (number) =>
+    Number(number).toLocaleString('en', { maximumFractionDigits: Number(number) < 100 ? 6 : 1 }),
+  );
 }
 
 type Figures = Omit<GroupFigures, 'group' | 'grouping'>;
@@ -38,7 +47,7 @@ export function displayFigure(row: Figures, key: Measure) {
   const format = rate
     ? showPercent
     : key === 'tokens_per_trial'
-      ? showCount
+      ? (tokens: number) => showCount(Math.round(tokens))
       : key === 'median_duration_ms'
         ? showDuration
         : dollars;
@@ -54,6 +63,7 @@ export function displayFigure(row: Figures, key: Measure) {
           : (difference > 0 ? '+' : '−') + format(Math.abs(difference));
   return {
     text: format(figure.value),
+    value: figure.value,
     change,
     interval: showPercent(level) + ' interval',
     range: format(low) + ' to ' + (high === null ? 'no upper limit' : format(high)),
