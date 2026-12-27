@@ -42,6 +42,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   await tasks.getByRole('checkbox', { name: `Use ${task}`, exact: true }).check();
   await tasks.getByRole('checkbox', { name: `Main ${task}`, exact: true }).check();
   await tasks.getByLabel('Trials per main task').fill('2');
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
   await button('Save draft').click();
   await expect(page.getByRole('status')).toHaveText('Saved');
 
