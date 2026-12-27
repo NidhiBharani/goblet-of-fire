@@ -434,20 +434,35 @@ const trialsOf = (config: string, agent: string | undefined) => ({
 /* On a phone the figures come before their drawing. */
 @media (max-width: 860px) {
   .verdicts :deep(table) {
-    min-width: 420px;
+    min-width: 412px;
   }
 
   .scale {
     display: none;
   }
 
-  .comparison,
+  .verdicts :is(th, td) {
+    padding-inline: 5px;
+  }
+
+  .verdicts :is(th, td):first-child {
+    padding-left: 0;
+  }
+
+  .comparison {
+    width: 108px;
+  }
+
   .verdict {
-    width: 29%;
+    width: 125px;
   }
 
   .points {
-    width: 20%;
+    width: 97px;
+  }
+
+  .date {
+    width: auto;
   }
 }
 
