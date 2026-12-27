@@ -1,144 +1,172 @@
 {
   "valid": {
-    "main and other tasks, with a trial not scored": {
+    "two configs, tasks in groups, and a planned verdict for one group": {
+      "baseline": "house-v4",
+      "comparisons": [
+        {
+          "config": "memory-off-v1",
+          "planned_groups": [{ "grouping": "agent", "group": "shop-assistant" }]
+        },
+        { "config": "opencode-v2", "planned_groups": [] }
+      ],
       "tasks": [
         {
           "task": "order-total",
           "main": true,
-          "baseline": [
-            {
-              "result": "passed"
-            },
-            {
-              "result": "failed"
-            }
+          "groups": [
+            { "grouping": "agent", "group": "shop-assistant" },
+            { "grouping": "measures", "group": "skill" }
           ],
-          "config": [
+          "baseline": [{ "result": "passed" }, { "result": "failed" }],
+          "configs": [
             {
-              "result": "passed"
+              "config": "memory-off-v1",
+              "trials": [{ "result": "passed" }, { "result": "passed" }]
             },
             {
-              "result": "passed"
+              "config": "opencode-v2",
+              "trials": [{ "result": "passed" }, { "result": "failed" }]
             }
           ]
         },
         {
           "task": "refund-limit",
           "main": true,
-          "baseline": [
-            {
-              "result": "passed"
-            },
-            {
-              "result": "passed"
-            }
+          "groups": [
+            { "grouping": "agent", "group": "shop-assistant" },
+            { "grouping": "measures", "group": "memory" }
           ],
-          "config": [
+          "baseline": [{ "result": "passed" }, { "result": "passed" }],
+          "configs": [
             {
-              "result": "passed"
+              "config": "memory-off-v1",
+              "trials": [{ "result": "failed" }, { "result": "awaiting_diagnosis" }]
             },
             {
-              "result": "passed"
+              "config": "opencode-v2",
+              "trials": [{ "result": "passed" }, { "result": "passed" }]
             }
           ]
         },
         {
           "task": "due-date",
           "main": true,
-          "baseline": [
-            {
-              "result": "passed"
-            },
-            {
-              "result": "passed"
-            }
+          "groups": [
+            { "grouping": "agent", "group": "code-helper" },
+            { "grouping": "measures", "group": "memory" }
           ],
-          "config": [
+          "baseline": [{ "result": "passed" }, { "result": "passed" }],
+          "configs": [
             {
-              "result": "passed"
+              "config": "memory-off-v1",
+              "trials": [{ "result": "failed" }, { "result": "passed" }]
             },
             {
-              "result": "not_scored"
+              "config": "opencode-v2",
+              "trials": [{ "result": "passed" }, { "result": "not_scored" }]
             }
           ]
         },
         {
           "task": "tag-file",
           "main": false,
-          "baseline": [
+          "groups": [{ "grouping": "agent", "group": "code-helper" }],
+          "baseline": [{ "result": "passed" }, { "result": "passed" }],
+          "configs": [
             {
-              "result": "passed"
+              "config": "memory-off-v1",
+              "trials": [{ "result": "passed" }, { "result": "failed" }]
             },
             {
-              "result": "passed"
-            }
-          ],
-          "config": [
-            {
-              "result": "passed"
-            },
-            {
-              "result": "failed"
+              "config": "opencode-v2",
+              "trials": [{ "result": "passed" }, { "result": "passed" }]
             }
           ]
         }
       ],
       "level": 0.95,
+      "minimum_difference": null,
+      "maximum_unscored": 0.05,
+      "awaiting_diagnosis": "count_as_failures",
+      "cancelled": false,
       "seed": 2208
     },
-    "one main task at another level": {
+    "a minimum difference, and trials awaiting diagnosis left out": {
+      "baseline": "house-v4",
+      "comparisons": [{ "config": "memory-off-v1", "planned_groups": [] }],
       "tasks": [
         {
           "task": "order-total",
           "main": true,
-          "baseline": [
+          "groups": [],
+          "baseline": [{ "result": "passed" }, { "result": "failed" }],
+          "configs": [
             {
-              "result": "passed"
-            },
-            {
-              "result": "failed"
-            }
-          ],
-          "config": [
-            {
-              "result": "passed"
-            },
-            {
-              "result": "passed"
+              "config": "memory-off-v1",
+              "trials": [{ "result": "passed" }, { "result": "awaiting_diagnosis" }]
             }
           ]
         }
       ],
-      "level": 0.9,
-      "seed": 0
+      "level": 0.99,
+      "minimum_difference": 0.05,
+      "maximum_unscored": 0.1,
+      "awaiting_diagnosis": "leave_out",
+      "cancelled": false,
+      "seed": 2208
+    },
+    "a cancelled experiment, with a config that never started on one task": {
+      "baseline": "house-v4",
+      "comparisons": [{ "config": "memory-off-v1", "planned_groups": [] }],
+      "tasks": [
+        {
+          "task": "order-total",
+          "main": true,
+          "groups": [],
+          "baseline": [{ "result": "passed" }, { "result": "failed" }],
+          "configs": [
+            {
+              "config": "memory-off-v1",
+              "trials": [{ "result": "passed" }, { "result": "passed" }]
+            }
+          ]
+        },
+        {
+          "task": "refund-limit",
+          "main": true,
+          "groups": [],
+          "baseline": [{ "result": "passed" }, { "result": "passed" }],
+          "configs": [{ "config": "memory-off-v1", "trials": [] }]
+        }
+      ],
+      "level": 0.95,
+      "minimum_difference": null,
+      "maximum_unscored": 0.05,
+      "awaiting_diagnosis": "count_as_failures",
+      "cancelled": true,
+      "seed": 2208
     }
   },
   "invalid": {
-    "no tasks": {
-      "change": {
-        "tasks": []
-      },
-      "fault": "tasks"
-    },
+    "no tasks": { "change": { "tasks": [] }, "fault": "tasks" },
     "a task with no name": {
       "change": {
         "tasks": [
           {
             "main": true,
-            "baseline": [
-              {
-                "result": "passed"
-              },
-              {
-                "result": "failed"
-              }
+            "groups": [
+              { "grouping": "agent", "group": "shop-assistant" },
+              { "grouping": "measures", "group": "skill" }
             ],
-            "config": [
+            "baseline": [{ "result": "passed" }, { "result": "failed" }],
+            "configs": [
               {
-                "result": "passed"
+                "config": "memory-off-v1",
+                "trials": [{ "result": "passed" }, { "result": "passed" }]
               },
               {
-                "result": "passed"
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
               }
             ]
           }
@@ -151,20 +179,19 @@
         "tasks": [
           {
             "task": "order-total",
-            "baseline": [
-              {
-                "result": "passed"
-              },
-              {
-                "result": "failed"
-              }
+            "groups": [
+              { "grouping": "agent", "group": "shop-assistant" },
+              { "grouping": "measures", "group": "skill" }
             ],
-            "config": [
+            "baseline": [{ "result": "passed" }, { "result": "failed" }],
+            "configs": [
               {
-                "result": "passed"
+                "config": "memory-off-v1",
+                "trials": [{ "result": "passed" }, { "result": "passed" }]
               },
               {
-                "result": "passed"
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
               }
             ]
           }
@@ -172,19 +199,69 @@
       },
       "fault": "main"
     },
+    "a task that does not say its groups": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "baseline": [{ "result": "passed" }, { "result": "failed" }],
+            "configs": [
+              {
+                "config": "memory-off-v1",
+                "trials": [{ "result": "passed" }, { "result": "passed" }]
+              },
+              {
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "groups"
+    },
+    "a group that does not say what it groups by": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "groups": [{ "group": "shop-assistant" }, { "grouping": "measures", "group": "skill" }],
+            "baseline": [{ "result": "passed" }, { "result": "failed" }],
+            "configs": [
+              {
+                "config": "memory-off-v1",
+                "trials": [{ "result": "passed" }, { "result": "passed" }]
+              },
+              {
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
+              }
+            ]
+          }
+        ]
+      },
+      "fault": "grouping"
+    },
     "a task with no trials of the baseline": {
       "change": {
         "tasks": [
           {
             "task": "order-total",
             "main": true,
-            "baseline": [],
-            "config": [
+            "groups": [
+              { "grouping": "agent", "group": "shop-assistant" },
+              { "grouping": "measures", "group": "skill" }
+            ],
+            "configs": [
               {
-                "result": "passed"
+                "config": "memory-off-v1",
+                "trials": [{ "result": "passed" }, { "result": "passed" }]
               },
               {
-                "result": "passed"
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
               }
             ]
           }
@@ -192,18 +269,39 @@
       },
       "fault": "baseline"
     },
-    "a task with no trials of the config": {
+    "a task with no config compared": {
       "change": {
         "tasks": [
           {
             "task": "order-total",
             "main": true,
-            "baseline": [
+            "groups": [
+              { "grouping": "agent", "group": "shop-assistant" },
+              { "grouping": "measures", "group": "skill" }
+            ],
+            "baseline": [{ "result": "passed" }, { "result": "failed" }],
+            "configs": []
+          }
+        ]
+      },
+      "fault": "configs"
+    },
+    "trials that do not say their config": {
+      "change": {
+        "tasks": [
+          {
+            "task": "order-total",
+            "main": true,
+            "groups": [
+              { "grouping": "agent", "group": "shop-assistant" },
+              { "grouping": "measures", "group": "skill" }
+            ],
+            "baseline": [{ "result": "passed" }, { "result": "failed" }],
+            "configs": [
+              { "trials": [{ "result": "passed" }, { "result": "passed" }] },
               {
-                "result": "passed"
-              },
-              {
-                "result": "failed"
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
               }
             ]
           }
@@ -217,17 +315,19 @@
           {
             "task": "order-total",
             "main": true,
-            "baseline": [
+            "groups": [
+              { "grouping": "agent", "group": "shop-assistant" },
+              { "grouping": "measures", "group": "skill" }
+            ],
+            "baseline": [{ "result": "skipped" }, { "result": "failed" }],
+            "configs": [
               {
-                "result": "passed"
+                "config": "memory-off-v1",
+                "trials": [{ "result": "passed" }, { "result": "passed" }]
               },
               {
-                "result": "failed"
-              }
-            ],
-            "config": [
-              {
-                "result": "skipped"
+                "config": "opencode-v2",
+                "trials": [{ "result": "passed" }, { "result": "failed" }]
               }
             ]
           }
@@ -235,33 +335,42 @@
       },
       "fault": "result"
     },
-    "a level of 95 in place of 0.95": {
+    "no comparison": { "change": { "comparisons": [] }, "fault": "comparisons" },
+    "a comparison that does not say which groups were planned": {
       "change": {
-        "level": 95
+        "comparisons": [
+          { "config": "memory-off-v1" },
+          { "config": "opencode-v2", "planned_groups": [] }
+        ]
       },
-      "fault": "level"
+      "fault": "planned_groups"
     },
-    "a level of 1, which no interval can have": {
-      "change": {
-        "level": 1
-      },
-      "fault": "level"
+    "no baseline": { "remove": "baseline", "fault": "baseline" },
+    "a level of 95 in place of 0.95": { "change": { "level": 95 }, "fault": "level" },
+    "a level of 1, which no interval can have": { "change": { "level": 1 }, "fault": "level" },
+    "a minimum difference of 5 points in place of 0.05": {
+      "change": { "minimum_difference": 5 },
+      "fault": "minimum_difference"
     },
-    "no seed": {
-      "remove": "seed",
-      "fault": "seed"
+    "a minimum difference of zero, which is none": {
+      "change": { "minimum_difference": 0 },
+      "fault": "minimum_difference"
     },
-    "a seed below zero": {
-      "change": {
-        "seed": -1
-      },
-      "fault": "seed"
+    "the minimum difference not said to be none": {
+      "remove": "minimum_difference",
+      "fault": "minimum_difference"
     },
-    "the trials per task": {
-      "change": {
-        "trials_per_task": 2
-      },
-      "fault": "trials_per_task"
-    }
+    "a maximum of 5% in place of 0.05": {
+      "change": { "maximum_unscored": 5 },
+      "fault": "maximum_unscored"
+    },
+    "trials awaiting diagnosis counted as passed": {
+      "change": { "awaiting_diagnosis": "count_as_passed" },
+      "fault": "awaiting_diagnosis"
+    },
+    "cancelled or not, not said": { "remove": "cancelled", "fault": "cancelled" },
+    "no seed": { "remove": "seed", "fault": "seed" },
+    "a seed below zero": { "change": { "seed": -1 }, "fault": "seed" },
+    "the trials per task": { "change": { "trials_per_task": 2 }, "fault": "trials_per_task" }
   }
 }

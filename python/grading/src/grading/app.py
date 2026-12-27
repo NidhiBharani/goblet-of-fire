@@ -13,7 +13,7 @@ from contracts import (
     SampleSizeRequest,
     SampleSizeResult,
 )
-from grading import checks, comparison, planner
+from grading import checks, comparison, comparison_faults, planner
 
 
 class Health(BaseModel):
@@ -53,14 +53,8 @@ def grade(request: GradeRequest) -> GradeResult:
 
 @app.post("/compare")
 def compare(request: ComparisonRequest) -> ComparisonResult:
-    seen: set[str] = set()
-    for index, task in enumerate(request.tasks):
-        if task.task in seen:
-            # JSON Schema cannot say this. Its trials would count as one more task.
-            loc = ("body", "tasks", index, "task")
-            fault = {"loc": loc, "msg": "This task is already in the list", "type": "task_repeated"}
-            raise RequestValidationError([fault])
-        seen.add(task.task)
+    if faults := comparison_faults.faults(request):
+        raise RequestValidationError(faults)
     return comparison.compare(request)
 
 

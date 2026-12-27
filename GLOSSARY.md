@@ -90,6 +90,10 @@ The **Baseline**, the comparisons, the **Main tasks**, the number of **Trials** 
 One **Config version** set against the **Baseline** on the same **Tasks**. One planned before the **Run** gets a **Verdict**.
 _Avoid_: matchup, contrast
 
+**Group**:
+The **Tasks** of an **Experiment** that share an **Agent**, a grader type or what they measure. A way to split the figures of a **Comparison**. It has a **Verdict** of its own only when that was planned, and the plan then counts one more **Comparison**.
+_Avoid_: slice, segment, bucket
+
 **Experiment limit**:
 The most any **Experiment** may use of one thing: time, tokens, **Trials** at once, container size or outside addresses. An admin sets it for the whole platform.
 _Avoid_: quota, budget, cap
