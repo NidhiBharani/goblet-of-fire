@@ -35,6 +35,7 @@ def compare(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
         "level": 0.95,
         "minimum_difference": None,
         "maximum_unscored": 0.05,
+        "exploratory": False,
         "awaiting_diagnosis": "count_as_failures",
         "cancelled": False,
         "seed": 2208,
@@ -131,6 +132,11 @@ def test_a_config_with_no_task_mostly_scored_has_no_pass_rate() -> None:
     assert never_started == config
 
 
+def change_of(figures: dict[str, Any], figure: str = "pass_rate") -> float | None:
+    """Its change from the baseline, or None for the baseline itself, which has none."""
+    return figures["changes"] and figures["changes"][figure]
+
+
 SHOP = {"grouping": "agent", "group": "shop-assistant"}
 CODE = {"grouping": "agent", "group": "code-helper"}
 
@@ -153,8 +159,8 @@ def test_each_config_has_its_own_pass_rate_on_each_agent_and_its_change_from_the
     ]:
         shop, code = figures["groups"]
         assert (shop["group"], code["group"]) == ("shop-assistant", "code-helper")
-        assert (shop["pass_rate"]["value"], shop["pass_rate_change"]) == pytest.approx(on_shop)
-        assert (code["pass_rate"]["value"], code["pass_rate_change"]) == pytest.approx(on_code)
+        assert (shop["pass_rate"]["value"], change_of(shop)) == pytest.approx(on_shop)
+        assert (code["pass_rate"]["value"], change_of(code)) == pytest.approx(on_code)
         for rate in (shop["pass_rate"], code["pass_rate"]):
             assert 0 <= rate["interval"]["low"] < rate["value"] < rate["interval"]["high"] <= 1
             assert rate["interval"]["level"] == 0.95
@@ -187,11 +193,11 @@ def test_a_group_with_no_task_mostly_scored_has_no_pass_rate_and_no_change() -> 
     baseline, config = compare(*tasks)["configs"]
     assert baseline["groups"][1]["pass_rate"] == missing
     assert config["groups"][1]["pass_rate"]["value"] == 0.5
-    assert [group["pass_rate_change"] for group in config["groups"]] == [0.5, None]
+    assert [change_of(group) for group in config["groups"]] == [0.5, None]
 
     [_, config] = compare(task("pf", "pp", SHOP), task("pf", "n", CODE))["configs"]
     assert config["groups"][1]["pass_rate"] == missing
-    assert config["groups"][1]["pass_rate_change"] is None
+    assert change_of(config["groups"][1]) is None
 
 
 def test_trials_awaiting_diagnosis_are_in_the_pass_rate_unless_they_are_left_out() -> None:
@@ -201,7 +207,7 @@ def test_trials_awaiting_diagnosis_are_in_the_pass_rate_unless_they_are_left_out
         [_, config] = compare(*tasks, **settings)["configs"]
         [shop] = config["groups"]
         assert shop["pass_rate"] == config["pass_rate"]
-        return config["pass_rate"], shop["pass_rate_change"]
+        return config["pass_rate"], change_of(shop)
 
     # As failures: (3/5 + 1/2) / 2. Left out: 3/4 on the first task, and too few on the second.
     counted, change = of_config()
@@ -210,3 +216,51 @@ def test_trials_awaiting_diagnosis_are_in_the_pass_rate_unless_they_are_left_out
     assert (left_out["value"], change) == (0.75, 0.25)
     [_, without] = pass_rates(task("pf", "pppf"))
     assert left_out == without
+
+
+def test_a_config_has_its_own_pass_rate_on_the_main_tasks_and_on_the_others() -> None:
+    [baseline, config] = compare(
+        task("pf", "pppf", SHOP),
+        task("p", "f", SHOP),
+        task("ppf", "p", SHOP, main=False),
+        task("p", "pf", CODE),
+    )["configs"]
+    [shop, code] = config["groups"]
+
+    # Baseline (1/2 + 1 + 1) / 3 on the main tasks and 2/3 on the other one.
+    assert baseline["main_pass_rate"]["value"] == pytest.approx(5 / 6)
+    assert baseline["other_pass_rate"]["value"] == pytest.approx(2 / 3)
+    assert baseline["changes"] is None
+    # Config (3/4 + 0 + 1/2) / 3 = 5/12 and 1.
+    assert config["main_pass_rate"]["value"] == pytest.approx(5 / 12)
+    assert config["other_pass_rate"]["value"] == 1
+    assert change_of(config, "main_pass_rate") == pytest.approx(-5 / 12)
+    assert change_of(config, "other_pass_rate") == pytest.approx(1 / 3)
+    # On the shop's main tasks 3/8 against 3/4.
+    assert shop["main_pass_rate"]["value"] == pytest.approx(3 / 8)
+    assert change_of(shop, "main_pass_rate") == pytest.approx(-3 / 8)
+    # The code helper has no other task, which is no pass rate of zero.
+    assert code["other_pass_rate"] == {"state": "missing", "reason": "no_task_mostly_scored"}
+    assert change_of(code, "other_pass_rate") is None
+
+
+def test_cost_time_and_tokens_have_their_change_from_the_baseline_in_each_group() -> None:
+    dearer = task("pf", "pf", SHOP)
+    dearer["configs"][0]["trials"] = [
+        {"result": "passed", "cost_usd": 0.04, "duration_ms": 90_000, "tokens": 30_000},
+        {"result": "failed", "cost_usd": 0.02, "duration_ms": 70_000, "tokens": 40_000},
+    ]
+    unknown = task("p", "p", CODE)
+    unknown["configs"][0]["trials"][0]["cost_usd"] = None
+    [baseline, config] = compare(dearer, unknown)["configs"]
+    [shop, code] = config["groups"]
+
+    # The baseline's trials cost 0.01, took 60 s and used 50,000 tokens each.
+    assert change_of(shop, "cost_per_trial_usd") == pytest.approx(0.02)
+    assert change_of(shop, "median_duration_ms") == pytest.approx(20_000)
+    assert change_of(shop, "tokens_per_trial") == pytest.approx(-15_000)
+    assert change_of(code, "cost_per_trial_usd") is None
+    assert change_of(code, "tokens_per_trial") == 0
+    # Over both: the median of 60, 70 and 90 s is 10 s more.
+    assert change_of(config, "median_duration_ms") == pytest.approx(10_000)
+    assert [group["changes"] for group in baseline["groups"]] == [None, None]

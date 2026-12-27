@@ -5,7 +5,7 @@ repeated trials say more about a task and are never further tasks (ADR-0005).
 """
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from statistics import fmean
 from typing import Literal, NamedTuple
@@ -14,6 +14,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from contracts import (
+    ChangesFromBaseline,
     ComparedTask,
     ComparedTrial,
     ComparisonMethod,
@@ -31,8 +32,10 @@ from contracts import (
     GroupPassRate,
     GroupVariation,
     Interval,
+    KnownFigure,
     KnownPassRate,
     MainTasksResult,
+    MissingFigure,
     MissingPassRate,
     OtherTasksResult,
     PassRateInterval,
@@ -207,7 +210,8 @@ def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
                     stopped_by=stopped_by,
                     main_tasks=reading.main_tasks,
                     other_tasks=other_tasks,
-                    tasks=reading.differences,
+                    # Changes that are equal on paper can differ in their last digits.
+                    tasks=sorted(reading.differences, key=lambda task: round(task.difference, 9)),
                     left_out=[
                         TaskLeftOut(
                             task=task.task,
@@ -248,7 +252,7 @@ def _comparisons(request: ComparisonRequest, planned: PlannedComparison) -> list
         for trials in [_trials(task, planned.config)]
     ]
     return [
-        _Comparison(planned.config, None, planned=True, tasks=tasks),
+        _Comparison(planned.config, None, planned=not request.exploratory, tasks=tasks),
         *(
             _Comparison(
                 planned.config,
@@ -280,56 +284,103 @@ def _sides(request: ComparisonRequest) -> dict[str, list[Sequence[ComparedTrial]
     return sides
 
 
+@dataclass(frozen=True)
+class _OwnFigures:
+    """What one config's trials show by themselves, on all the tasks or on one group of them."""
+
+    pass_rate: MeanPassRate
+    main_pass_rate: MeanPassRate
+    other_pass_rate: MeanPassRate
+    figures: SecondaryFigures
+
+    def changes_from(self, baseline: _OwnFigures) -> ChangesFromBaseline:
+        def cost_or_time(
+            figure: Callable[[SecondaryFigures], KnownFigure | MissingFigure],
+        ) -> float | None:
+            return _change(figure(baseline.figures), figure(self.figures))
+
+        return ChangesFromBaseline(
+            pass_rate=_change(baseline.pass_rate, self.pass_rate),
+            main_pass_rate=_change(baseline.main_pass_rate, self.main_pass_rate),
+            other_pass_rate=_change(baseline.other_pass_rate, self.other_pass_rate),
+            cost_per_trial_usd=cost_or_time(lambda figures: figures.cost_per_trial_usd),
+            cost_per_passed_task_usd=cost_or_time(lambda figures: figures.cost_per_passed_task_usd),
+            median_duration_ms=cost_or_time(lambda figures: figures.median_duration_ms),
+            tokens_per_trial=cost_or_time(lambda figures: figures.tokens_per_trial),
+        )
+
+
 def _configs(request: ComparisonRequest) -> list[ConfigFigures]:
     """What the trials of each config passed, cost and took, on all the tasks and on each group of
     them."""
-    missing = {"not_scored"}
-    if request.awaiting_diagnosis == "leave_out":
-        missing.add("awaiting_diagnosis")
-
-    def figures(tasks: Sequence[Sequence[ComparedTrial]]) -> SecondaryFigures:
-        scored = [[trial for trial in trials if trial.result not in missing] for trials in tasks]
-        random = _random(request.seed).for_figures
-        return secondary_figures.work_out(scored, request.level, RESAMPLES, random)
-
-    def in_group(
-        sides: Sequence[Sequence[ComparedTrial]], group: TaskGroup
-    ) -> list[Sequence[ComparedTrial]]:
-        return [
-            trials
-            for trials, task in zip(sides, request.tasks, strict=True)
-            if group in task.groups
-        ]
-
     groups = _groups(request)
+    in_groups = [[group in task.groups for task in request.tasks] for group in groups]
     configs: list[ConfigFigures] = []
+    of_baseline: list[_OwnFigures] = []
     for config, sides in _sides(request).items():
-        pass_rates = [_mean_pass_rate(in_group(sides, group), request) for group in groups]
+        [overall, *by_group] = own = [
+            _own_figures(sides, chosen, request)
+            for chosen in ([True] * len(request.tasks), *in_groups)
+        ]
         # The baseline comes first, and has nothing to change from.
-        baseline = [group.pass_rate for group in configs[0].groups] if configs else pass_rates
+        [change, *group_changes] = (
+            [mine.changes_from(baseline) for mine, baseline in zip(own, of_baseline, strict=True)]
+            if of_baseline
+            else [None] * len(own)
+        )
+        of_baseline = of_baseline or own
         configs.append(
             ConfigFigures(
                 config=config,
-                pass_rate=_mean_pass_rate(sides, request),
-                figures=figures(sides),
+                pass_rate=overall.pass_rate,
+                main_pass_rate=overall.main_pass_rate,
+                other_pass_rate=overall.other_pass_rate,
+                figures=overall.figures,
+                changes=change,
                 groups=[
                     GroupFigures(
                         grouping=group.grouping,
                         group=group.group,
-                        pass_rate=pass_rate,
-                        pass_rate_change=_change(of_baseline, pass_rate) if configs else None,
-                        figures=figures(in_group(sides, group)),
+                        pass_rate=mine.pass_rate,
+                        main_pass_rate=mine.main_pass_rate,
+                        other_pass_rate=mine.other_pass_rate,
+                        figures=mine.figures,
+                        changes=changes,
                     )
-                    for group, pass_rate, of_baseline in zip(
-                        groups, pass_rates, baseline, strict=True
-                    )
+                    for group, mine, changes in zip(groups, by_group, group_changes, strict=True)
                 ],
             )
         )
     return configs
 
 
-def _change(baseline: MeanPassRate, config: MeanPassRate) -> float | None:
+def _own_figures(
+    sides: Sequence[Sequence[ComparedTrial]], chosen: Sequence[bool], request: ComparisonRequest
+) -> _OwnFigures:
+    """One config's figures over the chosen tasks, from its trials on every task."""
+    missing = {"not_scored"}
+    if request.awaiting_diagnosis == "leave_out":
+        missing.add("awaiting_diagnosis")
+    tasks = [
+        (task.main, trials)
+        for task, trials, is_chosen in zip(request.tasks, sides, chosen, strict=True)
+        if is_chosen
+    ]
+    scored = [[trial for trial in trials if trial.result not in missing] for _, trials in tasks]
+    return _OwnFigures(
+        pass_rate=_mean_pass_rate([trials for _, trials in tasks], request),
+        main_pass_rate=_mean_pass_rate([trials for main, trials in tasks if main], request),
+        other_pass_rate=_mean_pass_rate([trials for main, trials in tasks if not main], request),
+        figures=secondary_figures.work_out(
+            scored, request.level, RESAMPLES, _random(request.seed).for_figures
+        ),
+    )
+
+
+def _change(
+    baseline: MeanPassRate | KnownFigure | MissingFigure,
+    config: MeanPassRate | KnownFigure | MissingFigure,
+) -> float | None:
     if baseline.state == "missing" or config.state == "missing":
         return None
     return config.value - baseline.value
@@ -456,7 +507,8 @@ def _stopping_rules(
                 )
             )
     if not comparison.planned:
-        fix = "Plan a verdict for this group in a new experiment, before it runs."
+        what = "a verdict for this group" if comparison.group else "this comparison"
+        fix = f"Plan {what} in a new experiment, before it runs."
         rules.append(GroupNotPlanned(rule="not_planned", fix=fix))
     return rules
 

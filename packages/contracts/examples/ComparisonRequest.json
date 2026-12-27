@@ -276,6 +276,7 @@
       "maximum_unscored": 0.05,
       "awaiting_diagnosis": "count_as_failures",
       "cancelled": false,
+      "exploratory": false,
       "seed": 2208
     },
     "a minimum difference, and trials awaiting diagnosis left out": {
@@ -331,6 +332,7 @@
       "maximum_unscored": 0.1,
       "awaiting_diagnosis": "leave_out",
       "cancelled": false,
+      "exploratory": false,
       "seed": 2208
     },
     "a cancelled experiment, with a config that never started on one task": {
@@ -411,6 +413,177 @@
       "maximum_unscored": 0.05,
       "awaiting_diagnosis": "count_as_failures",
       "cancelled": true,
+      "exploratory": false,
+      "seed": 2208
+    },
+    "an exploratory pair": {
+      "baseline": "house-v4",
+      "comparisons": [
+        {
+          "config": "opencode-v2",
+          "planned_groups": []
+        }
+      ],
+      "tasks": [
+        {
+          "task": "order-total",
+          "main": true,
+          "groups": [],
+          "baseline": [
+            {
+              "result": "passed",
+              "cost_usd": 0.011,
+              "duration_ms": 73000,
+              "tokens": 63000
+            },
+            {
+              "result": "failed",
+              "cost_usd": 0.013,
+              "duration_ms": 69000,
+              "tokens": 59000
+            }
+          ],
+          "configs": [
+            {
+              "config": "opencode-v2",
+              "trials": [
+                {
+                  "result": "passed",
+                  "cost_usd": 0.011,
+                  "duration_ms": 69000,
+                  "tokens": 58000
+                },
+                {
+                  "result": "failed",
+                  "cost_usd": 0.013,
+                  "duration_ms": 76000,
+                  "tokens": 63000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "task": "refund-limit",
+          "main": true,
+          "groups": [],
+          "baseline": [
+            {
+              "result": "passed",
+              "cost_usd": 0.01,
+              "duration_ms": 73000,
+              "tokens": 59000
+            },
+            {
+              "result": "passed",
+              "cost_usd": 0.012,
+              "duration_ms": 69000,
+              "tokens": 66000
+            }
+          ],
+          "configs": [
+            {
+              "config": "opencode-v2",
+              "trials": [
+                {
+                  "result": "passed",
+                  "cost_usd": 0.01,
+                  "duration_ms": 69000,
+                  "tokens": 63000
+                },
+                {
+                  "result": "passed",
+                  "cost_usd": 0.012,
+                  "duration_ms": 76000,
+                  "tokens": 59000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "task": "due-date",
+          "main": true,
+          "groups": [],
+          "baseline": [
+            {
+              "result": "passed",
+              "cost_usd": 0.011,
+              "duration_ms": 73000,
+              "tokens": 66000
+            },
+            {
+              "result": "passed",
+              "cost_usd": 0.013,
+              "duration_ms": 69000,
+              "tokens": 61000
+            }
+          ],
+          "configs": [
+            {
+              "config": "opencode-v2",
+              "trials": [
+                {
+                  "result": "passed",
+                  "cost_usd": 0.011,
+                  "duration_ms": 69000,
+                  "tokens": 59000
+                },
+                {
+                  "result": "not_scored",
+                  "cost_usd": 0.013,
+                  "duration_ms": 76000,
+                  "tokens": 66000
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "task": "tag-file",
+          "main": false,
+          "groups": [],
+          "baseline": [
+            {
+              "result": "passed",
+              "cost_usd": 0.01,
+              "duration_ms": 73000,
+              "tokens": 61000
+            },
+            {
+              "result": "passed",
+              "cost_usd": 0.012,
+              "duration_ms": 69000,
+              "tokens": 58000
+            }
+          ],
+          "configs": [
+            {
+              "config": "opencode-v2",
+              "trials": [
+                {
+                  "result": "passed",
+                  "cost_usd": 0.01,
+                  "duration_ms": 69000,
+                  "tokens": 66000
+                },
+                {
+                  "result": "passed",
+                  "cost_usd": 0.012,
+                  "duration_ms": 76000,
+                  "tokens": 61000
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "level": 0.95,
+      "minimum_difference": null,
+      "maximum_unscored": 0.05,
+      "awaiting_diagnosis": "count_as_failures",
+      "cancelled": false,
+      "exploratory": true,
       "seed": 2208
     }
   },
@@ -1432,6 +1605,10 @@
         "trials_per_task": 2
       },
       "fault": "trials_per_task"
+    },
+    "planned or not, not said": {
+      "remove": "exploratory",
+      "fault": "exploratory"
     }
   }
 }
