@@ -7,7 +7,7 @@ import { assignment } from './assignments.controller.js';
 import type { DraftAnswer, ModelContent, webDraftSchema } from './models.schema.js';
 import type { PlatformCalls } from './platform-calls.js';
 import { publicPage } from './public-pages.js';
-import { addVersion, checkedContent, initialContent, lockedModel } from './versions.js';
+import { addVersion, checkedContent, lockedModel } from './versions.js';
 
 const reply = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })),
@@ -64,10 +64,10 @@ function verifiedDraft(
 ) {
   const text = reply.safeParse(response).data?.choices[0]?.message.content;
   if (!text) return;
-  const draft = initialContent([], template.capabilities.label);
+  const draft = structuredClone(template);
   draft.origin = 'web_lookup';
   draft.capabilities.origin = 'web_lookup';
-  draft.realModel = template.realModel;
+
   let verified = 0;
   try {
     const { settings } = z

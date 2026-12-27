@@ -252,7 +252,12 @@ test('the assigned default drafts from public pages only, keeps verified sources
   catalogue.models.push({
     model_name: 'new-model',
     litellm_params: { model: 'new-model' },
-    model_info: {},
+    model_info: {
+      max_input_tokens: 8192,
+      max_output_tokens: 1024,
+      input_cost_per_token: 0.000002,
+      output_cost_per_token: 0.000006,
+    },
   });
   await sync();
   const list = await models();
@@ -261,6 +266,9 @@ test('the assigned default drafts from public pages only, keeps verified sources
   if (!model || !writer) throw new Error('Missing model');
   const assign = (id: string) =>
     admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId: id });
+  expect(
+    (await admin.call('POST', '/api/model-entries/' + writer.id + '/approve', {})).status,
+  ).toBe(201);
   expect((await assign(writer.id)).status).toBe(200);
   const { projects } = z
     .object({ projects: z.array(z.object({ id: z.string() })) })
@@ -293,11 +301,15 @@ test('the assigned default drafts from public pages only, keeps verified sources
     expect(result.body).toMatchObject({
       content: {
         origin: 'web_lookup',
-        maxOutputTokens: null,
+        contextWindow: 8192,
+        inputPricePerMillion: 2,
+        outputPricePerMillion: 6,
+        priceDate: anyText,
+        maxOutputTokens: 1024,
         capabilities: {
           settings: {
             temperature: { support: 'yes', min: 0, max: 1, source: site + '/model' },
-            max_output_tokens: { support: 'unknown' },
+            max_output_tokens: { support: 'yes', max: 1024 },
             thinking_effort: { support: 'unknown' },
           },
         },
@@ -307,6 +319,26 @@ test('the assigned default drafts from public pages only, keeps verified sources
     expect((await assign(model.id)).status).toBe(400);
     expect((await admin.call('POST', path + '/approve', {})).status).toBe(201);
     expect((await assign(model.id)).status).toBe(200);
+    const build = z
+      .array(z.object({ id: z.string() }))
+      .parse((await admin.call('GET', '/api/harness-builds')).body)[0];
+    if (!build) throw new Error('No installed build');
+    const options = await admin.call(
+      'GET',
+      '/api/config-options?harnessBuildId=' + build.id + '&modelEntryId=' + model.id,
+    );
+    expect(options.body).toMatchObject({
+      thinkingEffort: {
+        allowed: false,
+        reason: 'Support is unknown. Ask an admin to complete the model entry.',
+      },
+    });
+    const budget = projectBudgetSchema.parse(
+      (await admin.call('GET', '/api/projects/' + String(projects[0]?.id) + '/budget')).body,
+    );
+    expect(
+      budget.byPurpose.find((p) => p.purpose === 'web_draft')?.unknownPriceCalls,
+    ).toBeGreaterThan(0);
   } finally {
     nock.cleanAll();
     nock.enableNetConnect();
@@ -322,6 +354,9 @@ test('capability probes charge the selected project and change only the settings
   const projectId = await sampleProject(admin);
   const entry = (await models()).find((m) => m.name === 'deepseek-v4-pro');
   if (!entry) throw new Error('No sample model');
+  expect((await admin.call('POST', '/api/model-entries/' + entry.id + '/approve', {})).status).toBe(
+    201,
+  );
   const url = '/api/model-entries/' + entry.id + '/capability-tests';
   const current = async () => (await models()).find((m) => m.id === entry.id)?.currentVersion;
   expect((await admin.call('GET', url + '/estimate')).body).toEqual({ calls: 5, costUsd: null });
@@ -344,9 +379,6 @@ test('capability probes charge the selected project and change only the settings
   expect(budget.byPurpose.find((p) => p.purpose === 'model_test')).toMatchObject({
     unknownPriceCalls: 5,
   });
-  expect(
-    budget.byPurpose.find((p) => p.purpose === 'web_draft')?.unknownPriceCalls,
-  ).toBeGreaterThan(0);
   const approve = () =>
     admin.call('POST', '/api/capability-tests/' + result.id + '/approve', {
       settings: ['tool_calls'],
