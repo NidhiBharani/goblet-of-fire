@@ -12,16 +12,20 @@ import {
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { holds, useSession } from '../access/session';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { callApi } from '../api/call-api';
 import { showMoment } from '../experiments/show-moment';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import CodeBlock from '../ui/CodeBlock.vue';
+import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import PageHead from '../ui/PageHead.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { useAction } from './use-action';
-import { label } from './setting';
+import { inWords } from '../ui/words';
 import ModelEditor from './ModelEditor.vue';
 
 const props = defineProps<{ id: string }>();
@@ -34,7 +38,7 @@ const {
   failure: historyFailure,
   readAgain: history,
 } = useAnswer(() => path.value + '/versions', modelVersionSchema.array());
-const { pending, error, run } = useAction();
+const { busy: pending, failure: error, run } = useAction();
 const manage = computed(
   () => holds(session.value, 'model.manage') && model.value?.state !== 'retired',
 );
@@ -54,9 +58,23 @@ const projectId = ref(session.value?.projects[0]?.id);
 const modal = ref<'disable' | 'web' | 'restore'>();
 const restoring = ref<ModelVersion>();
 const reason = ref('');
+const signs = {
+  discovered: 'waiting',
+  draft: 'waiting',
+  approved: undefined,
+  disabled: 'locked',
+  retired: 'over',
+} as const;
+/** Configs of different projects can have one name, so each is shown with its project. */
+const configs = computed(() =>
+  model.value?.configs.map(({ id, name, projectId: owner }) => {
+    const project = session.value?.projects.find((p) => p.id === owner)?.name;
+    return { id, text: project ? name + ', ' + project : name };
+  }),
+);
 function close() {
   modal.value = undefined;
-  error.value = '';
+  error.value = undefined;
   reason.value = '';
 }
 function useTemplate() {
@@ -133,6 +151,17 @@ function draft() {
     } else await refresh();
   });
 }
+const titles = computed(() => ({
+  disable: 'Disable ' + (model.value?.name ?? 'model'),
+  restore: 'Restore version ' + String(restoring.value?.number ?? '') + ' as a new version',
+  web: 'Draft from public documentation',
+}));
+const submits = {
+  disable: 'Confirm disable',
+  restore: 'Restore as new version',
+  web: 'Create web draft',
+};
+const actions = { disable, restore, web: draft };
 </script>
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
@@ -144,9 +173,11 @@ function draft() {
         {{ registering ? 'Register model' : 'Model entry' }}</template
       >
       <template #state
-        ><StateBadge :tone="model.state === 'approved' ? 'good' : 'neutral'">{{
-          label(model.state)
-        }}</StateBadge></template
+        ><StateBadge
+          :tone="model.state === 'approved' ? 'good' : 'neutral'"
+          :sign="signs[model.state]"
+          >{{ inWords(model.state) }}</StateBadge
+        ></template
       >
       <span v-if="model.state === 'draft' || model.state === 'discovered'" class="muted"
         >{{
@@ -184,97 +215,127 @@ function draft() {
         </div>
       </template>
     </PageHead>
-    <ErrorNote v-if="model.warning">{{ model.warning }}</ErrorNote>
+    <AppNote v-if="model.warning" tone="warn"
+      >{{ model.warning
+      }}<template v-if="manage"> Check the settings and prices, then approve it again.</template>
+    </AppNote>
     <ErrorNote v-if="error && !modal">{{ error }}</ErrorNote>
     <p v-if="dirty && model.state !== 'approved'" class="muted">
       Save the version before approval.
     </p>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
     <ModelEditor
       :key="model.currentVersion.id + String(revision)"
       :initial="template ?? model.currentVersion.content"
       :version="model.currentVersion"
       :editable="editable && !pending"
+      :dirty="dirty"
       @dirty="dirty = $event"
       @saved="refresh"
     >
-      <section class="card stack">
-        <h2>Version history</h2>
+      <AppCard title="Version history">
         <ErrorNote v-if="historyFailure">{{ historyFailure }}</ErrorNote>
-        <details v-for="v in versions" :key="v.id">
-          <summary>
-            Version {{ v.number }} · {{ v.savedBy?.name ?? 'Platform' }},
-            {{ showMoment(v.createdAt) }}
-            <p class="muted">{{ v.note }}</p>
-          </summary>
-          <pre class="quoted mono">{{ JSON.stringify(v.content, null, 2) }}</pre>
-          <button
-            v-if="editable && v.id !== model.currentVersion.id"
-            type="button"
-            class="button"
-            @click="
-              restoring = v;
-              modal = 'restore';
-            "
-          >
-            Restore version {{ v.number }}
-          </button>
-        </details>
-      </section>
-      <section class="card stack">
-        <h2>Used by</h2>
-        <p>Configs · {{ model.configs.map((c) => c.name).join(', ') || 'None' }}</p>
-        <p>Runs · {{ model.runs.map((r) => r.number).join(', ') || 'None' }}</p>
-        <p>{{ model.requiresRescore ? 'Rescore required' : 'No rescore required' }}</p>
-      </section>
+        <LoadingState v-else-if="!versions" />
+        <div class="rows">
+          <details v-for="v in versions" :key="v.id">
+            <summary>
+              Version {{ v.number }} · {{ v.savedBy?.name ?? 'Platform' }},
+              {{ showMoment(v.createdAt) }}
+              <span class="muted line">{{ v.note }}</span>
+            </summary>
+            <div class="stack">
+              <CodeBlock
+                :text="JSON.stringify(v.content, null, 2)"
+                :label="'Version ' + String(v.number)"
+              />
+              <button
+                v-if="editable && v.id !== model.currentVersion.id"
+                type="button"
+                class="button"
+                @click="
+                  restoring = v;
+                  modal = 'restore';
+                "
+              >
+                Restore version {{ v.number }}
+              </button>
+            </div>
+          </details>
+        </div>
+      </AppCard>
+      <AppCard title="Used by">
+        <dl class="values">
+          <dt>Configs</dt>
+          <dd v-if="!configs?.length" class="muted">None</dd>
+          <dd v-else>
+            <span v-for="config in configs" :key="config.id" class="line">{{ config.text }}</span>
+          </dd>
+          <dt>Runs</dt>
+          <dd v-if="!model.runs.length" class="muted">None</dd>
+          <dd v-else class="page-actions">
+            <RouterLink
+              v-for="r in model.runs"
+              :key="r.id"
+              class="name"
+              :to="'/projects/' + r.projectId + '/experiments/' + r.experimentId + '/run'"
+              >Run {{ r.number }}</RouterLink
+            >
+          </dd>
+        </dl>
+        <AppNote v-if="model.requiresRescore" tone="warn">Rescore required</AppNote>
+      </AppCard>
     </ModelEditor>
-    <ModalDialog v-if="modal" labelled-by="title" @close="close">
-      <div class="stack">
+    <ModalDialog v-if="modal" v-slot="{ close: dismiss }" :title="titles[modal]" @close="close">
+      <form class="stack" @submit.prevent="actions[modal]()">
         <template v-if="modal === 'disable'">
-          <h2 id="title">Disable {{ model.name }}</h2>
           <p>Configs using this model cannot start until changed.</p>
-          <p>{{ model.configs.map((c) => c.name).join(', ') || 'No configs use this model.' }}</p>
-          <button class="button primary" :disabled="pending" @click="disable">
-            Confirm disable
-          </button>
+          <p v-if="!configs?.length" class="muted">No configs use this model.</p>
+          <ul v-else class="rows">
+            <li v-for="config in configs" :key="config.id">{{ config.text }}</li>
+          </ul>
         </template>
-        <template v-else-if="modal === 'restore'">
-          <h2 id="title">Restore version {{ restoring?.number }} as a new version</h2>
-          <div class="field">
-            <label for="restore-reason">Reason for restoring</label
-            ><input id="restore-reason" v-model.trim="reason" maxlength="500" />
-          </div>
-          <button class="button primary" :disabled="pending || !reason" @click="restore">
-            Restore as new version
-          </button>
-        </template>
+        <FormField v-else-if="modal === 'restore'" v-slot="{ field }" label="Reason for restoring"
+          ><input v-bind="field" v-model.trim="reason" maxlength="500"
+        /></FormField>
         <template v-else>
-          <h2 id="title">Draft from public documentation</h2>
           <p>The default model drafts a new version. Review its sources before approval.</p>
-          <label for="project">Project charged for the draft</label>
-          <select id="project" v-model="projectId">
-            <option v-for="p in session?.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select>
-          <div class="field">
-            <label for="pages">Documentation pages · one HTTPS address per line, up to five</label
-            ><textarea id="pages" v-model="pages" rows="5" />
-          </div>
-          <button class="button primary" :disabled="pending" @click="draft">
-            Create web draft
-          </button>
+          <FormField v-slot="{ field }" label="Project charged for the draft">
+            <select v-bind="field" v-model="projectId">
+              <option v-for="p in session?.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select>
+          </FormField>
+          <FormField
+            v-slot="{ field }"
+            label="Documentation pages"
+            hint="One HTTPS address per line, up to five"
+          >
+            <textarea v-bind="field" v-model="pages" class="mono" rows="5" spellcheck="false" />
+          </FormField>
         </template>
         <ErrorNote v-if="error">{{ error }}</ErrorNote>
-        <button class="button" :disabled="pending" @click="close">Cancel</button>
-      </div>
+        <div class="page-actions">
+          <button class="button primary" :disabled="pending || (modal === 'restore' && !reason)">
+            {{ submits[modal] }}
+          </button>
+          <button class="button" type="button" :disabled="pending" @click="dismiss">Cancel</button>
+        </div>
+      </form>
     </ModalDialog>
   </template>
 </template>
 <style scoped>
 summary {
-  cursor: pointer;
+  font-weight: 400;
 }
-pre {
-  max-height: 280px;
-  overflow: auto;
+.line {
+  display: block;
+}
+details > .stack {
+  --code-height: 280px;
+
+  margin-top: 8px;
+}
+.rows > details:first-child {
+  padding-top: 0;
 }
 </style>

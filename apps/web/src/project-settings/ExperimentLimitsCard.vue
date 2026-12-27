@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LoadingState from '../ui/LoadingState.vue';
 import {
   limitNames,
   limitsInForceSchema,
@@ -7,9 +6,14 @@ import {
   type Done,
 } from '@goblet/api/experiment-limits';
 import { computed, ref, watch } from 'vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import { showMoment } from '../experiments/show-moment';
 
 const path = '/experiment-limits';
 const { data: inForce, failure, readAgain } = useAnswer(() => path, limitsInForceSchema);
@@ -50,8 +54,7 @@ const mustStayEmpty = computed(
 
 function whoSet({ by, at }: Done): string {
   if (by === null) return 'Set by the platform';
-  const when = new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
-  return `Set by ${by}, ${when}`;
+  return `Set by ${by}, ${showMoment(at)}`;
 }
 
 async function save(): Promise<void> {
@@ -77,83 +80,64 @@ async function save(): Promise<void> {
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!inForce" />
-  <section v-if="inForce && numbers" class="card" aria-labelledby="experiment-limits">
+  <AppCard v-if="inForce && numbers" id="experiment-limits" title="Experiment limits">
+    <template #aside>The most any experiment may use, in every project</template>
     <form class="stack" @submit.prevent="save">
-      <div>
-        <h2 id="experiment-limits">Experiment limits</h2>
-        <p class="muted">The most any experiment may use, in every project.</p>
-      </div>
       <div class="fields">
-        <div v-for="limit in numberLimits" :key="limit" class="field">
-          <label :for="limit">{{ limitNames[limit] }}</label>
-          <input
-            :id="limit"
-            v-model.number="numbers[limit]"
-            type="number"
-            min="1"
-            required
-            :aria-describedby="`${limit}-set`"
-          />
-          <p :id="`${limit}-set`" class="muted">{{ whoSet(inForce.lastSet[limit]) }}</p>
-        </div>
+        <FormField
+          v-for="limit in numberLimits"
+          :key="limit"
+          v-slot="{ field }"
+          :label="limitNames[limit]"
+          :hint="whoSet(inForce.lastSet[limit])"
+          ><input v-bind="field" v-model.number="numbers[limit]" type="number" min="1" required
+        /></FormField>
       </div>
-      <p>The largest container times the concurrent trials must fit the machine: {{ needed }}.</p>
-      <div class="field addresses">
-        <label for="addresses">{{ limitNames.addresses }}</label>
-        <textarea
-          id="addresses"
-          v-model="addresses"
-          class="mono"
-          rows="3"
-          spellcheck="false"
-          :readonly="mustStayEmpty"
-          aria-describedby="addresses-rule addresses-set"
-        ></textarea>
-        <p id="addresses-rule" class="muted">
+      <AppNote
+        >The largest container times the concurrent trials must fit the machine:
+        {{ needed }}.</AppNote
+      >
+      <FormField class="addresses" :label="limitNames.addresses">
+        <template #default="{ field }">
+          <textarea
+            v-bind="field"
+            v-model="addresses"
+            class="mono"
+            rows="3"
+            spellcheck="false"
+            :readonly="mustStayEmpty"
+          ></textarea>
+        </template>
+        <template #hint>
           <template v-if="noInternet">
             The list must stay empty: the widest network policy of this platform is No internet.
             WIDEST_NETWORK_POLICY in .env sets it.
           </template>
           <template v-else>The domains an experiment may open, one on each line.</template>
-        </p>
-        <p id="addresses-set" class="muted">{{ whoSet(inForce.lastSet.addresses) }}</p>
-      </div>
+          <span class="set">{{ whoSet(inForce.lastSet.addresses) }}</span>
+        </template>
+      </FormField>
       <ErrorNote v-if="refusal">{{ refusal }}</ErrorNote>
       <div class="page-actions">
-        <button class="button primary" type="submit" :disabled="busy">Save limits</button>
+        <button class="button" type="submit" :disabled="busy">Save limits</button>
         <span role="status">
           <template v-if="savedAs">Saved as version {{ savedAs }}</template>
         </span>
       </div>
     </form>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>
 .fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 10px 14px;
+  --field-width: 150px;
 }
 
 .addresses {
   max-width: 480px;
 }
 
-textarea {
+.set {
   display: block;
-  width: 100%;
-  padding: 6px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 6px;
-  color: inherit;
-  font-size: inherit;
-  line-height: inherit;
-  background: var(--surface);
-  resize: vertical;
-}
-
-textarea:read-only {
-  background: var(--quiet);
 }
 </style>

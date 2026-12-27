@@ -6,14 +6,19 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useChanges } from '../api/use-changes';
 import SettingsList from '../configs/SettingsList.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import CodeBlock from '../ui/CodeBlock.vue';
 import PageHead from '../ui/PageHead.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import ChatTabs from './ChatTabs.vue';
 import ChatSetup from './ChatSetup.vue';
 import PublishConfig from './PublishConfig.vue';
 import ReplyDetails from './ReplyDetails.vue';
 import { chatOptions, conversation, type Choices, type Chat } from './answers';
-import { selection, problem, profileNames } from './setup';
+import { madeOf, selection, problem, profileNames } from './setup';
 
 const props = defineProps<{
   projectId: string;
@@ -45,6 +50,9 @@ const text = ref('');
 const selected = ref('');
 const sent = ref('');
 const streamError = ref('');
+/** What came of making a config live, until another one is chosen. */
+const madeLive = ref('');
+const notMadeLive = ref<string>();
 const input = computed(() => {
   const { configVersionId, harnessBuildId, modelEntryId, settings } = setup.value;
   return {
@@ -114,7 +122,20 @@ watch(agent, async (id) => {
     failure.value = reasonOf(error);
   }
 });
-watch(signature, () => (failure.value = undefined));
+watch(signature, () => {
+  failure.value = undefined;
+  madeLive.value = '';
+  notMadeLive.value = undefined;
+});
+const isLive = computed(
+  () =>
+    !!live.value &&
+    live.value === (chat.value ? chat.value.configVersionId : setup.value.configVersionId),
+);
+function published(id: string, notice: string) {
+  live.value = id;
+  madeLive.value = notice;
+}
 
 async function read() {
   const before = chat.value;
@@ -199,11 +220,14 @@ function fresh() {
         :agent-id="agent"
         :target="chat ? { chatId: chat.id } : { configVersionId: setup.configVersionId }"
         :disabled="disabled || changed || !!refused"
-        @published="live = $event"
+        @published="published"
+        @failed="notMadeLive = $event"
       />
     </template>
   </PageHead>
   <ChatTabs :project-id="projectId" :agent-id="agent" />
+  <ErrorNote v-if="notMadeLive">{{ notMadeLive }}</ErrorNote>
+  <AppNote v-else-if="madeLive" tone="good" announce>{{ madeLive }}</AppNote>
   <ChatSetup
     v-model="setup"
     v-model:agent="agent"
@@ -211,55 +235,76 @@ function fresh() {
     :live="live"
     :disabled="disabled"
   >
+    <template #summary>
+      <p class="page-actions">
+        <b>{{ madeOf(active) }}</b>
+        <StateBadge v-if="isLive" tone="good" sign="live">Live</StateBadge>
+      </p>
+    </template>
     <ErrorNote v-if="refused">{{ refused }}</ErrorNote>
-    <div v-if="changed" class="page-actions">
-      <button class="button primary" :disabled="!!refused" @click="run(start)">
-        Apply and replay
-      </button>
-      <span class="muted">Start a new chat and run the same messages again.</span>
-    </div>
+    <AppNote v-if="changed" tone="warn"
+      >The settings changed. Start a new chat and run the same messages again.
+      <template #actions>
+        <button class="button" type="button" :disabled="!!refused" @click="run(start)">
+          Apply and replay
+        </button>
+      </template>
+    </AppNote>
   </ChatSetup>
   <ErrorNote v-if="failure || streamError">{{ failure || streamError }}</ErrorNote>
   <div class="columns">
-    <section class="card room" aria-label="Chat">
-      <header class="page-actions">
-        <h2>{{ currentAgent?.name }}</h2>
+    <AppCard flush :title="currentAgent?.name ?? 'Chat'">
+      <template #aside>
         <button
+          v-if="chat"
           class="button"
-          :disabled="disabled || !chat || ended || changed"
+          type="button"
+          :disabled="disabled || ended || changed"
           @click="newSession"
         >
           New session
         </button>
-        <button v-if="chat && !ended" class="button" :disabled="busy" @click="run(end)">
+        <button
+          v-if="chat && !ended"
+          class="button"
+          type="button"
+          :disabled="busy"
+          @click="run(end)"
+        >
           End chat
         </button>
-        <button class="button" :disabled="busy" @click="fresh">New chat</button>
-      </header>
+        <button class="button" type="button" :disabled="busy" @click="fresh">New chat</button>
+      </template>
       <div class="messages" tabindex="0" role="log" aria-label="Conversation">
         <div>
           <p v-if="!chat" class="muted">Send a message to start a chat.</p>
           <template v-for="group in chat?.sessions" :key="group.id">
             <p class="divider">
               Session {{ group.number
-              }}{{ group.number > 1 ? ' · Files and conversation reset' : '' }}
+              }}{{ group.number > 1 ? '. Files and conversation reset.' : '' }}
             </p>
             <template v-for="r in group.replies" :key="r.id">
               <p class="bubble mine">{{ r.text }}</p>
               <div v-if="r.reply !== null || r.failed" class="answer">
-                <ErrorNote v-if="r.failed"
-                  >Reply failed. The agent could not finish this reply.</ErrorNote
+                <AppNote v-if="r.failed" tone="bad"
+                  >Reply failed. The agent could not finish this reply.</AppNote
                 >
-                <p v-else class="bubble" :class="{ chosen: see && chosen?.id === r.id }">
-                  {{ r.reply || 'Empty reply' }}
+                <p
+                  v-else-if="r.reply"
+                  class="bubble"
+                  :class="{ chosen: see && chosen?.id === r.id }"
+                >
+                  {{ r.reply }}
                 </p>
+                <p v-else class="bubble muted">Empty reply</p>
                 <details v-for="file in r.files" :key="file.path">
-                  <summary>{{ file.path }}</summary>
-                  <pre class="quoted mono">{{ file.content ?? 'Content unavailable' }}</pre>
+                  <summary class="mono">{{ file.path }}</summary>
+                  <CodeBlock :text="file.content ?? 'Content unavailable'" :label="file.path" />
                 </details>
                 <button
                   v-if="see"
                   class="link"
+                  type="button"
                   :aria-pressed="chosen?.id === r.id"
                   @click="selected = r.id"
                 >
@@ -268,40 +313,43 @@ function fresh() {
               </div>
             </template>
           </template>
-          <p v-if="replying" role="status">Reply in progress…</p>
-          <p v-else-if="chat?.state === 'starting'" role="status">Starting chat…</p>
-          <p v-else-if="ended" role="status">
-            Chat ended. {{ chat?.reason }}. Start a new chat to continue.
+          <p v-if="replying" class="muted" role="status">Reply in progress…</p>
+          <p v-else-if="chat?.state === 'starting'" class="muted" role="status">Starting chat…</p>
+          <p v-else-if="ended" class="muted" role="status">
+            Chat ended{{ chat?.reason ? ': ' + chat.reason.toLowerCase() : '' }}. Start a new chat
+            to continue.
           </p>
         </div>
       </div>
-      <form class="page-actions field" @submit.prevent="send">
-        <textarea
-          v-model="text"
-          aria-label="Message"
-          placeholder="Message"
-          rows="2"
-          :disabled="busy || ended"
-          @keydown.enter.exact.prevent="send"
-        />
+      <form @submit.prevent="send">
+        <FormField v-slot="{ field }" label="Message">
+          <textarea
+            v-bind="field"
+            v-model="text"
+            rows="2"
+            :disabled="busy || ended"
+            @keydown.enter.exact.prevent="send"
+          />
+        </FormField>
         <button class="button primary" :disabled="!canSend">Send</button>
       </form>
-    </section>
+    </AppCard>
     <div class="column">
-      <section class="card stack" aria-labelledby="reply-details">
-        <div class="page-actions">
-          <h2 id="reply-details">Reply details</h2>
-          <span v-if="see && chosen" class="muted"
-            >Reply {{ replies.indexOf(chosen) + 1 }} of {{ replies.length }}</span
-          >
-        </div>
+      <AppCard title="Reply details">
+        <template v-if="see && chosen" #aside
+          >Reply {{ replies.indexOf(chosen) + 1 }} of {{ replies.length }}</template
+        >
         <template v-if="!see">
           <p>Viewing the steps, memory, tools and cost of a reply requires permission.</p>
           <ErrorNote v-if="access.failure.value">{{ access.failure.value }}</ErrorNote>
-          <p v-if="access.notice.value" role="status">{{ access.notice.value }}</p>
+          <AppNote v-if="access.notice.value" tone="good" announce>{{
+            access.notice.value
+          }}</AppNote>
           <button
+            v-else
             class="button"
-            :disabled="access.busy.value || !!access.notice.value"
+            type="button"
+            :disabled="access.busy.value"
             @click="request"
           >
             Request access
@@ -312,9 +360,8 @@ function fresh() {
           :path="path(chat.id) + '/replies/' + chosen.id + '/details'"
         />
         <p v-else class="muted">Details appear after a reply.</p>
-      </section>
-      <section class="card stack" aria-labelledby="active-config">
-        <h2 id="active-config">Active config</h2>
+      </AppCard>
+      <AppCard title="Active config">
         <SettingsList :settings="active.settings" :profile="profile">
           <dt>Config</dt>
           <dd>{{ active.name }} {{ active.version ? 'v' + String(active.version) : '' }}</dd>
@@ -323,37 +370,23 @@ function fresh() {
           <dt>Model</dt>
           <dd>{{ active.model }}</dd>
         </SettingsList>
-      </section>
+      </AppCard>
     </div>
   </div>
 </template>
 <style scoped>
-.room {
-  padding: 0;
-  min-width: 0;
-}
-header,
-form {
-  padding: 10px 14px;
-}
-header {
-  border-bottom: 1px solid var(--border);
-}
-h2 {
-  margin-right: auto;
-}
 .messages {
-  height: 460px;
-  overflow-y: auto;
   display: flex;
   flex-direction: column-reverse;
+  height: min(460px, 65vh);
+  overflow-y: auto;
 }
 .messages > div {
-  margin-bottom: auto;
-  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  margin-bottom: auto;
+  padding: 14px;
 }
 .divider {
   display: flex;
@@ -370,38 +403,43 @@ h2 {
 }
 .bubble {
   padding: 7px 12px;
-  border-radius: 8px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: var(--bg);
   border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 .mine {
   align-self: flex-end;
-  background: var(--accent);
-  color: white;
   max-width: 80%;
+  border-color: var(--accent);
+  color: var(--on-solid);
+  background: var(--accent);
 }
 .answer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   align-self: flex-start;
+  gap: 4px;
   max-width: 80%;
+}
+.answer details {
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 .chosen {
   border-color: var(--accent);
   background: var(--accent-bg);
 }
-.link {
-  cursor: pointer;
-  padding: 3px 0;
-  border: 0;
-  background: none;
-}
 form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
   border-top: 1px solid var(--border);
 }
-textarea {
+form > .field {
   flex: 1;
-  min-width: 0;
 }
 </style>
