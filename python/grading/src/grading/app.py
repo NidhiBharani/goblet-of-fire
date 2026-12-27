@@ -12,8 +12,10 @@ from contracts import (
     GradeResult,
     SampleSizeRequest,
     SampleSizeResult,
+    StatisticalCalibrationRequest,
+    StatisticalCalibrationResult,
 )
-from grading import checks, comparison, comparison_faults, planner
+from grading import checks, comparison, comparison_faults, planner, statistical_calibration
 
 
 class Health(BaseModel):
@@ -61,3 +63,8 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
 @app.post("/sample-size")
 def sample_size(request: SampleSizeRequest) -> SampleSizeResult:
     return planner.plan(request)
+
+
+@app.post("/statistical-calibration")
+def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationResult:
+    return statistical_calibration.calibrate(request)

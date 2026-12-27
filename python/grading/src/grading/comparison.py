@@ -145,11 +145,24 @@ class _Reading:
 
 
 def compare(request: ComparisonRequest) -> ComparisonResult:
-    comparisons = [
-        comparison
-        for planned in request.comparisons
-        for comparison in _comparisons(request, planned)
-    ]
+    return ComparisonResult(
+        comparisons=comparison_outcomes(request),
+        configs=_configs(request),
+        variations=_variations(request),
+        method=ComparisonMethod(
+            test="paired_permutation",
+            correction="holm",
+            comparisons=sum(comparison.planned for comparison in _all_comparisons(request)),
+            resamples=RESAMPLES,
+            seed=request.seed,
+        ),
+    )
+
+
+def comparison_outcomes(request: ComparisonRequest) -> list[ComparisonOutcome]:
+    """The verdicts and what they rest on, without the figures beside them, which take far longer
+    to work out and never change a verdict."""
+    comparisons = _all_comparisons(request)
     as_scored = _read(comparisons, request)
     missing = [count for comparison in comparisons for count in comparison.counts if count.missing]
     # One config's missing trials can move the correction of every comparison.
@@ -203,18 +216,7 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
                     groups=[],
                 )
             )
-    return ComparisonResult(
-        comparisons=outcomes,
-        configs=_configs(request),
-        variations=_variations(request),
-        method=ComparisonMethod(
-            test="paired_permutation",
-            correction="holm",
-            comparisons=sum(comparison.planned for comparison in comparisons),
-            resamples=RESAMPLES,
-            seed=request.seed,
-        ),
-    )
+    return outcomes
 
 
 def _groups(request: ComparisonRequest) -> list[TaskGroup]:
@@ -223,6 +225,14 @@ def _groups(request: ComparisonRequest) -> list[TaskGroup]:
     for task in request.tasks:
         groups.extend(group for group in task.groups if group not in groups)
     return groups
+
+
+def _all_comparisons(request: ComparisonRequest) -> list[_Comparison]:
+    return [
+        comparison
+        for planned in request.comparisons
+        for comparison in _comparisons(request, planned)
+    ]
 
 
 def _comparisons(request: ComparisonRequest, planned: PlannedComparison) -> list[_Comparison]:

@@ -1081,6 +1081,68 @@ class SampleSizeMethod(Contract):
     """
 
 
+class TrueEffect(Contract):
+    """
+    The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    baseline_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The baseline's, such as 0.2.
+    """
+    config_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    That of the config compared with it, such as 0.8.
+    """
+
+
+class VerdictShares(Contract):
+    """
+    How often the first comparison, the one with the true effect, got each verdict. No minimum difference is set, so none is Same.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    better: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The share of runs that were better.
+    """
+    worse: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The share of runs that were worse.
+    """
+    inconclusive: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The share of runs that were inconclusive.
+    """
+    no_verdict: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The share of runs that a rule stopped.
+    """
+
+
+class IntervalCoverage(Contract):
+    """
+    How often the interval of the first comparison held the true difference.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The share of runs that should hold it: the confidence level of the interval, as a mean over the runs, because the Holm step can differ from run to run.
+    """
+    coverage: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The share of runs that did hold it.
+    """
+
+
 class TrialOutput(Contract):
     """
     What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
@@ -1425,6 +1487,78 @@ class SimulatedSampleSize(Contract):
     """
 
 
+class StatisticalCalibrationRequest(Contract):
+    """
+    The design of an experiment and the true effects to try it on, for the grading service to say how often it gives each verdict when the right answer is known.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tasks: Annotated[int, Field(ge=1, le=2000)]
+    """
+    The main tasks of the design.
+    """
+    trials: Annotated[int, Field(ge=1, le=1000)]
+    """
+    Trials per main task, for each config.
+    """
+    comparisons: Annotated[int, Field(ge=1, le=100)]
+    """
+    The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.
+    """
+    effects: Annotated[list[TrueEffect], Field(max_length=10, min_length=1)]
+    """
+    The true effects, each simulated by itself.
+    """
+    variation: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    How much the change varies between tasks, as a standard deviation. Zero when every task has the pass rates of the effect.
+    """
+    level: Annotated[float, Field(gt=0.0, le=0.99)]
+    """
+    The confidence level of the experiment, such as 0.95.
+    """
+    runs: Annotated[int, Field(ge=1, le=10000)]
+    """
+    How many runs of the experiment to simulate for each effect.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    Where the random numbers start. The same request with the same seed gives the same result.
+    """
+
+
+class CalibratedEffect(Contract):
+    """
+    What the simulated runs of one true effect gave. Every share is a fraction of the runs.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    effect: TrueEffect
+    verdicts: VerdictShares
+    any_false_verdict: Annotated[float | None, Field(ge=0.0, le=1.0)]
+    """
+    The share of runs in which at least one comparison with no true difference was better or worse. Null when every comparison has a true difference.
+    """
+    interval: IntervalCoverage
+    stopped_by: list[
+        Annotated[
+            TooFewMainTasks
+            | TooManyUnscored
+            | FlipsIfMissingFailed
+            | ExperimentCancelled
+            | GroupNotPlanned,
+            Field(discriminator="rule"),
+        ]
+    ]
+    """
+    Every rule that stopped a verdict of the first comparison. Empty when none did.
+    """
+
+
 class ComparedTask(Contract):
     """
     One task, with every trial that each config had on it.
@@ -1522,6 +1656,25 @@ class SampleSizeResult(Contract):
     simulated: SimulatedSampleSize
     approximation: SampleSizeApproximation
     method: SampleSizeMethod
+
+
+class StatisticalCalibrationResult(Contract):
+    """
+    The grading service's answer to a statistical calibration request.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    effects: Annotated[list[CalibratedEffect], Field(min_length=1)]
+    """
+    What each true effect gave, in the order of the request.
+    """
+    runs: Annotated[int, Field(ge=1)]
+    """
+    Simulated runs for each effect.
+    """
+    method: ComparisonMethod
 
 
 class ComparisonRequest(Contract):

@@ -477,6 +477,15 @@ def test_nine_main_tasks_get_no_verdict() -> None:
     ]
 
 
+def test_six_tasks_could_never_pass_the_strictest_step_of_three_comparisons() -> None:
+    main = compare(*up(6))["main_tasks"]
+
+    # All six alike is as far from zero as six can be: 2 of 2^6 = 64 arrangements, or 0.031. The
+    # smallest of three p-values has to be below 0.05 / 3 = 0.017.
+    assert main["p_value"] == 2 / 64
+    assert main["p_value"] > 0.05 / 3
+
+
 def test_a_main_task_left_out_is_not_one_of_the_ten() -> None:
     # Two of the config's 58 trials are not scored, which is within the 5% allowed.
     result = compare(*up(9, repeats=3), task("half-scored", "pppp", "ppnn"))
