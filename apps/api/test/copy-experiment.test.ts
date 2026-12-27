@@ -6,6 +6,8 @@ import { z } from 'zod';
 import { sessionSchema } from '../src/accounts/account.schema.js';
 import {
   copyPreviewSchema,
+  repeatPreviewSchema,
+  experimentTrialsSchema,
   experimentListSchema,
   experimentStateSchema,
   madeExperimentSchema,
@@ -67,6 +69,96 @@ async function copy(who: Visitor, source: string, body?: object): Promise<string
   expect(answer).toMatchObject({ status: 201 });
   return `/api/projects/${project}/experiments/${madeExperimentSchema.parse(answer.body).id}`;
 }
+
+test('a repeat previews the locked plan for free and only confirmation starts a linked run for its caller', async () => {
+  const address = await makeDraft(
+    engineer,
+    project,
+    { ...plan, analysis: { confidenceLevel: 90, minimumDifference: 4 } },
+    'Original',
+  );
+  const previewAddress = address + '/repeat-preview';
+  const repeats = address + '/repeats';
+  expect((await secondEngineer.call('GET', previewAddress)).status).toBe(409);
+  expect((await secondEngineer.call('POST', repeats)).status).toBe(409);
+  expect((await engineer.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
+  const source = await readExperiment(engineer, address);
+  const preview = repeatPreviewSchema.parse(
+    (await secondEngineer.call('GET', previewAddress)).body,
+  );
+  expect(preview.plan).toEqual(source.plan);
+  expect(preview.estimate).toEqual(source.estimate);
+  expect(preview.checks.every((check) => check.matched)).toBe(true);
+  expect(new Set(preview.checks.map((check) => check.part))).toEqual(
+    new Set(['Harness build', 'Model entry', 'Task version', 'Settings', 'Outside addresses']),
+  );
+  expect(preview.changes).toEqual([]);
+  expect((await readExperiment(engineer, address)).repeats).toEqual([]);
+  const made = await secondEngineer.call('POST', repeats);
+  expect(made.status).toBe(201);
+  const { id } = madeExperimentSchema.parse(made.body);
+  const repeated = await readExperiment(engineer, `/api/projects/${project}/experiments/${id}`);
+  expect(repeated).toMatchObject({
+    name: 'Repeat of Original',
+    state: 'running',
+    owner: { name: 'Second engineer' },
+    repeatedFrom: { id: source.id, name: 'Original' },
+    repeatChanges: [],
+  });
+  expect(repeated.plan).toEqual(source.plan);
+  expect(repeated.lock?.seed).not.toBe(7);
+  expect(repeated.lock?.trials).toEqual(source.lock?.trials);
+  expect((await readExperiment(engineer, address)).repeats).toEqual([
+    { id, name: repeated.name, repeatChanges: [] },
+  ]);
+});
+
+test('only the exact current reductions and removed addresses can be accepted, and both experiments show them', async () => {
+  await setLimits({ addresses: ['gone.example'] });
+  try {
+    const address = await makeDraft(engineer, project, {
+      ...plan,
+      execution: { addresses: ['gone.example'], concurrentTrials: 4 },
+    });
+    expect((await engineer.call('POST', address + '/start')).status).toBe(202);
+    const original = await readExperiment(engineer, address);
+    const preview = async () =>
+      repeatPreviewSchema.parse((await engineer.call('GET', address + '/repeat-preview')).body);
+    const confirm = (acceptedChanges: string[]) =>
+      engineer.call('POST', address + '/repeats', { acceptedChanges });
+    await setLimits({ addresses: [], concurrentTrials: 2 });
+    const stale = await preview();
+    expect(stale.changes.join(' ')).toContain('gone.example');
+    expect(stale.changes.join(' ')).toContain('Concurrent trials');
+    expect((await confirm([])).status).toBe(409);
+    await setLimits({ tokensPerTrial: 150000 });
+    expect((await confirm(stale.changes)).status).toBe(409);
+    expect((await readExperiment(engineer, address)).repeats).toEqual([]);
+    const { changes, checks } = await preview();
+    expect(checks.filter((check) => !check.matched).map((check) => check.part)).toEqual([
+      'Settings',
+      'Outside addresses',
+    ]);
+    expect(changes).toHaveLength(4);
+    const { id } = madeExperimentSchema.parse((await confirm(changes)).body);
+    const target = `/api/projects/${project}/experiments/${id}`;
+    const repeated = await readExperiment(engineer, target);
+    expect(repeated.plan).toEqual({
+      ...original.plan,
+      execution: { ...original.plan.execution, concurrentTrials: 2, addresses: [] },
+    });
+    expect(repeated.repeatChanges).toEqual(changes);
+    expect((await readExperiment(engineer, address)).repeats[0]?.repeatChanges).toEqual(changes);
+    const [trial] = experimentTrialsSchema.parse(
+      (await engineer.call('GET', target + '/trials')).body,
+    );
+    expect(
+      (await engineer.call('GET', `/api/projects/${project}/trials/${trial?.id ?? ''}`)).body,
+    ).toMatchObject({ terms: { tokenBudget: 150000, addresses: [] } });
+  } finally {
+    await setLimits({ tokensPerTrial: 500000, addresses: [], concurrentTrials: 8 });
+  }
+});
 
 // Completion needs the orchestrator and is covered in experiment-run.test.ts.
 const steps = {
@@ -317,7 +409,11 @@ test('when the newest version changes after preview, the engineer must choose ag
 });
 
 /** Puts other limits in force beside those there are, as the admin. */
-async function setLimits(changes: { tokensPerTrial?: number; addresses?: string[] }) {
+async function setLimits(changes: {
+  concurrentTrials?: number;
+  tokensPerTrial?: number;
+  addresses?: string[];
+}) {
   const { limits } = limitsInForceSchema.parse(
     (await admin.call('GET', '/api/experiment-limits')).body,
   );
