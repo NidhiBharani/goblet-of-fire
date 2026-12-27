@@ -260,6 +260,27 @@ test('a version to take that is not newer than one in the plan is refused, and n
   expect(await count()).toBe(before);
 });
 
+test('when the newest version changes after preview, the engineer must choose again', async () => {
+  const name = 'Recall 09, second model only';
+  const source = await makeDraft(engineer, project, { main: [name] });
+  const offered = await saveNextVersion(name);
+  expect((await preview(source)).tasks[0]?.newest?.versionId).toBe(offered);
+  const newest = await saveNextVersion(name);
+
+  const stale = await engineer.call('POST', `${source}/copies`, { newerTaskVersionIds: [offered] });
+  expect(stale).toMatchObject({
+    status: 409,
+    body: {
+      message: 'A newer task version is available. Reopen the copy preview to choose again.',
+    },
+  });
+  expect((await preview(source)).tasks[0]?.newest?.versionId).toBe(newest);
+  const address = await copy(engineer, source, { newerTaskVersionIds: [newest] });
+  expect((await readExperiment(engineer, address)).plan.tasks).toEqual([
+    { taskVersionId: newest, main: true },
+  ]);
+});
+
 /** Puts other limits in force beside those there are, as the admin. */
 async function setLimits(changes: { tokensPerTrial?: number; addresses?: string[] }) {
   const { limits } = limitsInForceSchema.parse(
