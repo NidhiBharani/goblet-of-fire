@@ -1,3 +1,4 @@
+import { readHarnesses } from '../src/setup/harness-folder.js';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -207,4 +208,12 @@ const HOUR_MS = 3_600_000;
 /** Moves the clock of the API and of setup, which run in this process. */
 export function hoursLater(hours: number): void {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + hours * HOUR_MS });
+}
+
+export function scriptHarness() {
+  const folder = readHarnesses(harnessesFolder).find(
+    (h) => Array.isArray(h.testTasks) && h.testTasks.length,
+  );
+  if (!folder) throw new Error('No adapter supplied scripted tasks.');
+  return folder;
 }

@@ -23,6 +23,8 @@ test('an admin sets up a project, copies a profile and config and restores the a
     .selectOption({ label: 'Sample project' });
   for (const section of ['Agent profiles', 'Configs']) {
     await link(section).click();
+    if (section === 'Configs')
+      await page.getByLabel('Config to copy').selectOption({ label: 'House config' });
     await page.getByLabel('Destination project').selectOption({ label: project });
     await button('Copy latest version').click();
     await expect(page.getByText(/copied to Design team/)).toBeVisible();
@@ -34,8 +36,10 @@ test('an admin sets up a project, copies a profile and config and restores the a
   await button('Save name').click();
   await expect(row).toContainText('review');
   await row.getByText('Archive project').click();
+  await button('Confirm archive').click();
   await row.getByText('Restore').click();
   await expect(row).toContainText('Active');
   await row.getByText('Archive project').click();
+  await button('Confirm archive').click();
   await expect(row).toContainText('Archived');
 });

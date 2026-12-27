@@ -7,7 +7,7 @@ import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { replayExport } from './replay-export.js';
 import type { ComparisonOutcome } from '@goblet/contracts';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import {
   experimentStateSchema,
@@ -25,6 +25,9 @@ import {
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
+
+// A repeat can wait for two complete experiments, each with a four-minute deadline.
+vi.setConfig({ testTimeout: 600_000 });
 
 let platform: WholePlatform;
 
@@ -910,6 +913,30 @@ test('missing rates, no passed trial and an incomplete spend have distinct answe
     state: 'missing',
     reason: 'no_passed_trial',
   });
+  const history = z
+    .object({ runs: z.array(z.object({ id: z.guid(), experiment: z.object({ id: z.guid() }) })) })
+    .parse((await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body);
+  const [a, b] = history.runs.filter((r) => address.endsWith(r.experiment.id));
+  if (!a || !b) throw new Error('Expected a comparison');
+  const pair = await platform.admin.call(
+    'GET',
+    '/api/projects/' +
+      platform.project +
+      '/runs/compare?a=' +
+      a.id +
+      '&b=' +
+      b.id +
+      '&awaiting-diagnosis=left-out',
+  );
+  expect(pair.body).toMatchObject({
+    a: { passRate: null },
+    b: { passRate: null },
+    taskChanges: [],
+    leftOutTasks: [{ name: 'Slow check', why: 'No scored trial in one or more runs.' }],
+  });
+  expect(
+    (await platform.admin.call('GET', address + '/report?awaiting-diagnosis=left-out')).body,
+  ).toMatchObject({ limitations: containsRow({ code: 'few_tasks', count: 0, limits: true }) });
   const unknown = await start({ main: ['Missing price'] });
   await waitForResults(unknown);
   const runs = z
@@ -956,6 +983,19 @@ test('a repeat of a completed experiment reaches the same verdicts with a fresh 
     expect(again[form].comparisons[0]?.verdict).toBe('better');
   }
 });
+
+async function acceptCheck(root: string, id: string) {
+  const version = root + 'task-versions/' + id;
+  expect((await platform.admin.call('POST', version + '/validation')).status).toBe(201);
+  await waitFor('validation', async () => {
+    const { state } = z
+      .object({ state: z.string() })
+      .parse((await platform.admin.call('GET', version + '/validation')).body);
+    if (state === 'failed') throw new Error('Reference did not validate.');
+    return state === 'passed' ? true : undefined;
+  });
+  expect((await platform.admin.call('POST', version + '/ready')).status).toBe(201);
+}
 
 test('review counts saved replies and saving leaves trial scores, results and recorded verdicts intact', async () => {
   const address = await makeDraft(
@@ -1046,22 +1086,24 @@ test('review counts saved replies and saving leaves trial scores, results and re
       (await platform.admin.call('POST', root + 'drafts', { kind: 'task', fromVersionId })).body,
     );
   const path = root + 'drafts/' + draft.id;
-  await platform.admin.call('PUT', path, {
+  const scoring = {
     ...draft.content,
-    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^impossible total$' }],
-  });
+    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^42$' }],
+  };
+  await platform.admin.call('PUT', path, scoring);
   expect(await read(path + '/review')).toMatchObject({
     effect: { kind: 'rescore', savedReplies: trials.length, free: true },
   });
-  expect(
-    (
-      await platform.admin.call('POST', path + '/save', {
-        seenVersionId: fromVersionId,
-        reason: 'Require the number alone',
-      })
-    ).status,
-  ).toBe(201);
+  // A check-only edit is free. The old task also needs a reference solution to pass validation.
+  await platform.admin.call('PUT', path, { ...scoring, answer: { finalAnswer: '42' } });
+  const saved = await platform.admin.call('POST', path + '/save', {
+    seenVersionId: fromVersionId,
+    reason: 'Require the number alone',
+  });
+  expect(saved.status).toBe(201);
   expect(original).toMatchObject({ passRate: { value: 1 } });
+  expect(await read(detail + '?scoring=current')).toMatchObject({ passRate: { value: 1 } });
+  await acceptCheck(root, z.object({ versionId: z.guid() }).parse(saved.body).versionId);
   expect(await read(detail + '?scoring=current')).toMatchObject({ passRate: { value: 0 } });
   expect(await read(detail + '?scoring=original')).toEqual(original);
   expect(await evidence()).toEqual(before);
@@ -1405,6 +1447,7 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
   await admin.call('PUT', task + '/draft', {
     ...draft.content,
     reasoning: 'Allow near totals',
+    answer: { finalAnswer: '41' },
     checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
   });
   const { versionId } = z.object({ versionId: z.string() }).parse(
@@ -1416,6 +1459,7 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     ).body,
   );
   const versions = address + '/score-versions';
+  await acceptCheck(root + '/', versionId);
   expect(
     (
       await admin.call('POST', versions, {
@@ -1479,10 +1523,16 @@ test('an unpublished experiment can be deleted with its runs, traces and trials'
     (await platform.admin.call('GET', address + '/trials')).body,
   );
   expect(trials.length).toBeGreaterThan(0);
+  const budget = async () =>
+    projectBudgetSchema.parse(
+      (await platform.admin.call('GET', '/api/projects/' + platform.project + '/budget')).body,
+    );
+  const before = await budget();
   expect(
     (await platform.admin.call('DELETE', address.replace('/experiments/', '/items/experiment/')))
       .status,
   ).toBe(204);
+  expect(await budget()).toEqual(before);
   for (const trial of trials)
     expect(
       (

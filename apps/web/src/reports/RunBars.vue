@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Dashboard } from '@goblet/api/dashboard';
-import { computed, onMounted, useTemplateRef, type ComponentPublicInstance } from 'vue';
+import { computed } from 'vue';
 import { RouterLink, type LocationQueryRaw } from 'vue-router';
 import { showPercent } from '../experiments/verdict-words';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
@@ -19,7 +19,7 @@ const props = defineProps<{
   query: LocationQueryRaw;
 }>();
 
-const COLUMN = 112;
+const COLUMN = 92;
 const experiments = computed(() => {
   const groups = new Map<string, Run[]>();
   for (const run of props.runs) {
@@ -33,18 +33,10 @@ const experiments = computed(() => {
 const ordered = computed(() => experiments.value.flatMap(({ runs }) => runs));
 /** An interval has no upper end when the API could not work one out. */
 const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
-
-// The latest runs are what the page is about, so a long history opens at its end.
-const table = useTemplateRef<ComponentPublicInstance>('table');
-onMounted(() => {
-  const element: unknown = table.value?.$el;
-  const box = element instanceof HTMLElement ? element.querySelector('.scroll') : null;
-  if (box) box.scrollLeft = box.scrollWidth;
-});
 </script>
 
 <template>
-  <DataTable ref="table" fixed :min-width="40 + COLUMN * ordered.length">
+  <DataTable fixed :min-width="40 + COLUMN * ordered.length">
     <tbody>
       <tr>
         <th scope="row" class="scale">
@@ -124,12 +116,16 @@ onMounted(() => {
 <style scoped>
 /* The columns are as wide as they need to be, and what is left over is the last one. */
 th {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
   width: 40px;
   padding: 0;
 }
 
 td {
-  width: 112px;
+  width: 92px;
   padding: 0;
   text-align: center;
   vertical-align: top;

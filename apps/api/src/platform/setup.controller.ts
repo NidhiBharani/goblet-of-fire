@@ -15,7 +15,7 @@ import type { SetupAnswer, SetupItem } from './platform.schema.js';
 
 const listed = (words: string[]) =>
   new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(words);
-const jobs = { default_model: 'default model', ai_reviewer: 'AI reviewer', judge: 'judge' };
+const jobs = { default_model: 'Default model', ai_reviewer: 'AI reviewer', judge: 'Judge' };
 const reviewModes: Record<string, string> = {
   ai_and_human: 'AI + human',
   ai_only: 'AI only',
@@ -85,14 +85,16 @@ export class SetupController {
         }),
         probe('model_assignments', '/models', async () => {
           const missing: string[] = [];
-          for (const job of ['default_model', 'ai_reviewer', 'judge'] as const)
-            if ((await assignment(this.db, job))?.state !== 'approved') missing.push(jobs[job]);
+          for (const job of ['default_model', 'ai_reviewer', 'judge'] as const) {
+            const chosen = await assignment(this.db, job);
+            if (!chosen) missing.push(jobs[job] + ' not assigned');
+            else if (chosen.state !== 'approved')
+              missing.push(jobs[job] + ' uses ' + chosen.name + ' (' + chosen.state + ')');
+          }
           return item(
             'model_assignments',
             !missing.length,
-            missing.length
-              ? 'No approved model for the ' + listed(missing)
-              : 'Judge, AI reviewer and default model approved',
+            missing.length ? missing.join('. ') : 'Judge, AI reviewer and default model approved',
             '/models',
           );
         }),

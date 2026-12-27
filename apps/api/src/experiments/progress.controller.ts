@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import {
   Controller,
   Get,
@@ -37,6 +38,7 @@ export class ProgressController implements OnModuleDestroy {
     this.stopped.next();
   }
 
+  @RecordedPages()
   @Get()
   @Needs('experiment.view', projectInAddress)
   read(

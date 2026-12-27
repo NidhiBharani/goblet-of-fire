@@ -23,7 +23,6 @@ import CodeBlock from '../ui/CodeBlock.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import PageFailure from '../ui/PageFailure.vue';
 import PageHead from '../ui/PageHead.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
@@ -59,7 +58,7 @@ const dirty = ref(false);
 const results = ref<CapabilityResult[]>();
 const notice = ref('');
 const pages = ref('');
-const projectId = ref(session.value?.projects[0]?.id);
+const projectId = ref(session.value?.projects.find((p) => !p.demo)?.id);
 const modal = ref<'disable' | 'web' | 'restore'>();
 const restoring = ref<ModelVersion>();
 const reason = ref('');
@@ -169,11 +168,12 @@ const submits = {
 const actions = { disable, restore, web: draft };
 </script>
 <template>
-  <PageFailure v-if="failure && !model" title="Model" :retry
-    ><template #breadcrumb><RouterLink to="/models">Models</RouterLink></template
-    >{{ failure }}</PageFailure
+  <PageHead v-if="!model" title="Model entry"
+    ><template #breadcrumb
+      ><RouterLink to="/models">Models</RouterLink> / Model entry</template
+    ></PageHead
   >
-  <ErrorNote v-else-if="failure" :retry>{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!model" />
   <template v-if="model">
     <PageHead :title="model.name">
@@ -321,7 +321,13 @@ const actions = { disable, restore, web: draft };
           <p>The default model drafts a new version. Review its sources before approval.</p>
           <FormField v-slot="{ field }" label="Project charged for the draft">
             <select v-bind="field" v-model="projectId">
-              <option v-for="p in session?.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+              <option
+                v-for="p in session?.projects.filter((p) => !p.demo)"
+                :key="p.id"
+                :value="p.id"
+              >
+                {{ p.name }}
+              </option>
             </select>
           </FormField>
           <FormField

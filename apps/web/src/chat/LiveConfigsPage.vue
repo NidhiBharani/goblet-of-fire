@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router';
+import { useRoute, RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
@@ -14,6 +14,7 @@ import ChatTabs from './ChatTabs.vue';
 import { liveConfigs } from './answers';
 
 const props = defineProps<{ projectId: string }>();
+const route = useRoute();
 const root = '/projects/' + props.projectId;
 const { data: agents, failure, retry } = useAnswer(() => root + '/live-configs', liveConfigs);
 </script>
@@ -21,7 +22,10 @@ const { data: agents, failure, retry } = useAnswer(() => root + '/live-configs',
   <PageHead title="Live configs"
     ><span class="muted">Chat and API use over the last 7 days</span></PageHead
   >
-  <ChatTabs :project-id="projectId" />
+  <ChatTabs
+    :project-id="projectId"
+    :agent-id="agents?.find((a) => a.id === route.query['agent'])?.id ?? agents?.[0]?.id"
+  />
   <ErrorNote v-if="failure" what="Live configs" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!agents" />
   <EmptyState v-else-if="!agents.length" title="No agents yet"
@@ -64,7 +68,7 @@ const { data: agents, failure, retry } = useAnswer(() => root + '/live-configs',
             </td>
           </template>
           <td v-else colspan="4">
-            <StateBadge tone="neutral" sign="waiting">No live config</StateBadge>
+            <StateBadge tone="warn">No live config</StateBadge>
           </td>
           <td class="number">{{ agent.chats.toLocaleString('en') }}</td>
           <td class="number">{{ agent.calls.toLocaleString('en') }}</td>

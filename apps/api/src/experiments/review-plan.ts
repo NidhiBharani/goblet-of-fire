@@ -1,3 +1,4 @@
+import { rubricCalls } from './estimate.js';
 import { z } from 'zod';
 import { configParts, differencesBetween, findingFor } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
@@ -7,7 +8,13 @@ import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import { findOverLimits, overLimitSchema } from './over-limits.js';
 import { MAIN_TASKS_FOR_A_VERDICT, type Plan } from './plan.js';
-import { offerPresets, presetOfferSchema, presetsNotHeld, type PresetParts } from './presets.js';
+import {
+  unavailableConfig,
+  offerPresets,
+  presetOfferSchema,
+  presetsNotHeld,
+  type PresetParts,
+} from './presets.js';
 import {
   reviewSettings,
   settingsReviewSchema,
@@ -27,7 +34,7 @@ export const comparisonSchema = z.object({
 export type PlannedComparison = z.infer<typeof comparisonSchema>;
 
 export const readinessSchema = z.object({
-  /** What is missing or blocked keeps an experiment from starting. Only a limit blocks. */
+  /** What is missing or blocked keeps an experiment from starting. */
   state: z.enum(['ready', 'missing', 'blocked', 'warning']),
   text: z.string(),
 });
@@ -53,12 +60,15 @@ export const planReviewSchema = settingsReviewSchema.extend({
   /** Each value that is over an experiment limit. Empty once the plan is locked. */
   overLimits: z.array(overLimitSchema),
   readiness: z.array(readinessSchema),
+  configProblems: z.record(z.string(), z.string().array()).default({}),
   ready: z.boolean(),
 });
 export type PlanReview = z.infer<typeof planReviewSchema>;
 
 /** What a plan's ids stand for, and all else in the project that a preset can pick. */
 export interface PlanParts extends PresetParts, SettingsBasis {
+  defaultJudgeId?: string | null | undefined;
+  configProblems?: Record<string, string[]>;
   agents: { id: string; name: string }[];
   /** Each at the version the plan names, or else at its newest. */
   tasks: TaskVersionSummary[];
@@ -91,6 +101,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     ...reviewSettings(plan, parts),
     presets: offerPresets(plan, parts),
     configCount,
+    configProblems: parts.configProblems ?? {},
     mainTaskCount,
     eligibleAgentIds: eligibleAgents(plan, parts.tasks),
     otherTaskCount,
@@ -157,17 +168,47 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   );
   const cap = plan.execution.spendingCap;
   const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+  const available = new Set(parts.configVersions.map((v) => v.versionId));
+  const unavailable = (name: string): ReadinessItem => ({
+    state: 'blocked',
+    text: name + ' is archived or deleted. Restore it or choose another config.',
+  });
+  const missing = plan.compared.filter((c) => !available.has(c.configVersionId));
   const unknown = parts.configVersions
     .filter((version) => selected.has(version.versionId) && !plan.prices[version.modelEntryId])
     .map((version) => version.model);
+  const judgeId = plan.analysis.judgeModelEntryId ?? parts.defaultJudgeId;
+  if (judgeId && rubricCalls(plan, parts) && !plan.prices[judgeId])
+    unknown.push(parts.modelEntries.find((m) => m.id === judgeId)?.name ?? 'the judge');
   const models = new Intl.ListFormat('en').format([...new Set(unknown)].sort());
   return [
     item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),
-    item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
-    item(
-      plan.compared.length > 0,
-      'Compared configs chosen',
-      'No config to compare with the baseline',
+    plan.baselineId && !available.has(plan.baselineId)
+      ? unavailable('The baseline')
+      : item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
+    ...(missing.length
+      ? missing.map((c) => unavailable('Compared config ' + c.label))
+      : [
+          item(
+            plan.compared.length > 0,
+            'Compared configs chosen',
+            'No config to compare with the baseline',
+          ),
+        ]),
+    ...(parts.limits
+      ? parts.configVersions.flatMap((v) => {
+          if (!selected.has(v.versionId)) return [];
+          const reason = unavailableConfig(v, parts);
+          return reason ? [{ state: 'blocked' as const, text: v.name + ' — ' + reason }] : [];
+        })
+      : []),
+    ...parts.configVersions.flatMap((v) =>
+      selected.has(v.versionId)
+        ? (parts.configProblems?.[v.versionId] ?? []).map((reason) => ({
+            state: 'blocked' as const,
+            text: v.name + ' — ' + reason,
+          }))
+        : [],
     ),
     item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
     // Each config runs the tasks of every chosen agent, so one with none is not covered.

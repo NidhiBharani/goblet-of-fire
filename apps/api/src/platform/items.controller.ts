@@ -40,6 +40,18 @@ async function setArchived(tx: Tx, { kind, id }: ItemAnswer, archivedById: strin
   const update = { where: { id }, data };
   switch (kind) {
     case 'config':
+      if (archivedById) {
+        const live = await tx.$queryRaw<{ name: string }[]>`
+        SELECT a.name FROM "Agent" a
+        JOIN LATERAL (SELECT "configVersionId" FROM "LiveConfig" WHERE "agentId"=a.id ORDER BY id DESC LIMIT 1) l ON true
+        JOIN "ConfigVersion" v ON v.id=l."configVersionId" WHERE v."configId"=${id}::uuid`;
+        if (live.length)
+          throw new ConflictException(
+            'Make another config live for ' +
+              live.map((a) => a.name).join(', ') +
+              ' before archiving this config.',
+          );
+      }
       await tx.config.update(update);
       break;
     case 'agent':

@@ -35,10 +35,20 @@ function checkBudget({ execution }: Plan, budget: Budget | undefined): Readiness
     : [{ state: 'ready', text: 'Cap within project budget' }];
 }
 
-function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
+function pricedModels(
+  estimate: Estimate,
+  versions: ConfigVersionAnswer[],
+  models: { id: string; name: string }[],
+) {
   const ids = new Set(estimate.configs.map((one) => one.modelEntryId));
+  if (estimate.judge?.modelEntryId) ids.add(estimate.judge.modelEntryId);
   return new Map(
-    versions.filter((one) => ids.has(one.modelEntryId)).map((one) => [one.modelEntryId, one.model]),
+    [...ids].map((id) => [
+      id,
+      models.find((m) => m.id === id)?.name ??
+        versions.find((v) => v.modelEntryId === id)?.model ??
+        'Judge',
+    ]),
   );
 }
 </script>
@@ -129,7 +139,7 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
             </div>
             <template v-if="estimate.configs.length">
               <ModelPrice
-                v-for="[id, name] in pricedModels(estimate, changedVersions)"
+                v-for="[id, name] in pricedModels(estimate, changedVersions, parts.modelEntries)"
                 :id
                 :key="experimentId + id"
                 v-model="draft.plan.prices"
@@ -138,6 +148,9 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
               <p class="muted">Without both prices of a model, only a cap in tokens holds.</p>
             </template>
           </CostEstimate>
+          <AppCard v-else-if="mayChange" title="Cost estimate">
+            Restore or replace unavailable configs to see the full estimate.
+          </AppCard>
           <OverridesCard :overrides="review.overrides" />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { judgeAllowance } from '../experiments/estimate.js';
 import type { Judge, Estimate } from './judge.schema.js';
 export type { Judge } from './judge.schema.js';
 import { ConflictException } from '@nestjs/common';
@@ -49,14 +50,11 @@ export function requireJudge(choice: Judge | null, trial = true) {
 }
 
 export function judgingCost(judge: Judge | null, calls: number): Estimate {
-  const inputTokens = 1000 * calls,
-    outputTokens = 500 * calls;
-  const costUsd = !calls
-    ? 0
-    : judge?.inputPrice == null || judge.outputPrice === null
-      ? null
-      : (inputTokens * judge.inputPrice + outputTokens * judge.outputPrice) / 1_000_000;
-  return { calls, inputTokens, outputTokens, costUsd, modelEntryId: judge?.modelEntryId ?? null };
+  const price =
+    judge?.inputPrice == null || judge.outputPrice === null
+      ? undefined
+      : { inputUsdPerMillion: judge.inputPrice, outputUsdPerMillion: judge.outputPrice };
+  return { ...judgeAllowance(calls, price), modelEntryId: judge?.modelEntryId ?? null };
 }
 
 /** The assignment id is the version of the platform's choice of judge. */

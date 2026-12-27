@@ -62,7 +62,7 @@ test('every reference passes, untouched work fails and the canned judge separate
   }
 });
 test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
-  'Hermes runs %s to a passing grade',
+  'The default harness runs %s to a passing grade',
   async (key) => {
     const task = sample(key);
     const trial = await platform.runTrial(task.name, 'House config');

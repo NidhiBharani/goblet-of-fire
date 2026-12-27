@@ -20,7 +20,12 @@ const { data: inForce } = useAnswer(() => '/experiment-limits', limitsInForceSch
 const concurrentHint = computed(() => {
   const most = inForce.value?.limits.concurrentTrials;
   const maximum = most === undefined ? '' : `Maximum ${String(most)}. `;
-  return `${maximum}A change applies from the next trial that starts.`;
+  const workers = inForce.value?.workerLimit;
+  const capacity =
+    workers && most && workers < most
+      ? 'Workers share ' + String(workers) + ' places across all experiments. '
+      : '';
+  return `${maximum}${capacity}A change applies from the next trial that starts.`;
 });
 function raise(amount: number) {
   if (props.budget.cap) emit('raise', { unit: props.budget.cap.unit, amount });

@@ -119,7 +119,7 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
         </div>
         <div class="wide">
           <dt>Failed trials, main tasks</dt>
-          <dd>
+          <dd class="failed">
             <TrialsLink :filters="{ pair, main: 'true', 'counts-as': 'failed' }">{{
               failed.counts
             }}</TrialsLink>
@@ -159,6 +159,11 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
 </template>
 
 <style scoped>
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
 .verdict {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);

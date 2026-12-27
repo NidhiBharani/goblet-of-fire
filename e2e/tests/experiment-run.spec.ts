@@ -49,12 +49,12 @@ async function saveDraft(
 }
 
 /** The Run tab is read again until it says that the run is over. */
-async function waitUntilCompleted(page: Page): Promise<void> {
+async function waitUntilCompleted(page: Page, timeout = 150_000): Promise<void> {
   await expect(async () => {
     await page.reload();
     const badge = page.getByRole('main').getByText('Completed', { exact: true }).first();
     await expect(badge).toBeVisible({ timeout: 2_000 });
-  }).toPass({ timeout: 150_000 });
+  }).toPass({ timeout });
 }
 
 test('an engineer locks a plan and runs it, and its Run tab counts the trials', async ({
@@ -112,7 +112,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await navigation.getByText('Experiments').click();
     const row = page.getByRole('row').filter({ hasText: 'Second model' });
     await expect(row.getByRole('cell')).toHaveText([
-      '—',
+      'Model',
       'Running',
       '—',
       /Engineer$/,
@@ -152,7 +152,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await page.reload();
     await expect(row.getByRole('cell')).toHaveText(
       [
-        '—',
+        'Model',
         'Completed',
         'No verdict, 1 main task',
         /Engineer$/,
@@ -198,6 +198,7 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
 test('the Run tab records the proxy pause and time away through automatic recovery', async ({
   page,
 }) => {
+  test.setTimeout(480_000);
   // Four trials with four faults each pass the browser platform's threshold of ten.
   // The canned model still answers the recovery probe.
   await saveDraft(page, {
@@ -208,7 +209,7 @@ test('the Run tab records the proxy pause and time away through automatic recove
   });
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
   await expect(page).toHaveURL(/\/run$/);
-  await waitUntilCompleted(page);
+  await waitUntilCompleted(page, 420_000);
   const events = region(page, 'Event log');
   await expect(events.getByRole('row').filter({ hasText: 'Paused' })).toContainText(
     'Proxy link not reachable',

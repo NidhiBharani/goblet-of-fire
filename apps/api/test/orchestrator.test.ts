@@ -1,3 +1,5 @@
+import { judgeFault } from '../src/orchestrator/trial-grader.js';
+import { scriptHarness } from './platform.js';
 import {
   validationSchema,
   privateDraftSchema,
@@ -44,7 +46,7 @@ describe('with the default limits', () => {
     const trial = await platform.runTrial('Order total');
 
     expect(trial).toMatchObject({
-      memoryUnavailable: 'Pi has no persistent memory tool.',
+      memoryUnavailable: scriptHarness().capabilities.settings['memory_mode']?.reason,
       state: 'graded',
       result: 'passed',
       networkPolicy: 'no_internet',
@@ -121,7 +123,7 @@ describe('with the default limits', () => {
       .toEqual({ ...running, traceEvents });
     expect(messages()[1]?.data).toEqual({ ...running, traceEvents: 0 });
 
-    // Only the trace can change while Pi waits for its next reply. Follow it from here so
+    // Only the trace can change while the harness waits for its next reply. Follow it from here so
     // the five-second check cannot stand in for the notification about the tool result.
     onTestFinished(async () => {
       await platform.compose('unpause', 'canned-model').catch(() => undefined);
@@ -295,6 +297,8 @@ describe('with the default limits', () => {
       state: 'fault',
       ending: 'not_scored_container_fault',
       reason: first?.reason,
+      cutOffAfter: 0,
+      steps: [],
       output: null,
       networkUse: null,
       totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
@@ -1103,9 +1107,20 @@ checks:
     expect(await validate(wrong)).toMatchObject({
       state: 'failed',
       checks: [
-        { outcome: 'passed' },
-        { outcome: 'failed', grade: { checks: [{ outcome: 'passed' }] } },
-        { outcome: 'not_run' },
+        {
+          name: 'reference_solution',
+          outcome: 'not_run',
+          grade: null,
+          detail: 'Choose an approved judge.',
+        },
+        {
+          name: 'untouched_workspace',
+          outcome: 'not_run',
+          grade: null,
+          detail: 'Choose an approved judge.',
+        },
+        { name: 'good_replies', outcome: 'failed', detail: 'Choose an approved judge.' },
+        { name: 'bad_replies', outcome: 'failed', detail: 'Choose an approved judge.' },
       ],
     });
     expect((await ready(wrong)).status).toBe(409);
@@ -1144,9 +1159,10 @@ checks:
       ],
     };
   }
-  test('Pi cannot find the hidden suite, which runs offline after Pi exits', async () => {
+  test('The harness cannot find the hidden suite, which runs offline after the harness exits', async () => {
     const name = await platform.addTask({
-      question: 'Look for the tests. [canned-model: pi-probe-paths]',
+      question:
+        'Look for the tests. [canned-model: ' + scriptHarness().manifest.name + '-probe-paths]',
       startingFiles: [{ path: 'probe-paths.txt', content: 'test_secret.py\n' }],
       checks: [suite('pytest -q')],
     });
@@ -1160,13 +1176,16 @@ checks:
   });
   test('binary output stays in trial evidence but does not prevent the suite grading text', async () => {
     const name = await platform.addTask({
-      question: 'Write both files. [canned-model: pi-binary-output]',
+      question:
+        'Write both files. [canned-model: ' + scriptHarness().manifest.name + '-binary-output]',
       checks: [suite('test ! -e binary.dat && grep -qx done result.txt && pytest -q')],
     });
     const trial = await platform.runTrial(name);
     expect(lastAttempt(trial).output?.changedFiles).toContainEqual({
       path: 'binary.dat',
       content: null,
+      size: 1,
+      omitted: 'not_text',
     });
     expect(trial).toMatchObject({
       result: 'passed',
@@ -1202,6 +1221,18 @@ test('invalid arguments, early stopping and opposite checks are distinct failure
     const task = await platform.addTask({ question, checks: [...checks] });
     const read = await platform.runTrial(task);
     expect(read.category).toBe(category);
+    if (category === 'invalid_tool_arguments') {
+      const absent = await platform.runTrial(task, 'House config');
+      const missingTool: unknown = expect.stringMatching(/Tool 'read' does not exist/);
+      expect(lastAttempt(absent).trace).toContainEqual(
+        expect.objectContaining({
+          type: 'tool_result',
+          failed: true,
+          output: missingTool,
+        }),
+      );
+      expect(absent.category).toBe(category);
+    }
     expect(read.labels.map((l) => l.source)).toEqual(['rule']);
   }
 });
@@ -1215,7 +1246,7 @@ test('each installed harness gives a timed trace with usage at the corresponding
   const sample = z
     .array(z.object({ modelEntryId: z.string() }))
     .parse(await get(path + '/config-versions'))[0];
-  for (const harness of ['pi', 'hermes', 'opencode']) {
+  for (const harness of new Set(builds.map((b) => b.name))) {
     const name = 'Inspection ' + harness;
     expect(
       (
@@ -1242,3 +1273,12 @@ test('each installed harness gives a timed trace with usage at the corresponding
       });
   }
 }, 600000);
+
+test('a judge fault cannot erase a budget failure during scoring or rescoring', () => {
+  const timeoutReason: unknown = expect.stringMatching(/^Time limit.*judge/);
+  expect(judgeFault({ ending: 'failed_out_of_budget', reason: 'Time limit.' })).toMatchObject({
+    ending: 'failed_out_of_budget',
+    reason: timeoutReason,
+  });
+  expect(judgeFault({ ending: null, reason: null }).ending).toBe('not_scored_judge_fault');
+});

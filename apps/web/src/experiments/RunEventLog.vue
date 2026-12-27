@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { attemptReason } from '../ui/words';
 import { useProject } from '../access/session';
 import { sayCap } from '@goblet/api/plan-settings';
 import { runEventNames, type RunEvent } from '@goblet/api/run-event';
@@ -65,7 +66,7 @@ function describe(event: RunEvent): string {
       return `From ${event.from ? sayCap(event.from) : 'none'} to ${sayCap(event.to)}`;
     case 'retried':
     case 'not_scored':
-      return event.reason ?? '';
+      return attemptReason(event.reason ?? '');
     case 'started':
     case 'completed':
     case 'cancelled':

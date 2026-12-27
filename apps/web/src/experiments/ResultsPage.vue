@@ -259,6 +259,7 @@ const scored = computed(() => {
     <template v-else-if="workedOut && shown && outcome">
       <AwaitingDiagnosisFilter link-trials :count="current?.awaitingDiagnosis ?? 0" />
       <ListDetail
+        wide
         label="Compared config"
         :items="shown.comparisons"
         :selected="outcome"
@@ -408,7 +409,8 @@ const scored = computed(() => {
 
 <style scoped>
 .label {
-  min-width: 0;
+  min-width: min(100%, 12ch);
+  max-width: 100%;
   overflow-wrap: anywhere;
 }
 

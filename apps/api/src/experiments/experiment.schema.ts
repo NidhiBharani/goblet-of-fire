@@ -213,6 +213,7 @@ export const experimentSchema = experimentSummarySchema.extend({
    * Absent in a page recorded before they were kept.
    */
   savedChecks: z.array(readinessSchema).default([]),
+  defaultJudgeId: z.string().nullable().optional(),
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,
   projectDefaults: planSchema

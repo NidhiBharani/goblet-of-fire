@@ -2,7 +2,7 @@
 import type { PasswordLinkOwner } from '@goblet/api/account';
 import { onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import { reasonOf } from '../api/call-api';
+import { reasonOf, Refusal } from '../api/call-api';
 import AuthLayout from './AuthLayout.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
@@ -23,6 +23,16 @@ const invite = ref<z.infer<typeof details>>();
 const router = useRouter();
 const link = ref<PasswordLinkOwner>();
 const password = ref('');
+function reason(error: unknown) {
+  if (props.invited || !(error instanceof Refusal) || error.status !== 410) return reasonOf(error);
+  link.value = undefined;
+  return (
+    error.message +
+    (props.reset
+      ? ' Request a new reset link.'
+      : ' Restart the platform and use the new link in the setup log.')
+  );
+}
 const failure = ref<string>();
 const busy = ref(false);
 
@@ -36,7 +46,7 @@ onMounted(async () => {
       link.value = invite.value;
     } else link.value = await readPasswordLink(props.token);
   } catch (error) {
-    failure.value = reasonOf(error);
+    failure.value = reason(error);
   }
 });
 
@@ -57,7 +67,7 @@ async function submit(): Promise<void> {
     await usePasswordLink({ token: props.token, password: password.value });
     await router.replace('/');
   } catch (error) {
-    failure.value = reasonOf(error);
+    failure.value = reason(error);
   } finally {
     busy.value = false;
   }

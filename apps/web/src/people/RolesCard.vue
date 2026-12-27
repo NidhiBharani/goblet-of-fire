@@ -16,7 +16,7 @@ import { areas, ownable } from './role-permissions';
 
 type Offered = (typeof offeredPermissions)[number];
 
-defineProps<{ roles: RoleAnswer[] }>();
+defineProps<{ roles: RoleAnswer[]; memberIds: Set<string> }>();
 const emit = defineEmits<{ changed: [] }>();
 const groups = areas.map(({ name, permissions }) => ({
   name,
@@ -108,7 +108,9 @@ function remove(key: string) {
             <StateBadge v-if="role.builtIn" tone="neutral" sign="locked">Fixed</StateBadge>
             <template v-else>Custom</template>
           </td>
-          <td class="number">{{ holders(role).length }}</td>
+          <td class="number">
+            {{ new Set(role.inUseBy?.filter((p) => memberIds.has(p.id)).map((p) => p.id)).size }}
+          </td>
           <td>
             <div class="page-actions">
               <button class="link" type="button" :disabled="busy" @click="open(role)">

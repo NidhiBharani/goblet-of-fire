@@ -72,6 +72,13 @@ function isChanged(versionId: string | null): boolean {
             <select id="baseline" v-model="plan.baselineId">
               <option :value="null">None chosen</option>
               <option
+                v-if="plan.baselineId && !byId.has(plan.baselineId)"
+                :value="plan.baselineId"
+                disabled
+              >
+                Archived or deleted
+              </option>
+              <option
                 v-for="version in choicesFor(plan.baselineId)"
                 :key="version.versionId"
                 :value="version.versionId"
@@ -104,6 +111,13 @@ function isChanged(versionId: string | null): boolean {
               aria-label="Config version"
               @change="choose(index, $event)"
             >
+              <option
+                v-if="!byId.has(config.configVersionId)"
+                :value="config.configVersionId"
+                disabled
+              >
+                Archived or deleted
+              </option>
               <option
                 v-for="version in choicesFor(config.configVersionId)"
                 :key="version.versionId"

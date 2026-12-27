@@ -67,16 +67,13 @@ interface Definition {
   /** Its main tasks are those that measure this. Without it, every task is a main task. */
   measures?: Measure;
   statement?: string;
-  pair:
-    | {
-        /** The one part in which its two configs differ. */
-        part: ConfigPart;
-        /** Whether there are two of that part to compare, and what to do when there are not. */
-        hasTwo: (parts: PresetParts) => boolean;
-        getSecond: string;
-      }
-    /** No config can hold what it varies yet. */
-    | { setUpFirst: string };
+  pair: {
+    /** The one part in which its two configs differ. */
+    part: ConfigPart;
+    /** Whether there are two of that part to compare, and what to do when there are not. */
+    hasTwo?: (parts: PresetParts) => boolean;
+    getSecond?: string;
+  };
 }
 
 const definitions: Record<Preset, Definition> = {
@@ -109,13 +106,12 @@ const definitions: Record<Preset, Definition> = {
       getSecond: 'Install a second build of the same harness',
     },
   },
-  // Configs hold skills and memory from milestone 3.
   'skill impact': {
     name: 'Skill impact',
     variable: 'Skill',
     measures: 'skill',
     pair: {
-      setUpFirst: 'No config has a skill. Make two configs that differ only in one skill.',
+      part: 'skills',
     },
   },
   'memory impact': {
@@ -123,8 +119,7 @@ const definitions: Record<Preset, Definition> = {
     variable: 'Memory',
     measures: 'memory',
     pair: {
-      setUpFirst:
-        'No installed harness has memory. Install one that has it, then make two configs that differ only in memory.',
+      part: 'memoryMode',
     },
   },
 };
@@ -222,7 +217,10 @@ function pickTasks(
 /** One baseline with one config for each preset, or null when no version can be that baseline. */
 function pickConfigs(plan: Plan, presets: Preset[], parts: PresetParts): PresetOffer['configs'] {
   const planned = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
-  const versions = inOrderOfChoice(planned, parts.configVersions);
+  const versions = inOrderOfChoice(
+    planned,
+    parts.configVersions.filter((v) => !unavailableConfig(v, parts)),
+  );
   for (const baseline of versions) {
     const others = presets.map((preset) => findOther(preset, baseline, versions, parts));
     const found = others.filter((other) => other !== undefined);
@@ -266,7 +264,6 @@ function findOther(
   { harnessBuilds }: PresetParts,
 ): ConfigVersionAnswer | undefined {
   const { pair } = definitions[preset];
-  if (!('part' in pair)) return undefined;
   const ageOf = ({ harnessBuildId }: ConfigVersionAnswer) =>
     harnessBuilds.findIndex(({ id }) => id === harnessBuildId);
   return versions.find(
@@ -278,6 +275,8 @@ function findOther(
 }
 
 function isOnly(part: ConfigPart, differences: ConfigPart[]): boolean {
+  if (part === 'harness' && differences.includes('harness'))
+    return differences.every((d) => d === 'harness' || d === 'memoryMode');
   return differences.length === 1 && differences[0] === part;
 }
 
@@ -286,11 +285,12 @@ function missingConfigs(presets: Preset[], parts: PresetParts): string[] {
   const { configVersions } = parts;
   const missing = presets.flatMap((preset) => {
     const { pair } = definitions[preset];
-    if (!('part' in pair)) return pair.setUpFirst;
     if (configVersions.some((one) => findOther(preset, one, configVersions, parts))) return [];
     const partName = configPartNames[pair.part].toLowerCase();
     const make = `ake a config that differs from another only in the ${partName}.`;
-    return pair.hasTwo(parts) ? `M${make}` : `${pair.getSecond}, then m${make}`;
+    return !pair.hasTwo || !pair.getSecond || pair.hasTwo(parts)
+      ? `M${make}`
+      : `${pair.getSecond}, then m${make}`;
   });
   if (missing.length > 0) return missing;
   // Each has its two configs, but not around the same one.
@@ -312,12 +312,28 @@ export function presetsNotHeld(presets: Preset[], comparisons: ConfigPart[][]): 
   return presets
     .filter((preset) => {
       const { pair } = definitions[preset];
-      return (
-        !('part' in pair) || !comparisons.some((differences) => isOnly(pair.part, differences))
-      );
+      return !comparisons.some((differences) => isOnly(pair.part, differences));
     })
     .map((preset) => {
       const { name, variable } = definitions[preset];
       return `${name} is chosen, but no compared config differs from the baseline only in the ${variable.toLowerCase()}`;
     });
+}
+
+export function unavailableConfig(
+  version: ConfigVersionAnswer,
+  parts: Pick<PresetParts, 'harnessBuilds' | 'modelEntries'>,
+) {
+  if (version.archivedAt) return 'This config is archived.';
+  if (!parts.harnessBuilds.some((b) => b.id === version.harnessBuildId))
+    return (
+      version.harness.name +
+      ' ' +
+      version.harness.version +
+      ' is unavailable. Choose an installed build that passed its test kit.'
+    );
+  const model = parts.modelEntries.find((m) => m.id === version.modelEntryId);
+  if (!model || (model.state && model.state !== 'approved'))
+    return version.model + ' is ' + (model?.state ?? 'unavailable') + '. Choose an approved model.';
+  return null;
 }

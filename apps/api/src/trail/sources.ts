@@ -1,3 +1,4 @@
+import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { judgeAssignments } from '../judge/judge-choice.js';
 import { contentHash } from '../content-hash.js';
 import { NotFoundException } from '@nestjs/common';
@@ -20,6 +21,7 @@ export const view: Record<Kind, Permission> = {
   config: 'config.view',
   model_entry: 'model.view',
   harness_build: 'adapter.view',
+  adapter_map: 'adapter.view',
   task: 'task.view',
   task_set: 'task.view',
   profile: 'config.view',
@@ -83,6 +85,19 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
       return (
         await db.modelEntryVersion.findMany({ include: { ...withSaver, modelEntry: true } })
       ).map(({ modelEntry, ...v }) => row(kind, modelEntry, v, describeVersion(v).content));
+    case 'adapter_map': {
+      const first = new Map<string, string>();
+      const entries = await db.capabilityEntry.findMany({
+        where: { kind: 'adapter' },
+        orderBy: { number: 'asc' },
+      });
+      return entries.map((v) => {
+        const id = first.get(v.name) ?? v.id;
+        first.set(v.name, id);
+        const entry = adapterSchema.parse(v.entry);
+        return row(kind, { id, name: entry.label }, v, entry);
+      });
+    }
     case 'harness_build': {
       const items = new Map<string, string>();
       return (

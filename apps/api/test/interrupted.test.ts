@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
 import {
   experimentTrialsSchema,
@@ -278,9 +278,12 @@ describe('with a completed experiment', () => {
       ['results', 'worked out'],
       ['statistical-calibration', 'worked_out'],
     ] as const) {
-      await expect
-        .poll(() => read(`${completed}/${path}`), { timeout: 90_000 })
-        .toMatchObject({ state });
+      await vi.waitFor(
+        async () => {
+          expect(await read(`${completed}/${path}`)).toMatchObject({ state });
+        },
+        { timeout: 90000, interval: 500 },
+      );
     }
     kept = await readKept(completed);
     const method = { seed: SEED, test: 'paired_permutation', correction: 'holm', comparisons: 1 };

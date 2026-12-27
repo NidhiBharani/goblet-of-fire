@@ -27,11 +27,41 @@ export async function readCallTotals(
 }
 
 async function groupCalls(database: Prisma.TransactionClient, attempt: Prisma.AttemptWhereInput) {
-  return database.modelCall.groupBy({
-    by: ['attemptId', 'ending'],
+  const calls = await database.modelCall.findMany({
     where: { attempt },
-    _count: { _all: true, inputTokens: true, outputTokens: true, costUsd: true },
-    _sum: { inputTokens: true, outputTokens: true, costUsd: true },
+    select: {
+      attemptId: true,
+      ending: true,
+      inputTokens: true,
+      outputTokens: true,
+      costUsd: true,
+      attempt: {
+        select: {
+          trial: {
+            select: {
+              modelEntryVersion: {
+                select: { inputPricePerMillion: true, outputPricePerMillion: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+  return calls.map(({ attemptId, ending, inputTokens, outputTokens, costUsd, attempt }) => {
+    const price = attempt.trial.modelEntryVersion;
+    const cost =
+      costUsd ??
+      (price?.inputPricePerMillion &&
+      price.outputPricePerMillion &&
+      inputTokens !== null &&
+      outputTokens !== null
+        ? price.inputPricePerMillion
+            .times(inputTokens)
+            .plus(price.outputPricePerMillion.times(outputTokens))
+            .div(1000000)
+        : null);
+    return { attemptId, ending, inputTokens, outputTokens, costUsd: cost };
   });
 }
 
@@ -39,11 +69,11 @@ function addUp(of: Awaited<ReturnType<typeof groupCalls>>): CallTotals {
   // A call refused over a budget never reached the model, so it is known to have used nothing.
   const reached = of.filter(({ ending }) => ending !== 'refused_over_budget');
   const total = (figure: 'inputTokens' | 'outputTokens' | 'costUsd') =>
-    reached.some(({ _count }) => _count[figure] < _count._all)
+    reached.some((call) => call[figure] === null)
       ? null
-      : Prisma.Decimal.sum(0, ...reached.map(({ _sum }) => _sum[figure] ?? 0)).toNumber();
+      : Prisma.Decimal.sum(0, ...reached.map((call) => call[figure] ?? 0)).toNumber();
   return {
-    modelCalls: of.reduce((calls, { _count }) => calls + _count._all, 0),
+    modelCalls: of.length,
     inputTokens: total('inputTokens'),
     outputTokens: total('outputTokens'),
     costUsd: total('costUsd'),

@@ -1,4 +1,6 @@
-import { startingPlan, storedDefaults } from './defaults.js';
+import { configPartNames, differencesBetween } from '../configs/config-difference.js';
+import { currentJudge } from '../judge/judge-choice.js';
+import { registryPrices, startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
 import { setupSchema } from './options.schema.js';
 import { NotFoundException as MissingSetup } from '@nestjs/common';
@@ -6,10 +8,15 @@ import type { MadeExperiment } from './experiment.schema.js';
 import { earlierExperiments } from './follow-up.js';
 import { checkCap } from './project-budget.js';
 import type { TrialFilters } from '../trials/failures.schema.js';
-import { officialFigures, officialScore, storedResults } from '../judge/score-versions.js';
+import {
+  scoringTasks,
+  officialFigures,
+  officialScore,
+  storedResults,
+} from '../judge/score-versions.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
-import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
+import { checkConfig, explainRefusal, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema, type ConfigVersionAnswer } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
 import {
@@ -51,7 +58,7 @@ import {
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { readTrialAverages } from './trial-averages.js';
-import { estimatePlan, estimateSchema } from './estimate.js';
+import { draftEstimate, estimatePlan, estimateSchema } from './estimate.js';
 import { experimentCosts, readSpend, spendReport } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
@@ -139,18 +146,12 @@ export class Experiments {
         ? 'leftOut'
         : 'countedAsFailures',
     } = filters;
-    // A literal substring, including when someone searches for a LIKE wildcard.
-    const match = {
-      contains: search?.replace(/[\\%_]/g, '\\$&') ?? '',
-      mode: 'insensitive' as const,
-    };
     const experiments = await this.database.experiment.findMany({
       where: {
         projectId,
         archivedAt: null,
         ...(status && { state: status }),
         ...(ownerId && { ownerId }),
-        ...(search && { OR: [{ name: match }, { variable: match }] }),
       },
       select: {
         ...summary,
@@ -176,12 +177,9 @@ export class Experiments {
       experiment,
       plan: this.readPlan(plan),
     }));
-    const drafts = listed.flatMap(({ experiment, plan }) =>
-      experiment.state === 'draft' ? [plan] : [],
-    );
     const [limits, configs, costs] = await Promise.all([
       this.limits.read(),
-      readPlannedConfigs(this.database, ...drafts),
+      readPlannedConfigs(this.database, ...listed.map((r) => r.plan)),
       experimentCosts(
         this.database,
         experiments.map(({ id }) => id),
@@ -191,37 +189,58 @@ export class Experiments {
       this.database,
       experiments.map((e) => e.id),
     );
-    return listed.map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
-      const scoring = figures.get(experiment.id);
-      const results = scoring?.results ?? original;
-      const overLimits = experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
-      const comparisons =
-        experiment.state === 'completed' && results
-          ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
-          : [];
-      const usd = costs.get(experiment.id);
-      return {
-        ...experiment,
-        ...(scoring ? { scoreVersion: scoring.number } : {}),
-        overLimits: overLimits.map(({ text }) => text),
-        costUsd: usd === undefined ? 0 : usd,
-        endedAt: runEvents[0]?.at.toISOString() ?? null,
-        mainTasks: plan.tasks.filter(
-          ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
-        ).length,
-        awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
-        leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
-        verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
-          configVersionId: config,
-          label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
-          verdict,
-          mainTasks:
-            stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
-            main_tasks?.tasks ??
-            null,
-        })),
-      };
-    });
+    const byId = new Map(configs.map((c) => [c.versionId, c]));
+    function axis(plan: Plan) {
+      const base = plan.baselineId && byId.get(plan.baselineId);
+      if (!base) return null;
+      const changed = new Set(
+        plan.compared.flatMap((c) => {
+          const other = byId.get(c.configVersionId);
+          return other ? differencesBetween(base, other) : [];
+        }),
+      );
+      const [part] = changed;
+      return changed.size > 1 ? 'Several' : part ? configPartNames[part] : null;
+    }
+    return listed
+      .map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
+        const scoring = figures.get(experiment.id);
+        const results = scoring?.results ?? original;
+        const overLimits =
+          experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
+        const comparisons =
+          experiment.state === 'completed' && results
+            ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
+            : [];
+        const usd = costs.get(experiment.id);
+        return {
+          ...experiment,
+          variable: experiment.variable ?? axis(plan),
+          ...(scoring ? { scoreVersion: scoring.number } : {}),
+          overLimits: overLimits.map(({ text }) => text),
+          costUsd: usd === undefined ? 0 : usd,
+          endedAt: runEvents[0]?.at.toISOString() ?? null,
+          mainTasks: plan.tasks.filter(
+            ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
+          ).length,
+          awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
+          leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
+          verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
+            configVersionId: config,
+            label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
+            verdict,
+            mainTasks:
+              stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
+              main_tasks?.tasks ??
+              null,
+          })),
+        };
+      })
+      .filter(
+        (row) =>
+          !search ||
+          [row.name, row.variable].some((s) => s?.toLowerCase().includes(search.toLowerCase())),
+      );
   }
 
   /** Makes a draft, which costs nothing. */
@@ -344,6 +363,21 @@ export class Experiments {
     });
   }
 
+  /** Keep the lock intact. Changes made during the run apply to its review and repeat. */
+  private effectivePlan(row: {
+    plan: Prisma.JsonValue;
+    lockedAt: Date | null;
+    spendingCap: unknown;
+    concurrentTrials: number | null;
+  }) {
+    const plan = this.readPlan(row.plan);
+    if (row.lockedAt) {
+      plan.execution.spendingCap = spendingCapSchema.nullable().parse(row.spendingCap);
+      plan.execution.concurrentTrials = row.concurrentTrials ?? plan.execution.concurrentTrials;
+    }
+    return plan;
+  }
+
   private async prepareRepeat(database: Prisma.TransactionClient, projectId: string, id: string) {
     const source = isId(id)
       ? await database.experiment.findUnique({ where: { id, projectId } })
@@ -351,7 +385,7 @@ export class Experiments {
     if (!source) throw noSuchExperiment();
     if (source.seed === null || !source.lockedAt)
       throw new ConflictException('A draft cannot be repeated.');
-    const plan = this.readPlan(source.plan);
+    const plan = this.effectivePlan(source);
     const parts = await this.planParts(database, projectId, plan, { isDraft: true });
     return { originalSeed: source.seed, ...(await previewRepeat(database, source, plan, parts)) };
   }
@@ -477,7 +511,7 @@ export class Experiments {
           followsId,
           ...rest
         } = experiment;
-        const plan = this.readPlan(experiment.plan);
+        const plan = this.effectivePlan(experiment);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
             ? null
@@ -517,6 +551,22 @@ export class Experiments {
         const parts = await this.planParts(transaction, projectId, plan, {
           isDraft: lock === null,
         });
+        if (!lock) {
+          const ids = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
+          parts.configProblems = {};
+          for (const version of parts.configVersions) {
+            if (
+              !ids.has(version.versionId) ||
+              !parts.harnessBuilds.some((b) => b.id === version.harnessBuildId)
+            )
+              continue;
+            const reasons = (await checkConfig(transaction, version)).filter(
+              (r) => r.setting !== 'modelEntryId',
+            );
+            if (reasons.length)
+              parts.configProblems[version.versionId] = reasons.map(explainRefusal);
+          }
+        }
         const review = reviewPlan(plan, parts);
         const saved = lock ? null : await checkSaved(transaction, projectId, plan);
         if (saved) {
@@ -531,7 +581,7 @@ export class Experiments {
         }
         const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
         const estimate = trialAverages
-          ? estimatePlan(plan, parts.configVersions, trialAverages)
+          ? draftEstimate(plan, parts.configVersions, trialAverages, parts)
           : estimateSchema.nullable().parse(original);
         return {
           ...rest,
@@ -543,6 +593,7 @@ export class Experiments {
           projectDefaults: parts.projectDefaults ?? null,
           review,
           savedChecks: saved?.checks ?? [],
+          defaultJudgeId: parts.defaultJudgeId ?? null,
           estimate,
           trialAverages,
           budget,
@@ -564,7 +615,7 @@ export class Experiments {
       this.database,
       id,
       filters,
-      experiment.state === 'completed' || experiment.state === 'cancelled'
+      ['completed', 'cancelled'].includes(experiment.state)
         ? planSchema.parse(experiment.plan)
         : undefined,
     );
@@ -616,14 +667,14 @@ export class Experiments {
           leftOut: parseComparisonResult(figures.leftOut),
         }
       : null;
-    const { taskSetVersionId, tasks } = planSchema.parse(experiment.plan);
-    const reviews = await labels(
-      this.database,
-      [
-        ...tasks.map((t) => t.taskVersionId),
-        ...changesSchema.parse(official?.changes ?? []).map((c) => c.versionId),
-      ],
-      experiment.taskReviews,
+    const plan = planSchema.parse(experiment.plan);
+    const { taskSetVersionId } = plan;
+    const included =
+      official && official.number > 1
+        ? Array.from((await scoringTasks(this.database, plan, official)).values(), (v) => v.id)
+        : plan.tasks.map((t) => t.taskVersionId);
+    const reviews = (await labels(this.database, included, experiment.taskReviews)).filter((r) =>
+      included.includes(r.taskVersionId),
     );
     const published = taskSetVersionId
       ? await this.database.taskSetVersion.findUnique({
@@ -772,6 +823,7 @@ export class Experiments {
       executionDefaults: defaults?.execution ?? this.executionDefaults,
       projectDefaults: defaults,
       ...parts,
+      defaultJudgeId: isDraft ? ((await currentJudge(database))?.modelEntryId ?? null) : null,
       tasks: tasksToPlan(
         plan,
         taskVersions.filter((v) => set?.taskVersionIds.includes(v.versionId)),
@@ -795,6 +847,7 @@ export class Experiments {
       : null;
     if (!stored) throw noSuchExperiment();
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
+    plan.prices = { ...(await registryPrices(this.database)), ...plan.prices };
     plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
     await checkCap(this.database, projectId, plan.execution.spendingCap);
@@ -909,7 +962,7 @@ export class Experiments {
           experimentId: id,
           plan,
           seed,
-          estimate: estimatePlan(plan, parts.configVersions, averages),
+          estimate: estimatePlan(plan, parts.configVersions, averages, parts),
           startedById,
         });
       },

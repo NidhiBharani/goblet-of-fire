@@ -54,7 +54,7 @@ def grade(request: GradeRequest) -> GradeResult:
                     check.name,
                     "Unexpected changes",
                     "[]",
-                    json.dumps(sorted(changed.difference(check.paths))),
+                    json.dumps(sorted(changed.difference(p.root for p in check.paths))),
                 )
             case FileJsonEquals():
                 result = _json_value(check, files)
