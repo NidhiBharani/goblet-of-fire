@@ -564,13 +564,14 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   });
   await admin.call('PUT', task + '/draft', { ...missing, passMark: 0 });
   expect(
-    (
-      await admin.call('POST', task + '/versions', {
-        note: 'Impossible to fail',
-        basedOnVersionId: second.versionId,
-      })
-    ).status,
-  ).toBe(422);
+    await admin.call('POST', task + '/versions', {
+      note: 'Impossible to fail',
+      basedOnVersionId: second.versionId,
+    }),
+  ).toMatchObject({
+    status: 422,
+    body: { problems: [{ field: 'passMark', message: 'Use more than 0.' }] },
+  });
 });
 
 test('an admin who wrote an inherited part is excluded until all five parts are replaced, including after a restore', async () => {

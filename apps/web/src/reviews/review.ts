@@ -44,10 +44,14 @@ export const checkNumber = (check: ReviewCheck) => Object.keys(titles).indexOf(c
  * names them by the id they have in the task's files.
  */
 export function reasonFor({ reason }: Finding, { task }: ReviewDetail): string {
-  for (const { id, text } of task?.criteria ?? []) {
+  return nameCriteria(reason, task?.criteria ?? []);
+}
+export function nameCriteria(reason: string, criteria: { id: string; text: string }[]): string {
+  for (const { id, text } of criteria) {
     if (reason.startsWith(`criterion ${id} has`))
       return `Criterion ${quoted(text)}` + reason.slice(`criterion ${id}`.length);
-    if (reason.startsWith(`${id} was marked`)) return quoted(text) + reason.slice(id.length);
+    if (reason.startsWith(`${id} was marked`) || reason.startsWith(`${id} has no example`))
+      return quoted(text) + reason.slice(id.length);
   }
   return reason
     .replace(/^check (.+) has no verified link/, 'Check “$1” has no verified link')
