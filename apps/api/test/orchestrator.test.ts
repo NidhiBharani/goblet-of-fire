@@ -282,16 +282,7 @@ describe('with the default limits', () => {
   });
 
   test('a trial with a check that could not run awaits a diagnosis, for the reason the grader gives', async () => {
-    const { question } = await platform.readTask('Wrong answer');
-    const task = await platform.addTask({
-      question,
-      checks: [
-        // On this answer it tries every way to take each character, which would take days.
-        { type: 'final_answer_matches', name: 'Slow', pattern: String.raw`^(?:.|.|.|.|.|.)*\d$` },
-        { type: 'final_answer_contains', name: 'Total stated', expected: '42' },
-      ],
-    });
-    const trial = await platform.runTrial(task);
+    const trial = await platform.runTrial('Slow check');
 
     // Also with a check that failed: the one that could not run leaves the cause open.
     expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_awaiting_diagnosis'));
@@ -315,6 +306,33 @@ describe('with the default limits', () => {
     expect(lastAttempt(trial).reason).not.toBeNull();
     // Only a trial that finished or reached a limit is graded.
     expect(trial.checkResults).toHaveLength(state === 'graded' ? 1 : 0);
+  });
+
+  // Results of the first and the second model on one task of each kind there is.
+  test.each([
+    ['Recall 01, second model only', 'failed_wrong_result', 'passed'],
+    ['Recall 11, both models', 'passed', 'passed'],
+    ['Report 11, first model only', 'passed', 'failed_wrong_result'],
+    ['Report 12, neither model', 'failed_wrong_result', 'failed_wrong_result'],
+  ] as const)('%s: the model decides the result', async (task, onFirst, onSecond) => {
+    const [first, second] = await Promise.all([
+      platform.runTrial(task, 'House config'),
+      platform.runTrial(task, 'Second model'),
+    ]);
+
+    expect(outcome(first)).toEqual(oneAttempt('graded', onFirst));
+    expect(outcome(second)).toEqual(oneAttempt('graded', onSecond));
+  });
+
+  test('a config on the second harness build runs as one on the first does', async () => {
+    const [first, second] = await Promise.all([
+      platform.runTrial('Order total', 'House config'),
+      platform.runTrial('Order total', 'Second build'),
+    ]);
+
+    expect(second.config.name).toBe('Second build');
+    expect(outcome(second)).toEqual(oneAttempt('graded', 'passed'));
+    expect(outcome(second)).toEqual(outcome(first));
   });
 
   test('a provider fault is not scored, and tried again three times', async () => {

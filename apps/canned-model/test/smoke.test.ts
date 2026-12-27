@@ -152,3 +152,27 @@ test('gives the reasoning of a reply before its text, as LiteLLM does', async ()
     { choices: [{ delta: {}, finish_reason: 'stop' }] },
   ]);
 });
+
+test('answers by the model name asked for, where the script says so', async () => {
+  const question = { role: 'user', content: 'Who are you? [canned-model: two-models]' };
+  const ask = async (model: string, ...earlier: object[]) => {
+    const response = await chat('', { model, messages: [question, ...earlier] });
+    const body: unknown = await response.json();
+    return { status: response.status, body };
+  };
+  const said = (content: string) => ({
+    status: 200,
+    body: { choices: [{ message: { content } }] },
+  });
+
+  expect(await ask('model-b')).toMatchObject(said('I am model B.'));
+  expect(await ask('model-a')).toMatchObject(said('I am any other model.'));
+
+  // Each model's replies end, or repeat, on their own.
+  const reply = { role: 'assistant', content: 'Said.' };
+  expect(await ask('model-b', reply)).toMatchObject(said('I am model B.'));
+  expect(await ask('model-a', reply)).toMatchObject({
+    status: 400,
+    body: { error: { code: 'script_ended' } },
+  });
+});
