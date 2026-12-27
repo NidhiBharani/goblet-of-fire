@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialRubric from './TrialRubric.vue';
 import AppCard from '../ui/AppCard.vue';
 import type { TrialAnswer } from '@goblet/api/trial';
 import StateBadge from '../ui/StateBadge.vue';
@@ -7,7 +8,7 @@ import LongText from './LongText.vue';
 import { computed } from 'vue';
 import { trialResults, checkOutcomes } from './trial-results';
 
-const props = defineProps<{ trial: TrialAnswer }>();
+const props = defineProps<{ trial: TrialAnswer; projectId: string }>();
 const grading = computed(() => props.trial.grading);
 const answer = computed(() => grading.value.answer);
 </script>
@@ -45,7 +46,14 @@ const answer = computed(() => grading.value.answer);
         </li>
       </ul>
     </div>
-    <template v-if="grading.criteria.length">
+    <TrialRubric
+      v-if="trial.grade?.rubric_result"
+      :project-id
+      :version-id="trial.scoredTaskVersionId ?? trial.task.versionId"
+      :result="trial.grade.rubric_result"
+      :model="trial.realModel"
+    />
+    <template v-else-if="grading.criteria.length">
       <b>Rubric · {{ trial.realModel ?? 'Judge not recorded' }}</b>
       <div v-for="criterion in grading.criteria" :key="criterion.id" class="criterion">
         <StateBadge
@@ -59,18 +67,18 @@ const answer = computed(() => grading.value.answer);
         <p>{{ criterion.reason }}</p>
         <q class="mono muted" v-if="criterion.quote">{{ criterion.quote }}</q>
       </div>
-      <p v-if="trial.grade?.rubric_result">
-        Rubric score {{ trial.grade.rubric_result.score }} · Pass mark
-        {{ trial.grade.rubric_result.pass_mark }} · All required criteria must be met.
-      </p>
     </template>
     <p v-if="grading.rule.rule === 'weighted'">
       Pass condition · Weighted score of at least {{ grading.rule.passMark }}. Rubric weight
       {{ grading.rule.rubricWeight }}.
     </p>
     <p v-else>Pass condition · All graders must pass.</p>
+    <p v-for="part in trial.grade?.parts" :key="part.name">
+      {{ part.name }} · Weight {{ part.weight }} {{ part.required ? '· Required' : '' }} · Earned
+      {{ part.earned }}
+    </p>
     <b v-if="grading.score !== null"
-      >Score {{ grading.score }} of 100 · Pass mark {{ grading.passMark }}</b
+      >Score {{ grading.score }} of 100 · Pass mark {{ grading.passMark }}%</b
     >
     <template v-if="trial.result?.startsWith('not_scored') || grading.fault">
       <p v-for="a in grading.attempts" :key="a.number">

@@ -9,7 +9,12 @@ import ModalDialog from '../ui/ModalDialog.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import ShareDelivery from './ShareDelivery.vue';
 
-const props = defineProps<{ projectId: string; type: Page['type']; id: string }>();
+const props = defineProps<{
+  projectId: string;
+  type: Page['type'];
+  id: string;
+  rescore?: boolean;
+}>();
 const session = useSession();
 const recipients = z.array(z.object({ id: z.guid(), name: z.string(), email: z.string() }));
 const people = ref<z.infer<typeof recipients>>([]);
@@ -24,9 +29,10 @@ function show() {
   sent.value = '';
   people.value = [];
   toAccountId.value = '';
-  message.value = '';
+  message.value = props.rescore ? 'Please rescore the saved replies using this task version.' : '';
   return run(async () => {
     const query = new URLSearchParams({ type: props.type, id: props.id });
+    if (props.rescore) query.set('role', 'engineer');
     people.value = await callApi('GET', base() + '/share-recipients?' + query.toString(), {
       answer: recipients,
     });
@@ -55,17 +61,21 @@ function send() {
     :disabled="busy"
     @click="show"
   >
-    Share
+    {{ props.rescore ? 'Request rescoring' : 'Share' }}
   </button>
   <ModalDialog v-if="open" labelled-by="share" @close="open = false">
     <div class="stack">
-      <h2 id="share">Share {{ type }} by email</h2>
+      <h2 id="share">
+        {{ props.rescore ? 'Request rescoring from an Engineer' : 'Share ' + type + ' by email' }}
+      </h2>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <ShareDelivery v-if="sent" :path="base() + '/shares/' + sent" />
       <form v-else class="stack" @submit.prevent="send">
         <label class="stack"
           >Recipient<select v-model="toAccountId" class="input" required>
-            <option value="">Choose someone with access</option>
+            <option value="">
+              {{ props.rescore ? 'Choose an Engineer' : 'Choose someone with access' }}
+            </option>
             <option v-for="person in people" :key="person.id" :value="person.id">
               {{ person.name }} · {{ person.email }}
             </option>
