@@ -563,6 +563,18 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
+  'GET /api/projects/:projectId/experiments/:experimentId/repeat-preview': {
+    also: 'experiment.run',
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/repeat-preview`),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/repeats': {
+    also: 'experiment.run',
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/repeats`),
+    refusedWith: 409,
+  },
   // Both viewing and running are required for copies.
   'GET /api/projects/:projectId/experiments/:experimentId/copy-preview': {
     also: 'experiment.run',

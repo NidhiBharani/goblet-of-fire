@@ -374,6 +374,14 @@ model Experiment {
   copiedFromId           String?                 @db.Uuid
   copiedFrom             Experiment?             @relation("copies", fields: [copiedFromId], references: [id], onDelete: Restrict)
   copies                 Experiment[]            @relation("copies")
+  repeatedFromId         String?                 @db.Uuid
+  repeatedFrom           Experiment?             @relation("repeats", fields: [repeatedFromId], references: [id], onDelete: Restrict)
+  repeats                Experiment[]            @relation("repeats")
+  repeatChanges          String[]                @default([])
+  /// An accepted reduction in trial terms leaves the config versions intact.
+  repeatTokenLimit       Int?
+
+  @@index([repeatedFromId])
 
   @@index([projectId])
 }

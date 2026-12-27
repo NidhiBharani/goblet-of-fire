@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   experimentStateSchema,
   experimentListSchema,
+  madeExperimentSchema,
   experimentTrialsSchema,
 } from '../src/experiments/experiment.schema.js';
 import {
@@ -537,4 +538,20 @@ test('missing rates, no passed trial and an incomplete spend have distinct answe
     agents: { actualUsd: null },
     total: { actualUsd: null, incomplete: true },
   });
+});
+
+test('a repeat of a completed experiment reaches the same verdicts with a fresh seed', async () => {
+  const address = await start({ main: recall });
+  const original = await waitForResults(address);
+  const { id } = madeExperimentSchema.parse(
+    (await platform.admin.call('POST', address + '/repeats')).body,
+  );
+  const again = await waitForResults(`/api/projects/${platform.project}/experiments/${id}`);
+  for (const form of ['countedAsFailures', 'leftOut'] as const) {
+    expect(again[form].method.seed).not.toBe(original[form].method.seed);
+    expect(again[form].comparisons.map((one) => one.verdict)).toEqual(
+      original[form].comparisons.map((one) => one.verdict),
+    );
+    expect(again[form].comparisons[0]?.verdict).toBe('better');
+  }
 });

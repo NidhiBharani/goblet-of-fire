@@ -215,6 +215,12 @@ export const experimentSchema = experimentSummarySchema.extend({
     })
     .nullable(),
   /** The experiment whose plan it started from, or null. */
+  repeatedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
+  repeatChanges: z.array(z.string()),
+  repeatTokenLimit: z.number().nullable(),
+  repeats: z.array(
+    z.object({ id: z.string(), name: z.string(), repeatChanges: z.array(z.string()) }),
+  ),
   copiedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type ExperimentAnswer = z.infer<typeof experimentSchema>;
@@ -254,3 +260,32 @@ export type ExperimentTrial = z.infer<typeof experimentTrialSchema>;
 
 /** What `GET /api/projects/:projectId/experiments/:experimentId/trials` answers, in the run order. */
 export const experimentTrialsSchema = z.array(experimentTrialSchema);
+
+export const repeatPreviewSchema = z.object({
+  name: z.string(),
+  plan: planSchema,
+  estimate: estimateSchema,
+  checks: z.array(
+    z.object({
+      part: z.enum([
+        'Harness build',
+        'Model entry',
+        'Task version',
+        'Settings',
+        'Outside addresses',
+      ]),
+      name: z.string(),
+      matched: z.boolean(),
+    }),
+  ),
+  changes: z.array(z.string()),
+  blockers: z.array(z.string()),
+  tokenLimit: z.number().nullable(),
+});
+export type RepeatPreview = z.infer<typeof repeatPreviewSchema>;
+
+/** Send back the exact changes shown by the preview. */
+export const repeatSchema = z
+  .strictObject({ acceptedChanges: z.array(z.string()).default([]) })
+  .prefault({});
+export type Repeat = z.infer<typeof repeatSchema>;

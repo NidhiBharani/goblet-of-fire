@@ -10,6 +10,9 @@ import {
   experimentFiltersSchema,
   type ExperimentFilters,
   newExperimentSchema,
+  repeatSchema,
+  type Repeat,
+  type RepeatPreview,
   startSchema,
   type ConcurrentTrials,
   type Copy,
@@ -121,6 +124,26 @@ export class ExperimentsController {
     @CurrentCaller() caller: Caller,
   ): Promise<MadeExperiment> {
     return this.experiments.copy(projectId, id, copy, caller.id);
+  }
+
+  @Get(':experimentId/repeat-preview')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async previewRepeat(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<RepeatPreview> {
+    return this.experiments.previewRepeat(projectId, id);
+  }
+
+  @Post(':experimentId/repeats')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async repeat(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: repeatSchema }) repeat: Repeat,
+    @CurrentCaller() caller: Caller,
+  ): Promise<MadeExperiment> {
+    return this.experiments.repeat(projectId, id, repeat, caller.id);
   }
 
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */

@@ -5,7 +5,7 @@ import { reasonNotListed, reasonOverLimit } from '../experiment-limits/over-limi
 import type { Execution, Plan } from './plan.js';
 
 /** Each setting that is held to a limit in numbers, with that limit. */
-const held = [
+export const held = [
   ['timeLimitMinutes', 'minutesPerTrial'],
   ['concurrentTrials', 'concurrentTrials'],
   ['processors', 'processors'],
