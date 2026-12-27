@@ -1,3 +1,4 @@
+import { versionLabel } from '../reviews/labels.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
 import { taskRow, replies, replyCount } from '../trail/sources.js';
 import type { TaskHistory } from '../trail/trail.schema.js';
@@ -54,6 +55,8 @@ function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boo
     agent: t.agent,
     tags: t,
     reviewMode: t.reviewMode,
+    review: versionLabel(v?.source ?? '', t.reviewMode, v?.state),
+    consistency: v?.state?.consistency ?? null,
     versionId: v?.id ?? '',
     number: v?.number ?? 0,
     state: v?.state?.state ?? 'draft',
@@ -116,7 +119,18 @@ export async function makeTask(
   if (await tx.task.findUnique({ where: { projectId_key: { projectId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
-    data: { projectId, createdById, ownerId: createdById, agentId, key, name, ...tags, reviewMode },
+    data: {
+      projectId,
+      createdById,
+      ownerId: createdById,
+      agentId,
+      key,
+      name,
+      ...tags,
+      reviewMode:
+        reviewMode ??
+        (await tx.project.findUniqueOrThrow({ where: { id: projectId } })).startingMode,
+    },
   });
 }
 @Controller('projects/:projectId')
@@ -366,6 +380,7 @@ export class TasksController {
       const t = await this.task({ ...p, taskId }, tx);
       const validation = await tx.taskValidation.findUnique({ where: { versionId } });
       if (
+        t.versions.find((v) => v.id === versionId)?.state?.state !== 'draft' ||
         t.reviewMode !== 'none' ||
         validation?.state !== 'passed' ||
         t.versions.some(

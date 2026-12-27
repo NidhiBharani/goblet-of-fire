@@ -1,3 +1,5 @@
+import { versionLabel } from '../reviews/labels.js';
+import { reviewsSchema } from '../reviews/label.schema.js';
 import { officialScore } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
@@ -140,9 +142,11 @@ export class Trials {
           where: { id, projectId },
           include: {
             modelEntryVersion: { include: withSaver },
-            run: { include: { experiment: { select: { id: true, name: true } } } },
+            run: {
+              include: { experiment: { select: { id: true, name: true, taskReviews: true } } },
+            },
             configVersion: { include: { config: true } },
-            taskVersion: { include: { task: true } },
+            taskVersion: { include: { task: true, state: true } },
             attempts: {
               include: { trace: { orderBy: { position: 'asc' } } },
               orderBy: { number: 'asc' },
@@ -200,12 +204,23 @@ export class Trials {
     return {
       id,
       modelEntryVersionId: trial.modelEntryVersionId,
+      pilot: trial.pilot,
+      review:
+        reviewsSchema
+          .nullish()
+          .parse(run?.experiment.taskReviews)
+          ?.find((r) => r.taskVersionId === taskVersion.id)?.review ??
+        versionLabel(taskVersion.source, taskVersion.task.reviewMode, taskVersion.state),
       adapterEntryId: trial.adapterEntryId,
       pairEntryId: trial.pairEntryId,
       modelEntryVersion: trial.modelEntryVersion
         ? describeVersion(trial.modelEntryVersion).content
         : null,
-      run: run && { number: run.number, place, experiment: run.experiment },
+      run: run && {
+        number: run.number,
+        place,
+        experiment: { id: run.experiment.id, name: run.experiment.name },
+      },
       index,
       state,
       result: score?.ending ?? resultOf(state, attempts.at(-1)),
