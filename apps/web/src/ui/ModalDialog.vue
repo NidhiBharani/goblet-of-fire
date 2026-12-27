@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted, useTemplateRef } from 'vue';
-defineProps<{ labelledBy: string }>();
+import { onMounted, useId, useTemplateRef } from 'vue';
+/** `title` draws the heading. A dialog with a heading of its own names it with `labelledBy`. */
+const props = defineProps<{ title?: string; labelledBy?: string }>();
+const id = useId();
 const emit = defineEmits<{ close: [] }>();
 const dialog = useTemplateRef<HTMLDialogElement>('dialog');
 onMounted(() => dialog.value?.showModal());
@@ -9,8 +11,10 @@ function close(): void {
 }
 </script>
 <template>
-  <dialog ref="dialog" :aria-labelledby="labelledBy" @close="emit('close')">
+  <dialog ref="dialog" :aria-labelledby="props.title ? id : labelledBy" @close="emit('close')">
+    <h2 v-if="title" :id="id">{{ title }}</h2>
     <slot :close />
+    <div v-if="$slots.actions" class="page-actions"><slot name="actions" :close /></div>
   </dialog>
 </template>
 <style scoped>
@@ -23,7 +27,17 @@ dialog {
   background: var(--surface);
 }
 
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+h2 {
+  font-size: 15px;
+}
+
 dialog::backdrop {
-  background: rgb(20 22 31 / 45%);
+  background: var(--backdrop);
 }
 </style>

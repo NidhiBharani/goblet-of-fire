@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { labelSchema } from '@goblet/api/judge';
 import { z } from 'zod';
 import { ref, computed, watch } from 'vue';
@@ -57,7 +58,7 @@ function choose(event: Event) {
 }
 </script>
 <template>
-  <section class="card stack">
+  <AppCard>
     <h2>Labelled replies · {{ data?.filter((r) => r.labels).length ?? 0 }} of 30</h2>
     <ErrorNote v-if="failure || problem">{{ failure || problem }}</ErrorNote>
     <form v-if="current" class="stack" @submit.prevent="save">
@@ -100,5 +101,5 @@ function choose(event: Event) {
       </button>
       <p role="status">{{ notice }}</p>
     </form>
-  </section>
+  </AppCard>
 </template>

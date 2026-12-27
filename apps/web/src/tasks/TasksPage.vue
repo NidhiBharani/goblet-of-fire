@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { holds, useSession } from '../access/session';
 import StateBadge from '../ui/StateBadge.vue';
 import SetChanges from './SetChanges.vue';
@@ -71,7 +72,7 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
   <LoadingState v-else-if="!tasks" />
   <AgentFilter v-if="tasks" :tasks="tasks" :agent-id="agentId" />
   <EmptyState v-if="shown?.length === 0" title="No tasks yet" />
-  <section v-else-if="shown" class="card">
+  <AppCard v-else-if="shown">
     <DataTable :min-width="820">
       <thead>
         <tr>
@@ -80,8 +81,8 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
           <th scope="col">Agent</th>
           <th scope="col">Focus</th>
           <th scope="col">Measures</th>
-          <th scope="col">Version</th>
-          <th scope="col">Sessions</th>
+          <th scope="col" class="number">Version</th>
+          <th scope="col" class="number">Sessions</th>
           <th scope="col">Graders</th>
           <th scope="col">Review</th>
           <th scope="col">Status</th>
@@ -94,23 +95,23 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
           <th scope="row">
             <RouterLink
               v-if="task.versionId"
-              class="link"
+              class="name"
               :to="{ name: 'task', params: { projectId, versionId: task.versionId } }"
             >
               {{ task.name }}
             </RouterLink>
             <RouterLink
               v-if="task.hasMyDraft"
-              class="link"
+              class="name"
               :to="base + '/tasks/' + task.taskId + '/edit'"
               >{{ task.versionId ? ' · My draft' : task.name + ' (draft)' }}</RouterLink
             >
           </th>
-          <td class="name">{{ task.agent.name }}</td>
-          <td class="name">{{ task.tags.focus }}</td>
+          <td class="nowrap">{{ task.agent.name }}</td>
+          <td class="nowrap">{{ task.tags.focus }}</td>
           <td>{{ measureNames[task.tags.measures] }}</td>
-          <td>{{ task.number }}</td>
-          <td>{{ task.sessionCount }}</td>
+          <td class="number">{{ task.number }}</td>
+          <td class="number">{{ task.sessionCount }}</td>
           <td>
             {{
               [
@@ -131,11 +132,11 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
         </tr>
       </tbody>
     </DataTable>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>
-.name {
+.nowrap {
   white-space: nowrap;
 }
 </style>

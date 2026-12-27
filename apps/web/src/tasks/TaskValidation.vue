@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CodeBlock from '../ui/CodeBlock.vue';
+import AppCard from '../ui/AppCard.vue';
 import { validationSchema, type TaskVersionAnswer } from '@goblet/api/task';
 import { z } from 'zod';
 import { computed } from 'vue';
@@ -34,9 +36,8 @@ function act(action: 'ready' | 'validation') {
 }
 </script>
 <template>
-  <section class="card stack" aria-labelledby="validation">
-    <div class="page-head">
-      <h2 id="validation">Validation · {{ validation?.state ?? 'Not run' }}</h2>
+  <AppCard :title="'Validation · ' + (validation?.state ?? 'Not run')"
+    ><template #aside>
       <button
         v-if="edit"
         class="button"
@@ -45,7 +46,7 @@ function act(action: 'ready' | 'validation') {
       >
         {{ validation ? 'Run again' : 'Run validation' }}
       </button>
-    </div>
+    </template>
     <ErrorNote v-if="failure || readFailure">{{ failure || readFailure }}</ErrorNote>
     <DataTable v-if="validation?.checks.length">
       <thead>
@@ -68,9 +69,13 @@ function act(action: 'ready' | 'validation') {
                 {{ check.name }} · {{ check.outcome }} · {{ check.message }} · Expected
                 {{ check.expected }} · Found {{ check.found ?? 'nothing' }}
               </p>
-              <pre v-for="test in c.grade.test_runs" :key="test.name" class="quoted"
-                >{{ test.name }} · {{ test.passed }} passed · {{ test.failed }} failed
-{{ test.output }}</pre>
+              <div v-for="test in c.grade.test_runs" :key="test.name">
+                {{ test.name }} · {{ test.passed }} passed · {{ test.failed }} failed<CodeBlock
+                  :text="test.output"
+                  :label="test.name"
+                  wrap
+                />
+              </div>
               <RubricMarks
                 v-if="c.grade.rubric_result"
                 :result="c.grade.rubric_result"
@@ -88,5 +93,5 @@ function act(action: 'ready' | 'validation') {
     >
       Mark as ready
     </button>
-  </section>
+  </AppCard>
 </template>

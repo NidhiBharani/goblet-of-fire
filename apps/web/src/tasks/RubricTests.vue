@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { computed, ref, watch } from 'vue';
 import { z } from 'zod';
 import { configListSchema } from '@goblet/api/config';
@@ -126,7 +127,7 @@ function test() {
 }
 </script>
 <template>
-  <section class="card stack">
+  <AppCard>
     <h2>Test replies · Version {{ task.number }}</h2>
     <p>
       {{ good + bad }} collected · {{ good }} good, {{ bad }} bad. Each is marked three times. Pilot
@@ -203,5 +204,5 @@ function test() {
     <ErrorNote v-if="failure || readError || configError || testError">{{
       failure || readError || configError || testError
     }}</ErrorNote>
-  </section>
+  </AppCard>
 </template>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FormField from '../ui/FormField.vue';
+import AppNote from '../ui/AppNote.vue';
 import { agentListSchema } from '@goblet/api/agent';
 import { measureNames, privateDraftSchema, type Measure } from '@goblet/api/task';
 import { ref } from 'vue';
@@ -86,16 +88,17 @@ function upload(event?: Event) {
         </p></ErrorNote
       >
       <ErrorNote v-if="failure && !open">{{ failure }}</ErrorNote>
-      <p role="status">{{ notice }}</p>
+      <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
     </details>
   </div>
-  <ModalDialog v-if="open" labelled-by="new-task" @close="open = false">
+  <ModalDialog v-if="open" title="New task" @close="open = false">
     <form class="stack" @submit.prevent="create">
-      <h2 id="new-task">New task</h2>
-      <label class="field"
-        >Task key<input v-model="key" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,99}"
-      /></label>
-      <label class="field">Name<input v-model="name" required /></label>
+      <FormField v-slot="{ field }" label="Task key"
+        ><input v-bind="field" v-model="key" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,99}"
+      /></FormField>
+      <FormField v-slot="{ field }" label="Name"
+        ><input v-bind="field" v-model="name" required
+      /></FormField>
       <label
         >Agent
         <select v-model="agentId" class="input" required>
@@ -103,7 +106,9 @@ function upload(event?: Event) {
           <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
         </select></label
       >
-      <label class="field">Focus<input v-model="focus" required /></label>
+      <FormField v-slot="{ field }" label="Focus"
+        ><input v-bind="field" v-model="focus" required
+      /></FormField>
       <label
         >Measures
         <select v-model="measures" class="input">

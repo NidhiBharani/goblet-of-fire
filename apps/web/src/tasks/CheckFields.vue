@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import FormField from '../ui/FormField.vue';
+import ChoiceButtons from '../ui/ChoiceButtons.vue';
+import AppCard from '../ui/AppCard.vue';
 import { ref } from 'vue';
 import { z } from 'zod';
 import type { CheckType } from '@goblet/api/task';
@@ -27,16 +30,28 @@ function remove(i: number) {
   );
   emit('invalid', !!invalid.value.size);
 }
+const rules = [
+  { value: 'all_must_pass' as const, name: 'All graders pass' },
+  { value: 'weighted' as const, name: 'Weighted score' },
+];
+function chooseRule(rule: Editor['scoring']['rule']) {
+  if (rule === draft.value.scoring.rule) return;
+  draft.value.scoring =
+    rule === 'weighted'
+      ? { rule, passMark: 80, rubricWeight: draft.value.criteria.length ? 1 : 0 }
+      : { rule };
+}
 </script>
 <template>
-  <section class="card stack">
-    <h2>Graders</h2>
+  <AppCard title="Graders">
     <div v-for="(c, i) in draft.checks" :key="i" class="stack">
       <div class="page-head">
         <strong>{{ i + 1 }}. {{ checkTypeNames[c.type] }}</strong
         ><button class="button" @click="remove(i)">Remove check</button>
       </div>
-      <label class="field">Check name<input v-model="c.name" /></label>
+      <FormField v-slot="{ field }" label="Check name"
+        ><input v-bind="field" v-model="c.name"
+      /></FormField>
       <label v-if="c.path !== undefined" class="field">File path<input v-model="c.path" /></label>
       <label v-if="c.paths" class="field"
         >Allowed paths, one per line<textarea
@@ -48,20 +63,21 @@ function remove(i: number) {
         >Pattern<input v-model="c.pattern"
       /></label>
       <template v-if="c.type === 'file_json_equals'">
-        <label class="field">JSON Pointer<input v-model="c.pointer" /></label>
-        <label class="field"
-          >Expected JSON value<textarea
-            :value="JSON.stringify(c.expected)"
-            @change="json($event, i)"
-          />
-        </label>
+        <FormField v-slot="{ field }" label="JSON Pointer"
+          ><input v-bind="field" v-model="c.pointer"
+        /></FormField>
+        <FormField v-slot="{ field }" label="Expected JSON value">
+          <textarea v-bind="field" :value="JSON.stringify(c.expected)" @change="json($event, i)" />
+        </FormField>
         <p v-if="invalid.has(i)" role="alert">Enter valid JSON.</p>
       </template>
       <label v-else-if="typeof c.expected === 'string'" class="field"
         >Expected value<textarea v-model="c.expected" />
       </label>
       <template v-if="c.test_files">
-        <label class="field">Command<input v-model="c.command" /></label>
+        <FormField v-slot="{ field }" label="Command"
+          ><input v-bind="field" v-model="c.command"
+        /></FormField>
         <FileFields v-model="c.test_files" label="Hidden tests" />
         <p class="muted">Added after the agent finishes.</p>
       </template>
@@ -79,46 +95,21 @@ function remove(i: number) {
         </option></select
       ><button class="button" @click="draft.checks.push(blankCheck(type))">Add check</button>
     </div>
-    <h2>Pass condition</h2>
-    <div class="page-actions">
-      <button
-        class="button"
-        :aria-pressed="draft.scoring.rule === 'all_must_pass'"
-        @click="draft.scoring = { rule: 'all_must_pass' }"
-      >
-        All graders pass
-      </button>
-      <button
-        class="button"
-        :aria-pressed="draft.scoring.rule === 'weighted'"
-        @click="
-          draft.scoring = {
-            rule: 'weighted',
-            passMark: 80,
-            rubricWeight: draft.criteria.length ? 1 : 0,
-          }
-        "
-      >
-        Weighted score
-      </button>
+    <div role="group" aria-label="Pass condition" class="stack">
+      <h2>Pass condition</h2>
+      <ChoiceButtons :choices="rules" :chosen="draft.scoring.rule" @choose="chooseRule" />
     </div>
     <template v-if="draft.scoring.rule === 'weighted'">
-      <label class="field"
-        >Task pass mark (%)<input v-model.number="draft.scoring.passMark" type="number"
-      /></label>
-      <label class="field"
-        >Rubric weight<input v-model.number="draft.scoring.rubricWeight" type="number" step="any"
-      /></label>
+      <FormField v-slot="{ field }" label="Task pass mark (%)"
+        ><input v-bind="field" v-model.number="draft.scoring.passMark" type="number"
+      /></FormField>
+      <FormField v-slot="{ field }" label="Rubric weight"
+        ><input v-bind="field" v-model.number="draft.scoring.rubricWeight" type="number" step="any"
+      /></FormField>
       <p>
         Passed check weights plus the rubric weight times its score fraction, divided by total
         weight. Every required check and criterion must pass.
       </p>
     </template>
-  </section>
+  </AppCard>
 </template>
-<style scoped>
-button[aria-pressed='true'] {
-  background: var(--accent-bg);
-  color: var(--accent);
-}
-</style>

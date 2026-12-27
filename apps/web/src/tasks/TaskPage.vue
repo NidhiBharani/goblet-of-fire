@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import CodeBlock from '../ui/CodeBlock.vue';
+import AppNote from '../ui/AppNote.vue';
+import AppCard from '../ui/AppCard.vue';
 import VersionActions from './VersionActions.vue';
 import TaskValidation from './TaskValidation.vue';
 import { modes, explanation } from './modes';
@@ -70,40 +73,35 @@ const {
         >Versions</RouterLink
       ></PageTabs
     >
-    <p v-if="task.answersHidden" class="card">
-      Answers are hidden. Check expectations remain visible.
-    </p>
+    <AppNote v-if="task.answersHidden"
+      >Answers are hidden. Check expectations remain visible.</AppNote
+    >
     <div class="columns">
       <div class="column">
-        <section class="card stack" aria-labelledby="question">
-          <h2 id="question">Question</h2>
+        <AppCard title="Question">
           <div v-for="(s, i) in task.sessions" :key="i">
             <b v-if="task.sessions.length > 1">Session {{ i + 1 }}</b>
             <p class="quoted">{{ s.prompt }}</p>
           </div>
-        </section>
-        <section class="card stack" aria-labelledby="files">
-          <h2 id="files">Starting files</h2>
+        </AppCard>
+        <AppCard title="Starting files">
           <p v-if="task.startingFiles.length === 0" class="muted">None</p>
           <div v-for="file in task.startingFiles" :key="file.path">
             <p class="mono file">{{ file.path }}</p>
-            <pre class="quoted mono">{{ file.content }}</pre>
+            <CodeBlock :label="file.path" :text="file.content" wrap />
           </div>
-        </section>
+        </AppCard>
         <TaskValidation :key="versionId" :project-id :task @ready="readAgain" />
-        <section v-if="task.criteria.length" class="card stack">
-          <h2>Rubric</h2>
+        <AppCard v-if="task.criteria.length" title="Rubric">
           <p class="quoted">{{ task.reasoning }}</p>
           <p class="quoted">{{ describe(task, 'criteria') }}</p>
-        </section>
-        <section v-if="task.answer" class="card stack">
-          <h2>Reference solution</h2>
+        </AppCard>
+        <AppCard v-if="task.answer" title="Reference solution">
           <p class="quoted">{{ describe(task, 'answer') }}</p>
-        </section>
+        </AppCard>
       </div>
       <div class="column">
-        <section class="card stack" aria-labelledby="checks">
-          <h2 id="checks">Checks</h2>
+        <AppCard title="Checks">
           <DataTable>
             <thead>
               <tr>
@@ -132,9 +130,9 @@ const {
                           (check.type === 'file_absent' ? 'File absent' : 'File present'))
                     }}</span
                   >
-                  <pre v-for="file in check.test_files" :key="file.path" class="quoted"
-                    >{{ file.path }}
-{{ file.content }}</pre>
+                  <div v-for="file in check.test_files" :key="file.path">
+                    {{ file.path }}<CodeBlock :text="file.content" :label="file.path" wrap />
+                  </div>
                 </td>
                 <td>{{ check.weight }} {{ check.required ? 'Required' : '' }}</td>
               </tr>
@@ -145,11 +143,11 @@ const {
             {{ task.scoring.rubricWeight }}. Every required check and criterion must pass.
           </p>
           <p v-else class="muted">All graders must pass.</p>
-        </section>
-        <section class="card stack" aria-labelledby="agent">
+        </AppCard>
+        <AppCard title="Agent and tags">
           <h2>Review mode · {{ modes[task.reviewMode] }}</h2>
           <p>{{ explanation[task.reviewMode] }}</p>
-          <h2 id="agent">Agent and tags</h2>
+
           <p>
             Steps {{ task.limits.steps ?? 'inherited' }} · Minutes
             {{ task.limits.minutes ?? 'inherited' }} · Memory (GB)
@@ -163,7 +161,7 @@ const {
             <dt>Measures</dt>
             <dd>{{ measureNames[task.tags.measures] }}</dd>
           </dl>
-        </section>
+        </AppCard>
         <VersionActions
           v-if="holds(session, 'task.edit', projectId)"
           :key="versionId"
