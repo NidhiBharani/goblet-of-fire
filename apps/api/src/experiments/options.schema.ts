@@ -28,3 +28,23 @@ export const gridAnswerSchema = z.object({
   estimate: estimateSchema,
 });
 export type GridAnswer = z.infer<typeof gridAnswerSchema>;
+
+import { experimentStateSchema } from './experiment.schema.js';
+import { spendingCapSchema } from './plan.js';
+const completed = { finished: z.number(), total: z.number() };
+export const experimentProgressSchema = z.object({
+  state: experimentStateSchema,
+  counts: z.object({
+    ...completed,
+    running: z.number(),
+    waiting: z.number(),
+    notScored: z.number(),
+    cancelled: z.number(),
+  }),
+  runs: z.array(z.object({ ...completed, configVersionId: id, label: z.string() })),
+  spendUsd: z.number().nullable(),
+  spendTokens: z.number().nullable(),
+  cap: spendingCapSchema.nullable(),
+  remainingMs: z.number().nullable(),
+});
+export type ExperimentProgress = z.infer<typeof experimentProgressSchema>;
