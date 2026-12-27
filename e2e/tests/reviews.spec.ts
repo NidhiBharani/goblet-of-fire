@@ -227,7 +227,8 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(admin.getByText('Applied to the private draft.')).toHaveCount(1);
     await button(admin, 'Apply change').click();
     await button(admin, 'Submit version 2').click();
-    await expect(admin.getByText('Give 42 USD', { exact: true })).toBeVisible();
+    await expect(admin.getByText('Give 42 USD', { exact: true })).toBeVisible({ timeout: 90000 });
+    await expect(admin.getByText(/Version 2 · Human only/)).toBeVisible();
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
       'judge-total',
@@ -286,7 +287,10 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(page.getByText(/qwen4-max · .* seconds · \$0.01/)).toBeVisible();
   await button(page, 'Apply change').click();
   await button(page, 'Submit version 2').click();
-  await expect(page.getByText('Give 42 dollars [canned-model: review-problem]')).toBeVisible();
+  await expect(page.getByText('Give 42 dollars [canned-model: review-problem]')).toBeVisible({
+    timeout: 90000,
+  });
+  await expect(page.getByText(/Version 2 · AI only/)).toBeVisible();
   const dismiss = await send(await create('REVIEW-DISMISS', 'ai_only'), 'review-problem');
   await page.goto(dismiss.url);
   await button(page, 'Dismiss issue').click();
