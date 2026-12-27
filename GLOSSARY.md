@@ -159,6 +159,10 @@ Passed **Trials** divided by scored **Trials**, for one **Task** and one **Confi
 Better, Worse, Inconclusive, Same or No verdict, for one comparison with the **Baseline**.
 _Avoid_: result, outcome, winner
 
+**Statistical calibration**:
+Feeding the comparison simulated results where the right answer is known, to see how often its **Verdicts** and intervals are right. Not the **Calibration** of a **Judge**.
+_Avoid_: calibration (alone)
+
 **Failure category**:
 The kind of failure a failed **Trial** shows, such as a loop or a limit reached.
 
