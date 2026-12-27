@@ -1053,8 +1053,9 @@ name: Add three amounts
 agent: File analyst
 tags: { focus: Arithmetic, measures: control }
 review_mode: none
-network: { policy: no_internet }
-limits: { steps: 2, minutes: 1, memory_gb: 1 }
+network: { policy: no_internet, allowed_domains: [] }
+limits: { steps: 2, minutes: 1, memory_gb: 2 }
+reasoning: 12 plus 9 plus 21 equals 42.
 checks:
   - { name: Total, type: final_answer_equals, expected: "The total is 42." }`,
       'prompt.md': 'Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.',
@@ -1065,6 +1066,12 @@ checks:
     const drafts = await platform.admin.upload(path('task-imports'), upload);
     const first = privateDraftSchema.array().parse(drafts.body)[0];
     if (!first) throw new Error('No draft');
+    expect(first.content).toMatchObject({
+      networkPolicy: 'no_internet',
+      allowedDomains: [],
+      limits: { steps: 2, minutes: 1, memoryGb: 2 },
+      reasoning: '12 plus 9 plus 21 equals 42.',
+    });
     const task = 'tasks/' + first.taskId;
     const save = async (basedOnVersionId: string | null) =>
       taskVersionSchema.parse(
@@ -1083,7 +1090,7 @@ checks:
     expect(await ready(original)).toMatchObject({ body: { state: 'not_reviewed' } });
     expect(await platform.runTrial('Add three amounts')).toMatchObject({
       result: 'passed',
-      terms: { timeLimitMinutes: 1, memoryGb: 1 },
+      terms: { timeLimitMinutes: 1, memoryGb: 2 },
       grade: { score: 100, pass_mark: 100 },
     });
     await call('PUT', task + '/draft', {
