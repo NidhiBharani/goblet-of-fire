@@ -1,3 +1,6 @@
+import { scriptHarness } from './platform.js';
+import { readFirstHarness } from '../src/setup/harness-folder.js';
+import { harnessesFolder } from './platform.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { createHash, randomUUID } from 'node:crypto';
@@ -114,7 +117,7 @@ test('saved and unsaved chats have isolated workspaces, private replies and repl
   const a = await start({ configVersionId: saved });
   const setup = await unsaved();
   const b = await start({ setup });
-  const details = await message(a, '[canned-model: pi-plant]');
+  const details = await message(a, '[canned-model: ' + scriptHarness().manifest.name + '-plant]');
   expect((await admin.call('GET', details)).body).toMatchObject({
     seconds: numberValue,
     tokens: 2140,
@@ -254,7 +257,9 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
 
 test('a details key gets steps, usage and files, and chat limits leave trials alone', async () => {
   const app = await issue(true);
-  const result = await send(app.key, { message: '[canned-model: pi-plant]' });
+  const result = await send(app.key, {
+    message: '[canned-model: ' + scriptHarness().manifest.name + '-plant]',
+  });
   expect(result.body).toMatchObject({
     files: ['planted.txt'],
     steps: arrayValue,
@@ -451,7 +456,10 @@ for (const interrupt of ['End', 'Restart']) {
 
 test('memory survives a new session in its chat alone, and restart and idle timeout release resources', async () => {
   const path = await start({ configVersionId: house });
-  await message(path, '[canned-model: hermes-save-reference]');
+  await message(
+    path,
+    '[canned-model: ' + readFirstHarness(harnessesFolder).manifest.name + '-save-reference]',
+  );
   await admin.call('POST', path + '/sessions');
   const details = await message(path, 'Read memory');
   expect(JSON.stringify((await admin.call('GET', details)).body)).toContain('Reference is blue.');

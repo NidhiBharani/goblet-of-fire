@@ -1,3 +1,4 @@
+import { scriptHarness } from './platform.js';
 import {
   validationSchema,
   privateDraftSchema,
@@ -44,7 +45,7 @@ describe('with the default limits', () => {
     const trial = await platform.runTrial('Order total');
 
     expect(trial).toMatchObject({
-      memoryUnavailable: 'Pi has no persistent memory tool.',
+      memoryUnavailable: scriptHarness().capabilities.settings['memory_mode']?.reason,
       state: 'graded',
       result: 'passed',
       networkPolicy: 'no_internet',
@@ -121,7 +122,7 @@ describe('with the default limits', () => {
       .toEqual({ ...running, traceEvents });
     expect(messages()[1]?.data).toEqual({ ...running, traceEvents: 0 });
 
-    // Only the trace can change while Pi waits for its next reply. Follow it from here so
+    // Only the trace can change while the harness waits for its next reply. Follow it from here so
     // the five-second check cannot stand in for the notification about the tool result.
     onTestFinished(async () => {
       await platform.compose('unpause', 'canned-model').catch(() => undefined);
@@ -1155,9 +1156,10 @@ checks:
       ],
     };
   }
-  test('Pi cannot find the hidden suite, which runs offline after Pi exits', async () => {
+  test('The harness cannot find the hidden suite, which runs offline after the harness exits', async () => {
     const name = await platform.addTask({
-      question: 'Look for the tests. [canned-model: pi-probe-paths]',
+      question:
+        'Look for the tests. [canned-model: ' + scriptHarness().manifest.name + '-probe-paths]',
       startingFiles: [{ path: 'probe-paths.txt', content: 'test_secret.py\n' }],
       checks: [suite('pytest -q')],
     });
@@ -1171,7 +1173,8 @@ checks:
   });
   test('binary output stays in trial evidence but does not prevent the suite grading text', async () => {
     const name = await platform.addTask({
-      question: 'Write both files. [canned-model: pi-binary-output]',
+      question:
+        'Write both files. [canned-model: ' + scriptHarness().manifest.name + '-binary-output]',
       checks: [suite('test ! -e binary.dat && grep -qx done result.txt && pytest -q')],
     });
     const trial = await platform.runTrial(name);
@@ -1226,7 +1229,7 @@ test('each installed harness gives a timed trace with usage at the corresponding
   const sample = z
     .array(z.object({ modelEntryId: z.string() }))
     .parse(await get(path + '/config-versions'))[0];
-  for (const harness of ['pi', 'hermes', 'opencode']) {
+  for (const harness of new Set(builds.map((b) => b.name))) {
     const name = 'Inspection ' + harness;
     expect(
       (

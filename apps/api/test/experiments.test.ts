@@ -1,3 +1,5 @@
+import { readHarnesses } from '../src/setup/harness-folder.js';
+import { harnessesFolder } from './platform.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -745,15 +747,21 @@ test('the harness builds and model entries that exist can be read, and a change 
   const { harness } = z
     .object({ harness: z.object({ name: z.string(), version: z.string() }) })
     .parse(await configVersion(config('House config')));
-  expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
-    { name: harness.name, version: '1.1.0' },
-    harness,
-    { name: 'opencode', version: '1.19.6' },
-    { name: 'pi', version: '1.11.0' },
-  ]);
+  const expected = readHarnesses(harnessesFolder)
+    .flatMap(({ manifest: { name, version, other_versions } }) =>
+      [version, ...(other_versions ?? [])].map((release) => ({ name, version: release })),
+    )
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.version.localeCompare(b.version, 'en', { numeric: true }),
+    );
+  expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual(expected);
+  const older = expected.find(
+    (b) => b.name === harness.name && b.version !== harness.version,
+  )?.version;
   expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'qwen4-max']);
 
-  const newer = before.builds.find(({ version }) => version === '1.1.0')?.id;
+  const newer = before.builds.find(({ version }) => version === older)?.id;
   const other = before.entries.find(({ name }) => name === 'qwen4-max')?.id;
   const saved = await saveChanges([
     await changeTo(config('House config'), { harnessBuildId: newer }),
@@ -768,7 +776,7 @@ test('the harness builds and model entries that exist can be read, and a change 
     { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
-    harness: { name: harness.name, version: '1.1.0' },
+    harness: { name: harness.name, version: older },
     model: 'qwen4-max',
   });
   expect(await readAll()).toEqual(before);
