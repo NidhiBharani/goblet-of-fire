@@ -153,6 +153,18 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(conditions).toContainText('10%, default 5%');
   await expect(conditions).toContainText('1, default 5');
 
+  const costs = region(page, 'Cost and latency');
+  const qwen = costs.getByRole('row').filter({ hasText: 'Qwen' });
+  await expect(qwen).toContainText('90.9%');
+  await expect(costs).toContainText('No passed trial');
+  await expect(costs).toContainText('agent cost only');
+  await expect(qwen.locator('td .muted')).toHaveCount(5);
+  const spend = region(page, 'Estimated and actual spend');
+  await expect(spend).toContainText('/ 1000000');
+  await expect(spend.getByRole('row').filter({ hasText: 'Retries' })).toContainText(
+    'Not estimated',
+  );
+  await expect(spend.getByRole('row').filter({ hasText: 'Judge' })).toContainText('None');
   const changes = region(page, 'Main tasks');
   const rows = changes.locator('tbody > tr');
   await expect(rows).toHaveCount(11);
@@ -171,6 +183,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     '2 trials awaiting diagnosis are left out. The recorded verdict counts them as failures: Better.',
   );
 
+  await expect(qwen.getByRole('cell').first()).toContainText('100%');
   await expect(rows.last()).toContainText('Left out because half or fewer');
   const name = 'Recall 01, second model only';
   await changes.getByRole('button', { name }).click();
