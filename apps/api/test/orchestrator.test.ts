@@ -1223,11 +1223,12 @@ test('invalid arguments, early stopping and opposite checks are distinct failure
     expect(read.category).toBe(category);
     if (category === 'invalid_tool_arguments') {
       const absent = await platform.runTrial(task, 'House config');
+      const missingTool: unknown = expect.stringMatching(/Tool 'read' does not exist/);
       expect(lastAttempt(absent).trace).toContainEqual(
         expect.objectContaining({
           type: 'tool_result',
           failed: true,
-          output: expect.stringMatching(/Tool 'read' does not exist/) as unknown,
+          output: missingTool,
         }),
       );
       expect(absent.category).toBe(category);
@@ -1274,9 +1275,10 @@ test('each installed harness gives a timed trace with usage at the corresponding
 }, 600000);
 
 test('a judge fault cannot erase a budget failure during scoring or rescoring', () => {
+  const timeoutReason: unknown = expect.stringMatching(/^Time limit.*judge/);
   expect(judgeFault({ ending: 'failed_out_of_budget', reason: 'Time limit.' })).toMatchObject({
     ending: 'failed_out_of_budget',
-    reason: expect.stringMatching(/^Time limit.*judge/) as unknown,
+    reason: timeoutReason,
   });
   expect(judgeFault({ ending: null, reason: null }).ending).toBe('not_scored_judge_fault');
 });

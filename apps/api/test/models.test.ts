@@ -192,13 +192,15 @@ test('config options intersect limits, explain conditional and unavailable setti
     .parse(await read('session')).projects[0]?.id;
   if (!projectId) throw new Error('Missing project');
   const trail = await read('projects/' + projectId + '/trail?kind=adapter_map');
+  const authorName: unknown = expect.objectContaining({ name: 'Mara' });
+  const changeEffect: unknown = expect.objectContaining({ kind: 'new_runs' });
   expect(z.object({ entries: z.array(z.unknown()) }).parse(trail).entries).toContainEqual(
     expect.objectContaining({
       itemName: adapter.label,
       reason: 'Smaller output',
       number: 2,
-      by: expect.objectContaining({ name: 'Mara' }) as unknown,
-      effect: expect.objectContaining({ kind: 'new_runs' }) as unknown,
+      by: authorName,
+      effect: changeEffect,
     }),
   );
   expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 2048 } });
