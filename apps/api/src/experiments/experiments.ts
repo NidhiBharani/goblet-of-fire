@@ -31,6 +31,7 @@ import {
   type Draft,
   type ExperimentAnswer,
   type ExperimentList,
+  type ExperimentFilters,
   type ExperimentTrial,
   type NewExperiment,
   type Start,
@@ -39,7 +40,7 @@ import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { readTrialAverages } from './trial-averages.js';
 import { estimatePlan, estimateSchema } from './estimate.js';
-import { readSpend, spendReport } from './spend.js';
+import { experimentCosts, readSpend, spendReport } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
@@ -99,24 +100,80 @@ export class Experiments {
     return planSchema.parse({ execution, ...z.record(z.string(), z.unknown()).parse(stored) });
   }
 
-  async list(projectId: string): Promise<ExperimentList> {
+  async list(projectId: string, filters: ExperimentFilters): Promise<ExperimentList> {
+    const { search, status, ownerId, awaitingDiagnosis = 'countedAsFailures' } = filters;
+    // A literal substring, including when someone searches for a LIKE wildcard.
+    const match = {
+      contains: search?.replace(/[\\%_]/g, '\\$&') ?? '',
+      mode: 'insensitive' as const,
+    };
     const experiments = await this.database.experiment.findMany({
-      where: { projectId },
-      select: { ...summary, plan: true },
+      where: {
+        projectId,
+        ...(status && { state: status }),
+        ...(ownerId && { ownerId }),
+        ...(search && { OR: [{ name: match }, { variable: match }] }),
+      },
+      select: {
+        ...summary,
+        plan: true,
+        runEvents: {
+          where: { type: { in: ['cancelled', 'completed'] } },
+          orderBy: { at: 'desc' },
+          take: 1,
+          select: { at: true },
+        },
+        results: {
+          select: {
+            awaitingDiagnosis: true,
+            countedAsFailures: awaitingDiagnosis === 'countedAsFailures',
+            leftOut: awaitingDiagnosis === 'leftOut',
+          },
+        },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+    if (!experiments.length) return [];
     const listed = experiments.map(({ plan, ...experiment }) => ({
       experiment,
-      draft: experiment.state === 'draft' ? this.readPlan(plan) : null,
+      plan: this.readPlan(plan),
     }));
-    const drafts = listed.flatMap(({ draft }) => draft ?? []);
-    const [limits, configs] = await Promise.all([
+    const drafts = listed.flatMap(({ experiment, plan }) =>
+      experiment.state === 'draft' ? [plan] : [],
+    );
+    const [limits, configs, costs] = await Promise.all([
       this.limits.read(),
       readPlannedConfigs(this.database, ...drafts),
+      experimentCosts(
+        this.database,
+        experiments.map(({ id }) => id),
+      ),
     ]);
-    return listed.map(({ experiment, draft }) => {
-      const overLimits = draft ? findOverLimits(draft, configs, limits) : [];
-      return { ...experiment, overLimits: overLimits.map(({ text }) => text) };
+    return listed.map(({ experiment: { results, runEvents, ...experiment }, plan }) => {
+      const overLimits = experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
+      const comparisons =
+        experiment.state === 'completed' && results
+          ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
+          : [];
+      const usd = costs.get(experiment.id);
+      return {
+        ...experiment,
+        overLimits: overLimits.map(({ text }) => text),
+        costUsd: usd === undefined ? 0 : usd,
+        endedAt: runEvents[0]?.at.toISOString() ?? null,
+        mainTasks: plan.tasks.filter(({ main }) => main).length,
+        awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
+        leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
+        verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
+          configVersionId: config,
+          label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
+          verdict,
+          mainTasks:
+            stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
+            main_tasks?.tasks ??
+            null,
+        })),
+      };
     });
   }
 

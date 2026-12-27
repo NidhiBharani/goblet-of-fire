@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
   experimentStateSchema,
+  experimentListSchema,
   experimentTrialsSchema,
 } from '../src/experiments/experiment.schema.js';
 import {
@@ -42,6 +43,13 @@ async function start(plan: NamedPlan): Promise<string> {
   );
   expect((await platform.admin.call('POST', `${address}/start`, { seed: 7 })).status).toBe(202);
   return address;
+}
+
+async function listed(address: string, query = '') {
+  const list = address.slice(0, address.lastIndexOf('/'));
+  return experimentListSchema
+    .parse((await platform.admin.call('GET', list + query)).body)
+    .find(({ id }) => address.endsWith(id));
 }
 
 async function readResults(address: string): Promise<Results> {
@@ -90,6 +98,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     compared: ['Second model', 'Second build'],
     analysis: { minimumDifference: 30 },
   });
+  expect(await listed(address)).toMatchObject({ state: 'running', verdicts: [], endedAt: null });
   // Nothing about results is given while it runs.
   expect((await platform.admin.call('GET', `${address}/results`)).body).toEqual({
     state: 'trials not ended',
@@ -98,6 +107,15 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
   const { plan, state } = await readExperiment(platform.admin, address);
   expect(state).toBe('completed');
+  expect(await listed(address)).toMatchObject({
+    leftOut: false,
+    awaitingDiagnosis: 3,
+    verdicts: [{ verdict: 'better' }, { verdict: 'same' }],
+  });
+  expect(await listed(address, '?awaitingDiagnosis=leftOut')).toMatchObject({
+    leftOut: true,
+    verdicts: [{ verdict: 'no_verdict' }, { verdict: 'no_verdict' }],
+  });
   // One trial of each of the three configs.
   expect(awaitingDiagnosis).toBe(3);
 
@@ -284,6 +302,10 @@ test('what a trial cost and took comes from its last attempt, without its wait o
   );
   expect(Math.max(...waited)).toBeGreaterThan(5_000);
 
+  expect(await listed(address)).toMatchObject({
+    mainTasks: 1,
+    verdicts: [{ verdict: 'no_verdict', mainTasks: 1 }],
+  });
   const figures = countedAsFailures.configs[0]?.figures;
   // The canned model reports 1,020 and 1,110 tokens for the two calls of the one, 1,010 for the other.
   expect(figures?.tokens_per_trial).toMatchObject({ state: 'known', value: (2_130 + 1_010) / 2 });
@@ -407,6 +429,7 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
       await platform.compose('unpause', 'orchestrator');
     }
     const { countedAsFailures, leftOut } = await waitForResults(address);
+    expect(await listed(address)).toMatchObject({ state: 'cancelled', verdicts: [] });
     for (const form of [countedAsFailures, leftOut]) {
       expect(form.comparisons[0]).toMatchObject({
         verdict: 'no_verdict',
@@ -474,6 +497,9 @@ test('the five figures use the stored form, with agent costs at the locked price
   const report = spendReportSchema.parse(
     (await platform.admin.call('GET', address + '/results/spend')).body,
   );
+  const entry = await listed(address);
+  expect(entry?.costUsd).toBe(report.total.actualUsd);
+  expect(entry?.endedAt).toBeTruthy();
   expect(report.estimate).toEqual(locked.estimate);
   expect(report.estimate?.configs[0]?.formula).toContain('/ 1000000');
   // Stop from inside has one earlier attempt of 1,030 tokens on each config.
@@ -502,6 +528,8 @@ test('missing rates, no passed trial and an incomplete spend have distinct answe
     reason: 'no_passed_trial',
   });
   const unknown = await start({ main: ['Missing price'] });
+  await waitForResults(unknown);
+  expect(await listed(unknown)).toMatchObject({ costUsd: null });
   const row = costAndLatency(await waitForResults(unknown), 'countedAsFailures')[0];
   for (const figure of [row?.cost_per_trial_usd, row?.cost_per_passed_task_usd])
     expect(figure).toEqual({ state: 'missing', reason: 'unknown' });

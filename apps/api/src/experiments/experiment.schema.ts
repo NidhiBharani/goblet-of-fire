@@ -51,9 +51,30 @@ const experimentSummarySchema = z.object({
 });
 export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
-/** What `GET /api/projects/:projectId/experiments` answers, newest first. */
+export const experimentFiltersSchema = z.strictObject({
+  search: typedText.optional(),
+  status: experimentStateSchema.optional(),
+  ownerId: z.guid().toLowerCase().optional(),
+  awaitingDiagnosis: z.enum(['countedAsFailures', 'leftOut']).optional(),
+});
+export type ExperimentFilters = z.infer<typeof experimentFiltersSchema>;
+
+/** All matches, newest first. Its length is the match count, including zero. */
 export const experimentListSchema = z.array(
   experimentSummarySchema.extend({
+    endedAt: z.iso.datetime().nullable(),
+    costUsd: z.number().nullable(),
+    mainTasks: z.number(),
+    awaitingDiagnosis: z.number(),
+    leftOut: z.boolean(),
+    verdicts: z.array(
+      z.object({
+        configVersionId: z.string(),
+        label: z.string(),
+        verdict: z.enum(['better', 'worse', 'same', 'inconclusive', 'no_verdict']),
+        mainTasks: z.number().nullable(),
+      }),
+    ),
     /** Each value of a draft that is over an experiment limit. Empty once the run has started. */
     overLimits: z.array(z.string()),
   }),

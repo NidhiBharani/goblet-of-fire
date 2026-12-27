@@ -54,6 +54,12 @@ test('the owner pauses an experiment, and it says who paused it and when', async
   });
   const { state, pause } = await readExperiment(secondEngineer, address);
   expect(state).toBe('paused');
+  const list = await secondEngineer.call(
+    'GET',
+    `/api/projects/${project}/experiments?status=paused`,
+  );
+  expect(list.body).toMatchObject([{ state: 'paused', verdicts: [], endedAt: null }]);
+  expect(list.body).not.toContainEqual(expect.objectContaining({ passRate: expect.anything() }));
   expect(Date.parse(pause?.at ?? '')).toBeGreaterThanOrEqual(before);
 });
 
