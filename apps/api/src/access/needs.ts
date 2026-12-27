@@ -24,24 +24,26 @@ export const IN_ANY_PROJECT = Symbol('IN_ANY_PROJECT');
 export type Access =
   | 'no-sign-in'
   | 'only-sign-in'
-  | { permission: Permission; target?: FindTarget | typeof IN_ANY_PROJECT };
+  | { permissions: Permission[]; target?: FindTarget | typeof IN_ANY_PROJECT };
 
 export const ACCESS = Symbol('ACCESS');
 
 /**
- * Names the permission a route needs. Every route has one: without it the route refuses everyone.
- * A permission that is held per project also needs to know which project the request is about.
+ * Names the permission a route needs, or several, which it needs all of. Every route has one:
+ * without it the route refuses everyone. A permission that is held per project also needs to know
+ * which project the request is about.
  */
 export function Needs(permission: PlatformPermission): CustomDecorator<symbol>;
 export function Needs(
-  permission: ProjectPermission,
+  permission: ProjectPermission | ProjectPermission[],
   target: FindTarget | typeof IN_ANY_PROJECT,
 ): CustomDecorator<symbol>;
 export function Needs(
-  permission: Permission,
+  permission: Permission | Permission[],
   target?: FindTarget | typeof IN_ANY_PROJECT,
 ): CustomDecorator<symbol> {
-  return SetMetadata<symbol, Access>(ACCESS, target ? { permission, target } : { permission });
+  const permissions = Array.isArray(permission) ? permission : [permission];
+  return SetMetadata<symbol, Access>(ACCESS, target ? { permissions, target } : { permissions });
 }
 
 /** Opens a route to anyone. Only for signing in and the container health check. */

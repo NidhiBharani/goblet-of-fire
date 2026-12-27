@@ -1,0 +1,125 @@
+import { expect, test, type Page } from '@playwright/test';
+import { signIn } from '../sign-in.js';
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
+const region = (page: Page, name: string) => page.getByRole('region', { name });
+
+test('an engineer makes a draft, plans it, and finds it as saved after a reload', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(heading(page, 'Experiments')).toBeVisible();
+  await expect(page.getByText('No experiments yet')).toBeVisible();
+
+  await page.getByLabel('Name').fill('Step budget');
+  await page.getByRole('button', { name: 'New experiment' }).click();
+
+  await expect(heading(page, 'Step budget')).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await expect(tabs.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.locator('[aria-disabled]')).toHaveText([
+    'Settings',
+    'Run',
+    'Results',
+    'Failures',
+    'Validity',
+    'Report',
+  ]);
+  const readiness = region(page, 'Readiness checks').getByRole('listitem');
+  await expect(readiness.filter({ hasText: 'Missing' })).toHaveText([
+    /No hypothesis/,
+    /No baseline/,
+    /No config to compare with the baseline/,
+    /No task/,
+    /No main task/,
+  ]);
+
+  const configs = region(page, 'Configs');
+  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByRole('button', { name: 'Add config' }).click();
+  await configs.getByLabel('Config version').selectOption('Fewer steps, version 1');
+  await configs.getByLabel('Label').fill('20 steps');
+  await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toHaveText('Step budget');
+
+  await page.getByLabel('Expected outcome').fill('Twenty steps are enough.');
+
+  // By agent: all of its tasks.
+  const agents = region(page, 'Agents');
+  await agents.getByLabel('File analyst').check();
+  await agents.getByLabel('Platform tester').check();
+  const tasks = region(page, 'Tasks');
+  const used = (name: string) => tasks.getByRole('checkbox', { name: `Use ${name}`, exact: true });
+  const main = (name: string) => tasks.getByRole('checkbox', { name: `Main ${name}`, exact: true });
+  await expect(used('Order total')).toBeChecked();
+  await expect(used('Wrong answer')).toBeChecked();
+  // By tag: only the tasks with it are shown, and one tick is for all of them.
+  await tasks.getByLabel('Tag', { exact: true }).selectOption('Platform tests');
+  await expect(used('Order total')).toBeHidden();
+  await used('all shown').uncheck();
+  await tasks.getByLabel('Tag', { exact: true }).selectOption('All');
+  await expect(used('Order total')).toBeChecked();
+  await expect(used('Wrong answer')).not.toBeChecked();
+  // By hand.
+  await used('Wrong answer').check();
+  await main('Order total').check();
+  await tasks.getByLabel('Trials per main task').fill('4');
+  await tasks.getByLabel('Trials per other task').fill('3');
+
+  // 2 configs x (1 main task x 4 trials + 1 other task x 3 trials) = 14.
+  await expect(tasks).toContainText('= 14 trials');
+  await expect(readiness.filter({ hasText: 'Missing' })).toHaveCount(0);
+  await expect(readiness.filter({ hasText: 'Warning' })).toHaveText([
+    /There will be no verdict with fewer than 10/,
+  ]);
+
+  await expect(page.getByRole('status')).toHaveText('Unsaved changes');
+  // The unsaved plan outlives its page.
+  await page.getByRole('link', { name: 'Experiments' }).first().click();
+  await expect(heading(page, 'Experiments')).toBeVisible();
+  await page.getByRole('link', { name: 'Step budget' }).click();
+  await expect(page.getByRole('status')).toHaveText('Unsaved changes');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+
+  await page.reload();
+  await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
+    'House config, version 1',
+  );
+  await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
+    'Fewer steps, version 1',
+  );
+  await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
+  await expect(page.getByLabel('Expected outcome')).toHaveValue('Twenty steps are enough.');
+  await expect(agents.getByLabel('Platform tester')).toBeChecked();
+  await expect(used('Order total')).toBeChecked();
+  await expect(main('Order total')).toBeChecked();
+  await expect(used('Wrong answer')).toBeChecked();
+  await expect(main('Wrong answer')).not.toBeChecked();
+  await expect(used('Overspend')).not.toBeChecked();
+  await expect(tasks).toContainText('= 14 trials');
+
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  const row = page.getByRole('row').filter({ hasText: 'Step budget' });
+  await expect(row.getByRole('cell')).toHaveText(['Draft', 'Engineer']);
+});
+
+test("an engineer reads another person's draft and cannot change it", async ({ page }) => {
+  await signIn(page, 'admin');
+  await expect(heading(page, 'Setup')).toBeVisible();
+  await page.getByRole('link', { name: 'Experiments' }).click();
+  await page.getByLabel('Name').fill('Of the admin');
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(heading(page, 'Sign in')).toBeVisible();
+
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Experiments' }).click();
+  await page.getByRole('link', { name: 'Of the admin' }).click();
+
+  await expect(heading(page, 'Of the admin')).toBeVisible();
+  await expect(page.getByText('Only its owner, Mara, or an admin can change it.')).toBeVisible();
+  await expect(page.getByLabel('Expected outcome')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save draft' })).toBeHidden();
+});

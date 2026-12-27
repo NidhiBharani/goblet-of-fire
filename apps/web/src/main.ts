@@ -4,7 +4,7 @@ import './style.css';
 import { VueQueryPlugin } from '@tanstack/vue-query';
 import { createApp } from 'vue';
 import { Refusal } from './api/call-api';
-import { queryClient } from './api/query-client';
+import { forgetEverything, pinia, queryClient } from './api/query-client';
 import App from './App.vue';
 import { router, toSignIn } from './router';
 
@@ -14,11 +14,11 @@ queryClient.getQueryCache().config.onError = (error, query) => {
   if (query.queryKey[0] === 'session') return;
   if (!(error instanceof Refusal) || error.status !== 401) return;
   void router.push(toSignIn(router.currentRoute.value.fullPath)).then(() => {
-    queryClient.clear();
+    forgetEverything();
   });
 };
 
-const app = createApp(App).use(router).use(VueQueryPlugin, { queryClient });
+const app = createApp(App).use(pinia).use(router).use(VueQueryPlugin, { queryClient });
 // Nothing is drawn before it is known who is signed in.
 await router.isReady();
 app.mount('#app');

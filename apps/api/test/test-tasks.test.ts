@@ -156,3 +156,17 @@ test('the probes carry the list they read', () => {
     expect(addresses?.content.split('\n')).toContain('gateway 3000');
   }
 });
+
+test('a config that differs from the seeded one only in its step budget is made once', async () => {
+  const { body } = await admin.call('GET', `${project}/config-versions`);
+  const list = z.array(z.looseObject({ name: z.string() })).parse(body);
+  // Those that experiments run are in test-experiments.test.ts.
+  const both = list.filter(({ name }) => ['House config', 'Fewer steps'].includes(name));
+  const settings = { stepBudget: 30, tokenBudget: 200_000 };
+
+  expect(both).toHaveLength(2);
+  expect(both).toMatchObject([
+    { name: 'House config', settings },
+    { name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
+  ]);
+});

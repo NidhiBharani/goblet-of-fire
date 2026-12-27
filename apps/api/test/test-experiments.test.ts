@@ -48,7 +48,11 @@ async function read(path: string): Promise<unknown> {
 }
 
 test('there is a config for each pair of two models and two builds of one harness', async () => {
-  const configs = z.array(configSchema).parse(await read('configs'));
+  const configs = z
+    .array(configSchema)
+    .parse(await read('configs'))
+    // The one that differs in a setting is in test-tasks.test.ts.
+    .filter(({ name }) => name !== 'Fewer steps');
   const [house] = configs;
   if (!house) throw new Error('The project has no config');
   const { name: harness, version: build } = house.harness;
