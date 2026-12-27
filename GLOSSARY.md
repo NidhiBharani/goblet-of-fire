@@ -114,6 +114,10 @@ _Avoid_: execution, batch
 The order in which the **Trials** of an **Experiment** start, fixed by a seed when its **Plan** is locked. It goes in **Rounds**, shuffled.
 _Avoid_: queue, schedule
 
+**Run event**:
+Something that happened to an **Experiment** while it ran: started, rate limited, retried, not scored or completed. It never tells whether a **Trial** passed.
+_Avoid_: log entry, alert, notification
+
 **Round**:
 One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
 _Avoid_: block, batch

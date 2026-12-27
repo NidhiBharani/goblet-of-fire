@@ -105,7 +105,9 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 The database holds the order and what has finished; the queue is only the hand-off (ADR-0014). `apps/api/src/orchestrator/dispatcher.ts` puts the next trial on the queue when one of the `CONCURRENT_TRIALS` places is free, and completes an experiment when each of its trials has a result. A trial started from a task's page takes a place too, but belongs to no run.
 
-`GET /api/projects/:projectId/experiments/:experimentId` has the lock and the four counts, and `.../trials` every trial in the run order, with its state and when its first attempt started. Neither says how many trials passed.
+Running experiments take turns: a free place goes to the one that got a place longest ago, as long as it is under its own concurrent trials, which its plan sets (4 by default). While a model call waits on a rate limit, no new trial of an experiment starts on that model; the model gateway says which models those are. The next trial in the run order on another model starts instead. The trial that waits goes on when the wait is over, and the wait does not count against its time limit.
+
+`GET /api/projects/:projectId/experiments/:experimentId` has the lock and the four counts, and `.../trials` every trial in the run order, with its state and when its first attempt started. `.../events` has its run events, in order: started, rate limited, retried, not scored and completed. Rate-limit waits on one model that overlap are one event, with the number of trials that waited. None of these says how many trials passed.
 
 ## Trials
 
