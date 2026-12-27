@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AuthLayout from './AuthLayout.vue';
-import ErrorNote from './ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 
 defineProps<{ reason: string }>();
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataTable from '../ui/DataTable.vue';
 import type { TrialAnswer } from '@goblet/api/trial';
 import { computed } from 'vue';
 import { showCost, showCount } from './trace-figures';
@@ -29,34 +30,27 @@ const rows = computed(() => {
 <template>
   <section class="card stack" aria-labelledby="model-calls">
     <h2 id="model-calls">Model calls</h2>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <td></td>
-            <th scope="col">Calls</th>
-            <th scope="col">Tokens in</th>
-            <th scope="col">Tokens out</th>
-            <th scope="col">Cost</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="{ name, figures } in rows" :key="name">
-            <th scope="row">{{ name }}</th>
-            <td v-for="(figure, index) in figures" :key="index">{{ figure }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+    <DataTable>
+      <thead>
+        <tr>
+          <td></td>
+          <th scope="col">Calls</th>
+          <th scope="col">Tokens in</th>
+          <th scope="col">Tokens out</th>
+          <th scope="col">Cost</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="{ name, figures } in rows" :key="name">
+          <th scope="row">{{ name }}</th>
+          <td v-for="(figure, index) in figures" :key="index">{{ figure }}</td>
+        </tr>
+      </tbody>
+    </DataTable>
   </section>
 </template>
 
 <style scoped>
-/* Five columns do not always fit the narrow column of the page. */
-.scroll {
-  overflow-x: auto;
-}
-
 th,
 td {
   padding-left: 8px;

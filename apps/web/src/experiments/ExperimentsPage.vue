@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
+import EmptyState from '../ui/EmptyState.vue';
+import PageHead from '../ui/PageHead.vue';
+import DataTable from '../ui/DataTable.vue';
 import { experimentListSchema, madeExperimentSchema } from '@goblet/api/experiment';
 import { computed, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import DuplicateDialog from './DuplicateDialog.vue';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
 
@@ -47,26 +51,24 @@ async function create(): Promise<void> {
 </script>
 
 <template>
-  <header class="page-head">
-    <div class="page-title">
-      <h1>Experiments</h1>
-      <span class="muted">Every evaluation of a model, harness or setting change</span>
-    </div>
-    <form v-if="mayPlan" class="page-actions" @submit.prevent="create">
-      <label for="name" class="muted">Name</label>
-      <input id="name" v-model="name" class="input" required maxlength="120" autocomplete="off" />
-      <button class="button primary" type="submit" :disabled="busy">New experiment</button>
-    </form>
-  </header>
+  <PageHead title="Experiments">
+    <span class="muted">Every evaluation of a model, harness or setting change</span>
+
+    <template #actions
+      ><form v-if="mayPlan" class="page-actions" @submit.prevent="create">
+        <label for="name" class="muted">Name</label>
+        <input id="name" v-model="name" class="input" required maxlength="120" autocomplete="off" />
+        <button class="button primary" type="submit" :disabled="busy">New experiment</button>
+      </form></template
+    >
+  </PageHead>
   <ErrorNote v-if="refusal ?? failure">{{ refusal ?? failure }}</ErrorNote>
-  <section v-if="experiments?.length === 0" class="card stack">
-    <h2>No experiments yet</h2>
-    <p class="muted">
-      An experiment compares configs with a baseline on the same tasks. A draft costs nothing.
-    </p>
-  </section>
-  <section v-else-if="experiments" class="card scroll">
-    <table>
+  <LoadingState v-else-if="!experiments" />
+  <EmptyState v-if="experiments?.length === 0" title="No experiments yet">
+    An experiment compares configs with a baseline on the same tasks. A draft costs nothing.
+  </EmptyState>
+  <section v-else-if="experiments" class="card">
+    <DataTable :min-width="420">
       <thead>
         <tr>
           <th scope="col">Experiment</th>
@@ -108,7 +110,7 @@ async function create(): Promise<void> {
           </td>
         </tr>
       </tbody>
-    </table>
+    </DataTable>
   </section>
   <DuplicateDialog
     v-if="duplicating"
@@ -121,10 +123,6 @@ async function create(): Promise<void> {
 <style scoped>
 .mark {
   margin-left: 6px;
-}
-
-table {
-  min-width: 420px;
 }
 
 th {

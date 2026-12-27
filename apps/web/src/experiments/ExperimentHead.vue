@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageHead from '../ui/PageHead.vue';
 import type { ExperimentAnswer } from '@goblet/api/experiment';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
@@ -16,33 +17,30 @@ const lockedAt = computed(() => {
 </script>
 
 <template>
-  <header class="page-head">
-    <div>
-      <p class="crumb">
-        <RouterLink :to="`/projects/${projectId}/experiments`">Experiments</RouterLink> /
-        {{ experiment.name }}
-      </p>
-      <div class="page-title">
-        <h1>{{ experiment.name }}</h1>
-        <ExperimentStateBadge :state="experiment.state" />
-        <span v-if="lockedAt" class="muted">Plan locked {{ lockedAt }}</span>
-        <span v-if="experiment.copiedFrom" class="muted">
-          Copied from
-          <RouterLink
-            class="link"
-            :to="{
-              name: 'experiment-plan',
-              params: { projectId, experimentId: experiment.copiedFrom.id },
-            }"
-          >
-            {{ experiment.copiedFrom.name }}
-          </RouterLink>
-        </span>
-        <slot />
-      </div>
-    </div>
-    <slot name="actions" />
-  </header>
+  <PageHead :title="experiment.name">
+    <template #breadcrumb>
+      <RouterLink :to="`/projects/${projectId}/experiments`">Experiments</RouterLink> /
+      {{ experiment.name }}
+    </template>
+
+    <template #state><ExperimentStateBadge :state="experiment.state" /></template>
+    <span v-if="lockedAt" class="muted">Plan locked {{ lockedAt }}</span>
+    <span v-if="experiment.copiedFrom" class="muted">
+      Copied from
+      <RouterLink
+        class="link"
+        :to="{
+          name: 'experiment-plan',
+          params: { projectId, experimentId: experiment.copiedFrom.id },
+        }"
+      >
+        {{ experiment.copiedFrom.name }}
+      </RouterLink>
+    </span>
+    <slot />
+
+    <template #actions><slot name="actions" /></template>
+  </PageHead>
   <ExperimentTabs
     :project-id="projectId"
     :experiment-id="experiment.id"

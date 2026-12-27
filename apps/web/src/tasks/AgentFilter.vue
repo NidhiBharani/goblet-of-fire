@@ -1,6 +1,6 @@
 <script setup lang="ts">
+import FilterPills from '../ui/FilterPills.vue';
 import type { TaskSummary } from '@goblet/api/task';
-import { Check } from '@lucide/vue';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 
@@ -26,78 +26,10 @@ const choices = computed(() => {
 </script>
 
 <template>
-  <div class="card filter" role="group" aria-labelledby="agent-filter">
-    <span id="agent-filter" class="muted">Agent</span>
-    <button
-      v-for="{ id, name, count, pressed } in choices"
-      :key="id ?? 'all'"
-      type="button"
-      :aria-pressed="pressed"
-      @click="router.replace({ query: id === undefined ? {} : { agent: id } })"
-    >
-      <Check v-if="pressed" :size="14" aria-hidden="true" />
-      {{ name }} <span class="count">{{ count }}</span>
-    </button>
-  </div>
+  <FilterPills
+    class="card"
+    label="Agent"
+    :choices="choices"
+    @choose="router.replace({ query: $event === undefined ? {} : { agent: $event } })"
+  />
 </template>
-
-<style scoped>
-.filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.muted {
-  margin-right: 6px;
-}
-
-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 28px;
-  padding: 0 4px 0 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-button:hover {
-  background: var(--quiet);
-  border-color: var(--border-strong);
-}
-
-button[aria-pressed='true'] {
-  color: #ffffff;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.count {
-  min-width: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  color: var(--text);
-  background: var(--track);
-  font-weight: 600;
-  line-height: 20px;
-  text-align: center;
-}
-
-button[aria-pressed='true'] .count {
-  color: var(--accent);
-  background: var(--surface);
-}
-
-@media (max-width: 860px) {
-  button {
-    min-height: 44px;
-    padding: 0 12px 0 14px;
-  }
-}
-</style>

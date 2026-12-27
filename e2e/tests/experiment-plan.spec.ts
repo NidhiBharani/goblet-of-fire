@@ -18,6 +18,10 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(heading(page, 'Step budget')).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await expect(tabs.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
+  await tabs.getByRole('link', { name: 'Plan' }).press('ArrowRight');
+  await expect(tabs.getByRole('link', { name: 'Settings' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(tabs.getByRole('link', { name: 'Plan' })).toBeFocused();
   await expect(region(page, 'Overrides')).toContainText('Every setting has its default');
   await expect(tabs.locator('[aria-disabled]')).toHaveText([
     'Run',
