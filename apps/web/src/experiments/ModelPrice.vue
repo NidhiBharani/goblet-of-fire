@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Plan, Price } from '@goblet/api/plan';
 import { ref } from 'vue';
+import FormField from '../ui/FormField.vue';
 
 const props = defineProps<{ id: string; name: string }>();
 const prices = defineModel<Plan['prices']>({ required: true });
@@ -20,35 +21,43 @@ function update(key: keyof Price, event: Event) {
 }
 </script>
 <template>
-  <div class="page-actions" role="group" :aria-label="name">
-    <b>{{ name }}</b>
-    <label
-      >Input
+  <div class="price" role="group" :aria-label="name">
+    <p>
+      <b>{{ name }}</b> <span v-if="!prices[id]" class="muted">Price unknown</span>
+    </p>
+    <FormField v-slot="{ field }" label="Input, $ per million">
       <input
-        class="input"
+        v-bind="field"
         type="number"
         min="0"
         step="any"
         placeholder="Unknown"
         :value="pair.inputUsdPerMillion"
         @input="update('inputUsdPerMillion', $event)"
-    /></label>
-    <label
-      >Output
+      />
+    </FormField>
+    <FormField v-slot="{ field }" label="Output, $ per million">
       <input
-        class="input"
+        v-bind="field"
         type="number"
         min="0"
         step="any"
         placeholder="Unknown"
         :value="pair.outputUsdPerMillion"
         @input="update('outputUsdPerMillion', $event)"
-    /></label>
-    <span v-if="!prices[id]" class="muted">Price unknown</span>
+      />
+    </FormField>
   </div>
 </template>
 <style scoped>
-input {
-  width: 108px;
+.price {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+}
+
+p {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
 }
 </style>

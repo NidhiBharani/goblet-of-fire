@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import DataTable from '../ui/DataTable.vue';
 import { settingNames, type ConfigChange } from '@goblet/api/config';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import type { Plan } from '@goblet/api/plan';
 import type { PlannedComparison } from '@goblet/api/plan-review';
 import { computed, ref } from 'vue';
+import AppCard from '../ui/AppCard.vue';
+import ConfigName from '../ui/ConfigName.vue';
+import DataTable from '../ui/DataTable.vue';
+import { harnessBuild } from '../ui/words';
 import { useAnswer } from '../api/use-answer';
 import BaselineDifference from './BaselineDifference.vue';
 import { changesAnything, type ConfigParts } from './config-changes';
@@ -58,6 +61,13 @@ const columns = computed(() => {
   });
 });
 
+function differs(
+  comparison: PlannedComparison | undefined,
+  ...parts: PlannedComparison['differences']
+): boolean {
+  return parts.some((part) => comparison?.differences.includes(part));
+}
+
 /** Holds a change until the plan is saved. One that leads back to the version is dropped. */
 function change(now: ConfigChange, to: Partial<Omit<ConfigChange, 'configVersionId'>>): void {
   const next = { ...now, ...to };
@@ -88,44 +98,57 @@ function valueOf({ target }: Event): string {
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="configs-under-test">
-    <div>
-      <h2 id="configs-under-test">Configs under test</h2>
-      <p class="muted">
-        A changed config is saved with the plan as its next version. It needs its own runs. Earlier
-        results stay unchanged.
-      </p>
-    </div>
+  <AppCard title="Configs under test">
+    <p class="muted">
+      A changed config is saved with the plan as its next version. It needs its own runs. Earlier
+      results stay unchanged.
+    </p>
     <p v-if="columns.length === 0">No config in the plan yet. The Plan tab adds them.</p>
-    <DataTable v-else fixed :min-width="150 + 180 * columns.length">
+    <DataTable v-else fixed :min-width="160 + 200 * columns.length">
       <thead>
         <tr>
-          <td></td>
-          <th v-for="{ now, label, name } in columns" :key="now.configVersionId" scope="col">
-            <b>{{ label }}</b>
-            <br />
-            {{ name }}
+          <td><span class="hidden-text">Setting</span></td>
+          <th
+            v-for="({ now, label, name }, place) in columns"
+            :key="now.configVersionId"
+            scope="col"
+          >
+            <ConfigName :name="label" :place="place"
+              ><span
+                ><b>{{ label }}</b
+                ><br />
+                {{ name }}</span
+              ></ConfigName
+            >
           </th>
         </tr>
       </thead>
       <tbody>
         <tr>
           <th scope="row">Harness</th>
-          <td v-for="{ now, label } in columns" :key="now.configVersionId">
+          <td
+            v-for="{ now, label, comparison } in columns"
+            :key="now.configVersionId"
+            :class="{ changed: differs(comparison, 'harness', 'harnessVersion') }"
+          >
             <select
               :aria-label="`Harness, ${label}`"
               :value="now.harnessBuildId"
               @change="change(now, { harnessBuildId: valueOf($event) })"
             >
               <option v-for="build in parts.harnessBuilds" :key="build.id" :value="build.id">
-                {{ build.name }} {{ build.version }}
+                {{ harnessBuild(build) }}
               </option>
             </select>
           </td>
         </tr>
         <tr>
           <th scope="row">Model</th>
-          <td v-for="{ now, label, models } in columns" :key="now.configVersionId">
+          <td
+            v-for="{ now, label, models, comparison } in columns"
+            :key="now.configVersionId"
+            :class="{ changed: differs(comparison, 'model') }"
+          >
             <select
               :aria-label="`Model, ${label}`"
               :value="now.modelEntryId"
@@ -147,7 +170,11 @@ function valueOf({ target }: Event): string {
         </tr>
         <tr v-for="field in fields" :key="field">
           <th scope="row">{{ settingNames[field] }}</th>
-          <td v-for="{ now, label, isChanged } in columns" :key="now.configVersionId">
+          <td
+            v-for="{ now, label, isChanged, comparison } in columns"
+            :key="now.configVersionId"
+            :class="{ changed: differs(comparison, field) }"
+          >
             <SettingControl
               v-if="options[now.configVersionId]"
               :field="field"
@@ -172,7 +199,6 @@ function valueOf({ target }: Event): string {
           <td v-for="{ now, label, isChanged } in columns" :key="now.configVersionId">
             <input
               v-if="isChanged"
-              class="input"
               :aria-label="`Reason, ${label}`"
               :value="now.reason"
               required
@@ -180,17 +206,17 @@ function valueOf({ target }: Event): string {
               autocomplete="off"
               @input="change(now, { reason: valueOf($event) })"
             />
-            <span v-else class="muted">No change</span>
+            <p v-else class="muted unchanged">No change</p>
           </td>
         </tr>
       </tbody>
     </DataTable>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>
 thead td {
-  width: 150px;
+  width: 160px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -203,8 +229,23 @@ thead th {
   padding: 0 6px 6px;
 }
 
-tbody td {
+thead .config {
+  align-items: flex-start;
+}
+
+thead .config :deep(i) {
+  margin-top: 5px;
+}
+
+tbody > tr > * {
   padding: 4px 6px;
+  vertical-align: top;
+}
+
+/* In line with the text of the control beside it. */
+tbody th {
+  padding-top: 9px;
+  padding-left: 0;
 }
 
 tbody tr + tr {
@@ -214,16 +255,20 @@ tbody tr + tr {
 tbody .outcome > * {
   padding-top: 9px;
   border-top: 1px solid var(--border);
-  vertical-align: top;
 }
 
 select,
-.input {
+input {
   width: 100%;
 }
 
-.limit {
-  display: block;
-  font-weight: 400;
+.unchanged {
+  padding-top: 5px;
+}
+
+.changed :deep(:is(select, input:not([type='checkbox']))) {
+  border-color: var(--accent);
+  background-color: var(--accent-bg);
+  font-weight: 600;
 }
 </style>

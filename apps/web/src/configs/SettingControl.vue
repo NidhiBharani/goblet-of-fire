@@ -9,7 +9,8 @@ import type { Options } from '@goblet/api/allowed-options';
 import { computed } from 'vue';
 import NumberSetting from '../experiments/NumberSetting.vue';
 import LockedOption from '../ui/LockedOption.vue';
-import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { inWords } from '../ui/words';
 import { profileName, shown, type ProfileName } from './coverage';
 import { locked, type Field } from './options';
 
@@ -20,6 +21,8 @@ const props = defineProps<{
   profiles: ProfileName[];
   column?: string;
   limit?: number | undefined;
+  /** The id and the descriptions of a `FormField` around it. */
+  control?: Record<string, string | undefined>;
 }>();
 const emit = defineEmits<{ change: [settings: ConfigSettings] }>();
 const label = computed(() => settingNames[props.field] + (props.column ? ', ' + props.column : ''));
@@ -78,15 +81,16 @@ const max = computed(() => {
 });
 </script>
 <template>
-  <LockedOption v-if="reason" :reason="reason"
+  <LockedOption v-if="reason" wide :reason="reason"
     ><input
-      class="input"
+      v-bind="control"
       :aria-label="label"
       disabled
       :value="shown(field, settings[field], profiles)"
   /></LockedOption>
   <select
     v-else-if="field === 'profiles'"
+    v-bind="control"
     :aria-label="label"
     :value="settings.profiles.mode === 'named' ? settings.profiles.profileVersionId : ''"
     @change="choose"
@@ -97,17 +101,20 @@ const max = computed(() => {
     </option>
   </select>
   <template v-else-if="field === 'memoryMode' || field === 'skills' || field === 'thinkingEffort'">
-    <select :aria-label="label" :value="settings[field] ?? ''" @change="choose">
+    <select v-bind="control" :aria-label="label" :value="settings[field] ?? ''" @change="choose">
       <option v-if="field === 'thinkingEffort'" value="">Model default</option>
       <option v-for="value in choices" :key="value" :value="value">
-        {{ value.replaceAll('_', ' ') }}
+        {{ shown(field, value, []) }}
       </option>
     </select>
-    <StateBadge v-if="field === 'memoryMode' && settings.memoryMode === 'shared'" tone="warn"
-      >Shared memory · No verdict. Trials run one after another.</StateBadge
+    <StateLine
+      v-if="field === 'memoryMode' && settings.memoryMode === 'shared'"
+      class="note"
+      tone="warn"
+      >Shared memory gets no verdict. Trials run one after another.</StateLine
     >
   </template>
-  <div v-else-if="field === 'tools'" role="group" :aria-label="label" class="page-actions">
+  <div v-else-if="field === 'tools'" role="group" :aria-label="label" class="tools">
     <label
       ><input
         type="checkbox"
@@ -116,21 +123,22 @@ const max = computed(() => {
       />
       Harness defaults without web</label
     >
-    <label v-for="t in tools" :key="t"
+    <label v-for="t in tools" :key="t" :class="{ muted: !allowed(t) }"
       ><input
         type="checkbox"
         :disabled="!allowed(t)"
         :checked="!!settings.tools?.includes(t)"
         @change="toggle(t)"
       />
-      {{ t.replaceAll('_', ' ') }} {{ allowed(t) ? '' : '(locked)' }}</label
+      {{ inWords(t) }}</label
     >
-    <span v-if="tools.some((t) => !allowed(t))" class="muted">{{
+    <StateLine v-if="tools.some((t) => !allowed(t))" class="note" tone="locked">{{
       option?.reason ?? 'Only the listed tools are supported.'
-    }}</span>
+    }}</StateLine>
   </div>
   <template v-else>
     <NumberSetting
+      v-bind="control"
       :aria-label="label"
       :model-value="settings[field]"
       :has-default="field !== 'stepBudget' && field !== 'tokenBudget'"
@@ -139,12 +147,29 @@ const max = computed(() => {
       :max="max"
       @update:model-value="emit('change', { ...settings, [field]: $event })"
     />
-    <span v-if="max !== undefined" class="muted">At most {{ max.toLocaleString('en') }}</span>
+    <p v-if="max !== undefined" class="muted note">At most {{ max.toLocaleString('en') }}</p>
   </template>
 </template>
 <style scoped>
 select,
-.input {
+input:not([type='checkbox']) {
   width: 100%;
+}
+
+.note {
+  margin-top: 4px;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 5px 0;
+}
+
+.tools label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 </style>

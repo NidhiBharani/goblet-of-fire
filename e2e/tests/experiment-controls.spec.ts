@@ -27,8 +27,9 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
 
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByLabel('Name').fill('Controlled run');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Controlled run');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = region('Configs');
   await configs.getByLabel('Baseline').selectOption('Script tools, version 1');
   await configs.getByRole('button', { name: 'Add config' }).click();

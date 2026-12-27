@@ -1,12 +1,15 @@
 <script setup lang="ts" generic="Item">
 import { Check } from '@lucide/vue';
-defineProps<{
+const props = defineProps<{
   label: string;
   items: Item[];
   itemKey: (item: Item) => string | number;
-  selected: Item;
+  /** None is marked while a new one is made. */
+  selected?: Item;
 }>();
 const emit = defineEmits<{ choose: [item: Item] }>();
+const isSelected = (item: Item) =>
+  props.selected !== undefined && props.itemKey(item) === props.itemKey(props.selected);
 </script>
 <template>
   <div class="choices" role="group" :aria-label="label">
@@ -14,10 +17,10 @@ const emit = defineEmits<{ choose: [item: Item] }>();
       v-for="item in items"
       :key="itemKey(item)"
       type="button"
-      :aria-pressed="itemKey(item) === itemKey(selected)"
+      :aria-pressed="isSelected(item)"
       @click="emit('choose', item)"
     >
-      <Check v-if="itemKey(item) === itemKey(selected)" :size="14" aria-hidden="true" />
+      <Check v-if="isSelected(item)" :size="14" aria-hidden="true" />
       <slot name="item" :item />
     </button>
   </div>

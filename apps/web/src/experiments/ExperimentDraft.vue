@@ -28,7 +28,7 @@ import { useUnsavedDrafts } from './unsaved-drafts';
  * What the tabs of a plan share: the head, the tabs and the form that saves a draft whole. The page
  * waits for everything a plan can be made of, and hands it to the tab. A locked plan is only read.
  */
-const props = defineProps<{ projectId: string; experimentId: string }>();
+const props = defineProps<{ projectId: string; experimentId: string; note: string }>();
 const session = useSession();
 const drafts = useUnsavedDrafts();
 const router = useRouter();
@@ -253,7 +253,7 @@ const problem = computed(() =>
   <template v-if="experiment && draft">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
       <template v-if="isDraft">
-        <span v-if="mayChange" class="muted">The plan locks when the run starts.</span>
+        <span v-if="mayChange" class="muted">{{ note }}</span>
         <span v-else class="muted">
           Only its owner, {{ experiment.owner.name }}, or an admin can change it.
         </span>
@@ -310,6 +310,7 @@ const problem = computed(() =>
         <slot :draft :parts :changed-versions :review :estimate :may-change :changed />
       </fieldset>
     </form>
+    <LoadingState v-else-if="!problem">Loading the plan…</LoadingState>
     <slot
       v-if="review && parts"
       name="after"

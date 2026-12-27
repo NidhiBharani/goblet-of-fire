@@ -3,33 +3,34 @@ import type { SpendingCap } from '@goblet/api/plan';
 import { sayCap, sayUsd } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
 import ShareBar from '../ui/charts/ShareBar.vue';
+import { sayTokens } from './estimate-words';
 
-/** What was or would be spent, led by the unit of the cap, and how much of the cap that is. */
+/** What is spent or expected, against the cap. The unit of the cap comes first. */
 const props = defineProps<{
   cap: SpendingCap | null;
   costUsd: number | null;
   tokens: number | null;
   share: number | null;
 }>();
-const spent = computed(() => {
+const figures = computed(() => {
   const cost = props.costUsd === null ? 'Cost unknown' : sayUsd(props.costUsd);
-  const tokens =
-    props.tokens === null
-      ? 'Tokens unknown'
-      : `${Math.round(props.tokens).toLocaleString('en')} tokens`;
+  const tokens = props.tokens === null ? 'Tokens unknown' : sayTokens(props.tokens);
   return props.cap?.unit === 'tokens'
-    ? { first: tokens, then: cost }
-    : { first: cost, then: tokens };
+    ? { first: tokens, other: cost }
+    : { first: cost, other: tokens };
 });
 </script>
+
 <template>
-  <div class="stack">
-    <div class="usage">
+  <div class="usage">
+    <div class="split">
       <span
-        ><b>{{ spent.first }}</b>
-        <span class="muted">{{ cap ? ` of ${sayCap(cap)} cap` : ' · No spending cap' }}</span></span
+        ><b>{{ figures.first }}</b
+        ><span class="muted">{{
+          cap ? ` of ${sayCap(cap)} cap` : ' · No spending cap'
+        }}</span></span
       >
-      <span v-if="cap">{{
+      <span v-if="cap" class="muted">{{
         share === null
           ? 'Share unknown'
           : share.toLocaleString('en', { style: 'percent', maximumFractionDigits: 1 })
@@ -37,27 +38,31 @@ const spent = computed(() => {
     </div>
     <ShareBar
       v-if="cap && share !== null"
+      :share="Math.min(1, share)"
       thin
-      :share
       :colour="share >= 1 ? 'var(--bad-solid)' : undefined"
     />
-    <p class="muted">{{ spent.then }}</p>
+    <div class="split muted">
+      <span>{{ figures.other }}</span>
+      <!-- What stands opposite the second figure, such as the duration. -->
+      <slot />
+    </div>
   </div>
 </template>
+
 <style scoped>
-.stack {
+.usage {
+  display: grid;
   gap: 6px;
 }
 
-.usage {
-  display: flex;
-  flex-wrap: wrap;
+.split {
   align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 8px;
+  gap: 2px 12px;
 }
 
 b {
   font-size: 15px;
+  line-height: 1.35;
 }
 </style>

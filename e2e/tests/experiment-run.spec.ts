@@ -22,8 +22,9 @@ async function saveDraft(
   const { compared, agent, tasks: names, trials } = draft;
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByLabel('Name').fill(draft.name ?? compared);
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill(draft.name ?? compared);
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 
   const configs = region(page, 'Configs');
@@ -109,7 +110,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
       '—',
       'Running',
       '—',
-      'Engineer',
+      /Engineer$/,
       '$0.00',
       '—',
       'Duplicate',
@@ -148,7 +149,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
         '—',
         'Completed',
         'No verdict, 1 main task',
-        'Engineer',
+        /Engineer$/,
         /^(Unknown|\$)/,
         /\d{4}/,
         'Duplicate',

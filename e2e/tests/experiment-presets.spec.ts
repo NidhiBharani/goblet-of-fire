@@ -8,8 +8,9 @@ test('an engineer fills in a plan from a preset, and one that misses something c
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill('From a preset');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('From a preset');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   const agents = region(page, 'Agents');
   await agents.getByLabel('Shop assistant').check();
   await agents.getByLabel('Code helper').check();

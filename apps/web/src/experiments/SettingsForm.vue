@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import JudgeSettings from './JudgeSettings.vue';
+import type { ConfigVersionAnswer } from '@goblet/api/config';
 import { confidenceLevels, resultGroupings, type Plan } from '@goblet/api/plan';
 import type { LimitsInForce, numberLimits } from '@goblet/api/experiment-limits';
 import type { PlanReview } from '@goblet/api/plan-review';
@@ -13,23 +13,43 @@ import {
 import { whoSet } from '@goblet/api/over-limit';
 import { measureNames, measureSchema, type TaskVersionSummary } from '@goblet/api/task';
 import { computed } from 'vue';
-import StateBadge from '../ui/StateBadge.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
+import JudgeSettings from './JudgeSettings.vue';
 import SpendingCapField from './SpendingCapField.vue';
 import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
 const props = defineProps<{
   defaults?: boolean;
-  configs: import('@goblet/api/config').ConfigVersionAnswer[];
+  configs: ConfigVersionAnswer[];
   basis: Omit<SettingsBasis, 'tasks'> & { tasks: TaskVersionSummary[] };
   limits: LimitsInForce;
   review: PlanReview;
 }>();
 const plan = defineModel<Plan>('plan', { required: true });
 
+type Named<Key extends keyof Plan['inspection']> = {
+  value: Plan['inspection'][Key];
+  name: string;
+}[];
 const levels = confidenceLevels.map((value) => ({ value, name: `${String(value)}%` }));
 const groupings = resultGroupings.map((value) => ({ value, name: groupingNames[value] }));
+
+const traceDetails: Named<'traceDetail'> = [
+  { value: 'full', name: 'Full' },
+  { value: 'without_tool_output', name: 'Without tool output' },
+];
+const retainedFiles: Named<'retainedFiles'> = [
+  { value: 'every_changed_file', name: 'All changed' },
+  { value: 'failed_trials', name: 'Failed only' },
+  { value: 'none', name: 'None' },
+];
+const onOrOff = [
+  { value: 'off', name: 'Off' },
+  { value: 'on', name: 'On' },
+];
 
 /** All tasks of the chosen agents, or those of them that measure one thing. */
 const taskChoices = computed(() => {
@@ -104,8 +124,203 @@ function resetAll(): void {
 </script>
 
 <template>
-  <div v-if="!defaults" class="bar">
-    <p class="muted">These settings apply to this experiment only.</p>
+  <div :class="defaults ? 'stack' : 'columns even'">
+    <div class="column">
+      <AppCard title="Trials and tasks">
+        <div>
+          <SettingRow
+            v-if="!defaults"
+            setting="tasksUsed"
+            :review="review"
+            @reset="reset('tasksUsed')"
+          >
+            <span v-if="plan.agentIds.length === 0" class="muted">No agent chosen</span>
+            <ChoiceButtons v-else :choices="taskChoices" :chosen="chosenTasks" @choose="useTasks" />
+          </SettingRow>
+          <SettingRow
+            v-slot="{ labelledBy }"
+            setting="trialsPerMainTask"
+            :review="review"
+            @reset="reset('trialsPerMainTask')"
+          >
+            <input
+              v-model.number="plan.trialsPerTask.main"
+              type="number"
+              min="1"
+              step="1"
+              required
+              :aria-labelledby="labelledBy"
+            />
+          </SettingRow>
+          <SettingRow
+            v-slot="{ labelledBy }"
+            setting="trialsPerOtherTask"
+            :review="review"
+            @reset="reset('trialsPerOtherTask')"
+          >
+            <input
+              v-model.number="plan.trialsPerTask.other"
+              type="number"
+              min="1"
+              step="1"
+              required
+              :aria-labelledby="labelledBy"
+            />
+          </SettingRow>
+        </div>
+      </AppCard>
+      <AppCard title="Analysis">
+        <div>
+          <JudgeSettings v-model="plan" :configs />
+          <button
+            v-if="
+              !defaults &&
+              basis.projectDefaults &&
+              (plan.analysis.judgeModelEntryId !==
+                basis.projectDefaults.analysis.judgeModelEntryId ||
+                plan.analysis.rubricPassMark !== basis.projectDefaults.analysis.rubricPassMark)
+            "
+            class="link"
+            type="button"
+            @click="
+              plan.analysis.judgeModelEntryId = basis.projectDefaults.analysis.judgeModelEntryId;
+              plan.analysis.rubricPassMark = basis.projectDefaults.analysis.rubricPassMark;
+            "
+          >
+            Changed · Reset judge and pass mark
+          </button>
+          <SettingRow setting="confidenceLevel" :review="review" @reset="reset('confidenceLevel')">
+            <ChoiceButtons
+              :choices="levels"
+              :chosen="plan.analysis.confidenceLevel"
+              @choose="plan.analysis.confidenceLevel = $event"
+            />
+          </SettingRow>
+          <SettingRow
+            v-slot="{ labelledBy }"
+            setting="minimumDifference"
+            unit="points"
+            hint="0 counts every difference"
+            :review="review"
+            @reset="reset('minimumDifference')"
+          >
+            <input
+              v-model.number="minimumDifference"
+              type="number"
+              min="0"
+              max="100"
+              step="any"
+              required
+              :aria-labelledby="labelledBy"
+            />
+          </SettingRow>
+          <SettingRow
+            v-slot="{ labelledBy }"
+            setting="maximumUnscored"
+            unit="%"
+            hint="Above it a config gets no verdict"
+            :review="review"
+            @reset="reset('maximumUnscored')"
+          >
+            <input
+              v-model.number="plan.analysis.maximumUnscored"
+              type="number"
+              min="0"
+              max="100"
+              step="any"
+              required
+              :aria-labelledby="labelledBy"
+            />
+          </SettingRow>
+          <SettingRow setting="groupBy" :review="review" @reset="reset('groupBy')">
+            <ChoiceButtons
+              :choices="groupings"
+              :chosen="plan.analysis.groupBy"
+              @choose="plan.analysis.groupBy = $event"
+            />
+          </SettingRow>
+        </div>
+      </AppCard>
+      <AppCard v-if="!defaults" title="Inspection">
+        <div>
+          <SettingRow setting="traceDetail" :review="review" @reset="reset('traceDetail')">
+            <ChoiceButtons
+              :choices="traceDetails"
+              :chosen="plan.inspection.traceDetail"
+              @choose="plan.inspection.traceDetail = $event"
+            />
+          </SettingRow>
+          <SettingRow setting="retainedFiles" :review="review" @reset="reset('retainedFiles')">
+            <ChoiceButtons
+              :choices="retainedFiles"
+              :chosen="plan.inspection.retainedFiles"
+              @choose="plan.inspection.retainedFiles = $event"
+            />
+          </SettingRow>
+          <SettingRow
+            setting="suggestFailureCauses"
+            hint="A person assigns the cause"
+            :review="review"
+            @reset="reset('suggestFailureCauses')"
+          >
+            <ChoiceButtons
+              :choices="onOrOff"
+              :chosen="plan.inspection.suggestFailureCauses ? 'on' : 'off'"
+              @choose="plan.inspection.suggestFailureCauses = $event === 'on'"
+            />
+          </SettingRow>
+        </div>
+      </AppCard>
+    </div>
+    <AppCard title="Execution">
+      <div>
+        <SettingRow
+          v-for="{ setting, unit, limit, min, max, step } in amounts"
+          :key="setting"
+          v-slot="{ labelledBy }"
+          :setting="setting"
+          :unit="unit"
+          :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
+          :review="review"
+          @reset="reset(setting)"
+        >
+          <input
+            v-model.number="plan.execution[setting]"
+            type="number"
+            :min="min ?? 0"
+            :max="max"
+            :step="step ?? 'any'"
+            required
+            :aria-labelledby="labelledBy"
+          />
+        </SettingRow>
+        <SettingRow setting="spendingCap" :review="review" @reset="reset('spendingCap')">
+          <SpendingCapField v-model="plan.execution.spendingCap" />
+        </SettingRow>
+        <SettingRow
+          setting="addresses"
+          :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
+          :review="review"
+          @reset="reset('addresses')"
+        >
+          <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
+          <div v-else class="addresses">
+            <label v-for="address in addressChoices" :key="address">
+              <input v-model="plan.execution.addresses" type="checkbox" :value="address" />
+              {{ address }}
+            </label>
+          </div>
+        </SettingRow>
+      </div>
+    </AppCard>
+  </div>
+  <AppNote v-if="review.limitations.length > 0" tone="warn" role="region" aria-label="Limitations">
+    <b>Less strict than the default.</b> Listed as a limitation on the report.
+    <ul>
+      <li v-for="limitation in review.limitations" :key="limitation">{{ limitation }}</li>
+    </ul>
+  </AppNote>
+  <div>
     <button
       class="button"
       type="button"
@@ -115,261 +330,10 @@ function resetAll(): void {
       Reset all
     </button>
   </div>
-  <dl v-if="!defaults" class="card figures">
-    <div>
-      <dt>Trials</dt>
-      <dd>{{ review.trialCount.toLocaleString('en') }}</dd>
-    </div>
-    <div>
-      <dt>Overrides</dt>
-      <dd>{{ review.overrides.length }}</dd>
-    </div>
-  </dl>
-  <div :class="defaults ? 'stack' : 'groups'">
-    <section class="card" aria-labelledby="trials-and-tasks">
-      <h2 id="trials-and-tasks">Trials and tasks</h2>
-      <SettingRow v-if="!defaults" setting="tasksUsed" :review="review" @reset="reset('tasksUsed')">
-        <span v-if="plan.agentIds.length === 0" class="muted">No agent chosen</span>
-        <ChoiceButtons v-else :choices="taskChoices" :chosen="chosenTasks" @choose="useTasks" />
-      </SettingRow>
-      <SettingRow
-        v-slot="{ labelledBy }"
-        setting="trialsPerMainTask"
-        :review="review"
-        @reset="reset('trialsPerMainTask')"
-      >
-        <input
-          v-model.number="plan.trialsPerTask.main"
-          class="input"
-          type="number"
-          min="1"
-          step="1"
-          required
-          :aria-labelledby="labelledBy"
-        />
-      </SettingRow>
-      <SettingRow
-        v-slot="{ labelledBy }"
-        setting="trialsPerOtherTask"
-        :review="review"
-        @reset="reset('trialsPerOtherTask')"
-      >
-        <input
-          v-model.number="plan.trialsPerTask.other"
-          class="input"
-          type="number"
-          min="1"
-          step="1"
-          required
-          :aria-labelledby="labelledBy"
-        />
-      </SettingRow>
-    </section>
-    <section v-if="!defaults" class="card" aria-labelledby="inspection">
-      <h2 id="inspection">Inspection</h2>
-      <SettingRow
-        setting="traceDetail"
-        :review="review"
-        @reset="reset('traceDetail')"
-        v-slot="{ labelledBy }"
-      >
-        <select :aria-labelledby="labelledBy" v-model="plan.inspection.traceDetail">
-          <option value="full">Full</option>
-          <option value="without_tool_output">Without tool output</option>
-        </select>
-      </SettingRow>
-      <SettingRow
-        setting="retainedFiles"
-        :review="review"
-        @reset="reset('retainedFiles')"
-        v-slot="{ labelledBy }"
-      >
-        <select :aria-labelledby="labelledBy" v-model="plan.inspection.retainedFiles">
-          <option value="every_changed_file">Every changed file</option>
-          <option value="failed_trials">Failed trials only</option>
-          <option value="none">None</option>
-        </select>
-      </SettingRow>
-      <SettingRow
-        setting="suggestFailureCauses"
-        :review="review"
-        @reset="reset('suggestFailureCauses')"
-        v-slot="{ labelledBy }"
-      >
-        <select :aria-labelledby="labelledBy" v-model="plan.inspection.suggestFailureCauses">
-          <option :value="false">Off</option>
-          <option :value="true">On</option>
-        </select>
-      </SettingRow>
-    </section>
-    <section class="card" aria-labelledby="execution">
-      <h2 id="execution">Execution</h2>
-      <SettingRow
-        v-for="{ setting, unit, limit, min, max, step } in amounts"
-        :key="setting"
-        v-slot="{ labelledBy }"
-        :setting="setting"
-        :unit="unit"
-        :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
-        :review="review"
-        @reset="reset(setting)"
-      >
-        <input
-          v-model.number="plan.execution[setting]"
-          class="input"
-          type="number"
-          :min="min ?? 0"
-          :max="max"
-          :step="step ?? 'any'"
-          required
-          :aria-labelledby="labelledBy"
-        />
-      </SettingRow>
-      <SettingRow setting="spendingCap" :review="review" @reset="reset('spendingCap')">
-        <SpendingCapField v-model="plan.execution.spendingCap" />
-      </SettingRow>
-      <SettingRow
-        setting="addresses"
-        :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
-        :review="review"
-        @reset="reset('addresses')"
-      >
-        <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
-        <div v-else class="addresses">
-          <label v-for="address in addressChoices" :key="address">
-            <input v-model="plan.execution.addresses" type="checkbox" :value="address" />
-            {{ address }}
-          </label>
-        </div>
-      </SettingRow>
-    </section>
-    <section class="card" aria-labelledby="analysis">
-      <h2 id="analysis">Analysis</h2>
-      <JudgeSettings v-model="plan" :configs />
-      <button
-        v-if="
-          !defaults &&
-          basis.projectDefaults &&
-          (plan.analysis.judgeModelEntryId !== basis.projectDefaults.analysis.judgeModelEntryId ||
-            plan.analysis.rubricPassMark !== basis.projectDefaults.analysis.rubricPassMark)
-        "
-        class="link"
-        type="button"
-        @click="
-          plan.analysis.judgeModelEntryId = basis.projectDefaults.analysis.judgeModelEntryId;
-          plan.analysis.rubricPassMark = basis.projectDefaults.analysis.rubricPassMark;
-        "
-      >
-        Changed · Reset judge and pass mark
-      </button>
-      <SettingRow setting="confidenceLevel" :review="review" @reset="reset('confidenceLevel')">
-        <ChoiceButtons
-          :choices="levels"
-          :chosen="plan.analysis.confidenceLevel"
-          @choose="plan.analysis.confidenceLevel = $event"
-        />
-      </SettingRow>
-      <SettingRow
-        v-slot="{ labelledBy }"
-        setting="minimumDifference"
-        unit="points"
-        hint="0 counts every difference"
-        :review="review"
-        @reset="reset('minimumDifference')"
-      >
-        <input
-          v-model.number="minimumDifference"
-          class="input"
-          type="number"
-          min="0"
-          max="100"
-          step="any"
-          required
-          :aria-labelledby="labelledBy"
-        />
-      </SettingRow>
-      <SettingRow
-        v-slot="{ labelledBy }"
-        setting="maximumUnscored"
-        unit="%"
-        hint="Above it a config gets no verdict"
-        :review="review"
-        @reset="reset('maximumUnscored')"
-      >
-        <input
-          v-model.number="plan.analysis.maximumUnscored"
-          class="input"
-          type="number"
-          min="0"
-          max="100"
-          step="any"
-          required
-          :aria-labelledby="labelledBy"
-        />
-      </SettingRow>
-      <SettingRow setting="groupBy" :review="review" @reset="reset('groupBy')">
-        <ChoiceButtons
-          :choices="groupings"
-          :chosen="plan.analysis.groupBy"
-          @choose="plan.analysis.groupBy = $event"
-        />
-      </SettingRow>
-    </section>
-  </div>
-  <section v-if="review.limitations.length > 0" class="card stack" aria-labelledby="limitations">
-    <h2 id="limitations">Limitations</h2>
-    <ul>
-      <li v-for="limitation in review.limitations" :key="limitation">
-        <StateBadge tone="warn">Less strict</StateBadge>
-        {{ limitation }}
-      </li>
-    </ul>
-  </section>
 </template>
 
 <style scoped>
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 20px;
-}
-
-.figures {
-  display: flex;
-  margin: 0;
-  padding: 0;
-}
-
-.figures > div {
-  flex: 1;
-  padding: 11px 14px 12px;
-}
-
-.figures > div + div {
-  border-left: 1px solid var(--border);
-}
-
-dt {
-  color: var(--muted);
-}
-
-dd {
-  margin: 2px 0 0;
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.groups {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 14px;
-}
-
-.input {
+input[type='number'] {
   width: 84px;
 }
 
@@ -386,24 +350,7 @@ dd {
 }
 
 ul {
-  display: grid;
-  gap: 7px;
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-li {
-  display: grid;
-  grid-template-columns: 100px minmax(0, 1fr);
-  align-items: start;
-  justify-items: start;
-  gap: 10px;
-}
-
-@media (max-width: 1100px) {
-  .groups {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  padding-left: 18px;
 }
 </style>

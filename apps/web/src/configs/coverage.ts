@@ -1,6 +1,6 @@
 import { coverageSchema, type ConfigSettings } from '@goblet/api/config';
-
 import { useAnswer } from '../api/use-answer';
+import { harnessName, inWords } from '../ui/words';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 
 export function useCoverage(projectId: string) {
@@ -11,27 +11,42 @@ export function useCoverage(projectId: string) {
   );
 }
 export type ProfileName = { id: string; name: string; number: number; seeded: boolean };
+/** A profile that is not among them, as while they are read, has no name to show. */
 export function profileName(id: string, profiles: ProfileName[]) {
   const p = profiles.find((p) => p.id === id);
-  return p ? p.name + ' v' + String(p.number) : id;
+  return p ? p.name + ' v' + String(p.number) : 'Named profile';
 }
+
+export const memoryNames: Record<ConfigSettings['memoryMode'], string> = {
+  on: 'On',
+  on_from_seed: 'On, from seed',
+  shared: 'Shared',
+  off: 'Off',
+};
+export const skillNames: Record<ConfigSettings['skills'], string> = {
+  own_and_profile: 'Own and profile',
+  profile_only: 'Profile only',
+  off: 'Off',
+};
+const valueNames: Record<string, string> = { ...memoryNames, ...skillNames };
+
+/** The value of a part of a config as a person reads it. */
 export function shown(
   part: string,
   value: ConfigSettings[keyof ConfigSettings],
   profiles: ProfileName[],
 ): string {
   if (value === null) return part === 'tools' ? 'Harness defaults without web' : 'Model default';
-  if (Array.isArray(value)) return value.join(', ').replaceAll('_', ' ') || 'None';
-  if (typeof value === 'object')
-    return value.mode === 'named'
-      ? profileName(value.profileVersionId, profiles)
-      : 'Each agent’s own' +
-          (value.versions.length
-            ? ' · ' +
-              value.versions.map((v) => profileName(v.profileVersionId, profiles)).join(', ')
-            : '');
+  if (Array.isArray(value)) return inWords(value.join(', ')) || 'None';
+  if (typeof value === 'object') {
+    if (value.mode === 'named') return profileName(value.profileVersionId, profiles);
+    const known = value.versions
+      .filter((v) => profiles.some((p) => p.id === v.profileVersionId))
+      .map((v) => profileName(v.profileVersionId, profiles));
+    return 'Each agent’s own' + (known.length ? ': ' + known.join(', ') : '');
+  }
   if (typeof value === 'number') return value.toLocaleString('en', { maximumFractionDigits: 10 });
-  return part === 'model' || part === 'harness' || part === 'harnessVersion'
-    ? value
-    : value.replaceAll('_', ' ');
+  if (part === 'harness') return harnessName(value);
+  if (part === 'memoryMode' || part === 'skills') return valueNames[value] ?? inWords(value);
+  return part === 'model' || part === 'harnessVersion' ? value : inWords(value);
 }
