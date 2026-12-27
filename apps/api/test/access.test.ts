@@ -166,6 +166,14 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/results`),
   },
+  'GET /api/projects/:projectId/experiments/:experimentId/results/exploratory': {
+    permission: 'experiment.view',
+    at: inProject(
+      ({ experimentId, configVersionId }) =>
+        `experiments/${experimentId}/results/exploratory?baselineId=${configVersionId}&configVersionId=${configVersionId}`,
+    ),
+    refusedWith: 409,
+  },
   // A draft has none.
   'GET /api/projects/:projectId/experiments/:experimentId/statistical-calibration': {
     permission: 'experiment.view',

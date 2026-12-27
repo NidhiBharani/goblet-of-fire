@@ -3,7 +3,11 @@ import type { ComparisonOutcome } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
-import { resultsSchema, type Results } from '../src/experiments/results.schema.js';
+import {
+  exploratoryResultsSchema,
+  resultsSchema,
+  type Results,
+} from '../src/experiments/results.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
@@ -125,6 +129,62 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     ],
     main_tasks: { tasks: 10, baseline_pass_rate: 0, config_pass_rate: 1 },
   });
+
+  // The two compared configs were never planned against each other. Even a gap this
+  // large gets no verdict, and asking for it changes nothing about the stored results.
+  const [one, two] = plan.compared;
+  if (!one || !two || !plan.baselineId) throw new Error('Missing configs');
+  const explore = (base: string, config: string) =>
+    platform.admin.call(
+      'GET',
+      `${address}/results/exploratory?baselineId=${base}&configVersionId=${config}`,
+    );
+  const pair = await explore(one.configVersionId, two.configVersionId);
+  expect(pair.status).toBe(200);
+  const figures = exploratoryResultsSchema.parse(pair.body);
+  expect(figures).toMatchObject({
+    exploratory: true,
+    baselineId: one.configVersionId,
+    comparison: { configVersionId: two.configVersionId, differences: ['harnessVersion', 'model'] },
+    awaitingDiagnosis: 2,
+    countedAsFailures: {
+      method: { seed: 7, comparisons: 0 },
+      comparisons: [
+        {
+          verdict: 'no_verdict',
+          stopped_by: [{ rule: 'not_planned' }],
+          main_tasks: {
+            tasks: 11,
+            baseline_pass_rate: 10 / 11,
+            config_pass_rate: 0,
+            interval: { level: 0.95 },
+            corrected_p_value: null,
+          },
+        },
+      ],
+    },
+    leftOut: {
+      comparisons: [
+        {
+          verdict: 'no_verdict',
+          main_tasks: { tasks: 10, baseline_pass_rate: 1, config_pass_rate: 0, points: -100 },
+        },
+      ],
+    },
+  });
+  expect(figures.leftOut.comparisons[0]?.tasks.map((task) => task.difference)).toEqual(
+    Array(10).fill(-1),
+  );
+  expect(await explore(one.configVersionId, two.configVersionId)).toEqual(pair);
+  expect((await explore(plan.baselineId, plan.baselineId)).status).toBe(400);
+  expect((await explore(one.configVersionId, one.configVersionId)).status).toBe(400);
+  expect((await explore(two.configVersionId, plan.baselineId)).status).toBe(400);
+  const another = await makeDraft(platform.admin, platform.project, {
+    main: ['Slow check'],
+    baseline: 'Second model and build',
+  });
+  const outside = await readExperiment(platform.admin, another);
+  expect((await explore(one.configVersionId, outside.plan.baselineId ?? '')).status).toBe(400);
 
   // What was stored is what is read, each time.
   expect(await waitForResults(address)).toEqual({

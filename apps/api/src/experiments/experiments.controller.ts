@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
@@ -16,7 +16,12 @@ import {
   type Start,
 } from './experiment.schema.js';
 import { Experiments } from './experiments.js';
-import type { Results } from './results.schema.js';
+import {
+  exploratoryPairSchema,
+  type ExploratoryPair,
+  type ExploratoryResults,
+  type Results,
+} from './results.schema.js';
 import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
@@ -106,6 +111,16 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<Results> {
     return this.experiments.readResults(projectId, id);
+  }
+
+  @Get(':experimentId/results/exploratory')
+  @Needs('experiment.view', projectInAddress)
+  async exploratory(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Query({ schema: exploratoryPairSchema }) pair: ExploratoryPair,
+  ): Promise<ExploratoryResults> {
+    return this.experiments.explore(projectId, id, pair);
   }
 
   /** Refused for a draft, as its design can still change. */

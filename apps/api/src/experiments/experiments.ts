@@ -1,6 +1,8 @@
 import { randomInt } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   HttpStatus,
   Inject,
   Injectable,
@@ -34,8 +36,10 @@ import {
   readStoredCalibration,
   type StatisticalCalibrationAnswer,
 } from './statistical-calibration.schema.js';
-import type { Results } from './results.schema.js';
-import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import { readComparisonRequest } from './comparison-request.js';
+import { workOutResults } from './work-out-results.js';
+import type { ExploratoryPair, ExploratoryResults, Results } from './results.schema.js';
+import { describeComparison, reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -143,6 +147,51 @@ export class Experiments {
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
     };
+  }
+
+  async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { state: true, plan: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    if (experiment.state !== 'completed') {
+      throw new ConflictException('Compare other configs once the experiment is completed.');
+    }
+    // Every pair involving the original baseline was already planned, in either order.
+    const ids = planSchema.parse(experiment.plan).compared.map((one) => one.configVersionId);
+    const { baselineId, configVersionId } = pair;
+    if (
+      baselineId === configVersionId ||
+      !ids.includes(baselineId) ||
+      !ids.includes(configVersionId)
+    ) {
+      throw new BadRequestException(
+        'Choose two different configs compared with the baseline in this experiment.',
+      );
+    }
+    const versions = await readConfigVersions(this.database, {
+      id: { in: [baselineId, configVersionId] },
+    });
+    const baseline = versions.find((one) => one.versionId === baselineId);
+    const version = versions.find((one) => one.versionId === configVersionId);
+    if (!baseline || !version) throw noSuchExperiment();
+    const request = await readComparisonRequest(this.database, id, pair);
+    try {
+      const results = await workOutResults(this.settings.gradingUrl, request);
+      return {
+        exploratory: true,
+        baselineId,
+        comparison: describeComparison(baseline, version),
+        ...results,
+      };
+    } catch {
+      throw new ServiceUnavailableException(
+        'The grading service could not compare this pair. Try again later.',
+      );
+    }
   }
 
   /** How far the statistical calibration of an experiment's design is, and what it says once it is there. */
