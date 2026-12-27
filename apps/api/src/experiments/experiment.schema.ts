@@ -208,6 +208,7 @@ export const experimentSchema = experimentSummarySchema.extend({
     .nullable(),
   plan: planSchema,
   review: planReviewSchema,
+  defaultJudgeId: z.string().nullable().optional(),
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,
   projectDefaults: planSchema

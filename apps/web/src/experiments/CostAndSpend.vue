@@ -91,7 +91,13 @@ const list = new Intl.ListFormat('en-GB');
           <tr>
             <th scope="row">Judge</th>
             <td class="number muted">
-              {{ spend.none.includes('Judge') ? 'None' : 'Not estimated' }}
+              {{
+                spend.judge.estimatedUsd !== undefined
+                  ? dollars(spend.judge.estimatedUsd)
+                  : spend.none.includes('Judge')
+                    ? 'None'
+                    : 'Not estimated'
+              }}
             </td>
             <td class="number">
               <template v-if="spend.none.includes('Judge')">None</template>

@@ -72,6 +72,14 @@ const time = computed(() => {
             <p class="muted">{{ source }}</p>
           </dd>
         </template>
+        <template v-if="estimate.judge">
+          <dt>Judge</dt>
+          <dd>
+            {{ counted(estimate.judge.calls, 'rubric reply') }} × (1,000 input + 500 output tokens)
+            =
+            {{ estimate.judge.costUsd === null ? 'Price unknown' : sayUsd(estimate.judge.costUsd) }}
+          </dd>
+        </template>
         <dt>Duration</dt>
         <dd>{{ time }}</dd>
       </dl>

@@ -172,6 +172,18 @@ test('only people label the calibration set, and only an eligible real model sco
     ],
   });
 
+  const draftForJudge = await readExperiment(admin, address);
+  expect(draftForJudge.estimate?.judge).toMatchObject({
+    calls: 2,
+    inputTokens: 2000,
+    outputTokens: 1000,
+    modelEntryId: id,
+  });
+  draftForJudge.plan.prices[id] = { inputUsdPerMillion: 1, outputUsdPerMillion: 3 };
+  expect(
+    (await admin.call('PUT', address, { name: draftForJudge.name, plan: draftForJudge.plan }))
+      .status,
+  ).toBe(200);
   const review = (await readExperiment(admin, address)).review;
   expect(review.readiness.some((r) => r.state === 'warning' && r.text.includes('family'))).toBe(
     true,
@@ -192,6 +204,10 @@ test('only people label the calibration set, and only an eligible real model sco
     address + '/results',
     (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
   );
+  expect((await admin.call('GET', address + '/results/spend')).body).toMatchObject({
+    judge: { estimatedUsd: 0.005 },
+    estimate: { judge: { calls: 2, costUsd: 0.005 } },
+  });
   const warnings: unknown = expect.arrayContaining([
     expect.stringContaining('family'),
     expect.stringContaining('80%'),
