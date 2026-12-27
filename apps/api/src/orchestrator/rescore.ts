@@ -83,6 +83,6 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
   const results = await workOutResults(settings.gradingUrl, request);
   await db.scoreVersion.update({
     where: { id },
-    data: { state: 'completed', results: toJson(results) },
+    data: { state: 'completed', scoredAt: new Date(), results: toJson(results) },
   });
 }

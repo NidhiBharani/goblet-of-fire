@@ -175,3 +175,16 @@ test('earlier trials still have their check evidence', async () => {
     body: { result: 'passed', checkResults: [{ found: '42', outcome: 'passed' }] },
   });
 });
+
+test('a failed trial from before failure labels gets one rule label', async () => {
+  for (let i = 0; i < 2; i++) {
+    const read = await admin.call(
+      'GET',
+      '/api/projects/' + sampleProject.id + '/trials/00000000-0000-4000-8000-000000000075',
+    );
+    expect(read.body).toMatchObject({
+      category: 'harness_crash',
+      labels: [{ source: 'rule', category: 'harness_crash' }],
+    });
+  }
+});

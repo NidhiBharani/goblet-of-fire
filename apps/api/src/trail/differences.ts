@@ -84,6 +84,15 @@ export function differences(
   b: SourceVersion,
   answers: boolean,
 ): PartDifference[] {
+  if (b.kind === 'diagnosis')
+    return [
+      {
+        part: 'settings',
+        name: 'Cause',
+        before: text(a?.content['cause']),
+        after: text(b.content['cause']),
+      },
+    ];
   if (b.config) {
     if (a?.config) return configChanges(compareConfigs(a.config, b.config).differences);
     const { harness, model, settings } = b.config;
