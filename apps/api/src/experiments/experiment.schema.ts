@@ -34,11 +34,20 @@ const nameSchema = typedText.pipe(
 );
 
 /** What `POST /api/projects/:projectId/experiments` takes. */
-export const newExperimentSchema = z.strictObject({ name: nameSchema });
+export const newExperimentSchema = z.strictObject({
+  name: nameSchema,
+  savedSetupId: z.guid().optional(),
+});
 export type NewExperiment = z.infer<typeof newExperimentSchema>;
 
 /** What making an experiment, from nothing or as a copy, answers. */
-export const madeExperimentSchema = z.object({ id: z.string() });
+export const notMatchedSchema = z.array(
+  z.object({ part: z.string(), name: z.string(), reason: z.string() }),
+);
+export const madeExperimentSchema = z.object({
+  id: z.string(),
+  notMatched: notMatchedSchema.optional(),
+});
 export type MadeExperiment = z.infer<typeof madeExperimentSchema>;
 
 const experimentSummarySchema = z.object({
@@ -178,6 +187,14 @@ const lockSchema = z.object({
 
 /** What the routes of one experiment answer. No part of it says how many trials passed. */
 export const experimentSchema = experimentSummarySchema.extend({
+  follows: z.object({ id: z.string(), name: z.string() }).nullable(),
+  earlierExperiments: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      verdicts: experimentListSchema.element.shape.verdicts,
+    }),
+  ),
   taskSetVersion: z
     .object({
       id: z.string(),
@@ -190,6 +207,11 @@ export const experimentSchema = experimentSummarySchema.extend({
   review: planReviewSchema,
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,
+  projectDefaults: planSchema
+    .pick({ execution: true, analysis: true, trialsPerTask: true })
+    .strip()
+    .nullable()
+    .optional(),
   /** In a draft, the inputs for estimatePlan, by config version id. */
   trialAverages: z.record(z.string(), averagesSchema).nullable(),
   /** As calculated at lock, or the current estimate for a draft. */

@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { randomUUID } from 'node:crypto';
 import {
   Body,
@@ -110,6 +111,7 @@ export class ReviewsController {
       if (v.validation?.state !== 'passed') throw new ConflictException('Pass validation first.');
       if (caller.id !== v.authorId && !caller.admin) throw new ForbiddenException();
       const mode = v.task.reviewMode;
+      if (mode === 'ai_only' || mode === 'ai_and_human') await admitSpend(tx, projectId);
       if (mode === 'none') throw new ConflictException('Use Mark as ready.');
       const failed = await tx.taskReview.findFirst({ where: { versionId, state: 'ai_failed' } });
       if (v.state?.state !== 'draft' && !failed)

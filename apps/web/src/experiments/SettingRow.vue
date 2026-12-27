@@ -16,6 +16,7 @@ const emit = defineEmits<{ reset: [] }>();
 
 const sourceNames = {
   'platform default': 'Platform default',
+  project: 'Project',
   'baseline config': 'Baseline config',
   'this experiment': 'This experiment',
 };

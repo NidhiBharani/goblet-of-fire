@@ -116,7 +116,7 @@ export async function makeReport(
     spend: e.lock ? await experiments.spend(projectId, id) : null,
     chosenTrials,
     overrides,
-    limitations: await limitations(db, projectId, e, results, unscored),
+    ...(await limitations(db, projectId, e, results, unscored)),
   });
 }
 

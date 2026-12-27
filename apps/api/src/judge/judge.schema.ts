@@ -128,3 +128,5 @@ export const replyEvidence = z.object({
   configVersionId: z.guid(),
   judge: z.custom<RubricResult>(isRubricResult),
 });
+export const startCalibrationSchema = z.strictObject({ projectId: z.guid() });
+export type StartCalibration = z.infer<typeof startCalibrationSchema>;

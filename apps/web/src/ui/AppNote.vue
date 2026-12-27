@@ -37,6 +37,11 @@ const icons = { good: Check, bad: X, warn: TriangleAlert, neutral: Info };
   background: var(--quiet);
 }
 
+/* One line of text stands level with its buttons. */
+.note:has(> .page-actions) {
+  align-items: center;
+}
+
 svg {
   flex: none;
   margin-top: 2.5px;
@@ -47,6 +52,10 @@ svg {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.note:has(> .page-actions) > svg {
+  margin-top: 0;
 }
 
 .good {

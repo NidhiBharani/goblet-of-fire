@@ -1,3 +1,4 @@
+import { admitSpend, checkCap } from './project-budget.js';
 import { ConflictException } from '@nestjs/common';
 import { planReviews } from '../reviews/labels.js';
 import { planJudge } from '../judge/plan-judge.js';
@@ -58,6 +59,8 @@ export async function lockPlan(
   // Starts in the same project take turns, so no two runs get the same number.
   await transaction.$executeRaw`
     SELECT 1 FROM "Project" WHERE "id" = ${projectId}::uuid FOR NO KEY UPDATE`;
+  await admitSpend(transaction, projectId);
+  await checkCap(transaction, projectId, plan.execution.spendingCap);
   const { _max: last } = await transaction.run.aggregate({
     where: { projectId },
     _max: { number: true },
