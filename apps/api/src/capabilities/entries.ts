@@ -2,7 +2,10 @@ import { existsSync, globSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BadRequestException } from '@nestjs/common';
 import { Ajv2020 } from 'ajv/dist/2020.js';
+import { visit } from 'jsonc-parser';
 import { z } from 'zod';
+import { entrySchema } from './capabilities.schema.js';
+import { toJson } from '../database/to-json.js';
 import { contentHash } from '../content-hash.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -20,18 +23,32 @@ const validate = ajv.compile(
   z.record(z.string(), z.unknown()).parse(reference('capability.schema.json')),
 );
 
-const entrySchema = z
-  .object({
-    kind: z.enum(['adapter', 'model_family']),
-    name: z.string(),
-    harness_versions: z.array(z.string()).optional(),
-  })
-  .catchall(z.json());
-
 export function checkedEntry(value: unknown) {
+  if (typeof value === 'string') {
+    const text = value;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      let position: number | undefined;
+      visit(
+        text,
+        {
+          onError: (_, offset) => {
+            position ??= offset;
+          },
+        },
+        { disallowComments: true },
+      );
+      throw new BadRequestException(
+        'Malformed JSON in entry at position ' + String(position ?? text.length),
+      );
+    }
+  }
   if (!validate(value))
     throw new BadRequestException(ajv.errorsText(validate.errors, { dataVar: 'entry' }));
-  return entrySchema.parse(value);
+  const parsed = entrySchema.safeParse(value);
+  if (!parsed.success) throw new BadRequestException(z.prettifyError(parsed.error));
+  return parsed.data;
 }
 
 export async function importCapabilities(
@@ -44,12 +61,13 @@ export async function importCapabilities(
   );
   const data = [...families, ...adapters].map((value) => {
     const entry = checkedEntry(value);
+    if (entry.kind === 'pair') throw new Error('Expected a family or an adapter');
     return {
       kind: entry.kind,
       name: entry.name,
       number: 1,
-      entry,
-      harnessVersions: entry.harness_versions ?? [],
+      entry: toJson(entry),
+      harnessVersions: entry.kind === 'adapter' ? entry.harness_versions : [],
       note: 'Imported by setup',
       contentHash: contentHash(entry),
     };

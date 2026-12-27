@@ -48,3 +48,33 @@ test('setup imports six sourced model families and the installed adapter once', 
   const builds = z.array(z.object({ name: z.string() })).parse(await read('harness-builds'));
   expect(rows.find((row) => row.kind === 'adapter' && row.name === builds[0]?.name)).toBeDefined();
 });
+
+test('capability edits keep the author, time and reason, reject invalid JSON and survive setup', async () => {
+  const path = 'capability-entries/model_family/deepseek/versions';
+  const first = z
+    .array(z.object({ id: z.string(), entry: z.record(z.string(), z.json()) }))
+    .parse(await read(path))[0];
+  const edit = (entry: unknown) =>
+    admin.call('POST', '/api/' + path, { entry, baseNumber: 1, reason: 'Correct the label' });
+  const broken = await edit('{"kind":,}');
+  expect(broken.status).toBe(400);
+  expect(JSON.stringify(broken.body)).toMatch(/position|column/i);
+  const invalid = await edit({ ...first?.entry, label: 0 });
+  expect(invalid.status).toBe(400);
+  expect(JSON.stringify(invalid.body)).toContain('label');
+  const entry = { ...first?.entry, label: 'DeepSeek family' };
+  expect((await edit(entry)).status).toBe(201);
+  expect((await edit(entry)).status).toBe(409);
+  await platform.setUp();
+  expect(await read(path)).toMatchObject([
+    {
+      number: 2,
+      entry,
+      note: 'Correct the label',
+      savedById: expect.any(String),
+      createdAt: expect.any(String),
+      startedFromId: first?.id,
+    },
+    { number: 1, savedById: null },
+  ]);
+});
