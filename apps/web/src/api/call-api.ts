@@ -6,6 +6,11 @@ const settingRefusals = z.array(
 );
 const refusalSchema = z.object({
   refusals: settingRefusals.optional().catch(undefined),
+  problems: z
+    .array(z.object({ file: z.string(), field: z.string(), message: z.string() }))
+    .optional()
+    .catch(undefined),
+  versionId: z.string().optional().catch(undefined),
   code: z.string().optional().catch(undefined),
   omitted: z.array(z.string()).optional().catch(undefined),
   retryAfter: z.number().optional().catch(undefined),
@@ -27,6 +32,8 @@ export class Refusal extends Error {
     readonly notReachable: string | undefined,
     readonly omitted?: string[],
     readonly refusals: z.infer<typeof settingRefusals> = [],
+    readonly problems?: { file: string; field: string; message: string }[],
+    readonly versionId?: string,
   ) {
     super(message);
   }
@@ -43,16 +50,17 @@ export async function callApi<T extends z.ZodType>(
     signal: AbortSignal.timeout(options.limitMs ?? ANSWER_LIMIT_MS),
     ...(options.body === undefined
       ? {}
-      : {
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(options.body),
-        }),
+      : options.body instanceof FormData
+        ? { body: options.body }
+        : {
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(options.body),
+          }),
   });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => ({}));
-    const { message, notReachable, code, omitted, retryAfter, refusals } = refusalSchema
-      .catch({})
-      .parse(answer);
+    const { message, notReachable, code, omitted, retryAfter, refusals, problems, versionId } =
+      refusalSchema.catch({}).parse(answer);
     // A fault inside the platform has no message for the person.
     const words =
       response.status < 500 ||
@@ -67,6 +75,8 @@ export async function callApi<T extends z.ZodType>(
       notReachable,
       code === 'profile_left_out' ? omitted : undefined,
       refusals,
+      problems,
+      versionId,
     );
   }
   const content = await response.text();
