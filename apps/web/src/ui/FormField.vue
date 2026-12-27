@@ -6,7 +6,11 @@ import { computed, useId } from 'vue';
  * A label above one control, with a hint and what is wrong below it. Bind the slot's `field` to the
  * control: `<input v-bind="field" v-model="name" />`.
  */
-const props = defineProps<{ label: string; hint?: string; error?: string | undefined }>();
+const props = defineProps<{
+  label: string;
+  hint?: string | undefined;
+  error?: string | undefined;
+}>();
 const id = useId();
 const field = computed(() => ({
   id,

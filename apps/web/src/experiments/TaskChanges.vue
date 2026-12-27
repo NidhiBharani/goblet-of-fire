@@ -1,13 +1,21 @@
 <script setup lang="ts">
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
+import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import { trialResults } from '../trials/trial-results';
+import AppCard from '../ui/AppCard.vue';
+import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
+import StateBadge from '../ui/StateBadge.vue';
+import PairPlot from '../ui/charts/PairPlot.vue';
+import PassPips from '../ui/charts/PassPips.vue';
+import { configColour } from '../ui/config-colour';
+import type { PlanLabels } from './plan-labels';
 import { showPercent, showPoints } from './verdict-words';
 
 const props = defineProps<{
@@ -15,7 +23,7 @@ const props = defineProps<{
   projectId: string;
   baseline: string;
   outcome: ComparisonOutcome;
-  nameOf: (id: string) => string;
+  labels: PlanLabels;
   leavesOut: boolean;
 }>();
 const route = useRoute();
@@ -65,21 +73,36 @@ function toggleTask(id: string) {
     query: { ...route.query, task: route.query.task === id ? undefined : id },
   });
 }
-const position = (rate: number) => String(rate * 100) + '%';
+function toggleOthers() {
+  void router.replace({
+    query: { ...route.query, others: expanded.value ? undefined : 'show', task: undefined },
+  });
+}
+const direction = (difference: number) =>
+  difference > 0 ? 'good' : difference < 0 ? 'bad' : undefined;
+const colourOf = (id: string) => configColour(props.labels.place(id));
 </script>
 
 <template>
-  <section class="card stack" aria-label="Main tasks">
-    <h2>Main tasks</h2>
+  <AppCard title="Main tasks">
+    <template #aside>
+      <span class="key"
+        ><i :style="{ borderColor: colourOf(baseline) }"></i>{{ labels.name(baseline) }}</span
+      >
+      <span class="key"><i class="lower"></i>Lower</span>
+      <span class="key"><i class="higher"></i>Higher</span>
+    </template>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
-    <DataTable v-else :min-width="680">
+    <DataTable v-else :min-width="820" fixed>
       <thead>
         <tr>
-          <th scope="col">Task</th>
-          <th v-for="id in sides" :key="id" scope="col">{{ nameOf(id) }}</th>
-          <th scope="col">Points</th>
-          <th scope="col">
+          <th scope="col" class="task">Task</th>
+          <th v-for="id in sides" :key="id" scope="col" class="rate">
+            <ConfigName :name="labels.name(id)" :place="labels.place(id)" />
+          </th>
+          <th scope="col" class="points number">Points</th>
+          <th scope="col" class="plot">
             <span class="scale"><span>0%</span><span>50%</span><span>100%</span></span>
           </th>
         </tr>
@@ -88,28 +111,29 @@ const position = (rate: number) => String(rate * 100) + '%';
         <template v-for="main in [true, false]" :key="String(main)">
           <tr v-if="!main && others.length" class="summary">
             <th scope="row">
-              <button
-                class="link"
-                :aria-expanded="expanded"
-                @click="
-                  router.replace({
-                    query: {
-                      ...route.query,
-                      others: expanded ? undefined : 'show',
-                      task: undefined,
-                    },
-                  })
-                "
-              >
+              <button class="link" type="button" :aria-expanded="expanded" @click="toggleOthers">
+                <component
+                  :is="expanded ? ChevronDown : ChevronRight"
+                  :size="14"
+                  aria-hidden="true"
+                />
                 Other tasks ({{ others.length }})
               </button>
             </th>
-            <template v-if="summary"
-              ><td>{{ showPercent(summary.baseline_pass_rate) }}</td>
+            <template v-if="summary">
+              <td>{{ showPercent(summary.baseline_pass_rate) }}</td>
               <td>{{ showPercent(summary.config_pass_rate) }}</td>
-              <td>{{ showPoints(100 * summary.difference) }}</td>
-              <td>{{ summary.tasks }} compared</td></template
-            >
+              <td class="number" :class="direction(summary.difference)">
+                {{ showPoints(100 * summary.difference) }}
+              </td>
+              <td class="plot">
+                <PairPlot
+                  :baseline="summary.baseline_pass_rate"
+                  :compared="summary.config_pass_rate"
+                  :colour="colourOf(baseline)"
+                />
+              </td>
+            </template>
             <td v-else colspan="4">All left out</td>
           </tr>
           <template
@@ -120,60 +144,53 @@ const position = (rate: number) => String(rate * 100) + '%';
               <th scope="row">
                 <button
                   class="link"
+                  type="button"
                   :aria-expanded="route.query.task === row.id"
                   @click="toggleTask(row.id)"
                 >
-                  {{ row.name }}
+                  <component
+                    :is="route.query.task === row.id ? ChevronDown : ChevronRight"
+                    :size="14"
+                    aria-hidden="true"
+                  />
+                  <span>{{ row.name }}</span>
                 </button>
                 <template v-for="side in row.configs" :key="side.configVersionId">
-                  <p v-if="side.notScored">
-                    {{ nameOf(side.configVersionId) }} · {{ side.notScored }} {{ reasons(side) }}
+                  <p v-if="side.notScored" class="muted note">
+                    {{ labels.name(side.configVersionId) }} · {{ side.notScored }}
+                    {{ reasons(side) }}
                   </p>
-                  <p v-if="leavesOut && side.awaitingDiagnosis">
-                    {{ nameOf(side.configVersionId) }} · {{ side.awaitingDiagnosis }} awaiting
+                  <p v-if="leavesOut && side.awaitingDiagnosis" class="muted note">
+                    {{ labels.name(side.configVersionId) }} · {{ side.awaitingDiagnosis }} awaiting
                     diagnosis left out
                   </p>
                 </template>
               </th>
               <template v-if="row.change">
                 <td v-for="(rate, i) in [row.change.baseline, row.change.config]" :key="i">
-                  {{ showPercent(rate.pass_rate) }}
-                  <span class="muted">({{ rate.passed }} of {{ rate.scored }})</span>
+                  <PassPips
+                    :passed="rate.passed"
+                    :scored="rate.scored"
+                    :colour="colourOf(sides[i] ?? baseline)"
+                  />{{ showPercent(rate.pass_rate) }}
+                  <span class="muted count">{{ rate.passed }} of {{ rate.scored }}</span>
                 </td>
-                <td>
-                  <b>{{ showPoints(100 * row.change.difference) }}</b>
+                <td class="number" :class="direction(row.change.difference)">
+                  {{ showPoints(100 * row.change.difference) }}
                 </td>
-                <td>
-                  <div
-                    class="track"
-                    aria-hidden="true"
-                    :class="{ lower: row.change.difference < 0 }"
-                  >
-                    <i
-                      class="line"
-                      :style="{
-                        left: position(
-                          Math.min(row.change.baseline.pass_rate, row.change.config.pass_rate),
-                        ),
-                        width: position(Math.abs(row.change.difference)),
-                      }"
-                    ></i>
-                    <i
-                      class="baseline"
-                      :style="{ left: position(row.change.baseline.pass_rate) }"
-                    ></i>
-                    <i
-                      class="compared"
-                      :style="{ left: position(row.change.config.pass_rate) }"
-                    ></i>
-                  </div>
+                <td class="plot">
+                  <PairPlot
+                    :baseline="row.change.baseline.pass_rate"
+                    :compared="row.change.config.pass_rate"
+                    :colour="colourOf(baseline)"
+                  />
                 </td>
               </template>
               <template v-else>
                 <td v-for="(count, i) in row.counts" :key="i">
                   {{ count.scored }} of {{ 'trials' in count ? count.trials : 0 }} scored
                 </td>
-                <td colspan="2">
+                <td colspan="2" class="muted">
                   Left out because half or fewer of the trials were scored in at least one config.
                 </td>
               </template>
@@ -183,16 +200,21 @@ const position = (rate: number) => String(rate * 100) + '%';
                 <table :aria-label="'Trials of ' + row.name">
                   <thead>
                     <tr>
-                      <th>Config</th>
-                      <th>Trial</th>
-                      <th>Run order</th>
-                      <th>Trial result</th>
-                      <th>Attempts</th>
+                      <th scope="col">Config</th>
+                      <th scope="col">Trial</th>
+                      <th scope="col" class="number">Run order</th>
+                      <th scope="col">Trial result</th>
+                      <th scope="col">Attempts</th>
                     </tr>
                   </thead>
                   <tbody v-for="side in row.configs" :key="side.configVersionId">
                     <tr v-for="trial in side.trials" :key="trial.id">
-                      <th scope="row">{{ nameOf(side.configVersionId) }}</th>
+                      <th scope="row">
+                        <ConfigName
+                          :name="labels.name(side.configVersionId)"
+                          :place="labels.place(side.configVersionId)"
+                        />
+                      </th>
                       <td>
                         <RouterLink
                           class="link"
@@ -204,17 +226,20 @@ const position = (rate: number) => String(rate * 100) + '%';
                           >Trial {{ trial.index }}</RouterLink
                         >
                       </td>
-                      <td>{{ trial.place }}</td>
+                      <td class="number">{{ trial.place }}</td>
                       <td>
-                        {{ trialResults[trial.result].label }}
-                        <span v-if="leavesOut && trial.result === 'failed_awaiting_diagnosis'"
-                          >(left out)</span
+                        <StateBadge :tone="trialResults[trial.result].tone">{{
+                          trialResults[trial.result].label
+                        }}</StateBadge>
+                        <span v-if="leavesOut && trial.result === 'failed_awaiting_diagnosis'">
+                          (left out)</span
                         >
                       </td>
                       <td>
                         <p v-for="a in trial.attempts" :key="a.number">
                           {{ a.number }} ·
-                          {{ a.ending ? trialResults[a.ending].label : 'No result' }} {{ a.reason }}
+                          {{ a.ending ? trialResults[a.ending].label : 'No result' }}
+                          <span v-if="a.reason" class="muted reason">{{ a.reason }}</span>
                         </p>
                       </td>
                     </tr>
@@ -226,54 +251,108 @@ const position = (rate: number) => String(rate * 100) + '%';
         </template>
       </tbody></DataTable
     >
-  </section>
+  </AppCard>
 </template>
 <style scoped>
-button {
-  border: 0;
-  background: none;
-  cursor: pointer;
-  padding: 0;
-  text-align: left;
+.key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
+
+.key i {
+  width: 10px;
+  height: 10px;
+  border: 2.5px solid;
+  border-radius: 50%;
+}
+
+.key .lower {
+  border-color: var(--bad-solid);
+  background: var(--bad-solid);
+}
+
+.key .higher {
+  border-color: var(--good-solid);
+  background: var(--good-solid);
+}
+
+.task {
+  width: 30%;
+}
+
+.rate {
+  width: 16%;
+}
+
+.points {
+  width: 8%;
+}
+
+.plot {
+  padding-left: 28px;
+}
+
+.number {
+  font-weight: 600;
+}
+
+thead .number,
+.detail .number {
+  font-weight: 500;
+}
+
+td.good {
+  color: var(--good);
+}
+
+td.bad {
+  color: var(--bad);
+}
+
+button.link {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+button svg {
+  flex: none;
+  margin-top: 2.5px;
+}
+
+.count,
+.reason {
+  margin-left: 4px;
+}
+
+.note {
+  padding-left: 18px;
+}
+
 .detail,
 .summary {
   background: var(--quiet);
 }
+
+.detail {
+  padding: 10px 18px;
+}
+
 .scale {
   display: flex;
   justify-content: space-between;
-  min-width: 135px;
 }
-.track {
-  position: relative;
-  margin: 0 6px;
-  height: 2px;
-  background: var(--track);
-  color: var(--good);
-}
-.lower {
-  color: var(--bad);
-}
-.track i {
-  position: absolute;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  background: currentColor;
-  width: 9px;
-  height: 9px;
-}
-.track .line {
-  height: 4px;
-  opacity: 0.45;
-  border-radius: 2px;
-  transform: translateY(-50%);
-}
-.track .baseline {
-  background: var(--surface);
-  border: 2px solid var(--muted);
-  width: 13px;
-  height: 13px;
+
+@media (max-width: 860px) {
+  button.link {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  button svg {
+    margin-top: 0;
+  }
 }
 </style>

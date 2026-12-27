@@ -10,6 +10,15 @@ export const verdictNames: Record<Verdict, string> = {
   no_verdict: 'No verdict',
 };
 
+/** The colours of a verdict and of what it rests on. */
+export const verdictTones = {
+  better: 'good',
+  worse: 'bad',
+  inconclusive: 'warn',
+  same: 'neutral',
+  no_verdict: 'neutral',
+} as const satisfies Record<Verdict, string>;
+
 /** A fraction, as 90.9%. */
 export function showPercent(fraction: number): string {
   return fraction.toLocaleString('en', { style: 'percent', maximumFractionDigits: 1 });
@@ -20,6 +29,11 @@ export function showPoints(points: number): string {
   return points
     .toLocaleString('en', { signDisplay: 'exceptZero', maximumFractionDigits: 1 })
     .replace('-', '−');
+}
+
+/** As −33.3 to +20 points, from an interval in fractions. */
+export function showInterval({ low, high }: { low: number; high: number }): string {
+  return `${showPoints(100 * low)} to ${showPoints(100 * high)} points`;
 }
 
 /** As 0.00195. */
