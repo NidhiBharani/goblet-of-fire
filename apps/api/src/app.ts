@@ -120,10 +120,10 @@ export async function createApp(
   );
   // Only Caddy reaches the API, and it reports the visitor's own address.
   app.set('trust proxy', 1);
-  // Parse at the usual limit before the /v1 error handler. Controller filters run too late.
+  // Parse at the usual limit before the public API's error handler. Controller filters run too late.
   app.useBodyParser('json');
-  app.use('/v1', chatBodyError);
-  app.setGlobalPrefix('api', { exclude: ['v1/*path'] });
+  app.use('/api/v1', chatBodyError);
+  app.setGlobalPrefix('api');
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableShutdownHooks();
   return app;

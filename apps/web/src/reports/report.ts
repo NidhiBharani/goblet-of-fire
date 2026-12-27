@@ -13,8 +13,11 @@ export function configName(r: Report, id: string) {
 /** A limitation in words. The API names what differs between two configs by its key. */
 export function sayLimitation({ code, words }: Report['limitations'][number]): string {
   if (code !== 'several_changes') return words;
-  return Object.entries(configPartNames).reduce(
-    (text, [key, name]) => text.replace(new RegExp(`\\b${key}\\b`, 'g'), name.toLowerCase()),
-    words,
+  const names = new Map<string, string>(Object.entries(configPartNames));
+  const key = `(?:${[...names.keys()].join('|')})`;
+  return words.replace(new RegExp(`(?<= changes )${key}(?:, ${key})*(?=\\.)`, 'g'), (parts) =>
+    new Intl.ListFormat('en-GB').format(
+      parts.split(', ').map((part) => (names.get(part) ?? part).toLowerCase()),
+    ),
   );
 }

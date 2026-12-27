@@ -5,7 +5,7 @@ import { trialResultSchema, trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
 import { averagesSchema, estimateSchema } from './estimate.js';
 import { executionSchema, planSchema, spendingCapSchema } from './plan.js';
-import { planReviewSchema } from './review-plan.js';
+import { planReviewSchema, readinessSchema } from './review-plan.js';
 import { pauseReasonSchema } from './run-event.schema.js';
 
 export const experimentStateSchema = z.enum([
@@ -208,6 +208,11 @@ export const experimentSchema = experimentSummarySchema.extend({
     .nullable(),
   plan: planSchema,
   review: planReviewSchema,
+  /**
+   * The readiness items of a saved draft that only the API can work out. `review` has them too.
+   * Absent in a page recorded before they were kept.
+   */
+  savedChecks: z.array(readinessSchema).default([]),
   defaultJudgeId: z.string().nullable().optional(),
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,

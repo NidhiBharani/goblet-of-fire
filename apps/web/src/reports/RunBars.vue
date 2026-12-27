@@ -20,6 +20,8 @@ const props = defineProps<{
 }>();
 
 const COLUMN = 92;
+/** A few runs do not spread over the card. */
+const WIDEST = 160;
 const experiments = computed(() => {
   const groups = new Map<string, Run[]>();
   for (const run of props.runs) {
@@ -36,7 +38,11 @@ const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
 </script>
 
 <template>
-  <DataTable fixed :min-width="40 + COLUMN * ordered.length">
+  <DataTable
+    fixed
+    :min-width="40 + COLUMN * ordered.length"
+    :style="{ maxWidth: 40 + WIDEST * ordered.length + 'px' }"
+  >
     <tbody>
       <tr>
         <th scope="row" class="scale">
@@ -71,21 +77,18 @@ const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
             >
           </div>
         </td>
-        <td></td>
       </tr>
       <tr>
         <th scope="row"><span class="hidden-text">Config</span></th>
         <td v-for="run in ordered" :key="run.id" class="config">{{ run.configVersion.name }}</td>
-        <td></td>
       </tr>
       <tr>
         <th scope="row"><span class="hidden-text">Verdict</span></th>
         <td v-for="run in ordered" :key="run.id" class="verdict">
           <span v-if="run.role === 'baseline'" class="muted">Baseline</span>
-          <VerdictBadge v-else-if="isOver(run.state)" :verdict="run.verdict" />
+          <VerdictBadge v-else-if="isOver(run.state)" :verdict="run.verdict" narrow />
           <span v-else class="muted">Pending</span>
         </td>
-        <td></td>
       </tr>
       <tr>
         <th scope="row"><span class="hidden-text">Experiment</span></th>
@@ -107,32 +110,33 @@ const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
             </p>
           </div>
         </td>
-        <td></td>
       </tr>
     </tbody>
   </DataTable>
 </template>
 
 <style scoped>
-/* The columns are as wide as they need to be, and what is left over is the last one. */
 th {
   position: sticky;
   left: 0;
   z-index: 1;
-  background: var(--surface);
   width: 40px;
+  background: var(--surface);
   padding: 0;
+}
+
+/* Covers what scrolls by in the margin of the box. */
+th::before {
+  position: absolute;
+  inset: 0 100% 0 -4px;
+  background: var(--surface);
+  content: '';
 }
 
 td {
-  width: 92px;
   padding: 0;
   text-align: center;
   vertical-align: top;
-}
-
-td:last-child {
-  width: auto;
 }
 
 tr + tr {
@@ -143,6 +147,11 @@ tr + tr {
 .scale,
 .plot {
   padding-top: 24px;
+}
+
+/* The lowest figure reaches into the next row. */
+.scale {
+  z-index: 2;
 }
 
 .scale > div {

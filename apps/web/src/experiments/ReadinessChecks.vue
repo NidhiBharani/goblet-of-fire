@@ -7,7 +7,8 @@ defineProps<{ items: ReadinessItem[] }>();
 
 const states = {
   ready: { tone: 'good' },
-  missing: { tone: 'bad', state: 'Missing' },
+  // The text says by itself that something is not there.
+  missing: { tone: 'bad' },
   blocked: { tone: 'bad', state: 'Blocked' },
   warning: { tone: 'warn', state: 'Warning' },
 } as const;
@@ -20,6 +21,7 @@ const states = {
         <StateLine v-bind="states[state]">{{ text }}</StateLine>
       </li>
     </ul>
+    <slot />
   </AppCard>
 </template>
 

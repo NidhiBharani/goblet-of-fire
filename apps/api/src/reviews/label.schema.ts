@@ -11,6 +11,8 @@ export const consistencySchema = z.object({
   inconsistent: z.array(z.string()),
   label: z.string(),
 });
+/** The label of a version whose AI review gave no answer, so that its author sees it wait. */
+export const aiFailed = 'AI review failed';
 export const labelSchema = z.object({
   state: z.string(),
   mode: reviewModeSchema,

@@ -233,6 +233,15 @@ export function nameOfSetting(name: SettingName): string {
   return definitions[name].name;
 }
 
+/** The value of a setting in words. */
+export function sayValue<Name extends SettingName>(
+  settings: Pick<Settings, Name>,
+  name: Name,
+): string {
+  const { value, reset } = settings[name];
+  return definitions[name].say(value, reset.value);
+}
+
 /** The plan with these tasks and no others. A task that was a main task already stays one. */
 export function withTasks(plan: Plan, tasks: { versionId: string }[]): Plan {
   const main = new Map(plan.tasks.map((task) => [task.taskVersionId, task.main]));

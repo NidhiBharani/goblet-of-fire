@@ -4,6 +4,7 @@ import { plannedComparisons, type Plan } from '@goblet/api/plan';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { measureNames, type TaskVersionSummary } from '@goblet/api/task';
 import { computed, ref } from 'vue';
+import { useMayReset } from './may-reset';
 import AppCard from '../ui/AppCard.vue';
 import CheckOption from '../ui/CheckOption.vue';
 import DataTable from '../ui/DataTable.vue';
@@ -16,6 +17,7 @@ const props = defineProps<{
   tasks: TaskVersionSummary[];
   review: PlanReview;
 }>();
+const mayBeReset = useMayReset();
 const plan = defineModel<Plan>('plan', { required: true });
 
 /** Whether each planned task is a main task. A task that is not in it is not used. */
@@ -155,6 +157,7 @@ const size = computed(() => {
           required
         /><button
           v-if="
+            mayBeReset &&
             review.settings.trialsPerMainTask.reset.source === 'project' &&
             review.settings.trialsPerMainTask.source === 'this experiment'
           "
@@ -175,6 +178,7 @@ const size = computed(() => {
           required
         /><button
           v-if="
+            mayBeReset &&
             review.settings.trialsPerOtherTask.reset.source === 'project' &&
             review.settings.trialsPerOtherTask.source === 'this experiment'
           "

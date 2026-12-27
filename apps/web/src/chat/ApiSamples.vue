@@ -98,6 +98,7 @@ const response = computed(() => {
 </script>
 <template>
   <AppCard title="Request">
+    <template v-if="config" #aside><CopyButton :text="request" label="Copy request" /></template>
     <template v-if="config">
       <div class="toolbar">
         <div role="group" aria-label="Language">
@@ -114,7 +115,6 @@ const response = computed(() => {
             </option>
           </select>
         </FormField>
-        <CopyButton :text="request" label="Copy request" />
       </div>
       <CodeBlock :text="request" label="Request" />
       <p class="muted">

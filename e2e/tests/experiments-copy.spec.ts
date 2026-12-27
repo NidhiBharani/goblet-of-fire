@@ -96,7 +96,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await expect(versionOf(taken)).toHaveText('2');
   const missing = region(page, 'Readiness checks')
     .getByRole('listitem')
-    .filter({ hasText: 'Missing' });
+    .filter({ hasText: /^\s*No |which is not in/ });
   await expect(missing).toHaveText([/No hypothesis/, /needs prices\.example/]);
 
   // A change to the tasks leaves the version that was kept.
