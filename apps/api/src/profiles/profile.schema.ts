@@ -3,7 +3,11 @@ import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 
 export const reasonSchema = typedText.pipe(
-  z.string().min(1, 'Give a reason for this version').max(500),
+  z
+    .string()
+    .min(1, 'Give a reason for this version')
+    .max(500)
+    .regex(/^[^\r\n]+$/),
 );
 const versionSchema = z.object({
   id: z.string(),
