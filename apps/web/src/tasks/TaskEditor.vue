@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionNote from '../ui/ActionNote.vue';
 import FormField from '../ui/FormField.vue';
 import AppNote from '../ui/AppNote.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -175,7 +176,8 @@ function tryReply() {
 }
 </script>
 <template>
-  <ErrorNote v-if="failure || agentError">{{ failure || agentError }}</ErrorNote>
+  <ErrorNote v-if="agentError">{{ agentError }}</ErrorNote>
+  <ActionNote v-if="!draft" :failure />
   <LoadingState v-if="busy && !draft" />
   <template v-if="task && draft">
     <PageHead :title="task.name"
@@ -195,11 +197,10 @@ function tryReply() {
           <button class="button primary" :disabled="busy" @click="save(true)">
             {{ newer ? 'Save over newer version' : 'Save version' }}
           </button>
-        </div></template
-      >
+          <ActionNote :failure :notice /></div
+      ></template>
     </PageHead>
     <AppNote>Effect on results · {{ impact }}</AppNote>
-    <p v-if="notice" role="status">{{ notice }}</p>
     <ErrorNote v-if="problems"
       ><p v-for="(problem, i) in problems" :key="i">
         {{ problem.field }} · {{ problem.message }}

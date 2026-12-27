@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Detail } from './runs';
+import { inWords } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import { useRoute } from 'vue-router';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
@@ -94,9 +95,7 @@ function open(part: string) {
             >{{ t.name }} v{{ t.number }}</RouterLink
           >
           · {{ t.main ? 'Main' : 'Other' }} · {{ t.agent.name }}
-          <p v-for="c in t.checks" :key="c.name">
-            {{ c.name }} · {{ c.type.replaceAll('_', ' ') }}
-          </p>
+          <p v-for="c in t.checks" :key="c.name">{{ c.name }} · {{ inWords(c.type) }}</p>
           <p v-if="t.rubric.criteria.length">Rubric · pass mark {{ t.rubric.passMark }}%</p>
           <p v-for="c in t.rubric.criteria" :key="c.text">{{ c.text }} · weight {{ c.weight }}</p>
         </div>
