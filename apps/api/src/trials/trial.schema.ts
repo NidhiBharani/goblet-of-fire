@@ -1,4 +1,10 @@
-import { isCheckResult, isOutputFile, type OutputFile } from '@goblet/contracts';
+import {
+  isGradeResult,
+  type GradeResult,
+  isCheckResult,
+  isOutputFile,
+  type OutputFile,
+} from '@goblet/contracts';
 import { z } from 'zod';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
@@ -139,6 +145,7 @@ export const trialSchema = z.object({
   attempts: z.array(attemptSchema),
   /** In the order of the task version's checks. Empty until the trial is graded. */
   checkResults: z.array(checkResultSchema),
+  grade: z.custom<GradeResult>(isGradeResult).optional(),
 });
 export type TrialAnswer = z.infer<typeof trialSchema>;
 

@@ -1,3 +1,4 @@
+import { taskTerms } from '../tasks/task-limits.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
@@ -45,6 +46,11 @@ export async function lockPlan(
   });
   const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
 
+  const versions = await transaction.taskVersion.findMany({
+    where: { id: { in: tasks.map((t) => t.taskVersionId) } },
+    select: { id: true, limits: true },
+  });
+  const byVersion = new Map(versions.map((v) => [v.id, taskTerms(terms, v.limits)]));
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
     const configVersionId = configVersionIds[config];
     const runId = runOf.get(configVersionId ?? '');
@@ -54,7 +60,17 @@ export async function lockPlan(
     }
     const place = before + 1;
     const versions = { configVersionId, taskVersionId };
-    return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
+    return [
+      {
+        projectId,
+        runId,
+        place,
+        ...versions,
+        index,
+        terms: byVersion.get(taskVersionId) ?? terms,
+        createdById: startedById,
+      },
+    ];
   });
   await transaction.trial.createMany({ data: trials });
   await transaction.experiment.update({

@@ -1,3 +1,5 @@
+import { limitsSchema } from '../tasks/task.schema.js';
+import { taskTerms } from '../tasks/task-limits.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
@@ -83,18 +85,25 @@ export class TrialRunner {
       if (!trial) return;
       const terms = this.termsOf(trial);
       const last = trial.attempts.at(-1);
-      if (last && awaitsGrading(last)) return this.grader.grade(last, trial.taskVersion, terms);
+      if (last && awaitsGrading(last)) {
+        if (readTaskParts(trial.taskVersion).checks.some((c) => c.type === 'unit_tests'))
+          await this.containers.remove(last.id);
+        return this.grader.grade(last, trial.taskVersion, terms);
+      }
       if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial);
       const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
-      await this.save(trial.id, terms, attempt, ended);
+      await this.save(trial, terms, attempt, ended);
       await this.cleanUp(attempt.id);
     }
   }
 
   /** A trial made before terms were kept has none, and runs under the platform defaults. */
-  private termsOf({ terms }: TrialToRun): TrialTerms {
-    return trialTermsSchema.nullable().parse(terms) ?? this.settings.defaultTrialTerms;
+  private termsOf({ terms, taskVersion }: TrialToRun): TrialTerms {
+    return taskTerms(
+      trialTermsSchema.nullable().parse(terms) ?? this.settings.defaultTrialTerms,
+      taskVersion.limits,
+    );
   }
 
   /** The attempt that was left running, or else a new one. */
@@ -120,7 +129,7 @@ export class TrialRunner {
 
   /** Saves how an attempt ended, and with it whether the trial is over or waits for another. */
   private async save(
-    trialId: string,
+    { id: trialId, taskVersionId }: TrialToRun,
     { platformFaultRetries }: TrialTerms,
     { id, number }: { id: string; number: number },
     { ending, output, networkUse }: Ended,
@@ -139,7 +148,15 @@ export class TrialRunner {
           networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
         },
       }),
-      this.database.trial.update({ where: { id: trialId }, data: { state: next } }),
+      this.database.trial.update({
+        where: { id: trialId },
+        data: {
+          state: next,
+          ...(result && next !== 'queued' && result !== 'failed_out_of_budget'
+            ? { scores: { create: { number: 1, taskVersionId, ending: result, reason } } }
+            : {}),
+        },
+      }),
     ]);
     await this.states.publish(trialId, next);
   }
@@ -175,7 +192,10 @@ function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): Atte
         thinking_effort: settings.thinkingEffort,
         max_output_tokens: settings.maxOutputTokens,
       },
-      step_budget: settings.stepBudget,
+      step_budget: Math.min(
+        settings.stepBudget,
+        limitsSchema.parse(taskVersion.limits).steps ?? Infinity,
+      ),
       token_budget: settings.tokenBudget,
     },
   };

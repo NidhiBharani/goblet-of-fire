@@ -263,7 +263,17 @@ test('a retry is an attempt of the same trial, and only the last decides the res
   });
   await database.trial.update({
     where: { id },
-    data: { state: 'graded', checkResults: { create: { position: 1, result: checkResult } } },
+    data: {
+      state: 'graded',
+      scores: {
+        create: {
+          number: 1,
+          taskVersionId: (await versionsToRun(admin, project)).taskVersionId,
+          ending: 'passed',
+          grade: { checks: [checkResult] },
+        },
+      },
+    },
   });
   await database.$disconnect();
 
@@ -289,7 +299,17 @@ test('an engineer and an admin read what each check looked at, expected and foun
   });
   await database.trial.update({
     where: { id },
-    data: { state: 'graded', checkResults: { create: { position: 1, result } } },
+    data: {
+      state: 'graded',
+      scores: {
+        create: {
+          number: 1,
+          taskVersionId: (await versionsToRun(admin, project)).taskVersionId,
+          ending: 'failed_wrong_result',
+          grade: { checks: [result] },
+        },
+      },
+    },
   });
   await database.$disconnect();
 

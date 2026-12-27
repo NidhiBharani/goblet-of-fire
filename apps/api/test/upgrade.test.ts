@@ -103,3 +103,12 @@ test.each([
     });
   },
 );
+
+test('earlier trials still have their check evidence', async () => {
+  const base = '/api/projects/' + sampleProject.id;
+  expect(
+    await admin.call('GET', base + '/trials/00000000-0000-4000-8000-000000000074'),
+  ).toMatchObject({
+    body: { result: 'passed', checkResults: [{ found: '42', outcome: 'passed' }] },
+  });
+});
