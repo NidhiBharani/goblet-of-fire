@@ -121,6 +121,8 @@ export const validationSchema = z.object({
       detail: z.string(),
       judgeCalibrated: z.boolean().optional(),
       trialIds: z.array(z.guid()).optional(),
+      /** How many of its pilot trials have no result yet. */
+      unfinishedTrials: z.number().optional(),
       grade: z.custom<GradeResult>(isGradeResult).nullable(),
     }),
   ),

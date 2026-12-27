@@ -23,6 +23,7 @@ import { showMoment } from '../experiments/show-moment';
 import ReviewTask from './ReviewTask.vue';
 import ReviewChecklist from './ReviewChecklist.vue';
 import ReturnedChanges from './ReturnedChanges.vue';
+import ReviewOutcome from './ReviewOutcome.vue';
 import { reasonFor, requested, titles, type Edit } from './review';
 const props = defineProps<{ projectId: string; reviewId: string }>();
 const session = useSession();
@@ -59,6 +60,12 @@ const others = computed(() =>
   queue.value?.filter((row) => row.mine && row.id !== props.reviewId && row.state === 'open'),
 );
 const changeCount = computed(() => (r.value ? requested(r.value).length : 0));
+/** An item approved as a whole is not accepted while a change to it is requested. */
+const accepted = computed(() =>
+  r.value?.answers.filter(({ check }) =>
+    r.value?.outcomes.some((o) => o.check === check && o.outcome === 'approved'),
+  ),
+);
 const revising = computed(
   () => manage.value && r.value?.mode === 'ai_only' && r.value.outcome === 'changes_requested',
 );
@@ -168,7 +175,7 @@ function edit({ path: part, method, body, success }: Edit) {
       ><b>Declined.</b> {{ r.declineReason }} Choose another reviewer on the task.</AppNote
     >
     <AppNote v-if="r.state === 'ai_failed'" tone="bad"
-      >AI review failed. This version has not been accepted.</AppNote
+      >{{ r.ai?.failure ?? 'No reason was recorded.' }} This version has not been accepted.</AppNote
     >
     <AppNote v-if="r.state === 'ai_running'">AI review in progress.</AppNote>
     <AppNote v-if="r.outcome === 'accepted'" tone="good"
@@ -190,7 +197,7 @@ function edit({ path: part, method, body, success }: Edit) {
       </button></AppCard
     >
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <AppNote v-if="r.answersHidden">The reference solution and review details are hidden.</AppNote>
+    <ReviewOutcome v-if="r.answersHidden" :review="r" />
     <div v-else :key="reviewId" class="columns" :class="{ even: !returned }">
       <div class="column">
         <ReturnedChanges v-if="returned" :review="r" :base="base" :pending="busy" @edit="edit" />
@@ -222,10 +229,8 @@ function edit({ path: part, method, body, success }: Edit) {
       </div>
       <div class="column">
         <AppCard v-if="returned" title="Accepted">
-          <StateLine
-            v-for="a in r.answers.filter((a) => a.decision === 'keep')"
-            :key="a.check"
-            tone="good"
+          <p v-if="!accepted?.length" class="muted">No item was accepted.</p>
+          <StateLine v-for="a in accepted" :key="a.check" tone="good"
             >{{ titles[a.check] }}{{ r.ai?.answers ? ': ' + r.ai.answers[a.check] : '' }}</StateLine
           >
           <StateLine
@@ -235,15 +240,21 @@ function edit({ path: part, method, body, success }: Edit) {
             >Kept as is: {{ reasonFor(f, r) }}</StateLine
           >
         </AppCard>
+        <ReturnedChanges
+          v-else-if="revising"
+          :review="r"
+          :base="base"
+          :pending="busy"
+          @edit="edit"
+        />
         <ReviewChecklist
           v-else-if="!['ai_running', 'withdrawn'].includes(r.state)"
           :review="r"
           :can-review="canReview"
           :busy="busy"
-          :revising="revising"
+          :revising="false"
           @edit="edit"
         />
-        <ReturnedChanges v-if="revising" :review="r" :base="base" :pending="busy" @edit="edit" />
         <AppCard
           v-if="r.reviewer && (author || r.mine) && r.state !== 'withdrawn'"
           title="Discussion"

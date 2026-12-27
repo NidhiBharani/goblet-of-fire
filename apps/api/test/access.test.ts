@@ -8,6 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
 import { activityPage } from '../src/platform/platform.schema.js';
+import { taskListSchema } from '../src/tasks/task.schema.js';
 import {
   newPassword,
   Platform,
@@ -1643,6 +1644,18 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
     });
   }
   await put(content);
+  // Whoever has the draft sees what it holds, and nobody else sees that there is one.
+  const listed = async (who: typeof admin) =>
+    taskListSchema
+      .parse((await who.call('GET', base + '/tasks')).body)
+      .find((task) => task.taskId === taskId);
+  expect(await listed(admin)).toMatchObject({
+    versionId: '',
+    sessionCount: 1,
+    checkTypes: ['final_answer_equals', 'unit_tests'],
+    graderTypes: ['final_answer_equals', 'unit_tests', 'rubric'],
+  });
+  expect(await listed(engineer)).toBeUndefined();
   const saved = z.object({
     versionId: z.string(),
     number: z.number(),

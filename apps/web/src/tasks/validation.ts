@@ -1,8 +1,8 @@
 import type { TaskValidationAnswer } from '@goblet/api/task';
 import { inWords } from '../ui/words';
-import type { Badge } from './states';
+import { workState, type Badge } from './states';
 
-type Check = Pick<TaskValidationAnswer['checks'][number], 'name' | 'outcome'>;
+type Check = Pick<TaskValidationAnswer['checks'][number], 'name' | 'outcome' | 'unfinishedTrials'>;
 
 const names: Record<string, string> = {
   reference_solution: 'Reference solution passes',
@@ -28,6 +28,7 @@ export function validationName(name: string): string {
   return names[name] ?? inWords(name);
 }
 
-export function validationResult({ name, outcome }: Check): Badge {
+export function validationResult({ name, outcome, unfinishedTrials }: Check): Badge {
+  if (outcome === 'not_run' && unfinishedTrials) return workState('running');
   return outcome === 'passed' ? { tone: 'good', text: passed[name] ?? 'Passed' } : others[outcome];
 }

@@ -1,16 +1,23 @@
 <script setup lang="ts">
+import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
+import StateBadge from '../ui/StateBadge.vue';
 
-/** A person's mark and note for each criterion of a reply. Final marks are read, not changed. */
+/** A person's mark and note for each criterion of a reply. Those of a labelled reply are final. */
 defineProps<{
   criteria: { id: string; text: string; required: boolean }[];
-  locked: boolean;
+  labelled: boolean;
+  busy: boolean;
 }>();
 const marks = defineModel<{ id: string; met: boolean | null; note: string }[]>({ required: true });
 </script>
 
 <template>
-  <DataTable fixed :min-width="460">
+  <AppNote v-if="labelled" locked
+    >This reply is labelled. Its marks are final, because calibrations are measured against
+    them.</AppNote
+  >
+  <DataTable fixed :min-width="labelled ? undefined : 460">
     <thead>
       <tr>
         <th scope="col">Criterion</th>
@@ -24,14 +31,22 @@ const marks = defineModel<{ id: string; met: boolean | null; note: string }[]>({
           {{ criteria[i]?.text }}
           <div v-if="criteria[i]?.required" class="muted">Required</div>
         </th>
-        <td>
-          <select v-model="m.met" :disabled="locked" :aria-label="'Mark ' + m.id">
-            <option :value="null" disabled>Choose</option>
-            <option :value="true">Met</option>
-            <option :value="false">Not met</option>
-          </select>
-        </td>
-        <td><input v-model="m.note" :disabled="locked" :aria-label="'Human note ' + m.id" /></td>
+        <template v-if="labelled">
+          <td>
+            <StateBadge :tone="m.met ? 'good' : 'bad'">{{ m.met ? 'Met' : 'Not met' }}</StateBadge>
+          </td>
+          <td class="note">{{ m.note }}</td>
+        </template>
+        <template v-else>
+          <td>
+            <select v-model="m.met" :disabled="busy" :aria-label="'Mark ' + m.id">
+              <option :value="null" disabled>Choose</option>
+              <option :value="true">Met</option>
+              <option :value="false">Not met</option>
+            </select>
+          </td>
+          <td><input v-model="m.note" :disabled="busy" :aria-label="'Human note ' + m.id" /></td>
+        </template>
       </tr>
     </tbody>
   </DataTable>
@@ -39,7 +54,11 @@ const marks = defineModel<{ id: string; met: boolean | null; note: string }[]>({
 
 <style scoped>
 .mark {
-  width: 120px;
+  width: 104px;
+}
+
+.note {
+  overflow-wrap: anywhere;
 }
 
 td > :is(select, input) {
