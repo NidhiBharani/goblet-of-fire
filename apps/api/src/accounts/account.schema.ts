@@ -94,3 +94,59 @@ export interface AccessContact {
   name: string;
   email?: string;
 }
+
+export const projectRoleSchema = z.enum(['engineer', 'author', 'reviewer', 'decision_maker']);
+export type ProjectRoleName = z.infer<typeof projectRoleSchema>;
+export const rolesSchema = z.object({ roles: z.array(projectRoleSchema) });
+export const adminSchema = z.object({ admin: z.boolean() });
+export const inviteSchema = z.union([
+  addressSchema.extend({ admin: z.literal(true) }).strict(),
+  addressSchema.extend({ projectId: z.guid(), role: projectRoleSchema }).strict(),
+]);
+export type Invite = z.infer<typeof inviteSchema>;
+export const acceptSchema = nameSchema.extend({ token: z.string(), password: z.string() });
+export type Accept = z.infer<typeof acceptSchema>;
+export interface InvitationAnswer {
+  id: string;
+  email: string;
+  projectId: string | null;
+  project: string | null;
+  role: ProjectRoleName | 'admin';
+  invitedBy: string;
+  createdAt: string;
+  expiresAt: string;
+  state: 'sent' | 'accepted' | 'expired' | 'cancelled';
+}
+export type InvitationDetails = InvitationAnswer & { passwordMinLength: number };
+export type InviteResult =
+  { outcome: 'invited'; id: string; link: string } | { outcome: 'role_added' };
+export interface Person {
+  id: string;
+  name: string;
+  email: string;
+  admin: boolean;
+  state: AccountState;
+  roles: { projectId: string; role: ProjectRoleName }[];
+  lastAdmin: boolean;
+}
+export const handOverSchema = z.object({
+  toAccountId: z.guid(),
+  items: z
+    .array(
+      z.object({
+        kind: z.enum(['agent', 'config', 'task', 'experiment', 'profile']),
+        id: z.guid(),
+      }),
+    )
+    .min(1),
+});
+export type HandOver = z.infer<typeof handOverSchema>;
+export type OwnedItem = HandOver['items'][number] & {
+  projectId: string;
+  name: string;
+  createdBy: { id: string; name: string };
+};
+export interface OwnedAnswer {
+  items: OwnedItem[];
+  openReviews: { id: string; projectId: string; name: string }[];
+}

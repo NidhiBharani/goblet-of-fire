@@ -1,3 +1,6 @@
+import { PeopleController } from './people.controller.js';
+import { Invitations } from './invitations.js';
+import { InvitationsController } from './invitations.controller.js';
 import { Policy } from './policy.js';
 import { Registration } from './registration.js';
 import { ProfileController } from './profile.controller.js';
@@ -12,8 +15,15 @@ import { Sessions } from './sessions.js';
 import { SignInLimit } from './sign-in-limit.js';
 
 @Module({
-  controllers: [ProfileController, MailController, AccountsController],
+  controllers: [
+    PeopleController,
+    InvitationsController,
+    ProfileController,
+    MailController,
+    AccountsController,
+  ],
   providers: [
+    Invitations,
     Policy,
     Registration,
     DeliveryWorker,
