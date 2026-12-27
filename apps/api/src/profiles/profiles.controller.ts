@@ -4,8 +4,8 @@ import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
-  newProfileSchema,
-  type NewProfile,
+  createProfileSchema,
+  type CreateProfile,
   profileChangeSchema,
   type ProfileChange,
   type ProfileAnswer,
@@ -51,9 +51,24 @@ export class ProfilesController {
   async create(
     @Param('projectId') projectId: string,
     @CurrentCaller() caller: Caller,
-    @Body({ schema: newProfileSchema }) input: NewProfile,
+    @Body({ schema: createProfileSchema }) input: CreateProfile,
   ): Promise<ProfileAnswer> {
-    return this.database.$transaction((tx) => saveProfile(tx, projectId, caller.id, input));
+    return this.database.$transaction(async (tx) => {
+      if (!('starter' in input)) return saveProfile(tx, projectId, caller.id, input);
+      // The first version stays available even after the team changes its starter profile.
+      const { instructions, seedMemoryVersionId, skillVersionIds } =
+        await tx.behaviourProfileVersion.findFirstOrThrow({
+          where: { profile: { projectId, name: input.starter }, number: 1 },
+          orderBy: byCreation,
+        });
+      return saveProfile(tx, projectId, caller.id, {
+        name: input.name,
+        reason: input.reason,
+        instructions,
+        seedMemoryVersionId,
+        skillVersionIds,
+      });
+    });
   }
 
   @Post(':id/versions')

@@ -241,3 +241,20 @@ test('the sample and each new project have their own four starter profiles and a
   }
   expect(ids.size).toBe(24);
 });
+test('a new profile can start from a house template even after the original changes', async () => {
+  const path = sample + '/profiles';
+  const coding = saved
+    .array()
+    .parse(await read(path))
+    .find((p) => p.name === 'Coding');
+  if (!coding) throw new Error('No starter');
+  await make(path + '/' + coding.id + '/versions', { instructions: 'Changed', reason });
+  const created = await make(path, { name: 'Release team', starter: 'Coding', reason });
+  expect(created).toMatchObject({
+    name: 'Release team',
+    number: 1,
+    instructions: expect.stringContaining('codebase'),
+    skills: [{ name: 'prepare-release' }],
+    seedMemory: { text: expect.any(String) },
+  });
+});

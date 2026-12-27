@@ -58,3 +58,10 @@ export const profileSchema = versionSchema.extend({
 export type ProfileAnswer = z.infer<typeof profileSchema>;
 export const profileListSchema = profileSchema.array();
 export const profileDetailSchema = profileSchema.extend({ versions: profileListSchema });
+
+export const starterNames = ['Focused business', 'Mixed use', 'Coding', 'File analysis'] as const;
+export const createProfileSchema = z.union([
+  newProfileSchema,
+  z.strictObject({ name, starter: z.enum(starterNames), reason: reasonSchema }),
+]);
+export type CreateProfile = z.infer<typeof createProfileSchema>;
