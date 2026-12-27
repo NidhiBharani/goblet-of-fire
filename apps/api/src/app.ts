@@ -3,6 +3,7 @@ import { AssignmentsController } from './models/assignments.controller.js';
 import { ProxyLinkController } from './models/proxy-link.js';
 import { ModelsController } from './models/models.controller.js';
 import 'reflect-metadata';
+import { AdapterSettings } from './configs/adapter-settings.js';
 import {
   Module,
   StandardSchemaValidationPipe,
@@ -20,6 +21,10 @@ import { DatabaseModule } from './database/database.module.js';
 import { ExperimentLimitsModule } from './experiment-limits/experiment-limits.module.js';
 import { ExperimentsModule } from './experiments/experiments.module.js';
 import { HealthController } from './health.controller.js';
+import { SkillsController } from './profiles/skills.controller.js';
+import { SeedMemoriesController } from './profiles/seed-memories.controller.js';
+import { ProfilesController } from './profiles/profiles.controller.js';
+import { CopiesController } from './projects/copies.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SettingsModule, type Settings } from './settings.js';
@@ -42,10 +47,14 @@ class AppModule {
         ExperimentLimitsModule,
         ExperimentsModule,
       ],
-      providers: [PlatformCalls],
+      providers: [PlatformCalls, AdapterSettings],
       controllers: [
         HealthController,
         ProjectsController,
+        CopiesController,
+        ProfilesController,
+        SeedMemoriesController,
+        SkillsController,
         AgentsController,
         ModelsController,
         AssignmentsController,

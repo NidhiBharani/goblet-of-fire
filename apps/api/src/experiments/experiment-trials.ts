@@ -40,6 +40,7 @@ export async function readRunOrder(
       runId: true,
       place: true,
       configVersionId: true,
+      profileVersionId: true,
       taskVersionId: true,
       index: true,
       state: true,

@@ -1,4 +1,5 @@
 import { trialVersions } from '../capabilities/check-config.js';
+import { trialProfiles } from '../configs/lock-profiles.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
@@ -48,6 +49,12 @@ export async function lockPlan(
   });
   const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
 
+  const profileFor = await trialProfiles(
+    transaction,
+    projectId,
+    configVersionIds,
+    tasks.map((task) => task.taskVersionId),
+  );
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
     const configVersionId = configVersionIds[config];
     const runId = runOf.get(configVersionId ?? '');
@@ -56,7 +63,12 @@ export async function lockPlan(
       throw new Error('The run order names a config or a task that the plan does not have');
     }
     const place = before + 1;
-    const versions = { configVersionId, taskVersionId, ...snapshots.get(configVersionId) };
+    const versions = {
+      configVersionId,
+      taskVersionId,
+      ...snapshots.get(configVersionId),
+      profileVersionId: profileFor(configVersionId, taskVersionId),
+    };
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
   });
   await transaction.trial.createMany({ data: trials });

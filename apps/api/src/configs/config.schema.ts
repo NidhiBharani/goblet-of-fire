@@ -8,12 +8,25 @@ export const settingNames = {
   maxOutputTokens: 'Max output tokens',
   stepBudget: 'Step budget',
   tokenBudget: 'Token budget',
+  memoryMode: 'Memory',
+  skills: 'Skills',
+  tools: 'Tools',
+  profiles: 'Behaviour profile',
 } as const;
 
 const countOf = (setting: keyof typeof settingNames) =>
   z
     .int(`${settingNames[setting]} must be a whole number`)
     .positive(`${settingNames[setting]} must be above zero`);
+
+const id = z.guid().toLowerCase();
+export const profilesSchema = z.discriminatedUnion('mode', [
+  z.strictObject({
+    mode: z.literal('each_agents_own'),
+    versions: z.array(z.strictObject({ agentId: id, profileVersionId: id })).default([]),
+  }),
+  z.strictObject({ mode: z.literal('named'), profileVersionId: id }),
+]);
 
 /** What a config version sets, besides its harness and its model. Null is the model's own default. */
 export const configSettingsSchema = z.strictObject({
@@ -27,6 +40,14 @@ export const configSettingsSchema = z.strictObject({
   stepBudget: countOf('stepBudget'),
   /** The most tokens one trial may use. */
   tokenBudget: countOf('tokenBudget'),
+  // Reading a version from before these settings never changes its content hash.
+  memoryMode: z.enum(['on', 'on_from_seed', 'shared', 'off']).default('off'),
+  skills: z.enum(['own_and_profile', 'profile_only', 'off']).default('own_and_profile'),
+  tools: z
+    .array(z.enum(['files', 'terminal', 'web_search', 'code_execution']))
+    .nullable()
+    .default(null),
+  profiles: profilesSchema.default({ mode: 'each_agents_own', versions: [] }),
 });
 export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 
@@ -37,6 +58,7 @@ export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 export const thinkingEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 const configSummarySchema = z.object({
+  configId: z.string(),
   versionId: z.string(),
   name: z.string(),
   number: z.number(),
@@ -52,6 +74,10 @@ export const configListSchema = z.array(configSummarySchema);
 export const configVersionSchema = configSummarySchema.extend({
   /** Why the version was made. */
   note: z.string(),
+  warning: z.string().nullable(),
+  startedFromId: id.nullable(),
+  savedById: id.nullable(),
+  createdAt: z.iso.datetime(),
   contentHash: z.string(),
   harnessBuildId: z.string(),
   modelEntryId: z.string(),
@@ -61,8 +87,6 @@ export type ConfigVersionAnswer = z.infer<typeof configVersionSchema>;
 
 /** What `GET /api/projects/:projectId/config-versions` answers: every version, newest first. */
 export const configVersionListSchema = z.array(configVersionSchema);
-
-const id = z.guid().toLowerCase();
 
 /** A change to a config, as all that its next version will hold. */
 export const configChangeSchema = z.strictObject({
@@ -84,3 +108,18 @@ export type HarnessBuildSummary = z.infer<typeof harnessBuildListSchema>[number]
 /** What `GET /api/model-entries` answers, by name. */
 export const modelEntryListSchema = z.array(z.object({ id: z.string(), name: z.string() }));
 export type ModelEntrySummary = z.infer<typeof modelEntryListSchema>[number];
+
+export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }).extend({
+  name: typedText.pipe(z.string().min(1)),
+  settings: configChangeSchema.shape.settings
+    .extend({
+      temperature: configSettingsSchema.shape.temperature.default(null),
+      memoryMode: configSettingsSchema.shape.memoryMode.unwrap().optional(),
+      thinkingEffort: configChangeSchema.shape.settings.shape.thinkingEffort.default(null),
+      maxOutputTokens: configSettingsSchema.shape.maxOutputTokens.default(null),
+      stepBudget: countOf('stepBudget').default(30),
+      tokenBudget: countOf('tokenBudget').default(200_000),
+    })
+    .prefault({}),
+});
+export type NewConfig = z.infer<typeof newConfigSchema>;

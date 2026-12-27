@@ -164,6 +164,7 @@ export class Experiments {
     projectId: string,
     id: string,
     { name, plan, configChanges }: Draft,
+    savedById: string,
   ): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     await checkPlan(this.database, projectId, plan);
@@ -183,7 +184,7 @@ export class Experiments {
         reasons.push(...(await checkConfig(transaction, proposed)));
       }
       refuseInvalid(reasons);
-      const madeFrom = await saveConfigChanges(transaction, configChanges);
+      const madeFrom = await saveConfigChanges(transaction, configChanges, savedById);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
         data: { name, plan: toJson(withVersions(plan, madeFrom)) },
