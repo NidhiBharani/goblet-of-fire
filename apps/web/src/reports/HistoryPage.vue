@@ -3,17 +3,18 @@ import { partSchema, type TrailEntry } from '@goblet/api/trail';
 import { computed, ref, watch } from 'vue';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
-import { inWords } from '../ui/words';
+import { counted, harnessName, inWords } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
 import PersonName from '../ui/PersonName.vue';
 import FilterPills from '../ui/FilterPills.vue';
-import ValueChange from '../ui/ValueChange.vue';
+import StateLine from '../ui/StateLine.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import { trail, visible } from './trail';
+import ChangeList from './ChangeList.vue';
+import { trail } from './trail';
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
 const root = computed(() => '/projects/' + props.projectId);
@@ -46,8 +47,9 @@ const days = computed(() => {
 function options(start: number, end: number) {
   return partSchema.options.slice(start, end).map((id) => ({
     id,
-    name: id.slice(0, 1).toUpperCase() + id.slice(1),
-    count: data.value?.countByPart[id] ?? 0,
+    name: inWords(id),
+    // Before the first answer there is no count, which is not a count of none.
+    ...(data.value && { count: data.value.countByPart[id] ?? 0 }),
     pressed: changed.value === id,
   }));
 }
@@ -59,117 +61,242 @@ function clear() {
   changed.value = '';
 }
 const effects = {
-  new_runs: 'New runs',
-  rerun_task: 'Rerun this task',
-  rescore: 'Rescore',
-  none: 'No rescore needed',
-};
+  new_runs: { words: 'New runs', tone: 'warn' },
+  rerun_task: { words: 'Rerun this task', tone: 'warn' },
+  rescore: { words: 'Rescore', tone: 'warn' },
+  none: { words: 'No rescore needed', tone: 'good' },
+} as const;
+const showTime = (at: string) =>
+  new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+/** The page of a version, for the kinds that have one. */
+function pageOf(e: TrailEntry) {
+  if (e.kind === 'config' || e.kind === 'task') return `${root.value}/${e.kind}s/${e.versionId}`;
+  return e.kind === 'model_entry' ? '/models/' + e.itemId : undefined;
+}
+/** Whether a version is the first of its item, which has nothing to differ from. */
+const isFirst = (e: TrailEntry) =>
+  e.kind !== 'diagnosis' && e.differences.every(({ before }) => before === null);
 </script>
 <template>
   <PageHead title="Change history"
+    ><span class="muted">Models, harnesses, settings, tasks, rubrics and checks</span
     ><template #actions
-      ><RouterLink
-        v-if="holds(session, 'experiment.view', projectId)"
-        class="button"
-        :to="root + '/runs'"
-        >Compare runs</RouterLink
-      ></template
+      ><div class="page-actions">
+        <RouterLink
+          v-if="holds(session, 'experiment.view', projectId)"
+          class="button primary"
+          :to="root + '/runs'"
+          >Compare runs</RouterLink
+        >
+      </div></template
     ></PageHead
   >
-  <AppCard>
+  <AppCard class="filters">
     <FilterPills label="Configuration" :choices="options(0, 3)" @choose="toggle" />
     <FilterPills label="Scoring" :choices="options(3, 9)" @choose="toggle" />
+  </AppCard>
+  <div class="split">
+    <p class="muted" aria-live="polite">
+      <template v-if="data">{{ counted(data.total, 'change') }}</template>
+      <button v-if="(changed || by) && days.length" type="button" class="link clear" @click="clear">
+        Clear filters
+      </button>
+    </p>
     <div class="toolbar">
-      <label
-        >Author
-        <select class="input" v-model="by">
+      <div class="field">
+        <label for="author">Author</label>
+        <select id="author" v-model="by">
           <option value="">Anyone</option>
           <option value="platform">Platform</option>
           <option v-for="a in data?.authors" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select></label
-      >
-      <span v-if="data">{{ data.total }} changes</span
-      ><button v-if="changed || by" class="link" @click="clear">Clear filters</button>
+        </select>
+      </div>
     </div>
-  </AppCard>
+  </div>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState v-else-if="!data" />
   <EmptyState
     v-else-if="!days.length"
     :title="by || changed ? 'No matching changes' : 'No changes yet'"
-  />
+  >
+    {{
+      by || changed
+        ? 'No version was saved by this author with this kind of change.'
+        : 'Every saved version of a config, model entry, task or check is listed here.'
+    }}
+    <template v-if="by || changed" #actions
+      ><button type="button" class="button" @click="clear">Clear filters</button></template
+    >
+  </EmptyState>
   <template v-else>
-    <AppCard v-for="[day, entries] in days" :key="day" :title="day" flush>
-      <DataTable :min-width="740"
-        ><thead>
+    <AppCard>
+      <DataTable class="trail" fixed>
+        <thead>
           <tr>
-            <th>Time and author</th>
-            <th>Item</th>
-            <th>Change</th>
-            <th>Effect on results</th>
+            <th scope="col" class="when">Time</th>
+            <th scope="col" class="who">Author</th>
+            <th scope="col" class="item">Item</th>
+            <th scope="col">Change</th>
+            <th scope="col" class="effect">Effect on results</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody v-for="[day, entries] in days" :key="day">
+          <tr class="day">
+            <th scope="rowgroup" colspan="5">{{ day }}</th>
+          </tr>
           <tr v-for="e in entries" :key="e.versionId">
-            <td>
-              <time :datetime="e.at">{{
-                new Date(e.at).toLocaleTimeString('en-GB')
-              }}</time><PersonName v-if="e.by" :name="e.by.name" />
-              <p v-else>{{ e.savedById ? 'Author not recorded' : 'Platform · automatic' }}</p>
+            <td class="mono muted">
+              <time :datetime="e.at">{{ showTime(e.at) }}</time>
             </td>
             <td>
-              <RouterLink
-                v-if="e.kind === 'config' || e.kind === 'task'"
-                class="name"
-                :to="root + '/' + e.kind + 's/' + e.versionId"
-                >{{ e.itemName }}</RouterLink><strong v-else>{{ e.itemName }}</strong>
+              <PersonName v-if="e.by" :name="e.by.name" />
+              <span v-else class="muted">{{
+                e.savedById ? 'Author not recorded' : 'Platform'
+              }}</span>
+            </td>
+            <td>
+              <RouterLink v-if="pageOf(e)" class="name" :to="pageOf(e)!">{{
+                e.itemName
+              }}</RouterLink><b v-else>{{
+                e.kind === 'harness_build' ? harnessName(e.itemName) : e.itemName
+              }}</b>
               <p class="muted">
-                {{ inWords(e.kind) }} ·
-                {{ e.number === null ? 'version not recorded' : 'v' + e.number }}
+                {{ inWords(e.kind) }},
+                {{ e.number === null ? 'version not recorded' : 'version ' + e.number }}
               </p>
             </td>
             <td>
-              <p v-for="(d, index) in e.differences" :key="index">
-                {{ d.name }} <ValueChange :before="visible(d.before)" :after="visible(d.after)" />
-              </p>
-              <p v-if="!e.differences.length">No recorded differences</p>
-              <p class="muted">Reason · {{ e.reason ?? 'Not recorded' }}</p>
+              <details v-if="e.differences.length && isFirst(e)">
+                <summary>First version</summary>
+                <ChangeList :changes="e.differences" />
+              </details>
+              <ChangeList v-else-if="e.differences.length" :changes="e.differences" />
+              <p v-else>No recorded differences</p>
+              <p class="muted reason">Reason: {{ e.reason ?? 'not recorded' }}</p>
             </td>
             <td>
-              {{ effects[e.effect.kind] }}
-              <p v-if="e.effect.kind === 'rescore'">
-                {{ e.effect.savedReplies }} saved replies {{ e.effect.free ? '· free' : '' }}
+              <StateLine :tone="effects[e.effect.kind].tone">{{
+                effects[e.effect.kind].words
+              }}</StateLine>
+              <p v-if="e.effect.kind === 'rescore'" class="muted">
+                {{ e.effect.savedReplies.toLocaleString('en') }} saved
+                {{ e.effect.savedReplies === 1 ? 'reply' : 'replies'
+                }}{{ e.effect.free ? ', free' : '' }}
               </p>
-              <template
-                v-if="
-                  ['model_entry', 'harness_build', 'judge'].includes(e.kind) &&
-                  holds(session, 'config.view', projectId)
-                "
-              >
-                <p>Configs · {{ e.usedBy.configs.length }}</p>
+              <details v-if="e.usedBy.configs.length || e.usedBy.runs.length">
+                <summary>
+                  Used by {{ counted(e.usedBy.configs.length, 'config') }},
+                  {{ counted(e.usedBy.runs.length, 'run') }}
+                </summary>
                 <p v-for="c in e.usedBy.configs" :key="c.versionId">
-                  <RouterLink class="link" :to="root + '/configs/' + c.versionId"
+                  <RouterLink class="name" :to="root + '/configs/' + c.versionId"
                     >{{ c.name }} v{{ c.number }}</RouterLink
                   >
                 </p>
-                <template v-if="holds(session, 'experiment.view', projectId)"
-                  ><p>Runs · {{ e.usedBy.runs.length }}</p>
-                  <p v-for="r in e.usedBy.runs" :key="r.runId">
-                    <RouterLink class="link" :to="root + '/runs/' + r.runId"
-                      >Run {{ r.number }}</RouterLink
-                    >
-                  </p></template
-                ></template
-              >
+                <p v-if="e.usedBy.runs.length" class="runs">
+                  <RouterLink
+                    v-for="r in e.usedBy.runs"
+                    :key="r.runId"
+                    class="name"
+                    :to="root + '/runs/' + r.runId"
+                    >Run {{ r.number }}</RouterLink
+                  >
+                </p>
+              </details>
             </td>
           </tr>
-        </tbody></DataTable
-      ></AppCard
-    >
-    <div class="page-actions">
-      <button v-if="cursors.length" class="button" @click="cursors.pop()">Newer changes</button
-      ><button v-if="data.cursor" class="button" @click="cursors.push(data.cursor)">
+        </tbody>
+      </DataTable>
+    </AppCard>
+    <div v-if="cursors.length || data.cursor" class="page-actions">
+      <button v-if="cursors.length" type="button" class="button" @click="cursors.pop()">
+        Newer changes</button
+      ><button v-if="data.cursor" type="button" class="button" @click="cursors.push(data.cursor)">
         Older changes
       </button>
     </div>
   </template>
 </template>
+
+<style scoped>
+.filters {
+  --label-width: 90px;
+}
+
+.clear {
+  margin-left: 10px;
+}
+
+.when {
+  width: 56px;
+}
+
+.who {
+  width: 120px;
+}
+
+.item {
+  width: 200px;
+}
+
+.effect {
+  width: 170px;
+}
+
+.trail tr > * {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.day > th {
+  padding-top: 14px;
+  font-weight: 600;
+}
+
+tbody:first-of-type > .day > th {
+  padding-top: 10px;
+}
+
+.reason,
+.line + details,
+summary + * {
+  margin-top: 4px;
+}
+
+.runs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+/* On a phone each change is a block under the last, not a table to scroll. */
+@media (max-width: 860px) {
+  .trail :deep(table),
+  .trail tbody,
+  .trail tr,
+  .trail :is(th, td) {
+    display: block;
+    padding-right: 0;
+    padding-left: 0;
+  }
+
+  .trail thead {
+    display: none;
+  }
+
+  .trail tr {
+    padding: 8px 0;
+  }
+
+  .trail :is(th, td) {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  /* The time and the author share the first line. */
+  .trail td:nth-child(-n + 2) {
+    display: inline-block;
+    width: auto;
+    margin-right: 12px;
+  }
+}
+</style>
