@@ -24,7 +24,7 @@ export default defineConfig({
         // Each starts every service and real trials, so each has the machine to itself.
         test: {
           name: 'trials',
-          include: wholePlatform,
+          include: [...wholePlatform, '../../python/harnesses/*/tests/*.test.ts'],
           fileParallelism: false,
           hookTimeout: 400_000,
           testTimeout: 180_000,
