@@ -38,6 +38,7 @@ import {
 } from './statistical-calibration.schema.js';
 import { readComparisonRequest } from './comparison-request.js';
 import { workOutResults } from './work-out-results.js';
+import { taskGroups } from './task-groups.js';
 import { readTaskResults } from './task-results.js';
 import type {
   ExploratoryPair,
@@ -116,6 +117,7 @@ export class Experiments {
                 plannedComparisons,
                 seed,
                 runs,
+                groups: (await taskGroups(transaction, plan)).counts,
                 trials: await countTrials(transaction, id),
               };
         return { ...rest, plan, review: await this.review(transaction, plan), lock };

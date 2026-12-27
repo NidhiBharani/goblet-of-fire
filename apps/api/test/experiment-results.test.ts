@@ -347,3 +347,33 @@ test('the twelve main tasks of one agent have a planned verdict beside the grid 
   ]);
 });
 
+test('the grid uses the grouping locked in the plan and leaves unknown costs and missing rates empty', async () => {
+  for (const groupBy of ['measure', 'grader', 'off'] as const) {
+    // All tasks use the same check type. Slow check has two checks of that type.
+    const address = await start({
+      main: ['Missing price', 'Slow check'],
+      other: ['Recall 11, both models'],
+      analysis: { groupBy },
+    });
+    const { countedAsFailures, leftOut } = await waitForResults(address);
+    for (const config of countedAsFailures.configs) {
+      if (groupBy === 'off') {
+        expect(config.groups).toEqual([]);
+      } else {
+        const expected =
+          groupBy === 'measure'
+            ? [
+                { group: 'control', pass_rate: { value: 0.5 } },
+                { group: 'memory', pass_rate: { value: 1 } },
+              ]
+            : [{ group: 'final_answer_matches', pass_rate: { value: 2 / 3 } }];
+        expect(config.groups).toMatchObject(expected.map((one) => ({ ...one, grouping: groupBy })));
+        expect(config.groups[0]?.figures.cost_per_trial_usd).toMatchObject({ state: 'missing' });
+        expect(config.groups[0]?.changes?.cost_per_trial_usd ?? null).toBeNull();
+      }
+    }
+    if (groupBy !== 'off') {
+      expect(leftOut.configs[0]?.groups[0]?.pass_rate).toMatchObject({ value: 1 });
+    }
+  }
+});

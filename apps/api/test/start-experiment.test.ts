@@ -384,3 +384,32 @@ test('an exploratory pair gives no figures before completion and accepts no inst
   expect((await engineer.call('GET', pair)).status).toBe(409);
   expect((await engineer.call('GET', `${pair}&exploratory=false`)).status).toBe(400);
 });
+
+test('the locked grid counts tasks by agent, by distinct grader or by what each task measures', async () => {
+  for (const groupBy of ['agent', 'grader', 'measure', 'off'] as const) {
+    const address = await makeDraft(engineer, project, {
+      main: ['Slow check', 'Missing price'],
+      other: ['Recall 11, both models'],
+      analysis: { groupBy },
+    });
+    await engineer.call('POST', `${address}/start`);
+    const { plan, lock } = await readExperiment(engineer, address);
+    const [tester, shop] = plan.agentIds;
+    const expected = {
+      agent: [
+        { group: tester, tasks: 2, mainTasks: 2 },
+        { group: shop, tasks: 1, mainTasks: 0 },
+      ],
+      measure: [
+        { group: 'control', tasks: 2, mainTasks: 2 },
+        { group: 'memory', tasks: 1, mainTasks: 0 },
+      ],
+      // Slow check has two checks of this type, but is still one task.
+      grader: [{ group: 'final_answer_matches', tasks: 3, mainTasks: 2 }],
+      off: [],
+    };
+    expect(lock).toMatchObject({
+      groups: expected[groupBy].map((one) => ({ ...one, grouping: groupBy })),
+    });
+  }
+});
