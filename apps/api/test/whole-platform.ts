@@ -141,8 +141,9 @@ export class WholePlatform {
     return (await this.compose('port', service, String(port))).trim();
   }
 
-  private async openDatabase(): Promise<Database> {
-    return new Database(
+  /** For what no route can do or show. */
+  private async useDatabase<T>(use: (database: Database) => Promise<T>): Promise<T> {
+    const database = new Database(
       readSettingsOrExit({
         DATABASE_URL: `postgresql://goblet:${this.password}@${await this.address('postgres', 5432)}/goblet`,
         REDIS_URL: 'redis://unused',
@@ -151,27 +152,32 @@ export class WholePlatform {
         ADMIN_EMAIL: adminEmail,
       }),
     );
+    try {
+      return await use(database);
+    } finally {
+      await database.$disconnect();
+    }
   }
 
   /** Makes a task no route can make yet. It returns the task's name. */
   async addTask(content: NewTaskContent): Promise<string> {
-    const database = await this.openDatabase();
-    const { id: createdById } = await database.account.findFirstOrThrow();
-    const { id: agentId } = await database.agent.findFirstOrThrow({
-      where: { projectId: this.project },
-    });
     this.taskCount += 1;
     const name = `Task ${String(this.taskCount)} of the tests`;
-    await createTask(database, {
-      projectId: this.project,
-      agentId,
-      tags: { focus: 'Platform tests', measures: 'control' },
-      createdById,
-      name,
-      note: 'For a test',
-      content,
+    await this.useDatabase(async (database) => {
+      const { id: createdById } = await database.account.findFirstOrThrow();
+      const { id: agentId } = await database.agent.findFirstOrThrow({
+        where: { projectId: this.project },
+      });
+      await createTask(database, {
+        projectId: this.project,
+        agentId,
+        tags: { focus: 'Platform tests', measures: 'control' },
+        createdById,
+        name,
+        note: 'For a test',
+        content,
+      });
     });
-    await database.$disconnect();
     return name;
   }
 
@@ -180,8 +186,7 @@ export class WholePlatform {
    * `meanwhile` is over. It locks that table, and writes nothing.
    */
   async readTrialDuring(id: string, meanwhile: () => Promise<void>): Promise<TrialAnswer> {
-    const database = await this.openDatabase();
-    try {
+    return this.useDatabase(async (database) => {
       const reading = await database.$transaction(
         async (transaction) => {
           await transaction.$executeRaw`LOCK TABLE "ConfigVersion" IN ACCESS EXCLUSIVE MODE`;
@@ -202,10 +207,38 @@ export class WholePlatform {
         },
         { timeout: 30_000 },
       );
-      return await reading.read;
-    } finally {
-      await database.$disconnect();
-    }
+      return reading.read;
+    });
+  }
+
+  /** The rows of a trial's model calls, in order, each with the number of its attempt. */
+  async readModelCallRows(trialId: string) {
+    const rows = await this.useDatabase(async (database) =>
+      database.modelCall.findMany({
+        where: { attempt: { trialId } },
+        include: { attempt: { select: { number: true } } },
+        omit: { attemptId: true },
+        orderBy: [{ attempt: { number: 'asc' } }, { position: 'asc' }],
+      }),
+    );
+    return rows.map(({ attempt, costUsd, ...row }) => ({
+      attempt: attempt.number,
+      ...row,
+      costUsd: costUsd?.toNumber() ?? null,
+    }));
+  }
+
+  /** Takes the database back to before the table of model calls, and then brings it up to date. */
+  async migrateModelCallsAgain(): Promise<void> {
+    await this.useDatabase(async (database) =>
+      database.$transaction([
+        database.$executeRaw`DROP TABLE "ModelCall"`,
+        database.$executeRaw`DROP TYPE "ModelCallPurpose", "ModelCallEnding"`,
+        database.$executeRaw`
+          DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261227110000_model_calls'`,
+      ]),
+    );
+    await this.compose('run', '--rm', '--no-deps', 'migrate');
   }
 
   async readTask(name: string) {

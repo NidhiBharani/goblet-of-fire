@@ -36,6 +36,7 @@ Recorded exceptions, for what no seam can show yet:
 - "a trial read while it is graded shows its state and its result of one moment" (`apps/api/test/orchestrator.test.ts`) locks the table of config versions on PostgreSQL itself, to hold a read of the trial half way while the trial is graded. No request can hold another one open, and without the lock only luck would bring the two together. It writes nothing, and what the read shows comes through the API. It counts on the read coming to the config version after the trial's own row.
 - "a trace is read in its own order, however PostgreSQL keeps it" (`apps/api/test/orchestrator.test.ts`) has PostgreSQL itself put the stored trace events in another order on its disk. The orchestrator stores them in order, so no request can show that a read does not count on that. It changes no row, and the trace is read through the API.
 - "the timeline takes every type of event the contract has" (`e2e/tests/trial.spec.ts`) is a browser test, but it adds the contract's example events to the API's answer. No harness reports skill or memory events until milestone 3.
+- "each model call has one row, with the figures of its trace event" and "trials from before the table have their rows after the migration" (`apps/api/test/model-calls.test.ts`) read the rows from PostgreSQL. The API gives only what they add up to. The trials are real, and the test writes no row.
 
 Checks that are not tests of behaviour are allowed beside the seams, and each kind is named here:
 
