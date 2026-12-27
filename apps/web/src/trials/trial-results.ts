@@ -15,6 +15,9 @@ export const trialStates: Record<TrialState, { tone: 'neutral' | 'bad'; label: s
 
 /** The trial results as docs/prd/rules.md and ADR-0011 name them. */
 export const trialResults: Record<TrialResult, { tone: Tone; label: string }> = {
+  failed_diagnosed: { tone: 'bad', label: 'Failed (diagnosed)' },
+  not_scored_task_fault: { tone: 'warn', label: 'Not scored: task fault' },
+  not_scored_platform_fault: { tone: 'warn', label: 'Not scored: platform fault' },
   passed: { tone: 'good', label: 'Passed' },
   failed_wrong_result: { tone: 'bad', label: 'Failed: wrong result' },
   failed_out_of_budget: { tone: 'bad', label: 'Failed: out of steps, tokens or time' },

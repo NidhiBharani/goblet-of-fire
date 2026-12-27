@@ -36,6 +36,8 @@
     "./status": "./src/status/status.schema.ts",
     "./task": "./src/tasks/task.schema.ts",
     "./trail": "./src/trail/trail.schema.ts",
+    "./cross-check": "./src/trials/cross-check.schema.ts",
+    "./failures": "./src/trials/failures.schema.ts",
     "./trial": "./src/trials/trial.schema.ts"
   },
   "scripts": {
