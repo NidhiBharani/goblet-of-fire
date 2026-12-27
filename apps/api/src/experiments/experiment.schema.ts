@@ -32,6 +32,7 @@ const experimentSummarySchema = z.object({
   name: z.string(),
   state: experimentStateSchema,
   owner: z.object({ id: z.string(), name: z.string() }),
+  createdBy: z.object({ id: z.string(), name: z.string() }),
 });
 export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 

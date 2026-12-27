@@ -25,6 +25,7 @@ export async function createConfig(
     data: {
       projectId,
       createdById,
+      ownerId: createdById,
       name,
       versions: { create: { number: 1, ...versionContent(version) } },
     },

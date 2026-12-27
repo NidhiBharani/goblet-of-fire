@@ -63,6 +63,7 @@ export async function createTask(
       focus: tags.focus,
       measures: tags.measures,
       createdById,
+      ownerId: createdById,
       name,
       versions: {
         create: {

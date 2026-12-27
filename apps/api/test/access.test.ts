@@ -22,6 +22,9 @@ interface Row {
   everywhere: boolean;
   admin: Grant;
   engineer: Grant;
+  author: Grant;
+  reviewer: Grant;
+  decision_maker: Grant;
 }
 
 /** The Permissions sheet, as the PRD holds it. */
@@ -213,6 +216,13 @@ let app: NestExpressApplication;
 let origin: string;
 let probe: { app: NestExpressApplication; origin: string };
 let admin: Visitor;
+const projectRoles = ['engineer', 'author', 'reviewer', 'decision_maker'] as const;
+const visitors = new Map<string, Visitor>();
+function member(role: string) {
+  const visitor = visitors.get(role);
+  if (!visitor) throw new Error(role);
+  return visitor;
+}
 let engineer: Visitor;
 let secondEngineer: Visitor;
 let noRole: Visitor;
@@ -230,8 +240,12 @@ beforeAll(async () => {
 
   admin = new Visitor(origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(origin);
-  await engineer.signIn('engineer@test.example', testPassword);
+  for (const role of projectRoles) {
+    const visitor = new Visitor(origin);
+    await visitor.signIn(role.replace('_', '-') + '@test.example', testPassword);
+    visitors.set(role, visitor);
+  }
+  engineer = member('engineer');
   secondEngineer = new Visitor(origin);
   await secondEngineer.signIn('second-engineer@test.example', testPassword);
   noRole = new Visitor(origin);
@@ -279,7 +293,10 @@ function onProbe(visitor: Visitor): Visitor {
   return same;
 }
 
-function granted(rows: Row[], role: 'admin' | 'engineer'): Record<string, string> {
+function granted(
+  rows: Row[],
+  role: 'admin' | (typeof projectRoles)[number],
+): Record<string, string> {
   const held = rows.flatMap((row) => (row[role] ? [[row.permission, row[role]]] : []));
   return z.record(z.string(), z.string()).parse(Object.fromEntries(held));
 }
@@ -292,15 +309,15 @@ test('an admin holds what every row of the sheet gives an Admin, on the whole pl
   expect(session.permissions).toEqual(granted(sheet, 'admin'));
 });
 
-test('an engineer holds what every row gives an Engineer, and project rows only in their project', async () => {
-  const session = await sessionOf(engineer);
+test.each(projectRoles)('%s holds every grant in its scope', async (role) => {
+  const session = await sessionOf(member(role));
   const everywhere = sheet.filter((row) => row.everywhere);
   const theirProjects = sheet.filter((row) => !row.everywhere);
 
-  expect(session.roles).toEqual(['engineer']);
-  expect(session.permissions).toEqual(granted(everywhere, 'engineer'));
+  expect(session.roles).toEqual([role]);
+  expect(session.permissions).toEqual(granted(everywhere, role));
   expect(session.projects.map(({ permissions }) => permissions)).toEqual([
-    granted(theirProjects, 'engineer'),
+    granted(theirProjects, role),
   ]);
 });
 
@@ -347,11 +364,12 @@ test('every route allows and refuses each role as its row says', async () => {
       expect(row.admin, route).toBeDefined();
       expectAllowed(await call(admin, project));
     }
-    if (row.engineer) {
-      expectAllowed(await call(engineer, engineersProject));
-      if (access.at) expect(await call(engineer, otherProject), route).toMatchObject(refused);
-    } else {
-      expect(await call(engineer, engineersProject), route).toMatchObject(refused);
+    for (const role of projectRoles) {
+      const visitor = member(role);
+      if (row[role]) {
+        expectAllowed(await call(visitor, engineersProject));
+        if (access.at) expect(await call(visitor, otherProject), route).toMatchObject(refused);
+      } else expect(await call(visitor, engineersProject), route).toMatchObject(refused);
     }
   }
 });
@@ -388,6 +406,11 @@ test('an engineer sees the expected value of every check, as an admin does', asy
   const seen = await engineer.call('GET', address);
 
   expect(seen.body).toMatchObject({ checks: [{ expected: String.raw`\b42\b` }] });
+  for (const role of ['engineer', 'decision_maker']) {
+    const task = await member(role).call('GET', address);
+    for (const key of ['answer', 'referenceSolution', 'examples'])
+      expect(task.body).not.toHaveProperty(key);
+  }
   expect(seen).toEqual(await admin.call('GET', address));
 });
 
@@ -422,6 +445,10 @@ test('Own opens only what the person created, in a project they have a role in',
   expect(await statusOf(engineer, 'own', engineersProject, someoneElse)).toBe(403);
   expect(await statusOf(engineer, 'own', otherProject, me)).toBe(403);
   expect(await statusOf(admin, 'own', otherProject, me)).toBe(200);
+  const reviewer = member('reviewer');
+  const editor = (await sessionOf(reviewer)).account.id;
+  expect(await statusOf(reviewer, 'not-own', engineersProject, editor)).toBe(403);
+  expect(await statusOf(reviewer, 'not-own', engineersProject, me)).toBe(200);
   // An Admin may review a task, but not their own.
   expect(await statusOf(admin, 'not-own', otherProject, me)).toBe(200);
   expect(await statusOf(admin, 'not-own', otherProject, someoneElse)).toBe(403);
@@ -447,12 +474,31 @@ function readSheet(): Row[] {
   const [table = ''] = readFileSync(file, 'utf8').split('| Additional rules');
   const grants: Record<string, Grant> = { Yes: 'yes', Own: 'own', 'Not own': 'not-own' };
   return table.split('\n').flatMap((line) => {
-    const [, , permission = '', , applies, admin = '', engineer = ''] = line
-      .split('|')
-      .map((cell) => cell.trim());
+    const [
+      ,
+      ,
+      permission = '',
+      ,
+      applies,
+      admin = '',
+      engineer = '',
+      author = '',
+      reviewer = '',
+      decision = '',
+    ] = line.split('|').map((cell) => cell.trim());
     if (!/^[a-z]+\.[a-z]+$/.test(permission)) return [];
     const everywhere = applies === 'Everywhere';
-    return [{ permission, everywhere, admin: grants[admin], engineer: grants[engineer] }];
+    return [
+      {
+        permission,
+        everywhere,
+        admin: grants[admin],
+        engineer: grants[engineer],
+        author: grants[author],
+        reviewer: grants[reviewer],
+        decision_maker: grants[decision],
+      },
+    ];
   });
 }
 

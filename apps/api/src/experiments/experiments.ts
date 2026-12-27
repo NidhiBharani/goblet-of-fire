@@ -40,6 +40,7 @@ const summary = {
   name: true,
   state: true,
   owner: { select: { id: true, name: true } },
+  createdBy: { select: { id: true, name: true } },
 } as const;
 
 @Injectable()
@@ -65,7 +66,7 @@ export class Experiments {
     ownerId: string,
   ): Promise<{ id: string }> {
     return this.database.experiment.create({
-      data: { projectId, name, ownerId, plan: toJson(emptyPlan) },
+      data: { projectId, name, ownerId, createdById: ownerId, plan: toJson(emptyPlan) },
       select: { id: true },
     });
   }

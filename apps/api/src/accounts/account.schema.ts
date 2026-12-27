@@ -32,7 +32,7 @@ const grants = z.partialRecord(z.enum(permissionNames), z.enum(['yes', 'own', 'n
 export const sessionSchema = z.object({
   account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
   /** Every role the person has anywhere. */
-  roles: z.array(z.enum(['admin', 'engineer'])),
+  roles: z.array(z.enum(['admin', 'engineer', 'author', 'reviewer', 'decision_maker'])),
   /** Held wherever the person is. An admin holds everything here. */
   permissions: grants,
   /** The projects the person can open, with what they hold only there. */
