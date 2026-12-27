@@ -9,6 +9,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { AgentsController } from './agents/agents.controller.js';
+import { CapabilitiesController } from './capabilities/capabilities.controller.js';
 import { ConfigPartsController } from './configs/config-parts.controller.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -41,6 +42,7 @@ class AppModule {
         HealthController,
         ProjectsController,
         AgentsController,
+        CapabilitiesController,
         ConfigsController,
         ConfigPartsController,
         TasksController,

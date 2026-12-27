@@ -31,6 +31,7 @@ model Account {
   tasks           Task[]
   trials          Trial[]
   savedLimits     ExperimentLimitsVersion[]
+  capabilities    CapabilityEntry[]
   experiments     Experiment[]
 }
 
@@ -369,12 +370,12 @@ model Attempt {
 }
 
 model TraceEvent {
-  attemptId String  @db.Uuid
-  attempt   Attempt @relation(fields: [attemptId], references: [id])
+  attemptId String     @db.Uuid
+  attempt   Attempt    @relation(fields: [attemptId], references: [id])
   /// Its place in the trace.
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
-  event     Json    @db.Json
+  event     Json       @db.Json
   modelCall ModelCall?
 
   @@id([attemptId, position])
@@ -449,4 +450,27 @@ model ExperimentLimitsVersion {
   savedById        String?  @db.Uuid
   savedBy          Account? @relation(fields: [savedById], references: [id])
   savedAt          DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum CapabilityKind {
+  adapter
+  model_family
+  pair
+}
+
+model CapabilityEntry {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  kind            CapabilityKind
+  name            String
+  harnessVersions String[]
+  entry           Json
+  number          Int
+  note            String
+  savedById       String?        @db.Uuid
+  savedBy         Account?       @relation(fields: [savedById], references: [id])
+  startedFromId   String?        @db.Uuid
+  contentHash     String
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([kind, name, number])
 }

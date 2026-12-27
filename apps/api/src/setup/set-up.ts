@@ -1,3 +1,4 @@
+import { importCapabilities } from '../capabilities/entries.js';
 import { writePasswordLink } from '../accounts/password-links.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -26,6 +27,7 @@ export async function setUp(settings: Settings, { newLink, write }: SetupOptions
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(${SETUP_LOCK})`;
       const admin = await prepareFirstAdmin(transaction, settings, newLink);
       const { harnessesFolder } = settings;
+      await importCapabilities(transaction, harnessesFolder);
       const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
