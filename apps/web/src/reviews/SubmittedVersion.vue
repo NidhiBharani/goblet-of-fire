@@ -35,9 +35,9 @@ watch(
 <template>
   <AppCard title="Version saved">
     <ErrorNote v-if="readError || failure">{{ readError || failure }}</ErrorNote>
-    <p v-else-if="data?.state === 'failed'">
-      Validation failed. Open the saved version to see what needs fixing.
-    </p>
+    <ErrorNote v-else-if="data?.state === 'failed'"
+      >Validation failed. Open the saved version to see what needs fixing.</ErrorNote
+    >
     <p v-else role="status">
       {{
         data?.state === 'passed'

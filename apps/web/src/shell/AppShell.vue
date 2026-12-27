@@ -115,7 +115,9 @@ async function leave(): Promise<void> {
               v-if="item.to"
               class="item"
               :to="item.to"
-              :aria-current="isOpen(item.to) ? 'page' : undefined"
+              :aria-current="
+                isOpen(item.to) || (item.also && isOpen(item.also)) ? 'page' : undefined
+              "
             >
               <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
               {{ item.label }}
