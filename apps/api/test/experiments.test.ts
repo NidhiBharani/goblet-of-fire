@@ -181,6 +181,7 @@ test('a project has no experiments until someone makes one, and then lists it wi
       name: 'Fewer steps',
       state: 'draft',
       owner: { id: anyId, name: 'Engineer' },
+      createdBy: { id: anyId, name: 'Engineer' },
     },
   ]);
 });

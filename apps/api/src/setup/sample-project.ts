@@ -48,7 +48,7 @@ export async function createProjectToRun(
     },
   });
   const agent = await database.agent.create({
-    data: { projectId: project.id, createdById: adminId, name: 'File analyst' },
+    data: { projectId: project.id, createdById: adminId, name: 'File analyst', ownerId: adminId },
   });
   // The canned model's default script answers it: "The total is 42."
   await createTask(database, {
