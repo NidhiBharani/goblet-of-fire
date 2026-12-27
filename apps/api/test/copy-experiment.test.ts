@@ -10,6 +10,7 @@ import {
   madeExperimentSchema,
 } from '../src/experiments/experiment.schema.js';
 import { Database } from '../src/database/database.js';
+import { taskListSchema, taskVersionListSchema } from '../src/tasks/task.schema.js';
 import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
@@ -286,9 +287,10 @@ test('the readiness list of a copy names what is above a limit now, and it does 
     const over = (config: string) =>
       `${config}, version 1, is over a limit. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
     expect(await missingIn(copied)).toEqual([over('House config'), over('Second model')]);
+    const message = `The plan is not ready. ${over('House config')}. ${over('Second model')}.`;
     expect(await engineer.call('POST', `${copied}/start`)).toMatchObject({
       status: 409,
-      body: { message: expect.stringContaining(`${over('House config')}.`) as unknown },
+      body: { message },
     });
     // What was locked before is not measured by a later limit.
     expect(await readExperiment(engineer, source)).toEqual(before);
@@ -384,4 +386,23 @@ test('a part that is above a limit or needs an address that is not allowed is ma
   } finally {
     await setLimits({ tokensPerTrial: 500_000, addresses: [] });
   }
+});
+
+test('every version of every task can be read at once, to choose from', async () => {
+  const recall = 'Recall 08, second model only';
+  const newer = await saveNextVersion(recall);
+  const { status, body } = await engineer.call('GET', `/api/projects/${project}/task-versions`);
+
+  expect(status).toBe(200);
+  const versions = taskVersionListSchema.parse(body);
+  const own = versions.filter(({ name }) => name === recall);
+  expect(own).toMatchObject([
+    { versionId: newer, number: 2, networkPolicy: 'no_internet', allowedDomains: [] },
+    { number: 1, agent: { name: 'Shop assistant' }, tags: { measures: 'memory' } },
+  ]);
+  expect(new Set(own.map(({ taskId }) => taskId)).size).toBe(1);
+  const tasks = await engineer.call('GET', `/api/projects/${project}/tasks`);
+  expect(new Set(versions.map(({ taskId }) => taskId)).size).toBe(
+    taskListSchema.parse(tasks.body).length,
+  );
 });

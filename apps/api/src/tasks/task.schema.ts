@@ -62,6 +62,9 @@ const taskVersionSummarySchema = taskSummarySchema.omit({ checkTypes: true }).ex
 });
 export type TaskVersionSummary = z.infer<typeof taskVersionSummarySchema>;
 
+/** What `GET /api/projects/:projectId/task-versions` answers: every version, newest first. */
+export const taskVersionListSchema = z.array(taskVersionSummarySchema);
+
 /** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
 export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
   /** Why the version was made. */
