@@ -100,6 +100,11 @@ test('an admin tests the proxy link and registers a model for a config', async (
   for (const job of ['Judge', 'AI reviewer', 'Default model']) {
     const select = page.getByLabel(job, { exact: true });
     await select.selectOption({ label: 'acme-large-2' });
+    if (job === 'Judge') {
+      await expect(button('Change judge')).toBeDisabled();
+      await page.getByLabel('Reason', { exact: true }).fill('Compare another judge');
+      await button('Change judge').click();
+    }
     await expect(select.locator('option:checked')).toHaveText('acme-large-2');
   }
   await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
