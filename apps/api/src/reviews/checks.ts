@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isGradeResult } from '@goblet/contracts';
 import { ConflictException } from '@nestjs/common';
-import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
+import type { Prisma, TaskReview, TaskVersion } from '../generated/prisma/client.js';
 import { validationSchema, versionContent, type VersionContent } from '../tasks/task.schema.js';
 import { partsOfTask, readContent, snapshot } from '../tasks/versions.js';
 import { taskParts } from '../trail/trail.schema.js';
@@ -9,8 +9,11 @@ import { consistencySchema } from './label.schema.js';
 import {
   checks,
   recordSchema,
+  type AppliedChange,
+  type CheckOutcome,
   type Evidence,
   type Finding,
+  type ReviewCheck,
   type ReviewRecord,
 } from './review.schema.js';
 
@@ -57,6 +60,22 @@ export function undecided(record: ReviewRecord) {
     ...checks.filter((check) => !record.answers.some((a) => a.check === check)),
     ...record.findings.filter((f) => !f.decision).map((f) => f.id + ' ' + f.reason),
   ];
+}
+export function outcomeOf(
+  check: ReviewCheck,
+  { mode, state }: Pick<TaskReview, 'mode' | 'state'>,
+  record: ReviewRecord,
+): CheckOutcome {
+  const decision = record.answers.find((a) => a.check === check)?.decision;
+  const found = record.findings.filter((f) => f.check === check);
+  if (mode === 'ai_only') {
+    if (state !== 'finished') return 'not_finished';
+    if (!found.length) return 'no_issue';
+    return found.every((f) => f.decision === 'dismiss') ? 'issue_dismissed' : 'issue_found';
+  }
+  if (decision === 'change' || found.some((f) => f.decision === 'change'))
+    return 'change_requested';
+  return decision === 'keep' ? 'approved' : 'not_finished';
 }
 function flag(check: Finding['check'], reason: string): Finding {
   return { id: randomUUID(), source: 'platform', check, reason, suggestion: null, decision: null };
@@ -129,26 +148,32 @@ export function alignment(c: VersionContent, record: ReviewRecord, input?: Evide
   );
   record.requests = proposed.requests.filter(appears);
   if (!record.requests.length) record.requests = requests;
-  record.findings = record.findings.filter(
-    (f) => f.source !== 'platform' || f.check !== 'alignment',
-  );
+  const earlier = record.findings.filter((f) => f.source === 'platform' && f.check === 'alignment');
+  record.findings = record.findings.filter((f) => !earlier.includes(f));
+  // What still stands keeps the decision the reviewer already made on it.
+  const report = (reason: string) =>
+    record.findings.push(earlier.find((f) => f.reason === reason) ?? flag('alignment', reason));
   for (const t of targets)
     if (!record.links.some((l) => l.id === t.id && l.kind === t.kind))
-      record.findings.push(
-        flag('alignment', t.kind + ' ' + t.id + ' has no verified link to the question.'),
-      );
+      report(t.kind + ' ' + t.id + ' has no verified link to the question.');
   for (const q of record.requests)
     if (
       !record.links.some(
         (l) => l.file === q.file && (q.words.includes(l.words) || l.words.includes(q.words)),
       )
     )
-      record.findings.push(
-        flag(
-          'alignment',
-          'No grader scores “' + q.words + '”' + (q.file ? ' in ' + q.file : '') + '.',
-        ),
-      );
+      report('No grader scores “' + q.words + '”' + (q.file ? ' in ' + q.file : '') + '.');
+}
+/** The reviewer shows which words ask for a criterion or a check. */
+export function addLink(c: VersionContent, record: ReviewRecord, l: Evidence['links'][number]) {
+  const same = (o: typeof l) =>
+    o.kind === l.kind && o.id === l.id && o.file === l.file && o.words === l.words;
+  if (record.links.some(same)) return;
+  alignment(c, record, { links: [...record.links, l], requests: record.requests });
+  if (!record.links.some(same))
+    throw new ConflictException(
+      'These words are not in ' + (l.file ?? 'the prompt') + '. Copy them exactly.',
+    );
 }
 export function applyChange(content: unknown, s: NonNullable<Finding['suggestion']>) {
   const parts = partsOfTask(versionContent.parse(content));
@@ -185,4 +210,27 @@ export function applyChange(content: unknown, s: NonNullable<Finding['suggestion
   });
   if (!parsed.success) throw new ConflictException('The suggested change needs editing.');
   return parsed.data;
+}
+
+/**
+ * Puts one requested change into the draft. Where another change already replaced the same words,
+ * this one takes its place, so its text does not end up inside the other's.
+ */
+export function applyRequested(
+  draft: unknown,
+  record: ReviewRecord,
+  { path, part, old, new: text }: AppliedChange,
+) {
+  const others = record.applied.filter((a) => a.path !== path);
+  const standing = others.findLast((a) => a.part === part && a.old === old);
+  let content: VersionContent | undefined;
+  if (standing)
+    try {
+      content = applyChange(draft, { part, old: standing.new, new: text });
+    } catch {
+      // The author has since written something else there.
+    }
+  content ??= applyChange(draft, { part, old, new: text });
+  record.applied = [...others, { path, part, old, new: text }];
+  return content;
 }

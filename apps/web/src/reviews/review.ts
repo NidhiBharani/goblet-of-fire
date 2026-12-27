@@ -1,4 +1,6 @@
-import type { Finding, ReviewCheck, ReviewDetail } from '@goblet/api/reviews';
+import type { Evidence, Finding, ReviewCheck, ReviewDetail } from '@goblet/api/reviews';
+import { editorSchema } from '../tasks/draft';
+import { describe, type Part } from '../tasks/parts';
 export const titles = {
   prompt: 'Prompt clarity',
   scoring: 'Scoring precision',
@@ -34,6 +36,7 @@ export function requested(r: ReviewDetail) {
       })),
   ];
 }
+export type RequestedChange = ReturnType<typeof requested>[number];
 export const checkNumber = (check: ReviewCheck) => Object.keys(titles).indexOf(check) + 1;
 
 /**
@@ -47,6 +50,32 @@ export function reasonFor({ reason }: Finding, { task }: ReviewDetail): string {
     if (reason.startsWith(`${id} was marked`)) return `“${text}”` + reason.slice(id.length);
   }
   return reason.replace(/^check (.+) has no verified link/, 'Check “$1” has no verified link');
+}
+
+/** A part as it was or is. The task gives what the part alone does not say. */
+export function asText({ task }: ReviewDetail, part: Part, value: unknown): string {
+  const whole = part === 'question' || part === 'criteria';
+  const own = whole && value && typeof value === 'object' ? value : { [part]: value };
+  const content = editorSchema.safeParse({ ...task, ...own });
+  return content.success ? describe(content.data, part) : JSON.stringify(value);
+}
+
+/** What a finding of the platform misses a link for: a criterion or check, or a request. */
+export type Unlinked = {
+  target?: Pick<Evidence['links'][number], 'kind' | 'id'>;
+  request?: Evidence['requests'][number];
+};
+export function unlinked(f: Finding, { task, requests }: ReviewDetail): Unlinked | undefined {
+  if (f.source !== 'platform' || f.check !== 'alignment') return;
+  const target = [
+    ...(task?.criteria.map(({ id }) => ({ kind: 'criterion' as const, id })) ?? []),
+    ...(task?.checks.map(({ name }) => ({ kind: 'check' as const, id: name })) ?? []),
+  ].find(({ kind, id }) => f.reason.startsWith(`${kind} ${id} has no verified link`));
+  if (target) return { target };
+  const request = requests.find(
+    ({ file, words }) => f.reason === `No grader scores “${words}”${file ? ` in ${file}` : ''}.`,
+  );
+  return request && { request };
 }
 
 export const sources = { ai: 'AI', platform: 'Platform', reviewer: 'Reviewer' };
