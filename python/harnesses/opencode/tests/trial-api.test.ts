@@ -3,7 +3,7 @@ import {
   configVersionSchema,
   harnessBuildListSchema,
 } from '../../../../apps/api/src/configs/config.schema.js';
-import { WholePlatform } from '../../../../apps/api/test/whole-platform.js';
+import { expect, test, WholePlatform } from '../../../../apps/api/test/whole-platform.js';
 
 test('the trial API runs and reads Order total on Pi and OpenCode', { timeout: 600_000 }, async () => {
   const platform = await WholePlatform.start();

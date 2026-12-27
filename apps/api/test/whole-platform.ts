@@ -11,6 +11,9 @@ import { taskVersionSchema } from '../src/tasks/task.schema.js';
 import { trialSchema, type TrialAnswer } from '../src/trials/trial.schema.js';
 import { adminEmail, newPassword, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 
+// Harness folders outside the pnpm workspace use the API project's Vitest instance.
+export { expect, test } from 'vitest';
+
 const repo = resolve(import.meta.dirname, '../../..');
 
 /** What a trial's container and network carry, so that tests can look for what is left behind. */
