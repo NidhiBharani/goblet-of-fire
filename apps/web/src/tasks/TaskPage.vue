@@ -41,6 +41,13 @@ const base = computed(() => '/projects/' + props.projectId);
 const mayEdit = computed(
   () => !task.value?.archivedAt && holds(session.value, 'task.edit', props.projectId),
 );
+/** What a review that did not accept the version is opened for. Any other is named by its label. */
+const reviewLink = computed(
+  () =>
+    ({ in_review: 'Open review', changes_requested: 'Open requested changes' })[
+      task.value?.state ?? ''
+    ],
+);
 const limits = computed(() => {
   const { steps, minutes, memoryGb } = task.value?.limits ?? {};
   const given = [
@@ -192,8 +199,14 @@ const limits = computed(() => {
         <AppCard title="Review">
           <template #aside>{{ modes[task.reviewMode] }}</template>
           <p>{{ explanation[task.reviewMode] }}</p>
+          <template v-if="reviewLink && task.review.reviewId">
+            <p v-if="task.state === 'changes_requested'">The review asks for changes.</p>
+            <RouterLink class="link" :to="base + '/reviews/' + task.review.reviewId">{{
+              reviewLink
+            }}</RouterLink>
+          </template>
           <ReviewLabel
-            v-if="task.review.reviewId || task.state !== 'draft'"
+            v-else-if="task.review.reviewId || task.state !== 'draft'"
             :review="task.review"
             :project-id="projectId"
           />

@@ -114,7 +114,7 @@ function start(versionId: string) {
         >
         <span v-if="right.answersHidden" class="muted">Answers are hidden from your role.</span>
       </div>
-      <DataTable fixed :min-width="columns.length > 1 ? 680 : undefined">
+      <DataTable fixed>
         <thead>
           <tr>
             <th scope="col" class="component">Component</th>
@@ -200,5 +200,26 @@ thead .badge {
 
 .text {
   white-space: pre-wrap;
+}
+
+/* Both versions stay in view on a phone, where they are compared a few words to a line. */
+@media (max-width: 860px) {
+  .component {
+    width: 92px;
+  }
+
+  td .button {
+    height: auto;
+    padding: 6px 8px;
+    white-space: normal;
+  }
+
+  thead .badge {
+    margin-left: 0;
+  }
+
+  td .quoted {
+    padding: 6px 8px;
+  }
 }
 </style>

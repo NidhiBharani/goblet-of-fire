@@ -5,8 +5,8 @@ import { computed, useId, useSlots } from 'vue';
 /**
  * A label above one control, with a hint and what is wrong below it. Bind the slot's `field` to the
  * control: `<input v-bind="field" v-model="name" />`. `locked` is why the control cannot be used; it
- * takes the place of the hint, and the control in the slot is disabled. `action` is the button that
- * sends this one control, beside it.
+ * takes the place of the hint, and the control in the slot is disabled. `action` holds what sends this
+ * one control, beside it.
  */
 const props = defineProps<{
   label: string;
@@ -46,12 +46,13 @@ const field = computed(() => ({
 <style scoped>
 .line {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   max-width: 420px;
 }
 
 .line > :slotted(:is(input, select)) {
-  flex: 1;
+  flex: 1 1 130px;
   min-width: 0;
 }
 

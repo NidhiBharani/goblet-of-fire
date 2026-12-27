@@ -15,6 +15,7 @@ import CodeBlock from '../ui/CodeBlock.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import StateLine from '../ui/StateLine.vue';
+import MemoryCheck from './MemoryCheck.vue';
 import RubricMarks from './RubricMarks.vue';
 import { workState } from './states';
 import StateTag from './StateTag.vue';
@@ -33,7 +34,7 @@ const {
 } = useAnswer(
   () => path() + '/validation',
   validationSchema.nullable(),
-  (v) => (pending(v?.state) ? 1000 : false),
+  (v) => (pending(v?.state) || v?.checks.some((c) => c.unfinishedTrials) ? 1000 : false),
 );
 const { run, busy, failure } = useAction();
 function act(action: 'ready' | 'validation') {
@@ -102,6 +103,13 @@ const toneOf = ({ outcome }: Line) =>
           </td>
         </tr></tbody
     ></DataTable>
+    <MemoryCheck
+      v-if="edit && validation && !pending(validation.state) && task.sessions.length > 1"
+      :path="path()"
+      :configs-path="'/projects/' + projectId + '/configs'"
+      :running="validation.checks.some((c) => c.unfinishedTrials)"
+      @started="readAgain"
+    />
     <button
       v-if="edit && task.reviewMode === 'none' && task.state === 'draft'"
       class="button primary"
