@@ -199,6 +199,10 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   // What was stored is what is read, each time.
   expect(await waitForResults(address)).toEqual({
     state: 'worked out',
+    taskSetVersionId: plan.taskSetVersionId,
+    taskSetName: 'Project tasks',
+    taskSetNumber: anyNumberValue,
+    incompleteReviewIds: [],
     awaitingDiagnosis,
     countedAsFailures,
     leftOut,
@@ -415,3 +419,4 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
     }
   },
 );
+const anyNumberValue: unknown = expect.any(Number);

@@ -47,6 +47,7 @@ const experimentSummarySchema = z.object({
   /** What its presets vary, in words. Null without a preset. */
   variable: z.string().nullable(),
   owner: z.object({ id: z.string(), name: z.string() }),
+  createdBy: z.object({ id: z.string(), name: z.string() }),
 });
 export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
@@ -153,6 +154,14 @@ const lockSchema = z.object({
 
 /** What the routes of one experiment answer. No part of it says how many trials passed. */
 export const experimentSchema = experimentSummarySchema.extend({
+  taskSetVersion: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      number: z.number(),
+      incompleteReviewIds: z.array(z.string()),
+    })
+    .nullable(),
   plan: planSchema,
   review: planReviewSchema,
   /** What a reset of the execution settings gives on this platform. */

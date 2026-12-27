@@ -10,7 +10,7 @@ import {
   type MessageEvent,
 } from '@nestjs/common';
 import type { Observable } from 'rxjs';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { TrialProgress } from './trial-progress.js';
@@ -45,8 +45,13 @@ export class TrialsController {
   async read(
     @Param('projectId') projectId: string,
     @Param('trialId') id: string,
+    @CurrentCaller() caller: Caller,
   ): Promise<TrialAnswer> {
-    return this.trials.read(projectId, id);
+    return this.trials.read(
+      projectId,
+      id,
+      !!(platformGrants(caller)['answer.view'] ?? projectGrants(caller, projectId)['answer.view']),
+    );
   }
 
   /** Server-sent events, each a `Progress`. */

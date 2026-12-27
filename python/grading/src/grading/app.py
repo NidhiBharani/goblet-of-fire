@@ -2,6 +2,7 @@ from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from typing import Literal
 
+import regex
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -73,3 +74,18 @@ def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationR
     # its whole process, so beside this work it would be stopped long before its time is up.
     with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as process:
         return process.submit(statistical_calibration.calibrate, request).result()
+
+
+class Patterns(BaseModel):
+    patterns: list[str]
+
+
+@app.post("/patterns")
+def invalid_patterns(request: Patterns) -> list[int]:
+    invalid: list[int] = []
+    for i, pattern in enumerate(request.patterns):
+        try:
+            regex.compile(pattern)
+        except regex.error, OverflowError, RecursionError:
+            invalid.append(i)
+    return invalid

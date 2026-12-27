@@ -99,6 +99,7 @@ export class ProjectCopy {
       data: {
         name,
         projectId,
+        ownerId: this.savedById,
         createdById: this.savedById,
         profileId: profile ? profile.id : null,
       },
@@ -134,7 +135,13 @@ export class ProjectCopy {
         const name = source.name;
         const agent = await this.database.agent.upsert({
           where: { projectId_name: { projectId, name } },
-          create: { name, profileId: profile.id, createdById: this.savedById, projectId },
+          create: {
+            name,
+            profileId: profile.id,
+            ownerId: this.savedById,
+            createdById: this.savedById,
+            projectId,
+          },
           update: {},
         });
         locked.agentId = agent.id;

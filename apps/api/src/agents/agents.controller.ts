@@ -78,7 +78,10 @@ export class AgentsController {
   ): Promise<AgentSummary> {
     await this.checkProfile(projectId, agent.profileId);
     return this.database.agent
-      .create({ data: { ...agent, projectId, createdById: caller.id }, select: summary })
+      .create({
+        data: { ...agent, projectId, createdById: caller.id, ownerId: caller.id },
+        select: summary,
+      })
       .then(describeAgent)
       .catch(explainSaveError);
   }

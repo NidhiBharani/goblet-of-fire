@@ -25,7 +25,7 @@ It does not do these yet:
 - run Hermes or OpenCode, find models, or create a config (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);
-- add people, send email, or offer chat and an API for configs (milestone 6). Only the first admin can sign in.
+- offer chat and an API for configs (milestone 6).
 
 ## Start
 
@@ -282,3 +282,42 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | Caddy        |      | 2.11.9    |                                                |
 | Mailpit      |      | 1.35.1    |                                                |
 | socket-proxy |      | 1.14.0    | `wollomatic/socket-proxy`, pinned by digest    |
+
+### Email
+
+Open [the local Mailpit inbox](http://127.0.0.1:8025) on the host to read confirmations, invitations, resets and notifications. Change `INBOX_PORT` in `.env` to move it. Anyone on the host can read the links. Set a mail server before inviting real users. To save its password, set `SECRETS_KEY` to the output of `openssl rand -hex 32` and keep the key private and stable across restarts.
+
+## Adding a task
+
+Create a folder named `SUM-01` under `tasks/`. In it, save this as `task.yaml`.
+
+```yaml
+key: SUM-01
+name: Add three amounts
+agent: File analyst
+tags: { focus: Arithmetic, measures: control }
+review_mode: none
+network: { policy: no_internet }
+limits: { steps: 2, minutes: 1, memory_gb: 1 }
+checks:
+  - { name: Total, type: final_answer_equals, expected: "The total is 42." }
+```
+
+Write `Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.` in
+`prompt.md` and `The total is 42.` in `solution/answer.md`. Use an agent name in the project.
+For file tasks put starting files in `files/`, solution files in `solution/files/` and paths
+to delete in `solution/removed.txt`, one per line. A `unit_tests` check names files relative
+to `graders/` in `test_files`, for example `[test_sum.py]`, with `command: pytest -q`.
+
+With an admin session in the sample project, use these routes under `/api/projects/<projectId>`.
+
+1. POST to `task-imports/shipped`. Alternatively POST multipart files with filenames such as
+   `SUM-01/prompt.md`, or a ZIP containing the folder, to `task-imports`. Use UTF-8 text,
+   at most 1024 files and 10 MiB in total. Read the draft's `taskId` and `basedOnVersionId`.
+2. POST `{"note":"First version","basedOnVersionId":null}` to `tasks/<taskId>/versions`
+   (use the returned base on reimport). Read `versionId`.
+3. POST to `task-versions/<versionId>/validation` and GET the same path until the state is
+   `passed`. POST to `task-versions/<versionId>/ready`. This example uses no review.
+4. GET `configs` and POST `{"taskVersionId":"<versionId>","configVersionId":"<config versionId>"}`
+   to `trials`. GET `trials/<id>` to read the result. To include the task in new experiments,
+   preview `task-sets/<projectId>/changes` and POST a note to `task-sets/<projectId>/versions`.

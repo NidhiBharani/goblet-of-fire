@@ -48,7 +48,13 @@ const { data: modelEntries, failure: noModels } = useAnswer(
 );
 const { data: agents, failure: noAgents } = useAnswer(() => inProject('agents'), agentListSchema);
 const { data: taskVersions, failure: noTasks } = useAnswer(
-  () => inProject('task-versions'),
+  () =>
+    inProject(
+      'task-versions' +
+        (experiment.value?.plan.taskSetVersionId
+          ? '?taskSetVersionId=' + experiment.value.plan.taskSetVersionId
+          : ''),
+    ),
   taskVersionListSchema,
 );
 const {

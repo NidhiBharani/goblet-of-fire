@@ -1,0 +1,121 @@
+import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Queue, Worker } from 'bullmq';
+import { z } from 'zod';
+import { Database } from '../database/database.js';
+import { toJson } from '../database/to-json.js';
+import { RedisConnection, BlockingRedisConnection } from '../redis/redis-connection.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import { taskTerms } from '../tasks/task-limits.js';
+import type { TaskValidationAnswer } from '../tasks/task.schema.js';
+import { readContent } from '../tasks/versions.js';
+import { PlatformFault } from './internal-call.js';
+import { TrialGrader } from './trial-grader.js';
+import { TrialContainers } from './trial-containers.js';
+
+const taskJob = z.object({ kind: z.literal('validation'), id: z.guid() });
+const name = 'task-work';
+@Injectable()
+export class TaskWork implements OnApplicationBootstrap {
+  private readonly logger = new Logger(TaskWork.name);
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(RedisConnection) private readonly redis: RedisConnection,
+    @Inject(BlockingRedisConnection) private readonly blocking: BlockingRedisConnection,
+    @Inject(TrialGrader) private readonly grader: TrialGrader,
+    @Inject(TrialContainers) private readonly containers: TrialContainers,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
+  async onApplicationBootstrap() {
+    await this.containers.removeSuites();
+    const queue = new Queue<z.infer<typeof taskJob>>(name, { connection: this.redis });
+    const worker = new Worker<unknown>(
+      name,
+      async (job) => {
+        const { id } = taskJob.parse(job.data);
+        await this.validate(id);
+      },
+      {
+        connection: this.blocking,
+        lockDuration: 10000,
+        stalledInterval: 5000,
+        maxStalledCount: Number.MAX_SAFE_INTEGER,
+      },
+    );
+    queue.on('error', () => {
+      this.logger.warn('Task queue unavailable.');
+    });
+    worker.on('error', () => {
+      this.logger.warn('Task worker unavailable.');
+    });
+    const dispatch = async () => {
+      try {
+        const pending = await this.db.taskValidation.findMany({
+          where: { state: { in: ['waiting', 'running'] } },
+          select: { versionId: true },
+        });
+        for (const { versionId: id } of pending)
+          await queue.add(
+            'validation',
+            { kind: 'validation', id },
+            { jobId: 'validation-' + id, removeOnComplete: true, removeOnFail: true },
+          );
+      } catch {
+        this.logger.warn('Task work will be dispatched again.');
+      } finally {
+        setTimeout(() => void dispatch(), 1000);
+      }
+    };
+    await dispatch();
+  }
+  private async validate(versionId: string) {
+    const claimed = await this.db.taskValidation.updateMany({
+      where: { versionId, state: { in: ['waiting', 'running'] } },
+      data: { state: 'running' },
+    });
+    if (!claimed.count) return;
+    const version = await this.db.taskVersion.findUniqueOrThrow({ where: { id: versionId } });
+    const { answer, criteria, checks: rules } = readContent(version);
+    const terms = taskTerms(this.settings.defaultTrialTerms, version.limits);
+    const checks: TaskValidationAnswer['checks'] = [];
+    if (rules.length) {
+      for (const reference of [true, false]) {
+        const result = await this.grader.evaluate(
+          version,
+          reference
+            ? {
+                final_answer: answer.finalAnswer,
+                changed_files: answer.files,
+                removed_files: answer.removedFiles,
+              }
+            : { final_answer: null, changed_files: [], removed_files: [] },
+          terms,
+        );
+        const grade = result instanceof PlatformFault ? null : result;
+        const passed =
+          grade &&
+          grade.passed === reference &&
+          !grade.checks.some((c) => c.outcome === 'could_not_run');
+        checks.push({
+          name: reference ? 'reference_solution' : 'untouched_workspace',
+          outcome: passed ? 'passed' : 'failed',
+          detail: reference
+            ? 'The reference solution must pass.'
+            : 'The untouched workspace must fail.',
+          grade,
+        });
+      }
+    }
+    if (criteria.length)
+      checks.push({
+        name: 'rubric',
+        outcome: 'not_run',
+        detail: 'Rubric validation needs the judge.',
+        grade: null,
+      });
+    const state = checks.every((c) => c.outcome === 'passed') ? 'passed' : 'failed';
+    await this.db.taskValidation.updateMany({
+      where: { versionId, state: 'running' },
+      data: { state, checks: checks.map(toJson) },
+    });
+  }
+}
