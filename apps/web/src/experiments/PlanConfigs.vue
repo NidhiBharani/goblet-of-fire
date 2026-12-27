@@ -7,8 +7,9 @@ import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import LockedOption from '../ui/LockedOption.vue';
+import { configVersionName } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
-import { compositionOf, versionName } from './config-words';
+import { compositionOf } from './config-words';
 import PlannedConfigs from './PlannedConfigs.vue';
 
 /** The baseline and the configs compared with it. */
@@ -75,7 +76,7 @@ function isChanged(versionId: string | null): boolean {
                 :key="version.versionId"
                 :value="version.versionId"
               >
-                {{ versionName(version) }}
+                {{ configVersionName(version) }}
               </option>
             </select>
           </div>
@@ -108,7 +109,7 @@ function isChanged(versionId: string | null): boolean {
                 :key="version.versionId"
                 :value="version.versionId"
               >
-                {{ versionName(version) }}
+                {{ configVersionName(version) }}
               </option>
             </select>
           </div>

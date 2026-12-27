@@ -5,11 +5,10 @@ import type { Plan } from '@goblet/api/plan';
 import type { PlannedComparison } from '@goblet/api/plan-review';
 import { computed, ref } from 'vue';
 import AppCard from '../ui/AppCard.vue';
-import { harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild } from '../ui/words';
 import { useAnswer } from '../api/use-answer';
 import BaselineDifference from './BaselineDifference.vue';
 import ConfigGrid from './ConfigGrid.vue';
-import { versionName } from './config-words';
 import { changesAnything, type ConfigParts } from './config-changes';
 import type { Options } from '@goblet/api/allowed-options';
 import PairSupport from '../configs/PairSupport.vue';
@@ -47,7 +46,7 @@ const columns = computed(() => {
       {
         id: configVersionId,
         label,
-        name: versionName(version),
+        name: configVersionName(version),
         models: props.parts.modelEntries.filter(
           (entry) =>
             entry.state === 'approved' || entry.id === (change?.modelEntryId ?? modelEntryId),

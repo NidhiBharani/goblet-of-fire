@@ -15,8 +15,7 @@ defineProps<{ columns: { id: string; label: string; name: string }[] }>();
           <ConfigName :name="label" :place="place"
             ><span
               ><b>{{ label }}</b
-              ><br />
-              {{ name }}</span
+              ><template v-if="name !== label"><br />{{ name }}</template></span
             ></ConfigName
           >
         </th>

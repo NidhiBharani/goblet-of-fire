@@ -13,11 +13,11 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 const props = defineProps<{ projectId: string }>();
 const path = () => '/projects/' + props.projectId + '/reviews';
-const { data, failure } = useAnswer(path, summarySchema.array(), () => 10000);
+const { data, failure, retry } = useAnswer(path, summarySchema.array(), () => 10000);
 </script>
 <template>
   <PageHead title="Reviews" />
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Reviews" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <EmptyState v-if="!data.some((r) => r.mine)" title="No open reviews assigned"

@@ -272,8 +272,7 @@ test('a lowered token limit marks the drafts whose configs are above it', async 
   await setLimits({ tokensPerTrial: 150_000 });
 
   const reasons = ['House config', 'Second model'].map(
-    (name) =>
-      `${name}, version 1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`,
+    (name) => `${name} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`,
   );
   expect(await blockedBy(draft)).toEqual(reasons);
   expect(await marksInList(draft)).toEqual(reasons);
@@ -291,7 +290,7 @@ test('a lowered token limit marks the drafts whose configs are above it', async 
     status: 400,
     body: {
       message:
-        'Second build, version 1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara.',
+        'Second build v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara.',
     },
   });
 });
