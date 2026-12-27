@@ -15,6 +15,7 @@ import ExperimentTabs from './ExperimentTabs.vue';
 import PlanConfigs from './PlanConfigs.vue';
 import PlanTasks from './PlanTasks.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
+import SampleSizeCard from './SampleSizeCard.vue';
 import { useUnsavedDrafts } from './unsaved-drafts';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
@@ -133,6 +134,16 @@ const problem = computed(
         />
       </fieldset>
     </form>
+    <!-- Outside the plan's form, as an unfinished question to the planner stops no saving. -->
+    <SampleSizeCard
+      v-if="review"
+      :key="experimentId"
+      v-model:plan="draft.plan"
+      :project-id="projectId"
+      :main-task-count="review.mainTaskCount"
+      :may-change="mayChange"
+      :busy="busy"
+    />
     <ReadinessChecks v-if="review" :items="review.readiness" />
   </template>
 </template>
