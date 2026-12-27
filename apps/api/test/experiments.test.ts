@@ -16,7 +16,7 @@ let engineer: Visitor;
 /** The address of the project the Engineer has a role in. */
 let project: string;
 let otherProject: string;
-/** The config versions of the project by name, and its task versions. */
+/** The config versions of the project by name, and the task versions of the agents a plan covers. */
 let configs: Map<string, string>;
 let tasks: Map<string, string>;
 let agents: Map<string, string>;
@@ -33,7 +33,7 @@ beforeAll(async () => {
   otherProject = `/api/projects/${await projectNamed('Other project')}`;
   await addConfigs();
   configs = await versionsOf(project, 'configs');
-  tasks = await versionsOf(project, 'tasks');
+  tasks = await coveredTasks();
   agents = await agentsOf(project);
 });
 
@@ -55,6 +55,22 @@ const versions = z.array(z.object({ versionId: z.string(), name: z.string() }));
 async function versionsOf(inProject: string, kind: 'configs' | 'tasks') {
   const { body } = await admin.call('GET', `${inProject}/${kind}`);
   return new Map(versions.parse(body).map(({ name, versionId }) => [name, versionId]));
+}
+
+/** The tasks of the two agents in planWith. Setup makes others, in test-experiments.test.ts. */
+async function coveredTasks() {
+  const { body } = await admin.call('GET', `${project}/tasks`);
+  const list = z
+    .array(
+      z.object({
+        versionId: z.string(),
+        name: z.string(),
+        agent: z.object({ name: z.string() }),
+      }),
+    )
+    .parse(body)
+    .filter(({ agent }) => ['File analyst', 'Platform tester'].includes(agent.name));
+  return new Map(list.map(({ name, versionId }) => [name, versionId]));
 }
 
 async function agentsOf(inProject: string) {
