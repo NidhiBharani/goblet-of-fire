@@ -1,3 +1,4 @@
+import { inUseStates } from '../reviews/labels.js';
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
   parseComparisonResult,
@@ -129,15 +130,32 @@ export async function listRuns(
       )
     : null;
   const judge = current ? await judgeChoice(db) : null;
+  // Repeated trials need the same versions. Never fetch the entire edit history
+  // (including private grading material) to compare runs.
+  const originalIds = new Set<string>();
+  const markedIds = new Set<string>();
+  for (const run of rows) {
+    const number = official?.get(run.experimentId)?.number ?? 1;
+    for (const trial of run.trials) {
+      originalIds.add(trial.taskVersionId);
+      const score = trial.scores.find((s) => s.number === number);
+      if (score) markedIds.add(score.taskVersionId);
+    }
+  }
   const versions = await db.taskVersion.findMany({
     where: {
-      task: {
-        projectId,
-        ...(q.agent ? { agentId: q.agent } : {}),
-        versions: {
-          some: { id: { in: rows.flatMap((r) => r.trials.map((t) => t.taskVersionId)) } },
-        },
-      },
+      task: { projectId, ...(q.agent ? { agentId: q.agent } : {}) },
+      OR: [
+        { id: { in: [...originalIds, ...markedIds] } },
+        ...(current
+          ? [
+              {
+                state: { state: { in: inUseStates } },
+                task: { versions: { some: { id: { in: [...originalIds] } } } },
+              },
+            ]
+          : []),
+      ],
     },
     include: { state: true, task: { include: { agent: { select: { id: true, name: true } } } } },
     orderBy: { number: 'desc' },
@@ -149,7 +167,7 @@ export async function listRuns(
   const inUse = new Map(
     [...byId.values()]
       .reverse()
-      .filter((v) => ['accepted', 'not_reviewed'].includes(v.state?.state ?? ''))
+      .filter((v) => inUseStates.includes(v.state?.state ?? ''))
       .map((v) => [v.taskId, v]),
   );
   const tasksById = new Map(versions.map((v) => [v.taskId, v.task]));

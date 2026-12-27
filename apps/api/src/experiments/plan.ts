@@ -186,6 +186,17 @@ export function comparedAs(version: {
   return { configVersionId: versionId, label: `${name} v${String(number)}`.slice(0, 80) };
 }
 
+/** One of the compared, now another version. A label the person has not edited names that version. */
+export function nowComparing(
+  one: Plan['compared'][number],
+  from: Parameters<typeof comparedAs>[0] | undefined,
+  to: Parameters<typeof comparedAs>[0],
+): Plan['compared'][number] {
+  const { configVersionId, label } = comparedAs(to);
+  const isEdited = !from || one.label !== comparedAs(from).label;
+  return { ...one, configVersionId, label: isEdited ? one.label : label };
+}
+
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
   taskSetVersionId: null,

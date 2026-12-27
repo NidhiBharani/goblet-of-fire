@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
@@ -33,6 +34,24 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       .parse(await get('/task-sets/' + project + '/versions'));
     expect(sets).toHaveLength(upgrade ? 2 : 1);
     expect(sets[0]?.taskVersionIds.sort()).toEqual(tasks.map((t) => t.versionId).sort());
+    const published = original[0];
+    if (!published) throw new Error('Missing published sample');
+    const item = '/items/task/' + published.taskId;
+    const removed = await admin.call('DELETE', base + item);
+    expect(removed.status).toBe(409);
+    expect(removed.body).toMatchObject({
+      dependents: containsRow({
+        kind: 'task_set',
+        id: sets.at(-1)?.id,
+        openAt: base.slice(4) + '/tasks',
+      }),
+    });
+    expect(await get('/items?show=unused')).not.toContainEqual(
+      expect.objectContaining({ kind: 'task', id: published.taskId }),
+    );
+    expect(await get('/task-versions/' + published.versionId)).toMatchObject({
+      versionId: published.versionId,
+    });
     if (upgrade) return;
     const earlierFacts: Record<string, string[]> = {
       'COD-04': ['dune_', 'test_dry'],

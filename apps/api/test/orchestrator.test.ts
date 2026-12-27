@@ -1124,8 +1124,24 @@ checks:
       ],
     });
     expect((await ready(wrong)).status).toBe(409);
+    await call('PUT', task + '/draft', {
+      ...first.content,
+      criteria: [{ id: 'a', text: 'Clear' }],
+      answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
+    });
+    const unmarked = await save(wrong);
+    expect(await validate(unmarked)).toMatchObject({
+      state: 'failed',
+      checks: [
+        { name: 'reference_solution', outcome: 'not_run' },
+        { name: 'untouched_workspace', outcome: 'not_run' },
+        { name: 'good_replies', outcome: 'not_run', detail: 'Choose an approved judge.' },
+        { name: 'bad_replies', outcome: 'not_run', detail: 'Choose an approved judge.' },
+      ],
+    });
+    expect((await ready(unmarked)).status).toBe(409);
     await call('PUT', task + '/draft', { ...first.content, answer: { finalAnswer: 'wrong' } });
-    const bad = await save(wrong);
+    const bad = await save(unmarked);
     expect(await validate(bad)).toMatchObject({
       state: 'failed',
       checks: [
