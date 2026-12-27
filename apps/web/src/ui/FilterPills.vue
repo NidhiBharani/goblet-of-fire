@@ -35,6 +35,7 @@ const all = Symbol('all');
 }
 
 .muted {
+  min-width: var(--label-width, 0);
   margin-right: 6px;
 }
 

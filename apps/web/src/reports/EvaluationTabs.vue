@@ -9,6 +9,10 @@ const { query } = useAwaitingDiagnosis();
     <RouterLink :to="{ path: '/projects/' + projectId + '/experiments', query }"
       >Experiments</RouterLink
     >
-    <RouterLink :to="{ name: 'runs', params: { projectId }, query }">Runs</RouterLink>
+    <RouterLink
+      :to="{ name: 'runs', params: { projectId }, query }"
+      :aria-current="$route.name === 'run' || $route.name === 'runs' ? 'page' : undefined"
+      >Runs</RouterLink
+    >
   </PageTabs>
 </template>

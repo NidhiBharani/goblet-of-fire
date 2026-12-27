@@ -67,3 +67,12 @@ export function describeRule(rule: StoppingRule, nameOf: (config: string) => str
       return 'No verdict was planned for this group.';
   }
 }
+
+/** How the tasks were reviewed, as "20 tasks reviewed, 4 tasks not reviewed". */
+export function describeReviews(reviews: { review: { label: string } }[]): string {
+  const counts = new Map<string, number>();
+  for (const { review } of reviews) counts.set(review.label, (counts.get(review.label) ?? 0) + 1);
+  return [...counts]
+    .map(([label, tasks]) => `${String(tasks)} ${tasks === 1 ? 'task' : 'tasks'} ${label}`)
+    .join(', ');
+}
