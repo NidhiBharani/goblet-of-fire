@@ -91,13 +91,17 @@ export class AttemptTrace {
     if (events.length === 0) return;
     const { attemptId } = this;
     const first = this.printed + this.calls + (this.timeLimit ? 1 : 0) + 1;
-    await this.database.traceEvent.createMany({
-      data: events.map((event, index) => ({
-        attemptId,
-        position: first + index,
-        event: toJson(event),
-      })),
-    });
+    const placed = events.map((event, index) => ({ position: first + index, event }));
+    await this.database.$transaction([
+      this.database.traceEvent.createMany({
+        data: placed.map(({ position, event }) => ({ attemptId, position, event: toJson(event) })),
+      }),
+      this.database.modelCall.createMany({
+        data: placed.flatMap(({ position, event }) =>
+          event.type === 'model_call' ? [{ attemptId, position, ...describeCall(event) }] : [],
+        ),
+      }),
+    ]);
     void this.hasGrown();
   }
 }
@@ -110,6 +114,22 @@ function readEvent(line: string): TraceEvent | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** What the row of an agent's model call holds, beside its place (ADR-0012). */
+function describeCall(call: ModelCall) {
+  return {
+    purpose: 'agent',
+    modelAskedFor: call.settings_sent.model,
+    realModel: call.real_model,
+    inputTokens: call.input_tokens,
+    outputTokens: call.output_tokens,
+    costUsd: call.cost_usd,
+    durationMs: call.duration_ms,
+    rateLimitWaitMs: call.rate_limit_wait_ms,
+    retries: call.retries,
+    ending: call.ending,
+  } as const;
 }
 
 function isTimeLimit(event: TraceEvent): boolean {
