@@ -171,6 +171,7 @@ const naming = ref(false);
               }"
             >
               {{ experiment.name }}
+            <StateBadge v-if="experiment.demo" tone="neutral" sign="locked">Demo</StateBadge>
             </RouterLink>
           </th>
           <td>

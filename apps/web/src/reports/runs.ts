@@ -42,6 +42,7 @@ const task = z.object({
   main: z.boolean(),
 });
 const row = measures.extend({
+  demo:z.boolean().optional(),
   id,
   number: z.number(),
   configVersion: configVersionSchema,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppNote from '../ui/AppNote.vue';
 import { ChevronDown, LogOut } from '@lucide/vue';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
@@ -142,7 +143,7 @@ async function leave(): Promise<void> {
         </button>
       </div>
     </aside>
-    <main id="content" ref="content" tabindex="-1"><slot /></main>
+    <main id="content" ref="content" tabindex="-1"><AppNote v-if="project?.demo && route.params.projectId" locked><strong>Demo</strong> · Recorded with a real harness and the canned model. Read-only.</AppNote><slot /></main>
   </div>
 </template>
 

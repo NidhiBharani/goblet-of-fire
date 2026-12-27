@@ -40,6 +40,7 @@ const measure = computed(() => measuresInOrder[split.value]);
         <tr>
           <th scope="col">Experiment</th>
           <th v-for="r in runs" :key="r.id" scope="col">
+            <b v-if="r.demo">Demo · </b>
             <RouterLink
               class="name"
               :to="{
