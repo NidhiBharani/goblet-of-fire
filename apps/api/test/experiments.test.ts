@@ -779,6 +779,7 @@ const defaults = {
   trialsPerMainTask: platformDefault(5),
   trialsPerOtherTask: platformDefault(5),
   concurrentTrials: platformDefault(4),
+  spendingCap: platformDefault(null),
   confidenceLevel: platformDefault(95),
   minimumDifference: platformDefault(null),
   maximumUnscored: platformDefault(5),
@@ -815,6 +816,7 @@ test('a setting that is changed is changed for its experiment only', async () =>
     trialsPerMainTask: ownValue(8, 5),
     trialsPerOtherTask: ownValue(2, 5),
     concurrentTrials: ownValue(2, 4),
+    spendingCap: platformDefault(null),
     confidenceLevel: ownValue(90, 95),
     minimumDifference: ownValue(3, null),
     maximumUnscored: ownValue(10, 5),
@@ -921,4 +923,18 @@ test('an analysis setting outside its options is refused with the options', asyn
   for (const analysis of [{ maximumUnscored: 0 }, { maximumUnscored: 100 }]) {
     await reviewOf({ analysis });
   }
+});
+
+test('the plan lists its spending cap as an override until it is reset', async () => {
+  const draft = await newDraft(engineer, 'Budget');
+  const execution = { spendingCap: { unit: 'usd', amount: 15 } };
+  await engineer.call('PUT', draft, { name: 'Budget', plan: planWith({ execution }) });
+  const { settings, overrides } = await settingsOf(draft);
+  expect(settings).toMatchObject({ spendingCap: ownValue(execution.spendingCap, null) });
+  expect(overrides).toContainEqual({
+    setting: 'spendingCap',
+    name: 'Spending cap',
+    value: '$15.00',
+    default: 'None',
+  });
 });
