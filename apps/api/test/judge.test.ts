@@ -331,17 +331,30 @@ test('only people label the calibration set, and only an eligible real model sco
     {
       ...content,
       reasoning: 'Only exact totals',
+      answer: { ...content.answer, files: [{ path: 'total.txt', content: '42' }] },
       criteria: [{ id: 'sum', text: 'The sum must be 42', required: true }],
       checks: [
         {
           type: 'unit_tests',
           name: 'Hidden',
           command: 'sleep 2; pytest -q',
-          test_files: [{ path: 'test_total.py', content: 'def test_total(): assert False' }],
+          test_files: [
+            {
+              path: 'test_total.py',
+              content: 'def test_total(): assert open("total.txt").read() == "42"',
+            },
+          ],
         },
       ],
     },
     versionId,
+  );
+  const replacement = { reason: 'Revised scoring', changes: [{ taskId, versionId: changed }] };
+  for (const suffix of ['', '/estimate'])
+    expect((await admin.call('POST', versions + suffix, replacement)).status).toBe(409);
+  expect(await validate(changed)).toMatchObject({ state: 'passed' });
+  expect((await admin.call('POST', base + '/task-versions/' + changed + '/ready')).status).toBe(
+    201,
   );
   const runPath = base + '/runs';
   const runBefore = z
@@ -353,7 +366,17 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('GET', runPath)).body).toMatchObject({
     leftOutTasks: [{ taskId, rescore: true }],
   });
-  const question = await save({ ...content, sessions: [{ prompt: 'Another question' }] }, changed);
+  const question = await save(
+    { ...content, sessions: [{ prompt: 'Another question [canned-model: judge-total]' }] },
+    changed,
+  );
+  expect((await admin.call('GET', runPath)).body).toMatchObject({
+    leftOutTasks: [{ taskId, rescore: true }],
+  });
+  expect(await validate(question)).toMatchObject({ state: 'passed' });
+  expect((await admin.call('POST', base + '/task-versions/' + question + '/ready')).status).toBe(
+    201,
+  );
   expect(
     (
       await admin.call('POST', versions, {
@@ -392,6 +415,7 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('GET', address + '/results')).body).toMatchObject({
     scoreVersion: 2,
     excluded: change.excluded,
+    reviews: [{ taskVersionId: changed }],
     revised: { ...z.record(z.string(), z.unknown()).parse(after[1]?.results) },
   });
   for (const [number, count] of [

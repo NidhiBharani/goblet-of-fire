@@ -7,7 +7,12 @@ import type { MadeExperiment } from './experiment.schema.js';
 import { earlierExperiments } from './follow-up.js';
 import { checkCap } from './project-budget.js';
 import type { TrialFilters } from '../trials/failures.schema.js';
-import { officialFigures, officialScore, storedResults } from '../judge/score-versions.js';
+import {
+  scoringTasks,
+  officialFigures,
+  officialScore,
+  storedResults,
+} from '../judge/score-versions.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, explainRefusal, refuseInvalid } from '../capabilities/check-config.js';
@@ -646,14 +651,14 @@ export class Experiments {
           leftOut: parseComparisonResult(figures.leftOut),
         }
       : null;
-    const { taskSetVersionId, tasks } = planSchema.parse(experiment.plan);
-    const reviews = await labels(
-      this.database,
-      [
-        ...tasks.map((t) => t.taskVersionId),
-        ...changesSchema.parse(official?.changes ?? []).map((c) => c.versionId),
-      ],
-      experiment.taskReviews,
+    const plan = planSchema.parse(experiment.plan);
+    const { taskSetVersionId } = plan;
+    const included =
+      official && official.number > 1
+        ? Array.from((await scoringTasks(this.database, plan, official)).values(), (v) => v.id)
+        : plan.tasks.map((t) => t.taskVersionId);
+    const reviews = (await labels(this.database, included, experiment.taskReviews)).filter((r) =>
+      included.includes(r.taskVersionId),
     );
     const published = taskSetVersionId
       ? await this.database.taskSetVersion.findUnique({
