@@ -4,6 +4,7 @@ import type { ReviewDetail } from '@goblet/api/reviews';
 import { validationSchema } from '@goblet/api/task';
 import { taskParts } from '@goblet/api/trail';
 import { useAnswer } from '../api/use-answer';
+import DataTable from '../ui/DataTable.vue';
 import AppCard from '../ui/AppCard.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -100,6 +101,67 @@ function links(kind: string, id: string) {
         <p class="quoted mono">{{ f.content }}</p>
       </details>
     </AppCard>
+    <AppCard v-if="review.task.criteria.length" title="Rubric">
+      <template #aside>Pass mark {{ review.task.passMark }}%</template>
+      <DataTable>
+        <thead>
+          <tr>
+            <th>Criterion</th>
+            <th class="number">Weight</th>
+            <th>Source</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="(c, i) in review.task.criteria" :key="c.id">
+            <th scope="row">
+              <details>
+                <summary>{{ i + 1 }}. {{ c.text }}{{ c.required ? ' · Required' : '' }}</summary>
+                <p>Pass · {{ c.passExample || 'None' }}</p>
+                <p>Fail · {{ c.failExample || 'None' }}</p>
+              </details>
+              <StateBadge
+                v-if="
+                  review.findings.some((f) => f.reason.startsWith(c.id + ' was marked both ways'))
+                "
+                tone="warn"
+                >Marked both ways</StateBadge
+              >
+            </th>
+            <td class="number">{{ c.weight }}</td>
+            <td>
+              <template v-if="links('criterion', c.id)">{{ links('criterion', c.id) }}</template>
+              <StateBadge v-else tone="warn">Unlinked criterion</StateBadge>
+            </td>
+          </tr>
+        </tbody>
+      </DataTable>
+    </AppCard>
+    <AppCard v-if="review.task.checks.length" title="Graders">
+      <DataTable>
+        <thead>
+          <tr>
+            <th>Grader</th>
+            <th>Target</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="c in review.task.checks" :key="c.name">
+            <th scope="row">
+              <details>
+                <summary>{{ checkTypeNames[c.type] }}</summary>
+                <p class="quoted">{{ describe(c) }}</p>
+              </details>
+            </th>
+            <td>
+              {{ c.name }}
+              <span v-if="links('check', c.name)" class="muted">{{
+                links('check', c.name)
+              }}</span><StateBadge v-else tone="warn">Unlinked grader</StateBadge>
+            </td>
+          </tr>
+        </tbody>
+      </DataTable>
+    </AppCard>
     <AppCard title="Reference solution">
       <p v-if="review.task.answer.finalAnswer" class="quoted">
         {{ review.task.answer.finalAnswer }}
@@ -121,37 +183,5 @@ function links(kind: string, id: string) {
         {{ v.detail }}
       </div>
     </AppCard>
-    <AppCard v-if="review.task.criteria.length" title="Rubric"
-      ><template #aside>Pass mark {{ review.task.passMark }}%</template>
-      <ul class="rows">
-        <li v-for="c in review.task.criteria" :key="c.id" class="stack">
-          <b
-            >{{ c.id }} · {{ c.text }} · Weight {{ c.weight
-            }}{{ c.required ? ' · Required' : '' }}</b
-          >
-          <p v-if="links('criterion', c.id)">{{ links('criterion', c.id) }}</p>
-          <StateBadge v-else tone="warn">Unlinked criterion</StateBadge>
-          <StateBadge
-            v-if="review.findings.some((f) => f.reason.startsWith(c.id + ' was marked both ways'))"
-            tone="warn"
-            >Marked both ways</StateBadge
-          >
-          <details>
-            <summary>Examples</summary>
-            <p>Pass · {{ c.passExample || 'None' }}</p>
-            <p>Fail · {{ c.failExample || 'None' }}</p>
-          </details>
-        </li>
-      </ul></AppCard
-    >
-    <AppCard v-if="review.task.checks.length" title="Graders">
-      <ul class="rows">
-        <li v-for="c in review.task.checks" :key="c.name">
-          <b>{{ c.name }} · {{ checkTypeNames[c.type] }}</b>
-          <p>{{ links('check', c.name) || 'Unlinked grader' }}</p>
-          <p class="quoted">{{ describe(c) }}</p>
-        </li>
-      </ul></AppCard
-    >
   </template>
 </template>
