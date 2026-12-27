@@ -1302,3 +1302,14 @@ model ReportDecision {
   at DateTime @default(now()) @db.Timestamptz(3)
   @@index([experimentId, number, at])
 }
+
+model AddedReply {
+  id String @id @default(uuid(7)) @db.Uuid
+  number Int @unique @default(autoincrement())
+  trialId String @unique @db.Uuid
+  accountId String @db.Uuid
+  knownBad Boolean
+  state String @default("marking")
+  evidence Json @db.Json
+  marks Json @default("[]")
+}

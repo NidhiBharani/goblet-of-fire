@@ -12,3 +12,19 @@ CREATE TABLE "ReportDecision" (
 CREATE INDEX "ReportDecision_experimentId_number_at_idx" ON "ReportDecision"("experimentId",number,at);
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "ReportDecision"
   FOR EACH ROW EXECUTE FUNCTION refuse_change();
+
+CREATE TABLE "AddedReply" (
+  id UUID PRIMARY KEY,
+  number SERIAL UNIQUE,
+  "trialId" UUID UNIQUE NOT NULL,
+  "accountId" UUID NOT NULL REFERENCES "Account"(id),
+  "knownBad" BOOLEAN NOT NULL,
+  state TEXT NOT NULL DEFAULT 'marking' CHECK(state IN ('marking','labelled')),
+  evidence JSON NOT NULL,
+  marks JSONB NOT NULL DEFAULT '[]'
+);
+ALTER SEQUENCE "AddedReply_number_seq" RESTART WITH 31;
+CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "AddedReply"
+  FOR EACH ROW WHEN (OLD.state='labelled') EXECUTE FUNCTION refuse_change();
+CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "CalibrationLabel"
+  FOR EACH ROW EXECUTE FUNCTION refuse_change();
