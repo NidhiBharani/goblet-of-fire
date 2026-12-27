@@ -42,27 +42,29 @@ const base = computed(() =>
       <template #breadcrumb>
         <RouterLink :to="`/projects/${projectId}/configs`">Configs</RouterLink> / {{ config.name }}
       </template>
-      <template v-if="version && version.modelState !== 'approved'" #state
-        ><StateBadge tone="warn"
+      <template #state
+        ><StateBadge v-if="config.archivedAt" tone="neutral" sign="over">Archived</StateBadge
+        ><StateBadge v-if="version && version.modelState !== 'approved'" tone="warn"
           >{{ version.model }} is {{ version.modelState }}</StateBadge
         ></template
       >
       <span class="muted">Version {{ config.number }}</span>
-      <ItemActions
-        :project-id
-        kind="config"
-        :id="config.configId"
-        :name="config.name"
-        :owner-id="config.ownerId"
-        :archived-at="config.archivedAt"
-      />
-      <template v-if="!config.archivedAt" #actions
-        ><RouterLink
-          v-if="holds(session, 'config.edit', projectId) && version"
-          class="button primary"
-          :to="path + '/edit'"
-          >New version</RouterLink
-        ></template
+      <template #actions
+        ><div class="page-actions">
+          <ItemActions
+            :id="config.configId"
+            :project-id="projectId"
+            kind="config"
+            :name="config.name"
+            :owner-id="config.ownerId"
+            :archived-at="config.archivedAt"
+          /><RouterLink
+            v-if="!config.archivedAt && holds(session, 'config.edit', projectId) && version"
+            class="button primary"
+            :to="path + '/edit'"
+            >New version</RouterLink
+          >
+        </div></template
       >
     </PageHead>
     <PageTabs label="Config"

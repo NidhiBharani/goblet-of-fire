@@ -149,7 +149,7 @@ export class Invitations {
           targetId: account.id,
           targetName: account.name,
           projectId,
-          detail: role ?? 'admin',
+          detail: role ? await roleName(tx, role) : 'admin',
         });
         await grant(tx, account.id, email, projectId, role);
         return { outcome: 'role_added' } as const;
@@ -164,7 +164,7 @@ export class Invitations {
         targetId: row.id,
         targetName: email,
         projectId,
-        detail: role ?? 'admin',
+        detail: role ? await roleName(tx, role) : 'admin',
       });
       await this.send(tx, row, link, tokenHash);
       return { outcome: 'invited', id: row.id, link } as const;
@@ -229,7 +229,7 @@ export class Invitations {
         targetId: person.id,
         targetName: name,
         projectId,
-        detail: role ?? 'admin',
+        detail: role ? await roleName(tx, role) : 'admin',
       });
       await grant(tx, person.id, email, projectId, role);
       await tx.invitation.update({ where: { id: row.id }, data: { acceptedAt: new Date() } });

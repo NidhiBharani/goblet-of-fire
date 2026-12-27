@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useProject } from '../access/session';
-const project = useProject();
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
@@ -21,6 +20,8 @@ import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
 import TrialsLink from './TrialsLink.vue';
 import { showPercent, showPoints } from './verdict-words';
+
+const project = useProject();
 
 const props = defineProps<{
   address: string;

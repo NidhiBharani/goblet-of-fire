@@ -8,16 +8,36 @@ import { DeliveryWorker } from '../email/delivery.js';
 import { assignment } from '../models/assignments.controller.js';
 import { discover } from '../models/proxy-link.js';
 import { RedisConnection } from '../redis/redis-connection.js';
+import { readHarnesses } from '../setup/harness-folder.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { StatusService } from '../status/status.service.js';
 import type { SetupAnswer, SetupItem } from './platform.schema.js';
 
+const listed = (words: string[]) =>
+  new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(words);
+const jobs = { default_model: 'default model', ai_reviewer: 'AI reviewer', judge: 'judge' };
+const reviewModes: Record<string, string> = {
+  ai_and_human: 'AI + human',
+  ai_only: 'AI only',
+  human_only: 'human only',
+  none: 'no review',
+};
+const unfinished: Record<string, string> = {
+  block: 'an unfinished review blocks the experiment',
+  warn: 'an unfinished review gives a warning',
+  record: 'an unfinished review is only recorded',
+};
 const heartbeat = z.object({
   started: z.iso.datetime(),
   workers: z.int(),
   containers: z.boolean(),
   free: z.number().nullable(),
   total: z.number().nullable(),
+});
+const moment = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'UTC',
 });
 function item(key: SetupItem['key'], ok: boolean, detail: string, fixAt = '/setup'): SetupItem {
   return { key, state: ok ? 'ready' : 'action_needed', detail, fixAt: ok ? null : fixAt };
@@ -56,30 +76,36 @@ export class SetupController {
             'proxy_link',
             result === 'ok',
             {
-              ok: String(models.length) + ' models found.',
-              no_models: 'No models available for this key.',
+              ok: String(models.length) + ' models found',
+              no_models: 'No models available for this key',
               wrong_address: 'Cannot reach the proxy. Check the address.',
-              key_refused: 'The proxy refused the key.',
+              key_refused: 'The proxy refused the key',
             }[result],
           );
         }),
         probe('model_assignments', '/models', async () => {
           const missing: string[] = [];
           for (const job of ['default_model', 'ai_reviewer', 'judge'] as const)
-            if ((await assignment(this.db, job))?.state !== 'approved')
-              missing.push(job.replaceAll('_', ' '));
+            if ((await assignment(this.db, job))?.state !== 'approved') missing.push(jobs[job]);
           return item(
             'model_assignments',
             !missing.length,
             missing.length
-              ? 'Choose approved models for ' + missing.join(', ')
-              : 'All three assignments are approved.',
+              ? 'No approved model for the ' + listed(missing)
+              : 'Judge, AI reviewer and default model approved',
             '/models',
           );
         }),
         probe('harness_adapters', '/adapters', async () => {
           const builds = await this.db.harnessBuild.findMany({ include: { status: true } });
           const names = new Set(builds.map((b) => b.name));
+          const labels = new Map(
+            readHarnesses(this.settings.harnessesFolder).map(({ manifest, capabilities }) => [
+              manifest.name,
+              capabilities.label,
+            ]),
+          );
+          const label = (name: string) => labels.get(name) ?? name;
           const failed = [...names].filter(
             (name) => !builds.some((b) => b.name === name && available(b.status)),
           );
@@ -87,10 +113,10 @@ export class SetupController {
             'harness_adapters',
             !!names.size && !failed.length,
             !names.size
-              ? 'Install a harness build.'
+              ? 'No harness build is installed'
               : failed.length
-                ? 'No installed build passed the kit for ' + failed.join(', ')
-                : [...names].join(', ') + ' passed the kit.',
+                ? 'No installed build passed the test kit: ' + listed(failed.map(label))
+                : 'Test kit passed: ' + listed([...names].map(label)),
             '/adapters',
           );
         }),
@@ -103,7 +129,7 @@ export class SetupController {
             !result.success
               ? 'Cannot connect or authenticate. Check mail settings.'
               : server.id
-                ? 'Mail server accepted the connection.'
+                ? 'Mail server accepted the connection'
                 : 'Test inbox in use. Configure a mail server.',
           );
         }),
@@ -118,7 +144,9 @@ export class SetupController {
           return item(
             'people',
             n > 1,
-            n > 1 ? String(n) + ' active accounts.' : 'Invite another person for human review.',
+            n > 1
+              ? String(n) + ' active accounts'
+              : '1 account. Invite another person for human review',
             root + '/people',
           );
         }),
@@ -131,12 +159,11 @@ export class SetupController {
             : 'action_needed',
           detail: project
             ? project.name +
-              ' — ' +
-              project.startingMode.replaceAll('_', ' ') +
+              ': ' +
+              (reviewModes[project.startingMode] ?? project.startingMode) +
               ', ' +
-              project.incompleteReview +
-              ' unfinished reviews.'
-            : 'Create a project to set review policy.',
+              (unfinished[project.incompleteReview] ?? project.incompleteReview)
+            : 'Create a project to set the review policy',
           fixAt: project ? root + '/settings' : '/setup',
         } satisfies SetupItem),
       ]),
@@ -158,26 +185,26 @@ export class SetupController {
       item(
         'workers',
         !!worker,
-        worker ? String(worker.workers) + ' trial slots.' : 'No recent orchestrator heartbeat.',
+        worker ? String(worker.workers) + ' trials at once' : 'No recent sign of the orchestrator',
       ),
       item(
         'containers',
         !!worker?.containers,
-        worker?.containers ? 'Docker answered.' : 'Check the orchestrator and Docker proxy.',
+        worker?.containers ? 'Docker answered' : 'The orchestrator did not reach Docker',
       ),
       item(
         'storage',
         !!free,
         free == null
-          ? 'Orchestrator did not report free disk.'
-          : gb(free) + ' free of ' + gb(worker?.total ?? 0) + '.',
+          ? 'Orchestrator did not report free disk'
+          : gb(free) + ' free of ' + gb(worker?.total ?? 0),
       ),
       item(
         'last_restart',
         !!worker,
         worker
-          ? 'Orchestrator started ' + worker.started
-          : 'Last orchestrator restart unavailable.',
+          ? 'Orchestrator started ' + moment.format(new Date(worker.started)) + ' UTC'
+          : 'The orchestrator did not report when it started',
       ),
     );
     return { checklist, services };

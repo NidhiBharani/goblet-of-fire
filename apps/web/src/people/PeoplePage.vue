@@ -1,14 +1,12 @@
 <script setup lang="ts">
-import ActivityLog from './ActivityLog.vue';
-import { queryClient } from '../api/query-client';
+import type { Person, ProjectRoleName } from '@goblet/api/account';
 import { roleAnswer } from '@goblet/api/platform';
-import RolesCard from './RolesCard.vue';
-import { type Person, type ProjectRoleName } from '@goblet/api/account';
 import { computed, ref, useTemplateRef } from 'vue';
 import { z } from 'zod';
 import { people, roleHints, roles } from '../access/answers';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
+import { queryClient } from '../api/query-client';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import ActionNote from '../ui/ActionNote.vue';
@@ -27,6 +25,8 @@ import InvitationDialog from './InvitationDialog.vue';
 import InviteCard from './InviteCard.vue';
 import OpenInvitations from './OpenInvitations.vue';
 import PolicyCard from './PolicyCard.vue';
+import RecentActivity from './RecentActivity.vue';
+import RolesCard from './RolesCard.vue';
 
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
@@ -89,7 +89,8 @@ function edit(person: Person) {
   chosen.value = here(person);
   admin.value = person.admin;
 }
-const refreshActivity = () => queryClient.invalidateQueries({ queryKey: ['answer', '/activity'] });
+const refreshActivity = () =>
+  queryClient.invalidateQueries({ queryKey: ['answer', '/activity?signIns=no'] });
 function rolesChanged() {
   void refreshRoles();
   void refreshActivity();
@@ -98,7 +99,7 @@ async function refresh(id?: string) {
   editing.value = undefined;
   leaving.value = undefined;
   if (id === session.value?.account.id) window.location.replace('/');
-  else await Promise.all([readAgain(), refreshActivity()]);
+  else await Promise.all([readAgain(), refreshRoles(), refreshActivity()]);
 }
 function save(person: Person) {
   return run(async () => {
@@ -132,7 +133,7 @@ function change(person: Person, action: 'activate' | 'decline') {
 <template>
   <PageHead title="People">
     <template v-if="holds(session, 'role.edit', projectId)" #actions
-      ><button class="button primary" :disabled="!available" @click="roleEditor?.create()">
+      ><button class="button" :disabled="!available" @click="roleEditor?.open()">
         Create role
       </button></template
     >
@@ -140,9 +141,7 @@ function change(person: Person, action: 'activate' | 'decline') {
   </PageHead>
   <div :class="manage ? 'columns' : 'column'">
     <div class="column">
-      <ErrorNote v-if="roleError">{{ roleError }}</ErrorNote><ErrorNote v-if="loadError">{{
-        loadError
-      }}</ErrorNote>
+      <ErrorNote v-if="loadError || roleError">{{ loadError || roleError }}</ErrorNote>
       <ActionNote v-if="!editing" :failure="failure" :notice="notice" />
       <ul v-if="manage && waiting.length" class="requests" aria-label="Access requests">
         <li v-for="person in waiting" :key="person.id">
@@ -207,7 +206,7 @@ function change(person: Person, action: 'activate' | 'decline') {
             :names="names"
             @sent="
               invited = $event;
-              refreshActivity();
+              rolesChanged();
             "
           />
         </DataTable>
@@ -218,7 +217,6 @@ function change(person: Person, action: 'activate' | 'decline') {
         :roles="available"
         @changed="rolesChanged"
       />
-      <ActivityLog v-if="holds(session, 'activity.view')" recent />
     </div>
     <div v-if="manage" class="column">
       <InviteCard
@@ -226,11 +224,12 @@ function change(person: Person, action: 'activate' | 'decline') {
         :project-id="projectId"
         @sent="
           invited = $event;
-          refreshActivity();
+          rolesChanged();
         "
         @added="refresh()"
       />
       <PolicyCard v-if="holds(session, 'signup.configure')" />
+      <RecentActivity v-if="holds(session, 'activity.view')" :project-id="projectId" />
     </div>
   </div>
   <InvitationDialog

@@ -62,7 +62,10 @@ function archive(id: string, restore: boolean) {
 }
 </script>
 <template>
-  <PageHead title="Project settings">
+  <PageHead v-if="!holds(session, 'limits.configure')" title="Archive and cleanup">
+    <span class="muted">{{ project?.name }}</span>
+  </PageHead>
+  <PageHead v-else title="Project settings">
     <span class="muted">Defaults, budget and limits for {{ project?.name }}</span>
     <template v-if="holds(session, 'project.manage')" #actions>
       <button class="button primary" @click="edit()">New project</button>
@@ -97,14 +100,13 @@ function archive(id: string, restore: boolean) {
       <tbody>
         <tr v-for="p in projects" :key="p.id">
           <th scope="row">
-            <StateBadge v-if="p.demo" tone="neutral" sign="locked">Demo</StateBadge
-            ><span v-if="p.archivedAt">{{ p.name }}</span
-            ><RouterLink
+            <span v-if="p.archivedAt">{{ p.name }}</span><RouterLink
               v-else
               class="name"
               :to="'/projects/' + p.id + (p.demo ? '/experiments' : '/profiles')"
               >{{ p.name }}</RouterLink
             >
+            <StateBadge v-if="p.demo" tone="neutral" sign="locked">Demo</StateBadge>
           </th>
           <td>
             <StateBadge v-if="p.archivedAt" tone="neutral" sign="over">Archived</StateBadge>

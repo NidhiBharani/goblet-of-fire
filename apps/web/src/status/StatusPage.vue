@@ -2,20 +2,24 @@
 import { proxyAnswer } from '@goblet/api/models';
 import { setupAnswer, type SetupItem } from '@goblet/api/platform';
 import { computed, ref, useTemplateRef } from 'vue';
+import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import ProxyLink from '../models/ProxyLink.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import PageHead from '../ui/PageHead.vue';
-import StateBadge from '../ui/StateBadge.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { inWords, counted } from '../ui/words';
+import ModalDialog from '../ui/ModalDialog.vue';
+import PageHead from '../ui/PageHead.vue';
+import StateBadge from '../ui/StateBadge.vue';
+import { counted, inWords } from '../ui/words';
+import DemoLink from './DemoLink.vue';
 import EmailsCard from './EmailsCard.vue';
 import EmailServerCard from './EmailServerCard.vue';
-import DemoLink from './DemoLink.vue';
-import { useServiceStatus } from './useServiceStatus';
+import { useServiceStatus, type ServiceState, type ServiceStatus } from './useServiceStatus';
+
+const CHECK_EVERY_MS = 30_000;
 
 const session = useSession();
 const demo = computed(() =>
@@ -24,86 +28,139 @@ const demo = computed(() =>
 const { data, failure, readAgain } = useAnswer(
   () => '/setup',
   setupAnswer,
-  () => 30000,
+  () => CHECK_EVERY_MS,
 );
-const { data: proxy } = useAnswer(() => '/proxy-link', proxyAnswer);
+const {
+  data: proxy,
+  failure: proxyFailure,
+  readAgain: readProxy,
+} = useAnswer(() => '/proxy-link', proxyAnswer);
 const { services, proxyLink } = useServiceStatus();
 const linking = ref(false);
 const emailServer = useTemplateRef('emailServer');
-const names: Partial<Record<SetupItem['key'], string>> = {
-  proxy_link: 'Proxy link',
-  database: 'PostgreSQL',
-  queue: 'Redis',
-};
-const fixes: Partial<Record<SetupItem['key'], string>> = {
-  people: 'Invite',
-  model_assignments: 'Assign',
-  harness_adapters: 'Adapters',
-  task_review: 'Edit policy',
-};
-const tones = {
-  ready: 'good',
-  action_needed: 'warn',
-  default: 'neutral',
-  unknown: 'neutral',
+
+const itemStates = {
+  ready: { tone: 'good', label: 'Ready' },
+  action_needed: { tone: 'warn', label: 'Action needed' },
+  default: { tone: 'good', label: 'Default' },
+  unknown: { tone: 'neutral', label: 'Unknown' },
 } as const;
-const monitored = {
-  api: 'api',
-  postgresql: 'database',
-  redis: 'queue',
-  'grading-service': 'grading_service',
-} as const;
-const checks = computed(() => {
-  const live = services.value.map(({ name, state }) => {
-    const key = monitored[name];
-    const item = data.value?.services.find((s) => s.key === key);
-    const down = state === 'not-reachable';
-    const ready = state === 'reachable';
+
+const checklist = computed(() => {
+  const people = session.value?.projects.find((p) => !p.demo);
+  const pages: Partial<Record<SetupItem['key'], { label: string; to: string | undefined }>> = {
+    model_assignments: { label: 'Assign', to: '/models' },
+    harness_adapters: { label: 'Adapters', to: '/adapters' },
+    people: { label: 'Invite', to: people && `/projects/${people.id}/people` },
+    task_review: { label: 'Edit policy', to: undefined },
+  };
+  return data.value?.checklist.map((item) => {
+    const { key, state, detail, fixAt } = item;
+    const page = pages[key];
+    const canned = key === 'proxy_link' && state === 'ready' && proxyLink.value === 'canned_model';
+    const missing = key === 'proxy_link' && proxyLink.value === 'not_set';
     return {
       key,
-      name: key === 'api' ? 'API' : (names[key] ?? inWords(key)),
-      label: down ? 'Not reachable' : inWords(state),
-      tone: down ? 'bad' : ready ? 'good' : 'neutral',
-      detail: down
-        ? 'Check the service connection.'
-        : ready
-          ? item?.state === 'ready'
-            ? item.detail
-            : 'Service answered.'
-          : 'Waiting for a response.',
-      down,
-    } as const;
+      name: inWords(key),
+      ...(canned ? ({ tone: 'neutral', label: 'Canned model' } as const) : itemStates[state]),
+      detail: canned
+        ? 'Scripted replies stand in for the proxy link. Results say nothing about a model'
+        : missing
+          ? 'No proxy link is set, so no model can be called'
+          : detail,
+      page: page && { label: page.label, to: fixAt ?? page.to },
+    };
   });
-  return live;
 });
-const extra = computed(
-  () => data.value?.services.filter((item) => !checks.value.some((c) => c.key === item.key)) ?? [],
-);
-const count = computed(
-  () =>
-    checks.value.filter((c) => c.down).length +
-    [...(data.value?.checklist ?? []), ...extra.value].filter((i) => i.state === 'action_needed')
-      .length,
-);
-const problem = ref<string>();
-const guidance: Record<string, string> = {
-  api: 'Restart the API service, then check its connection to PostgreSQL.',
-  database: 'Start PostgreSQL and check the API database connection.',
-  queue: 'Start Redis and check the queue connection.',
-  grading_service: 'Restart the grading service and check its connection to the API.',
-  workers: 'Restart the orchestrator and check its connection to Redis.',
-  containers:
-    'Check that Docker and the Docker socket proxy are running, then restart the orchestrator.',
-  storage: 'Free disk space on the orchestrator host and check its storage mount.',
-  last_restart: 'Restart the orchestrator and check that it can report to Redis.',
+
+/** The four that the status asks every few seconds. */
+const watched: Record<ServiceStatus['name'], { name: string; purpose: string; repair: string }> = {
+  api: {
+    name: 'API',
+    purpose: 'Serves this interface',
+    repair: 'Restart the API service, then check its connection to PostgreSQL.',
+  },
+  postgresql: {
+    name: 'PostgreSQL',
+    purpose: 'Stores all platform data',
+    repair: 'Start PostgreSQL, then check the connection from the API.',
+  },
+  redis: {
+    name: 'Redis',
+    purpose: 'Holds the queue and live progress',
+    repair: 'Start Redis, then check the connection from the API and the orchestrator.',
+  },
+  'grading-service': {
+    name: 'Grading service',
+    purpose: 'Runs the checks that score a trial',
+    repair: 'Restart the grading service, then check its connection to the API.',
+  },
 };
+const serviceStates = {
+  checking: { tone: 'neutral', label: 'Checking' },
+  reachable: { tone: 'good', label: 'Reachable' },
+  'not-reachable': { tone: 'bad', label: 'Not reachable' },
+  unknown: { tone: 'neutral', label: 'Unknown' },
+} as const;
+/** Those only Setup asks about, because the orchestrator reports them. */
+const reported: Partial<Record<SetupItem['key'], string>> = {
+  workers: 'Restart the orchestrator, then check its connection to Redis.',
+  containers: 'Check that Docker and its socket proxy are running, then restart the orchestrator.',
+  storage: 'Free disk space on the host of the orchestrator, then check its storage mount.',
+  last_restart: 'Restart the orchestrator, then check that it can report to Redis.',
+};
+function detailOf(name: ServiceStatus['name'], state: ServiceState): string {
+  if (state === 'not-reachable') return 'Did not answer the last check';
+  if (state === 'unknown') return 'Cannot be checked until the service above answers';
+  return watched[name].purpose;
+}
+const rows = computed(() => {
+  const apiDown = services.value.some(
+    ({ name, state }) => name === 'api' && state === 'not-reachable',
+  );
+  return [
+    ...services.value.map(({ name, state }) => ({
+      key: name,
+      name: watched[name].name,
+      ...serviceStates[state],
+      detail: detailOf(name, state),
+      repair: state === 'not-reachable' ? watched[name].repair : undefined,
+    })),
+    ...(data.value?.services ?? [])
+      .filter(({ key }) => reported[key])
+      .map(({ key, state, detail }) => ({
+        key,
+        name: inWords(key),
+        ...itemStates[apiDown ? 'unknown' : state],
+        detail: apiDown ? 'Cannot be checked until the API answers' : detail,
+        repair: !apiDown && state === 'action_needed' ? reported[key] : undefined,
+      })),
+  ];
+});
+const repairing = ref<{ name: string; repair: string }>();
+
+/** An older answer is not counted once the API stops giving new ones. */
+const open = computed(
+  () =>
+    (failure.value ? 0 : (data.value?.checklist ?? []).filter(needsAction).length) +
+    rows.value.filter(({ repair }) => repair).length,
+);
+function needsAction({ state }: SetupItem): boolean {
+  return state === 'action_needed';
+}
+async function linked() {
+  linking.value = false;
+  await Promise.all([readAgain(), readProxy()]);
+}
 </script>
+
 <template>
   <PageHead title="Setup">
     <template #state
       ><span role="status"
-        ><StateBadge v-if="data" :tone="count ? 'warn' : 'good'"
-          >{{ counted(count, 'item') }} {{ count === 1 ? 'needs' : 'need' }} action</StateBadge
+        ><StateBadge v-if="data || open" :tone="open ? 'warn' : 'good'"
+          >{{ open ? counted(open, 'item') : 'No items' }}
+          {{ open === 1 ? 'needs' : 'need' }} action</StateBadge
         ></span
       ></template
     >
@@ -113,120 +170,129 @@ const guidance: Record<string, string> = {
     <div class="column">
       <AppCard title="Setup checklist">
         <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-        <LoadingState v-else-if="!data" />
-        <DataTable v-else :min-width="570">
+        <LoadingState v-else-if="!checklist" />
+        <DataTable v-else :min-width="640" fixed>
           <thead>
             <tr>
-              <th>Component</th>
-              <th>Status</th>
-              <th>Detail</th>
-              <th>Actions</th>
+              <th scope="col" class="name-column">Component</th>
+              <th scope="col" class="state-column">Status</th>
+              <th scope="col">Detail</th>
+              <th scope="col" class="fix-column"><span class="hidden-text">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in data.checklist" :key="item.key">
-              <th scope="row">{{ names[item.key] ?? inWords(item.key) }}</th>
+            <tr v-for="item in checklist" :key="item.key">
+              <th scope="row">{{ item.name }}</th>
               <td>
-                <StateBadge :tone="tones[item.state]">{{ inWords(item.state) }}</StateBadge>
+                <StateBadge :tone="item.tone">{{ item.label }}</StateBadge>
               </td>
+              <td>{{ item.detail }}</td>
               <td>
-                <template v-if="item.key === 'proxy_link'"
-                  ><span v-if="proxyLink === 'canned_model'">Canned model. </span
-                  ><span v-if="proxyLink === 'not_set'"
-                    >Not set. No proxy link is set.
-                  </span></template
-                >{{ item.detail }}
-              </td>
-              <td>
-                <button v-if="item.key === 'email'" class="link" @click="emailServer?.focus()">
-                  Configure
-                </button>
-                <button v-else-if="item.key === 'proxy_link'" class="link" @click="linking = true">
-                  Configure
-                </button>
-                <RouterLink
-                  v-else-if="item.fixAt || fixes[item.key]"
+                <button
+                  v-if="item.key === 'email'"
                   class="link"
-                  :to="
-                    item.fixAt ??
-                    (item.key === 'harness_adapters'
-                      ? '/adapters'
-                      : item.key === 'model_assignments'
-                        ? '/models'
-                        : '/projects/' + session?.projects.find((p) => !p.demo)?.id + '/people')
-                  "
-                  >{{ fixes[item.key] ?? 'Configure' }}</RouterLink
+                  type="button"
+                  @click="emailServer?.focus()"
                 >
+                  Configure
+                </button>
+                <button
+                  v-else-if="item.key === 'proxy_link'"
+                  class="link"
+                  type="button"
+                  @click="linking = true"
+                >
+                  Configure
+                </button>
+                <RouterLink v-else-if="item.page?.to" class="link" :to="item.page.to">{{
+                  item.page.label
+                }}</RouterLink>
               </td>
             </tr>
-          </tbody></DataTable
-        >
+          </tbody>
+        </DataTable>
       </AppCard>
       <AppCard title="Services">
-        <DataTable :min-width="520">
+        <DataTable :min-width="640" fixed>
           <thead>
             <tr>
-              <th>Service</th>
-              <th>Status</th>
-              <th>Detail</th>
+              <th scope="col" class="name-column">Service</th>
+              <th scope="col" class="state-column">Status</th>
+              <th scope="col">Detail</th>
+              <th scope="col" class="fix-column"><span class="hidden-text">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="check in checks" :key="check.key">
-              <th scope="row">{{ check.name }}</th>
+            <tr v-for="{ key, name, tone, label, detail, repair } in rows" :key="key">
+              <th scope="row">{{ name }}</th>
               <td>
-                <StateBadge :tone="check.tone">{{ check.label }}</StateBadge>
+                <StateBadge :tone="tone">{{ label }}</StateBadge>
               </td>
+              <td>{{ detail }}</td>
               <td>
-                {{ check.detail }}
-                <a
-                  v-if="check.down"
+                <button
+                  v-if="repair"
                   class="link"
-                  href="#service-repair"
-                  @click="problem = check.key"
-                  >Troubleshoot</a
+                  type="button"
+                  @click="repairing = { name, repair }"
                 >
+                  Recover
+                </button>
               </td>
             </tr>
-            <tr v-for="item in extra" :key="item.key">
-              <th scope="row">{{ inWords(item.key) }}</th>
-              <td>
-                <StateBadge :tone="tones[item.state]">{{ inWords(item.state) }}</StateBadge>
-              </td>
-              <td>
-                {{ item.detail }}
-                <a v-if="item.fixAt" class="link" href="#service-repair" @click="problem = item.key"
-                  >Troubleshoot</a
-                >
-              </td>
-            </tr>
-          </tbody></DataTable
-        >
-      </AppCard>
-      <AppCard v-if="problem" id="service-repair" title="Service recovery">
-        <p>{{ guidance[problem] }}</p>
-        <button class="button" @click="readAgain()">Check again</button>
+          </tbody>
+        </DataTable>
       </AppCard>
     </div>
     <div class="column">
       <EmailServerCard ref="emailServer" @saved="readAgain()" />
       <AppCard title="LiteLLM proxy">
-        <dl class="values">
-          <dt>Address</dt>
-          <dd>{{ proxy?.address ?? 'Not set' }}</dd>
-          <dt>Key</dt>
-          <dd>{{ proxy?.keySet ? 'Saved' : 'Not set' }}</dd>
-        </dl>
-        <button class="button" @click="linking = true">Change</button>
+        <ErrorNote v-if="proxyFailure">{{ proxyFailure }}</ErrorNote>
+        <LoadingState v-else-if="!proxy" />
+        <template v-else>
+          <dl class="values proxy">
+            <dt>Address</dt>
+            <dd>{{ proxy.address ?? 'Not set' }}</dd>
+            <dt>Key</dt>
+            <dd>{{ proxy.keySet ? 'Saved' : 'Not set' }}</dd>
+          </dl>
+          <button class="button" type="button" @click="linking = true">Change</button>
+        </template>
       </AppCard>
     </div>
   </div>
   <EmailsCard />
-  <ProxyLink
-    v-if="linking"
+  <ProxyLink v-if="linking" @close="linked" />
+  <ModalDialog
+    v-if="repairing"
+    :title="repairing.name + ' recovery'"
     @close="
-      linking = false;
+      repairing = undefined;
       readAgain();
     "
-  />
+  >
+    <p>{{ repairing.repair }}</p>
+    <p class="muted">Setup checks again on its own.</p>
+    <template #actions="{ close }"
+      ><button class="button" type="button" @click="close">Close</button></template
+    >
+  </ModalDialog>
 </template>
+
+<style scoped>
+.name-column {
+  width: 24%;
+}
+
+.state-column {
+  width: 23%;
+}
+
+.fix-column {
+  width: 76px;
+}
+
+.proxy {
+  --label-width: 64px;
+}
+</style>

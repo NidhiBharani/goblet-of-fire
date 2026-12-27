@@ -126,7 +126,7 @@ export class ItemsController {
           targetId: item.id,
           targetName: item.name,
         });
-        if (action === 'item_deleted') return removeItem(tx, item);
+        if (action === 'item_deleted') return removeItem(tx, item, caller.id);
         return {
           ...item,
           ...(await setArchived(tx, item, action === 'item_archived' ? caller.id : null)),
