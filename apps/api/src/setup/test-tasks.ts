@@ -14,6 +14,8 @@ const forAnyHarness = {
   'Context limit': 'context-limit',
   'Provider outage': 'unreachable',
   'Rate limit': 'long-rate-limit',
+  'Priced calls': 'priced',
+  'Missing price': 'price-missing',
 };
 
 /**

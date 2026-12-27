@@ -83,6 +83,8 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Context limit': 'context_limit',
     'Provider outage': '"unreachable"',
     'Rate limit': '"rate_limited_for_seconds": 20',
+    'Priced calls': '"cost_usd": 0.2',
+    'Missing price': '"cost_usd": 0.1',
     'Long wait': 'sleep 3600',
     'Short wait': 'sleep 20',
     'Full memory': '/dev/zero | tail',

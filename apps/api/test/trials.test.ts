@@ -83,6 +83,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
       },
       config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
       task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
+      totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
       attempts: [],
       checkResults: [],
     },
