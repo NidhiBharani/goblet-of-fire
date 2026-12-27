@@ -36,7 +36,7 @@ export type ConfigSettings = z.infer<typeof configSettingsSchema>;
  */
 export const thinkingEfforts = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
-const configSummarySchema = z.object({
+export const configSummarySchema = z.object({
   versionId: z.string(),
   name: z.string(),
   number: z.number(),

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { sessionSchema } from '../src/accounts/account.schema.js';
 import {
+  copyPreviewSchema,
   experimentListSchema,
   madeExperimentSchema,
 } from '../src/experiments/experiment.schema.js';
@@ -164,8 +165,9 @@ test('an experiment that is not in the project is not copied', async () => {
   const { id: elsewhereId } = madeExperimentSchema.parse(elsewhere.body);
 
   for (const id of [elsewhereId, 'not-an-id', '00000000-0000-7000-8000-000000000000']) {
-    const copies = `/api/projects/${project}/experiments/${id}/copies`;
-    expect((await engineer.call('POST', copies)).status, id).toBe(404);
+    const address = `/api/projects/${project}/experiments/${id}`;
+    expect((await engineer.call('POST', `${address}/copies`)).status, id).toBe(404);
+    expect((await engineer.call('GET', `${address}/copy-preview`)).status, id).toBe(404);
   }
   const theirs = `/api/projects/${other}/experiments/${elsewhereId}/copies`;
   expect(await engineer.call('POST', theirs)).toMatchObject({
@@ -292,5 +294,94 @@ test('the readiness list of a copy names what is above a limit now, and it does 
     expect(await readExperiment(engineer, source)).toEqual(before);
   } finally {
     await setLimits({ tokensPerTrial: 500_000 });
+  }
+});
+
+async function preview(source: string) {
+  const { status, body } = await engineer.call('GET', `${source}/copy-preview`);
+  expect(status).toBe(200);
+  return copyPreviewSchema.parse(body);
+}
+
+test('before a copy is made, its components are listed, with the tasks that have a newer version', async () => {
+  const [recall, report] = ['Recall 06, second model only', 'Report 02, both models'];
+  const source = await makeDraft(
+    engineer,
+    project,
+    { main: [recall], other: [report], trialsPerTask: { main: 3, other: 2 } },
+    'Memory pilot',
+  );
+  const { plan: planned } = await readExperiment(engineer, source);
+  const loose = { ...planned, analysis: { ...planned.analysis, confidenceLevel: 90 } };
+  await engineer.call('PUT', source, { name: 'Memory pilot', plan: loose });
+  await saveNextVersion(recall);
+  const newest = await saveNextVersion(recall);
+
+  const shown = await preview(source);
+
+  expect(shown).toMatchObject({
+    name: 'Memory pilot',
+    configs: [
+      { label: null, name: 'House config', number: 1, model: 'deepseek-v4-pro', misfits: [] },
+      { label: 'Second model', name: 'Second model', number: 1, model: 'qwen4-max', misfits: [] },
+    ],
+    agents: ['Shop assistant', 'Code helper'],
+    trialsPerTask: { main: 3, other: 2 },
+  });
+  expect(shown.tasks).toEqual([
+    {
+      versionId: planned.tasks[0]?.taskVersionId,
+      name: recall,
+      number: 1,
+      main: true,
+      misfits: [],
+      newest: { versionId: newest, number: 3, misfits: [] },
+    },
+    {
+      versionId: planned.tasks[1]?.taskVersionId,
+      name: report,
+      number: 1,
+      main: false,
+      misfits: [],
+      newest: null,
+    },
+  ]);
+  // Only what differs from its default, beside the trials and the tasks above.
+  expect(shown.settings).toEqual([{ name: 'Confidence level', value: '90%' }]);
+});
+
+test('a part that is above a limit or needs an address that is not allowed is marked, by version', async () => {
+  const recall = 'Recall 07, second model only';
+  await setLimits({ addresses: ['kept.example', 'dropped.example'] });
+  const reaching = await saveNextVersion(recall, {
+    networkPolicy: 'limited',
+    allowedDomains: ['kept.example', 'dropped.example'],
+  });
+  const source = await makeDraft(engineer, project, { main: [recall] });
+  await saveNextVersion(recall, { networkPolicy: 'limited', allowedDomains: ['Kept.example'] });
+  expect((await preview(source)).tasks).toMatchObject([{ versionId: reaching, misfits: [] }]);
+
+  await setLimits({ addresses: ['kept.example'], tokensPerTrial: 150_000 });
+  try {
+    const { configs, tasks } = await preview(source);
+
+    const overLimit = 'Tokens per trial: 200,000 asked for, at most 150,000, set by Mara';
+    expect(configs.map(({ misfits }) => misfits)).toEqual([
+      [`House config, version 1, is over a limit. ${overLimit}`],
+      [`Second model, version 1, is over a limit. ${overLimit}`],
+    ]);
+    const notAllowed = `${recall} needs dropped.example, which is not on the admin's list of outside addresses`;
+    expect(tasks).toMatchObject([
+      { number: 2, misfits: [notAllowed], newest: { number: 3, misfits: [] } },
+    ]);
+    // The copy says the same of the version it has.
+    await setLimits({ tokensPerTrial: 500_000 });
+    const kept = await copy(engineer, source);
+    const newerTaskVersionIds = [tasks[0]?.newest?.versionId ?? ''];
+    const taken = await copy(engineer, source, { newerTaskVersionIds });
+    expect(await missingIn(kept)).toEqual(['No hypothesis', notAllowed]);
+    expect(await missingIn(taken)).toEqual(['No hypothesis']);
+  } finally {
+    await setLimits({ tokensPerTrial: 500_000, addresses: [] });
   }
 });

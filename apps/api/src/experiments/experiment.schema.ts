@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { configChangeSchema } from '../configs/config.schema.js';
+import { configChangeSchema, configSummarySchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
 import { planSchema } from './plan.js';
@@ -49,6 +49,40 @@ export const draftSchema = z.strictObject({
   configChanges: z.array(configChangeSchema).default([]),
 });
 export type Draft = z.infer<typeof draftSchema>;
+
+/** What the admin's limits do not allow of one version, each with the reason. */
+const misfitsSchema = z.array(z.string());
+
+/**
+ * What `GET /api/projects/:projectId/experiments/:experimentId/copy-preview` answers: what a copy
+ * would hold, and what has changed around it since.
+ */
+export const copyPreviewSchema = z.object({
+  /** Of the experiment to copy. */
+  name: z.string(),
+  /** The baseline first, which has no label. */
+  configs: z.array(
+    configSummarySchema.extend({ label: z.string().nullable(), misfits: misfitsSchema }),
+  ),
+  agents: z.array(z.string()),
+  tasks: z.array(
+    z.object({
+      versionId: z.string(),
+      name: z.string(),
+      number: z.number(),
+      main: z.boolean(),
+      misfits: misfitsSchema,
+      /** Null when the plan names the newest version. */
+      newest: z
+        .object({ versionId: z.string(), number: z.number(), misfits: misfitsSchema })
+        .nullable(),
+    }),
+  ),
+  trialsPerTask: planSchema.shape.trialsPerTask,
+  /** The others that differ from their defaults, in words. */
+  settings: z.array(z.object({ name: z.string(), value: z.string() })),
+});
+export type CopyPreview = z.infer<typeof copyPreviewSchema>;
 
 /** What `POST /api/projects/:projectId/experiments/:experimentId/copies` takes. */
 export const copySchema = z

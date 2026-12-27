@@ -20,6 +20,7 @@ import {
   LARGEST_SEED,
   LONGEST_NAME,
   type Copy,
+  type CopyPreview,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -32,6 +33,7 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { previewCopy } from './preview-copy.js';
 import { reviewPlan, type PlanReview } from './review-plan.js';
 import { tasksToPlan } from './settings.js';
 import { takeNewerTasks } from './take-newer-tasks.js';
@@ -73,6 +75,14 @@ export class Experiments {
       data: { projectId, name, ownerId, plan: toJson(emptyPlan) },
       select: { id: true },
     });
+  }
+
+  /** Says what a copy would hold and what has changed since, and makes nothing. */
+  async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
+    const { name, plan: stored } = await this.findExperiment(projectId, id);
+    const plan = planSchema.parse(stored);
+    const [parts, limits] = await Promise.all([readParts(this.database, plan), this.limits.read()]);
+    return { name, ...previewCopy(plan, { ...parts, limits }) };
   }
 
   /**
@@ -161,23 +171,11 @@ export class Experiments {
     plan: Plan,
     { isLocked }: { isLocked: boolean },
   ): Promise<PlanReview> {
-    const { baselineId, compared, agentIds } = plan;
-    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, taskVersions, limits] = await Promise.all([
-      readConfigVersions(database, { id: { in: configVersionIds } }),
-      database.agent.findMany({
-        where: { id: { in: agentIds } },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
-      readTaskVersions(database, { task: { agentId: { in: agentIds } } }),
+    const [{ taskVersions, ...parts }, limits] = await Promise.all([
+      readParts(database, plan),
       isLocked ? null : this.limits.read(database),
     ]);
-    return reviewPlan(plan, {
-      configVersions,
-      agents,
-      tasks: tasksToPlan(plan, taskVersions),
-      limits,
-    });
+    return reviewPlan(plan, { ...parts, tasks: tasksToPlan(plan, taskVersions), limits });
   }
 
   /**
@@ -280,6 +278,23 @@ export class Experiments {
       readiness,
     });
   }
+}
+
+/** What the ids of a plan stand for, with every version of every task it could use. */
+async function readParts(
+  database: Prisma.TransactionClient,
+  { baselineId, compared, agentIds }: Plan,
+) {
+  const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
+  const [configVersions, agents, taskVersions] = await Promise.all([
+    readConfigVersions(database, { id: { in: configVersionIds } }),
+    database.agent.findMany({
+      where: { id: { in: agentIds } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    readTaskVersions(database, { task: { agentId: { in: agentIds } } }),
+  ]);
+  return { configVersions, agents, taskVersions };
 }
 
 function noSuchExperiment(): NotFoundException {

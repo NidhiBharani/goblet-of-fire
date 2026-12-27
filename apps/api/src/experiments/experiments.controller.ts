@@ -9,6 +9,7 @@ import {
   newExperimentSchema,
   startSchema,
   type Copy,
+  type CopyPreview,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -75,6 +76,16 @@ export class ExperimentsController {
     @Body({ schema: draftSchema }) draft: Draft,
   ): Promise<ExperimentAnswer> {
     return this.experiments.save(projectId, id, draft);
+  }
+
+  /** What a copy would hold, for a person to look at before it is made. */
+  @Get(':experimentId/copy-preview')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async previewCopy(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<CopyPreview> {
+    return this.experiments.previewCopy(projectId, id);
   }
 
   /** Makes a draft of the caller's own with the plan of an experiment in any state. */
