@@ -14,11 +14,12 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
 - An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. It also sets the tasks used, the trials per task and how the results will be analysed, for that experiment only: each value says where it comes from and can be reset, and what is looser than the default is listed as a limitation.
 - Its owner or an admin locks a ready plan and runs it. Every config then runs every task the same number of times, several trials at once, in a shuffled order that mixes the configs. The Run tab shows when the plan was locked and how many trials are finished, running, waiting and not scored. The experiment is Completed when every trial has a result.
+- A completed experiment has a verdict for each planned comparison, worked out by the grading service: Better, Worse, Inconclusive, Same or No verdict. The Results tab shows it with the change in points, the interval, the p-values, the failed trials and both pass rates, names the rule that stopped a verdict and what would fix it, and lists what was changed from the defaults. Trials that are Failed: awaiting diagnosis count as failures there, or can be left out.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:
 
-- compare the configs of an experiment: pass rates and verdicts (milestone 2);
+- show the results of an experiment by task or by agent, or its cost (milestone 2);
 - run Hermes or OpenCode, find models, or create a config (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);

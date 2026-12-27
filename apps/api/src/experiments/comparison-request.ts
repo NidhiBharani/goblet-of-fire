@@ -1,0 +1,161 @@
+import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
+import type { Prisma, TrialResult } from '../generated/prisma/client.js';
+import { readTotalsOfAttempts } from '../trials/call-totals.js';
+import { planSchema } from './plan.js';
+
+/** So many attempts have their traces in memory at once. */
+const BATCH = 200;
+
+/**
+ * What the grading service has to know to compare the configs of an experiment: its locked plan and
+ * every trial as its last attempt left it. Each trial must have its result.
+ */
+export async function readComparisonRequest(
+  database: Prisma.TransactionClient,
+  experimentId: string,
+): Promise<Omit<ComparisonRequest, 'awaiting_diagnosis'>> {
+  const { plan: stored, seed } = await database.experiment.findUniqueOrThrow({
+    where: { id: experimentId },
+  });
+  const { baselineId, compared, tasks, analysis } = planSchema.parse(stored);
+  if (baselineId === null || seed === null) throw new Error('The plan is not locked');
+  const trials = await readTrials(database, experimentId);
+  const trialsOf = (configVersionId: string, taskVersionId: string) =>
+    trials.get(keyOf({ configVersionId, taskVersionId })) ?? [];
+
+  return {
+    baseline: baselineId,
+    comparisons: compared.map(({ configVersionId }) => ({
+      config: configVersionId,
+      planned_groups: [],
+    })),
+    tasks: tasks.map(({ taskVersionId, main }) => ({
+      task: taskVersionId,
+      main,
+      groups: [],
+      baseline: trialsOf(baselineId, taskVersionId),
+      configs: compared.map(({ configVersionId }) => ({
+        config: configVersionId,
+        trials: trialsOf(configVersionId, taskVersionId),
+      })),
+    })),
+    // The plan has percentages and points, and the contract has fractions.
+    level: analysis.confidenceLevel / 100,
+    minimum_difference:
+      analysis.minimumDifference === null ? null : analysis.minimumDifference / 100,
+    maximum_unscored: analysis.maximumUnscored / 100,
+    // Only a completed experiment gets here.
+    cancelled: false,
+    seed,
+  };
+}
+
+const keyOf = (of: { configVersionId: string; taskVersionId: string }) =>
+  `${of.configVersionId} ${of.taskVersionId}`;
+
+/** The trials of an experiment by their config and task. */
+async function readTrials(
+  database: Prisma.TransactionClient,
+  experimentId: string,
+): Promise<Map<string, ComparedTrial[]>> {
+  const ofExperiment = { trial: { run: { experimentId } } };
+  const trials = await database.trial.findMany({
+    where: { run: { experimentId } },
+    select: { id: true, configVersionId: true, taskVersionId: true },
+    orderBy: { place: 'asc' },
+  });
+  const attempts = await database.attempt.findMany({
+    where: ofExperiment,
+    select: { id: true, trialId: true, ending: true },
+    orderBy: { number: 'asc' },
+  });
+  // The last attempt of a trial replaces the ones before it.
+  const lastOf = new Map(attempts.map((attempt) => [attempt.trialId, attempt]));
+  const totalsOf = await readTotalsOfAttempts(database, ofExperiment);
+  const modelMs = await readModelTime(database, ofExperiment);
+  const toolMs = await readToolTime(
+    database,
+    [...lastOf.values()].map(({ id }) => id),
+  );
+
+  const byConfigAndTask = new Map<string, ComparedTrial[]>();
+  for (const trial of trials) {
+    const last = lastOf.get(trial.id);
+    if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
+    const { costUsd, inputTokens, outputTokens } = totalsOf(last.id);
+    const key = keyOf(trial);
+    byConfigAndTask.set(key, [
+      ...(byConfigAndTask.get(key) ?? []),
+      {
+        result: countsAs(last.ending),
+        cost_usd: costUsd,
+        duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
+        tokens: inputTokens === null || outputTokens === null ? null : inputTokens + outputTokens,
+      },
+    ]);
+  }
+  return byConfigAndTask;
+}
+
+function countsAs(result: TrialResult): ComparedTrial['result'] {
+  switch (result) {
+    case 'passed':
+      return 'passed';
+    case 'failed_awaiting_diagnosis':
+      return 'awaiting_diagnosis';
+    case 'not_scored_provider_fault':
+    case 'not_scored_container_fault':
+      return 'not_scored';
+    case 'failed_wrong_result':
+    case 'failed_out_of_budget':
+    case 'failed_harness_crash':
+    case 'failed_broke_container':
+    case 'failed_model_refused':
+      return 'failed';
+  }
+}
+
+/** How long the model calls of each attempt took, without their waits on a rate limit. */
+async function readModelTime(
+  database: Prisma.TransactionClient,
+  attempt: Prisma.AttemptWhereInput,
+): Promise<Map<string, number>> {
+  const sums = await database.modelCall.groupBy({
+    by: ['attemptId'],
+    where: { attempt },
+    _sum: { durationMs: true, rateLimitWaitMs: true },
+  });
+  return new Map(
+    sums.map(({ attemptId, _sum }) => [
+      attemptId,
+      (_sum.durationMs ?? 0) - (_sum.rateLimitWaitMs ?? 0),
+    ]),
+  );
+}
+
+/** How long the tools of each attempt took. Where the harness does not say, it is by their events. */
+async function readToolTime(
+  database: Prisma.TransactionClient,
+  attemptIds: string[],
+): Promise<Map<string, number>> {
+  const total = new Map<string, number>();
+  for (let from = 0; from < attemptIds.length; from += BATCH) {
+    const stored = await database.traceEvent.findMany({
+      where: { attemptId: { in: attemptIds.slice(from, from + BATCH) } },
+      orderBy: { position: 'asc' },
+    });
+    const calledAt = new Map<string, number>();
+    for (const { attemptId, event: json } of stored) {
+      const event = parseTraceEvent(json);
+      if (event.type === 'tool_call') {
+        calledAt.set(`${attemptId} ${event.call_id}`, Date.parse(event.time));
+      }
+      if (event.type !== 'tool_result') continue;
+      const endedAt = Date.parse(event.time);
+      const started = calledAt.get(`${attemptId} ${event.call_id}`) ?? endedAt;
+      const took = event.duration_ms ?? Math.max(endedAt - started, 0);
+      total.set(attemptId, (total.get(attemptId) ?? 0) + took);
+    }
+  }
+  return total;
+}
