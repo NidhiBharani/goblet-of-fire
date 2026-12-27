@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
 import {
   limitNames,
   limitsInForceSchema,
@@ -6,7 +7,7 @@ import {
   type Done,
 } from '@goblet/api/experiment-limits';
 import { computed, ref, watch } from 'vue';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 
@@ -75,6 +76,7 @@ async function save(): Promise<void> {
 
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <LoadingState v-else-if="!inForce" />
   <section v-if="inForce && numbers" class="card" aria-labelledby="experiment-limits">
     <form class="stack" @submit.prevent="save">
       <div>

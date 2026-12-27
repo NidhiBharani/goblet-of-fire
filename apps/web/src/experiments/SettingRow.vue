@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import FormRow from '../ui/FormRow.vue';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { nameOfSetting, type SettingName } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 
 /** One setting of an experiment: its name, where its value comes from, its reset and its control. */
 const props = defineProps<{
@@ -28,46 +29,26 @@ const overLimits = computed(() =>
 </script>
 
 <template>
-  <div class="setting" role="group" :aria-labelledby="`${setting}-name`">
-    <div class="about">
-      <b :id="`${setting}-name`">{{ nameOfSetting(setting) }}{{ unit ? `, ${unit}` : '' }}</b>
-      <p class="muted">
+  <FormRow
+    :label="nameOfSetting(setting) + (unit ? ', ' + unit : '')"
+    :error="overLimits.map((item) => item.text).join(' ')"
+  >
+    <template #hint
+      ><p class="muted">
         {{ source }}<template v-if="override">. Default: {{ override.default }}</template>
         <button v-if="override" class="reset" type="button" @click="emit('reset')">Reset</button>
       </p>
       <p v-if="hint" class="muted">{{ hint }}</p>
-      <p v-for="{ text } in overLimits" :key="text">
+    </template>
+    <template #error
+      ><p v-for="{ text } in overLimits" :key="text">
         <StateBadge tone="bad">Over the limit</StateBadge> {{ text }}
       </p>
-    </div>
-    <slot :labelled-by="`${setting}-name`" />
-  </div>
+    </template>
+    <template #default="{ labelledBy }"><slot :labelled-by="labelledBy" /></template>
+  </FormRow>
 </template>
-
 <style scoped>
-.setting {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
-  min-height: 52px;
-  padding: 8px 0;
-}
-
-.setting + .setting {
-  border-top: 1px solid var(--border);
-}
-
-.about {
-  flex: 1 1 170px;
-  min-width: 0;
-}
-
-b {
-  font-weight: 600;
-}
-
 .reset {
   margin-left: 4px;
   padding: 0;

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import ExperimentHead from './ExperimentHead.vue';
 import StatisticalCalibrationCard from './StatisticalCalibrationCard.vue';
@@ -14,6 +15,7 @@ const { data: experiment, failure } = useAnswer(
 
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <LoadingState v-else-if="!experiment" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment" />
     <p v-if="!experiment.lock" class="card">The run has not started.</p>

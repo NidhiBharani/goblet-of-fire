@@ -4,7 +4,7 @@ import type { PlanReview } from '@goblet/api/plan-review';
 import { applyPreset, type PresetOffer } from '@goblet/api/presets';
 import { Check } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 
 /** Setups for common changes. Pressing one fills in the plan, or says what it misses. */
 const props = defineProps<{ review: PlanReview }>();

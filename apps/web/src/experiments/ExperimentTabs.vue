@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PageTabs from '../ui/PageTabs.vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
@@ -22,54 +23,12 @@ const tabs = computed((): { label: string; page?: string }[] => [
 </script>
 
 <template>
-  <nav aria-label="Experiment">
+  <PageTabs label="Experiment">
     <template v-for="{ label, page } in tabs" :key="label">
       <RouterLink v-if="page" :to="{ name: page, params: { projectId, experimentId }, query }">
         {{ label }}
       </RouterLink>
       <span v-else aria-disabled="true" title="Not available yet">{{ label }}</span>
     </template>
-  </nav>
+  </PageTabs>
 </template>
-
-<style scoped>
-nav {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-}
-
-nav > * {
-  padding: 7px 10px 8px;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-a:hover {
-  color: var(--text);
-}
-
-a:focus-visible {
-  outline-offset: -2px;
-}
-
-[aria-current] {
-  border-bottom-color: var(--accent);
-  color: var(--text);
-  font-weight: 600;
-}
-
-[aria-disabled] {
-  color: #626a7d;
-  cursor: default;
-}
-
-@media (max-width: 860px) {
-  nav > * {
-    padding: 13px 10px;
-  }
-}
-</style>

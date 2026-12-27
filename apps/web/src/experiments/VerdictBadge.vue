@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import { verdictNames, type Verdict } from './verdict-words';
 
 defineProps<{ verdict: Verdict }>();

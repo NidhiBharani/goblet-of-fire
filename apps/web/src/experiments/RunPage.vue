@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { runEventsSchema } from '@goblet/api/run-event';
 import { computed, ref } from 'vue';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
@@ -66,6 +67,7 @@ const counts = computed(() => {
 
 <template>
   <ErrorNote v-if="refusal ?? failure ?? noEvents">{{ refusal ?? failure ?? noEvents }}</ErrorNote>
+  <LoadingState v-else-if="!experiment" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
       <template v-if="mayControl" #actions>

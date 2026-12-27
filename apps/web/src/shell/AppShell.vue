@@ -2,7 +2,7 @@
 import { LogOut } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
-import { holds, signOut, useProject, useSession } from '../access/session';
+import { holds, projectHome, signOut, useProject, useSession } from '../access/session';
 import { reasonOf } from '../api/call-api';
 import BrandMark from '../BrandMark.vue';
 import { navigation } from './navigation';
@@ -24,22 +24,48 @@ const role = computed(() => session.value?.roles.map((name) => roles[name]).join
 
 /** A screen the person may not open is not offered. */
 const groups = computed(() =>
-  navigation.map((group) => ({
-    ...group,
-    items: group.items
-      .filter(
-        ({ permission }) => !permission || holds(session.value, permission, project.value?.id),
-      )
-      .map(({ to, inProject, ...item }) => ({
-        ...item,
-        to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
-      })),
-  })),
+  navigation
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter(
+          ({ permission, inProject }) =>
+            (!inProject || project.value !== undefined) &&
+            // A reviewer can open the list even though individual tasks exclude their own.
+            (holds(session.value, permission, project.value?.id) ||
+              (permission === 'task.review' &&
+                [session.value?.permissions, project.value?.permissions].some(
+                  (grants) => grants?.[permission] === 'not-own',
+                ))),
+        )
+        .map(({ to, inProject, ...item }) => ({
+          ...item,
+          to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
+        })),
+    }))
+    .filter((group) => group.items.length > 0),
 );
 
 /** A page below a screen in the address belongs to that screen. */
 function isOpen(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`);
+}
+
+async function switchProject(event: Event): Promise<void> {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+  const id = event.target.value;
+  if (!session.value?.projects.some((project) => project.id === id)) return;
+  // Return to the section list without carrying over a detail id or filter.
+  const section = navigation
+    .flatMap((group) => group.items)
+    .find(
+      (item) =>
+        item.inProject &&
+        item.to &&
+        isOpen(`/projects/${project.value?.id ?? ''}${item.to}`) &&
+        holds(session.value, item.permission, id),
+    );
+  await router.push(section?.to ? `/projects/${id}${section.to}` : projectHome(session.value, id));
 }
 
 async function leave(): Promise<void> {
@@ -59,7 +85,17 @@ async function leave(): Promise<void> {
         <BrandMark />
         <span class="names">
           <b>Goblet of Fire</b>
-          <span v-if="project">{{ project.name }}</span>
+          <select
+            v-if="session && session.projects.length > 1"
+            aria-label="Project"
+            :value="project?.id"
+            @change="switchProject"
+          >
+            <option v-for="entry in session.projects" :key="entry.id" :value="entry.id">
+              {{ entry.name }}
+            </option>
+          </select>
+          <span v-else-if="project">{{ project.name }}</span>
         </span>
       </div>
       <nav aria-label="Main">
@@ -87,7 +123,7 @@ async function leave(): Promise<void> {
         <span class="avatar" aria-hidden="true">{{ session.account.name.charAt(0) }}</span>
         <span class="names">
           <b>{{ session.account.name }}</b>
-          <span>{{ role }}</span>
+          <span class="roles">{{ role }}</span>
         </span>
         <button type="button" aria-label="Sign out" title="Sign out" @click="leave">
           <LogOut :size="15" :stroke-width="1.9" aria-hidden="true" />
@@ -144,8 +180,21 @@ aside :focus-visible {
   white-space: nowrap;
 }
 
+.names .roles {
+  white-space: normal;
+}
+
 .names b {
   font-weight: 600;
+}
+
+.names select {
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  background: var(--side);
+  color: var(--side-text);
+  border: 0;
 }
 
 .names span {

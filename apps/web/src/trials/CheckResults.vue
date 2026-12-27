@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TrialAnswer } from '@goblet/api/trial';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import { checkTypeNames } from '../tasks/check-types';
 import LongText from './LongText.vue';
 import { checkOutcomes } from './trial-results';
