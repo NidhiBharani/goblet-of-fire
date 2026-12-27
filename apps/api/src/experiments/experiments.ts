@@ -1,3 +1,4 @@
+import { configPartNames, differencesBetween } from '../configs/config-difference.js';
 import { currentJudge } from '../judge/judge-choice.js';
 import { registryPrices, startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
@@ -131,18 +132,12 @@ export class Experiments {
         ? 'leftOut'
         : 'countedAsFailures',
     } = filters;
-    // A literal substring, including when someone searches for a LIKE wildcard.
-    const match = {
-      contains: search?.replace(/[\\%_]/g, '\\$&') ?? '',
-      mode: 'insensitive' as const,
-    };
     const experiments = await this.database.experiment.findMany({
       where: {
         projectId,
         archivedAt: null,
         ...(status && { state: status }),
         ...(ownerId && { ownerId }),
-        ...(search && { OR: [{ name: match }, { variable: match }] }),
       },
       select: {
         ...summary,
@@ -168,12 +163,9 @@ export class Experiments {
       experiment,
       plan: this.readPlan(plan),
     }));
-    const drafts = listed.flatMap(({ experiment, plan }) =>
-      experiment.state === 'draft' ? [plan] : [],
-    );
     const [limits, configs, costs] = await Promise.all([
       this.limits.read(),
-      readPlannedConfigs(this.database, ...drafts),
+      readPlannedConfigs(this.database, ...listed.map((r) => r.plan)),
       experimentCosts(
         this.database,
         experiments.map(({ id }) => id),
@@ -183,37 +175,58 @@ export class Experiments {
       this.database,
       experiments.map((e) => e.id),
     );
-    return listed.map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
-      const scoring = figures.get(experiment.id);
-      const results = scoring?.results ?? original;
-      const overLimits = experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
-      const comparisons =
-        experiment.state === 'completed' && results
-          ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
-          : [];
-      const usd = costs.get(experiment.id);
-      return {
-        ...experiment,
-        ...(scoring ? { scoreVersion: scoring.number } : {}),
-        overLimits: overLimits.map(({ text }) => text),
-        costUsd: usd === undefined ? 0 : usd,
-        endedAt: runEvents[0]?.at.toISOString() ?? null,
-        mainTasks: plan.tasks.filter(
-          ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
-        ).length,
-        awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
-        leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
-        verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
-          configVersionId: config,
-          label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
-          verdict,
-          mainTasks:
-            stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
-            main_tasks?.tasks ??
-            null,
-        })),
-      };
-    });
+    const byId = new Map(configs.map((c) => [c.versionId, c]));
+    function axis(plan: Plan) {
+      const base = plan.baselineId && byId.get(plan.baselineId);
+      if (!base) return null;
+      const changed = new Set(
+        plan.compared.flatMap((c) => {
+          const other = byId.get(c.configVersionId);
+          return other ? differencesBetween(base, other) : [];
+        }),
+      );
+      const [part] = changed;
+      return changed.size > 1 ? 'Several' : part ? configPartNames[part] : null;
+    }
+    return listed
+      .map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
+        const scoring = figures.get(experiment.id);
+        const results = scoring?.results ?? original;
+        const overLimits =
+          experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
+        const comparisons =
+          experiment.state === 'completed' && results
+            ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
+            : [];
+        const usd = costs.get(experiment.id);
+        return {
+          ...experiment,
+          variable: experiment.variable ?? axis(plan),
+          ...(scoring ? { scoreVersion: scoring.number } : {}),
+          overLimits: overLimits.map(({ text }) => text),
+          costUsd: usd === undefined ? 0 : usd,
+          endedAt: runEvents[0]?.at.toISOString() ?? null,
+          mainTasks: plan.tasks.filter(
+            ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
+          ).length,
+          awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
+          leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
+          verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
+            configVersionId: config,
+            label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
+            verdict,
+            mainTasks:
+              stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
+              main_tasks?.tasks ??
+              null,
+          })),
+        };
+      })
+      .filter(
+        (row) =>
+          !search ||
+          [row.name, row.variable].some((s) => s?.toLowerCase().includes(search.toLowerCase())),
+      );
   }
 
   /** Makes a draft, which costs nothing. */
