@@ -39,3 +39,58 @@ export const sessionSchema = z.object({
   projects: z.array(z.object({ id: z.string(), name: z.string(), permissions: grants })),
 });
 export type SessionAnswer = z.infer<typeof sessionSchema>;
+
+export const addressSchema = z.object({ email: email.pipe(z.email()) });
+export const nameSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[^\r\n\0]+$/),
+});
+export const signUpSchema = addressSchema.extend({ ...nameSchema.shape, password: z.string() });
+export type SignUp = z.infer<typeof signUpSchema>;
+export const changePasswordSchema = z.object({
+  currentPassword: z.string(),
+  newPassword: z.string(),
+});
+export type ChangePassword = z.infer<typeof changePasswordSchema>;
+export const accessRequestSchema = z.object({
+  permission: z.enum(permissionNames),
+  projectId: z.guid().optional(),
+});
+export type AccessRequest = z.infer<typeof accessRequestSchema>;
+
+const duration = z.number().positive().max(365000);
+export const policyFields = z.object({
+  mode: z.enum(['open_with_approval', 'email_domains', 'invitation_only']),
+  domains: z.array(z.string().trim().toLowerCase().pipe(z.hostname())),
+  passwordMinLength: z.int().min(8).max(1024),
+  signInTriesPerAccount: z.int().positive(),
+  signInTriesPerAddress: z.int().positive(),
+  signInPauseMinutes: duration,
+  sessionDays: duration,
+  confirmLinkHours: duration,
+  resetLinkHours: duration,
+  invitationLinkDays: duration,
+});
+export const accountSettingsSchema = policyFields.refine(
+  (policy) => policy.mode !== 'email_domains' || policy.domains.length > 0,
+  'Choose at least one email domain.',
+);
+export type AccountSettings = z.infer<typeof accountSettingsSchema>;
+export type SignUpSettings = Pick<AccountSettings, 'mode' | 'passwordMinLength'>;
+export type AccountState = 'unconfirmed' | 'pending' | 'active' | 'deactivated';
+export interface AccountAnswer {
+  id: string;
+  name: string;
+  email: string;
+  pendingEmail: string | null;
+  state: AccountState;
+  confirmedAt: string | null;
+}
+export interface AccessContact {
+  name: string;
+  email?: string;
+}

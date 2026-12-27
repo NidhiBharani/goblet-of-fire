@@ -1,3 +1,6 @@
+import { Policy } from './policy.js';
+import { Registration } from './registration.js';
+import { ProfileController } from './profile.controller.js';
 import { DeliveryWorker } from '../email/delivery.js';
 import { MailController } from '../email/mail.controller.js';
 import { Module } from '@nestjs/common';
@@ -9,8 +12,10 @@ import { Sessions } from './sessions.js';
 import { SignInLimit } from './sign-in-limit.js';
 
 @Module({
-  controllers: [MailController, AccountsController],
+  controllers: [ProfileController, MailController, AccountsController],
   providers: [
+    Policy,
+    Registration,
     DeliveryWorker,
     Accounts,
     Sessions,

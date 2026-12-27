@@ -30,3 +30,9 @@ export async function readMail(url: string, to: string, subject: string, skip = 
   const body: unknown = await (await fetch(url + '/api/v1/message/' + id)).json();
   return z.object({ Text: z.string() }).parse(body).Text;
 }
+
+export function tokenIn(text: string, path: string) {
+  const token = new RegExp('/' + path + '/([\\w-]+)').exec(text)?.[1];
+  if (!token) throw new Error('Expected a link for ' + path);
+  return token;
+}
