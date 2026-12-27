@@ -1,7 +1,9 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   GoneException,
+  HttpException,
   Inject,
   Injectable,
 } from '@nestjs/common';
@@ -9,8 +11,8 @@ import { Database } from '../database/database.js';
 import { Emails } from '../email/emails.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import type { SignUp } from './account.schema.js';
-import { hashPassword } from './passwords.js';
+import type { Confirmation, SignUp } from './account.schema.js';
+import { hashPassword, passwordMatches } from './passwords.js';
 import { Policy, checkPassword } from './policy.js';
 import { newToken, sha256 } from './secret-token.js';
 
@@ -114,7 +116,7 @@ export class Registration {
     });
   }
 
-  async confirm(token: string) {
+  async confirm({ token, password }: Confirmation) {
     const confirmationHash = sha256(token);
     await removeExpired(this.db);
     return this.db.$transaction(async (tx) => {
@@ -122,12 +124,24 @@ export class Registration {
       const gone = new GoneException(
         'This link is no longer valid. Ask for a new confirmation or sign up again.',
       );
-      if (!person) throw gone;
+      if (!person || person.deactivatedAt || !person.confirmationExpiresAt) throw gone;
+      if (person.confirmationExpiresAt <= new Date()) throw gone;
+      if (!person.emailConfirmedAt) {
+        if (password === undefined)
+          throw new HttpException('Enter the password chosen at sign-up.', 428);
+        if (!(await passwordMatches(password, person.passwordHash)))
+          throw new BadRequestException('The password does not match the one used at sign-up.');
+      }
       const email = person.pendingEmail ?? person.email;
       if (person.pendingEmail && (await tx.account.findUnique({ where: { email } })))
         throw new ConflictException('Choose another email address.');
       const [confirmed] = await tx.account.updateManyAndReturn({
-        where: { confirmationHash, confirmationExpiresAt: { gt: new Date() }, deactivatedAt: null },
+        where: {
+          confirmationHash,
+          passwordHash: person.passwordHash,
+          confirmationExpiresAt: { gt: new Date() },
+          deactivatedAt: null,
+        },
         data: {
           email,
           emailConfirmedAt: new Date(),
