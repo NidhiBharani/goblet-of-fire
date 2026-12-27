@@ -1,3 +1,8 @@
+/** A date the API gives without a time. */
+export function showDay(date: string): string {
+  return new Date(date).toLocaleDateString('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+}
+
 /** A moment the API gives, as a date and a time for the person who reads it. */
 export function showMoment(at: string): string {
   return new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });

@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import FilterPills from '../ui/FilterPills.vue';
-import CopyButton from './CopyButton.vue';
+import FormField from '../ui/FormField.vue';
+import AppCard from '../ui/AppCard.vue';
+import ChoiceButtons from '../ui/ChoiceButtons.vue';
+import CodeBlock from '../ui/CodeBlock.vue';
+import CopyButton from '../ui/CopyButton.vue';
 import type { Choices } from './answers';
 
 const props = defineProps<{ address: string; options: Choices }>();
 const languages = ['curl', 'JavaScript', 'Python'] as const;
 const language = ref<(typeof languages)[number]>('curl');
-const detailed = ref(true);
+const example = ref<'details' | 'chat'>('details');
+const detailed = computed(() => example.value === 'details');
 const selected = ref('');
 function choose(event: Event) {
   if (event.target instanceof HTMLSelectElement) selected.value = event.target.value;
@@ -93,42 +97,46 @@ const response = computed(() => {
 });
 </script>
 <template>
-  <section class="card stack">
-    <h2>Request</h2>
+  <AppCard title="Request">
     <template v-if="config">
-      <FilterPills
-        label="Language"
-        :choices="languages.map((id) => ({ id, name: id, pressed: language === id }))"
-        @choose="language = $event"
-      />
-      <div class="page-actions">
-        <label for="sample-version">Config</label>
-        <select id="sample-version" :value="config.configVersionId" @change="choose">
-          <option v-for="c in configs" :key="c.configVersionId" :value="c.configVersionId">
-            {{ c.name }} v{{ c.version }}
-          </option></select
-        ><CopyButton :text="request" label="Copy request" />
+      <div class="toolbar">
+        <div role="group" aria-label="Language">
+          <ChoiceButtons
+            :choices="languages.map((value) => ({ value, name: value }))"
+            :chosen="language"
+            @choose="language = $event"
+          />
+        </div>
+        <FormField v-slot="{ field }" label="Config">
+          <select v-bind="field" :value="config.configVersionId" @change="choose">
+            <option v-for="c in configs" :key="c.configVersionId" :value="c.configVersionId">
+              {{ c.name }} v{{ c.version }}
+            </option>
+          </select>
+        </FormField>
+        <CopyButton :text="request" label="Copy request" />
       </div>
-      <pre class="quoted mono">{{ request }}</pre>
+      <CodeBlock :text="request" label="Request" />
       <p class="muted">
         Set the GOBLET_KEY environment variable to a key for this agent.
         {{ language === 'JavaScript' ? 'Run with Node.js.' : '' }} Omit “config” to use the live
         config. Include the same “session” string on each call to continue a chat.
       </p>
     </template>
-    <p v-else>No config can run. Choose a working config in Chat first.</p>
-  </section>
-  <section v-if="config" class="card stack">
-    <h2>Response</h2>
-    <FilterPills
-      label="Example"
-      :choices="[
-        { id: 'details', name: 'With details', pressed: detailed },
-        { id: 'chat', name: 'Chat only', pressed: !detailed },
-      ]"
-      @choose="detailed = $event === 'details'"
-    />
-    <pre class="quoted mono">{{ response }}</pre>
+    <p v-else class="muted">No config can run. Choose a working config in Chat first.</p>
+  </AppCard>
+  <AppCard v-if="config" title="Response">
+    <div role="group" aria-label="Example">
+      <ChoiceButtons
+        :choices="[
+          { value: 'details', name: 'With details' },
+          { value: 'chat', name: 'Chat only' },
+        ]"
+        :chosen="example"
+        @choose="example = $event"
+      />
+    </div>
+    <CodeBlock :text="response" label="Response" />
     <p class="muted">
       {{
         detailed
@@ -136,5 +144,5 @@ const response = computed(() => {
           : 'The reply, files and config are returned without steps or usage.'
       }}
     </p>
-  </section>
+  </AppCard>
 </template>
