@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { configVersionSchema } from '../src/configs/config.schema.js';
 import { failuresSchema } from '../src/trials/failures.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
@@ -107,7 +108,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   expect(
     (await platform.admin.call('GET', '/api/activity?action=experiment_started')).body,
   ).toMatchObject({
-    entries: expect.arrayContaining([expect.objectContaining({ action: 'experiment_started' })]),
+    entries: containsRow({ action: 'experiment_started' }),
   });
   const item = address.replace('/experiments/', '/items/experiment/');
   expect((await platform.admin.call('POST', item + '/archive')).status).toBe(409);
@@ -168,7 +169,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   expect((await platform.engineer.call('GET', report)).body).toEqual(first);
   expect(await platform.admin.call('DELETE', item)).toMatchObject({
     status: 409,
-    body: { dependents: expect.arrayContaining([expect.objectContaining({ kind: 'report' })]) },
+    body: { dependents: containsRow({ kind: 'report' }) },
   });
   const parsed = z
     .object({

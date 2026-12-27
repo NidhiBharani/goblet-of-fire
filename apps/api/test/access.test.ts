@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -1677,8 +1678,9 @@ test('archive is reversible for each item and a dependent trial protects its ver
       expect.objectContaining({ kind, id }),
     );
     if (kind === 'experiment') {
+      const archivedAt: unknown = expect.any(String);
       expect((await user.call('GET', base + 'experiments/' + id)).body).toMatchObject({
-        archivedAt: expect.any(String),
+        archivedAt,
       });
       expect((await user.call('POST', base + 'experiments/' + id + '/start', {})).status).toBe(409);
     }
@@ -1689,9 +1691,7 @@ test('archive is reversible for each item and a dependent trial protects its ver
   expect(await admin.call('DELETE', items + 'task/' + p.taskId)).toMatchObject({
     status: 409,
     body: {
-      dependents: expect.arrayContaining([
-        expect.objectContaining({ kind: 'trial', id: p.trialId }),
-      ]),
+      dependents: containsRow({ kind: 'trial', id: p.trialId }),
     },
   });
   expect((await admin.call('GET', base + 'items?show=unused')).body).toContainEqual(

@@ -65,7 +65,7 @@ export class RolesController {
     const roles: RoleAnswer[] = [
       ...builtIns.map((id) => ({
         id,
-        name: id[0]?.toUpperCase() + key(id).slice(1),
+        name: id.charAt(0).toUpperCase() + key(id).slice(1),
         builtIn: true,
         grants: { ...grantsOf([id], 'everywhere'), ...grantsOf([id], 'their-projects') },
       })),

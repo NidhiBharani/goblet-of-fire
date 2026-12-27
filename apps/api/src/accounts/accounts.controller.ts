@@ -77,6 +77,12 @@ export class AccountsController {
   @Needs('project.view', IN_ANY_PROJECT)
   async readSession(@CurrentCaller() caller: Caller): Promise<SessionAnswer> {
     const { id, name, email, admin, roles } = caller;
+    const names = caller.custom?.size
+      ? await this.database.customRole.findMany({
+          where: { id: { in: [...caller.custom.keys()] } },
+          select: { id: true, name: true },
+        })
+      : [];
     const projects = await this.database.project.findMany({
       where: {
         archivedAt: null,
@@ -87,6 +93,9 @@ export class AccountsController {
     });
     return {
       account: { id, name, email },
+      ...(names.length
+        ? { customRoleNames: Object.fromEntries(names.map((r) => [r.id, r.name])) }
+        : {}),
       roles: admin ? ['admin'] : [...new Set(roles.map(({ role }) => role))],
       permissions: platformGrants(caller),
       projects: projects.map((project) => ({

@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { Database } from '../src/database/database.js';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -133,13 +134,11 @@ test('mail preferences belong to the signed-in account and required emails stay 
 test('activity lists settings and sign-ins without mail credentials and refuses rewriting history', async () => {
   const activity = await admin.call('GET', '/api/activity?action=setting_changed');
   expect(activity.body).toMatchObject({
-    entries: expect.arrayContaining([
-      expect.objectContaining({ targetName: 'Mail server', detail: '' }),
-    ]),
+    entries: containsRow({ targetName: 'Mail server', detail: '' }),
   });
   expect(JSON.stringify(activity.body)).not.toContain('password');
   expect((await admin.call('GET', '/api/activity?action=signed_in')).body).toMatchObject({
-    entries: expect.arrayContaining([expect.objectContaining({ action: 'signed_in' })]),
+    entries: containsRow({ action: 'signed_in' }),
   });
   const db = api.app.get(Database);
   await expect(db.$executeRaw`UPDATE "ActivityEntry" SET detail='changed'`).rejects.toThrow();

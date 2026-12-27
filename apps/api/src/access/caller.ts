@@ -36,9 +36,12 @@ export function projectGrants(caller: Caller, projectId: string): Grants {
       'their-projects',
       caller.custom,
     );
-    for (const permission of permissionNames)
-      if (!permission.endsWith('.view')) delete grants[permission];
-    return grants;
+    const viewing: Grants = {};
+    for (const permission of permissionNames) {
+      const grant = grants[permission];
+      if (grant && permission.endsWith('.view')) viewing[permission] = grant;
+    }
+    return viewing;
   }
   const there = caller.roles.filter((role) => role.projectId === projectId);
   return grantsOf(

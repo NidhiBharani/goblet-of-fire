@@ -122,7 +122,7 @@ export class SetupController {
             root + '/people',
           );
         }),
-        {
+        Promise.resolve({
           key: 'task_review',
           state: project
             ? project.startingMode === 'ai_and_human' && project.incompleteReview === 'block'
@@ -138,7 +138,7 @@ export class SetupController {
               ' unfinished reviews.'
             : 'Create a project to set review policy.',
           fixAt: project ? root + '/settings' : '/setup',
-        } satisfies SetupItem,
+        } satisfies SetupItem),
       ]),
       this.status.read(),
       answerInTime(this.redis.get('orchestrator:status'))
