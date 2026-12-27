@@ -280,6 +280,8 @@ test('an author writes, validates and publishes a task and starts a new version 
       },
     );
     await page.getByRole('link', { name: 'Rubric', exact: true }).click();
+    // The page left behind has a Reviewer field too, so wait for the editor.
+    await expect(field('Reason for version')).toBeVisible();
     await field('Reviewer').selectOption({ label: 'Reviewer' });
     await expect(field('Reviewer').getByRole('option', { name: 'Author' })).toHaveCount(0);
     await button('Send for review').click();
