@@ -17,6 +17,16 @@ export function profileName(id: string, profiles: ProfileName[]) {
   return p ? p.name + ' v' + String(p.number) : 'Named profile';
 }
 
+/** The settings as a save makes them: it locks each agent's own profile at its newest version. */
+export function asSaved(
+  settings: ConfigSettings,
+  ownProfiles: ConfigSettings['profiles'] | undefined,
+): ConfigSettings {
+  return settings.profiles.mode === 'named' || !ownProfiles
+    ? settings
+    : { ...settings, profiles: ownProfiles };
+}
+
 export const memoryNames: Record<ConfigSettings['memoryMode'], string> = {
   on: 'On',
   on_from_seed: 'On, from seed',
