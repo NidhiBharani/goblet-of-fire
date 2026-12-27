@@ -29,11 +29,9 @@ import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import { showInterval, showPercent, showPoints } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
+import PlanFollowUp from './PlanFollowUp.vue';
 import VerdictCard from './VerdictCard.vue';
 
-import { holds, useSession } from '../access/session';
-import PlanFollowUp from './PlanFollowUp.vue';
-const session = useSession();
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
 const { data: experiment, failure, readAgain } = useAnswer(address, experimentSchema);
