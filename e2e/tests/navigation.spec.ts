@@ -11,7 +11,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     for (const label of ['Evaluation', 'Build', 'Test content', 'Platform']) {
       await expect(nav.getByText(label, { exact: true })).toBeVisible();
     }
-    for (const name of ['Experiments', 'Configs', 'Tasks']) {
+    for (const name of ['Experiments', 'Configs', 'Tasks', 'Models']) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
     for (const label of [
@@ -20,7 +20,6 @@ test('the sidebar offers each role its screens and marks those still unavailable
       'Agent profiles',
       'Chat and API',
       'Rubrics',
-      'Models',
       'Harness adapters',
     ]) {
       await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
