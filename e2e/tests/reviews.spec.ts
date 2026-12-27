@@ -199,6 +199,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(changes).toContainText('Check the total');
     await expect(changes).toContainText('Use the new total');
     await expect(page.getByText('Approved in version 1')).toHaveCount(2);
+    await expect(page.getByText(/1 decision remaining/)).toBeVisible();
     await button(page, 'View full task').click();
     await expect(page.getByText('Give 42 [canned-model: review-problem]')).toBeVisible();
     await button(page, 'Decline review').click();
