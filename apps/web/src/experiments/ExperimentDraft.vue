@@ -97,7 +97,7 @@ const parts = computed(() =>
     ? {
         configVersions: configVersions.value,
         harnessBuilds: harnessBuilds.value,
-        modelEntries: modelEntries.value.filter((model) => model.state === 'approved'),
+        modelEntries: modelEntries.value,
         agents: agents.value,
         tasks: tasks.value,
         limits: limits.value,
