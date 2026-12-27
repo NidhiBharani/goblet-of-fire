@@ -284,3 +284,63 @@ test('an engineer can add and change agents, with a warning below ten tasks', as
       .status,
   ).toBe(400);
 });
+const config = z.object({
+  configId: z.string(),
+  versionId: z.string(),
+  harnessBuildId: z.string(),
+  modelEntryId: z.string(),
+  settings: z.record(z.string(), z.unknown()),
+});
+async function parts() {
+  const [house] = z
+    .object({ harnessBuildId: z.string(), modelEntryId: z.string() })
+    .array()
+    .parse(await read(sample + '/config-versions'));
+  if (!house) throw new Error('Missing house config');
+  return house;
+}
+
+test('a config locks each agent’s current profile and supplies all Settings defaults', async () => {
+  const path = sample + '/configs';
+  const input = { ...(await parts()), name: 'Defaults', reason };
+  const created = await make(path, input);
+  const { configId } = config.parse(created);
+  const agents = named
+    .extend({ profileId: z.string() })
+    .array()
+    .parse(await read(sample + '/agents'));
+  const profiles = saved.array().parse(await read(sample + '/profiles'));
+  const versions = agents.map(({ id, profileId }) => ({
+    agentId: id,
+    profileVersionId: profiles.find((p) => p.id === profileId)?.versionId,
+  }));
+  expect(created).toMatchObject({
+    number: 1,
+    note: reason,
+    settings: {
+      temperature: null,
+      thinkingEffort: null,
+      maxOutputTokens: null,
+      stepBudget: 30,
+      tokenBudget: 200000,
+      skills: 'own_and_profile',
+      memoryMode: 'off',
+      tools: null,
+      profiles: { mode: 'each_agents_own', versions },
+    },
+  });
+  expect(await read(path + '/' + configId)).toEqual(created);
+  const profileVersionId = profiles[0]?.versionId;
+  const settings = {
+    temperature: 0.6,
+    thinkingEffort: 'high',
+    maxOutputTokens: 2000,
+    stepBudget: 11,
+    tokenBudget: 5000,
+    memoryMode: 'off',
+    skills: 'profile_only',
+    tools: ['files', 'terminal'],
+    profiles: { mode: 'named', profileVersionId },
+  };
+  expect(await make(path, { ...input, name: 'Custom', settings })).toMatchObject({ settings });
+});

@@ -106,6 +106,16 @@ test('there is a config for each pair of two models and two builds of one harnes
       maxOutputTokens: null,
       stepBudget: 30,
       tokenBudget: 200_000,
+      memoryMode: 'off',
+      tools: null,
+      skills: 'own_and_profile',
+      profiles: {
+        mode: 'each_agents_own',
+        versions: Array.from({ length: 4 }, () => ({
+          agentId: expect.any(String),
+          profileVersionId: expect.any(String),
+        })),
+      },
     });
   }
 });

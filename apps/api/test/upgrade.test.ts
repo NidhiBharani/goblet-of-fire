@@ -102,3 +102,26 @@ test.each([
     });
   },
 );
+test('a config from before profiles has the same hash and starts without a locked profile', async () => {
+  const path = '/api/projects/' + sampleProject.id;
+  const configVersionId = '01a2b457-dc28-736c-b3ce-d30c7acc33bb';
+  const before = await admin.call('GET', path + '/config-versions/' + configVersionId);
+  expect(before.body).toMatchObject({
+    contentHash: '6d0198621794190f56887a3584b27be4ee81d236ba4bc8d096b60a5f9bbe8ff9',
+    settings: {
+      memoryMode: 'off',
+      skills: 'own_and_profile',
+      tools: null,
+      profiles: { mode: 'each_agents_own', versions: [] },
+    },
+  });
+  expect(
+    (
+      await admin.call('POST', path + '/trials', {
+        configVersionId,
+        taskVersionId: sampleProject.taskVersionId,
+      })
+    ).status,
+  ).toBeLessThan(300);
+  expect(await admin.call('GET', path + '/config-versions/' + configVersionId)).toEqual(before);
+});

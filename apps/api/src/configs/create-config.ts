@@ -1,13 +1,15 @@
 import { contentHash } from '../content-hash.js';
 import type { HarnessBuild, ModelEntry, Prisma } from '../generated/prisma/client.js';
-import type { ConfigSettings } from './config.schema.js';
+import { lockProfiles } from './lock-profiles.js';
+import type { z } from 'zod';
+import { configSettingsSchema } from './config.schema.js';
 
 interface NewVersion {
   /** Why it is made. */
   note: string;
   harnessBuild: HarnessBuild;
   modelEntry: ModelEntry;
-  settings: ConfigSettings;
+  settings: z.input<typeof configSettingsSchema>;
 }
 
 interface NewConfig extends NewVersion {
@@ -20,14 +22,17 @@ interface NewConfig extends NewVersion {
 export async function createConfig(
   database: Prisma.TransactionClient,
   { projectId, createdById, name, ...version }: NewConfig,
-): Promise<void> {
-  await database.config.create({
+) {
+  const settings = configSettingsSchema.parse(version.settings);
+  settings.profiles = await lockProfiles(database, projectId, settings.profiles);
+  return database.config.create({
     data: {
       projectId,
       createdById,
       name,
-      versions: { create: { number: 1, ...versionContent(version) } },
+      versions: { create: { number: 1, ...versionContent({ ...version, settings }) } },
     },
+    select: { id: true },
   });
 }
 
@@ -38,7 +43,7 @@ export function versionContent({ note, harnessBuild, modelEntry, settings }: New
     note,
     harnessBuildId: harnessBuild.id,
     modelEntryId: modelEntry.id,
-    settings,
+    settings: configSettingsSchema.parse(settings),
     contentHash: contentHash({
       harness: { name, version, image },
       model: modelEntry.name,
