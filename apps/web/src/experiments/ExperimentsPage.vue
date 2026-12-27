@@ -8,7 +8,7 @@ import {
   experimentStateNames,
   madeExperimentSchema,
 } from '@goblet/api/experiment';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
@@ -37,14 +37,25 @@ const { data: experiments, failure } = useAnswer(
 );
 const mayPlan = computed(() => holds(session.value, 'experiment.run', props.projectId));
 
+// A second field can change before the session check for the first navigation returns.
+const filters = ref(route.query);
+watch(
+  () => route.query,
+  (value) => {
+    filters.value = value;
+  },
+);
 function filter(key: string) {
   return computed({
     get: () => {
-      const value = route.query[key];
+      const value = filters.value[key];
       return typeof value === 'string' ? value : '';
     },
-    set: (value: string) =>
-      void router.replace({ query: { ...route.query, [key]: value || undefined } }),
+    set: (value: string) => {
+      filters.value = { ...filters.value, [key]: value };
+      if (!value) delete filters.value[key];
+      void router.replace({ query: filters.value });
+    },
   });
 }
 const search = filter('search');
@@ -114,9 +125,9 @@ async function create(): Promise<void> {
       <label for="search">Search</label>
       <input
         id="search"
+        v-model="search"
         type="search"
         class="input"
-        v-model="search"
         placeholder="Name or variable"
       />
       <label for="status">Status</label>
@@ -222,8 +233,7 @@ async function create(): Promise<void> {
           <td>
             <time v-if="experiment.endedAt" :datetime="experiment.endedAt">{{
               showMoment(experiment.endedAt)
-            }}</time
-            ><template v-else>—</template>
+            }}</time><template v-else>—</template>
           </td>
           <td v-if="mayPlan" class="action">
             <button
