@@ -31,7 +31,7 @@ function measures(m?: RunMeasures) {
     tokensPerTrial: figure(m?.figures.tokens_per_trial),
   };
 }
-async function figures(url: string, request: RunFiguresRequest) {
+export async function figures(url: string, request: RunFiguresRequest) {
   const response = await callInternal('Grading', new URL('/run-figures', url).href, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },

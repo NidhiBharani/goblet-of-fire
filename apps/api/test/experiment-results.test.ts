@@ -111,6 +111,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
       byTask: [],
     })),
   });
+  expect((await platform.admin.call('POST', address + '/report/publish')).status).toBe(409);
   // Nothing about results is given while it runs.
   expect((await platform.admin.call('GET', `${address}/results`)).body).toEqual({
     state: 'trials not ended',
@@ -118,6 +119,65 @@ test('a completed experiment has a verdict for each planned comparison, with awa
 
   const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
   const { plan, state } = await readExperiment(platform.admin, address);
+  const report = address + '/report';
+  expect(await get(report)).toMatchObject({
+    state: 'draft',
+    n: { mainTasks: 11, trials: 33 },
+    comparison: countedAsFailures,
+    setup: plan,
+    hypothesis: plan.hypothesis,
+  });
+  expect((await platform.engineer.call('GET', report)).status).toBe(404);
+  const chosenTrialIds = experimentTrialsSchema
+    .parse(await get(address + '/trials'))
+    .slice(0, 2)
+    .map((t) => t.id);
+  const text = {
+    recommendation: 'Use the second model',
+    conclusion: 'More tasks passed.',
+    notes: 'Check diagnosis.',
+    chosenTrialIds,
+  };
+  expect((await platform.engineer.call('PUT', report, text)).status).toBe(403);
+  expect((await platform.admin.call('PUT', report, { ...text, limitations: [] })).status).toBe(400);
+  expect((await platform.admin.call('POST', report + '/publish')).status).toBe(409);
+  expect((await platform.admin.call('PUT', report, text)).status).toBe(200);
+  const first = (await platform.admin.call('POST', report + '/publish')).body;
+  expect(first).toMatchObject({
+    ...text,
+    number: 1,
+    state: 'published',
+    comparison: countedAsFailures,
+  });
+  expect((await platform.engineer.call('GET', report)).body).toEqual(first);
+  const parsed = z
+    .object({
+      resultsByAgent: z.array(z.unknown()),
+      chosenTrials: z.array(z.unknown()),
+      limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
+    })
+    .parse(first);
+  expect(parsed.resultsByAgent).toHaveLength(3);
+  expect(parsed.chosenTrials).toHaveLength(2);
+  expect(parsed.limitations.slice(0, 6)).toEqual(
+    [
+      'few_tasks',
+      'tasks_not_reviewed',
+      'trials_not_scored',
+      'earlier_attempts',
+      'tasks_used_before',
+      'judge_family_under_test',
+    ].map((code) => ({ code, limits: code === 'tasks_not_reviewed' })),
+  );
+  expect(await get(report + '/versions/1?awaiting-diagnosis=left-out')).toMatchObject({
+    comparison: leftOut,
+  });
+  await platform.admin.call('PUT', report, { ...text, notes: 'Updated' });
+  expect((await platform.admin.call('POST', report + '/publish')).body).toMatchObject({
+    number: 2,
+    notes: 'Updated',
+  });
+  expect(await get(report + '/versions/1')).toEqual(first);
   const row = z.object({
     id: z.string(),
     number: z.number(),
@@ -330,6 +390,17 @@ test('a config that passes less is worse, and one that passes the same is inconc
     verdict: 'inconclusive',
     main_tasks: { interval: { level: 0.9, low: -0.3, high: 0.3 }, largest_hidden_gap: 0.3 },
   });
+  const draft = z
+    .object({
+      findings: z.array(z.object({ words: z.string() })),
+      overrides: z.array(z.object({ setting: z.string(), default: z.string() })),
+      limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
+    })
+    .parse((await platform.admin.call('GET', address + '/report')).body);
+  expect(draft.findings[1]?.words).toContain('more independent main tasks');
+  expect(draft.overrides).toContainEqual({ setting: 'confidenceLevel', default: '95%' });
+  for (const code of ['earlier_attempts', 'tasks_used_before', 'looser_analysis'])
+    expect(draft.limitations).toContainEqual({ code, limits: true });
   // No trial awaits a diagnosis, so there is nothing to leave out.
   expect(awaitingDiagnosis).toBe(0);
   expect(leftOut).toEqual(countedAsFailures);
@@ -613,6 +684,25 @@ test('missing rates, no passed trial and an incomplete spend have distinct answe
   });
   const unknown = await start({ main: ['Missing price'] });
   await waitForResults(unknown);
+  const runs = z
+    .object({ runs: z.array(z.object({ id: z.string() })) })
+    .parse((await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body);
+  expect(
+    (
+      await platform.admin.call(
+        'GET',
+        '/api/projects/' + platform.project + '/runs/' + (runs.runs[0]?.id ?? ''),
+      )
+    ).body,
+  ).toMatchObject({ costPerTrial: null });
+  const report = z
+    .object({
+      findings: z.array(z.object({ words: z.string() })),
+      limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
+    })
+    .parse((await platform.admin.call('GET', unknown + '/report')).body);
+  expect(report.findings[0]?.words).toContain('No verdict');
+  expect(report.limitations).toContainEqual({ code: 'few_tasks', limits: true });
   expect(await listed(unknown)).toMatchObject({ costUsd: null });
   const row = costAndLatency(await waitForResults(unknown), 'countedAsFailures')[0];
   for (const figure of [row?.cost_per_trial_usd, row?.cost_per_passed_task_usd])
