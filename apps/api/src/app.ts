@@ -1,3 +1,5 @@
+import {RolesController} from './platform/roles.controller.js';
+import {ActivityController} from './platform/activity.controller.js';
 import { ReviewsController } from './reviews/reviews.controller.js';
 import { PolicyController } from './reviews/policy.controller.js';
 import { ScoreVersionsController } from './judge/score-versions.controller.js';
@@ -63,7 +65,7 @@ class AppModule {
       ],
       providers: [ChatConfigs, Chats, PlatformCalls, AdapterSettings],
       controllers: [
-        HealthController,
+        HealthController,RolesController,ActivityController,
         TrailController,
         DraftsController,
         ApiController,

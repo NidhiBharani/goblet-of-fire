@@ -1,0 +1,22 @@
+import {BadRequestException} from '@nestjs/common';
+import type {Tx} from '../accounts/people.js';
+import {isId} from '../is-id.js';
+import {customGrants} from './platform.schema.js';
+import type {Permission} from '../access/permissions.js';
+
+export async function roleName(tx:Tx,id:string){
+ if(!isId(id))return id;
+ const role=await tx.customRole.findUnique({where:{id}});
+ if(!role)throw new BadRequestException('Choose an existing role.');
+ return role.name;
+}
+
+export async function customRoles(tx:Tx,roles:{role:string}[]){
+ const ids=roles.map(r=>r.role).filter(isId);
+ const rows=ids.length?await tx.customRole.findMany({where:{id:{in:ids}}}):[];
+ return new Map(rows.map(r=>[r.id,customGrants.parse(r.grants)]));
+}
+export async function granting(tx:Tx,permission:Permission){
+ const rows=await tx.customRole.findMany();
+ return rows.filter(r=>customGrants.parse(r.grants)[permission]).map(r=>r.id);
+}

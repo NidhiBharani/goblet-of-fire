@@ -11,6 +11,7 @@ import {
   Query,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import {customRoles} from '../platform/roles.js';
 import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -73,11 +74,11 @@ async function recipients(
     },
     orderBy: { name: 'asc' },
   });
-  return people
+  const custom=await customRoles(tx,people.flatMap(p=>p.roles));return people
     .filter(
       (person) =>
         platformGrants(person)[permission] === 'yes' ||
-        projectGrants(person, projectId)[permission] === 'yes',
+        projectGrants({...person,custom}, projectId)[permission] === 'yes',
     )
     .map(({ id, name, email }) => ({ id, name, email }));
 }

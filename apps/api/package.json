@@ -8,6 +8,7 @@
     "prisma.config.ts"
   ],
   "exports": {
+    "./platform": "./src/platform/platform.schema.ts",
     "./account": "./src/accounts/account.schema.ts",
     "./adapters": "./src/adapters/adapter.schema.ts",
     "./email": "./src/email/email.schema.ts",

@@ -926,6 +926,11 @@ const routes: Record<string, Access> = {
       return `sample-size?${passRates}&trials=5&mainTasks=12&comparedConfigs=1`;
     }),
   },
+  'GET /api/roles':{permission:'user.view'},
+ 'POST /api/roles':{permission:'role.edit',body:()=>({}),refusedWith:400},
+ 'PUT /api/roles/:roleId':{permission:'role.edit',body:()=>({}),refusedWith:400},
+ 'DELETE /api/roles/:roleId':{permission:'role.edit',refusedWith:409},
+ 'GET /api/activity':{permission:'activity.view'},
   'GET /api/status': { permission: 'status.view' },
 };
 
@@ -1438,3 +1443,30 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   expect((await admin.call('POST', set + '/versions', { note: 'Blocked' })).status).toBe(409);
 });
 const anyStringValue: unknown = expect.any(String);
+
+test('a custom role grants every permitted row, including only own and never self-review',async()=>{
+ const project=engineersProject.id;
+ const who=(await sessionOf(secondEngineer)).account;
+ const path='/api/projects/'+project+'/people/'+who.id;
+ const allowed=sheet.filter(r=>!r.everywhere||['model.view','adapter.view'].includes(r.permission));
+ const grants=Object.fromEntries(allowed.map(({permission:p})=>[p,p==='task.review'?'not-own':p==='item.archive'?'own':'yes']));
+ const name='Comparison lead';
+ for(const row of sheet.filter(r=>!allowed.includes(r))){
+ expect((await admin.call('POST','/api/roles',{name,grants:{[row.permission]:'yes'}})).status).toBe(400);
+ }
+ expect((await admin.call('POST','/api/roles',{name,grants:{'task.review':'yes'}})).status).toBe(400);
+ expect((await admin.call('PUT','/api/roles/admin',{name,grants})).status).toBe(409);
+ const {id}=z.object({id:z.guid()}).parse((await admin.call('POST','/api/roles',{name,grants})).body);
+ expect((await admin.call('PUT',path,{roles:[id]})).status).toBe(204);
+ const session=await sessionOf(secondEngineer);
+ expect({...session.permissions,...session.projects.find(p=>p.id===project)?.permissions}).toEqual(grants);
+ for(const [owner,own,review] of [[who.id,200,403],[adminId,403,200]] as const){
+ expect((await onProbe(secondEngineer).call('GET','/api/probe/own/'+project+'/'+owner)).status).toBe(own);
+ expect((await onProbe(secondEngineer).call('GET','/api/probe/not-own/'+project+'/'+owner)).status).toBe(review);
+ }
+ expect(await admin.call('DELETE','/api/roles/'+id)).toMatchObject({status:409,body:{inUseBy:[{id:who.id,name:who.name}]}});
+ await admin.call('PUT',path,{roles:['engineer']});
+ expect((await admin.call('DELETE','/api/roles/'+id)).status).toBe(204);
+ const entries=(await admin.call('GET','/api/activity?person='+adminId+'&action=role_deleted&from=2020-01-01')).body;
+ expect(entries).toMatchObject({entries:[{accountId:adminId,targetId:id,action:'role_deleted',targetName:name}]});
+});

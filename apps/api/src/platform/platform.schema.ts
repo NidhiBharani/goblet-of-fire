@@ -1,0 +1,17 @@
+import {z} from 'zod';
+import {permissionNames,permissions} from '../access/permissions.js';
+import {typedText} from '../typed-text.js';
+
+export const offeredPermissions = permissionNames.filter(p=>permissions[p].applies==='their-projects'||p==='model.view'||p==='adapter.view');
+const grant=z.enum(['yes','own','not-own']);
+export const customGrants=z.partialRecord(z.enum(offeredPermissions),grant).refine(g=>!g['task.review']||g['task.review']==='not-own','Review is only for other people’s tasks.').transform(g=>({...g,'project.view':'yes' as const}));
+export const roleInput=z.object({name:typedText.min(1).max(100),grants:customGrants}).strict();
+export type RoleInput=z.infer<typeof roleInput>;
+export const roleAnswer=z.object({id:z.string(),name:z.string(),builtIn:z.boolean(),grants:z.partialRecord(z.enum(permissionNames),grant),inUseBy:z.array(z.object({id:z.guid(),name:z.string(),projectId:z.guid().nullable()})).optional()});
+export type RoleAnswer=z.infer<typeof roleAnswer>;
+
+export const activityAction=z.enum(['signed_in','invited','role_given','role_removed','role_saved','role_deleted','account_deactivated','items_transferred','task_accepted','model_approved','setting_changed','config_made_live','experiment_started','item_archived','item_restored','item_deleted']);
+const date=z.union([z.iso.date(),z.iso.datetime({offset:true})]);
+export const activityQuery=z.object({person:z.guid().optional(),action:activityAction.optional(),from:date.optional(),to:date.optional(),before:z.guid().optional()});
+export const activityPage=z.object({entries:z.array(z.object({id:z.guid(),at:z.iso.datetime(),accountId:z.guid(),personName:z.string(),action:activityAction,targetKind:z.string(),targetId:z.guid(),targetName:z.string(),projectId:z.guid().nullable(),detail:z.string()})),before:z.guid().nullable()});
+export type ActivityPage=z.infer<typeof activityPage>;
