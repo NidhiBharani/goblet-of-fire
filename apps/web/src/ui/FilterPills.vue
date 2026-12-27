@@ -16,6 +16,7 @@ const all = Symbol('all');
       v-for="{ id, name, count, pressed } in choices"
       :key="id ?? all"
       type="button"
+      :class="{ counted: count !== undefined }"
       :aria-pressed="pressed"
       @click="emit('choose', id)"
     >
@@ -42,13 +43,17 @@ button {
   align-items: center;
   gap: 7px;
   min-height: 28px;
-  padding: 0 4px 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.counted {
+  padding: 0 4px 0 10px;
 }
 
 button:hover {
