@@ -838,6 +838,14 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}/report/versions/1`),
     refusedWith: 404,
   },
+  'POST /api/projects/:projectId/experiments/:experimentId/report/versions/:number/decisions': {
+    permission: 'report.decide',
+    at: inProject(
+      ({ experimentId }) => 'experiments/' + experimentId + '/report/versions/1/decisions',
+    ),
+    body: () => ({ decision: 'keep', reason: 'Use it' }),
+    refusedWith: 404,
+  },
   'POST /api/projects/:projectId/experiments/:experimentId/report/publish': {
     permission: 'report.edit',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/report/publish`),

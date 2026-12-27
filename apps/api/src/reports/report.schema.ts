@@ -61,3 +61,17 @@ export const snapshotSchema = reportText.extend({
 });
 export type ReportSnapshot = z.infer<typeof snapshotSchema>;
 export type Report = ReturnType<typeof import('./report.js').present>;
+
+export const decisionInput = z.strictObject({
+  decision: z.enum(['keep', 'drop', 'more_evidence']),
+  reason: typedText.min(1),
+});
+export const decisionsSchema = z.array(
+  decisionInput.extend({
+    number: z.number(),
+    accountId: z.guid(),
+    name: z.string(),
+    at: z.iso.datetime(),
+  }),
+);
+export type Decisions = z.infer<typeof decisionsSchema>;

@@ -29,6 +29,8 @@
     "./plan-review": "./src/experiments/review-plan.ts",
     "./plan-settings": "./src/experiments/settings.ts",
     "./presets": "./src/experiments/presets.ts",
+    "./report": "./src/reports/report.schema.ts",
+    "./export": "./src/reports/export.schema.ts",
     "./results": "./src/experiments/results.schema.ts",
     "./reviews": "./src/reviews/review.schema.ts",
     "./rubric-tests": "./src/reviews/rubric.schema.ts",

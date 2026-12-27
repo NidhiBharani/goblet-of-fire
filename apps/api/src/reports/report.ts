@@ -1,3 +1,4 @@
+import type { Decisions } from './report.schema.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { ComparisonResult, RunFiguresRequest } from '@goblet/contracts';
 import { readConfigVersions } from '../configs/config-versions.js';
@@ -138,6 +139,7 @@ export function present(
   number: number | null,
   at: Date | null,
   leftOut: boolean,
+  decisions: Decisions = [],
 ) {
   const form = leftOut ? 'leftOut' : 'countedAsFailures';
   const results = r.results.state === 'worked out' ? r.results : null;
@@ -167,6 +169,7 @@ export function present(
     ...r,
     limitations,
     number,
+    decisions,
     publishedAt: at?.toISOString() ?? null,
     state: number === null ? ('draft' as const) : ('published' as const),
     comparison,
