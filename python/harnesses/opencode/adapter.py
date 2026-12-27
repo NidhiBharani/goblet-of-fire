@@ -72,10 +72,18 @@ class Adapter(HarnessAdapter):
     def run_session(self, question: str) -> Iterator[SessionEvent]:
         yield _message("user", question)
         lines = self._process.lines(_COMMAND, env=self._env, cwd=self._workspace, stdin=question)
+        text, reasoning = "", ""
         for value in read_json_lines(lines):
-            if value.get("type") == "text":
-                self._answer = _Text.model_validate(value["part"]).text
-                yield _message("assistant", self._answer)
+            match value.get("type"):
+                case "reasoning":
+                    reasoning += _Text.model_validate(value["part"]).text
+                case "text":
+                    text += _Text.model_validate(value["part"]).text
+                case "step_finish":
+                    if text or reasoning:
+                        self._answer = text
+                        yield _message("assistant", text, reasoning or None)
+                    text, reasoning = "", ""
 
     def cancel(self) -> None:
         self._process.stop()
@@ -95,5 +103,7 @@ class Adapter(HarnessAdapter):
         self._token.unlink(missing_ok=True)
 
 
-def _message(sender: Literal["user", "assistant"], text: str) -> MessageEvent:
-    return MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=None)
+def _message(
+    sender: Literal["user", "assistant"], text: str, reasoning: str | None = None
+) -> MessageEvent:
+    return MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=reasoning)
