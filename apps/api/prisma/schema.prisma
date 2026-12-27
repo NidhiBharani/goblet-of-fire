@@ -514,3 +514,10 @@ model ModelEntryVersion {
 
   @@unique([modelEntryId, number])
 }
+
+model ProxyLink {
+  id           Int      @id @default(1)
+  address      String
+  encryptedKey String
+  savedAt      DateTime @updatedAt @db.Timestamptz(3)
+}

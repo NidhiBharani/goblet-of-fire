@@ -44,3 +44,33 @@ export const restoreSchema = z.strictObject({
   baseVersionId: z.guid().optional(),
   reason,
 });
+
+export const proxyAddress = z
+  .url({ protocol: /^https?$/ })
+  .refine((text) => {
+    const url = new URL(text);
+    return !url.password && !url.username && !url.search && !url.hash;
+  }, 'Use the proxy address without credentials or a query.')
+  .transform((url) => url.replace(/\/+$/, ''));
+export const proxyChange = z.strictObject({
+  address: proxyAddress,
+  key: z
+    .string()
+    .regex(/^[\x21-\x7e]+$/)
+    .optional(),
+  confirmed: z.boolean().optional(),
+});
+export const proxyAnswer = z.object({
+  address: z.string().nullable(),
+  keySet: z.boolean(),
+  source: z.enum(['env', 'saved']),
+  savedAt: z.string().nullable(),
+});
+export type ProxyAnswer = z.infer<typeof proxyAnswer>;
+export const testResult = z.enum(['ok', 'wrong_address', 'key_refused', 'no_models']);
+export const proxyTestAnswer = z.object({
+  result: testResult,
+  message: z.string(),
+  modelCount: z.number(),
+});
+export type ProxyTestAnswer = z.infer<typeof proxyTestAnswer>;
