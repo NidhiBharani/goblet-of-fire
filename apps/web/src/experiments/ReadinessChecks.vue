@@ -1,27 +1,26 @@
 <script setup lang="ts">
 import type { ReadinessItem } from '@goblet/api/plan-review';
-import StateBadge from '../ui/StateBadge.vue';
+import AppCard from '../ui/AppCard.vue';
+import StateLine from '../ui/StateLine.vue';
 
 defineProps<{ items: ReadinessItem[] }>();
 
 const states = {
-  ready: { tone: 'good', name: 'Ready' },
-  missing: { tone: 'bad', name: 'Missing' },
-  blocked: { tone: 'bad', name: 'Blocked' },
-  warning: { tone: 'warn', name: 'Warning' },
+  ready: { tone: 'good' },
+  missing: { tone: 'bad', state: 'Missing' },
+  blocked: { tone: 'bad', state: 'Blocked' },
+  warning: { tone: 'warn', state: 'Warning' },
 } as const;
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="readiness">
-    <h2 id="readiness">Readiness checks</h2>
+  <AppCard title="Readiness checks">
     <ul>
       <li v-for="{ state, text } in items" :key="text">
-        <StateBadge :tone="states[state].tone">{{ states[state].name }}</StateBadge>
-        {{ text }}
+        <StateLine v-bind="states[state]">{{ text }}</StateLine>
       </li>
     </ul>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>
@@ -31,12 +30,5 @@ ul {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-li {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  justify-items: start;
-  gap: 10px;
 }
 </style>

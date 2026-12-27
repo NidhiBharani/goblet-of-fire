@@ -11,10 +11,15 @@ const tones = {
   completed: 'good',
   cancelled: 'neutral',
 } as const satisfies Record<ExperimentState, string>;
+
+const signs: Partial<Record<ExperimentState, 'waiting' | 'live'>> = {
+  draft: 'waiting',
+  running: 'live',
+};
 </script>
 
 <template>
-  <StateBadge :tone="tones[state]">
+  <StateBadge :tone="tones[state]" :sign="signs[state]">
     {{ experimentStateNames[state] }}
   </StateBadge>
 </template>

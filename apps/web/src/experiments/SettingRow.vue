@@ -3,7 +3,7 @@ import FormRow from '../ui/FormRow.vue';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { nameOfSetting, type SettingName } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
-import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
 
 /** One setting of an experiment: its name, where its value comes from, its reset and its control. */
 const props = defineProps<{
@@ -35,45 +35,16 @@ const overLimits = computed(() =>
   >
     <template #hint
       ><p class="muted">
-        {{ source }}<template v-if="override">. Default: {{ override.default }}</template>
-        <button v-if="override" class="reset" type="button" @click="emit('reset')">Reset</button>
+        {{ source }}<template v-if="override">. Default: {{ override.default }}</template
+        ><template v-if="hint">. {{ hint }}</template> {{ ' '
+        }}<button v-if="override" class="link" type="button" @click="emit('reset')">Reset</button>
       </p>
-      <p v-if="hint" class="muted">{{ hint }}</p>
     </template>
     <template #error
       ><p v-for="{ text } in overLimits" :key="text">
-        <StateBadge tone="bad">Over the limit</StateBadge> {{ text }}
+        <StateLine tone="bad" state="Over the limit">{{ text }}</StateLine>
       </p>
     </template>
     <template #default="{ labelledBy }"><slot :labelled-by="labelledBy" /></template>
   </FormRow>
 </template>
-<style scoped>
-.reset {
-  margin-left: 4px;
-  padding: 0;
-  border: 0;
-  color: var(--accent);
-  background: none;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.reset:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.reset:disabled {
-  color: var(--muted);
-  text-decoration: none;
-  cursor: default;
-}
-
-@media (max-width: 860px) {
-  .reset {
-    min-height: 44px;
-    padding: 0 8px;
-  }
-}
-</style>

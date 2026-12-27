@@ -15,7 +15,6 @@ const typed = computed<number | ''>({
 <template>
   <input
     v-model.number="typed"
-    class="input"
     type="number"
     :required="!hasDefault"
     :placeholder="hasDefault ? 'Model default' : undefined"
@@ -23,7 +22,7 @@ const typed = computed<number | ''>({
 </template>
 
 <style scoped>
-.input {
+input {
   width: 100%;
 }
 </style>
