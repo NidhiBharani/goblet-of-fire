@@ -440,7 +440,7 @@ test('the readiness list of a copy names what is above a limit now, and it does 
     expect((await engineer.call('PUT', copied, body)).status).toBe(200);
 
     const over = (config: string) =>
-      `${config}, version 1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
+      `${config} v1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
     expect(await obstaclesIn(copied)).toEqual([over('House config'), over('Second model')]);
     const message = `The plan is not ready. ${over('House config')}. ${over('Second model')}.`;
     expect(await engineer.call('POST', `${copied}/start`)).toMatchObject({
@@ -532,8 +532,8 @@ test('a part that is above a limit or needs an address that is not allowed is ma
 
     const overLimit = 'Tokens per trial: 200,000 asked for, at most 150,000, set by Mara';
     expect(configs.map(({ misfits }) => misfits)).toEqual([
-      [`House config, version 1, is over a limit. ${overLimit}`],
-      [`Second model, version 1, is over a limit. ${overLimit}`],
+      [`House config v1 is over a limit. ${overLimit}`],
+      [`Second model v1 is over a limit. ${overLimit}`],
     ]);
     const notAllowed = `${recall} needs dropped.example, which is not on the admin's list of outside addresses`;
     expect(tasks).toMatchObject([

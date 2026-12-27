@@ -10,7 +10,7 @@ import { conversation } from './answers';
 
 /** One earlier chat to read, reached from an item it depends on. */
 const props = defineProps<{ projectId: string; chatId: string }>();
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/chats/' + props.chatId,
   conversation,
 );
@@ -23,7 +23,7 @@ const { data, failure } = useAnswer(
     >
     <span v-if="data" class="muted">{{ data.config.name }}</span>
   </PageHead>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Chat record" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <AppCard v-for="group in data?.sessions" :key="group.id" :title="'Session ' + group.number">
     <p v-if="!group.replies.length" class="muted">No messages</p>

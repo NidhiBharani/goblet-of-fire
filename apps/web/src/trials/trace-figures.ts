@@ -42,6 +42,13 @@ export function showCount(value: number): string {
   return value.toLocaleString('en');
 }
 
+/** Dollars to the cent, or to three figures for a sum that cents would round away. */
 export function showCost(usd: number): string {
-  return `$${usd.toFixed(usd > 0 && usd < 0.001 ? 6 : 3)}`;
+  const size = Math.abs(usd);
+  const digits = size === 0 || size >= 1 ? 2 : Math.min(10, 2 - Math.floor(Math.log10(size)));
+  return usd.toLocaleString('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: Math.max(2, digits),
+  });
 }

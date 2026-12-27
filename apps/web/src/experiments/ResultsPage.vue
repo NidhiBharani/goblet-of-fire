@@ -18,7 +18,7 @@ import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import FormField from '../ui/FormField.vue';
 import ListDetail from '../ui/ListDetail.vue';
 import LoadingState from '../ui/LoadingState.vue';
@@ -35,10 +35,14 @@ import VerdictCard from './VerdictCard.vue';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
-const { data: experiment, failure, readAgain } = useAnswer(address, experimentSchema);
+const { data: experiment, failure, retry, readAgain } = useAnswer(address, experimentSchema);
 /** Until there is a verdict, the page looks for it by itself. */
 const LOOK_AGAIN_MS = 5_000;
-const { data: results, failure: noResults } = useAnswer(
+const {
+  data: results,
+  failure: noResults,
+  retry: retryResults,
+} = useAnswer(
   () => `${address()}/results`,
   resultsSchema,
   (answer) => (answer && answer.state !== 'worked out' ? LOOK_AGAIN_MS : false),
@@ -205,7 +209,14 @@ const scored = computed(() => {
 </script>
 
 <template>
-  <ErrorNote v-if="failure ?? noResults">{{ failure ?? noResults }}</ErrorNote>
+  <ExperimentFailure
+    v-if="failure ?? noResults"
+    :project-id
+    :experiment-id
+    :read="!!experiment"
+    :retry="[retry, retryResults]"
+    >{{ failure ?? noResults }}</ExperimentFailure
+  >
   <LoadingState v-else-if="!results || !experiment" />
   <template v-if="experiment && labels">
     <ExperimentHead :project-id="projectId" :experiment="experiment">

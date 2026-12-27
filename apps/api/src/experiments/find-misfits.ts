@@ -26,7 +26,7 @@ export function findMisfits(
       const reason = reasonOverLimit(limits, 'tokensPerTrial', settings.tokenBudget);
       if (reason === undefined) return [];
       return [
-        { versionId, text: `${name}, version ${String(number)}, is over a limit. ${reason}` },
+        { versionId, text: `${name} v${String(number)} is over a limit. ${reason}` },
       ];
     }),
     ...tasks.flatMap(({ versionId, name, networkPolicy, allowedDomains }) => {

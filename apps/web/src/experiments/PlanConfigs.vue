@@ -8,7 +8,7 @@ import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
 import LockedOption from '../ui/LockedOption.vue';
-import { harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild } from '../ui/words';
 import { memoryNames } from '../configs/coverage';
 import BaselineDifference from './BaselineDifference.vue';
 
@@ -30,10 +30,6 @@ const chosen = computed(
     ]),
 );
 const next = computed(() => props.versions.find(({ versionId }) => !chosen.value.has(versionId)));
-
-function nameOf({ name, number }: ConfigVersionAnswer): string {
-  return `${name}, version ${String(number)}`;
-}
 
 /** Each version, except those that already have another place in the plan. */
 function choicesFor(current: string | null): ConfigVersionAnswer[] {
@@ -89,7 +85,7 @@ function isChanged(versionId: string | null): boolean {
                   :key="version.versionId"
                   :value="version.versionId"
                 >
-                  {{ nameOf(version) }}
+                  {{ configVersionName(version) }}
                 </option>
               </select>
             </div>
@@ -118,7 +114,7 @@ function isChanged(versionId: string | null): boolean {
                   :key="version.versionId"
                   :value="version.versionId"
                 >
-                  {{ nameOf(version) }}
+                  {{ configVersionName(version) }}
                 </option>
               </select>
             </div>

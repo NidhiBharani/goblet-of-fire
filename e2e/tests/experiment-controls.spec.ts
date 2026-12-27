@@ -31,9 +31,9 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   await page.getByLabel('Name').fill('Controlled run');
   await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = region('Configs');
-  await configs.getByLabel('Baseline').selectOption('Script tools, version 1');
+  await configs.getByLabel('Baseline').selectOption('Script tools v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Script comparison, version 1');
+  await configs.getByLabel('Config version').selectOption('Script comparison v1');
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('Both wait.');
   await region('Agents').getByLabel('Platform tester').check();

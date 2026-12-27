@@ -14,7 +14,7 @@ import FileButton from '../ui/FileButton.vue';
 import FormField from '../ui/FormField.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
-import { counted } from '../ui/words';
+import { configVersionName, counted } from '../ui/words';
 import { estimateSchema, cost, pending } from './judges';
 import { workState } from './states';
 import StateTag from './StateTag.vue';
@@ -168,7 +168,7 @@ function test() {
         <select v-bind="field" v-model="configVersionId" :disabled="busy">
           <option value="">Choose config</option>
           <option v-for="c in configs" :key="c.versionId" :value="c.versionId">
-            {{ c.name }}, version {{ c.number }}
+            {{ configVersionName(c) }}
           </option>
         </select>
       </FormField>

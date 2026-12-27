@@ -5,7 +5,7 @@ import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import JudgeReliabilityCard from './JudgeReliabilityCard.vue';
@@ -16,14 +16,25 @@ import StatisticalCalibrationCard from './StatisticalCalibrationCard.vue';
 
 const session = useSession();
 const props = defineProps<{ projectId: string; experimentId: string }>();
-const { data: experiment, failure } = useAnswer(
+const {
+  data: experiment,
+  failure,
+  retry,
+} = useAnswer(
   () => `/projects/${props.projectId}/experiments/${props.experimentId}`,
   experimentSchema,
 );
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ExperimentFailure
+    v-if="failure"
+    :project-id
+    :experiment-id
+    :read="!!experiment"
+    :retry="[retry]"
+    >{{ failure }}</ExperimentFailure
+  >
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment" />

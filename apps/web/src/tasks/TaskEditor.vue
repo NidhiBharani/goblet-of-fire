@@ -42,10 +42,11 @@ const props = defineProps<{ projectId: string; taskId: string; rubric?: boolean 
 const router = useRouter();
 const base = computed(() => '/projects/' + props.projectId);
 const path = computed(() => base.value + '/tasks/' + props.taskId);
-const { data: agents, failure: agentError } = useAnswer(
-  () => base.value + '/agents',
-  agentListSchema,
-);
+const {
+  data: agents,
+  failure: agentError,
+  retry,
+} = useAnswer(() => base.value + '/agents', agentListSchema);
 const { busy, run, failure, notice } = useAction();
 const task = ref<TaskSummary>(),
   draft = ref<Editor>(),
@@ -186,7 +187,7 @@ function tryReply() {
 const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' };
 </script>
 <template>
-  <ErrorNote v-if="agentError">{{ agentError }}</ErrorNote>
+  <ErrorNote v-if="agentError" :retry>{{ agentError }}</ErrorNote>
   <ActionNote v-if="!draft" :failure />
   <LoadingState v-if="busy && !draft" />
   <template v-if="task && draft">

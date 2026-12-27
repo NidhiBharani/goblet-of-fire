@@ -12,31 +12,41 @@ const all = Symbol('all');
 <template>
   <div class="filter" role="group" :aria-labelledby="labelId">
     <span :id="labelId" class="muted">{{ label }}</span>
-    <button
-      v-for="{ id, name, count, pressed } in choices"
-      :key="id ?? all"
-      type="button"
-      :class="{ counted: count !== undefined }"
-      :aria-pressed="pressed"
-      @click="emit('choose', id)"
-    >
-      <Check v-if="pressed" :size="14" aria-hidden="true" />
-      {{ name }} <span v-if="count !== undefined" class="count">{{ count }}</span>
-    </button>
+    <div class="pills">
+      <button
+        v-for="{ id, name, count, pressed } in choices"
+        :key="id ?? all"
+        type="button"
+        :class="{ counted: count !== undefined }"
+        :aria-pressed="pressed"
+        @click="emit('choose', id)"
+      >
+        <Check v-if="pressed" :size="14" aria-hidden="true" />
+        {{ name }} <span v-if="count !== undefined" class="count">{{ count }}</span>
+      </button>
+    </div>
   </div>
 </template>
 
 <style scoped>
 .filter {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
 }
 
 .muted {
+  flex: none;
   min-width: var(--label-width, 0);
-  margin-right: 6px;
+}
+
+/* Pills that wrap stay in their own column beside the label. */
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 button {

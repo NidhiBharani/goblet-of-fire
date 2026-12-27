@@ -27,6 +27,7 @@ const path = computed(() => root + '/agents/' + props.agentId);
 const {
   data: options,
   failure,
+  retry,
   readAgain,
 } = useAnswer(
   () => root + '/chat-options?agentId=' + encodeURIComponent(props.agentId),
@@ -65,7 +66,7 @@ async function restored(notice: string) {
     >
   </PageHead>
   <ChatTabs :project-id="projectId" :agent-id="agentId" />
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="API access" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!options || !agent" />
   <template v-else>
     <section class="card address" aria-label="API address">

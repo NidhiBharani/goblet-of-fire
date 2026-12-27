@@ -45,7 +45,9 @@ const groups = computed(() =>
             item.permission === 'limits.configure' && !holds(session.value, 'limits.configure')
               ? 'Archive and cleanup'
               : item.label,
-          covers: covers && inProject ? `/projects/${project.value?.id ?? ''}${covers}` : covers,
+          covers: (covers ?? []).map((path) =>
+            inProject ? `/projects/${project.value?.id ?? ''}${path}` : path,
+          ),
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
@@ -126,9 +128,7 @@ async function leave(): Promise<void> {
               v-if="item.to"
               class="item"
               :to="item.to"
-              :aria-current="
-                isOpen(item.to) || (item.covers && isOpen(item.covers)) ? 'page' : undefined
-              "
+              :aria-current="[item.to, ...item.covers].some(isOpen) ? 'page' : undefined"
             >
               <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
               {{ item.label }}
@@ -398,6 +398,12 @@ main {
     width: 100%;
     gap: 4px;
     overflow-x: auto;
+  }
+
+  /* A long project name is cut before the account loses its place beside it. */
+  .brand {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .item {

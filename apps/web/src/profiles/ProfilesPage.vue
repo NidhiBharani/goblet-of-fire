@@ -21,11 +21,13 @@ const session = useSession();
 const {
   data: agents,
   failure: noAgents,
+  retry: retryAgents,
   readAgain: reload,
 } = useAnswer(() => root + '/agents', agentListSchema);
 const {
   data: profiles,
   failure: noProfiles,
+  retry,
   readAgain,
 } = useAnswer(() => root + '/profiles', profileListSchema);
 const selected = ref<string>();
@@ -67,7 +69,9 @@ function add() {
       </button></template
     ></PageHead
   >
-  <ErrorNote v-if="noAgents || noProfiles">{{ noAgents || noProfiles }}</ErrorNote>
+  <ErrorNote v-if="noAgents || noProfiles" what="Agent profiles" :retry="[retryAgents, retry]">{{
+    noAgents || noProfiles
+  }}</ErrorNote>
   <LoadingState v-else-if="!profiles || !agents" />
   <template v-else>
     <AppCard title="Agents">
