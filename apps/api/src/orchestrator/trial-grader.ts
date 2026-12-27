@@ -232,7 +232,7 @@ function leftBehind(
  * run, or there is no grade, nobody can tell yet why the trial failed (ADR-0011): the reason is the
  * grader's own error, and a person finds the cause.
  */
-function decideResult(
+export function decideResult(
   { ending, reason }: Attempt,
   grade: GradeResult | PlatformFault,
 ): { ending: TrialResult; reason: string | null } {

@@ -1,3 +1,4 @@
+import { configVersionSchema } from '../src/configs/config.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import type { ComparisonOutcome } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -100,6 +101,16 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     analysis: { minimumDifference: 30 },
   });
   expect(await listed(address)).toMatchObject({ state: 'running', verdicts: [], endedAt: null });
+  const runs = '/api/projects/' + platform.project + '/runs';
+  const get = async (path: string) => (await platform.admin.call('GET', path)).body;
+  expect(await get(runs)).toMatchObject({
+    runs: Array.from({ length: 3 }, () => ({
+      state: 'running',
+      passRate: null,
+      verdict: null,
+      byTask: [],
+    })),
+  });
   // Nothing about results is given while it runs.
   expect((await platform.admin.call('GET', `${address}/results`)).body).toEqual({
     state: 'trials not ended',
@@ -107,6 +118,64 @@ test('a completed experiment has a verdict for each planned comparison, with awa
 
   const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
   const { plan, state } = await readExperiment(platform.admin, address);
+  const row = z.object({
+    id: z.string(),
+    number: z.number(),
+    configVersion: z.object({
+      versionId: z.string(),
+      configId: z.string(),
+      modelEntryId: z.string(),
+      harnessBuildId: z.string(),
+    }),
+    taskVersions: z.array(z.object({ taskId: z.string() })),
+  });
+  const history = z.object({ runs: z.array(row) }).parse(await get(runs));
+  const [a, b, c] = history.runs.reverse();
+  if (!a || !b || !c) throw new Error('Missing runs');
+  expect([a.number, b.number, c.number]).toEqual([1, 2, 3]);
+  for (const [key, value] of Object.entries({
+    config: a.configVersion.configId,
+    'config-version': a.configVersion.versionId,
+    model: a.configVersion.modelEntryId,
+    harness: a.configVersion.harnessBuildId,
+  })) {
+    const found = z.object({ runs: z.array(row) }).parse(await get(runs + '?' + key + '=' + value));
+    expect(found.runs).toContainEqual(a);
+  }
+  expect(await get(runs + '/' + b.id)).toMatchObject({
+    verdict: 'better',
+    passRate: { value: 10 / 11 },
+    taskSetVersionId: plan.taskSetVersionId,
+    harnessBuild: { id: b.configVersion.harnessBuildId },
+  });
+  const comparison = runs + '/compare?a=' + a.id + '&b=' + b.id;
+  expect(await get(comparison)).toMatchObject({
+    planned: true,
+    verdict: 'better',
+    oneThingChanged: true,
+  });
+  expect(await get(comparison + '&awaiting-diagnosis=left-out')).toMatchObject({
+    verdict: 'no_verdict',
+  });
+  const movement = z
+    .object({ taskChanges: z.array(z.object({ change: z.number() })) })
+    .parse(await get(comparison));
+  expect(movement.taskChanges.map((t) => t.change)).toEqual([...Array<number>(10).fill(1), 0]);
+  expect(await get(runs + '/compare?a=' + b.id + '&b=' + c.id)).toMatchObject({
+    planned: false,
+    verdict: 'no_verdict',
+    oneThingChanged: false,
+  });
+  const root = '/api/projects/' + platform.project;
+  for (const [path, count] of [
+    ['tasks/' + (a.taskVersions[0]?.taskId ?? ''), 3],
+    ['configs/' + a.configVersion.configId, 1],
+  ] as const) {
+    const versions = z
+      .array(z.object({ runs: z.array(z.object({ runId: z.string() })) }))
+      .parse(await get(root + '/' + path + '/versions'));
+    expect(versions.flatMap((v) => v.runs)).toHaveLength(count);
+  }
   expect(state).toBe('completed');
   expect(await listed(address)).toMatchObject({
     leftOut: false,
@@ -425,11 +494,25 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
     let address: string;
     try {
       address = await start({ main: ['Recall 01, second model only'] });
+      await platform.admin.call('POST', address + '/pause');
+      const runs = '/api/projects/' + platform.project + '/runs';
+      expect(
+        z
+          .object({ runs: z.array(z.unknown()) })
+          .parse((await platform.admin.call('GET', runs)).body).runs[0],
+      ).toMatchObject({ state: 'paused', passRate: null, verdict: null });
       expect((await platform.admin.call('POST', `${address}/cancel`)).status).toBe(200);
     } finally {
       await platform.compose('unpause', 'orchestrator');
     }
     const { countedAsFailures, leftOut } = await waitForResults(address);
+    expect(
+      z
+        .object({ runs: z.array(z.unknown()) })
+        .parse(
+          (await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body,
+        ).runs[0],
+    ).toMatchObject({ verdict: 'no_verdict' });
     expect(await listed(address)).toMatchObject({ state: 'cancelled', verdicts: [] });
     for (const form of [countedAsFailures, leftOut]) {
       expect(form.comparisons[0]).toMatchObject({
@@ -605,6 +688,27 @@ test('review counts saved replies and saving leaves trial scores, results and re
       trail.entries.some((e) => e.usedBy.runs.some((r) => address.endsWith(r.experimentId))),
     ).toBe(true);
   }
+  const history = z
+    .object({
+      runs: z.array(z.object({ id: z.string(), experiment: z.object({ id: z.string() }) })),
+    })
+    .parse(await read(root + 'runs?config-version=' + compared));
+  const run = history.runs.find((r) => address.endsWith(r.experiment.id));
+  if (!run) throw new Error('No run');
+  const detail = root + 'runs/' + run.id;
+  const original = await read(detail);
+  const version = configVersionSchema.parse(await read(root + 'config-versions/' + compared));
+  expect(
+    (
+      await platform.admin.call('POST', root + 'configs/' + config.configId + '/versions', {
+        configVersionId: compared,
+        harnessBuildId: version.harnessBuildId,
+        modelEntryId: version.modelEntryId,
+        settings: { ...version.settings, stepBudget: version.settings.stepBudget + 1 },
+        reason: 'More steps',
+      })
+    ).status,
+  ).toBe(201);
   const draft = z
     .object({ id: z.string(), content: z.record(z.string(), z.json()) })
     .parse(
@@ -613,7 +717,7 @@ test('review counts saved replies and saving leaves trial scores, results and re
   const path = root + 'drafts/' + draft.id;
   await platform.admin.call('PUT', path, {
     ...draft.content,
-    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^42$' }],
+    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^impossible total$' }],
   });
   expect(await read(path + '/review')).toMatchObject({
     effect: { kind: 'rescore', savedReplies: trials.length, free: true },
@@ -626,6 +730,9 @@ test('review counts saved replies and saving leaves trial scores, results and re
       })
     ).status,
   ).toBe(201);
+  expect(original).toMatchObject({ passRate: { value: 1 } });
+  expect(await read(detail + '?scoring=current')).toMatchObject({ passRate: { value: 0 } });
+  expect(await read(detail + '?scoring=original')).toEqual(original);
   expect(await evidence()).toEqual(before);
   expect(await readResults(address)).toEqual(results);
 });
