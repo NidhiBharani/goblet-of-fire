@@ -51,7 +51,7 @@ nav > :deep(*) {
 }
 
 :deep([aria-disabled]) {
-  color: #626a7d;
+  color: var(--disabled);
   cursor: default;
 }
 
