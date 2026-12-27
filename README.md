@@ -142,14 +142,14 @@ Once the container is removed, the orchestrator sends the checks, the final answ
 
 The platform never says why a trial failed when it cannot know (ADR-0011). When a check could not run, the trial ends Failed: awaiting diagnosis, with the grader's own error as the reason. While the grading service gives no grade, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again: as many times as the trial's terms allow retries, after 5 seconds and then twice as long each time, up to a minute. After the last try the trial ends Failed: awaiting diagnosis too, with that error as the reason and no check results. One that reached a limit keeps that result, and its reason also says that it was not graded.
 
-The orchestrator can be stopped or killed at any time. Trials go on without it, and the next one takes them up within about 15 seconds. For the same reason `docker compose down` leaves trials that are still running, so let them end first. To remove them by hand:
+The orchestrator can be stopped or killed at any time. Trials go on without it, and the next one takes them up within about 15 seconds. An attempt whose container is gone, or whose model gateway started again too, as when the whole stack is stopped, ends Not scored: container fault, and the trial gets a new attempt if its terms allow one. An experiment carries on with the trials that have no result yet. For the same reason `docker compose down` leaves trials that are still running, so let them end first. To remove them by hand:
 
 ```sh
 docker ps --all --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker rm --force --volumes
 docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker network rm
 ```
 
-`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone, with the tests of network policies and of model calls: `pnpm --filter @goblet/api exec vitest run --project trials`.
+`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. `apps/api/test/interrupted.test.ts` kills the orchestrator, and stops and rebuilds the whole stack, in the middle of an experiment. To run them alone, with the tests of experiments, of network policies and of model calls: `pnpm --filter @goblet/api exec vitest run --project trials`.
 
 ### Network policies
 

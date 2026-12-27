@@ -5,6 +5,7 @@ const wholePlatform = [
   'test/network-policies.test.ts',
   'test/model-calls.test.ts',
   'test/experiment-run.test.ts',
+  'test/interrupted.test.ts',
 ];
 
 export default defineConfig({
