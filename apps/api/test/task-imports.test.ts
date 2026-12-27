@@ -139,7 +139,7 @@ test('one folder reports the unknown agent, invalid limits, network, duplicates 
     const path = '/api/projects/' + (await sampleProject(admin)) + '/task-imports';
     const malformed = new FormData();
     const invalid =
-      manifest.split('network:')[0] +
+      manifest.slice(0, manifest.indexOf('network:')) +
       `network: internet
 limits: 2
 checks: Total
