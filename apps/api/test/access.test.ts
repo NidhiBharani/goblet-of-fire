@@ -378,6 +378,7 @@ const routes: Record<string, Access> = {
   'POST /api/judges/:modelEntryId/calibrations': {
     permission: 'model.assign',
     at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations',
+    body: (p: Project) => ({ projectId: p.id }),
     refusedWith: 409,
   },
   'POST /api/judges/:modelEntryId/calibrations/estimate': {

@@ -1,3 +1,5 @@
+import { admitSpend } from '../experiments/project-budget.js';
+import { startCalibrationSchema, type StartCalibration } from './judge.schema.js';
 import {
   BadRequestException,
   Body,
@@ -120,7 +122,13 @@ export class JudgesController {
 
   @Post('judges/:modelEntryId/calibrations')
   @Needs('model.assign')
-  async start(@Param('modelEntryId', { schema: z.guid() }) modelEntryId: string) {
+  async start(
+    @Param('modelEntryId', { schema: z.guid() }) modelEntryId: string,
+    @Body({ schema: startCalibrationSchema }) { projectId }: StartCalibration,
+  ) {
+    if (!(await this.db.project.findUnique({ where: { id: projectId, archivedAt: null } })))
+      throw new NotFoundException();
+    await admitSpend(this.db, projectId);
     const judge = requireJudge(await judgeChoice(this.db, modelEntryId), false);
     const labels = await this.db.calibrationLabel.findMany({
       select: { number: true, labels: true },
@@ -129,6 +137,7 @@ export class JudgesController {
       throw new ConflictException('Label all 30 replies before calibration.');
     return this.db.judgeCalibration.create({
       data: {
+        projectId,
         modelEntryId,
         realModel: judge.realModel,
         state: 'waiting',

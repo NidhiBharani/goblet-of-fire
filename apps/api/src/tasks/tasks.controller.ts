@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
 import { taskRow, replies, replyCount } from '../trail/sources.js';
 import type { TaskHistory } from '../trail/trail.schema.js';
@@ -361,7 +362,9 @@ export class TasksController {
   @Post('task-versions/:versionId/validation')
   @Needs('task.edit', projectInAddress)
   async validate(@Param() p: VersionAddress) {
-    const { id: versionId } = await this.version(p);
+    const version = await this.version(p);
+    const versionId = version.id;
+    if (readContent(version).criteria.length) await admitSpend(this.db, p.projectId);
     return this.db.taskValidation.upsert({
       where: { versionId },
       create: { versionId },
