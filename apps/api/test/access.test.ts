@@ -50,7 +50,7 @@ type Access =
       at?: (project: Project) => string;
       body?: (project: Project) => object;
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
-      refusedWith?: 409;
+      refusedWith?: 404 | 409;
     };
 
 /** A project with something in it to call each route about. */
@@ -92,6 +92,8 @@ const routes: Record<string, Access> = {
     at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
   },
   'GET /api/harness-builds': { permission: 'adapter.view' },
+  'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
+  'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
   'GET /api/adapters': { permission: 'adapter.view' },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/projects/:projectId/agents': {

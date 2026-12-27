@@ -97,3 +97,37 @@ test('the adapters section explains failed and missing checks and neither build 
     await platform.setUp();
   }
 });
+
+async function builds() {
+  const answer = await admin.call('GET', '/api/adapters');
+  expect(answer.status).toBe(200);
+  return adapterListSchema.parse(answer.body).flatMap((section) => section.builds);
+}
+
+test('removing a build in use names the config and leaves it installed', async () => {
+  const used = (await builds()).find(({ usedBy }) =>
+    usedBy.some(({ name }) => name === 'House config'),
+  );
+  if (!used) throw new Error('The sample build must name its config');
+  const answer = await admin.call('POST', `/api/harness-builds/${used.id}/remove`);
+  expect(answer).toMatchObject({ status: 409, body: { configs: ['House config'] } });
+  expect((await builds()).find(({ id }) => id === used.id)?.installed).toBe(true);
+});
+
+test('an unused release stays removed after setup and can be installed again', async () => {
+  const build = (await builds()).find(({ usedBy }) => usedBy.length === 0);
+  if (!build) throw new Error('Expected another shipped release');
+  const address = `/api/harness-builds/${build.id}`;
+  expect(await admin.call('POST', `${address}/remove`)).toEqual({
+    status: 200,
+    body: { installed: false },
+  });
+  await platform.setUp();
+  expect((await builds()).find(({ id }) => id === build.id)?.installed).toBe(false);
+  expect((await choices()).map(({ id }) => id)).not.toContain(build.id);
+  expect(await admin.call('POST', `${address}/install`)).toEqual({
+    status: 200,
+    body: { installed: true },
+  });
+  expect((await builds()).find(({ id }) => id === build.id)).toEqual(build);
+});
