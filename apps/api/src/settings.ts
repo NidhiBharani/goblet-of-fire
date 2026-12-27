@@ -62,7 +62,7 @@ const environment = z
     harnessesFolder: env.HARNESSES_FOLDER,
     /** Off unless set: setup then makes accounts for tests. */
     testAccountsPassword: env.TEST_ACCOUNTS_PASSWORD,
-    /** Off unless set: setup then adds the tasks that tests of trials run. */
+    /** Off unless set: setup then adds what tests of trials and experiments run. */
     testTasks: env.TEST_TASKS === '1',
   }));
 

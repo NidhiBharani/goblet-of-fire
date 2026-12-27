@@ -51,10 +51,18 @@ const reply = z.union([
   z.strictObject({ error: z.strictObject({ status: z.int().min(400).max(599), ...apiError }) }),
 ]);
 
-const script = z.strictObject({
+const replies = z.strictObject({
   replies: z.array(reply).nonempty(),
   /** Give the last reply again for ever, instead of ending. */
   repeat_last: z.boolean().default(false),
+});
+
+const script = replies.extend({
+  /** What the models named here say instead. Every other model gets the replies above. */
+  by_model: z
+    .record(z.string().min(1), replies)
+    .default({})
+    .transform((models) => new Map(Object.entries(models))),
 });
 
 export type Fault = z.infer<typeof fault>;
