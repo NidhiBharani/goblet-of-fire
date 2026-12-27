@@ -13,7 +13,8 @@ const LOOK_EVERY_MS = 1_000;
  * Decides which trial of the running experiments starts next, and hands it to the queue only when
  * there is a place for it. What waits, what is going, whose turn it is and what has a result it reads
  * from the database each time (ADR-0014), and which models are rate limited from the model gateway.
- * So it remembers nothing and an orchestrator that dies loses nothing. It also completes an experiment once each of its trials has a result.
+ * So it remembers nothing and an orchestrator that dies loses nothing. It also completes an
+ * experiment once each of its trials has a result.
  */
 @Injectable()
 export class Dispatcher {
