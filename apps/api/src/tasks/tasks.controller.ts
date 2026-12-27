@@ -304,13 +304,21 @@ export class TasksController {
           versionId: latest?.id ?? null,
         });
       const { count } = await tx.taskDraft.deleteMany({
-        where: { taskId: t.id, accountId: caller.id, content: { equals: draft.content ?? {} } },
+        where: {
+          id: draft.id,
+          basedOnVersionId: draft.basedOnVersionId,
+          taskId: t.id,
+          accountId: caller.id,
+          content: { equals: draft.content ?? {} },
+        },
       });
       if (!count) throw new ConflictException('The draft changed.');
       const v = await tx.taskVersion.create({
         data: {
           taskId: t.id,
           authorId: caller.id,
+          savedById: caller.id,
+          startedFromId: draft.basedOnVersionId ?? latest?.id ?? null,
           number: (latest?.number ?? 0) + 1,
           source: draft.source,
           note: input.note,
