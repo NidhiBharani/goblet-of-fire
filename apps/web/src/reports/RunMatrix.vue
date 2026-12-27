@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import ShareBar from '../ui/charts/ShareBar.vue';
+import RunFigure from './RunFigure.vue';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import { experimentStateNames } from '@goblet/api/experiment';
 import { showMoment } from '../experiments/show-moment';
@@ -82,19 +82,7 @@ const measure = computed(() => measuresInOrder[split.value]);
           <tr>
             <th scope="row">{{ m.label }}</th>
             <td v-for="r in runs" :key="r.id" class="number">
-              <template v-if="r[m.key]"
-                ><ShareBar v-if="m.key === 'passRate'" :share="r[m.key].value" thin />
-                <strong>{{ m.format(r[m.key].value) }}</strong>
-                <p class="muted">
-                  {{ m.format(r[m.key].interval.low) }} to
-                  {{
-                    r[m.key].interval.high === null
-                      ? 'no upper limit'
-                      : m.format(r[m.key].interval.high)
-                  }}
-                </p></template
-              >
-              <span v-else class="muted">Unavailable</span>
+              <RunFigure :figure="r[m.key]" :format="m.format" :bar="m.key === 'passRate'" />
             </td>
           </tr>
           <tr v-if="m.key === 'passRate'">
@@ -130,21 +118,14 @@ const measure = computed(() => measuresInOrder[split.value]);
           <tr v-for="item in g.rows" :key="item.id">
             <th scope="row">{{ item.name }}</th>
             <td v-for="(value, i) in item.values" :key="i" class="number">
-              <template v-if="measure && value?.[measure.key]"
-                >{{ measure.format(value[measure.key].value) }}
-                <p class="muted">
-                  {{ measure.format(value[measure.key].interval.low) }} to
-                  {{
-                    value[measure.key].interval.high === null
-                      ? 'no upper limit'
-                      : measure.format(value[measure.key].interval.high)
-                  }}
-                </p></template
-              ><span v-else>—</span>
+              <RunFigure
+                v-if="measure"
+                :figure="value?.[measure.key] ?? null"
+                :format="measure.format"
+              />
             </td>
           </tr>
-        </template>
-      </tbody></DataTable
-    >
+        </template></tbody
+    ></DataTable>
   </AppCard>
 </template>

@@ -43,14 +43,12 @@ const days = computed(() => {
   return [...groups];
 });
 function options(start: number, end: number) {
-  return partSchema.options
-    .slice(start, end)
-    .map((id) => ({
-      id,
-      name: id.slice(0, 1).toUpperCase() + id.slice(1),
-      count: data.value?.countByPart[id] ?? 0,
-      pressed: changed.value === id,
-    }));
+  return partSchema.options.slice(start, end).map((id) => ({
+    id,
+    name: id.slice(0, 1).toUpperCase() + id.slice(1),
+    count: data.value?.countByPart[id] ?? 0,
+    pressed: changed.value === id,
+  }));
 }
 function toggle(id: string) {
   changed.value = changed.value === id ? '' : id;
@@ -112,8 +110,9 @@ const effects = {
         <tbody>
           <tr v-for="e in entries" :key="e.versionId">
             <td>
-              <time :datetime="e.at">{{ new Date(e.at).toLocaleTimeString('en-GB') }}</time
-              ><PersonName v-if="e.by" :name="e.by.name" />
+              <time :datetime="e.at">{{
+                new Date(e.at).toLocaleTimeString('en-GB')
+              }}</time><PersonName v-if="e.by" :name="e.by.name" />
               <p v-else>{{ e.savedById ? 'Author not recorded' : 'Platform · automatic' }}</p>
             </td>
             <td>
@@ -121,8 +120,7 @@ const effects = {
                 v-if="e.kind === 'config' || e.kind === 'task'"
                 class="name"
                 :to="root + '/' + e.kind + 's/' + e.versionId"
-                >{{ e.itemName }}</RouterLink
-              ><strong v-else>{{ e.itemName }}</strong>
+                >{{ e.itemName }}</RouterLink><strong v-else>{{ e.itemName }}</strong>
               <p class="muted">
                 {{ e.kind.replaceAll('_', ' ') }} ·
                 {{ e.number === null ? 'version not recorded' : 'v' + e.number }}
