@@ -288,6 +288,24 @@ test('every part of a plan that can be set is copied', async () => {
   const saved = await engineer.call('PUT', source, { name: 'Tuned', plan: tuned });
   expect(saved).toMatchObject({ status: 200, body: { plan: tuned } });
   const changed = await readExperiment(engineer, source);
+  expect(changed.review.settings).toMatchObject({
+    rubricPassMark: { value: 75, source: 'this experiment', reset: { value: null } },
+    judgeModelEntryId: { value: judge.id, source: 'this experiment', reset: { value: null } },
+  });
+  expect(changed.review.overrides).toContainEqual(
+    expect.objectContaining({
+      setting: 'judgeModelEntryId',
+      value: judge.name,
+      default: 'Platform default',
+    }),
+  );
+  expect(changed.review.overrides).toContainEqual(
+    expect.objectContaining({
+      setting: 'rubricPassMark',
+      value: '75%',
+      default: 'Each task’s pass mark',
+    }),
+  );
   // A setting that is added to the plan fails here until this test changes it too.
   expect(sameParts(untouched.plan, changed.plan)).toEqual([]);
 

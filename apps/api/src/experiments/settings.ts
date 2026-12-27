@@ -289,7 +289,9 @@ export function reviewSettings(
       });
     }
     const source =
-      basis.projectDefaults && !['tasksUsed', 'traceDetail', 'retainedFiles'].includes(setting)
+      basis.projectDefaults &&
+      setting !== 'tasksUsed' &&
+      !Object.hasOwn(emptyPlan.inspection, setting)
         ? ('project' as const)
         : ('platform default' as const);
     return {
