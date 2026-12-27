@@ -1185,6 +1185,10 @@ class GatewayError(Contract):
     ]
 
 
+class OtherVersion(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class HarnessManifest(Contract):
     """
     What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.
@@ -1200,6 +1204,14 @@ class HarnessManifest(Contract):
     version: Annotated[str, Field(min_length=1)]
     """
     The exact version its image installs.
+    """
+    default: bool = False
+    """
+    Use this harness for the sample config.
+    """
+    other_versions: Annotated[list[OtherVersion], Field(validate_default=True)] = []
+    """
+    Older releases installed beside the newest.
     """
     image: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._/-]*$")]
     """
