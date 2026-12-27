@@ -105,12 +105,14 @@ const keyOf = (of: { configVersionId: string; taskVersionId: string }) =>
   `${of.configVersionId} ${of.taskVersionId}`;
 
 /** The trials of an experiment by their config and task. */
-async function readTrials(
+export async function readTrials(
   database: Prisma.TransactionClient,
   experimentId: string,
   number: number,
   recorded: boolean | Date,
   pair?: ExploratoryPair,
+  byId?: Map<string, ComparedTrial>,
+  effective?: Map<string, TrialResult>,
 ): Promise<Map<string, ComparedTrial[]>> {
   const where = {
     run: { experimentId },
@@ -149,22 +151,21 @@ async function readTrials(
     if (!last?.ending) throw new Error(`Trial ${trial.id} has no trial result`);
     const { usd, tokens } = figures.get(last.id) ?? { usd: 0, tokens: 0 };
     const key = keyOf(trial);
-    byConfigAndTask.set(key, [
-      ...(byConfigAndTask.get(key) ?? []),
-      {
-        result: countsAs(
-          effectiveResult(last.ending, trial.scores[0], trial.diagnoses[0]) ?? last.ending,
-        ),
-        cost_usd: usd,
-        duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
-        tokens,
-      },
-    ]);
+    const result = effectiveResult(last.ending, trial.scores[0], trial.diagnoses[0]) ?? last.ending;
+    effective?.set(trial.id, result);
+    const row = {
+      result: countsAs(result),
+      cost_usd: usd,
+      duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
+      tokens,
+    };
+    byId?.set(trial.id, row);
+    byConfigAndTask.set(key, [...(byConfigAndTask.get(key) ?? []), row]);
   }
   return byConfigAndTask;
 }
 
-function countsAs(result: TrialResult): ComparedTrial['result'] {
+export function countsAs(result: TrialResult): ComparedTrial['result'] {
   switch (result) {
     case 'passed':
       return 'passed';

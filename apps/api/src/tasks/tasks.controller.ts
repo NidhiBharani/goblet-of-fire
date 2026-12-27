@@ -1,7 +1,8 @@
 import { admitSpend } from '../experiments/project-budget.js';
 import { versionLabel } from '../reviews/labels.js';
+import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
-import { taskRow, replies, replyCount } from '../trail/sources.js';
+import { taskRow, replies, replyCount, grants } from '../trail/sources.js';
 import type { TaskHistory } from '../trail/trail.schema.js';
 import {
   Body,
@@ -208,6 +209,16 @@ export class TasksController {
     const t = await this.task(p);
     const mine = !!(await this.mine(t.id, caller.id));
     const rows = t.versions.map((v) => taskRow(t, v));
+    const runs = grants(caller, p.projectId)['experiment.view']
+      ? await this.db.trial.findMany({
+          where: { projectId: p.projectId, taskVersion: { taskId: t.id }, runId: { not: null } },
+          distinct: ['runId', 'taskVersionId'],
+          select: {
+            taskVersionId: true,
+            run: { select: { id: true, number: true, experimentId: true } },
+          },
+        })
+      : [];
     const saved = await replies(this.db, p.projectId);
     const answers = !hidden(caller, p.projectId);
     const history: TaskHistory[] = [];
@@ -229,6 +240,11 @@ export class TasksController {
         };
       }
       history.push({
+        runs: runs.flatMap((r) =>
+          r.run && r.taskVersionId === v.id
+            ? [{ runId: r.run.id, number: r.run.number, experimentId: r.run.experimentId }]
+            : [],
+        ),
         ...show(t, v, caller, mine),
         savedById: v.savedById,
         startedFromId: v.startedFromId,
@@ -350,9 +366,17 @@ export class TasksController {
   @Get('task-versions/:versionId/validation')
   @Needs('task.view', projectInAddress)
   async validation(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
-    const v = (await this.version(p)).validation;
-    if (!v) return null;
-    const result = validationSchema.parse(v);
+    const version = await this.version(p);
+    const v = version.validation;
+    const memory =
+      Array.isArray(version.sessions) && version.sessions.length > 1
+        ? await memoryCheck(this.db, p.versionId)
+        : null;
+    if (!v && !memory?.trialIds?.length) return null;
+    const result = validationSchema.parse(
+      v ?? { versionId: p.versionId, state: 'waiting', checks: [] },
+    );
+    if (memory) result.checks.push(memory);
     if (hidden(caller, p.projectId)) for (const check of result.checks) check.grade = null;
     return {
       ...result,

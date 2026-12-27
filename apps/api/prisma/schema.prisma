@@ -412,6 +412,7 @@ model Experiment {
 /// What the grading service made of a completed experiment, worked out once. Each is a
 /// `ComparisonResult` in the contracts, with its method and its seed.
 model ExperimentResults {
+  request           Json?
   experimentId      String     @id @db.Uuid
   experiment        Experiment @relation(fields: [experimentId], references: [id])
   /// How many trials were Failed: awaiting diagnosis (ADR-0011).
@@ -1237,6 +1238,21 @@ model ScoreVersion {
   results Json? @db.Json
   error String?
   @@unique([experimentId, number])
+}
+
+model ReportDraft {
+  experimentId String @id @db.Uuid
+  text         Json
+}
+
+model ReportVersion {
+  experimentId  String   @db.Uuid
+  number        Int
+  publishedById String   @db.Uuid
+  publishedAt   DateTime @default(now()) @db.Timestamptz(3)
+  snapshot      Json     @db.Json
+
+  @@id([experimentId, number])
 }
 
 model FailureLabel {

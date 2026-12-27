@@ -58,14 +58,16 @@ export class Trials {
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
   async start(
     projectId: string,
-    versions: NewTrial,
+    versions: NewTrial & { memoryPilot?: true },
     startedById: string,
     pilot = false,
   ): Promise<{ id: string }> {
     await admitSpend(this.database,projectId);
     const terms = await this.checkVersions(projectId, versions, pilot);
+    const { memoryPilot } = versions;
+    const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };
     const { id } = await this.database.$transaction((tx) =>
-      this.planOutsideRun(tx, projectId, versions, startedById, terms, null, pilot),
+      this.planOutsideRun(tx, projectId, versions, startedById, planned, null, pilot),
     );
     try {
       await this.queue.add(id);
@@ -104,8 +106,6 @@ export class Trials {
 
     if (!pilot && Array.isArray(task.criteria) && task.criteria.length)
       requireJudge(await judgeChoice(this.database));
-    if (Array.isArray(task.sessions) && task.sessions.length > 1)
-      throw new ConflictException('Running several sessions needs TSK-03.');
     if (!pilot && !['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);

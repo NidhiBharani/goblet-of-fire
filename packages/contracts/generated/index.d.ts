@@ -3,6 +3,8 @@
  * What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.
  */
 export type Contract =
+  | RunFiguresRequest
+  | RunFiguresResult
   | TrialSpec
   | TraceEvent
   | ExitCode
@@ -21,6 +23,14 @@ export type Contract =
   | JudgeResult
   | JudgeAgreementRequest
   | JudgeAgreementResult;
+/**
+ * One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+ */
+export type MeanPassRate = KnownPassRate | MissingPassRate;
+/**
+ * A figure with its interval, or why there is none.
+ */
+export type SecondaryFigure = KnownFigure | MissingFigure;
 /**
  * A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
  */
@@ -70,15 +80,147 @@ export type Scoring1 = AllMustPass | Weighted;
  */
 export type StoppingRule =
   TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned | SharedMemory;
-/**
- * One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
- */
-export type MeanPassRate = KnownPassRate | MissingPassRate;
-/**
- * A figure with its interval, or why there is none.
- */
-export type SecondaryFigure = KnownFigure | MissingFigure;
 
+export interface RunFiguresRequest {
+  tasks: RunTask[];
+  /**
+   * The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
+   */
+  level: number;
+  /**
+   * Where the random numbers start. The same request with the same seed gives the same result.
+   */
+  seed: number;
+  /**
+   * What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.
+   */
+  awaiting_diagnosis: "count_as_failures" | "leave_out";
+}
+export interface RunTask {
+  task: string;
+  agent: string;
+  trials: ComparedTrial[];
+}
+/**
+ * What a comparison needs to know of one trial. Only its result can change a verdict.
+ */
+export interface ComparedTrial {
+  /**
+   * How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
+   */
+  result: "passed" | "failed" | "awaiting_diagnosis" | "not_scored";
+  /**
+   * What the agent's model calls cost, without the judge's. Null when it is not known, never zero.
+   */
+  cost_usd: number | null;
+  /**
+   * Its model and tool time, already without waiting in the queue or on a rate limit.
+   */
+  duration_ms: number;
+  /**
+   * The input and output tokens of the agent's model calls. Null when they are not known, never zero.
+   */
+  tokens: number | null;
+}
+export interface RunFiguresResult {
+  overall: RunMeasures;
+  by_agent: RunMeasures[];
+  by_task: RunMeasures[];
+}
+export interface RunMeasures {
+  id: string;
+  pass_rate: MeanPassRate;
+  figures: SecondaryFigures;
+}
+/**
+ * A pass rate that could be worked out.
+ */
+export interface KnownPassRate {
+  state: "known";
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  value: number;
+  interval: PassRateInterval;
+}
+/**
+ * The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
+ */
+export interface PassRateInterval {
+  /**
+   * The confidence level asked for. No correction applies, because this pass rate decides nothing.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit.
+   */
+  high: number;
+}
+/**
+ * A pass rate that cannot be given. It is not zero.
+ */
+export interface MissingPassRate {
+  state: "missing";
+  /**
+   * No task has more than half of the config's trials scored.
+   */
+  reason: "no_task_mostly_scored";
+}
+/**
+ * Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.
+ */
+export interface SecondaryFigures {
+  /**
+   * The scored trials the figures are about.
+   */
+  trials: number;
+  cost_per_trial_usd: SecondaryFigure;
+  cost_per_passed_task_usd: SecondaryFigure;
+  median_duration_ms: SecondaryFigure;
+  tokens_per_trial: SecondaryFigure;
+}
+/**
+ * A figure that could be worked out.
+ */
+export interface KnownFigure {
+  state: "known";
+  /**
+   * The figure, in the unit its name says.
+   */
+  value: number;
+  interval: FigureInterval;
+}
+/**
+ * The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
+ */
+export interface FigureInterval {
+  /**
+   * The confidence level asked for. No correction applies, because these figures decide nothing.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.
+   */
+  high: number | null;
+}
+/**
+ * A figure that cannot be given. It is not zero.
+ */
+export interface MissingFigure {
+  state: "missing";
+  /**
+   * Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.
+   */
+  reason: "unknown" | "no_scored_trial" | "no_passed_trial";
+}
 /**
  * Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
  */
@@ -712,27 +854,6 @@ export interface ComparedTask {
   configs: ConfigTrials[];
 }
 /**
- * What a comparison needs to know of one trial. Only its result can change a verdict.
- */
-export interface ComparedTrial {
-  /**
-   * How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
-   */
-  result: "passed" | "failed" | "awaiting_diagnosis" | "not_scored";
-  /**
-   * What the agent's model calls cost, without the judge's. Null when it is not known, never zero.
-   */
-  cost_usd: number | null;
-  /**
-   * Its model and tool time, already without waiting in the queue or on a rate limit.
-   */
-  duration_ms: number;
-  /**
-   * The input and output tokens of the agent's model calls. Null when they are not known, never zero.
-   */
-  tokens: number | null;
-}
-/**
  * One config's trials on one task.
  */
 export interface ConfigTrials {
@@ -1116,95 +1237,6 @@ export interface ConfigFigures {
    * The same figures for each group of tasks, in the order the request first names them.
    */
   groups: GroupFigures[];
-}
-/**
- * A pass rate that could be worked out.
- */
-export interface KnownPassRate {
-  state: "known";
-  /**
-   * The mean of the tasks' pass rates.
-   */
-  value: number;
-  interval: PassRateInterval;
-}
-/**
- * The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
- */
-export interface PassRateInterval {
-  /**
-   * The confidence level asked for. No correction applies, because this pass rate decides nothing.
-   */
-  level: number;
-  /**
-   * The lower limit.
-   */
-  low: number;
-  /**
-   * The upper limit.
-   */
-  high: number;
-}
-/**
- * A pass rate that cannot be given. It is not zero.
- */
-export interface MissingPassRate {
-  state: "missing";
-  /**
-   * No task has more than half of the config's trials scored.
-   */
-  reason: "no_task_mostly_scored";
-}
-/**
- * Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.
- */
-export interface SecondaryFigures {
-  /**
-   * The scored trials the figures are about.
-   */
-  trials: number;
-  cost_per_trial_usd: SecondaryFigure;
-  cost_per_passed_task_usd: SecondaryFigure;
-  median_duration_ms: SecondaryFigure;
-  tokens_per_trial: SecondaryFigure;
-}
-/**
- * A figure that could be worked out.
- */
-export interface KnownFigure {
-  state: "known";
-  /**
-   * The figure, in the unit its name says.
-   */
-  value: number;
-  interval: FigureInterval;
-}
-/**
- * The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
- */
-export interface FigureInterval {
-  /**
-   * The confidence level asked for. No correction applies, because these figures decide nothing.
-   */
-  level: number;
-  /**
-   * The lower limit.
-   */
-  low: number;
-  /**
-   * The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.
-   */
-  high: number | null;
-}
-/**
- * A figure that cannot be given. It is not zero.
- */
-export interface MissingFigure {
-  state: "missing";
-  /**
-   * Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.
-   */
-  reason: "unknown" | "no_scored_trial" | "no_passed_trial";
 }
 /**
  * One config's figures minus the baseline's on the same tasks, each as it is given. Null when either is missing.
@@ -2022,3 +2054,15 @@ export declare function parseDisagreement(value: unknown): Disagreement;
 export declare function isJudgeAgreementResult(value: unknown): value is JudgeAgreementResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseJudgeAgreementResult(value: unknown): JudgeAgreementResult;
+export declare function isRunTask(value: unknown): value is RunTask;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseRunTask(value: unknown): RunTask;
+export declare function isRunFiguresRequest(value: unknown): value is RunFiguresRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseRunFiguresRequest(value: unknown): RunFiguresRequest;
+export declare function isRunMeasures(value: unknown): value is RunMeasures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseRunMeasures(value: unknown): RunMeasures;
+export declare function isRunFiguresResult(value: unknown): value is RunFiguresResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseRunFiguresResult(value: unknown): RunFiguresResult;
