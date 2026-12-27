@@ -75,6 +75,21 @@ const routes: Record<string, Access> = {
   'POST /api/password-link/use': 'open',
   'DELETE /api/session': 'any account',
   'GET /api/session': { permission: 'project.view' },
+  'GET /api/projects': 'any account',
+  'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
+  'PUT /api/projects/:projectId': {
+    permission: 'project.manage',
+    at: ({ id }) => '/api/projects/' + id,
+    body: ({ id }) => ({ name: 'Team ' + id }),
+  },
+  'POST /api/projects/:projectId/archive': {
+    permission: 'project.manage',
+    at: inProject(() => 'archive'),
+  },
+  'POST /api/projects/:projectId/restore': {
+    permission: 'project.manage',
+    at: inProject(() => 'restore'),
+  },
   'GET /api/projects/:projectId': {
     permission: 'project.view',
     at: ({ id }: Project) => `/api/projects/${id}`,
@@ -331,7 +346,16 @@ test('every route allows and refuses each role as its row says', async () => {
       return visitor.call(method, access.at?.(project) ?? pattern, access.body?.(project));
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
-    if (access === 'any account') continue;
+    if (access === 'any account') {
+      if (route === 'GET /api/projects') {
+        expect(await call(noRole, engineersProject)).toEqual({ status: 200, body: [] });
+        expect((await call(engineer, engineersProject)).body).toMatchObject([
+          { id: engineersProject.id },
+        ]);
+        expect((await call(admin, engineersProject)).status).toBe(200);
+      }
+      continue;
+    }
 
     const row = sheet.find(({ permission }) => permission === access.permission);
     if (!row) throw new Error(`${route} names ${access.permission}, which is not on the sheet`);
