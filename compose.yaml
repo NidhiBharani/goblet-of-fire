@@ -52,12 +52,6 @@ services:
       <<: *health
       test: [CMD, wget, --quiet, --spider, http://127.0.0.1:8080/]
 
-  mailpit:
-    image: axllent/mailpit:v1.27.4@sha256:df6c2541907e1be6fac21f509927cf6ed771617a1f4b361ef66d97bd05593d2d
-    ports: ['127.0.0.1:${INBOX_PORT:-8025}:8025']
-    networks: [control]
-    restart: unless-stopped
-
   api:
     <<: *api
     environment:
@@ -251,6 +245,7 @@ services:
 
   # Catches the platform's email until a real mail server is set.
   mailpit:
+    ports: ['127.0.0.1:${INBOX_PORT:-8025}:8025']
     image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
     networks: [control]
     restart: unless-stopped
