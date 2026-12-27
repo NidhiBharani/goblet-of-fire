@@ -1,5 +1,5 @@
 import { startGradingService } from './services.js';
-import { execFileSync } from 'node:child_process';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,20 +29,45 @@ function folder() {
     form.append('files', new Blob([text]), 'SUM-01/' + path);
   return form;
 }
-function zip(extra: string) {
-  const data = execFileSync(
-    'python3',
-    [
-      '-c',
-      `import json,sys,zipfile,io
-out=io.BytesIO()
-with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as z:
- for name,text in json.load(sys.stdin).items(): z.writestr("SUM-01/"+name,text)
- ${extra}
-sys.stdout.buffer.write(out.getvalue())`,
-    ],
-    { input: JSON.stringify(files) },
+// Write real deflated ZIP entries, including names and Unix modes refused by the reader.
+function zip(extra?: { name: string; text: string; link?: boolean }) {
+  const items: { name: string; text: string; link?: boolean }[] = Object.entries(files).map(
+    ([path, text]) => ({ name: 'SUM-01/' + path, text }),
   );
+  if (extra) items.push(extra);
+  const records: Buffer[] = [],
+    directory: Buffer[] = [];
+  let offset = 0;
+  for (const item of items) {
+    const path = Buffer.from(item.name),
+      raw = Buffer.from(item.text),
+      compressed = deflateRawSync(raw);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(8, 8);
+    local.writeUInt32LE(crc32(raw), 14);
+    local.writeUInt32LE(compressed.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(path.length, 26);
+    records.push(local, path, compressed);
+    const header = Buffer.alloc(46);
+    header.writeUInt32LE(0x02014b50);
+    header.writeUInt16LE(0x0314, 4);
+    local.copy(header, 6, 4);
+    header.writeUInt16LE(item.link ? 0o120777 : 0o100644, 40);
+    header.writeUInt32LE(offset, 42);
+    directory.push(header, path);
+    offset += local.length + path.length + compressed.length;
+  }
+  const index = Buffer.concat(directory),
+    end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt16LE(items.length, 8);
+  end.writeUInt16LE(items.length, 10);
+  end.writeUInt32LE(index.length, 12);
+  end.writeUInt32LE(offset, 16);
+  const data = Buffer.concat([...records, index, end]);
   const form = new FormData();
   form.append('zip', new Blob([new Uint8Array(data)]), 'tasks.zip');
   return form;
@@ -71,9 +96,9 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
       body: { problems: [{ file: 'BAD/prompt.md' }, { field: 'limits.minutes' }] },
     });
     for (const extra of [
-      'z.writestr("../escape","x")',
-      'z.writestr("SUM-01/files/huge","x"*11000000)',
-      'info=zipfile.ZipInfo("SUM-01/link"); info.external_attr=0o120777<<16; z.writestr(info,"target")',
+      { name: '../escape', text: 'x' },
+      { name: 'SUM-01/files/huge', text: 'x'.repeat(11_000_000) },
+      { name: 'SUM-01/link', link: true, text: 'target' },
     ]) {
       expect((await admin.upload(path, zip(extra))).status).toBe(422);
     }
@@ -85,7 +110,7 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
       basedOnVersionId: null,
     });
     const { versionId } = z.object({ versionId: z.string() }).parse(saved.body);
-    expect(await admin.upload(path, zip(''))).toMatchObject({
+    expect(await admin.upload(path, zip())).toMatchObject({
       body: [{ taskId: draft?.taskId, basedOnVersionId: versionId }],
     });
     mkdirSync(join(root, 'SUM-01/solution'), { recursive: true });

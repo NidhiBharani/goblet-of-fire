@@ -1,11 +1,13 @@
+import {adapterListSchema} from '../src/adapters/adapter.schema.js';
+
 import {
   configVersionListSchema,
   configVersionSchema,
   harnessBuildListSchema,
-} from '../../../../apps/api/src/configs/config.schema.js';
-import { expect, test, WholePlatform } from '../../../../apps/api/test/whole-platform.js';
+} from '../src/configs/config.schema.js';
+import { expect, test, WholePlatform } from './whole-platform.js';
 
-test('the trial API runs and reads Order total on Pi and OpenCode', { timeout: 600_000 }, async () => {
+test('the trial API runs and reads Order total on every installed harness without memory', { timeout: 600_000 }, async () => {
   const platform = await WholePlatform.start();
   try {
     const project = `/api/projects/${platform.project}`;
@@ -19,7 +21,10 @@ test('the trial API runs and reads Order total on Pi and OpenCode', { timeout: 6
     if (!sample) throw new Error('Missing sample config');
 
     let taskVersionId: string | undefined;
-    for (const harness of ['pi', 'opencode']) {
+    const adapters=adapterListSchema.parse((await platform.admin.call('GET','/api/adapters')).body);
+    const names=adapters.filter(a=>a.settings.settings.memory_mode?.support==='no').map(a=>a.name);
+    expect(names.length).toBeGreaterThanOrEqual(2);
+    for (const harness of names) {
       const build = builds.find((candidate) => candidate.name === harness);
       if (!build) throw new Error(`Missing installed build for ${harness}`);
       const refused=await platform.admin.call('POST',project+'/configs',{name:'Unsupported memory '+harness,harnessBuildId:build.id,modelEntryId:sample.modelEntryId,settings:{memoryMode:'on'},reason:'Check memory support'});
