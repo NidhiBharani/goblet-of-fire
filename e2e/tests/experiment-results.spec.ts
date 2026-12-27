@@ -523,6 +523,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     /validity/,
   );
   await page.locator('.crumb').getByRole('link', { name: 'Inspection' }).click();
+  await expect(page).toHaveURL(/\/results\?task=/);
   await expect(async () => {
     await page.reload();
     const revision = region(page, 'Revised results');
