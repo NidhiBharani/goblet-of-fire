@@ -733,6 +733,9 @@ describe('with small limits', () => {
     const expectedFiles: unknown = expect.arrayContaining([
       expect.objectContaining({
         path: 'binary.dat',
+        change: 'changed',
+        before: 'plain text',
+        sizeBefore: 10,
         sizeAfter: 1,
         after: null,
         omitted: 'not_text',
