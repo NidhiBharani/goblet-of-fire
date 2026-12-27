@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { BadGatewayException, BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { parseTraceEvent } from '@goblet/contracts';
 import { z } from 'zod';
@@ -6,7 +7,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { controlLink } from './proxy-link.js';
 
 interface PlatformCall {
-  purpose: 'web_draft' | 'failure_suggestion' | 'ai_review';
+  purpose: 'web_draft' | 'model_test' | 'failure_suggestion' | 'ai_review';
   trialId?: string;
   workId?: string;
   modelEntryId: string;
@@ -14,6 +15,9 @@ interface PlatformCall {
   request: {
     messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
     response_format?: { type: 'json_object' };
+    max_tokens?: number;
+    reasoning_effort?: string;
+    tools?: z.infer<ReturnType<typeof z.json>>[];
   };
 }
 
@@ -25,8 +29,15 @@ export class PlatformCalls {
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
   async callModel({ trialId, workId, purpose, modelEntryId, projectId, request }: PlatformCall) {
+    await admitSpend(this.database, projectId);
     const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
-    if (model?.state !== 'approved') throw new BadRequestException('Choose an approved model.');
+    if (
+      !model ||
+      model.state === 'retired' ||
+      model.state === 'disabled' ||
+      (purpose !== 'model_test' && model.state !== 'approved')
+    )
+      throw new BadRequestException('Choose an approved model.');
     const link = await controlLink(this.database, this.settings);
     const answer = await fetch(new URL('/platform-calls', this.settings.gatewayControlUrl), {
       method: 'POST',
@@ -46,6 +57,7 @@ export class PlatformCalls {
         trialId: trialId ?? null,
         workId: workId ?? null,
         purpose,
+        createdAt: new Date(call.time),
         modelAskedFor: call.settings_sent.model,
         realModel: call.real_model,
         inputTokens: call.input_tokens,
@@ -57,6 +69,6 @@ export class PlatformCalls {
         ending: call.ending,
       },
     });
-    return record.response;
+    return call.ending === 'answered' ? record.response : null;
   }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import type { SettingsReview } from '@goblet/api/plan-settings';
 
 /** What a reader has to know of how the locked plan was set: what is looser, and what differs. */
@@ -15,7 +16,9 @@ defineProps<{
     <template v-if="limitations.length > 0">
       <h3>Limitations</h3>
       <ul>
-        <li v-for="limitation in limitations" :key="limitation">{{ limitation }}</li>
+        <li v-for="limitation in limitations" :key="limitation">
+          <TrialsLink>{{ limitation }}</TrialsLink>
+        </li>
       </ul>
     </template>
     <template v-if="overrides.length > 0">
@@ -23,7 +26,9 @@ defineProps<{
       <dl class="values">
         <template v-for="one in overrides" :key="one.setting">
           <dt>{{ one.name }}</dt>
-          <dd>{{ one.value }}, default {{ one.default }}</dd>
+          <dd>
+            <TrialsLink>{{ one.value }}, default {{ one.default }}</TrialsLink>
+          </dd>
         </template>
       </dl>
     </template>

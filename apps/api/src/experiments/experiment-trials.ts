@@ -1,7 +1,7 @@
 import { effectiveResult, countsAs, resultFields } from '../trials/effective-result.js';
-import { categorySchema, type TrialFilters } from '../trials/failures.schema.js';
+import { categorySchema, labelSchema, type TrialFilters } from '../trials/failures.schema.js';
 import { backfill } from '../trials/classify.js';
-import { officialScore, scoringTasks } from '../judge/score-versions.js';
+import { officialScore, scoringTasks, trialScoring } from '../judge/score-versions.js';
 import { readChecks } from '../tasks/task-content.js';
 import type { Plan } from './plan.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -18,6 +18,7 @@ type TrialCounts = NonNullable<ExperimentAnswer['lock']>['trials'];
 export async function countTrials(
   transaction: Prisma.TransactionClient,
   experimentId: string,
+  corrections?: Map<string, number>,
 ): Promise<TrialCounts> {
   const count = async (which: Prisma.TrialWhereInput) =>
     transaction.trial.count({ where: { AND: [{ run: { experimentId } }, which] } });
@@ -34,17 +35,19 @@ export async function countTrials(
       ],
     },
     select: {
+      configVersionId: true,
       ...resultFields(official?.number ?? 1),
       attempts: { orderBy: { number: 'desc' }, take: 1, select: { ending: true } },
     },
   });
   const delta = corrected.reduce((n, t) => {
     const original = t.attempts[0]?.ending;
-    return (
-      n +
+    const change =
       Number(countsAs(effectiveResult(original, t.scores[0], t.diagnoses[0])) === 'not-scored') -
-      Number(countsAs(original ?? null) === 'not-scored')
-    );
+      Number(countsAs(original ?? null) === 'not-scored');
+    if (corrections)
+      corrections.set(t.configVersionId, (corrections.get(t.configVersionId) ?? 0) + change);
+    return n + change;
   }, 0);
   const without = {
     running: await count(running),
@@ -93,7 +96,9 @@ export async function readRunOrder(
   plan?: Plan,
 ): Promise<ExperimentTrial[]> {
   if (!plan && Object.keys(q).length) return [];
-  const official = plan ? await officialScore(database, experimentId) : null;
+  const { version: official, cutoff } = plan
+    ? await trialScoring(database, experimentId, q)
+    : { version: null, cutoff: false };
   const tasks = plan && official ? await scoringTasks(database, plan, official) : null;
   const main = new Set(plan?.tasks.filter((t) => t.main).map((t) => t.taskVersionId));
 
@@ -131,13 +136,12 @@ export async function readRunOrder(
     where: { run: { experimentId } },
     select: {
       id: true,
-      ...resultFields(official?.number ?? 1),
+      ...resultFields(official?.number ?? 1, cutoff),
       labels: {
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
-        select: { source: true, category: true },
       },
       taskVersion: { select: { task: true } },
-      configVersion: { select: { configId: true } },
+      configVersion: { select: { configId: true, config: { select: { name: true } } } },
       attempts: { take: 1, orderBy: { number: 'desc' }, select: { ending: true } },
     },
   });
@@ -184,7 +188,20 @@ export async function readRunOrder(
       ? categorySchema.parse(label?.category ?? 'unknown')
       : null;
     if (q.category && q.category !== category) continue;
-    selected.push({ ...t, agentId, taskId, main: isMain, result, countsAs: count, category });
+    const advice = row.labels.find((l) => l.source === 'suggestion');
+    selected.push({
+      ...t,
+      scoreVersion: official?.number ?? 1,
+      taskName: row.taskVersion.task.name,
+      configName: row.configVersion.config.name,
+      suggestion: advice ? labelSchema.parse({ ...advice, at: advice.at.toISOString() }) : null,
+      agentId,
+      taskId,
+      main: isMain,
+      result,
+      countsAs: count,
+      category,
+    });
   }
   return selected;
 }
