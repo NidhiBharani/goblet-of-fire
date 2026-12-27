@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { configChangeSchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
-import { estimateSchema } from './estimate.js';
+import { averagesSchema, estimateSchema } from './estimate.js';
 import { executionSchema, planSchema, spendingCapSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
 import { pauseReasonSchema } from './run-event.schema.js';
@@ -88,6 +88,9 @@ const lockSchema = z.object({
 export const experimentSchema = experimentSummarySchema.extend({
   plan: planSchema,
   review: planReviewSchema,
+  /** In a draft, the inputs for estimatePlan, by config version id. */
+  trialAverages: z.record(z.string(), averagesSchema).nullable(),
+  /** As calculated at lock, or the current estimate for a draft. */
   estimate: estimateSchema.nullable(),
   /** Since the lock, across all attempts, including those of trials still running. */
   budget: z

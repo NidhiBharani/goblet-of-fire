@@ -26,7 +26,8 @@ import {
 } from './experiment.schema.js';
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
-import { estimatePlan } from './estimate.js';
+import { readTrialAverages } from './trial-averages.js';
+import { estimatePlan, estimateSchema } from './estimate.js';
 import { readSpend } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
@@ -34,7 +35,7 @@ import { noSuchExperiment } from './no-such-experiment.js';
 import { emptyPlan, planSchema, spendingCapSchema, type Plan } from './plan.js';
 import type { RunEvent } from './run-event.schema.js';
 import { pauseReasons, readRunEvents } from './run-events.js';
-import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import { reviewPlan, type PlanParts } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -91,6 +92,7 @@ export class Experiments {
             concurrentTrials: true,
             pauseReason: true,
             spendingCap: true,
+            estimate: true,
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
@@ -112,6 +114,7 @@ export class Experiments {
           runEvents,
           pauseReason,
           spendingCap,
+          estimate: original,
           ...rest
         } = experiment;
         const plan = planSchema.parse(experiment.plan);
@@ -137,8 +140,20 @@ export class Experiments {
         const cap = spendingCapSchema.nullable().parse(spendingCap);
         const budget = lock ? (await readSpend(transaction, id)).budget(cap) : null;
         const parts = await this.readParts(transaction, plan);
-        const estimate = estimatePlan(plan, parts.configVersions);
-        return { ...rest, plan, review: reviewPlan(plan, parts), estimate, budget, lock, pause };
+        const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
+        const estimate = trialAverages
+          ? estimatePlan(plan, parts.configVersions, trialAverages)
+          : estimateSchema.nullable().parse(original);
+        return {
+          ...rest,
+          plan,
+          review: reviewPlan(plan, parts),
+          estimate,
+          trialAverages,
+          budget,
+          lock,
+          pause,
+        };
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -162,10 +177,6 @@ export class Experiments {
         })
       : null;
     if (!experiment) throw noSuchExperiment();
-  }
-
-  private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
-    return reviewPlan(plan, await this.readParts(database, plan));
   }
 
   private async readParts(
@@ -255,12 +266,15 @@ export class Experiments {
           throw new ConflictException('The run has already started.');
         }
         const plan = planSchema.parse(experiment.plan);
-        await this.checkReady(transaction, plan);
+        const parts = await this.readParts(transaction, plan);
+        await this.checkReady(transaction, plan, parts);
+        const averages = await readTrialAverages(transaction, projectId);
         await lockPlan(transaction, {
           projectId,
           experimentId: id,
           plan,
           seed,
+          estimate: estimatePlan(plan, parts.configVersions, averages),
           terms: this.settings.defaultTrialTerms,
           startedById,
         });
@@ -270,8 +284,12 @@ export class Experiments {
     return this.read(projectId, id);
   }
 
-  private async checkReady(database: Prisma.TransactionClient, plan: Plan): Promise<void> {
-    const { ready, readiness, trialCount } = await this.review(database, plan);
+  private async checkReady(
+    database: Prisma.TransactionClient,
+    plan: Plan,
+    parts: PlanParts,
+  ): Promise<void> {
+    const { ready, readiness, trialCount } = reviewPlan(plan, parts);
     const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
     const taskVersions = await database.taskVersion.findMany({
       where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
