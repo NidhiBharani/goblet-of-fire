@@ -145,3 +145,64 @@ test('seed memory is versioned with its reason and keeps earlier text', async ()
     versions: [next, { text: 'Open on Sunday', number: 1 }],
   });
 });
+test('a profile keeps the skill and seed memory versions it named, all in its project', async () => {
+  const skill = saved.parse(await make(sample + '/skills', { files: folder('First'), reason }));
+  const seed = saved.parse(
+    await make(sample + '/seed-memories', { name: 'Hours', text: 'Open', reason }),
+  );
+  const content = {
+    instructions: 'Ask for a receipt',
+    skillVersionIds: [skill.versionId],
+    seedMemoryVersionId: seed.versionId,
+  };
+  const first = await make(sample + '/profiles', { name: 'Returns', ...content, reason });
+  const { id, versionId } = saved.parse(first);
+  const path = sample + '/profiles/' + id;
+  const revisedSkill = saved.parse(
+    await make(sample + '/skills/' + skill.id + '/versions', { files: folder('Last'), reason }),
+  );
+  const revisedSeed = saved.parse(
+    await make(sample + '/seed-memories/' + seed.id + '/versions', { text: 'Closed', reason }),
+  );
+  const next = await make(path + '/versions', {
+    ...content,
+    skillVersionIds: [revisedSkill.versionId],
+    seedMemoryVersionId: revisedSeed.versionId,
+    reason,
+  });
+  expect(next).toMatchObject({
+    number: 2,
+    startedFromId: versionId,
+    skills: [{ description: 'Last' }],
+    seedMemory: { text: 'Closed' },
+  });
+  expect(await read(path)).toMatchObject({
+    versions: [
+      next,
+      { ...content, skills: [{ description: 'First' }], seedMemory: { text: 'Open' } },
+    ],
+  });
+  const other = projects + '/' + named.parse(await make(projects, { name: 'Outside' })).id;
+  for (const wrong of [
+    { skillVersionIds: [skill.versionId] },
+    { seedMemoryVersionId: seed.versionId },
+  ]) {
+    expect(
+      (
+        await admin.call('POST', other + '/profiles', {
+          name: 'Outside',
+          instructions: 'Ask',
+          ...wrong,
+          reason,
+        })
+      ).status,
+    ).toBe(400);
+  }
+  for (const [kind, item] of [
+    ['skills', skill],
+    ['seed-memories', seed],
+    ['profiles', { id }],
+  ] as const) {
+    expect((await admin.call('GET', other + '/' + kind + '/' + item.id)).status).toBe(404);
+  }
+});

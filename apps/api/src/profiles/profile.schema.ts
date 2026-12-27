@@ -37,3 +37,24 @@ export const seedMemorySchema = versionSchema.extend({ text: z.string() });
 export type SeedMemoryAnswer = z.infer<typeof seedMemorySchema>;
 export const seedMemoryListSchema = seedMemorySchema.array();
 export const seedMemoryDetailSchema = seedMemorySchema.extend({ versions: seedMemoryListSchema });
+
+const id = z.guid().toLowerCase();
+export const profileChangeSchema = z.strictObject({
+  instructions: typedText,
+  seedMemoryVersionId: id.nullable().default(null),
+  skillVersionIds: id.array().default([]),
+  reason: reasonSchema,
+});
+export const newProfileSchema = profileChangeSchema.extend({ name });
+export type ProfileChange = z.infer<typeof profileChangeSchema>;
+export type NewProfile = z.infer<typeof newProfileSchema>;
+export const profileSchema = versionSchema.extend({
+  instructions: z.string(),
+  seedMemoryVersionId: id.nullable(),
+  skillVersionIds: id.array(),
+  skills: skillListSchema,
+  seedMemory: seedMemorySchema.nullable(),
+});
+export type ProfileAnswer = z.infer<typeof profileSchema>;
+export const profileListSchema = profileSchema.array();
+export const profileDetailSchema = profileSchema.extend({ versions: profileListSchema });
