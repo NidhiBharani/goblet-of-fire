@@ -399,7 +399,7 @@ test('without a rule the container is not started, and the attempt is a containe
 describe('with a time limit of 12 seconds', () => {
   beforeAll(async () => {
     await platform.waitUntilClean();
-    await platform.restartOrchestrator({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
+    await platform.restart({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
   });
 
   /** Makes a task like one of the test tasks, but under Internet. */

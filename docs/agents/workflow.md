@@ -32,6 +32,7 @@ Tests of behaviour live only at these four seams.
 Recorded exceptions, for what no seam can show yet:
 
 - "a saved version is never changed or removed, not even in the database" (`apps/api/test/trials.test.ts`) tries the change on PostgreSQL itself. No route changes or removes a version, so no request can show that the database refuses it.
+- "trials queued together each run and end under their own terms" (`apps/api/test/orchestrator.test.ts`) empties the terms of one trial on PostgreSQL itself, to make a trial from before trials had terms. Every route that makes a trial gives it terms, so no request can make one. What the trial then does is read through the API.
 - "the timeline takes every type of event the contract has" (`e2e/tests/trial.spec.ts`) is a browser test, but it adds the contract's example events to the API's answer. No harness reports skill or memory events until milestone 3.
 
 Checks that are not tests of behaviour are allowed beside the seams, and each kind is named here:
