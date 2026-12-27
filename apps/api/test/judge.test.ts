@@ -288,7 +288,7 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('GET', address + '/results')).body).toMatchObject({
     scoreVersion: 2,
     excluded: change.excluded,
-    ...z.record(z.string(), z.unknown()).parse(after[1]?.results),
+    revised: { ...z.record(z.string(), z.unknown()).parse(after[1]?.results) },
   });
   const experimentId = address.split('/').at(-1);
   const list = z

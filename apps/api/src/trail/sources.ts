@@ -141,8 +141,26 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
         ),
       );
     }
-    case 'diagnosis':
-      return [];
+    case 'diagnosis': {
+      const diagnoses = await db.diagnosis.findMany({
+        where: { trial: { projectId } },
+        include: {
+          trial: { select: { taskVersion: { select: { task: { select: { name: true } } } } } },
+        },
+        orderBy: [{ trialId: 'asc' }, { number: 'asc' }],
+      });
+      const previous = new Map<string, string>();
+      return diagnoses.map((d) => {
+        const before = previous.get(d.trialId) ?? null;
+        previous.set(d.trialId, d.id);
+        return row(
+          kind,
+          { id: d.trialId, name: d.trial.taskVersion.task.name },
+          { ...d, savedById: d.byId, startedFromId: before, createdAt: d.at },
+          { cause: d.cause },
+        );
+      });
+    }
   }
 }
 export function find(rows: SourceVersion[], id: string) {

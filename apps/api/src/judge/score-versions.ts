@@ -60,6 +60,29 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
     throw new ConflictException('Wait for the original results.');
   const plan = planSchema.parse(experiment.plan);
   const selected = await scoringTasks(db, plan, input);
+  const needsFiles = Array.from(selected)
+    .filter(([, version]) => {
+      const task = readContent(version);
+      return task.criteria.length || task.checks.some((c) => !c.type.startsWith('final_answer'));
+    })
+    .map(([id]) => id);
+  const missing = await db.trial.findFirst({
+    where: {
+      run: { experimentId },
+      taskVersionId: { in: needsFiles },
+      leftOut: { array_contains: [{ what: 'changed_files' }] },
+    },
+    select: { leftOut: true },
+  });
+  if (missing)
+    throw new ConflictException(
+      'Changed files were left out by retainedFiles: ' +
+        z
+          .array(z.object({ what: z.string(), value: z.string() }))
+          .parse(missing.leftOut)
+          .find((o) => o.what === 'changed_files')?.value +
+        '. Rerun the task.',
+    );
   plan.tasks = plan.tasks.flatMap((t) => {
     const version = selected.get(t.taskVersionId);
     return version ? [{ ...t, taskVersionId: version.id }] : [];
@@ -101,6 +124,17 @@ export async function officialFigures(db: Db, ids: string[]) {
         select: { id: true, taskId: true },
       })
     : [];
+  const revised = await db.revisedResults.findMany({
+    where: { experimentId: { in: ids } },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    distinct: ['experimentId', 'scoreNumber'],
+  });
+  for (const r of revised) {
+    const current = versions.find((v) => v.experimentId === r.experimentId);
+    if (current?.number === r.scoreNumber) current.results = r.results;
+    else if (!current && r.scoreNumber === 1)
+      versions.push({ experimentId: r.experimentId, results: r.results, excluded: [], number: 1 });
+  }
   return new Map(
     versions.map((v) => {
       const omit = new Set(excludedSchema.parse(v.excluded).map((e) => e.taskId));
