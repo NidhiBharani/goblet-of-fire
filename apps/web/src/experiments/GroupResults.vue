@@ -35,6 +35,7 @@ const title = computed(() =>
 function label(id: string) {
   if (by.value === 'agent') return agentName(id);
   if (by.value === 'grader') {
+    if (id === 'rubric') return 'Rubric';
     const type = checkTypeSchema.safeParse(id);
     return type.success ? checkTypeNames[type.data] : id;
   }
