@@ -19,7 +19,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
-import { estimatePlan } from '@goblet/api/estimate';
+import { draftEstimate } from '@goblet/api/estimate';
 import { harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
@@ -187,7 +187,7 @@ const estimate = computed(() => {
   const earlier = Object.fromEntries(
     Object.entries(saved.trialAverages ?? {}).filter(([id]) => !changedIds.has(id)),
   );
-  return estimatePlan(draft.value.plan, changedVersions.value, earlier);
+  return draftEstimate(draft.value.plan, changedVersions.value, earlier);
 });
 const review = computed(() =>
   draft.value && parts.value

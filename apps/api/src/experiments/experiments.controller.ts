@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { filtersSchema, type TrialFilters } from '../trials/failures.schema.js';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -56,6 +57,7 @@ export const experimentInAddress: FindTarget = async (params, database) => {
   return { projectId, ...experiment };
 };
 
+@RecordedPages()
 @Controller('projects/:projectId/experiments')
 export class ExperimentsController {
   constructor(

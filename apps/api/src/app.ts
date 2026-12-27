@@ -1,5 +1,3 @@
-import { APP_INTERCEPTOR } from '@nestjs/core';
-import { DemoPages } from './platform/demo.js';
 import { ItemsController } from './platform/items.controller.js';
 import { SetupController } from './platform/setup.controller.js';
 import { RolesController } from './platform/roles.controller.js';
@@ -69,13 +67,7 @@ class AppModule {
         ExperimentLimitsModule,
         ExperimentsModule,
       ],
-      providers: [
-        { provide: APP_INTERCEPTOR, useClass: DemoPages },
-        ChatConfigs,
-        Chats,
-        PlatformCalls,
-        AdapterSettings,
-      ],
+      providers: [ChatConfigs, Chats, PlatformCalls, AdapterSettings],
       controllers: [
         HealthController,
         SetupController,

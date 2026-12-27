@@ -30,12 +30,55 @@ afterAll(async () => {
 
 const small = { main: ['Recall 01, second model only'] };
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { harnessBuildListSchema, configVersionListSchema } from '../src/configs/config.schema.js';
+import {
+  coverageSchema,
+  harnessBuildListSchema,
+  configVersionListSchema,
+} from '../src/configs/config.schema.js';
 import { gridAnswerSchema } from '../src/experiments/options.schema.js';
 
 const path = () => `/api/projects/${project}`;
 const versions = async () =>
   configVersionListSchema.parse((await engineer.call('GET', path() + '/config-versions')).body);
+test('a draft protects both configs and cannot start with an archived choice', async () => {
+  const address = await makeDraft(engineer, project, small, 'Keep both choices');
+  const draft = await readExperiment(engineer, address);
+  for (const id of [draft.plan.baselineId, draft.plan.compared[0]?.configVersionId]) {
+    const config = (await versions()).find((v) => v.versionId === id);
+    if (!config) throw new Error('Missing planned config');
+    const item = path() + '/items/config/' + config.configId;
+    expect((await admin.call('GET', path() + '/items?show=unused')).body).not.toContainEqual(
+      expect.objectContaining({ id: config.configId }),
+    );
+    const refused = await admin.call('DELETE', item);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({
+      dependents: containsRow({ kind: 'experiment', id: draft.id, name: 'Keep both choices' }),
+    });
+    expect((await admin.call('POST', item + '/archive')).status).toBe(201);
+    try {
+      const coverage = coverageSchema.parse(
+        (await admin.call('GET', path() + '/config-coverage')).body,
+      );
+      expect(coverage.versions.find((v) => v.versionId === id)?.modelState).toBe('approved');
+      const blocked = await readExperiment(engineer, address);
+      expect(blocked.review.ready).toBe(false);
+      expect(blocked.review.readiness).toContainEqual({
+        state: 'blocked',
+        text:
+          (id === draft.plan.baselineId ? 'The baseline' : 'Compared config Second model') +
+          ' is archived or deleted. Restore it or choose another config.',
+      });
+      expect(blocked.estimate).toBeNull();
+      expect((await engineer.call('POST', address + '/start', {})).status).toBe(409);
+    } finally {
+      await admin.call('POST', item + '/restore');
+    }
+    expect((await readExperiment(engineer, address)).review.ready).toBe(true);
+  }
+  await admin.call('DELETE', path() + '/items/experiment/' + draft.id);
+});
+
 test('a grid previews without writing, excludes the baseline and invalid values and reuses versions', async () => {
   const address = await makeDraft(engineer, project, small);
   const { plan } = await readExperiment(engineer, address);

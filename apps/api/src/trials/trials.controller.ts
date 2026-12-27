@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import {
   Body,
   Controller,
@@ -42,6 +43,7 @@ export class TrialsController {
     return this.trials.start(projectId, versions, caller.id);
   }
 
+  @RecordedPages()
   @Get(':trialId')
   @Needs('experiment.view', projectInAddress)
   async read(

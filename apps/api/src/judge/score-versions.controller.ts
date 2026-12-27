@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import {
   Body,
@@ -30,6 +31,7 @@ type Address = z.infer<typeof address>;
 export class ScoreVersionsController {
   constructor(@Inject(Database) private readonly db: Database) {}
 
+  @RecordedPages()
   @Get()
   @Needs('experiment.view', experimentInAddress)
   async list(

@@ -27,7 +27,7 @@ export const comparisonSchema = z.object({
 export type PlannedComparison = z.infer<typeof comparisonSchema>;
 
 const readinessSchema = z.object({
-  /** What is missing or blocked keeps an experiment from starting. Only a limit blocks. */
+  /** What is missing or blocked keeps an experiment from starting. */
   state: z.enum(['ready', 'missing', 'blocked', 'warning']),
   text: z.string(),
 });
@@ -157,18 +157,30 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   );
   const cap = plan.execution.spendingCap;
   const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+  const available = new Set(parts.configVersions.map((v) => v.versionId));
+  const unavailable = (name: string): ReadinessItem => ({
+    state: 'blocked',
+    text: name + ' is archived or deleted. Restore it or choose another config.',
+  });
+  const missing = plan.compared.filter((c) => !available.has(c.configVersionId));
   const unknown = parts.configVersions
     .filter((version) => selected.has(version.versionId) && !plan.prices[version.modelEntryId])
     .map((version) => version.model);
   const models = new Intl.ListFormat('en').format([...new Set(unknown)].sort());
   return [
     item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),
-    item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
-    item(
-      plan.compared.length > 0,
-      'Compared configs chosen',
-      'No config to compare with the baseline',
-    ),
+    plan.baselineId && !available.has(plan.baselineId)
+      ? unavailable('The baseline')
+      : item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
+    ...(missing.length
+      ? missing.map((c) => unavailable('Compared config ' + c.label))
+      : [
+          item(
+            plan.compared.length > 0,
+            'Compared configs chosen',
+            'No config to compare with the baseline',
+          ),
+        ]),
     item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
