@@ -1,10 +1,11 @@
+import { startGradingService } from './services.js';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { newPassword, sampleProject, Platform, usePasswordLink, Visitor } from './platform.js';
 import { privateDraftSchema } from '../src/tasks/task.schema.js';
 
 const manifest = `key: SUM-01
@@ -102,3 +103,40 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('one folder reports the unknown agent, invalid limits, network, duplicates and patterns together', async () => {
+  const grading = await startGradingService();
+  const platform = await Platform.start({ GRADING_URL: grading.url });
+  const { app, origin } = await platform.startApi();
+  try {
+    const admin = new Visitor(origin);
+    await usePasswordLink(admin, await platform.setUp(), newPassword());
+    const path = '/api/projects/' + (await sampleProject(admin)) + '/task-imports';
+    const bad = new FormData();
+    const yaml =
+      manifest
+        .replace('File analyst', 'Nobody')
+        .replace('minutes: 1', 'minutes: ten')
+        .replace('no_internet', 'limited') +
+      '  - { name: Total, type: final_answer_matches, pattern: "(" }\n';
+    bad.append('files', new Blob([yaml]), 'SUM-01/task.yaml');
+    bad.append('files', new Blob(['Add.']), 'SUM-01/prompt.md');
+    const result = await admin.upload(path, bad);
+    expect(result.status).toBe(422);
+    const { problems } = z
+      .object({ problems: z.array(z.object({ field: z.string(), message: z.string() })) })
+      .parse(result.body);
+    expect(problems.map((p) => p.field).sort()).toEqual([
+      'agent',
+      'allowedDomains',
+      'checks.1.pattern',
+      'checks.name',
+      'limits.minutes',
+    ]);
+    expect(problems.find((p) => p.field === 'agent')?.message).toBe('Unknown agent “Nobody”.');
+  } finally {
+    await app.close();
+    await platform.stop();
+    await grading.stop();
+  }
+}, 120000);
