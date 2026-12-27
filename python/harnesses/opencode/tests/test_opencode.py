@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from adapter_kit import Cancelled, Finished, Harness, Trials, check, read_manifests
-from contracts import SkillOffered, SkillUsed, ToolCall, ToolResult
+from contracts import MessageEvent, SkillOffered, SkillUsed, ToolCall, ToolResult
 
 OPENCODE = Harness(read_manifests()["opencode"])
 
@@ -78,3 +78,18 @@ def test_the_capability_map_agrees_with_the_runner(trials: Trials) -> None:
         assert declared[name]["reason"] == setting["reason"]
     assert not declared["memory_mode"]["supported"]
     assert "no built-in memory" in declared["memory_mode"]["reason"]
+
+
+def test_reads_instructions_without_loading_workspace_configuration(trials: Trials) -> None:
+    files = {
+        "AGENTS.md": "Give totals in whole dollars.",
+        "opencode.json": '{"enabled_providers": [], "permission": "deny"}',
+    }
+    run = trials.run(OPENCODE.manifest, trials.spec("What is the total?", files))
+    events = check(run, OPENCODE.manifest, Finished())
+
+    assert [(e.sender, e.text) for e in events if isinstance(e, MessageEvent)] == [
+        ("system", "Give totals in whole dollars."),
+        ("user", "What is the total?"),
+        ("assistant", "The total is 42."),
+    ]
