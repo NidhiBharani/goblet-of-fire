@@ -4,6 +4,7 @@ import { StatusService } from './status.service.js';
 
 @Module({
   controllers: [StatusController],
+  exports: [StatusService],
   providers: [StatusService],
 })
 export class StatusModule {}

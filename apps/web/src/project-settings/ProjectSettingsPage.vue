@@ -17,6 +17,8 @@ import StateBadge from '../ui/StateBadge.vue';
 import ReviewPolicyCard from '../reviews/ReviewPolicyCard.vue';
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 
+import ProjectBudget from './ProjectBudget.vue';
+import ExperimentDefaults from './ExperimentDefaults.vue';
 const router = useRouter();
 const session = useSession();
 const project = useProject();
@@ -60,11 +62,15 @@ function archive(id: string, restore: boolean) {
 </script>
 <template>
   <PageHead title="Project settings">
-    <span class="muted">Experiment limits and projects</span>
+    <span class="muted">Defaults, budget and limits for {{ project?.name }}</span>
     <template v-if="holds(session, 'project.manage')" #actions>
       <button class="button primary" @click="edit()">New project</button>
     </template>
   </PageHead>
+  <div v-if="project" :key="project.id + '-defaults'" class="columns even">
+    <ExperimentDefaults v-if="holds(session, 'project.manage')" :project-id="project.id" />
+    <ProjectBudget v-if="holds(session, 'budget.manage')" :project-id="project.id" />
+  </div>
   <ReviewPolicyCard
     v-if="project && holds(session, 'policy.edit')"
     :key="project.id"

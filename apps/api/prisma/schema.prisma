@@ -87,6 +87,7 @@ model SignInTries {
 }
 
 model Project {
+  demo Boolean @default(false)
   calibrations JudgeCalibration[]
   experimentDefaults Json?
   budgets ProjectBudget[]
@@ -129,7 +130,7 @@ model ProjectRole {
   account   Account @relation(fields: [accountId], references: [id])
   projectId String  @db.Uuid
   project   Project @relation(fields: [projectId], references: [id])
-  role      Role
+  role      String
 
   @@id([accountId, projectId, role])
   @@index([projectId])
@@ -191,6 +192,8 @@ model ModelEntry {
 }
 
 model Config {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   slug        String          @default(dbgenerated())
   id          String          @id @default(uuid(7)) @db.Uuid
   ownerId     String          @db.Uuid
@@ -237,6 +240,8 @@ model ConfigVersion {
 
 /// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
 model Agent {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   slug        String            @default(dbgenerated())
   id          String            @id @default(uuid(7)) @db.Uuid
   ownerId     String            @db.Uuid
@@ -265,6 +270,8 @@ enum Measure {
 }
 
 model Task {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   key         String
   reviewMode  String        @default("ai_and_human")
   drafts      TaskDraft[]
@@ -345,6 +352,8 @@ enum ExperimentState {
 }
 
 model Experiment {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   followsId String? @db.Uuid
   follows Experiment? @relation("FollowUp", fields:[followsId],references:[id],onDelete:Restrict)
   followUps Experiment[] @relation("FollowUp")
@@ -909,7 +918,7 @@ model Invitation {
   id          String           @id @default(uuid(7)) @db.Uuid
   email       String
   projectId   String?          @db.Uuid
-  role        Role?
+  role        String?
   invitedBy   String
   createdAt   DateTime         @default(now()) @db.Timestamptz(3)
   expiresAt   DateTime         @db.Timestamptz(3)
@@ -1019,6 +1028,8 @@ model SeedMemoryVersion {
 }
 
 model BehaviourProfile {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   ownerId     String                    @db.Uuid
   owner       Account                   @relation("ownerProfile", fields: [ownerId], references: [id])
   createdById String                    @db.Uuid
@@ -1348,6 +1359,38 @@ model RubricTest {
   consistency Json?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([versionId])
+}
+
+model CustomRole {
+  id String @id @default(uuid(7)) @db.Uuid
+  name String @unique
+  grants Json
+}
+
+model ActivityEntry {
+  id String @id @default(uuid(7)) @db.Uuid
+  at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  accountId String @db.Uuid
+  personName String
+  action String
+  targetKind String
+  targetId String? @db.Uuid
+  targetName String
+  projectId String? @db.Uuid
+  detail String @default("")
+
+  @@index([at,id])
+}
+
+model EmailOptOut {
+  accountId String @db.Uuid
+  kind String
+  @@id([accountId,kind])
+}
+
+model DemoPage {
+  path String @id
+  answer Json @db.Json
 }
 
 model ReportDecision {

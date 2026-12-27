@@ -30,6 +30,8 @@ export const resultsSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('being worked out') }),
   z.strictObject({
     state: z.literal('worked out'),
+    demo: z.boolean().optional(),
+    demoSource: z.string().optional(),
     recordedAtScore: z.object(forms).optional(),
     revised: z.object({ why: z.string(), at: z.string().nullable(), ...forms }).nullable(),
     reviews: reviewsSchema,
