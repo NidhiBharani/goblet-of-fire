@@ -12,7 +12,7 @@ export function reasonOverLimit(
   asked: number,
 ): string | undefined {
   if (asked <= limits[limit]) return undefined;
-  const shown = (value: number) => value.toLocaleString('en', { maximumFractionDigits: 10 });
+  const shown = (value: number) => value.toLocaleString('en', { maximumSignificantDigits: 17 });
   return `${limitNames[limit]}: ${shown(asked)} asked for, at most ${shown(limits[limit])}, set by ${whoSet(lastSet, limit)}`;
 }
 

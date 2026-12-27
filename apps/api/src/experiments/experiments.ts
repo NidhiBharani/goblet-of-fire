@@ -240,17 +240,19 @@ export class Experiments {
     { plan, configChanges }: Draft,
     limits: LimitsInForce,
   ): Promise<void> {
-    const overLimits = async (one: Plan) =>
-      findOverLimits(one, await readPlannedConfigs(this.database, one), limits);
-    const known = new Set((await overLimits(before)).map(({ text }) => text));
-    // What a change puts in place of a version is checked with the change.
-    const changed = new Set(configChanges.map((one) => one.configVersionId));
-    const unchanged: Plan = {
-      ...plan,
-      baselineId: changed.has(plan.baselineId ?? '') ? null : plan.baselineId,
-      compared: plan.compared.filter(({ configVersionId }) => !changed.has(configVersionId)),
-    };
-    const added = (await overLimits(unchanged)).filter(({ text }) => !known.has(text));
+    // Existing versions are immutable. What replaces one is checked with the config change.
+    const known = new Set([
+      before.baselineId,
+      ...before.compared.map(({ configVersionId }) => configVersionId),
+      ...configChanges.map(({ configVersionId }) => configVersionId),
+    ]);
+    const configs = await readPlannedConfigs(this.database, plan);
+    const added = findOverLimits(
+      plan,
+      configs.filter(({ versionId }) => !known.has(versionId)),
+      limits,
+      before.execution,
+    );
     if (added.length > 0) {
       throw new BadRequestException(added.map(({ text }) => `${text}.`).join(' '));
     }

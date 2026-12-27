@@ -28,10 +28,11 @@ export function findOverLimits(
   { baselineId, compared, execution }: Plan,
   configVersions: ConfigVersionAnswer[],
   limits: LimitsInForce,
+  before?: Execution,
 ): OverLimit[] {
   const planned = new Set([baselineId, ...compared.map(({ configVersionId }) => configVersionId)]);
   return [
-    ...executionOverLimits(execution, limits),
+    ...executionOverLimits(execution, limits, before),
     ...configVersions
       .filter(({ versionId }) => planned.has(versionId))
       .flatMap(({ name, number, settings }): OverLimit[] => {
@@ -43,15 +44,21 @@ export function findOverLimits(
 }
 
 /** Those of the execution settings alone. */
-export function executionOverLimits(execution: Execution, limits: LimitsInForce): OverLimit[] {
+function executionOverLimits(
+  execution: Execution,
+  limits: LimitsInForce,
+  before?: Execution,
+): OverLimit[] {
   const over = (setting: OverLimit['setting'], text: string | undefined): OverLimit[] =>
     text === undefined ? [] : [{ setting, text }];
   return [
-    ...held.flatMap(([setting, limit]) =>
-      over(setting, reasonOverLimit(limits, limit, execution[setting])),
-    ),
-    ...execution.addresses.flatMap((address) =>
-      over('addresses', reasonNotListed(limits, address)),
-    ),
+    ...held
+      .filter(([setting]) => execution[setting] !== before?.[setting])
+      .flatMap(([setting, limit]) =>
+        over(setting, reasonOverLimit(limits, limit, execution[setting])),
+      ),
+    ...execution.addresses
+      .filter((address) => !before?.addresses.includes(address))
+      .flatMap((address) => over('addresses', reasonNotListed(limits, address))),
   ];
 }

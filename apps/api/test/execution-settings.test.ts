@@ -296,6 +296,16 @@ test('a lowered token limit marks the drafts whose configs are above it', async 
   });
 });
 
+test('a change above a lowered limit is refused even when it looks the same rounded', async () => {
+  const draft = await makeDraft(engineer, project, { ...small, execution: { memoryGb: 6 } });
+  await setLimits({ memoryGb: 5 });
+
+  expect(await change(engineer, draft, { memoryGb: 6.00000000001 })).toMatchObject({
+    status: 400,
+    body: { message: 'Memory in GB: 6.00000000001 asked for, at most 5, set by Mara.' },
+  });
+});
+
 test('a running experiment above a lowered limit keeps its terms and gets no mark', async () => {
   const running = await makeDraft(engineer, project, { ...small, execution: { memoryGb: 6 } });
   await engineer.call('POST', `${running}/start`);
