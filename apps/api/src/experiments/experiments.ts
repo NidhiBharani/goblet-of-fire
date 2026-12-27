@@ -15,7 +15,6 @@ import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readTaskVersions } from '../tasks/task-versions.js';
-import { reasonTooWide } from '../tasks/widest-policy.js';
 import {
   LARGEST_SEED,
   LONGEST_NAME,
@@ -254,18 +253,9 @@ export class Experiments {
       isLocked: false,
     });
     const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
-    const taskVersions = await database.taskVersion.findMany({
-      where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
-      include: { task: true },
-    });
-    const tooWide = taskVersions.flatMap(({ task, networkPolicy }) => {
-      const reason = reasonTooWide(networkPolicy, this.settings.widestNetworkPolicy);
-      return reason === undefined ? [] : [`${task.name} ${reason}`];
-    });
-    if (ready && tooWide.length === 0 && trialCount <= MOST_TRIALS) return;
+    if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...missing.map((text) => `${text}.`),
-      ...tooWide,
       ...(trialCount > MOST_TRIALS
         ? [
             `It has ${trialCount.toLocaleString('en')} trials, and at most ${MOST_TRIALS.toLocaleString('en')} can start at once.`,

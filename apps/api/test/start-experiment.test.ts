@@ -277,7 +277,11 @@ test('a task that needs a wider network than the platform allows keeps the plan 
         'The plan is not ready. Address probe, limited needs the network policy Limited, and the widest this platform allows is No internet.',
     },
   });
-  expect(await readExperiment(engineer, address)).toMatchObject({ state: 'draft' });
+  // The plan says so before anyone tries.
+  expect(await readExperiment(engineer, address)).toMatchObject({
+    state: 'draft',
+    review: { ready: false },
+  });
 });
 
 test('a plan with more trials than can be written at once is refused', async () => {
