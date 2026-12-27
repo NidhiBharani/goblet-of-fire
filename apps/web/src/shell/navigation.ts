@@ -22,7 +22,7 @@ interface NavigationItem {
   icon: Component;
   /** The screen's address. An item without one is shown as not available until its screen exists. */
   to?: string;
-  /** Other addresses whose pages belong to this screen. */
+  /** Other addresses whose pages belong to this screen, unless the person has a screen for them. */
   covers?: string[];
   /** The address is within the project the person is in. */
   inProject?: true;
@@ -101,6 +101,7 @@ export const navigation: NavigationGroup[] = [
         label: 'Tasks',
         icon: ListChecks,
         to: '/tasks',
+        covers: ['/reviews'],
         inProject: true,
         permission: 'task.view',
       },

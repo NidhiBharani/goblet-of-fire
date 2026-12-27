@@ -309,6 +309,25 @@ test('checks that never fail and unverifiable file links are findings alongside 
       { check: 'alignment', reason: 'No grader scores “provide a date”.' },
     ],
   });
+  // The reviewer links what the platform could not, and keeps what was already decided.
+  const path = base + '/reviews/' + id.parse(result.body).id;
+  const reviewer = await platform.reviewer();
+  const { findings } = z
+    .object({ findings: z.array(id.extend({ reason: z.string() })) })
+    .parse(result.body);
+  const unscored = findings.find((f) => f.reason.startsWith('No grader scores'))?.id ?? '';
+  await reviewer.call('PUT', path + '/findings/' + unscored, keep);
+  const link = { id: 'Policy exists', kind: 'check', words: 'Use policy.md' };
+  expect((await admin.call('POST', path + '/links', link)).status).toBe(403);
+  expect(
+    (await reviewer.call('POST', path + '/links', { ...link, words: 'Read policy.md' })).body,
+  ).toMatchObject({ message: 'These words are not in the prompt. Copy them exactly.' });
+  expect((await reviewer.call('POST', path + '/links', link)).body).toMatchObject({
+    links: [{ file: 'policy.md' }, { file: null, words: 'Use policy.md' }],
+    findings: [{ check: 'scoring' }, { id: unscored, decision: 'keep' }],
+  });
+  const linked = await reviewer.call('POST', path + '/links', { ...link, words: 'provide a date' });
+  expect(z.object({ findings: z.array(id) }).parse(linked.body).findings).toHaveLength(1);
 });
 async function assignModel() {
   const judges = z
@@ -351,7 +370,12 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
     0.01,
   );
   const retry = await scripted('RETRY', 'retry');
-  expect(await wait(await send(retry.version), 'ai_failed')).toMatchObject({ outcome: null });
+  expect(await wait(await send(retry.version), 'ai_failed')).toMatchObject({
+    outcome: null,
+    ai: {
+      failure: 'The model did not answer in the form a review needs. Trying again may help.',
+    },
+  });
   expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
   expect(await wait(await send(retry.version), 'finished')).toMatchObject({ outcome: 'accepted' });
 });
@@ -637,6 +661,71 @@ test('the author can edit a requested change from a check in a private draft', a
   ).toMatchObject({ content: { sessions: [{ prompt: 'Give 42 USD' }] } });
   expect((await admin.call('GET', path)).body).toMatchObject({
     task: { sessions: [{ prompt: 'Give 42' }] },
+  });
+  const seen = (await platform.engineer.call('GET', path)).body;
+  expect(seen).toMatchObject({
+    answersHidden: true,
+    answers: [],
+    outcomes: [
+      { check: 'prompt', outcome: 'change_requested' },
+      { check: 'scoring', outcome: 'approved' },
+      { check: 'alignment', outcome: 'approved' },
+    ],
+  });
+  expect(JSON.stringify(seen)).not.toContain('Specify units');
+});
+test('two changes to the same words are applied one at a time, and the next version shows what changed', async () => {
+  const { task, version, versionId } = await create('SAME-WORDS', 'human_only');
+  await validate(version);
+  const reviewerId = await reviewerFor(task);
+  const path = await send(version, reviewerId);
+  const reviewer = await platform.reviewer();
+  await reviewer.call('PUT', path + '/answers/prompt', change);
+  const added = await reviewer.call('POST', path + '/findings', {
+    check: 'prompt',
+    reason: 'Name the currency',
+    suggestion: { part: 'question', old: 'Give 42', new: 'Give 42 euros' },
+  });
+  for (const key of ['scoring', 'alignment'])
+    await reviewer.call('PUT', path + '/answers/' + key, keep);
+  await reviewer.call('POST', path + '/finish');
+  const second = '/findings/' + firstFinding(added.body);
+  const dollars = {
+    path: '/answers/prompt',
+    part: 'question',
+    old: 'Give 42',
+    new: 'Give 42 dollars',
+  };
+  await admin.call('POST', path + '/answers/prompt/apply', {});
+  expect(z.object({ applied: z.unknown() }).parse((await admin.call('GET', path)).body)).toEqual({
+    applied: [dollars],
+  });
+  expect((await admin.call('POST', path + second + '/apply', {})).body).toMatchObject({
+    content: { sessions: [{ prompt: 'Give 42 euros' }] },
+  });
+  expect((await admin.call('GET', path)).body).toMatchObject({
+    applied: [dollars, { path: second, new: 'Give 42 euros' }],
+  });
+  const next = z.object({ versionId: z.string() }).parse(
+    (
+      await admin.call('POST', task + '/versions', {
+        note: 'Currency',
+        basedOnVersionId: versionId,
+      })
+    ).body,
+  );
+  const saved = base + '/task-versions/' + next.versionId;
+  await validate(saved);
+  expect((await admin.call('GET', await send(saved, reviewerId))).body).toMatchObject({
+    previousId: null,
+    previousNumber: 1,
+    changes: [
+      {
+        part: 'question',
+        old: { sessions: [{ prompt: 'Give 42' }] },
+        new: { sessions: [{ prompt: 'Give 42 euros' }] },
+      },
+    ],
   });
 });
 

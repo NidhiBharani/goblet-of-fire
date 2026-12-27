@@ -23,7 +23,7 @@ import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { lockTask, readContent } from '../tasks/versions.js';
-import { alignment, applyChange, carry, scoring } from './checks.js';
+import { addLink, alignment, applyRequested, carry, scoring } from './checks.js';
 import {
   assign,
   send,
@@ -32,6 +32,7 @@ import {
   reasonSchema,
   answerSchema,
   messageSchema,
+  link,
   problem,
   checkSchema,
   type ReviewCheck,
@@ -283,6 +284,19 @@ export class ReviewsController {
       record.answers.push({ check, ...input });
     });
   }
+  @Post('reviews/:reviewId/links')
+  @Needs('task.review', target)
+  link(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: link }) input: z.infer<typeof link>,
+  ) {
+    return this.change(p, caller, async (r, record, tx) => {
+      await open(tx, r, caller);
+      const version = await tx.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
+      addLink(readContent(version), record, input);
+    });
+  }
   @Post('reviews/:reviewId/findings')
   @Needs('task.review', target)
   add(
@@ -385,7 +399,16 @@ export class ReviewsController {
       const original =
         draft?.content ??
         readContent(await tx.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } }));
-      const content = toJson(applyChange(original, { ...s, new: input?.replacement ?? s.new }));
+      // A draft begun anew holds none of the changes.
+      if (!draft) record.applied = [];
+      const content = toJson(
+        applyRequested(original, record, {
+          ...s,
+          path: f ? '/findings/' + f.id : '/answers/' + (p.check ?? ''),
+          new: input?.replacement ?? s.new,
+        }),
+      );
+      await persist(tx, r, record);
       return tx.taskDraft.upsert({
         where,
         create: { ...key, content, source: 'written', basedOnVersionId: r.versionId },
