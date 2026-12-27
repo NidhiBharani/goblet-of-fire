@@ -19,7 +19,11 @@ function label(id: string) {
 function duration(seconds: number) {
   const total = Math.ceil(seconds);
   return (
-    [Math.floor(total / 3600) + ' h', Math.floor((total % 3600) / 60) + ' min', (total % 60) + ' s']
+    [
+      String(Math.floor(total / 3600)) + ' h',
+      String(Math.floor((total % 3600) / 60)) + ' min',
+      String(total % 60) + ' s',
+    ]
       .filter((part) => !part.startsWith('0 '))
       .join(' ') || '0 s'
   );

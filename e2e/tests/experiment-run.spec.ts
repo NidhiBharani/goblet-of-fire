@@ -10,12 +10,19 @@ const region = (page: Page, name: string) => page.getByRole('region', { name });
 /** Signs in, makes a draft that compares a config with the House config, and saves it. */
 async function saveDraft(
   page: Page,
-  draft: { compared: string; agent: string; tasks: string[]; trials: number; cap?: number },
+  draft: {
+    compared: string;
+    agent: string;
+    tasks: string[];
+    trials: number;
+    cap?: number;
+    name?: string;
+  },
 ): Promise<void> {
   const { compared, agent, tasks: names, trials } = draft;
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByLabel('Name').fill(compared);
+  await page.getByLabel('Name').fill(draft.name ?? compared);
   await page.getByRole('button', { name: 'New experiment' }).click();
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 
@@ -201,4 +208,61 @@ test('the Run tab records the proxy pause and time away through automatic recove
   await expect(events.getByRole('row').filter({ hasText: 'Resumed' })).toContainText(
     /Proxy link away for \d+ s/,
   );
+});
+
+test('a repeat previews its versions, requires acceptance and links both experiments', async ({
+  page,
+}) => {
+  await saveDraft(page, {
+    name: 'Original recall',
+    compared: 'Second model',
+    agent: 'Shop assistant',
+    tasks: ['Recall 01, second model only'],
+    trials: 1,
+  });
+  await page.getByRole('button', { name: 'Lock plan and run' }).click();
+  await expect(page).toHaveURL(/\/run$/);
+  await waitUntilCompleted(page);
+  const original = page.url();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'admin');
+  const limits = region(page, 'Experiment limits');
+  const changeLimit = async (value: string) => {
+    await limits.getByLabel('Concurrent trials').fill(value);
+    await limits.getByRole('button', { name: 'Save limits' }).click();
+    await expect(limits.getByRole('status')).toContainText('Saved as version');
+  };
+  const settings = page.getByRole('link', { name: 'Project settings' });
+  await settings.click();
+  const previous = await limits.getByLabel('Concurrent trials').inputValue();
+  try {
+    await changeLimit('2');
+    await page.goto(original);
+    const validity = page.getByRole('link', { name: 'Validity' });
+    await validity.click();
+    const card = region(page, 'Reproduce run');
+    await expect(card).toContainText('Harness build');
+    await expect(card).toContainText('Model entry');
+    await expect(card).toContainText('Recall 01, second model only v1');
+    await expect(card).toContainText('Cost estimate');
+    await expect(card).toContainText('Not matched');
+    const difference = '4 asked for, at most 2';
+    await expect(card).toContainText(difference);
+    const confirm = card.getByRole('button', { name: 'Confirm and run again' });
+    await expect(confirm).toBeDisabled();
+    await card.getByLabel('Accept the listed changes').check();
+    await confirm.click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Repeat of Original recall' }),
+    ).toBeVisible();
+    await waitUntilCompleted(page);
+    await validity.click();
+    await expect(card).toContainText(difference);
+    await page.getByRole('link', { name: 'Original recall', exact: true }).click();
+    await expect(card.getByRole('link', { name: 'Repeat of Original recall' })).toBeVisible();
+    await expect(card).toContainText(difference);
+  } finally {
+    await settings.click();
+    await changeLimit(previous);
+  }
 });
