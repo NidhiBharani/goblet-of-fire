@@ -83,17 +83,17 @@ textarea {
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background: var(--bg);
 }
 
-.button.primary {
+.button.primary:not(:disabled) {
   color: var(--on-solid);
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.button.primary:hover {
+.button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 
@@ -335,7 +335,9 @@ button.link {
   font-family: var(--font-mono);
 }
 
+/* Positioned, so that a hidden text in a heading scrolls with its table and does not widen the page. */
 .scroll {
+  position: relative;
   overflow-x: auto;
 }
 
@@ -446,6 +448,14 @@ tbody th .muted {
 :is(th, td).number {
   text-align: right;
   white-space: nowrap;
+}
+
+/* The name of what a `details` opens. */
+summary {
+  width: fit-content;
+  max-width: 100%;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 /* The words of a chart or an icon, for a screen reader alone. */
