@@ -162,7 +162,9 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(figure(page, 'Qwen')).toHaveText('90.9%');
   await expect(page).toHaveURL(new RegExp(`${address}/results$`));
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  const row = page.getByRole('row').filter({ hasText: 'Verdict' }).filter({ hasText: 'Engineer' });
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'Verdict', exact: true }) });
   await expect(row).toContainText('Better');
   await leftOut.click();
   await expect(row).toContainText('Left out · 2 awaiting diagnosis');
@@ -569,7 +571,9 @@ test('a suggestion remains separate from the failure category until accepted', a
     .click();
   await region(page, 'Trials').getByRole('link', { name: 'Trial 1' }).click();
   await expect(region(page, 'Failure category')).toContainText('Wrong tool');
-  await expect(region(page, 'Grader results').getByText('Reference solution')).toBeVisible();
+  await expect(
+    region(page, 'Grader results').getByText('Reference solution', { exact: true }),
+  ).toBeVisible();
 });
 
 test('an engineer compares runs, publishes evidence and shares that version with a decision maker', async ({

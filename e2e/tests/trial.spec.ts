@@ -58,6 +58,9 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await expect(graders).toContainText('all graders must pass');
   await expect(graders).toContainText('Score 100');
   await expect(graders).not.toContainText('Reference solution');
+  await expect(page.getByRole('region', { name: 'Changed files' })).toContainText(
+    'planted.txt Created',
+  );
   const rows = rowsOf(page);
   const kinds = [
     'Session 1 started',
