@@ -1,0 +1,5 @@
+{
+  "extends": "../../../apps/api/tsconfig.json",
+  "compilerOptions": { "rootDir": "../../..", "noEmit": true },
+  "include": ["tests/*.ts", "../../../apps/api/node_modules/vitest/globals.d.ts"]
+}
