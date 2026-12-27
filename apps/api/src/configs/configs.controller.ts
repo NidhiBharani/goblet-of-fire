@@ -1,4 +1,5 @@
 import { requireBuild } from '../adapters/builds.js';
+import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { AdapterSettings } from './adapter-settings.js';
 import { compareConfigs } from './config-difference.js';
 import { saveConfigChanges } from './save-config-changes.js';
@@ -107,9 +108,10 @@ export class ConfigsController {
       change.settings.tokenBudget,
     );
     if (over) throw new BadRequestException(over);
-    const saved = await this.database.$transaction((tx) =>
-      saveConfigChanges(tx, [change], caller.id),
-    );
+    const saved = await this.database.$transaction(async (tx) => {
+      refuseInvalid(await checkConfig(tx, change));
+      return saveConfigChanges(tx, [change], caller.id);
+    });
     return this.read(projectId, saved.get(configVersionId) ?? configVersionId);
   }
 
@@ -136,8 +138,8 @@ export class ConfigsController {
     if (!isId(from) || !isId(to)) throw new BadRequestException('Choose two config versions.');
     const [one, other] = await Promise.all([this.read(projectId, from), this.read(projectId, to)]);
     return compareConfigs(one, other, [
-      ...this.adapters.forcedSettings(other.harness, one.settings),
-      ...this.adapters.forcedSettings(one.harness, other.settings),
+      ...(await this.adapters.forcedSettings(this.database, other.harness, one.settings)),
+      ...(await this.adapters.forcedSettings(this.database, one.harness, other.settings)),
     ]);
   }
 

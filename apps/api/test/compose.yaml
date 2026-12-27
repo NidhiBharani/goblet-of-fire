@@ -1,6 +1,9 @@
 # Added to compose.yaml by tests that run the whole platform: ports for what the tests call, each on
 # a port Docker picks, and stand-in sites, so that no test needs the internet.
 services:
+  orchestrator:
+    environment:
+      GATEWAY_CONTROL_URL: ${TEST_CONTROL_URL:-http://gateway-control:3001}
   api:
     ports: ['127.0.0.1::3000']
   postgres:

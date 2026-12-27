@@ -1,3 +1,5 @@
+import { prepareModels } from '../models/versions.js';
+import { importCapabilities } from '../capabilities/entries.js';
 import { writePasswordLink } from '../accounts/password-links.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -28,12 +30,14 @@ export async function setUp(settings: Settings, { newLink, write }: SetupOptions
       const admin = await prepareFirstAdmin(transaction, settings, newLink);
       const { harnessesFolder } = settings;
       await registerBuilds(transaction, harnessesFolder);
+      await importCapabilities(transaction, harnessesFolder);
       const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
         await prepareTestConfigs(transaction, sample.id, admin.id);
         await prepareTestExperiments(transaction, sample.id, admin.id);
       }
+      await prepareModels(transaction);
       const password = settings.testAccountsPassword;
       if (password === undefined) return admin.lines;
       const lines = await prepareTestAccounts(transaction, {

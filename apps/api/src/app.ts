@@ -1,3 +1,7 @@
+import { PlatformCalls } from './models/platform-calls.js';
+import { AssignmentsController } from './models/assignments.controller.js';
+import { ProxyLinkController } from './models/proxy-link.js';
+import { ModelsController } from './models/models.controller.js';
 import 'reflect-metadata';
 import { AdapterSettings } from './configs/adapter-settings.js';
 import {
@@ -11,6 +15,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { AgentsController } from './agents/agents.controller.js';
 import { AdaptersController } from './adapters/adapters.controller.js';
+import { CapabilitiesController } from './capabilities/capabilities.controller.js';
 import { ConfigPartsController } from './configs/config-parts.controller.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -33,7 +38,6 @@ class AppModule {
   static with(settings: Settings, controllers: Type[]): DynamicModule {
     return {
       module: AppModule,
-      providers: [AdapterSettings],
       imports: [
         SettingsModule.with(settings),
         DatabaseModule,
@@ -44,6 +48,7 @@ class AppModule {
         ExperimentLimitsModule,
         ExperimentsModule,
       ],
+      providers: [PlatformCalls, AdapterSettings],
       controllers: [
         HealthController,
         ProjectsController,
@@ -52,6 +57,10 @@ class AppModule {
         SeedMemoriesController,
         SkillsController,
         AgentsController,
+        ModelsController,
+        AssignmentsController,
+        ProxyLinkController,
+        CapabilitiesController,
         ConfigsController,
         ConfigPartsController,
         AdaptersController,

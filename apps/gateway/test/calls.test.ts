@@ -219,3 +219,11 @@ function readEvents(stream: string): unknown[] {
     .map((event) => event.replace(/^data: /, ''))
     .map((data): unknown => (data === '[DONE]' ? 'end' : JSON.parse(data)));
 }
+
+test('sends thinking effort under the entry’s parameter and records the outgoing value', async () => {
+  const attempt = await gateway.issue({ settings, thinking_param: 'effort_level' });
+  await attempt.ask('default', { ...callersOwn, effort_level: 'none' });
+  expect(gateway.tries[0]?.body).toMatchObject({ effort_level: 'high' });
+  expect(gateway.tries[0]?.body).not.toHaveProperty('reasoning_effort');
+  expect(await attempt.record()).toMatchObject({ calls: [{ settings_sent: settings }] });
+});

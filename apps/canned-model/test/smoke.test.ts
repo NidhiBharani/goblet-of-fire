@@ -176,3 +176,25 @@ test('answers by the model name asked for, where the script says so', async () =
     body: { error: { code: 'script_ended' } },
   });
 });
+
+test('lists the proxy names and the real models, limits and prices behind them', async () => {
+  const origin = await app.getUrl();
+  expect(await (await fetch(origin + '/v1/models')).json()).toHaveProperty(
+    'data',
+    expect.arrayContaining([expect.objectContaining({ id: 'mistral-large-4' })]),
+  );
+  const modelInfo: unknown = expect.objectContaining({
+    max_input_tokens: 1048576,
+    input_cost_per_token: 0.000002,
+  });
+  expect(await (await fetch(origin + '/model/info')).json()).toHaveProperty(
+    'data',
+    expect.arrayContaining([
+      expect.objectContaining({
+        model_name: 'mistral-large-4',
+        litellm_params: { model: 'mistral/mistral-large-4' },
+        model_info: modelInfo,
+      }),
+    ]),
+  );
+});

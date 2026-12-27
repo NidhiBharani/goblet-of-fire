@@ -131,6 +131,7 @@ function countsAs(result: TrialResult): ComparedTrial['result'] {
       return 'awaiting_diagnosis';
     case 'not_scored_provider_fault':
     case 'not_scored_container_fault':
+    case 'not_scored_settings_mismatch':
       return 'not_scored';
     case 'failed_wrong_result':
     case 'failed_out_of_budget':

@@ -1,3 +1,4 @@
+import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
@@ -21,6 +22,8 @@ import { TrialGrader } from './trial-grader.js';
 const withVersions = {
   run: { select: { experimentId: true } },
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
+  modelEntryVersion: { select: { capabilities: true } },
+  pairEntry: { select: { entry: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
 } satisfies Prisma.TrialInclude;
@@ -149,7 +152,9 @@ export class TrialRunner {
   ): Promise<void> {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
-    const next = notScored && number <= platformFaultRetries ? 'queued' : state;
+    // A setting that did not arrive would not arrive the next time either.
+    const retryable = notScored && result !== 'not_scored_settings_mismatch';
+    const next = retryable && number <= platformFaultRetries ? 'queued' : state;
     await this.states.moveWith(
       trialId,
       next,
@@ -206,10 +211,17 @@ function reachOf({ taskVersion }: TrialToRun, { addresses }: TrialTerms): Reach 
 function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): AttemptToRun {
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
+  const family =
+    trial.modelEntryVersion && familySchema.parse(trial.modelEntryVersion.capabilities);
+  const pair = trial.pairEntry && pairSchema.parse(trial.pairEntry.entry);
   return {
     id,
     trialId: trial.id,
     image: configVersion.harnessBuild.image,
+    thinkingParam:
+      pair?.settings.thinking_effort?.param ??
+      family?.settings.thinking_effort?.param ??
+      'reasoning_effort',
     reach: reachOf(trial, terms),
     limits: limitsUnder(terms),
     spec: {

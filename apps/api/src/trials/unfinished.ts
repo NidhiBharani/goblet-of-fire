@@ -29,6 +29,14 @@ export const handedOver = {
 export const notScored = {
   state: 'fault',
   attempts: {
-    every: { ending: { in: ['not_scored_provider_fault', 'not_scored_container_fault'] } },
+    every: {
+      ending: {
+        in: [
+          'not_scored_provider_fault',
+          'not_scored_container_fault',
+          'not_scored_settings_mismatch',
+        ],
+      },
+    },
   },
 } satisfies Prisma.TrialWhereInput;

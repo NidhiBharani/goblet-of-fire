@@ -1,3 +1,8 @@
+import { newPassword, versionsToRun } from './platform.js';
+import { modelSchema } from '../src/models/models.schema.js';
+import { configVersionSchema } from '../src/configs/config.schema.js';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { parseTraceEvent } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
@@ -7,7 +12,7 @@ import { WholePlatform } from './whole-platform.js';
 let platform: WholePlatform;
 
 beforeAll(async () => {
-  platform = await WholePlatform.start({ RETRY_WAIT_SECONDS: '0.1' });
+  platform = await WholePlatform.start({ RETRY_WAIT_SECONDS: '0.1', SECRETS_KEY: newPassword() });
 });
 
 afterAll(async () => {
@@ -103,4 +108,147 @@ test('trials from before the table have their rows after the migration', async (
     expect(await platform.readTrial(trial.id)).toEqual(trial);
     expect(await platform.readModelCallRows(trial.id)).toEqual(callsInTraces(trial));
   }
+});
+
+test('trial calls after a gateway restart use the saved link and versioned effort parameter, and flag a changed real model', async () => {
+  const { admin, project } = platform;
+  const address = '/api/projects/' + project;
+  const { configVersionId } = await versionsToRun(admin, project, 'Order total', 'Fewer steps');
+  const config = configVersionSchema.parse(
+    (await admin.call('GET', address + '/config-versions/' + configVersionId)).body,
+  );
+  const path = '/api/model-entries/' + config.modelEntryId;
+  const read = async () => modelSchema.parse((await admin.call('GET', path)).body);
+  const current = (await read()).currentVersion;
+  const content = current.content;
+  content.realModel = 'deepseek-v4-pro';
+  const effort = content.capabilities.settings.thinking_effort;
+  if (!effort) throw new Error('No thinking setting');
+  effort.param = 'effort_level';
+  expect(
+    (
+      await admin.call('POST', path + '/versions', {
+        reason: 'Check the provider parameter',
+        content,
+        baseVersionId: current.id,
+      })
+    ).status,
+  ).toBe(201);
+  const draft = await makeDraft(admin, project, { baseline: 'Fewer steps', main: ['Order total'] });
+  const { plan, name } = await readExperiment(admin, draft);
+  expect(
+    (
+      await admin.call('PUT', draft, {
+        plan,
+        name,
+        configChanges: [
+          {
+            configVersionId,
+            harnessBuildId: config.harnessBuildId,
+            modelEntryId: config.modelEntryId,
+            settings: { ...config.settings, thinkingEffort: 'high' },
+            reason: 'Use high effort',
+          },
+        ],
+      })
+    ).status,
+  ).toBe(200);
+
+  // An ordinary proxy that only accepts the new spelling and passes the request to the canned model.
+  await platform.compose(
+    'exec',
+    '-d',
+    'canned-model',
+    'node',
+    '--eval',
+    `
+ const http=require('node:http');
+ http.createServer(async(req,res)=>{
+ const chunks=[];
+ for await(const part of req)chunks.push(part);
+ const body=Buffer.concat(chunks);
+ const data=JSON.parse(body);
+ if(data.effort_level!=='high'||data.reasoning_effort||!req.headers.authorization){res.writeHead(400).end('{}');return}
+ const upstream=http.request('http://127.0.0.1:3000'+req.url,{method:'POST',headers:req.headers},answer=>{
+ res.writeHead(answer.statusCode,answer.headers);answer.pipe(res);
+ });
+ upstream.end(body);
+ }).listen(3003);
+ `,
+  );
+  const change = { address: 'http://canned-model:3003/v1', key: newPassword() };
+  const running = await platform.startTrial('Rate limit');
+  await platform.waitForTrial(
+    running,
+    (t) => t.state === 'running' && t.attempts[0]?.trace.length !== 0 && !!t.attempts.length,
+  );
+  expect((await admin.call('PUT', '/api/proxy-link', change)).status).toBe(409);
+  expect((await admin.call('PUT', '/api/proxy-link', { ...change, confirmed: true })).status).toBe(
+    200,
+  );
+  await platform.waitForEnd(running);
+  await platform.waitUntilClean();
+  await platform.compose('restart', 'gateway');
+  await platform.compose('up', '--no-deps', '--wait', 'gateway');
+  const trial = await platform.runTrial('Priced calls', 'Fewer steps');
+  expect(trial.result).toBe('passed');
+  expect(trial.modelEntryVersion?.realModel).toBe('deepseek-v4-pro');
+  const updated = await read();
+  expect(updated.warning).toContain('canned-1201');
+  expect(updated.currentVersion.savedById).toBeNull();
+  expect(updated.currentVersion.content.realModel).toBe('canned-1201');
+  expect(
+    (
+      await admin.call('PUT', '/api/proxy-link', {
+        address: 'http://canned-model:3000/v1',
+        key: newPassword(),
+      })
+    ).status,
+  ).toBe(200);
+});
+
+test('a call issued with a different output limit is recorded, excluded from scoring and never retried', async () => {
+  // Change one setting in transit on control. The real gateway applies and records it as usual.
+  await platform.compose(
+    'exec',
+    '-d',
+    'canned-model',
+    'node',
+    '--eval',
+    `
+ const http=require('node:http');
+ http.createServer(async (req,res)=>{
+   const chunks=[];
+   for await(const part of req)chunks.push(part);
+   const method=req.method;
+   let body;
+   if(method==='POST'){
+     const terms=JSON.parse(Buffer.concat(chunks));
+     if(terms.settings.model==='deepseek-v4-pro')terms.settings.max_output_tokens=333;
+     body=JSON.stringify(terms);
+   }
+   const answer=await fetch('http://gateway-control:3001'+req.url,{method,body,headers:{'content-type':'application/json'}});
+   res.writeHead(answer.status,{'content-type':'application/json'}).end(await answer.text());
+ }).listen(3002);
+ `,
+  );
+  await platform.restart({ TEST_CONTROL_URL: 'http://canned-model:3002' });
+  const draft = await makeDraft(platform.admin, platform.project, { main: ['Order total'] });
+  expect((await platform.admin.call('POST', draft + '/start')).status).toBe(202);
+  const ids = experimentTrialsSchema.parse(
+    (await platform.admin.call('GET', draft + '/trials')).body,
+  );
+  const trials = await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
+  const trial = trials.find((row) => row.config.name === 'House config');
+  expect(trial?.attempts).toHaveLength(1);
+  expect(trial?.attempts[0]?.trace.find((event) => event.type === 'model_call')).toMatchObject({
+    settings_sent: { max_output_tokens: 333 },
+  });
+  expect(trial?.result).toBe('not_scored_settings_mismatch');
+  expect(trial?.attempts[0]?.reason).toMatch(/maxOutputTokens/);
+  expect(trial?.checkResults).toEqual([]);
+  expect((await readExperiment(platform.admin, draft)).lock?.trials).toMatchObject({
+    finished: 1,
+    notScored: 1,
+  });
 });
