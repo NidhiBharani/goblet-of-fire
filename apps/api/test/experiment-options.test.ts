@@ -115,3 +115,37 @@ test('a draft has no verdict to follow up', async () => {
   const draft = await makeDraft(engineer, project, small);
   expect((await engineer.call('POST', draft + '/follow-up', { gapPoints: 10 })).status).toBe(409);
 });
+import { setupSchema } from '../src/experiments/options.schema.js';
+import { madeExperimentSchema } from '../src/experiments/experiment.schema.js';
+import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
+test('a shared setup keeps the plan except the hypothesis and flags newly lowered limits', async () => {
+  const draft = await makeDraft(engineer, project, small);
+  const { id: experimentId, plan } = await readExperiment(engineer, draft);
+  const url = path() + '/saved-setups';
+  const save = () => engineer.call('POST', url, { experimentId, name: 'Recall' });
+  const setup = setupSchema.parse((await save()).body);
+  expect(setup.plan).not.toHaveProperty('hypothesis');
+  expect((await save()).status).toBe(409);
+  expect((await secondEngineer.call('GET', url)).body).toContainEqual(setup);
+  const limitsUrl = '/api/experiment-limits';
+  const { limits } = limitsInForceSchema.parse((await admin.call('GET', limitsUrl)).body);
+  try {
+    await admin.call('POST', limitsUrl, { ...limits, concurrentTrials: 1 });
+    const answer = madeExperimentSchema.parse(
+      (
+        await secondEngineer.call('POST', path() + '/experiments', {
+          name: 'Again',
+          savedSetupId: setup.id,
+        })
+      ).body,
+    );
+    expect(answer.notMatched).toMatchObject([{ name: 'concurrentTrials' }]);
+    expect(
+      (await readExperiment(secondEngineer, path() + '/experiments/' + answer.id)).plan,
+    ).toEqual({ ...plan, hypothesis: '' });
+  } finally {
+    await admin.call('POST', limitsUrl, limits);
+  }
+  expect((await secondEngineer.call('DELETE', url + '/' + setup.id)).status).toBe(403);
+  expect((await engineer.call('DELETE', url + '/' + setup.id)).status).toBe(204);
+});

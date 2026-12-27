@@ -1,3 +1,7 @@
+import { setupProblems } from './setup-problems.js';
+import { setupSchema } from './options.schema.js';
+import { NotFoundException as MissingSetup } from '@nestjs/common';
+import type { MadeExperiment } from './experiment.schema.js';
 import { earlierExperiments } from './follow-up.js';
 import { checkCap } from './project-budget.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
@@ -184,9 +188,35 @@ export class Experiments {
   /** Makes a draft, which costs nothing. */
   async create(
     projectId: string,
-    { name }: NewExperiment,
+    { name, savedSetupId }: NewExperiment,
     ownerId: string,
-  ): Promise<{ id: string }> {
+  ): Promise<MadeExperiment> {
+    if (savedSetupId) {
+      const setup = await this.database.savedSetup.findUnique({
+        where: { projectId, id: savedSetupId },
+      });
+      if (!setup) throw new MissingSetup('No such setup.');
+      const plan = { ...setupSchema.parse(setup).plan, hypothesis: '' };
+      const limits = await this.limits.read();
+      const parts = {
+        ...(await readParts(this.database, projectId)),
+        executionDefaults: this.executionDefaults,
+        limits,
+      };
+      const notMatched = await setupProblems(this.database, projectId, plan, parts, limits);
+      const draft = await this.database.experiment.create({
+        data: {
+          projectId,
+          ownerId,
+          createdById: ownerId,
+          name,
+          plan: toJson(plan),
+          variable: variableOf(plan.presets),
+        },
+        select: { id: true },
+      });
+      return { ...draft, notMatched };
+    }
     const plan: Plan = { ...emptyPlan, execution: this.executionDefaults };
     return this.database.experiment.create({
       data: {

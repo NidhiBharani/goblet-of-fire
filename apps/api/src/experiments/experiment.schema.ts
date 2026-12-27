@@ -33,11 +33,20 @@ const nameSchema = typedText.pipe(
 );
 
 /** What `POST /api/projects/:projectId/experiments` takes. */
-export const newExperimentSchema = z.strictObject({ name: nameSchema });
+export const newExperimentSchema = z.strictObject({
+  name: nameSchema,
+  savedSetupId: z.guid().optional(),
+});
 export type NewExperiment = z.infer<typeof newExperimentSchema>;
 
 /** What making an experiment, from nothing or as a copy, answers. */
-export const madeExperimentSchema = z.object({ id: z.string() });
+export const notMatchedSchema = z.array(
+  z.object({ part: z.string(), name: z.string(), reason: z.string() }),
+);
+export const madeExperimentSchema = z.object({
+  id: z.string(),
+  notMatched: notMatchedSchema.optional(),
+});
 export type MadeExperiment = z.infer<typeof madeExperimentSchema>;
 
 const experimentSummarySchema = z.object({
