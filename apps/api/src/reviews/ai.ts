@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { HttpException } from '@nestjs/common';
 import { z } from 'zod';
 import type { Database } from '../database/database.js';
 import { currentAiReviewer, judgeChoice } from '../judge/judge-choice.js';
+import type { ModelCallEnding } from '../generated/prisma/client.js';
 import type { PlatformCalls } from '../models/platform-calls.js';
 import { readContent } from '../tasks/versions.js';
 import { alignment } from './checks.js';
@@ -22,6 +24,16 @@ For a structural edit old and new are JSON strings of the whole part. Give [] if
 const response = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })),
 });
+const again = ' Trying again may help.';
+const endings: Record<ModelCallEnding, string> = {
+  answered: 'The model did not answer in the form a review needs.' + again,
+  refused_over_budget: 'The budget does not allow the call.',
+  provider_fault: 'The provider of the model had a fault or took too long.' + again,
+  refused_by_model: 'The model refused to review this task.',
+  context_limit_passed: 'The task is longer than the model can read.',
+  invalid_request: 'The provider did not accept the request.',
+  cancelled: 'The call to the model was cancelled.' + again,
+};
 export async function reviewWithAi(db: Database, calls: PlatformCalls, url: string, id: string) {
   const row = await db.taskReview.findFirst({
     where: { id, state: 'ai_running', mode: { in: ['ai_only', 'ai_and_human'] } },
@@ -32,6 +44,7 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
   const assignment = await currentAiReviewer(db);
   const model = assignment && (await judgeChoice(db, assignment.modelEntryId));
   let result: z.infer<typeof aiResult> | null = null;
+  let refusal = model ? null : 'No approved model is assigned as the AI reviewer.';
   const at = new Date();
   if (model) {
     try {
@@ -49,8 +62,10 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
         },
       });
       result = aiResult.parse(JSON.parse(response.parse(raw).choices[0]?.message.content ?? ''));
-    } catch {
+    } catch (error) {
       result = null;
+      // Refused before the model was asked, such as by the budget.
+      if (error instanceof HttpException) refusal = error.message;
     }
   }
   const call = await db.platformModelCall.findFirst({
@@ -69,9 +84,13 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
       durationMs: call?.durationMs ?? 0,
       costUsd: call?.costUsd?.toNumber() ?? null,
       answers: null,
+      failure: null,
     };
-    if (!result || call?.ending !== 'answered') r.state = 'ai_failed';
-    else {
+    if (!result || call?.ending !== 'answered') {
+      r.state = 'ai_failed';
+      record.ai.failure =
+        refusal ?? (call ? endings[call.ending] : 'The model was not reached.' + again);
+    } else {
       const { prompt, scoring, alignment: answer, findings } = result;
       record.ai.answers = { prompt, scoring, alignment: answer };
       alignment(content, record, result);

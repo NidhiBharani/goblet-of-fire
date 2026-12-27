@@ -8,6 +8,7 @@ import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { holds, useSession } from '../access/session';
 import ShareDialog from '../sharing/ShareDialog.vue';
+import ChangedWords from '../ui/ChangedWords.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -130,7 +131,9 @@ function start(versionId: string) {
           <tr v-for="part in parts" :key="part">
             <th scope="row">{{ inWords(part) }}</th>
             <td>
-              <div class="text">{{ describe(left, part) }}</div>
+              <div class="text">
+                <ChangedWords old :text="describe(left, part)" :other="describe(right, part)" />
+              </div>
             </td>
             <template v-if="columns.length > 1"
               ><td v-if="left.partHashes[part] === right.partHashes[part]" class="muted">
@@ -138,10 +141,10 @@ function start(versionId: string) {
               </td>
               <td v-else>
                 <div class="quoted new">
-                  <span class="hidden-text">Changed: </span>{{ describe(right, part) }}
-                </div>
-              </td></template
-            >
+                  <span class="hidden-text">Changed: </span
+                  ><ChangedWords :text="describe(right, part)" :other="describe(left, part)" />
+                </div></td
+            ></template>
           </tr>
           <tr>
             <th scope="row">Reason</th>
