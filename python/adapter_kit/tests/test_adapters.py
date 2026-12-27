@@ -249,8 +249,8 @@ def test_chat_continues_until_a_new_session(harness: Harness, trials: Trials) ->
     second.chat_turn = 2
     fresh = trials.spec("Start again.")
     fresh.chat_turn = 1
-    outputs = trials.chat(harness.manifest, [first, second, fresh])
-    assert [output.final_answer for output in outputs] == [
+    replies = trials.chat(harness.manifest, [first, second, fresh])
+    assert [r.output.final_answer for r in replies if r.output] == [
         "First reply.",
         "Second reply.",
         "The total is 42.",
