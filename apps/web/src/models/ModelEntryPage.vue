@@ -168,6 +168,11 @@ const submits = {
 const actions = { disable, restore, web: draft };
 </script>
 <template>
+  <PageHead v-if="!model" title="Model entry"
+    ><template #breadcrumb
+      ><RouterLink to="/models">Models</RouterLink> / Model entry</template
+    ></PageHead
+  >
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!model" />
   <template v-if="model">
