@@ -11,7 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { CurrentCaller, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
@@ -65,9 +65,17 @@ export class ReportController {
     @Query({ schema: runQuery }) q: Choice,
   ) {
     const e = await this.experiments.read(p.projectId, p.experimentId);
-    if (!caller.admin && e.owner.id !== caller.id) return this.published(p, q);
+    if (
+      !caller.admin &&
+      (e.owner.id !== caller.id || !projectGrants(caller, p.projectId)['report.edit'])
+    )
+      return this.published(p, q);
     const { r } = await this.draft(p);
-    return present(r, null, null, left(q));
+    const latest = await this.db.reportVersion.aggregate({
+      where: { experimentId: e.id },
+      _max: { number: true },
+    });
+    return { ...present(r, null, null, left(q)), latestVersion: latest._max.number ?? 0 };
   }
   @Get('versions/:number')
   @Needs('experiment.view', experimentInAddress)
