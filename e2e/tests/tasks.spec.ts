@@ -222,7 +222,8 @@ test('an author writes, validates and publishes a task and starts a new version 
     await expect(page.getByRole('alert')).toContainText('nothing was saved');
     await expect(page.getByRole('alert')).toContainText('upload · path');
     await button('Import shipped folder').click();
-    await expect(page.getByText(/drafts imported|nothing was saved/)).toBeVisible();
+    await expect(page.getByRole('main').getByRole('status')).toHaveText('32 drafts imported.');
+    await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Decide a refund');
   } finally {
     await admin.request.post('/api' + base + '/archive');
     await admin.close();
