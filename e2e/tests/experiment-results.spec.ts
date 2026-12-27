@@ -722,6 +722,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   expect(url.searchParams.get('awaiting-diagnosis')).toBe('left-out');
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Edit draft' }).click();
+  // The draft opens as it was published, with its trials.
+  await expect(publication.first()).toBeVisible();
+  await expect(region(page, 'Publication')).not.toContainText('Missing');
   await page.getByLabel('Recommendation', { exact: true }).fill('Repeat the experiment');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 2')).toBeVisible();
