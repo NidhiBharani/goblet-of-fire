@@ -971,6 +971,15 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const failed = trials.find((t) => t.countsAs === 'failed'),
     passed = trials.find((t) => t.countsAs === 'passed');
   if (!failed || !passed) throw new Error('Missing pair');
+  expect(
+    await read(
+      address +
+        '/tasks/' +
+        failed.taskVersionId +
+        '/trial-pair?configVersionId=' +
+        passed.configVersionId,
+    ),
+  ).toEqual({ left: failed.id, right: passed.id });
   const trial = await platform.readTrial(failed.id);
   expect(trial.crossChecks).toEqual([]);
   const spend = await read(address + '/results/spend');
@@ -1201,4 +1210,35 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     countedAsFailures: original.countedAsFailures,
     revised: { countedAsFailures: { method: { seed: 7 } } },
   });
+});
+
+test('only unanimous tasks scored in a majority of every config are low-signal', async () => {
+  const { admin, project } = platform;
+  const address = await start({
+    main: ['Wrong answer', 'Recall 11, both models', 'Recall 01, second model only'],
+  });
+  await waitForResults(address);
+  const get = async (path: string) => (await admin.call('GET', path)).body;
+  const list = () => get(address + '/low-signal-tasks');
+  const expected = [
+    expect.objectContaining({ name: 'Wrong answer', always: 'failed', scoredTrials: 2 }),
+    expect.objectContaining({ name: 'Recall 11, both models', always: 'passed', scoredTrials: 2 }),
+  ];
+  expect(await list()).toHaveLength(2);
+  expect(await list()).toEqual(expect.arrayContaining(expected));
+  const root = '/api/projects/' + project;
+  expect(await get(root + '/low-signal-tasks')).toEqual(expect.arrayContaining(expected));
+  const task = z
+    .array(z.object({ taskVersionId: z.string(), always: z.string() }))
+    .parse(await list())
+    .find((t) => t.always === 'failed');
+  const row = experimentTrialsSchema
+    .parse(await get(address + '/trials'))
+    .find((t) => t.taskVersionId === task?.taskVersionId);
+  if (!row) throw new Error('No failed trial');
+  await admin.call('POST', root + '/trials/' + row.id + '/diagnoses', {
+    cause: 'platform',
+    note: 'Fault',
+  });
+  expect(await list()).toMatchObject([{ always: 'passed' }]);
 });

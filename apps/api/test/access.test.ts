@@ -93,6 +93,27 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'GET /api/projects/:projectId/low-signal-tasks': {
+    permission: 'experiment.view',
+    at: inProject(() => 'low-signal-tasks'),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/low-signal-tasks': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/low-signal-tasks'),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/tasks/:taskVersionId/trial-pair': {
+    permission: 'experiment.view',
+    at: inProject(
+      (p) =>
+        'experiments/' +
+        p.experimentId +
+        '/tasks/' +
+        p.taskVersionId +
+        '/trial-pair?configVersionId=' +
+        p.configVersionId,
+    ),
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/tasks/:taskId/reviewers': {
     permission: 'review.assign',
     missingTarget: true,
