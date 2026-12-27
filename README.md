@@ -2,13 +2,13 @@
 
 An agent evals platform. It compares agent configs (harness x model x settings) over a task set and reports whether one is better, worse or inconclusive, with evidence.
 
-Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/` what it will do. This is milestone 1: one trial, end to end.
+Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/` what it will do. For a complete comparison with scripted replies, see [Plan and run an experiment](#plan-and-run-an-experiment).
 
 ## What it does today
 
 - The first admin sets a password from a one-time link and signs in.
-- A sample project holds one config, and one agent with one task. The harness is Pi, a real coding agent (`python/harnesses/pi`).
-- A trial of that config on that task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks. It ends with one trial result.
+- A fresh sample project holds one config and four agents with eight tasks each, published together in one task set version.
+- A trial of a config on a task runs in a container of its own, calls its model through the model gateway, and is graded by the task's checks, rubric or both. It ends with one trial result.
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
@@ -19,23 +19,15 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - A completed experiment has a verdict for each planned comparison, worked out by the grading service: Better, Worse, Inconclusive, Same or No verdict. The Results tab shows it with the change in points, the interval, the p-values, the failed trials and both pass rates, names the rule that stopped a verdict and what would fix it, and lists what was changed from the defaults. Trials that are Failed: awaiting diagnosis count as failures there, or can be left out.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
-It does not do these yet:
-
-- show the results of an experiment by task or by agent, or its cost (milestone 2);
-- run Hermes or OpenCode, find models, or create a config (milestone 3);
-- create tasks, or grade with a judge or unit tests (milestone 4);
-- show versions, reports or failure analysis (milestone 5);
-- offer chat and an API for configs (milestone 6).
-
 ## Start
 
 You need Docker Engine 28 or later with Compose 2.36 or later.
 
 1. Copy `.env.example` to `.env`: `cp .env.example .env`. It works as it is, and describes every setting. For a platform you mean to keep, first change `POSTGRES_PASSWORD` and `ADMIN_EMAIL` in it.
-2. **With no model key**, set `CANNED_MODEL=1` in `.env`. The seeded trial then runs on Pi and passes, with scripted replies in place of a model.
+2. **With no model key**, set `CANNED_MODEL=1` in `.env`. The example trial below then uses a scripted reply on the default harness.
 3. Run `docker compose up` in this folder. The sign-in page is at http://localhost:8080. The first start builds the images, which takes some minutes.
 4. Open the link that setup wrote for the admin, and set a password. `docker compose logs migrate`, in another terminal, shows it. It works once and for 24 hours. If it expires, start the platform again for a new one.
-5. Open Tasks, then Order total, and start a trial.
+5. Open Tasks, choose **Total a messy sales file** and start a trial. On a fresh test installation with `TEST_TASKS=1`, choose **Order total**.
 
 If the admin loses the link or the password, `docker compose run --rm migrate node dist/setup.js --new-link` writes a new link; setting a password with it ends every session of that account.
 
@@ -43,7 +35,7 @@ The canned model is test equipment: its results say nothing about a real model. 
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. With neither these nor the canned model the platform starts, the Setup page says that no proxy link is set, and a trial ends as Not scored: provider fault for that reason. `apps/gateway/README.md` describes the gateway.
 
-The first start makes a sample project with one config, on the harness marked `default` in `python/harnesses`, and one agent with one task. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. Nothing makes or edits an agent yet. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
+The first start makes a sample project with one config, on the harness marked `default` in `python/harnesses`, and 32 tasks from `tasks/`. Upgrades keep existing tasks, including Order total. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
 
 A missing setting stops the start with a message that names it.
 
@@ -80,7 +72,7 @@ TypeScript and Python meet only at the contracts generated from one JSON Schema 
 
 Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. It can name several, which a route then needs all of. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
-Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for two Engineers of the sample project and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a config that differs from the seeded one in one setting. It also adds what tests of experiments run: two agents with 12 tasks each, whose results differ between two model entries in a known pattern, and a config for each pair of those models and two builds of the same harness. `apps/api/src/setup/test-experiments.ts` has the pattern. `.env.example` describes both settings.
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for two Engineers of the sample project and for someone with no role. On a fresh installation, `TEST_TASKS=1` starts with Order total in place of the 32 sample tasks. It adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a config that differs from the seeded one in one setting. It also adds what tests of experiments run: two agents with 12 tasks each, whose results differ between two model entries in a known pattern, and a config for each pair of those models and two builds of the same harness. `apps/api/src/setup/test-experiments.ts` has the pattern. `.env.example` describes both settings.
 
 Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. The trials of an experiment get there one by one, as described [below](#experiments). Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 
@@ -104,11 +96,40 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 ## Experiments
 
+### Plan and run an experiment
+
+For a first run without a model key, use a test installation with `CANNED_MODEL=1` and `TEST_TASKS=1` in `.env` before [starting the platform](#start). This adds the second model entry, configs and tasks for the example below. The ordinary sample project alone has only one config.
+
+1. As an Engineer or admin, open **Experiments**, enter a name and choose **New experiment**. A draft runs no trials.
+2. Under **Agents**, select **Shop assistant**. Choose **Model comparison** under **Preset comparison**. Check that the baseline is House config and that Second model differs only in the model. In **Expected outcome**, write the hypothesis, for example “The second model recalls more orders.”
+3. Keep the 12 Recall tasks as main tasks and set **Trials per main task** to 1. This gives 24 trials across the two configs. For your own question, use **Sample size** to compare the pass rates you want to distinguish and save your choice with its reason. Other tasks check for regressions and do not decide the verdict.
+4. Review **Cost estimate** for the calculation and duration. Enter a spending cap of 1,000,000 tokens for this example. For a dollar cap, supply any missing input and output prices per million tokens. Unknown cost never means zero.
+5. Review **Settings** before starting. Changes apply to this experiment. Changing a config requires a reason and creates a version on save. An admin sets platform-wide bounds under **Project settings → Experiment limits**. A refusal names the limit and who set it.
+6. Choose **Save draft**, resolve any missing items in **Readiness checks**, then **Lock plan and run**. The lock fixes the versions, hypothesis and analysis. Refresh **Run** to see counts, budget and events until Completed. If the spending cap pauses the experiment, raise it above spend in the same unit to continue.
+
+### Read a verdict
+
+Open **Results** and select a compared config. The scripted example should say **Better**. Ten tasks change from failure to pass and two stay passed, giving +83.3 percentage points. Open **Recall 01, second model only** under **Main tasks**, follow the failed trial to its checks and timeline, then use the experiment results link to return.
+
+Each main task has equal weight. The change subtracts the baseline pass rate from the compared config's rate. Read the interval for the size of the change and the failed trial counts for its practical effect. For example, 95% to 99% means four points and five times fewer failures at the same trial count.
+
+- **Better** and **Worse** give the direction when the paired permutation test's Holm-corrected p-value is below the chosen threshold (0.05 at 95% confidence).
+- **Inconclusive** shows the largest gap the interval still allows. **Same** requires the whole interval to fit inside a minimum difference set before starting.
+- **No verdict** gives a rule and a remedy. For example, at least ten main tasks must remain after excluding tasks with half or fewer trials scored on either side.
+
+**Awaiting diagnosis** counts these failures in the recorded verdict. Choose **Left out** to treat them as unscored, which can itself stop a verdict. The filter also applies on the list, in a task's trials and for exploratory comparisons. Exploratory pairs never get a verdict. Compare the group breakdown, cost, time, tokens and actual spend separately. **Validity** shows statistical calibration and lets you review any differences before repeating the locked versions. To change the question instead, choose **Duplicate** on the list and write a new hypothesis.
+
+### Trial settings in `.env`
+
+`PLATFORM_FAULT_RETRIES`, `TRIAL_TIME_LIMIT_MINUTES`, `TRIAL_PROCESSORS`, `TRIAL_MEMORY_GB` and `TRIAL_DISK_GB` set the starting trial terms. `TRIAL_STOP_GRACE_SECONDS` gives a trial time to stop after its time limit (10 seconds by default). `TRIAL_PROCESSES` bounds the processes in each container. The platform-wide concurrency and proxy pause settings are described below.
+
+### Lock, queue and spending cap
+
 `POST /api/projects/:projectId/experiments/:experimentId/start` locks the plan of a draft and starts its run. It writes one run per config version, numbered within the project, and every trial with its place in the run order, and then the plan takes no more changes. The order goes in rounds: a round holds one trial of every config for the same task and trial number. `apps/api/src/experiments/run-order.ts` shuffles the rounds and the configs within each by the seed, which is stored; sending `{ "seed": ... }` along uses that seed again. A plan that is not ready is refused with the readiness list, and so is one of more than 20,000 trials.
 
 `apps/api/src/experiments/over-limits.ts` says which values of a plan are over an experiment limit. A new value over one is not saved. When an admin lowers a limit, the drafts above it are marked in the list and on their plan and cannot start until the value is changed; a running experiment keeps what it was locked with. Once the run has started, only the spending cap and concurrent trials can change.
 
-Before a start, set a spending cap in dollars or tokens in `plan.execution.spendingCap`. A dollar cap needs a price for each model entry. The plan holds these in `prices`, by entry id, in dollars per million input and output tokens. The Plan form can set a token cap.
+Before a start, set a spending cap in dollars or tokens in `plan.execution.spendingCap`. A dollar cap needs a price for each model entry. The plan holds these in `prices`, by entry id, in dollars per million input and output tokens.
 
 `POST /api/projects/:projectId/experiments/:experimentId/copies` makes a draft with the plan of an experiment in any state, whole but for the hypothesis, so a part added to the plan is copied with no change there. `{ "newerTaskVersionIds": [...] }` puts those task versions in place of the earlier ones. `GET .../copy-preview` answers with what the copy would hold, the newest version of each task and what does not fit the limits.
 
