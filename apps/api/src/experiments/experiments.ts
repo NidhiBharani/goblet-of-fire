@@ -1,3 +1,4 @@
+import { checkCap } from './project-budget.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
@@ -614,6 +615,7 @@ export class Experiments {
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
     plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
+    await checkCap(this.database, projectId, plan.execution.spendingCap);
     const limits = await this.limits.read();
     await checkConfigChanges(this.database, plan, configChanges, limits);
     await this.checkLimits(this.readPlan(stored.plan), { name, plan, configChanges }, limits);

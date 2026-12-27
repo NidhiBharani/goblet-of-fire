@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable } from '@nestjs/common';
@@ -73,6 +74,7 @@ export class Chats {
     return this.db.$transaction(async (tx) => {
       // Serialize admission only. A slow harness never holds this lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
+      await admitSpend(tx, projectId);
       const { agentId, configVersionId, setup, replayOf } = input;
       await agent(tx, projectId, agentId);
       const selected = await this.configs.resolve(tx, projectId, agentId, configVersionId, setup);
@@ -127,6 +129,7 @@ export class Chats {
   async message(projectId: string, accountId: string, id: string, text: string) {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
+      await admitSpend(tx, projectId);
       await owned(tx, projectId, accountId, id);
       return this.enqueue(tx, id, text);
     });

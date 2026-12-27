@@ -339,3 +339,22 @@ test('a locked option and a refused restore give the same reason', async () => {
     body: { code: 'config_cannot_run', message: reason },
   });
 });
+
+test('the project budget covers chat and keyed calls including new replies', async () => {
+  await live(saved);
+  const key = await issue(false);
+  const chat = await start({ configVersionId: saved });
+  await ready(chat);
+  const set = (amountUsd: number | null) => admin.call('PUT', root + '/budget', { amountUsd });
+  try {
+    await set(0);
+    expect((await send(key.key)).body).toMatchObject({ error: { code: 'project_budget' } });
+    expect((await admin.call('POST', chat + '/messages', { text: 'Hello' })).status).toBe(409);
+    expect(
+      (await admin.call('POST', root + '/chats', { agentId, configVersionId: saved })).status,
+    ).toBe(409);
+  } finally {
+    await set(null);
+    await admin.call('DELETE', chat);
+  }
+});

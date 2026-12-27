@@ -252,3 +252,60 @@ test('a call issued with a different output limit is recorded, excluded from sco
     notScored: 1,
   });
 });
+
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
+import { z } from 'zod';
+test('known pilot spend counts, missing prices stay visible, one alert is mailed and new calls stop', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const read = async () =>
+    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const set = (amountUsd: number | null) => admin.call('PUT', root + '/budget', { amountUsd });
+  const before = await read();
+  await platform.runTrial('Priced calls');
+  await platform.runTrial('Missing price');
+  const after = await read();
+  expect(after.unknownPriceCalls).toBeGreaterThan(before.unknownPriceCalls);
+  expect(after.spentUsd - before.spentUsd).toBeGreaterThanOrEqual(0.29);
+  expect(after.byPurpose.find((p) => p.purpose === 'pilot_run')?.spentUsd).toBeGreaterThanOrEqual(
+    0.3,
+  );
+  expect(after.byPurpose.map((p) => p.purpose)).toEqual(
+    expect.arrayContaining([
+      'agent',
+      'retries',
+      'judge',
+      'web_draft',
+      'model_test',
+      'chat',
+      'api_call',
+    ]),
+  );
+  try {
+    await set(after.spentUsd * 1.1);
+    await set(after.spentUsd);
+    const alerts = z
+      .array(z.object({ kind: z.string() }))
+      .parse((await admin.call('GET', '/api/emails')).body);
+    expect(alerts.filter((e) => e.kind === 'budget_alert')).toHaveLength(1);
+    const trial = await versionsToRun(admin, project);
+    expect((await admin.call('POST', root + '/trials', trial)).status).toBe(409);
+    const config = configVersionSchema.parse(
+      (await admin.call('GET', root + '/config-versions/' + trial.configVersionId)).body,
+    );
+    const model = '/api/model-entries/' + config.modelEntryId;
+    expect(
+      (await admin.call('POST', model + '/capability-tests', { projectId: project })).status,
+    ).toBe(409);
+    expect(
+      (
+        await admin.call('POST', model + '/web-drafts', {
+          projectId: project,
+          pages: ['https://example.com/'],
+        })
+      ).status,
+    ).toBe(409);
+  } finally {
+    await set(null);
+  }
+});

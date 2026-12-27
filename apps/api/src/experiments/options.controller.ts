@@ -1,3 +1,6 @@
+import { Get, Put } from '@nestjs/common';
+import { budget, setBudget } from './project-budget.js';
+import { setBudgetSchema, type SetBudget } from './options.schema.js';
 import { Body, Controller, Inject, Param, Post, ParseUUIDPipe } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -39,5 +42,20 @@ export class OptionsController {
       async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller.id),
       { timeout: 60000 },
     );
+  }
+  @Get('budget')
+  @Needs('experiment.view', projectInAddress)
+  readBudget(@Param('projectId') project: string) {
+    return budget(this.db, project);
+  }
+
+  @Put('budget')
+  @Needs('budget.manage')
+  saveBudget(
+    @Param('projectId', ParseUUIDPipe) project: string,
+    @Body({ schema: setBudgetSchema }) input: SetBudget,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.db.$transaction((tx) => setBudget(tx, project, caller.id, input.amountUsd));
   }
 }
