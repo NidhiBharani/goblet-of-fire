@@ -418,8 +418,8 @@ test('a config that passes less is worse, and one that passes the same is inconc
   const first = await readExperiment(admin, address);
   const answer = await admin.call('POST', address + '/follow-up', { gapPoints: 5 });
   const next = z.object({ id: z.string(), missingTasks: z.number().positive() }).parse(answer.body);
-  const draft = await readExperiment(admin, address.replace(first.id, next.id));
-  expect(draft).toMatchObject({
+  const followUp = await readExperiment(admin, address.replace(first.id, next.id));
+  expect(followUp).toMatchObject({
     state: 'draft',
     follows: { id: first.id },
     earlierExperiments: [
@@ -432,8 +432,15 @@ test('a config that passes less is worse, and one that passes the same is inconc
       compared: first.plan.compared,
     },
   });
-  expect(draft.plan.sampleSize?.request.trials).toBe(draft.plan.trialsPerTask.main);
-  expect(draft.plan.sampleSize?.request.expected_pass_rate).toBe(0.95);
+  expect(followUp.plan.sampleSize?.request.trials).toBe(followUp.plan.trialsPerTask.main);
+  expect(followUp.plan.sampleSize?.request.expected_pass_rate).toBe(0.95);
+  const followUpReport = await admin.call('GET', address.replace(first.id, next.id) + '/report');
+  expect(followUpReport.body).toMatchObject({ earlierExperiments: followUp.earlierExperiments });
+  expect(
+    z
+      .object({ limitations: z.array(z.object({ code: z.string(), count: z.number() })) })
+      .parse(followUpReport.body).limitations,
+  ).toContainEqual({ code: 'earlier_attempts', count: 1 });
   expect((await admin.call('POST', address + '/start')).status).toBe(409);
   expect((await readExperiment(admin, address)).lock).toEqual(first.lock);
 });
