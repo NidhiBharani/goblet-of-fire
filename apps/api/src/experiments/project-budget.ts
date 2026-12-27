@@ -1,3 +1,4 @@
+import { recordActivity } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { Emails } from '../email/emails.js';
@@ -144,5 +145,13 @@ export async function setBudget(
   if (!(await tx.project.findUnique({ where: { id: projectId } }))) throw new NotFoundException();
   await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR NO KEY UPDATE`;
   await tx.projectBudget.create({ data: { projectId, savedBy, amountUsd, savedAt: new Date() } });
+  await recordActivity(tx, {
+    accountId: savedBy,
+    action: 'setting_changed',
+    targetKind: 'project',
+    targetId: projectId,
+    targetName: 'Project budget',
+    projectId,
+  });
   return enforceBudget(tx, projectId);
 }
