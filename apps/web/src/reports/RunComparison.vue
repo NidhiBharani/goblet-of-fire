@@ -8,7 +8,7 @@ import { showPercent, showPoints } from '../experiments/verdict-words';
 import AppCard from '../ui/AppCard.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import ChangeList from './ChangeList.vue';
-import type { runsAnswer } from './runs';
+import { isOver, type runsAnswer } from './runs';
 
 /** What two runs come to: the verdict if one was planned, what differs and which tasks moved most. */
 const props = defineProps<{
@@ -23,6 +23,15 @@ const moved = computed(() =>
     .toSorted((a, b) => Math.abs(b.change) - Math.abs(a.change))
     .slice(0, LARGEST),
 );
+/** Why no task is said to have moved. */
+const unmoved = computed(() => {
+  const waiting = [props.pair.a, props.pair.b].filter(({ state }) => !isOver(state));
+  if (waiting.length)
+    return `Pending. ${waiting.map(({ number }) => 'Run ' + String(number)).join(' and ')} ${waiting.length === 1 ? 'has' : 'have'} not finished.`;
+  return props.pair.taskChanges.length
+    ? 'No movement on shared tasks'
+    : 'No shared task has a pass rate in both runs';
+});
 const rates = computed(() => {
   const { a, b } = props.pair;
   if (!a.passRate || !b.passRate) return undefined;
@@ -65,7 +74,7 @@ const rates = computed(() => {
     <div class="columns even parts">
       <div class="stack">
         <h2>Config changes</h2>
-        <ChangeList v-if="pair.differences.length" :changes="pair.differences" />
+        <ChangeList v-if="pair.differences.length" :changes="pair.differences" :project-id />
         <p v-else class="muted">No changes</p>
       </div>
       <div class="stack">
@@ -79,7 +88,7 @@ const rates = computed(() => {
             </dd>
           </template>
         </dl>
-        <p v-else class="muted">No movement on shared tasks</p>
+        <p v-else class="muted">{{ unmoved }}</p>
       </div>
     </div>
   </AppCard>
