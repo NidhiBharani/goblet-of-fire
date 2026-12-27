@@ -6,6 +6,8 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
 
+import { nameOfSetting } from '@goblet/api/plan-settings';
+const inspection = ['traceDetail', 'retainedFiles', 'suggestFailureCauses'] as const;
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
 const { data, failure } = useAnswer(
@@ -20,6 +22,13 @@ const { data, failure } = useAnswer(
     <section v-if="settings" class="card stack">
       <h2>Settings</h2>
       <dl class="values">
+        <template v-for="key in inspection" :key="key">
+          <dt>{{ nameOfSetting(key) }}</dt>
+          <dd>
+            {{ String(data.plan.inspection[key]).replaceAll('_', ' ') }} ·
+            {{ data.review.settings[key].source }}
+          </dd>
+        </template>
         <dt>Confidence level</dt>
         <dd>{{ data.plan.analysis.confidenceLevel }}%</dd>
         <dt>Time limit</dt>

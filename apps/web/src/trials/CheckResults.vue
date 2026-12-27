@@ -3,41 +3,109 @@ import type { TrialAnswer } from '@goblet/api/trial';
 import StateBadge from '../ui/StateBadge.vue';
 import { checkTypeNames } from '../tasks/check-types';
 import LongText from './LongText.vue';
-import { checkOutcomes } from './trial-results';
+import { computed } from 'vue';
+import { trialResults, checkOutcomes } from './trial-results';
 
-defineProps<{ results: TrialAnswer['checkResults'] }>();
+const props = defineProps<{ trial: TrialAnswer }>();
+const grading = computed(() => props.trial.grading);
+const answer = computed(() => grading.value.answer);
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="check-results">
-    <h2 id="check-results">Check results</h2>
-    <ul>
-      <li v-for="(check, index) in results" :key="index" class="stack">
-        <div class="head">
-          <b>{{ check.name }}</b>
-          <StateBadge :tone="checkOutcomes[check.outcome].tone">{{
-            checkOutcomes[check.outcome].label
-          }}</StateBadge>
-        </div>
-        <p>{{ check.message }}</p>
-        <dl class="values">
-          <dt>Type</dt>
-          <dd>{{ checkTypeNames[check.type] }}</dd>
-          <dt>Looked at</dt>
-          <dd>{{ check.looked_at }}</dd>
-          <dt>Expected</dt>
-          <dd class="mono"><LongText :text="check.expected" /></dd>
-          <dt>Found</dt>
-          <dd v-if="check.found === null" class="muted">Nothing</dd>
-          <dd v-else class="mono"><LongText :text="check.found" /></dd>
-        </dl>
-      </li>
-    </ul>
-    <p class="muted">The task passes when all checks pass.</p>
+  <section class="card stack" aria-labelledby="graders">
+    <h2 id="graders">Grader results</h2>
+    <p v-if="!trial.result">
+      {{ trial.state === 'cancelled' ? 'Cancelled without a result.' : 'Waiting for a result.' }}
+    </p>
+    <p v-else>
+      {{ trialResults[trial.result].label }} · {{ grading.fault ?? trial.attempts.at(-1)?.reason }}
+    </p>
+    <div v-if="grading.checks.length" role="region" aria-labelledby="check-results">
+      <b id="check-results">Check results</b>
+      <ul>
+        <li v-for="(check, index) in grading.checks" :key="index" class="stack">
+          <div class="head">
+            <b>{{ check.name }}</b>
+            <StateBadge :tone="checkOutcomes[check.outcome].tone">{{
+              checkOutcomes[check.outcome].label
+            }}</StateBadge>
+          </div>
+          <p>{{ check.message }}</p>
+          <dl class="values">
+            <dt>Type</dt>
+            <dd>{{ checkTypeNames[check.type] }}</dd>
+            <dt>Looked at</dt>
+            <dd>{{ check.looked_at }}</dd>
+            <dt>Expected</dt>
+            <dd class="mono"><LongText :text="check.expected" /></dd>
+            <dt>Found</dt>
+            <dd v-if="check.found === null" class="muted">Nothing</dd>
+            <dd v-else class="mono"><LongText :text="check.found" /></dd>
+          </dl>
+        </li>
+      </ul>
+    </div>
+    <template v-if="grading.criteria.length">
+      <b>Rubric · {{ trial.realModel ?? 'Judge not recorded' }}</b>
+      <div v-for="criterion in grading.criteria" :key="criterion.id" class="criterion">
+        <StateBadge
+          :tone="criterion.met === undefined ? 'neutral' : criterion.met ? 'good' : 'bad'"
+          >{{
+            criterion.met === undefined ? 'Unmarked' : criterion.met ? 'Met' : 'Not met'
+          }}</StateBadge
+        >
+        {{ criterion.text }} · Weight {{ criterion.weight }}
+        {{ criterion.required ? '· Required' : '' }}
+        <p>{{ criterion.reason }}</p>
+        <q class="mono muted" v-if="criterion.quote">{{ criterion.quote }}</q>
+      </div>
+      <p v-if="trial.grade?.rubric_result">
+        Rubric score {{ trial.grade.rubric_result.score }} · Pass mark
+        {{ trial.grade.rubric_result.pass_mark }} · All required criteria must be met.
+      </p>
+    </template>
+    <p v-if="grading.rule.rule === 'weighted'">
+      Pass condition · Weighted score of at least {{ grading.rule.passMark }}. Rubric weight
+      {{ grading.rule.rubricWeight }}.
+    </p>
+    <p v-else>Pass condition · All graders must pass.</p>
+    <b v-if="grading.score !== null"
+      >Score {{ grading.score }} of 100 · Pass mark {{ grading.passMark }}</b
+    >
+    <template v-if="trial.result?.startsWith('not_scored') || grading.fault">
+      <p v-for="a in grading.attempts" :key="a.number">
+        Attempt {{ a.number }} · {{ a.ending ? trialResults[a.ending].label : 'No result' }} ·
+        {{ a.reason }}
+      </p>
+    </template>
+    <details v-if="answer">
+      <summary>Reference solution</summary>
+      <LongText v-if="answer.finalAnswer" :text="answer.finalAnswer" />
+      <div v-for="file in answer.files" :key="file.path">
+        {{ file.path }}<LongText :text="file.content" />
+      </div>
+      <p v-for="path in answer.removedFiles" :key="path">Removed {{ path }}</p>
+      <LongText v-for="(reply, i) in answer.goodReplies" :key="i" :text="reply" />
+      <p
+        v-if="
+          !answer.finalAnswer &&
+          !answer.files.length &&
+          !answer.removedFiles.length &&
+          !answer.goodReplies.length
+        "
+      >
+        No reference solution recorded.
+      </p>
+    </details>
   </section>
 </template>
 
 <style scoped>
+.criterion {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  overflow-wrap: anywhere;
+}
 ul {
   margin: 0;
   padding: 0;

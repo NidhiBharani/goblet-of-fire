@@ -1,3 +1,4 @@
+import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { backfill, timeline } from './classify.js';
 import { effectiveResult, resultFields } from './effective-result.js';
 import { categorySchema, diagnosisSchema, labelSchema, leftOutSchema } from './failures.schema.js';
@@ -147,6 +148,7 @@ export class Trials {
         const trial = await transaction.trial.findUnique({
           where: { id, projectId },
           include: {
+            adapterEntry: { select: { entry: true } },
             labels: { orderBy: [{ at: 'desc' }, { id: 'desc' }] },
             diagnoses: { orderBy: { number: 'desc' } },
             crossChecks: { orderBy: { at: 'desc' } },
@@ -221,8 +223,13 @@ export class Trials {
     const labels = trial.labels.map((l) => labelSchema.parse({ ...l, at: l.at.toISOString() }));
     const category =
       labels.find((l) => l.source === 'person') ?? labels.find((l) => l.source === 'rule');
+    const memory = trial.adapterEntry
+      ? adapterSchema.parse(trial.adapterEntry.entry).settings['memory_mode']
+      : undefined;
     const content = readContent(gradedVersion ?? taskVersion);
     return {
+      memoryUnavailable:
+        memory?.support === 'no' ? memory.reason || 'This harness has no memory.' : null,
       effectiveResult: result,
       settings: configSettingsSchema.parse(configVersion.settings),
       category: result?.startsWith('failed_')

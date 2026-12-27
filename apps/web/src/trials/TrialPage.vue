@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { nameOfSetting } from '@goblet/api/plan-settings';
+import LongText from './LongText.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -23,7 +25,7 @@ import TrialTimeline from './TrialTimeline.vue';
 const props = defineProps<{ projectId: string; trialId: string }>();
 const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
 const { data: trial, failure, refused, readAgain } = useAnswer(address, trialSchema);
-// Once it has its result or is cancelled, nothing about it changes.
+
 const isOver = computed(() => trial.value?.result !== null || trial.value.state === 'cancelled');
 useChanges(
   () => (trial.value && !isOver.value && !refused.value ? `${address()}/progress` : undefined),
@@ -87,11 +89,20 @@ const figures = computed(() => {
           }}</StateBadge>
         </span></template
       >
+      <span
+        >{{ trial.task.name }} · {{ trial.config.name }} · Memory
+        {{ trial.settings.memoryMode.replaceAll('_', ' ') }}. {{ trial.memoryUnavailable }}</span
+      >
       <span v-if="trace.length > 0" class="muted">
         <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
         >{{ figures }}.
       </span>
     </PageHead>
+    <p v-if="trial.crossCheckId" class="card">Cross-check trial · Counts in no verdict.</p>
+    <p v-for="item in trial.leftOut" :key="item.what" class="card">
+      {{ item.what === 'changed_files' ? 'Changed files' : 'Tool output' }} left out by
+      {{ nameOfSetting(item.setting) }} ({{ item.value.replaceAll('_', ' ') }}).
+    </p>
     <section v-if="trial.result !== null" class="card outcome" aria-label="Outcome">
       <StateBadge :tone="trialResults[trial.result].tone">{{
         trialResults[trial.result].label
@@ -107,12 +118,37 @@ const figures = computed(() => {
           @update:shown="chosen = $event"
         />
         <TrialTimeline
+          :key="trialId + '-' + String(shown?.number)"
+          :cut-off-after="shown?.cutOffAfter ?? null"
+          :steps="shown?.steps"
           :trace="trace"
           :attempt-ended="shown !== undefined && shown.state !== 'running'"
         />
+        <section v-if="shown?.output?.finalAnswer" class="card stack">
+          <h2>Final answer</h2>
+          <LongText :text="shown.output.finalAnswer" />
+        </section>
       </div>
       <div class="column">
-        <CheckResults v-if="trial.checkResults.length > 0" :results="trial.checkResults" />
+        <CheckResults :trial="trial" />
+        <section
+          v-if="shown?.output && !trial.leftOut.some((item) => item.what === 'changed_files')"
+          class="card stack"
+        >
+          <h2>Changed files</h2>
+          <p
+            v-if="!shown.output.changedFiles.length && !shown.output.removedFiles.length"
+            class="muted"
+          >
+            No changes
+          </p>
+          <p v-for="file in shown.output.changedFiles" :key="file.path" class="mono">
+            {{ file.path }}
+          </p>
+          <p v-for="path in shown.output.removedFiles" :key="path" class="mono">
+            {{ path }} · Removed
+          </p>
+        </section>
         <CallTotals :trial="trial" />
         <section class="card stack" aria-labelledby="versions">
           <h2 id="versions">Versions</h2>

@@ -50,6 +50,12 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
+  await expect(page.getByText(/Pi has no persistent memory tool/)).toContainText(/Memory off/);
+  await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
+  const graders = page.getByRole('region', { name: 'Grader results' });
+  await expect(graders).toContainText('All graders must pass');
+  await expect(graders).toContainText('Score 100');
+  await expect(graders).not.toContainText('Reference solution');
   const rows = rowsOf(page);
   const kinds = [
     'Session 1 started',
@@ -183,6 +189,10 @@ test('a retried trial shows each attempt, with its own result and trace', async 
 
   await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('143');
   await expect(page.getByRole('region', { name: 'Check results' })).toHaveCount(0);
+  await expect(page.getByText(/Trace cut off after event/)).toBeVisible();
+  const panel = page.getByRole('region', { name: 'Grader results' });
+  for (const n of [1, 2, 3, 4]) await expect(panel).toContainText('Attempt ' + String(n));
+  await expect(panel).toContainText('143');
   const attempts = page.getByRole('region', { name: 'Attempts' }).getByRole('listitem');
   await expect(attempts).toHaveCount(4);
   await expect(attempts.first()).toContainText('Not scored: container fault');

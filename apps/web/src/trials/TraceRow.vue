@@ -31,6 +31,7 @@ const props = defineProps<{
   event: TraceEvent;
   chat?: boolean;
   offset: string;
+  step?: number | undefined;
   callNumber?: number | undefined;
 }>();
 
@@ -44,7 +45,6 @@ const kinds: Record<TraceEvent['type'], { label: string; icon: LucideIcon; look:
   tool_result: { label: 'Tool result', icon: Reply, look: 'tool' },
   limit_reached: { label: 'Limit reached', icon: CirclePause, look: 'stop' },
   error: { label: 'Error', icon: TriangleAlert, look: 'stop' },
-  // No harness reports these yet, so they have only a name (HAR-02).
   memory_loaded: { label: 'Memory loaded', icon: Database, look: 'other' },
   memory_written: { label: 'Memory written', icon: Database, look: 'other' },
   skill_offered: { label: 'Skills offered', icon: BookOpen, look: 'other' },
@@ -83,13 +83,13 @@ const callArguments = computed(() => {
 </script>
 
 <template>
-  <li>
+  <li :class="{ session: event.type === 'session_started' }">
     <span class="icon" :class="kind.look">
       <component :is="kind.icon" :size="13" :stroke-width="2" aria-hidden="true" />
     </span>
     <span class="mono muted">{{ offset }}</span>
     <div class="kind">
-      <b>{{ label }}</b>
+      <b>{{ label }}</b><span v-if="step" class="muted">Step {{ step }}</span>
       <span v-if="event.type === 'message'" class="muted">{{
         chat && event.sender === 'user' ? 'From you' : senders[event.sender]
       }}</span>
@@ -231,6 +231,10 @@ li + li {
   border-top: 1px solid var(--border);
 }
 
+li.session {
+  background: var(--quiet);
+  font-weight: 500;
+}
 .icon {
   display: grid;
   place-items: center;
