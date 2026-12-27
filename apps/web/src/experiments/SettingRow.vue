@@ -3,6 +3,7 @@ import FormRow from '../ui/FormRow.vue';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { nameOfSetting, type SettingName } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
+import { useMayReset } from './may-reset';
 import StateLine from '../ui/StateLine.vue';
 
 /** One setting of an experiment: its name, where its value comes from, its reset and its control. */
@@ -14,6 +15,7 @@ const props = defineProps<{
   /** The value is itself a default, so where it comes from is not said. */
   bare?: boolean;
 }>();
+const mayBeReset = useMayReset();
 const emit = defineEmits<{ reset: [] }>();
 
 const sourceNames = {
@@ -44,7 +46,9 @@ const overLimits = computed(() =>
           ><span v-if="review.settings[setting].reset.source === 'project'"> · Changed</span>.
           Default: {{ override.default }}</template
         ><template v-if="hint">. {{ hint }}</template> {{ ' '
-        }}<button v-if="override" class="link" type="button" @click="emit('reset')">Reset</button>
+        }}<button v-if="override && mayBeReset" class="link" type="button" @click="emit('reset')">
+          Reset
+        </button>
       </p>
     </template>
     <template #error

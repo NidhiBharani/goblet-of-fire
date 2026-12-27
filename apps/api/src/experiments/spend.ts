@@ -91,6 +91,27 @@ export async function attemptFigures(database: Prisma.TransactionClient, id: str
   return new Map(costs.map((row) => [row.attempt, row]));
 }
 
+/** What the agent's calls of one trial cost, by attempt, and in all for null. */
+export async function trialSpend(
+  database: Prisma.TransactionClient,
+  experimentId: string,
+  trialId: string,
+) {
+  const rows = await database.$queryRaw`
+    ${pricedCalls([experimentId])}
+    SELECT attempt, ${cost} AS usd FROM priced
+    WHERE purpose = 'agent' AND "trialId" = ${trialId}::uuid GROUP BY GROUPING SETS ((attempt), ())
+  `;
+  const costs = z
+    .array(z.object({ attempt: z.string().nullable(), usd: z.number().nullable() }))
+    .parse(rows);
+  // An attempt that made no call that reached the model cost nothing.
+  return (attempt: string | null) => {
+    const row = costs.find((one) => one.attempt === attempt);
+    return row ? row.usd : 0;
+  };
+}
+
 export async function experimentCosts(database: Prisma.TransactionClient, ids: string[]) {
   const rows = await database.$queryRaw`
     ${pricedCalls(ids)}
