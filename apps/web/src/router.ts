@@ -167,6 +167,18 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'task.view' } },
     },
     {
+      path: '/projects/:projectId/tasks/:taskId/edit',
+      component: () => import('./tasks/TaskEditor.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'task.edit' } },
+    },
+    {
+      path: '/projects/:projectId/tasks/:taskId/rubric',
+      component: () => import('./tasks/TaskEditor.vue'),
+      props: ({ params }) => ({ ...params, rubric: true }),
+      meta: { opensTo: { permission: 'rubric.edit' } },
+    },
+    {
       path: '/projects/:projectId/tasks/:versionId',
       name: 'task',
       component: () => import('./tasks/TaskPage.vue'),
