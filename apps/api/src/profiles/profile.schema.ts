@@ -36,7 +36,22 @@ export type NewSeedMemory = z.infer<typeof newSeedMemorySchema>;
 export const seedMemorySchema = versionSchema.extend({ text: z.string() });
 export type SeedMemoryAnswer = z.infer<typeof seedMemorySchema>;
 export const seedMemoryListSchema = seedMemorySchema.array();
-export const seedMemoryDetailSchema = seedMemorySchema.extend({ versions: seedMemoryListSchema });
+export const harnessSupportSchema = z.array(
+  z.object({
+    harnessBuildId: z.string(),
+    name: z.string(),
+    version: z.string(),
+    instructions: z.boolean(),
+    skills: z.boolean(),
+    seedMemory: z.boolean(),
+    maxCharacters: z.number().nullable(),
+    overLimit: z.boolean(),
+  }),
+);
+export const seedMemoryDetailSchema = seedMemorySchema.extend({
+  harnessSupport: harnessSupportSchema,
+  versions: seedMemoryListSchema,
+});
 
 const id = z.guid().toLowerCase();
 export const profileChangeSchema = z.strictObject({
@@ -57,7 +72,10 @@ export const profileSchema = versionSchema.extend({
 });
 export type ProfileAnswer = z.infer<typeof profileSchema>;
 export const profileListSchema = profileSchema.array();
-export const profileDetailSchema = profileSchema.extend({ versions: profileListSchema });
+export const profileDetailSchema = profileSchema.extend({
+  harnessSupport: harnessSupportSchema,
+  versions: profileListSchema,
+});
 
 export const starterNames = ['Focused business', 'Mixed use', 'Coding', 'File analysis'] as const;
 export const createProfileSchema = z.union([
