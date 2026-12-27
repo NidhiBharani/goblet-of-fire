@@ -5,13 +5,21 @@ import { typedText } from '../typed-text.js';
 import { planSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
 
-export const experimentStateSchema = z.enum(['draft', 'running', 'completed']);
+export const experimentStateSchema = z.enum([
+  'draft',
+  'running',
+  'paused',
+  'completed',
+  'cancelled',
+]);
 export type ExperimentState = z.infer<typeof experimentStateSchema>;
 
 export const experimentStateNames: Record<ExperimentState, string> = {
   draft: 'Draft',
   running: 'Running',
+  paused: 'Paused',
   completed: 'Completed',
+  cancelled: 'Cancelled',
 };
 
 /** The largest whole number the database holds. */
@@ -69,6 +77,8 @@ const lockSchema = z.object({
     running: z.number(),
     waiting: z.number(),
     notScored: z.number(),
+    /** Without a result, and never to get one: the experiment was cancelled first. */
+    cancelled: z.number(),
   }),
 });
 
@@ -78,6 +88,16 @@ export const experimentSchema = experimentSummarySchema.extend({
   review: planReviewSchema,
   /** Null in a draft. */
   lock: lockSchema.nullable(),
+  /** The most of its trials that run at once. Null in a draft. */
+  concurrentTrials: z.number().nullable(),
+  /** Null unless the experiment is paused now. */
+  pause: z
+    .object({
+      at: z.string(),
+      /** The name of the person who paused it, or null when the platform did. */
+      by: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type ExperimentAnswer = z.infer<typeof experimentSchema>;
 
@@ -89,6 +109,37 @@ export const startSchema = z
   })
   .prefault({});
 export type Start = z.infer<typeof startSchema>;
+
+const concurrentTrialsRule = 'Use a whole number of 1 or more';
+
+/** What `PUT /api/projects/:projectId/experiments/:experimentId/concurrent-trials` takes. */
+export const concurrentTrialsSchema = z.strictObject({
+  concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule),
+});
+export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
+
+const runEventTypeSchema = z.enum(['paused', 'resumed', 'cancelled', 'concurrent_trials_changed']);
+
+export const runEventNames: Record<z.infer<typeof runEventTypeSchema>, string> = {
+  paused: 'Paused',
+  resumed: 'Resumed',
+  cancelled: 'Cancelled',
+  concurrent_trials_changed: 'Concurrent trials changed',
+};
+
+const runEventSchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  type: runEventTypeSchema,
+  /** The name of the person who did it, or null when the platform did. */
+  by: z.string().nullable(),
+  /** More about it, in plain words. */
+  detail: z.string().nullable(),
+});
+export type RunEvent = z.infer<typeof runEventSchema>;
+
+/** What `GET /api/projects/:projectId/experiments/:experimentId/run-events` answers, oldest first. */
+export const runEventsSchema = z.array(runEventSchema);
 
 const experimentTrialSchema = z.object({
   id: z.string(),
