@@ -438,6 +438,9 @@ test('two changes to the same words stay apart, and an engineer sees how each ch
     await expect(page.getByText('Changes requested', { exact: true })).toBeVisible();
     await admin.goto(url);
     const cards = admin.getByRole('region', { name: /^\d\. / });
+    const accepted = admin.getByRole('region', { name: 'Accepted' });
+    await expect(accepted).toContainText('Scoring precision');
+    await expect(accepted).not.toContainText('Prompt clarity');
     await cards.first().getByRole('button', { name: 'Apply change' }).click();
     await expect(cards.first()).toContainText('Applied to the private draft.');
     for (const reload of [false, true]) {
