@@ -2,7 +2,7 @@
 import { projectListSchema, projectSchema } from '@goblet/api/project';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { holds, readSession, useSession } from '../access/session';
+import { holds, readSession, useProject, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
@@ -14,10 +14,12 @@ import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import ReviewPolicyCard from '../reviews/ReviewPolicyCard.vue';
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 
 const router = useRouter();
 const session = useSession();
+const project = useProject();
 const {
   data: projects,
   failure: readFailure,
@@ -63,6 +65,11 @@ function archive(id: string, restore: boolean) {
       <button class="button primary" @click="edit()">New project</button>
     </template>
   </PageHead>
+  <ReviewPolicyCard
+    v-if="project && holds(session, 'policy.edit')"
+    :key="project.id"
+    :project-id="project.id"
+  />
   <ExperimentLimitsCard />
   <AppCard v-if="holds(session, 'project.manage')" title="Projects">
     <ErrorNote v-if="readFailure || (!editing && failure)">{{ readFailure || failure }}</ErrorNote>
