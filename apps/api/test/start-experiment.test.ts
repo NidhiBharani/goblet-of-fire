@@ -46,9 +46,12 @@ afterAll(async () => {
 const small = { main: ['Recall 01, second model only'] };
 
 test('only the owner or an admin starts a draft', async () => {
+  const families = async () =>
+    (await admin.call('GET', '/api/model-assignments/families-under-test')).body;
   const engineers = await makeDraft(engineer, project, small);
   const alsoEngineers = await makeDraft(engineer, project, small);
 
+  expect(await families()).toEqual([]);
   expect(await secondEngineer.call('POST', `${engineers}/start`)).toMatchObject({
     status: 403,
     body: { message: 'Only the owner or an admin can do this.' },
@@ -60,6 +63,7 @@ test('only the owner or an admin starts a draft', async () => {
     body: { state: 'running' },
   });
   expect((await admin.call('POST', `${alsoEngineers}/start`)).status).toBe(202);
+  expect(await families()).toEqual(['deepseek', 'qwen']);
   // Who starts it does not become its owner.
   expect(await readExperiment(engineer, alsoEngineers)).toMatchObject({
     state: 'running',
