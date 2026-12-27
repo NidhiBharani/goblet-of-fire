@@ -21,13 +21,21 @@ CREATE VIEW platform_item AS
  UNION ALL SELECT 'profile',id,name,"ownerId","projectId","archivedAt","archivedById" FROM "BehaviourProfile"
  UNION ALL SELECT 'task',id,name,"ownerId","projectId","archivedAt","archivedById" FROM "Task";
 
+ALTER TABLE "AddedReply" ADD FOREIGN KEY ("trialId") REFERENCES "Trial"(id);
+
 CREATE FUNCTION item_dependents(k text, item uuid) RETURNS TABLE(kind text,id uuid,name text)
 -- Chat tables are installed later on a fresh database. Resolve the query at first use.
 LANGUAGE plpgsql STABLE AS $$
 #variable_conflict use_column
 BEGIN
  RETURN QUERY
- WITH profiles AS (SELECT v.id FROM "BehaviourProfileVersion" v WHERE k='profile' AND v."profileId"=item),
+ WITH members AS (
+   SELECT t.id FROM "Trial" t JOIN "Run" r ON r.id=t."runId" WHERE k='experiment' AND r."experimentId"=item
+ ), evidence AS (
+   SELECT m.id FROM members m
+   UNION ALL SELECT t.id FROM "Trial" t JOIN "CrossCheck" c ON c.id=t."crossCheckId"
+   WHERE c."trialId" IN (SELECT * FROM members)
+ ), profiles AS (SELECT v.id FROM "BehaviourProfileVersion" v WHERE k='profile' AND v."profileId"=item),
  configs AS (SELECT c.id FROM "ConfigVersion" c WHERE k='config' AND c."configId"=item),
  tasks AS (SELECT v.id FROM "TaskVersion" v JOIN "Task" t ON t.id=v."taskId"
            WHERE (k='task' AND t.id=item) OR (k='agent' AND t."agentId"=item)),
@@ -42,6 +50,13 @@ BEGIN
  )
  SELECT 'experiment',e.id,e.name FROM "Experiment" e WHERE k='experiment' AND
  (e."repeatedFromId"=item OR e."followsId"=item OR (e.id=item AND e.state IN ('running','paused')))
+ UNION ALL SELECT 'calibration_reply',a.id,'Calibration reply '||a.number FROM "AddedReply" a
+ WHERE a."trialId" IN (SELECT * FROM evidence)
+ UNION ALL SELECT 'suggestion_response',s."trialId",'Suggestion response on trial '||s."trialId"
+ FROM "SuggestionResponse" s WHERE s."trialId" IN (SELECT * FROM evidence)
+ OR EXISTS (SELECT FROM jsonb_array_elements(s.evidence->'basedOn') source JOIN evidence e ON e.id::text=source->>'trialId')
+ UNION ALL SELECT 'report_decision',d.id,e.name||' decision on report '||d.number FROM "ReportDecision" d
+ JOIN "Experiment" e ON e.id=d."experimentId" WHERE k='experiment' AND e.id=item
  UNION ALL SELECT 'report',e.id,e.name||' report '||v.number FROM "ReportVersion" v
  JOIN "Experiment" e ON e.id=v."experimentId" WHERE (k='experiment' AND e.id=item) OR e.id IN (SELECT "experimentId" FROM runs)
  UNION ALL SELECT 'run',r.id,e.name||' run '||r.number FROM runs r JOIN "Experiment" e ON r."experimentId"=e.id

@@ -216,6 +216,15 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     liveUsage: { period: 'Last 7 days', value: 4 },
     liveConfigs: expectedLiveconfigs,
   });
+  const archived = root + '/items/agent/' + agentId;
+  await admin.call('POST', archived + '/archive');
+  expect((await admin.call('GET', root + '/live-configs')).body).not.toContainEqual(
+    expect.objectContaining({ id: agentId }),
+  );
+  expect((await admin.call('GET', root + '/dashboard')).body).not.toMatchObject({
+    liveConfigs: expectedLiveconfigs,
+  });
+  await admin.call('POST', archived + '/restore');
   const liveVersion: unknown = expect.objectContaining({ configVersionId: saved });
   expect((await admin.call('GET', root + '/live-configs')).body).toEqual(
     expect.arrayContaining([
