@@ -94,7 +94,13 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'task.view',
       },
-      { label: 'Rubrics', icon: ClipboardList, permission: 'rubric.view', inProject: true },
+      {
+        label: 'Rubrics',
+        to: '/rubrics',
+        icon: ClipboardList,
+        permission: 'rubric.view',
+        inProject: true,
+      },
       { label: 'Reviews', icon: ClipboardCheck, permission: 'task.review', inProject: true },
     ],
   },
@@ -102,6 +108,12 @@ export const navigation: NavigationGroup[] = [
     label: 'Platform',
     items: [
       { label: 'Models', icon: Cpu, to: '/models', permission: 'model.view' },
+      {
+        label: 'Judge calibration',
+        icon: ClipboardCheck,
+        to: '/judge-calibration',
+        permission: 'model.view',
+      },
       { label: 'Harness adapters', icon: Plug, to: '/adapters', permission: 'adapter.view' },
       { label: 'People', icon: Users, to: '/people', inProject: true, permission: 'user.view' },
       {
