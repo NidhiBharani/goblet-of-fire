@@ -1,5 +1,5 @@
-import {modelSchema} from '@goblet/api/models'
 <script setup lang="ts">
+import { modelSchema } from '@goblet/api/models';
 import LoadingState from '../ui/LoadingState.vue';
 import { agentListSchema } from '@goblet/api/agent';
 import { configVersionListSchema, harnessBuildListSchema } from '@goblet/api/config';

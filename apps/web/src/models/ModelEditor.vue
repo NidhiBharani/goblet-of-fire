@@ -35,7 +35,13 @@ const json = ref(JSON.stringify(initial.capabilities, null, 2));
 const reason = ref('');
 const errors = ref<Record<string, string>>({});
 const { pending, error, run } = useAction();
-watch([fields, json], () => emit('dirty', true), { deep: true });
+watch(
+  [fields, json],
+  () => {
+    emit('dirty', true);
+  },
+  { deep: true },
+);
 const settings = computed(() => {
   try {
     const result = familySchema.safeParse(JSON.parse(json.value));
