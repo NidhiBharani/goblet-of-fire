@@ -4,7 +4,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from adapter_kit.trials import Harness, Trials, read_manifests
+from adapter_kit.trials import Harness, Trials, builds, read_manifests
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -20,7 +20,10 @@ def _chosen(config: pytest.Config) -> list[str]:
 def pytest_generate_tests(metafunc: pytest.Metafunc) -> None:
     if "harness" in metafunc.fixturenames:
         names = _chosen(metafunc.config)
-        metafunc.parametrize("harness", [Harness(read_manifests()[n]) for n in names], ids=names)
+        manifests = read_manifests()
+        versions = [b for n in names for b in builds(manifests[n])]
+        ids = [f"{b.name}-{b.version}" for b in versions]
+        metafunc.parametrize("harness", [Harness(b) for b in versions], ids=ids)
 
 
 @pytest.fixture(scope="session")
