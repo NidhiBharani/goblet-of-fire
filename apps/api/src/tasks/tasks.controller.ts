@@ -22,7 +22,7 @@ import {
 } from '@nestjs/common';
 import { readTaskVersions } from './task-versions.js';
 import { z } from 'zod';
-import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
+import { CurrentCaller, canViewAnswers, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
@@ -93,9 +93,7 @@ function summary(
   });
 }
 function hidden(caller: Caller, projectId: string) {
-  return !(
-    platformGrants(caller)['answer.view'] ?? projectGrants(caller, projectId)['answer.view']
-  );
+  return !canViewAnswers(caller, projectId);
 }
 function missing(): never {
   throw new NotFoundException('No such task, version or private draft in this project.');
@@ -336,13 +334,13 @@ export class TasksController {
     return tx.taskDraft.findUnique({ where: { taskId_accountId: { taskId, accountId } } });
   }
   @Get('tasks/:taskId/draft')
-  @Needs('task.edit', projectInAddress)
+  @Needs(['task.edit', 'answer.view'], projectInAddress)
   async draft(@Param() p: Address, @CurrentCaller() caller: Caller) {
     await this.task(p);
     return (await this.mine(p.taskId, caller.id)) ?? missing();
   }
   @Post('tasks/:taskId/draft')
-  @Needs('task.edit', projectInAddress)
+  @Needs(['task.edit', 'answer.view'], projectInAddress)
   async start(
     @Param() p: Address,
     @CurrentCaller() caller: Caller,
