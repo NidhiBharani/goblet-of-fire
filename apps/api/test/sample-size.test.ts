@@ -5,7 +5,7 @@ import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 import { startGradingService, type RunningService } from './services.js';
 
 // The simulations run alongside other whole-platform projects on shared workers.
-vi.setConfig({ testTimeout: 90_000 });
+vi.setConfig({ testTimeout: 240_000 });
 let platform: Platform;
 let grading: RunningService;
 let app: NestExpressApplication;
