@@ -1,3 +1,4 @@
+import { rubricProblems } from '../reviews/checks.js';
 import {
   BadRequestException,
   Body,
@@ -162,13 +163,16 @@ export class JudgesController {
     if (!parsed.success || !parsed.data.criteria.length)
       throw new BadRequestException('Give a question and a rubric.');
     const judge = requireJudge(await judgeChoice(this.db), false);
-    return mark(
-      this.db,
-      this.settings,
-      judge,
-      { projectId, purpose: 'rubric_test' },
-      parsed.data,
-      input.reply,
-    );
+    return {
+      warnings: rubricProblems(parsed.data),
+      ...(await mark(
+        this.db,
+        this.settings,
+        judge,
+        { projectId, purpose: 'rubric_test' },
+        parsed.data,
+        input.reply,
+      )),
+    };
   }
 }

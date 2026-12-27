@@ -1,0 +1,16 @@
+{
+  "replies": [{ "text": "42", "usage": { "prompt_tokens": 5, "completion_tokens": 1 } }],
+  "by_model": {
+    "qwen4-max": {
+      "cycle_identical": true,
+      "replies": [
+        {
+          "text": "{\"prompt\": \"Units unclear\", \"scoring\": \"Exact\", \"alignment\": \"Matches\", \"links\": [{\"id\": \"Give 42\", \"kind\": \"check\", \"words\": \"Give 42\"}], \"requests\": [{\"words\": \"Give 42\"}], \"findings\": [{\"check\": \"prompt\", \"reason\": \"Specify units\", \"suggestion\": {\"part\": \"question\", \"old\": \"Give 42\", \"new\": \"Give 42 dollars\"}}]}",
+          "cost_usd": 0.01,
+          "usage": { "prompt_tokens": 30, "completion_tokens": 100 },
+          "real_model": "qwen4-max"
+        }
+      ]
+    }
+  }
+}
