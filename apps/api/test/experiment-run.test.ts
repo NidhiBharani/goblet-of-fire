@@ -189,10 +189,10 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
       attempts: [1, 2, 3, 4].map((number) => ({
         number,
         ending: 'not_scored_provider_fault',
-        reason: expect.any(String),
       })),
     });
     if (!trial) throw new Error('No trial');
+    for (const attempt of trial.attempts) expect(attempt.reason).toBeTypeOf('string');
     const evidence = await platform.readTrial(trial.id);
     expect(evidence).toMatchObject({
       task: { versionId: outage?.taskVersionId },
