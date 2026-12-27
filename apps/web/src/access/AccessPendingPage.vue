@@ -3,11 +3,13 @@ import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { reasonOf } from '../api/call-api';
 import AuthLayout from './AuthLayout.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import { showMoment } from '../experiments/show-moment';
 import { signOut } from './session';
-
 import { useAnswer } from '../api/use-answer';
-import { account, contacts } from './answers';
+import { account, contacts, inWords } from './answers';
+
 const { data: profile, failure: profileError } = useAnswer(() => '/account', account);
 const { data: admins, failure: contactError } = useAnswer(() => '/access-contacts', contacts);
 const router = useRouter();
@@ -28,21 +30,26 @@ async function leave(): Promise<void> {
     <div class="stack">
       <div>
         <h1>Access pending</h1>
-        <p class="muted">Your account has no role yet. An admin assigns it.</p>
-        <p v-if="profile?.confirmedAt">
-          Awaiting approval since {{ new Date(profile.confirmedAt).toLocaleString() }}.
+        <p class="muted">
+          Your account has no role yet. An admin assigns it, and you will receive an email when
+          access is granted.
         </p>
-        <p v-if="admins">
-          Admins notified — {{ admins.map((admin) => admin.name).join(', ') }}. You will receive an
-          email when access is granted.
-        </p>
-        <ErrorNote v-if="profileError || contactError">{{
-          profileError || contactError
-        }}</ErrorNote>
-        <button class="button" @click="router.push('/')">Check access</button>
       </div>
-      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-      <button class="button" type="button" @click="leave">Sign out</button>
+      <AppNote v-if="profile?.confirmedAt || admins?.length">
+        <p v-if="profile?.confirmedAt">
+          Awaiting approval since {{ showMoment(profile.confirmedAt) }}
+        </p>
+        <p v-if="admins?.length">
+          Admins notified: {{ inWords(admins.map((admin) => admin.name)) }}
+        </p>
+      </AppNote>
+      <ErrorNote v-if="profileError || contactError || failure">{{
+        failure || profileError || contactError
+      }}</ErrorNote>
+      <div class="page-actions">
+        <button class="button" type="button" @click="router.push('/')">Check access</button>
+        <button class="button" type="button" @click="leave">Sign out</button>
+      </div>
     </div>
   </AuthLayout>
 </template>

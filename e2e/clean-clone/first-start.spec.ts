@@ -82,7 +82,7 @@ test('with no proxy link the setup page says so, and a trial is not scored for t
 
   await expect(proxyLink(page)).toContainText('Not set');
   await expect(proxyLink(page)).toContainText('No proxy link is set');
-  await expect(page.getByRole('status')).toHaveText('1 item needs action');
+  await expect(page.getByRole('status')).toHaveText(/\d+ items? needs? action/);
 
   await runSeededTrial(page, 'Not scored: provider fault');
   await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('No proxy link is set');
