@@ -5,7 +5,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
 
-/** Each experiment here is up to 22 real trials. */
+/** Each experiment here is up to 26 real trials. */
 test.setTimeout(300_000);
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
@@ -38,7 +38,18 @@ function hasId(answer: unknown): answer is { id: string } {
 async function startExperiment(
   page: Page,
   name: string,
-  { main, ...settings }: { main: string[]; trialsPerTask?: object; analysis?: object },
+  {
+    main,
+    other = [],
+    draft = false,
+    ...settings
+  }: {
+    main: string[];
+    other?: string[];
+    draft?: boolean;
+    trialsPerTask?: object;
+    analysis?: object;
+  },
 ): Promise<{ address: string; baselineId: string; comparedId: string }> {
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
   const call = async (method: string, path: string, data?: object): Promise<unknown> => {
@@ -56,7 +67,7 @@ async function startExperiment(
     expect(found).toHaveLength(names.length);
     return found;
   };
-  const tasks = await find('tasks', main);
+  const tasks = await find('tasks', [...main, ...other]);
   const [baselineId = '', comparedId = ''] = [
     ...(await find('configs', ['House config'])),
     ...(await find('configs', ['Second model'])),
@@ -71,13 +82,16 @@ async function startExperiment(
       compared: [{ configVersionId: comparedId, label: 'Qwen' }],
       hypothesis: 'The second model passes more often.',
       agentIds: [...new Set(tasks.map(({ agent }) => agent?.id))],
-      tasks: tasks.map(({ versionId }) => ({ taskVersionId: versionId, main: true })),
+      tasks: tasks.map(({ versionId, name }) => ({
+        taskVersionId: versionId,
+        main: main.includes(name),
+      })),
       trialsPerTask: { main: 5, other: 5 },
       execution: { spendingCap: { unit: 'tokens', amount: 1_000_000 } },
       ...settings,
     },
   });
-  await call('POST', `experiments/${id}/start`, {});
+  if (!draft) await call('POST', `experiments/${id}/start`, {});
   return { address: `${project}/experiments/${id}`, baselineId, comparedId };
 }
 
@@ -158,9 +172,15 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(qwen).toContainText('90.9%');
   await expect(costs).toContainText('No passed trial');
   await expect(costs).toContainText('agent cost only');
-  await expect(qwen.locator('td .muted')).toHaveCount(5);
+  await expect(qwen.locator('td .muted')).toHaveCount(3);
+  await expect(qwen.getByText('Unknown', { exact: true })).toHaveCount(2);
   const spend = region(page, 'Estimated and actual spend');
   await expect(spend).toContainText('/ 1000000');
+  await expect(spend).toContainText('Incomplete');
+  const grid = region(page, 'Results by agent');
+  await expect(grid).toContainText('Platform tester');
+  await expect(grid).toContainText('No verdict');
+  await expect(grid).toContainText('90.9%');
   await expect(spend.getByRole('row').filter({ hasText: 'Retries' })).toContainText(
     'Not estimated',
   );
@@ -184,6 +204,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   );
 
   await expect(qwen.getByRole('cell').first()).toContainText('100%');
+  await expect(grid).toContainText('No pass rate');
   await expect(rows.last()).toContainText('Left out because half or fewer');
   const name = 'Recall 01, second model only';
   await changes.getByRole('button', { name }).click();
@@ -301,4 +322,55 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await page.getByRole('group', { name: 'Compared config' }).getByRole('button').last().click();
   await expect(verdict).toContainText('Inconclusive');
   await expect(verdict).toContainText('A difference of up to 20 points could still be hidden.');
+});
+
+test('the plan locks a separate agent comparison and the grid keeps its measure and rows', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  const { address } = await startExperiment(page, 'Shop comparison', {
+    draft: true,
+    main: [
+      ...Array.from(
+        { length: 10 },
+        (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
+      ),
+      'Recall 11, both models',
+      'Recall 12, both models',
+    ],
+    other: ['Report 12, neither model'],
+    trialsPerTask: { main: 1, other: 1 },
+  });
+  await page.goto(address);
+  const shop = page.getByLabel('Shop assistant · Qwen');
+  await expect(shop).toBeVisible();
+  await expect(page.getByLabel('Code helper · Qwen')).toHaveCount(0);
+  await shop.check();
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await page.getByRole('button', { name: 'Lock plan and run' }).click();
+  await expect(page).toHaveURL(/\/run$/);
+  await page.goto(address);
+  await expect(shop).toBeChecked();
+  await expect(shop).toBeDisabled();
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await expect(region(page, 'Verdict')).toContainText('Holm-corrected for 2 planned comparisons');
+  const grid = region(page, 'Results by agent');
+  await expect(grid).toContainText('Shop assistant · Qwen');
+  await expect(grid).toContainText('Better');
+  await expect(grid).toContainText('Qwen ranges from 0% on Code helper to 100% on Shop assistant');
+  const row = grid.getByRole('row').filter({ hasText: 'Qwen' }).first();
+  await expect(row.getByRole('cell')).toHaveText([
+    /92.3%.*76.9 points/,
+    /100%.*83.3 points/,
+    /0%.*0 points/,
+  ]);
+  await expect(region(page, 'Main tasks').getByRole('row').last()).toContainText('Other tasks (1)');
+  await grid.getByLabel('Measure').selectOption('cost_per_trial_usd');
+  await expect(grid).toContainText('Unknown');
+  await grid.getByRole('button', { name: 'By agent' }).click();
+  await expect(page).toHaveURL(/rows=groups/);
+  await page.reload();
+  await expect(grid.getByLabel('Measure')).toHaveValue('cost_per_trial_usd');
+  await expect(grid.getByRole('rowheader', { name: 'Shop assistant' })).toBeVisible();
 });
