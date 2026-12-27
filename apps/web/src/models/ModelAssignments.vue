@@ -6,6 +6,7 @@ import {
   type ModelAnswer,
 } from '@goblet/api/models';
 import { computed, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
@@ -68,31 +69,34 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
     }}</ErrorNote>
     <LoadingState v-if="!assignments && !failure" />
     <div v-if="assignments" class="fields">
-      <FormField
-        v-for="({ title, hint }, job) in jobs"
-        :key="job"
-        v-slot="{ field }"
-        :label="title"
-        :hint="hint"
-      >
-        <select
-          v-bind="field"
-          :value="assignments[job]?.modelEntryId ?? ''"
-          :disabled="pending || !holds(session, 'model.assign')"
-          @change="choose(job, $event)"
+      <FormField v-for="({ title, hint }, job) in jobs" :key="job" :label="title">
+        <template #hint
+          >{{ hint
+          }}<template v-if="job === 'judge'"
+            >.
+            <RouterLink class="link" to="/judge-calibration">View calibration</RouterLink></template
+          ></template
         >
-          <option disabled value="">Unassigned</option>
-          <option
-            v-if="assignments[job] && assignments[job].state !== 'approved'"
-            :value="assignments[job].modelEntryId"
-            disabled
+        <template #default="{ field }"
+          ><select
+            v-bind="field"
+            :value="assignments[job]?.modelEntryId ?? ''"
+            :disabled="pending || !holds(session, 'model.assign')"
+            @change="choose(job, $event)"
           >
-            {{ assignments[job].name }} ({{ assignments[job].state }})
-          </option>
-          <option v-for="model in approved" :key="model.id" :value="model.id">
-            {{ model.name }}
-          </option>
-        </select>
+            <option disabled value="">Unassigned</option>
+            <option
+              v-if="assignments[job] && assignments[job].state !== 'approved'"
+              :value="assignments[job].modelEntryId"
+              disabled
+            >
+              {{ assignments[job].name }} ({{ assignments[job].state }})
+            </option>
+            <option v-for="model in approved" :key="model.id" :value="model.id">
+              {{ model.name }}
+            </option>
+          </select></template
+        >
       </FormField>
     </div>
     <form v-if="newJudge" class="quoted stack" @submit.prevent="changeJudge">

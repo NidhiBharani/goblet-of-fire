@@ -83,17 +83,17 @@ textarea {
   cursor: pointer;
 }
 
-.button:hover {
+.button:hover:not(:disabled) {
   background: var(--bg);
 }
 
-.button.primary {
+.button.primary:not(:disabled) {
   color: var(--on-solid);
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.button.primary:hover {
+.button.primary:hover:not(:disabled) {
   background: var(--accent-hover);
 }
 

@@ -79,7 +79,11 @@ function edit(version: CapabilityVersion) {
 }
 /** Typing starts at the end of a filled field, which would open the JSON at its last line. */
 function toStart(event: FocusEvent) {
-  if (event.target instanceof HTMLTextAreaElement) event.target.setSelectionRange(0, 0);
+  const field = event.target;
+  if (!(field instanceof HTMLTextAreaElement)) return;
+  field.setSelectionRange(0, 0);
+  // The browser brings the end into view after the focus.
+  requestAnimationFrame(() => (field.scrollTop = 0));
 }
 function save() {
   const base = editing.value;

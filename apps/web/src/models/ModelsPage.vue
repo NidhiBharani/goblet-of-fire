@@ -20,6 +20,7 @@ import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
+import PageTabs from '../ui/PageTabs.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import ModelAssignments from './ModelAssignments.vue';
 import ProxyLink from './ProxyLink.vue';
@@ -118,6 +119,10 @@ function openAdding(open: boolean) {
       </div>
     </template>
   </PageHead>
+  <PageTabs label="Models"
+    ><RouterLink to="/models">Models</RouterLink
+    ><RouterLink to="/judge-calibration">Judge calibration</RouterLink></PageTabs
+  >
   <ProxyLink v-if="proxy" @close="proxy = false" />
   <ModalDialog v-if="adding" v-slot="{ close }" title="Add model" @close="openAdding(false)">
     <form class="stack" @submit.prevent="add">
