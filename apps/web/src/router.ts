@@ -117,6 +117,18 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'status.view' } },
     },
     {
+      path: '/projects/:projectId/api',
+      component: () => import('./chat/LiveConfigsPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'agent.view' } },
+    },
+    {
+      path: '/projects/:projectId/agents/:agentId/api',
+      component: () => import('./chat/ApiPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'agent.view' } },
+    },
+    {
       path: '/projects/:projectId/configs',
       component: () => import('./configs/ConfigsPage.vue'),
       props: true,
