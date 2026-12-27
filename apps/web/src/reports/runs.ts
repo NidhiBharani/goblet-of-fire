@@ -103,7 +103,8 @@ export const runsAnswer = z.union([
   }),
 ]);
 export type Detail = Extract<z.infer<typeof runsAnswer>, { id: string }>;
-export function splits(runs: Run[]) {
+export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
+  const reasons = new Map(leftOutTasks.map((t) => [t.taskId, t.why]));
   const tasks = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
   const agents = new Map([...tasks.values()].map((t) => [t.agent.id, t.agent.name]));
   return [
@@ -112,6 +113,7 @@ export function splits(runs: Run[]) {
       rows: [...agents].map(([id, name]) => ({
         id,
         name,
+        reason: undefined,
         values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
       })),
     },
@@ -120,6 +122,7 @@ export function splits(runs: Run[]) {
       rows: [...tasks.values()].map(({ taskId: id, name }) => ({
         id,
         name,
+        reason: reasons.get(id),
         values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
       })),
     },
