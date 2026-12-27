@@ -17,6 +17,11 @@ export class AgentsController {
       include: { _count: { select: { tasks: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    return agents.map(({ id, name, _count }) => ({ id, name, taskCount: _count.tasks }));
+    return agents.map(({ id, name, profileId, _count }) => ({
+      id,
+      name,
+      profileId,
+      taskCount: _count.tasks,
+    }));
   }
 }

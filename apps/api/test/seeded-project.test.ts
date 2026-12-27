@@ -89,12 +89,16 @@ test('the first start seeds one project with one config, on the harness its mani
   });
 });
 
-test('the first start seeds one agent, which has the one task', async () => {
-  expect(await read('agents')).toEqual([{ id: anyId, name: 'File analyst', taskCount: 1 }]);
+test('the four starter agents include the one with the sample task', async () => {
+  const agents = await readAgents();
+  expect(agents).toHaveLength(4);
+  expect(agents).toContainEqual(
+    expect.objectContaining({ id: anyId, name: 'File analyst', profileId: anyId, taskCount: 1 }),
+  );
 });
 
 test('the first start seeds one task, with its agent and tags, its checks shown whole and no internet', async () => {
-  const [agent] = await readAgents();
+  const agent = (await readAgents()).find((one) => one['name'] === 'File analyst');
   const tasks = await list('tasks');
   expect(tasks).toEqual([
     {

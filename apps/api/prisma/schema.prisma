@@ -163,13 +163,15 @@ model ConfigVersion {
 
 /// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
 model Agent {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  projectId   String   @db.Uuid
-  project     Project  @relation(fields: [projectId], references: [id])
+  profileId   String?           @db.Uuid
+  profile     BehaviourProfile? @relation(fields: [profileId, projectId], references: [id, projectId], onDelete: Restrict)
+  id          String            @id @default(uuid(7)) @db.Uuid
+  projectId   String            @db.Uuid
+  project     Project           @relation(fields: [projectId], references: [id])
   name        String
-  createdById String   @db.Uuid
-  createdBy   Account  @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdById String            @db.Uuid
+  createdBy   Account           @relation(fields: [createdById], references: [id])
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   tasks       Task[]
 
   @@unique([projectId, name])
@@ -522,6 +524,7 @@ model SeedMemoryVersion {
 }
 
 model BehaviourProfile {
+  agents    Agent[]
   id        String                    @id @default(uuid(7)) @db.Uuid
   projectId String                    @db.Uuid
   project   Project                   @relation(fields: [projectId], references: [id])

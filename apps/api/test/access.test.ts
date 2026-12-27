@@ -79,7 +79,7 @@ const routes: Record<string, Access> = {
   'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
   'PUT /api/projects/:projectId': {
     permission: 'project.manage',
-    at: ({ id }) => '/api/projects/' + id,
+    at: ({ id }: Project) => '/api/projects/' + id,
     body: ({ id }) => ({ name: 'Team ' + id }),
   },
   'POST /api/projects/:projectId/archive': {
