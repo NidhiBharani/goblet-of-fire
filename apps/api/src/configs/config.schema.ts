@@ -129,3 +129,20 @@ export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }
     .prefault({}),
 });
 export type NewConfig = z.infer<typeof newConfigSchema>;
+
+export const coverageSchema = z.object({
+  awaitingDiagnosis: z.number(),
+  profiles: z.array(
+    z.object({ id: z.string(), name: z.string(), number: z.number(), seeded: z.boolean() }),
+  ),
+  versions: z.array(
+    configVersionSchema.extend({
+      author: z.string().nullable(),
+      modelState: z.string(),
+      tested: z.boolean().nullable(),
+      verdict: z.enum(['better', 'worse', 'inconclusive', 'same', 'no_verdict']).nullable(),
+      experiment: z.string().nullable(),
+    }),
+  ),
+});
+export type CoverageVersion = z.infer<typeof coverageSchema>['versions'][number];
