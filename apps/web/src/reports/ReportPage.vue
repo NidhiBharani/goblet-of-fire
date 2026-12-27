@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DecisionCard from './DecisionCard.vue';
 import ActionNote from '../ui/ActionNote.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -41,6 +42,7 @@ const base = computed(() => address.value + '/report');
 const { data: experiment, failure: problem } = useAnswer(() => address.value, experimentSchema);
 const {
   data: report,
+  readAgain,
   failure,
   refused,
 } = useAnswer(
@@ -214,6 +216,14 @@ function save(publish: boolean) {
             Publication requires a completed experiment and its results.
           </p>
         </AppCard>
+        <DecisionCard
+          v-if="report.number"
+          :key="base + report.number"
+          :report
+          :project-id
+          :base
+          @saved="readAgain"
+        />
         <AppCard title="Confidence and limitations">
           <div v-for="l in report.limitations" :key="l.code">
             <StateBadge :tone="l.limits ? 'warn' : 'neutral'">{{

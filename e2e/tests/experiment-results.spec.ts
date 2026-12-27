@@ -637,6 +637,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 1')).toBeVisible();
   await expect(region(page, 'Evidence').getByRole('link')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Record decision' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('option').filter({ hasText: 'reviewer@test.example' })).toHaveCount(
@@ -683,6 +684,40 @@ test('an engineer compares runs, publishes evidence and shares that version with
     expect(file.suggestedFilename()).toMatch(new RegExp('\\.' + format.toLowerCase() + '$'));
     expect(await file.failure()).toBeNull();
   }
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+  for (const title of [
+    'Pass rate by run',
+    'Pass rate by config and agent',
+    'Latest verdicts',
+    'Live configs',
+    'Pending actions',
+  ])
+    await expect(region(page, title)).toBeVisible();
+  await expect(region(page, 'Pass rate by run')).toContainText(name);
+  await expect(region(page, 'Latest verdicts')).toContainText('points');
+  await expect(region(page, 'Decision required')).toContainText('Repeat the experiment');
+  await page.getByRole('link', { name: 'Review report' }).click();
+  await expect(page.getByText('Published · version 2')).toBeVisible();
+  const decide = page.getByRole('button', { name: 'Record decision' });
+  await page.getByLabel('Decision', { exact: true }).selectOption('keep');
+  await expect(decide).toBeDisabled();
+  await page.getByLabel('Reason', { exact: true }).fill('Consistent recall');
+  await decide.click();
+  await expect(page.getByRole('link', { name: /in chat and make live/ }).first()).toHaveAttribute(
+    'href',
+    /config=/,
+  );
+  await page.getByLabel('Decision', { exact: true }).selectOption('more_evidence');
+  await page.getByLabel('Reason', { exact: true }).fill('Check other agents');
+  await decide.click();
+  await expect(page.getByText('Earlier decisions')).toBeVisible();
+  await page.reload();
+  await expect(region(page, 'Decision')).toContainText(
+    /Check other agents.*Earlier decisions.*Consistent recall/s,
+  );
+  await expect(page.getByRole('link', { name: /in chat and make live/ })).toHaveCount(0);
+  await page.goto(url.pathname + url.search);
   await region(page, 'Results')
     .getByRole('link', { name: /\+100 points/ })
     .first()
