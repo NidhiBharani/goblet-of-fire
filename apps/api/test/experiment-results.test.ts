@@ -1,5 +1,5 @@
 import { configVersionSchema } from '../src/configs/config.schema.js';
-import { failuresSchema } from '../src/trials/failures.schema.js';
+import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { replayExport } from './replay-export.js';
@@ -1257,4 +1257,44 @@ test('only unanimous tasks scored in a majority of every config are low-signal',
     note: 'Fault',
   });
   expect(await list()).toMatchObject([{ always: 'passed' }]);
+});
+
+test('only accepting advice from another diagnosis changes a failed trial', async () => {
+  const { admin, project } = platform;
+  const address = await start({ main: ['Wrong answer'], trialsPerTask: { main: 2, other: 1 } });
+  await waitForResults(address);
+  const [source, second, target] = experimentTrialsSchema.parse(
+    (await admin.call('GET', address + '/trials')).body,
+  );
+  if (!source || !second || !target) throw new Error('Missing trials');
+  const root = '/api/projects/' + project + '/trials/';
+  const diagnose = (id: string, cause: string, note: string) =>
+    admin.call('POST', root + id + '/diagnoses', { cause, note });
+  await diagnose(source.id, 'config', 'Raise the step budget');
+  await diagnose(second.id, 'model', 'Try a different model');
+  const path = root + target.id + '/suggestions';
+  const read = async () => suggestionsSchema.parse((await admin.call('GET', path)).body);
+  const list = await read();
+  const reject = list.find((s) => s.fix === 'Raise the step budget'),
+    accept = list.find((s) => s.fix === 'Try a different model');
+  if (!accept || !reject) throw new Error('Missing offers');
+  expect(reject.basedOn).toEqual(
+    expect.arrayContaining([expect.objectContaining({ trialId: source.id })]),
+  );
+  expect(
+    (
+      await admin.call('POST', path + '/' + reject.id + '/reject', {
+        reason: 'Budget was sufficient',
+      })
+    ).status,
+  ).toBe(201);
+  expect((await read()).filter((s) => s.id === reject.id)).toMatchObject([{ state: 'rejected' }]);
+  expect((await platform.readTrial(target.id)).diagnoses).toEqual([]);
+  expect(
+    (await admin.call('POST', path + '/' + accept.id + '/accept', { note: 'Confirmed' })).status,
+  ).toBe(201);
+  expect((await platform.readTrial(target.id)).diagnoses).toMatchObject([
+    { cause: 'model', note: 'Confirmed', suggestionId: accept.id, byId: expect.any(String) },
+  ]);
+  expect((await read()).some((s) => s.state === 'offered')).toBe(false);
 });
