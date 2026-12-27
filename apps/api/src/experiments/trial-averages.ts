@@ -21,7 +21,7 @@ export async function readTrialAverages(
                COALESCE(SUM(m."rateLimitWaitMs"), 0) / 1000.0 AS seconds
       FROM "Trial" t JOIN "Attempt" a ON a."trialId" = t.id
       LEFT JOIN "ModelCall" m ON m."attemptId" = a.id AND m.ending <> 'refused_over_budget'
-      WHERE t."projectId" = ${projectId}::uuid AND t.state IN ('graded', 'fault')
+      WHERE NOT t.pilot AND t."projectId" = ${projectId}::uuid AND t.state IN ('graded', 'fault')
       GROUP BY t.id, a.id
     ), trials AS (
       SELECT trial, version, SUM(inputs) AS inputs, SUM(outputs) AS outputs,
