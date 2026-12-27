@@ -8,6 +8,7 @@ import ComparisonAxis from './ComparisonAxis.vue';
 import ExploratoryComparison from './ExploratoryComparison.vue';
 import CostAndSpend from './CostAndSpend.vue';
 import GroupResults from './GroupResults.vue';
+import LowSignalTasks from './LowSignalTasks.vue';
 import TaskChanges from './TaskChanges.vue';
 import TrialsLink from './TrialsLink.vue';
 import { holds, useSession } from '../access/session';
