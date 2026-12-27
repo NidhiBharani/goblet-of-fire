@@ -1,23 +1,39 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 
-/** Text as it was written. It can be a whole file, so a long one starts folded. */
-const props = defineProps<{ text: string }>();
+/**
+ * Text as it was written. It can be a whole file, so a long one starts folded after `lines`. What is
+ * folded stays in the page: the browser's own search finds it and opens it.
+ */
+const props = withDefaults(defineProps<{ text: string; lines?: number | undefined }>(), {
+  lines: 12,
+});
 
-const FOLDED_LINES = 12;
-const FOLDED_CHARACTERS = 1_200;
+const CHARACTERS_PER_LINE = 100;
 
 const open = ref(false);
-const start = computed(() =>
-  props.text.split('\n', FOLDED_LINES).join('\n').slice(0, FOLDED_CHARACTERS),
-);
-const isLong = computed(() => start.value.length < props.text.trimEnd().length);
+/** Where the fold is: after the last whole line that fits, or else the last whole word. */
+const fold = computed(() => {
+  const most = props.lines * CHARACTERS_PER_LINE;
+  const start = props.text.split('\n', props.lines).join('\n');
+  if (start.length <= most) return start.length;
+  const cut = start.slice(0, most);
+  return Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf(' ')) + 1 || most;
+});
+const rest = computed(() => props.text.trimEnd().slice(fold.value));
 </script>
 
 <template>
   <div>
-    <div class="text">{{ isLong && !open ? start : text }}</div>
-    <button v-if="isLong" type="button" :aria-expanded="open" @click="open = !open">
+    <div class="text">
+      <span>{{ text.slice(0, fold) }}</span><span
+        v-if="rest"
+        :hidden="open ? undefined : 'until-found'"
+        @beforematch="open = true"
+        >{{ rest }}</span
+      >
+    </div>
+    <button v-if="rest" type="button" class="link" :aria-expanded="open" @click="open = !open">
       {{ open ? 'Show less' : 'Show all' }}
     </button>
   </div>
@@ -29,20 +45,14 @@ const isLong = computed(() => start.value.length < props.text.trimEnd().length);
   white-space: pre-wrap;
 }
 
-button {
-  margin-top: 4px;
-  padding: 0;
-  border: 0;
-  color: var(--accent);
-  background: none;
-  font-family: 'Geist Variable', system-ui, sans-serif;
-  font-weight: 500;
-  cursor: pointer;
+/* Only a block can stay hidden until it is found. */
+[hidden='until-found'] {
+  display: block;
 }
 
-button:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+button {
+  margin-top: 4px;
+  font-family: 'Geist Variable', system-ui, sans-serif;
 }
 
 @media (max-width: 860px) {

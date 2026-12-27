@@ -2,14 +2,15 @@
 import AppCard from '../ui/AppCard.vue';
 import { crossCheckSchema } from '@goblet/api/cross-check';
 import { configPartNames } from '@goblet/api/config-difference';
+import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
-import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { trialResults, trialStates } from './trial-results';
+import AppNote from '../ui/AppNote.vue';
+import ResultBadge from './ResultBadge.vue';
 import { showCost } from './trace-figures';
 const props = defineProps<{ projectId: string; trialId: string; crossCheckId: string }>();
 const route = useRoute();
@@ -27,6 +28,11 @@ const { data: grid, failure } = useAnswer(
       ? 2000
       : false,
 );
+const original = computed(() => ({
+  name: 'trial',
+  params: { projectId: props.projectId, trialId: props.trialId },
+  query: { ...route.query, check: props.crossCheckId },
+}));
 </script>
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
@@ -34,26 +40,16 @@ const { data: grid, failure } = useAnswer(
   <template v-else>
     <PageHead title="Cross-check">
       <template #breadcrumb
-        ><RouterLink
-          :to="{
-            name: 'trial',
-            params: { projectId, trialId },
-            query: { ...route.query, check: crossCheckId },
-          }"
-          >Original trial</RouterLink
-        >
-        / Cross-check</template
+        ><RouterLink :to="original">Original trial</RouterLink> / Cross-check</template
       >
-      {{ grid.hypothesis }}
+      <span class="muted">{{ grid.hypothesis }}</span>
     </PageHead>
     <AppCard title="Config comparison">
-      <p>
-        Started by {{ grid.startedBy.name }} · Spend
-        {{ grid.spendUsd === null ? 'unknown' : showCost(grid.spendUsd) }} · Cross-check trials
-        count in no verdict.
-      </p>
-      <EmptyState v-if="!grid.rows.length" title="No cross-check trials" />
-      <DataTable v-else :min-width="520">
+      <template #aside
+        >Started by {{ grid.startedBy.name }}. Spend
+        {{ grid.spendUsd === null ? 'unknown' : showCost(grid.spendUsd) }}.</template
+      >
+      <DataTable v-if="grid.rows.length" :min-width="560">
         <thead>
           <tr>
             <th>Config</th>
@@ -62,45 +58,57 @@ const { data: grid, failure } = useAnswer(
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <th>{{ grid.original.config.name }} v{{ grid.original.config.number }}</th>
-            <td>Original</td>
+          <tr class="original">
+            <th scope="row">
+              {{ grid.original.config.name }}
+              <span class="muted">version {{ grid.original.config.number }}</span>
+            </th>
+            <td class="muted">Original</td>
             <td :colspan="grid.rows[0]?.trials.length">
-              <RouterLink
-                class="link"
-                :to="{
-                  name: 'trial',
-                  params: { projectId, trialId },
-                  query: { ...route.query, check: crossCheckId },
-                }"
-                >{{
-                  grid.original.result ? trialResults[grid.original.result].label : 'Original trial'
-                }}</RouterLink
-              >
+              <RouterLink class="outcome" :to="original"
+                ><ResultBadge :result="grid.original.result" :state="grid.original.state"
+              /></RouterLink>
             </td>
           </tr>
           <tr v-for="row in grid.rows" :key="row.config.versionId">
-            <th>{{ row.config.name }} v{{ row.config.number }}</th>
+            <th scope="row">
+              {{ row.config.name }} <span class="muted">version {{ row.config.number }}</span>
+            </th>
             <td>
               {{ row.differsIn.map((part) => configPartNames[part]).join(', ') || 'No difference' }}
             </td>
             <td v-for="t in row.trials" :key="t.trialId">
               <RouterLink
-                class="link"
+                class="outcome"
                 :to="{
                   name: 'trial',
                   params: { projectId, trialId: t.trialId },
                   query: { ...route.query, original: trialId },
                 }"
-                >{{
-                  t.result ? trialResults[t.result].label : trialStates[t.state].label
-                }}</RouterLink
-              >
+                ><ResultBadge :result="t.result" :state="t.state"
+              /></RouterLink>
             </td>
-          </tr>
-        </tbody></DataTable
-      >
-      <p role="status">Grid hint · {{ grid.hint }}</p>
+          </tr></tbody
+      ></DataTable>
+      <p v-else class="muted">No cross-check trials.</p>
+      <AppNote announce>{{ grid.hint }}</AppNote>
+      <p class="muted">Cross-check trials count in no verdict.</p>
     </AppCard>
   </template>
 </template>
+
+<style scoped>
+.original {
+  background: var(--quiet);
+}
+
+.outcome {
+  display: inline-block;
+  border-radius: 5px;
+}
+
+.outcome:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+</style>
