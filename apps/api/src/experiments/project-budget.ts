@@ -14,6 +14,8 @@ const purposes = [
   'calibration',
   'rubric_test',
   'ai_review',
+  'failure_suggestion',
+  'cross_check',
   'pilot_run',
   'model_test',
   'web_draft',
@@ -39,8 +41,10 @@ export async function budget(db: Db, projectId: string): Promise<Budget> {
     await db.$queryRaw`
  WITH calls AS (
  SELECT CASE
+ WHEN m.purpose='pilot' THEN 'pilot_run'
  WHEN m.purpose <> 'agent' THEN m.purpose::text
  WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=t.id AND newer.number>a.number) THEN 'retries'
+ WHEN t."crossCheckId" IS NOT NULL THEN 'cross_check'
  WHEN t."runId" IS NULL THEN 'pilot_run' ELSE 'agent' END AS purpose,
  COALESCE(m."costUsd",(
  m."inputTokens" * (e.plan->'prices'->(v."modelEntryId"::text)->>'inputUsdPerMillion')::numeric+

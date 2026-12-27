@@ -57,7 +57,8 @@ export class ProgressController implements OnModuleDestroy {
         if (!experiment) throw noSuchExperiment();
         const { state } = experiment;
         const plan = planSchema.parse(experiment.plan);
-        const counts = await countTrials(tx, id);
+        const corrections = new Map<string, number>();
+        const counts = await countTrials(tx, id, corrections);
         const finished = await tx.trial.groupBy({
           by: ['configVersionId'],
           where: {
@@ -71,7 +72,9 @@ export class ProgressController implements OnModuleDestroy {
           label:
             plan.compared.find((c) => c.configVersionId === configVersionId)?.label ?? 'Baseline',
           total: _count.trials,
-          finished: finished.find((c) => c.configVersionId === configVersionId)?._count ?? 0,
+          finished:
+            (finished.find((c) => c.configVersionId === configVersionId)?._count ?? 0) -
+            (corrections.get(configVersionId) ?? 0),
         }));
         const total = runs.reduce((n, r) => n + r.total, 0);
         const cap = spendingCapSchema.nullable().parse(experiment.spendingCap);

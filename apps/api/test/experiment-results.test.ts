@@ -738,6 +738,13 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const preview = await admin.call('POST', path(failed.id) + '/estimate', choice);
   expect(preview.body).toMatchObject({ costUsd: null });
   expect(JSON.stringify(preview.body)).toContain('1000000');
+  const budget = '/api/projects/' + project + '/budget';
+  await admin.call('PUT', budget, { amountUsd: 0 });
+  try {
+    expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
+  } finally {
+    await admin.call('PUT', budget, { amountUsd: null });
+  }
   const { id } = z
     .object({ id: z.string() })
     .parse((await admin.call('POST', path(failed.id), input)).body);
