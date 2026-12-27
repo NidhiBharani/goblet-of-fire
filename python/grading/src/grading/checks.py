@@ -1,19 +1,27 @@
 """Runs a task's checks on what a trial left behind."""
 
+import json
 from typing import Literal
 
 import regex
+from pydantic import JsonValue
 
 from contracts import (
     CheckResult,
+    FileAbsent,
     FileContentContains,
     FileContentEquals,
     FileExists,
+    FileJsonEquals,
     FinalAnswerContains,
     FinalAnswerEquals,
     FinalAnswerMatches,
     GradeRequest,
     GradeResult,
+    OnlyChanged,
+    ScorePart,
+    UnitTests,
+    Weighted,
 )
 
 type FileContentCheck = FileContentEquals | FileContentContains
@@ -26,11 +34,45 @@ PATTERN_SECONDS = 1.0
 
 
 def grade(request: GradeRequest) -> GradeResult:
-    """One result per check, in order. The task passes only when every check passes."""
+    """One result per check, in order, with the arithmetic beside it."""
     files = {file.path: file.content for file in request.files}
     results: list[CheckResult] = []
     for check in request.checks:
         match check:
+            case FileAbsent():
+                result = _state(
+                    check.name, check.path, "Absent", "Present" if check.path in files else "Absent"
+                )
+            case OnlyChanged():
+                before = {f.path: f.content for f in request.starting_files}
+                changed = {
+                    p
+                    for p in files.keys() | before.keys()
+                    if p not in files or p not in before or files[p] != before[p]
+                }
+                result = _state(
+                    check.name,
+                    "Unexpected changes",
+                    "[]",
+                    json.dumps(sorted(changed.difference(check.paths))),
+                )
+            case FileJsonEquals():
+                result = _json_value(check, files)
+            case UnitTests():
+                run = next((r for r in request.test_runs if r.name == check.name), None)
+                status = run.exit_code if run else None
+                result = CheckResult(
+                    name=check.name,
+                    looked_at=check.command,
+                    expected="Exit code 0",
+                    found=run.output if run else None,
+                    outcome="could_not_run"
+                    if status is None
+                    else "passed"
+                    if status == 0
+                    else "failed",
+                    message="Tests could not run." if status is None else f"Exit code {status}.",
+                )
             case FileExists():
                 result = _file_exists(check, files)
             case FileContentEquals() | FileContentContains():
@@ -38,7 +80,74 @@ def grade(request: GradeRequest) -> GradeResult:
             case FinalAnswerEquals() | FinalAnswerContains() | FinalAnswerMatches():
                 result = _final_answer(check, request.final_answer)
         results.append(result)
-    return GradeResult(passed=all(result.outcome == "passed" for result in results), checks=results)
+    parts = [
+        ScorePart(
+            name=c.name,
+            weight=c.weight,
+            required=c.required,
+            earned=c.weight if r.outcome == "passed" else 0,
+        )
+        for c, r in zip(request.checks, results, strict=True)
+    ]
+    rule = request.scoring
+    mark = rule.passMark if isinstance(rule, Weighted) else 100
+    score = 100 * (sum(p.earned for p in parts) / sum(p.weight for p in parts))
+    passed = all(r.outcome == "passed" for r in results)
+    if isinstance(rule, Weighted):
+        passed = (
+            score >= mark
+            and all(p.earned or not p.required for p in parts)
+            and all(r.outcome != "could_not_run" for r in results)
+        )
+    return GradeResult(
+        passed=passed,
+        checks=results,
+        parts=parts,
+        score=score,
+        pass_mark=mark,
+        scoring=rule,
+        test_runs=request.test_runs,
+    )
+
+
+def _state(name: str, path: str, expected: str, found: str | None) -> CheckResult:
+    same = found == expected
+    return CheckResult(
+        name=name,
+        looked_at=path,
+        expected=expected,
+        found=found,
+        outcome="passed" if same else "failed",
+        message="Matches." if same else "Does not match.",
+    )
+
+
+def _json_value(check: FileJsonEquals, files: Files) -> CheckResult:
+    found = None
+    try:
+        value: JsonValue = json.loads(files.get(check.path) or "")
+        for token in check.pointer.split("/")[1:]:
+            key = token.replace("~1", "/").replace("~0", "~")
+            if (
+                isinstance(value, list)
+                and key.isascii()
+                and key.isdecimal()
+                and str(int(key)) == key
+            ):
+                value = value[int(key)]
+            elif isinstance(value, dict):
+                value = value[key]
+            else:
+                raise KeyError(key)
+        found = json.dumps(value, sort_keys=True, allow_nan=False)
+    except ValueError, KeyError, IndexError, RecursionError:
+        pass
+    return _state(
+        check.name,
+        check.path + "#" + check.pointer,
+        json.dumps(check.expected, sort_keys=True),
+        found,
+    )
 
 
 def _file_exists(check: FileExists, files: Files) -> CheckResult:

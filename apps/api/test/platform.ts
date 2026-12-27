@@ -32,6 +32,15 @@ export class Visitor {
     private readonly address = '192.0.2.1',
   ) {}
 
+  async upload(path: string, body: FormData): Promise<Answer> {
+    const response = await fetch(this.origin + path, {
+      method: 'POST',
+      headers: { cookie: this.cookie, 'x-forwarded-for': this.address },
+      body,
+    });
+    return { status: response.status, body: await response.json() };
+  }
+
   private async send(method: string, path: string, body?: unknown): Promise<Response> {
     return fetch(`${this.origin}${path}`, {
       method,

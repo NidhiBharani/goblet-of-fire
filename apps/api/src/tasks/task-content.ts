@@ -1,18 +1,9 @@
-import {
-  isStartingFile,
-  parseGradeRequest,
-  type Check,
-  type StartingFile,
-} from '@goblet/contracts';
+import { isStartingFile, parseCheck, type Check, type StartingFile } from '@goblet/contracts';
 import { z } from 'zod';
-import { contentHash } from '../content-hash.js';
-import type { Prisma } from '../generated/prisma/client.js';
-import { networkPolicySchema, type TaskTags } from './task.schema.js';
 
-/** Files and checks have their shapes in the contracts, which are what a trial and a grade use. */
-function parseParts(files: unknown, checks: unknown) {
-  return parseGradeRequest({ checks, files, final_answer: null });
-}
+import type { Prisma } from '../generated/prisma/client.js';
+import { snapshot } from './versions.js';
+import { versionContent, networkPolicySchema, type TaskTags } from './task.schema.js';
 
 const startingFilesSchema = z.array(
   z.custom<StartingFile>(isStartingFile, 'Not a valid StartingFile'),
@@ -34,7 +25,7 @@ export const taskContentSchema = z
   )
   .transform((content) => ({
     ...content,
-    checks: parseParts(content.startingFiles, content.checks).checks,
+    checks: readChecks(content.checks),
   }));
 export type NewTaskContent = z.input<typeof taskContentSchema>;
 
@@ -56,8 +47,12 @@ export async function createTask(
   { projectId, agentId, tags, createdById, name, note, content }: NewTask,
 ): Promise<void> {
   const { checks, startingFiles, ...rest } = taskContentSchema.parse(content);
-  await database.task.create({
+  const count = await database.task.count({ where: { projectId } });
+  const { versions } = await database.task.create({
+    include: { versions: true },
     data: {
+      key: 'TASK-' + String(count + 1),
+      reviewMode: 'none',
       projectId,
       agentId,
       focus: tags.focus,
@@ -69,12 +64,33 @@ export async function createTask(
         create: {
           number: 1,
           note,
-          ...rest,
-          startingFiles: startingFiles.map((file) => ({ ...file })),
-          checks: checks.map((check) => ({ ...check })),
-          contentHash: contentHash({ ...rest, startingFiles, checks }),
+          ...snapshot(
+            versionContent.parse({
+              sessions: [{ prompt: rest.question }],
+              startingFiles,
+              checks,
+              networkPolicy: rest.networkPolicy,
+              allowedDomains: rest.allowedDomains,
+            }),
+          ),
+          authorId: createdById,
+          source: 'shipped',
+          state: { create: { state: 'not_reviewed' } },
         },
       },
+    },
+  });
+  const last = await database.taskSetVersion.findFirst({
+    where: { setId: projectId },
+    orderBy: { number: 'desc' },
+  });
+  await database.taskSetVersion.create({
+    data: {
+      setId: projectId,
+      number: (last?.number ?? 0) + 1,
+      note,
+      taskVersionIds: [...(last?.taskVersionIds ?? []), ...versions.map((v) => v.id)],
+      incompleteReviewIds: [],
     },
   });
 }
@@ -88,5 +104,5 @@ export function readTaskParts(stored: { startingFiles: unknown; checks: unknown 
 }
 
 export function readChecks(stored: unknown): Check[] {
-  return parseParts([], stored).checks;
+  return z.array(z.unknown()).parse(stored).map(parseCheck);
 }

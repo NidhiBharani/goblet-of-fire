@@ -49,7 +49,18 @@ export type ExitCode = 0 | 10 | 20 | 143;
  * A deterministic grader on a task. A new type joins by adding its definition to this list.
  */
 export type Check =
-  FileExists | FileContentEquals | FileContentContains | FinalAnswerEquals | FinalAnswerContains | FinalAnswerMatches;
+  | FileExists
+  | FileContentEquals
+  | FileContentContains
+  | FinalAnswerEquals
+  | FinalAnswerContains
+  | FinalAnswerMatches
+  | FileAbsent
+  | FileJsonEquals
+  | OnlyChanged
+  | UnitTests;
+export type Scoring = AllMustPass | Weighted;
+export type Scoring1 = AllMustPass | Weighted;
 /**
  * A rule that stopped a verdict, and what would fix it.
  */
@@ -363,6 +374,9 @@ export interface GradeRequest {
    * The files in the workspace that the checks may look at.
    */
   files: OutputFile[];
+  starting_files?: StartingFile[];
+  test_runs?: TestRun[];
+  scoring?: Scoring;
 }
 /**
  * Passes when the file is there.
@@ -374,6 +388,8 @@ export interface FileExists {
    */
   name: string;
   path: WorkspacePath;
+  weight?: number;
+  required?: boolean;
 }
 /**
  * Passes when the file holds exactly the expected text.
@@ -386,6 +402,8 @@ export interface FileContentEquals {
   name: string;
   path: WorkspacePath;
   expected: string;
+  weight?: number;
+  required?: boolean;
 }
 /**
  * Passes when the expected text is somewhere in the file.
@@ -398,6 +416,8 @@ export interface FileContentContains {
   name: string;
   path: WorkspacePath;
   expected: string;
+  weight?: number;
+  required?: boolean;
 }
 /**
  * Passes when the final answer is exactly the expected text.
@@ -409,6 +429,8 @@ export interface FinalAnswerEquals {
    */
   name: string;
   expected: string;
+  weight?: number;
+  required?: boolean;
 }
 /**
  * Passes when the expected text is somewhere in the final answer.
@@ -420,6 +442,8 @@ export interface FinalAnswerContains {
    */
   name: string;
   expected: string;
+  weight?: number;
+  required?: boolean;
 }
 /**
  * Passes when the pattern is found in the final answer.
@@ -434,6 +458,42 @@ export interface FinalAnswerMatches {
    * A regular expression.
    */
   pattern: string;
+  weight?: number;
+  required?: boolean;
+}
+export interface FileAbsent {
+  type: "file_absent";
+  name: string;
+  path: WorkspacePath;
+  weight?: number;
+  required?: boolean;
+}
+export interface FileJsonEquals {
+  type: "file_json_equals";
+  name: string;
+  path: WorkspacePath;
+  pointer: string;
+  expected: unknown;
+  weight?: number;
+  required?: boolean;
+}
+export interface OnlyChanged {
+  type: "only_changed";
+  name: string;
+  paths: WorkspacePath[];
+  weight?: number;
+  required?: boolean;
+}
+export interface UnitTests {
+  type: "unit_tests";
+  name: string;
+  /**
+   * @minItems 1
+   */
+  test_files: StartingFile[];
+  command: string;
+  weight?: number;
+  required?: boolean;
 }
 export interface OutputFile {
   path: WorkspacePath;
@@ -442,13 +502,25 @@ export interface OutputFile {
    */
   content: string | null;
 }
+export interface TestRun {
+  name: string;
+  exit_code: number | null;
+  output: string;
+  passed: number;
+  failed: number;
+}
+export interface AllMustPass {
+  rule: "all_must_pass";
+}
+export interface Weighted {
+  rule: "weighted";
+  passMark: number;
+  rubricWeight: number;
+}
 /**
  * The grading service's answer to a grade request.
  */
 export interface GradeResult {
-  /**
-   * Whether the task's scoring rule was met: every check passed.
-   */
   passed: boolean;
   /**
    * One for each check, in the order of the request.
@@ -456,6 +528,11 @@ export interface GradeResult {
    * @minItems 1
    */
   checks: CheckResult[];
+  score: number;
+  pass_mark: number;
+  parts: ScorePart[];
+  scoring: Scoring1;
+  test_runs: TestRun[];
 }
 /**
  * What one check found. It is shown to an Engineer, the expected value included, and never enters a container.
@@ -485,6 +562,12 @@ export interface CheckResult {
    * Why, in plain words.
    */
   message: string;
+}
+export interface ScorePart {
+  name: string;
+  weight: number;
+  required: boolean;
+  earned: number;
 }
 /**
  * The trial results of an experiment, for the grading service to compare each config with the baseline.
@@ -1755,3 +1838,30 @@ export declare function parseGatewayError(value: unknown): GatewayError;
 export declare function isHarnessManifest(value: unknown): value is HarnessManifest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseHarnessManifest(value: unknown): HarnessManifest;
+export declare function isFileAbsent(value: unknown): value is FileAbsent;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFileAbsent(value: unknown): FileAbsent;
+export declare function isFileJsonEquals(value: unknown): value is FileJsonEquals;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFileJsonEquals(value: unknown): FileJsonEquals;
+export declare function isOnlyChanged(value: unknown): value is OnlyChanged;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseOnlyChanged(value: unknown): OnlyChanged;
+export declare function isUnitTests(value: unknown): value is UnitTests;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseUnitTests(value: unknown): UnitTests;
+export declare function isTestRun(value: unknown): value is TestRun;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTestRun(value: unknown): TestRun;
+export declare function isAllMustPass(value: unknown): value is AllMustPass;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseAllMustPass(value: unknown): AllMustPass;
+export declare function isWeighted(value: unknown): value is Weighted;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseWeighted(value: unknown): Weighted;
+export declare function isScoring(value: unknown): value is Scoring;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseScoring(value: unknown): Scoring;
+export declare function isScorePart(value: unknown): value is ScorePart;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseScorePart(value: unknown): ScorePart;

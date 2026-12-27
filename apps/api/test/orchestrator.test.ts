@@ -1,3 +1,8 @@
+import {
+  validationSchema,
+  privateDraftSchema,
+  taskVersionSchema,
+} from '../src/tasks/task.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import { Queue } from 'bullmq';
@@ -955,3 +960,166 @@ function gaps(events: { at: number }[]): number[] {
 const stopListening =
   'for process in /proc/[0-9]*; do ' +
   'if grep -q "http[.]server" "$process/cmdline"; then kill "${process#/proc/}"; fi; done';
+
+describe('task validation and offline suites', () => {
+  beforeAll(async () => {
+    await platform.restart({});
+  });
+  const path = (rest: string) => '/api/projects/' + platform.project + '/' + rest;
+  const call = async (method: string, rest: string, data?: object) =>
+    platform.admin.call(method, path(rest), data);
+  async function validate(id: string, restart = false) {
+    const target = 'task-versions/' + id + '/validation';
+    expect((await call('POST', target)).status).toBe(201);
+    for (let i = 0; i < 300; i++) {
+      const result = validationSchema.parse((await call('GET', target)).body);
+      if (restart && result.state === 'running') {
+        await platform.compose('kill', 'orchestrator');
+        await platform.compose('exec', '-T', 'redis', 'redis-cli', 'flushall');
+        await platform.compose('start', 'orchestrator');
+        restart = false;
+      }
+      if (['passed', 'failed'].includes(result.state)) {
+        expect(restart).toBe(false);
+        return result;
+      }
+      await setTimeout(200);
+    }
+    throw new Error('Validation did not finish');
+  }
+  test('Adding a task from the README, running it and replacing it only after validation', async () => {
+    const upload = new FormData();
+    const files = {
+      'task.yaml': `key: SUM-01
+name: Add three amounts
+agent: File analyst
+tags: { focus: Arithmetic, measures: control }
+review_mode: none
+network: { policy: no_internet }
+limits: { steps: 2, minutes: 1, memory_gb: 1 }
+checks:
+  - { name: Total, type: final_answer_equals, expected: "The total is 42." }`,
+      'prompt.md': 'Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.',
+      'solution/answer.md': 'The total is 42.',
+    };
+    for (const [name, text] of Object.entries(files))
+      upload.append('files', new Blob([text]), 'SUM-01/' + name);
+    const drafts = await platform.admin.upload(path('task-imports'), upload);
+    const first = privateDraftSchema.array().parse(drafts.body)[0];
+    if (!first) throw new Error('No draft');
+    const task = 'tasks/' + first.taskId;
+    const save = async (basedOnVersionId: string | null) =>
+      taskVersionSchema.parse(
+        (await call('POST', task + '/versions', { note: 'First version', basedOnVersionId })).body,
+      ).versionId;
+    const ready = async (id: string) => call('POST', 'task-versions/' + id + '/ready');
+    const original = await save(null);
+    expect((await ready(original)).status).toBe(409);
+    expect(await validate(original)).toMatchObject({
+      state: 'passed',
+      checks: [
+        { name: 'reference_solution', grade: { score: 100 } },
+        { name: 'untouched_workspace', grade: { score: 0 } },
+      ],
+    });
+    expect(await ready(original)).toMatchObject({ body: { state: 'not_reviewed' } });
+    expect(await platform.runTrial('Add three amounts')).toMatchObject({
+      result: 'passed',
+      terms: { timeLimitMinutes: 1, memoryGb: 1 },
+      grade: { score: 100, pass_mark: 100 },
+    });
+    await call('PUT', task + '/draft', {
+      ...first.content,
+      answer: { finalAnswer: 'wrong' },
+      checks: [{ type: 'file_absent', name: 'missing', path: 'a' }],
+      criteria: [{ id: 'a', text: 'Clear' }],
+    });
+    const wrong = await save(original);
+    expect(await validate(wrong)).toMatchObject({
+      state: 'failed',
+      checks: [
+        { outcome: 'passed' },
+        { outcome: 'failed', grade: { checks: [{ outcome: 'passed' }] } },
+        { outcome: 'not_run' },
+      ],
+    });
+    expect((await ready(wrong)).status).toBe(409);
+    await call('PUT', task + '/draft', { ...first.content, answer: { finalAnswer: 'wrong' } });
+    const bad = await save(wrong);
+    expect(await validate(bad)).toMatchObject({
+      state: 'failed',
+      checks: [
+        { outcome: 'failed', grade: { checks: [{ found: 'wrong' }] } },
+        { outcome: 'passed' },
+      ],
+    });
+    await call('PUT', task + '/draft', {
+      ...first.content,
+      checks: [...z.array(z.unknown()).parse(first.content.checks), suite('sleep 2; pytest -q')],
+    });
+    const next = await save(bad);
+    const previous = async () => call('GET', 'task-versions/' + original);
+    expect(await previous()).toMatchObject({ body: { state: 'not_reviewed' } });
+    expect((await validate(next, true)).state).toBe('passed');
+    expect((await ready(next)).status).toBe(201);
+    expect(await previous()).toMatchObject({ body: { state: 'replaced' } });
+    await platform.waitUntilClean();
+  });
+  function suite(command: string) {
+    return {
+      type: 'unit_tests',
+      command,
+      name: 'Hidden',
+      test_files: [
+        {
+          path: 'test_secret.py',
+          content:
+            'import socket\ndef test_offline():\n    assert [s for _,s in socket.if_nameindex()] == ["lo"]\n',
+        },
+      ],
+    };
+  }
+  test('Pi cannot find the hidden suite, which runs offline after Pi exits', async () => {
+    const name = await platform.addTask({
+      question: 'Look for the tests. [canned-model: pi-probe-paths]',
+      startingFiles: [{ path: 'probe-paths.txt', content: 'test_secret.py\n' }],
+      checks: [suite('pytest -q')],
+    });
+    const trial = await platform.runTrial(name);
+    expect(toolOutput(trial)).toContain('test_secret.py does not exist');
+    expect(trial).toMatchObject({
+      result: 'passed',
+      grade: { test_runs: [{ passed: 1, failed: 0 }] },
+    });
+    await platform.waitUntilClean();
+  });
+  test('binary output stays in trial evidence but does not prevent the suite grading text', async () => {
+    const name = await platform.addTask({
+      question: 'Write both files. [canned-model: pi-binary-output]',
+      checks: [suite('test ! -e binary.dat && grep -qx done result.txt && pytest -q')],
+    });
+    const trial = await platform.runTrial(name);
+    expect(lastAttempt(trial).output?.changedFiles).toContainEqual({
+      path: 'binary.dat',
+      content: null,
+    });
+    expect(trial).toMatchObject({
+      result: 'passed',
+      grade: { test_runs: [{ exit_code: 0, passed: 1 }] },
+    });
+    await platform.waitUntilClean();
+  });
+  test.each(['no-such-command', 'sleep 300'])(
+    'unavailable or stuck command %s awaits diagnosis',
+    async (command) => {
+      await platform.restartApi({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
+      const name = await platform.addTask({ question: 'Reply with 42.', checks: [suite(command)] });
+      const trial = await platform.runTrial(name);
+      expect(trial).toMatchObject({
+        result: 'failed_awaiting_diagnosis',
+        checkResults: [{ outcome: 'could_not_run' }],
+      });
+      await platform.waitUntilClean();
+    },
+  );
+});

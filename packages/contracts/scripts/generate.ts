@@ -57,7 +57,7 @@ const names = Object.keys(source.$defs);
 
 /**
  * An optional field is read differently in the two languages: Pydantic would accept a null that
- * JSON Schema refuses. So every field is required, and one that can be empty says so with null.
+ * JSON Schema refuses. So every field without a default is required, and one that can be empty says so with null.
  */
 function requireClosedObjects(): void {
   for (const [name, { properties, required, additionalProperties }] of Object.entries(
@@ -66,7 +66,9 @@ function requireClosedObjects(): void {
     if (!properties) continue;
     const fields = Object.keys(properties);
     const optional = fields.filter(
-      (field) => !Array.isArray(required) || !required.includes(field),
+      (field) =>
+        !Array.isArray(required) ||
+        (!required.includes(field) && properties[field]?.default === undefined),
     );
     // The manifest supplies non-null defaults in Python for old folders.
     const allowed = name === 'HarnessManifest' ? ['default', 'other_versions'] : [];

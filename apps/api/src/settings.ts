@@ -41,6 +41,7 @@ const environment = z
     TRIAL_MEMORY_GB: optional(z.coerce.number().pipe(terms.memoryGb).default(4)),
     TRIAL_DISK_GB: optional(z.coerce.number().pipe(terms.diskGb).default(10)),
     PLATFORM_FAULT_RETRIES: optional(z.coerce.number().pipe(terms.platformFaultRetries).default(3)),
+    TASKS_FOLDER: optional(z.string().default('../../tasks')),
     HARNESSES_FOLDER: optional(z.string().default('harnesses')),
     TEST_ACCOUNTS_PASSWORD: optional(z.string().optional()),
     TEST_TASKS: optional(z.enum(['0', '1']).default('0')),
@@ -77,6 +78,7 @@ const environment = z
       platformFaultRetries: env.PLATFORM_FAULT_RETRIES,
     },
     /** Holds one folder for each harness, with its manifest. Only setup reads it. */
+    tasksFolder: env.TASKS_FOLDER,
     harnessesFolder: env.HARNESSES_FOLDER,
     /** Off unless set: setup then makes accounts for tests. */
     testAccountsPassword: env.TEST_ACCOUNTS_PASSWORD,

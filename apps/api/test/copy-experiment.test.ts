@@ -12,6 +12,7 @@ import {
 } from '../src/experiments/experiment.schema.js';
 import { isObstacle } from '../src/experiments/review-plan.js';
 import { Database } from '../src/database/database.js';
+import { snapshot, readContent } from '../src/tasks/versions.js';
 import { taskListSchema, taskVersionListSchema } from '../src/tasks/task.schema.js';
 import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
@@ -216,10 +217,24 @@ async function saveNextVersion(
         ...last,
         number: number + 1,
         note: `After ${id}`,
+        ...snapshot(readContent({ ...last, id, number, startingFiles, checks })),
         startingFiles: startingFiles ?? [],
         checks: checks ?? [],
         createdAt: new Date(),
         ...changes,
+      },
+    });
+    const set = await database.taskSetVersion.findFirstOrThrow({
+      where: { setId: project },
+      orderBy: { number: 'desc' },
+    });
+    await database.taskSetVersion.create({
+      data: {
+        setId: project,
+        number: set.number + 1,
+        note: 'Publish for copy',
+        taskVersionIds: set.taskVersionIds.map((v) => (v === id ? next.id : v)),
+        incompleteReviewIds: [],
       },
     });
     return next.id;
@@ -245,6 +260,7 @@ test('a newer version of a task is taken only when it is asked for, and for that
   expect(kept.plan).toEqual({ ...before.plan, hypothesis: '' });
   expect(taken.plan).toEqual({
     ...before.plan,
+    taskSetVersionId: anyStringValue,
     hypothesis: '',
     tasks: [{ ...second, taskVersionId: newer }, third],
   });
@@ -458,3 +474,4 @@ test('every version of every task can be read at once, to choose from', async ()
     taskListSchema.parse(tasks.body).length,
   );
 });
+const anyStringValue: unknown = expect.any(String);

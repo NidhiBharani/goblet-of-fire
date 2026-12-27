@@ -122,6 +122,7 @@ export type Execution = z.infer<typeof executionSchema>;
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
  */
 export const planSchema = z.strictObject({
+  taskSetVersionId: versionId.nullable().default(null),
   /** What the experiment varies. Empty in one planned by hand, and in a draft from before presets. */
   presets: z
     .array(presetSchema)
@@ -176,6 +177,7 @@ export function comparedAs(version: {
 
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
+  taskSetVersionId: null,
   presets: [],
   baselineId: null,
   compared: [],
