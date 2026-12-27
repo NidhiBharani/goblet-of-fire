@@ -736,3 +736,195 @@ test('only a person can cross-check a failure after its estimate, with no effect
   expect(await read(address + '/results/spend')).toEqual(spend);
   expect(experimentTrialsSchema.parse(await read(address + '/trials'))).toEqual(trials);
 });
+
+test('the default model only advises when requested, with verified evidence and separately recorded spend', async () => {
+  const { admin, project } = platform;
+  const models = z
+    .array(z.object({ name: z.string(), modelEntryId: z.string() }))
+    .parse((await admin.call('GET', '/api/judges')).body);
+  const modelEntryId = models.find((m) => m.name === 'qwen4-max')?.modelEntryId;
+  expect(
+    (await admin.call('PUT', '/api/model-assignments/default_model', { modelEntryId })).status,
+  ).toBe(200);
+  for (const on of [false, true]) {
+    const address = await start({
+      main: ['Suggestion evidence', 'Missing evidence'],
+      baseline: 'Script tools',
+      compared: ['Script comparison'],
+      inspection: on ? { suggestFailureCauses: true } : {},
+    });
+    await waitForResults(address);
+    const { plan } = await readExperiment(admin, address);
+    const rows = experimentTrialsSchema.parse(
+      (await admin.call('GET', address + '/trials?config=' + String(plan.baselineId))).body,
+    );
+    const spend = spendReportSchema.parse(
+      (await admin.call('GET', address + '/results/spend')).body,
+    );
+    if (on) expect(spend.failureSuggestions.actualUsd).toBeGreaterThan(0);
+    else expect(spend.failureSuggestions.actualUsd).toBe(0);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const read = await platform.readTrial(row.id);
+      expect(read.category).toBe('unknown');
+      if (on && read.task.name === 'Suggestion evidence') {
+        expect(read.suggestion).toMatchObject({
+          category: 'wrong_tool',
+          source: 'suggestion',
+          evidence: [{ position: 4, quote: 'Reply with the total' }],
+        });
+        await admin.call('PUT', '/api/projects/' + project + '/trials/' + row.id + '/category', {
+          category: read.suggestion?.category,
+        });
+        expect((await platform.readTrial(row.id)).category).toBe('wrong_tool');
+      } else expect(read.suggestion).toBeNull();
+    }
+  }
+});
+
+test('tools and files are omitted only after grading and categorisation', async () => {
+  const { admin } = platform;
+  const run = async (retainedFiles: 'every_changed_file' | 'none' | 'failed_trials') => {
+    const address = await start({
+      main: ['Odd text', 'Harness crash', 'Planted file and memory'],
+      inspection: {
+        retainedFiles,
+        traceDetail: retainedFiles === 'every_changed_file' ? 'full' : 'without_tool_output',
+      },
+    });
+    await waitForResults(address);
+    const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+    const trials = await Promise.all(rows.map((t) => platform.readTrial(t.id)));
+    if (retainedFiles !== 'every_changed_file') {
+      const refused = await admin.call('POST', address + '/score-versions', { reason: 'Regrade' });
+      expect(refused.status).toBe(409);
+      expect(JSON.stringify(refused.body)).toContain('retainedFiles: ' + retainedFiles);
+    }
+    const passed = trials.find((t) => t.task.name === 'Odd text');
+    if (!passed) throw new Error('No trial of Odd text');
+    const attempt = lastAttempt(passed);
+    expect(attempt.output?.finalAnswer).toContain('Half a character');
+    expect(passed.totals.modelCalls).toBeGreaterThan(0);
+    if (retainedFiles === 'every_changed_file')
+      expect(attempt.output?.changedFiles).toHaveLength(1);
+    else {
+      expect(attempt.output?.changedFiles).toEqual([]);
+      expect(attempt.trace.filter((e) => e.type === 'tool_result').map((e) => e['output'])).toEqual(
+        [''],
+      );
+      expect(passed.leftOut).toEqual([
+        { what: 'tool_output', setting: 'traceDetail', value: 'without_tool_output' },
+        { what: 'changed_files', setting: 'retainedFiles', value: retainedFiles },
+      ]);
+    }
+    return trials.map((t) => ({
+      category: t.category,
+      score: t.grading.score,
+      result: t.result,
+      settings: t.settings,
+      cost: t.totals.costUsd,
+    }));
+  };
+  const full = await run('every_changed_file');
+  expect(await run('failed_trials')).toEqual(full);
+  expect(await run('none')).toEqual(full);
+});
+
+test('a diagnosis while running counts in the recorded comparison', async () => {
+  const { admin, project } = platform;
+  const address = await start({
+    main: ['Wrong answer'],
+    trialsPerTask: { main: 6, other: 1 },
+    execution: { concurrentTrials: 1 },
+  });
+  const first = await waitFor('a failure while running', async () => {
+    const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+    return rows.find((t) => t.state === 'graded');
+  });
+  expect((await admin.call('GET', address + '/failures')).body).toMatchObject({ rows: [] });
+  expect(
+    (
+      await admin.call('POST', '/api/projects/' + project + '/trials/' + first.id + '/diagnoses', {
+        cause: 'platform',
+        note: 'Bad environment',
+      })
+    ).status,
+  ).toBe(201);
+  const results = await waitForResults(address);
+  expect(results.revised).toBeNull();
+  expect(results.countedAsFailures.comparisons[0]?.stopped_by).toEqual(
+    expect.arrayContaining([expect.objectContaining({ rule: 'too_many_unscored', unscored: 1 })]),
+  );
+});
+
+test('a task correction regrades all saved replies and ends the task diagnosis', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const address = await start({ main: ['Wrong answer'] });
+  const original = await waitForResults(address);
+  const rows = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+  const first = rows[0];
+  if (!first?.taskId) throw new Error('No trial');
+  const path = root + '/trials/' + first.id;
+  const before = await Promise.all(rows.map((t) => platform.readTrial(t.id)));
+  expect(
+    (
+      await admin.call('POST', path + '/diagnoses', {
+        cause: 'task',
+        note: 'Check needs correction',
+      })
+    ).status,
+  ).toBe(201);
+  expect((await platform.readTrial(first.id)).result).toBe('not_scored_task_fault');
+  const task = root + '/tasks/' + first.taskId;
+  const draft = z
+    .object({ content: z.record(z.string(), z.json()) })
+    .parse(
+      (
+        await admin.call('POST', root + '/drafts', {
+          kind: 'task',
+          fromVersionId: first.taskVersionId,
+        })
+      ).body,
+    );
+  await admin.call('PUT', task + '/draft', {
+    ...draft.content,
+    reasoning: 'Allow near totals',
+    checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
+  });
+  const { versionId } = z
+    .object({ versionId: z.string() })
+    .parse(
+      (
+        await admin.call('POST', task + '/versions', {
+          basedOnVersionId: first.taskVersionId,
+          note: 'Allow 41',
+        })
+      ).body,
+    );
+  const versions = address + '/score-versions';
+  expect(
+    (
+      await admin.call('POST', versions, {
+        reason: 'Correct check',
+        changes: [{ taskId: first.taskId, versionId }],
+      })
+    ).status,
+  ).toBe(201);
+  await waitFor('new score', async () => {
+    const data = z
+      .array(z.object({ state: z.string() }))
+      .parse((await admin.call('GET', versions)).body);
+    return data[1]?.state === 'completed' ? true : undefined;
+  });
+  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  for (const [i, row] of rows.entries()) {
+    const changed = await platform.readTrial(row.id);
+    expect(changed.result).toBe('passed');
+    expect(changed.attempts).toEqual(before[i]?.attempts);
+  }
+  expect(await readResults(address)).toMatchObject({
+    countedAsFailures: original.countedAsFailures,
+    revised: { countedAsFailures: { method: { seed: 7 } } },
+  });
+});

@@ -1,19 +1,77 @@
 import { z } from 'zod';
-export const categorySchema=z.enum(['harness_crash','loop','limit_reached','invalid_tool_arguments','stopped_early','graders_disagree','wrong_tool','unknown']);
-export type Category=z.infer<typeof categorySchema>;
-const note=z.string().trim().min(1).max(5000);
-export const labelInput=z.strictObject({category:categorySchema,note:note.optional()});
-export const diagnosisInput=z.strictObject({cause:z.enum(['model','harness','config','task','platform']), note,crossCheckId:z.guid().optional()});
-export const diagnosisSchema=diagnosisInput.extend({id:z.string(),number:z.number(),crossCheckId:z.string().nullable(),byId:z.string(),at:z.string(),taskVersionId:z.string(),afterCompletion:z.boolean(),trialId:z.string()});
-export const evidenceSchema=z.array(z.object({position:z.number().int().positive(),quote:z.string().trim().min(1)}));
-export const labelSchema=z.object({category:categorySchema,source:z.enum(['rule','person','suggestion']),evidence:evidenceSchema,note:z.string().nullable(),byId:z.string().nullable(),at:z.string()});
-export const leftOutSchema=z.array(z.object({what:z.enum(['changed_files','tool_output']),setting:z.enum(['traceDetail','retainedFiles']),value:z.string()}));
-export const filtersSchema=z.object({
- config:z.guid().optional(),task:z.guid().optional(),agent:z.guid().optional(),main:z.stringbool().optional(),
- 'counts-as':z.enum(['passed','failed','not-scored','scored']).optional(),category:categorySchema.optional(),
- 'awaiting-diagnosis':z.enum(['counted-as-failures','left-out','only','true','false']).optional(),
- grader:z.string().optional(),measure:z.string().optional()
+export const categorySchema = z.enum([
+  'harness_crash',
+  'loop',
+  'limit_reached',
+  'invalid_tool_arguments',
+  'stopped_early',
+  'graders_disagree',
+  'wrong_tool',
+  'unknown',
+]);
+export type Category = z.infer<typeof categorySchema>;
+const note = z.string().trim().min(1).max(5000);
+export const labelInput = z.strictObject({ category: categorySchema, note: note.optional() });
+export const diagnosisInput = z.strictObject({
+  cause: z.enum(['model', 'harness', 'config', 'task', 'platform']),
+  note,
+  crossCheckId: z.guid().optional(),
 });
-export type TrialFilters=z.infer<typeof filtersSchema>;
-export const failuresSchema=z.object({state:z.string(),configs:z.array(z.object({configVersionId:z.string(),name:z.string(),baseline:z.boolean()})),rows:z.array(z.object({category:categorySchema,counts:z.array(z.object({configVersionId:z.string(),failed:z.number(),change:z.number()}))})),toClassify:z.array(z.string())});
-export type Failures=z.infer<typeof failuresSchema>;
+export const diagnosisSchema = diagnosisInput.extend({
+  id: z.string(),
+  number: z.number(),
+  crossCheckId: z.string().nullable(),
+  byId: z.string(),
+  at: z.string(),
+  taskVersionId: z.string(),
+  afterCompletion: z.boolean(),
+  trialId: z.string(),
+});
+export const evidenceSchema = z.array(
+  z.object({ position: z.number().int().positive(), quote: z.string().trim().min(1) }),
+);
+export const labelSchema = z.object({
+  category: categorySchema,
+  source: z.enum(['rule', 'person', 'suggestion']),
+  evidence: evidenceSchema,
+  note: z.string().nullable(),
+  byId: z.string().nullable(),
+  at: z.string(),
+});
+export const leftOutSchema = z.array(
+  z.object({
+    what: z.enum(['changed_files', 'tool_output']),
+    setting: z.enum(['traceDetail', 'retainedFiles']),
+    value: z.string(),
+  }),
+);
+export const filtersSchema = z.object({
+  config: z.guid().optional(),
+  task: z.guid().optional(),
+  agent: z.guid().optional(),
+  main: z.stringbool().optional(),
+  'counts-as': z.enum(['passed', 'failed', 'not-scored', 'scored']).optional(),
+  category: categorySchema.optional(),
+  'awaiting-diagnosis': z
+    .enum(['counted-as-failures', 'left-out', 'only', 'true', 'false'])
+    .optional(),
+  grader: z.string().optional(),
+  measure: z.string().optional(),
+});
+export type TrialFilters = z.infer<typeof filtersSchema>;
+export const failuresSchema = z.object({
+  state: z.string(),
+  configs: z.array(
+    z.object({ configVersionId: z.string(), name: z.string(), baseline: z.boolean() }),
+  ),
+  rows: z.array(
+    z.object({
+      category: categorySchema,
+      counts: z.array(
+        z.object({ configVersionId: z.string(), failed: z.number(), change: z.number() }),
+      ),
+    }),
+  ),
+  toClassify: z.array(z.string()),
+});
+export type Failures = z.infer<typeof failuresSchema>;

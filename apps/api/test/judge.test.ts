@@ -188,6 +188,15 @@ test('only people label the calibration set, and only an eligible real model sco
     expect.stringContaining('80%'),
   ]);
   expect(worked).toMatchObject({ limitations: warnings });
+  expect(trial.grading.answer?.finalAnswer).toBe('42');
+  const hidden = await platform.readTrial(trial.id, engineer);
+  expect(hidden.grading.answer).toBeUndefined();
+  expect(hidden.grading.criteria[0]?.passExample).toBeUndefined();
+  expect(hidden.grading.criteria[0]?.failExample).toBeUndefined();
+  expect(hidden.grading.criteria[0]?.quote).toBeTruthy();
+  expect(hidden.grading.criteria[0]?.reason).toBeTruthy();
+  expect(hidden.grading.score).toBe(trial.grade?.score);
+  expect(hidden.grading.rule).toEqual(trial.grade?.scoring);
   expect(trial.judgeCalls).toBeGreaterThan(0);
   expect(trial.judgeCostUsd).toBeGreaterThan(0);
   expect(trial.totals.modelCalls).toBe(1);
@@ -216,6 +225,8 @@ test('only people label the calibration set, and only an eligible real model sco
   expect(fault?.score).toBeNull();
   const evidence = await platform.readTrial(fault?.trialId ?? '');
   expect(evidence.judgeCalls).toBe(4);
+  expect(evidence.grading.fault).toBeTruthy();
+  expect(evidence.grading.attempts).toMatchObject([{ ending: 'not_scored_judge_fault' }]);
   expect(evidence.attempts).toHaveLength(1);
   expect(evidence.attempts[0]?.output?.finalAnswer).toContain('No answer');
   expect((await admin.call('POST', versions + '/estimate', {})).body).toMatchObject({

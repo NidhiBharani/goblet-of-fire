@@ -29,10 +29,11 @@ export async function evidenceFor(db: Prisma.TransactionClient, trialId: string)
   });
   const last = trial.attempts[0];
   const events = last?.trace.map((t) => parseTraceEvent(t.event)) ?? [];
-  const budget =
+  const configured =
     trialTermsSchema.nullable().parse(trial.terms)?.stepBudget ??
     configSettingsSchema.parse(trial.configVersion.settings).stepBudget;
   const task = readContent(trial.taskVersion);
+  const budget = Math.min(configured, task.limits.steps ?? Infinity);
   function classify(ending: string, stored: unknown, output: unknown): Category {
     if (ending === 'failed_harness_crash') return 'harness_crash';
     const results = new Map(
@@ -130,6 +131,10 @@ export function timeline(events: TraceEvent[], ended: boolean) {
     ended &&
     (events.findLast((e) => e.type === 'session_started' || e.type === 'session_ended')?.type !==
       'session_ended' ||
-      events.some((e) => e.type === 'model_call' && e.ending === 'cancelled'));
+      events.some(
+        (e) =>
+          (e.type === 'model_call' && e.ending === 'cancelled') ||
+          (e.type === 'session_ended' && (e.reason === 'error' || e.reason === 'cancelled')),
+      ));
   return { steps, cutOffAfter: cutOff ? events.length : null };
 }
