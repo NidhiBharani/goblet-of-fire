@@ -1,3 +1,4 @@
+ALTER TABLE "ScoreVersion" ADD COLUMN "scoredAt" timestamptz(3);
 ALTER TYPE "ModelCallPurpose" ADD VALUE 'failure_suggestion';
 CREATE TABLE "CrossCheck" (
  id uuid PRIMARY KEY, "trialId" uuid NOT NULL REFERENCES "Trial",

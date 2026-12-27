@@ -1156,6 +1156,7 @@ model JudgeCalibration {
 }
 
 model ScoreVersion {
+  scoredAt DateTime? @db.Timestamptz(3)
   id String @id @default(uuid(7)) @db.Uuid
   experimentId String @db.Uuid
   number Int
