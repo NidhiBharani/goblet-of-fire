@@ -72,6 +72,7 @@ describe('with the default limits', () => {
     expect(lastAttempt(trial).trace.map((event) => event['sender'] ?? event.type)).toEqual([
       'session_started',
       'system',
+      'skill_offered',
       'user',
       'model_call',
       'assistant',
@@ -264,6 +265,7 @@ describe('with the default limits', () => {
     expect(typesIn(lastAttempt(await platform.readTrial(id)))).toEqual([
       'session_started',
       'message',
+      'skill_offered',
       'message',
       'model_call',
       'message',
@@ -487,7 +489,7 @@ describe('with the default limits', () => {
     const trial = await platform.waitForEnd(id);
 
     expect(typesIn(lastAttempt(trial))).toEqual([
-      ...['session_started', 'message', 'message'],
+      ...['session_started', 'message', 'skill_offered', 'message'],
       ...['model_call', 'tool_call', 'tool_result'],
       ...['model_call', 'tool_call', 'tool_result'],
       ...['model_call', 'message', 'session_ended'],
@@ -812,6 +814,7 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     expect(typesIn(lastAttempt(trial))).toEqual([
       'session_started',
       'message',
+      'skill_offered',
       'message',
       'model_call',
       'message',

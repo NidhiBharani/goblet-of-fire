@@ -1,4 +1,6 @@
-import { limitsSchema } from '../tasks/task.schema.js';
+import { parseTrialOutput } from '@goblet/contracts';
+import { filesSchema } from '../profiles/profile.schema.js';
+import { limitsSchema, versionContent } from '../tasks/task.schema.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -26,6 +28,7 @@ const withVersions = {
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
   modelEntryVersion: { select: { capabilities: true } },
   pairEntry: { select: { entry: true } },
+  profileVersion: { include: { seedMemoryVersion: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
 } satisfies Prisma.TrialInclude;
@@ -105,7 +108,9 @@ export class TrialRunner {
       if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial, terms, may);
       if (!attempt) return;
-      const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
+      const ended = await this.attempts.run(
+        await describeAttempt(this.database, trial, terms, attempt.id),
+      );
       await this.save(trial, terms, attempt, ended);
       await this.cleanUp(attempt.id);
     }
@@ -221,9 +226,38 @@ function reachOf({ taskVersion }: TrialToRun, { addresses }: TrialTerms): Reach 
   };
 }
 
-function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): AttemptToRun {
+async function describeAttempt(
+  database: Database,
+  trial: TrialToRun,
+  terms: TrialTerms,
+  id: string,
+): Promise<AttemptToRun> {
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
+  const profile = trial.profileVersion;
+  const skillIds = settings.skills === 'off' ? [] : (profile?.skillVersionIds ?? []);
+  const skills = await database.skillVersion.findMany({
+    where: { id: { in: skillIds } },
+    include: { skill: true },
+  });
+  const seeded = settings.memoryMode === 'on_from_seed' || settings.memoryMode === 'shared';
+  const seed = seeded && profile?.seedMemoryVersion?.text;
+  // Only a previous result in this run can contribute. A fault being retried has
+  // neither a grade nor a completed attempt and leaves this snapshot untouched.
+  const previous =
+    settings.memoryMode === 'shared' && trial.runId && trial.place !== null
+      ? await database.attempt.findFirst({
+          where: {
+            trial: { runId: trial.runId, place: { lt: trial.place } },
+            state: { in: ['graded', 'completed'] },
+            ending: { not: null },
+            output: { not: Prisma.DbNull },
+          },
+          orderBy: { trial: { place: 'desc' } },
+          select: { output: true },
+        })
+      : null;
+  const carried = previous && parseTrialOutput(previous.output).memory_files;
   const family =
     trial.modelEntryVersion && familySchema.parse(trial.modelEntryVersion.capabilities);
   const pair = trial.pairEntry && pairSchema.parse(trial.pairEntry.entry);
@@ -239,6 +273,28 @@ function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): Atte
     limits: limitsUnder(terms),
     spec: {
       question: taskVersion.question,
+      later_sessions: versionContent.shape.sessions
+        .parse(taskVersion.sessions)
+        .slice(1)
+        .map(({ prompt }) => prompt),
+      instructions: profile?.instructions ?? '',
+      tools: settings.tools,
+      memory: {
+        on: settings.memoryMode !== 'off',
+        files: carried ?? (seed ? [{ path: 'MEMORY.md', content: seed }] : []),
+      },
+      skills: {
+        mode: settings.skills,
+        profile: skillIds.map((skillId) => {
+          const version = skills.find((item) => item.id === skillId);
+          if (!version) throw new Error('Missing skill version');
+          return {
+            name: version.skill.name,
+            version: version.number,
+            files: filesSchema.parse(version.files),
+          };
+        }),
+      },
       starting_files: readTaskParts(taskVersion).startingFiles,
       settings: {
         model: configVersion.modelEntry.name,

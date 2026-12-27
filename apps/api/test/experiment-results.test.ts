@@ -30,7 +30,14 @@ afterAll(async () => {
 });
 
 async function start(plan: NamedPlan): Promise<string> {
-  const address = await makeDraft(platform.admin, platform.project, plan);
+  const scripted = [...plan.main, ...(plan.other ?? [])].some((name) =>
+    ['Harness crash', 'Long wait', 'Short wait'].includes(name),
+  );
+  const address = await makeDraft(
+    platform.admin,
+    platform.project,
+    scripted ? { ...plan, baseline: 'Script tools', compared: ['Script comparison'] } : plan,
+  );
   expect((await platform.admin.call('POST', `${address}/start`, { seed: 7 })).status).toBe(202);
   return address;
 }

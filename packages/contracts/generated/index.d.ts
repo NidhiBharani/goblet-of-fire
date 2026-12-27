@@ -65,7 +65,7 @@ export type Scoring1 = AllMustPass | Weighted;
  * A rule that stopped a verdict, and what would fix it.
  */
 export type StoppingRule =
-  TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned;
+  TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned | SharedMemory;
 /**
  * One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
  */
@@ -105,6 +105,11 @@ export interface TrialSpec {
    * The key for the model gateway. It works for this trial only.
    */
   trial_token: string;
+  later_sessions: string[];
+  instructions: string;
+  memory: TrialMemory;
+  skills: TrialSkills;
+  tools: ("files" | "terminal" | "web_search" | "code_execution")[] | null;
 }
 export interface StartingFile {
   path: WorkspacePath;
@@ -127,6 +132,19 @@ export interface Settings {
    */
   thinking_effort: string | null;
   max_output_tokens: number | null;
+}
+export interface TrialMemory {
+  on: boolean;
+  files: StartingFile[];
+}
+export interface TrialSkills {
+  mode: "own_and_profile" | "profile_only" | "off";
+  profile: ProfileSkill[];
+}
+export interface ProfileSkill {
+  name: string;
+  version: number;
+  files: StartingFile[];
 }
 /**
  * The first event of every session.
@@ -277,6 +295,7 @@ export interface MemoryLoaded {
    * The exact text loaded.
    */
   text: string;
+  session?: number;
 }
 /**
  * One change to the harness's memory.
@@ -296,6 +315,7 @@ export interface MemoryWritten {
    * Null when it was removed.
    */
   after: string | null;
+  session?: number;
 }
 /**
  * The skills the agent could see.
@@ -304,6 +324,7 @@ export interface SkillOffered {
   type: "skill_offered";
   time: Time;
   skills: Skill[];
+  session?: number;
 }
 export interface Skill {
   name: string;
@@ -319,6 +340,7 @@ export interface SkillUsed {
   type: "skill_used";
   time: Time;
   skill: Skill;
+  session?: number;
 }
 /**
  * The trial ran out of steps, tokens or time.
@@ -617,6 +639,7 @@ export interface ComparisonRequest {
    * Where the random numbers start. The same request with the same seed gives the same result.
    */
   seed: number;
+  shared_memory?: string[];
 }
 /**
  * One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.
@@ -848,6 +871,10 @@ export interface GroupNotPlanned {
   /**
    * What would fix it, in words.
    */
+  fix: string;
+}
+export interface SharedMemory {
+  rule: "shared_memory";
   fix: string;
 }
 /**
@@ -1545,6 +1572,7 @@ export interface TrialOutput {
    * Starting files that are gone.
    */
   removed_files: WorkspacePath[];
+  memory_files?: StartingFile[] | null;
 }
 /**
  * Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
@@ -1838,6 +1866,18 @@ export declare function parseGatewayError(value: unknown): GatewayError;
 export declare function isHarnessManifest(value: unknown): value is HarnessManifest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseHarnessManifest(value: unknown): HarnessManifest;
+export declare function isTrialMemory(value: unknown): value is TrialMemory;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTrialMemory(value: unknown): TrialMemory;
+export declare function isProfileSkill(value: unknown): value is ProfileSkill;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseProfileSkill(value: unknown): ProfileSkill;
+export declare function isTrialSkills(value: unknown): value is TrialSkills;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTrialSkills(value: unknown): TrialSkills;
+export declare function isSharedMemory(value: unknown): value is SharedMemory;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSharedMemory(value: unknown): SharedMemory;
 export declare function isFileAbsent(value: unknown): value is FileAbsent;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseFileAbsent(value: unknown): FileAbsent;

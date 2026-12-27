@@ -114,6 +114,44 @@ def _read_events(lines: Sequence[str]) -> list[Event]:
 
 
 def _check_frame(run: Run, manifest: HarnessManifest, events: list[Event]) -> None:
+    if run.spec.later_sessions:
+        start = 0
+        for number, question in enumerate(
+            [run.spec.question, *(q.root for q in run.spec.later_sessions)], 1
+        ):
+            end = next(
+                (i for i in range(start, len(events)) if isinstance(events[i], SessionEnded)), None
+            )
+            if end is None:
+                _breach("missing session end")
+            part = events[start : end + 1]
+            single = run.spec.model_copy(update={"later_sessions": [], "question": question})
+            one = Run(single, run.lines, run.exit_code, run.output)
+            _check_frame(one, manifest, part)
+            _check_conversation(one, part)
+            if any(
+                e.session != number
+                for e in part
+                if isinstance(
+                    e,
+                    (
+                        SessionStarted,
+                        SessionEnded,
+                        MemoryLoaded,
+                        MemoryWritten,
+                        SkillOffered,
+                        SkillUsed,
+                    ),
+                )
+            ):
+                _breach("wrong session number")
+            start = end + 1
+            last = part[-1]
+            if isinstance(last, SessionEnded) and last.reason != "finished":
+                break
+        if start != len(events):
+            _breach("unexpected session")
+        return
     started = [event for event in events if isinstance(event, SessionStarted)]
     if len(started) != 1 or events[0] is not started[0]:
         _breach("a session started event must come first, and once")
