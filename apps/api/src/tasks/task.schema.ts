@@ -52,7 +52,8 @@ export const taskTagsSchema = z.object({
 });
 export type TaskTags = z.infer<typeof taskTagsSchema>;
 
-export const reviewModeSchema = z.enum(['ai_and_human', 'ai_only', 'human_only', 'none']);
+import { reviewModeSchema, labelSchema, consistencySchema } from '../reviews/label.schema.js';
+export { reviewModeSchema };
 export const keySchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$/);
 const nonempty = z.string().trim().min(1);
 export const newTaskSchema = z.strictObject({
@@ -153,6 +154,8 @@ export const privateDraftSchema = z.object({
 });
 export type TaskDraftAnswer = z.infer<typeof privateDraftSchema>;
 const taskSummarySchema = z.object({
+  review: labelSchema,
+  consistency: consistencySchema.nullable(),
   taskId: z.string(),
   key: z.string(),
   state: z.string(),
@@ -179,7 +182,15 @@ export const taskListSchema = z.array(taskSummarySchema);
 
 /** A task version as a plan can name it. */
 const taskVersionSummarySchema = taskSummarySchema
-  .pick({ versionId: true, number: true, name: true, agent: true, tags: true, networkPolicy: true })
+  .pick({
+    review: true,
+    versionId: true,
+    number: true,
+    name: true,
+    agent: true,
+    tags: true,
+    networkPolicy: true,
+  })
   .extend({
     /** What the versions of one task share. */
     taskId: z.string(),

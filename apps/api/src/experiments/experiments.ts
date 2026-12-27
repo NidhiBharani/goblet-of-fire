@@ -73,6 +73,7 @@ import type {
   TaskResults,
 } from './results.schema.js';
 import { variableOf } from './presets.js';
+import { labels, unfinished, planReviews } from '../reviews/labels.js';
 import { previewRepeat } from './preview-repeat.js';
 import { previewCopy } from './preview-copy.js';
 import { describeComparison, isObstacle, reviewPlan, type PlanParts } from './review-plan.js';
@@ -499,7 +500,13 @@ export class Experiments {
         });
         const review = reviewPlan(plan, parts);
         if (!lock) {
+          const policy = await planReviews(transaction, projectId, plan.tasks);
+          if (policy.blocked) {
+            review.ready = false;
+            review.readiness.push({ state: 'missing', text: policy.message });
+          }
           const { required, judge, limitations } = await planJudge(transaction, plan);
+          if (policy.warn) limitations.push(policy.message);
           for (const text of limitations) review.readiness.push({ state: 'warning', text });
           review.limitations.push(...limitations);
           if (required && !judge?.eligible) {
@@ -562,7 +569,12 @@ export class Experiments {
     const experiment = isId(id)
       ? await this.database.experiment.findUnique({
           where: { id, projectId },
-          select: { state: true, plan: true, results: { omit: { experimentId: true } } },
+          select: {
+            state: true,
+            plan: true,
+            taskReviews: true,
+            results: { omit: { experimentId: true } },
+          },
         })
       : null;
     if (!experiment) throw noSuchExperiment();
@@ -589,7 +601,15 @@ export class Experiments {
           leftOut: parseComparisonResult(figures.leftOut),
         }
       : null;
-    const { taskSetVersionId } = planSchema.parse(experiment.plan);
+    const { taskSetVersionId, tasks } = planSchema.parse(experiment.plan);
+    const reviews = await labels(
+      this.database,
+      [
+        ...tasks.map((t) => t.taskVersionId),
+        ...changesSchema.parse(official?.changes ?? []).map((c) => c.versionId),
+      ],
+      experiment.taskReviews,
+    );
     const published = taskSetVersionId
       ? await this.database.taskSetVersion.findUnique({
           where: { id: taskSetVersionId },
@@ -608,7 +628,8 @@ export class Experiments {
       taskSetVersionId,
       taskSetName: published?.set.name ?? null,
       taskSetNumber: published?.number ?? null,
-      incompleteReviewIds: published?.incompleteReviewIds ?? [],
+      reviews,
+      incompleteReviewIds: reviews.filter((r) => unfinished(r.review)).map((r) => r.taskVersionId),
       awaitingDiagnosis: results.awaitingDiagnosis,
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
@@ -663,8 +684,17 @@ export class Experiments {
     const request = await readComparisonRequest(this.database, id, pair);
     try {
       const results = await workOutResults(this.settings.gradingUrl, request);
+      const { taskReviews } = await this.database.experiment.findUniqueOrThrow({
+        where: { id },
+        select: { taskReviews: true },
+      });
       return {
         exploratory: true,
+        reviews: await labels(
+          this.database,
+          plan.tasks.map((t) => t.taskVersionId),
+          taskReviews,
+        ),
         baselineId,
         comparison: describeComparison(baseline, version),
         ...results,

@@ -62,7 +62,7 @@
   bottom: 1px;
   left: 50%;
   width: 1px;
-  background: #7c8496;
+  background: var(--rule);
 }
 
 .bar {

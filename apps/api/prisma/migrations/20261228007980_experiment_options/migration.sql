@@ -36,7 +36,6 @@ CREATE INDEX "CapabilityTest_versionId_idx" ON "CapabilityTest"("versionId");
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "ProjectBudget" FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "BudgetAlert" FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "CapabilityTest" FOR EACH ROW EXECUTE FUNCTION refuse_change();
-ALTER TABLE "Project" ADD COLUMN "startingMode" TEXT NOT NULL DEFAULT 'ai_and_human';
 ALTER TABLE "JudgeCalibration" ADD COLUMN "projectId" UUID REFERENCES "Project"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 -- Legacy calibration calls have no attributable project. Require one on every new call.
 ALTER TABLE "PlatformModelCall" ADD CONSTRAINT "call_has_project" CHECK ("projectId" IS NOT NULL) NOT VALID;

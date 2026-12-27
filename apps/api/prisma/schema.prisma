@@ -88,12 +88,13 @@ model SignInTries {
 
 model Project {
   calibrations JudgeCalibration[]
-  startingMode String @default("ai_and_human")
   experimentDefaults Json?
   budgets ProjectBudget[]
   budgetAlerts BudgetAlert[]
   setups SavedSetup[]
   capabilityTests CapabilityTest[]
+  startingMode String @default("ai_and_human")
+  incompleteReview String @default("block")
   id            String              @id @default(uuid(7)) @db.Uuid
   name          String              @unique
   archivedAt    DateTime?           @db.Timestamptz(3)
@@ -347,6 +348,7 @@ model Experiment {
   followsId String? @db.Uuid
   follows Experiment? @relation("FollowUp", fields:[followsId],references:[id],onDelete:Restrict)
   followUps Experiment[] @relation("FollowUp")
+  taskReviews Json?
   id                     String                  @id @default(uuid(7)) @db.Uuid
   createdById            String                  @db.Uuid
   createdBy              Account                 @relation("createdByExperiment", fields: [createdById], references: [id])
@@ -530,6 +532,7 @@ model Trial {
   crossCheck CrossCheck? @relation("members", fields: [crossCheckId], references: [id])
   crossChecks CrossCheck[] @relation("original")
   leftOut Json @default("[]")
+  pilot Boolean @default(false)
   id               String                   @id @default(uuid(7)) @db.Uuid
   projectId        String                   @db.Uuid
   project          Project                  @relation(fields: [projectId], references: [id])
@@ -730,6 +733,8 @@ model TaskDraft {
 }
 
 model TaskVersionState {
+  review Json?
+  consistency Json?
   versionId String      @id @db.Uuid
   version   TaskVersion @relation(fields: [versionId], references: [id])
   state     String      @default("draft")
@@ -1287,4 +1292,43 @@ model CrossCheckEstimate {
   byId String @db.Uuid
   selection String
   @@id([trialId, byId])
+}
+
+model TaskReview {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  taskId String @db.Uuid
+  versionId String @db.Uuid
+  previousId String? @db.Uuid
+  authorId String @db.Uuid
+  reviewerId String? @db.Uuid
+  mode String
+  state String
+  outcome String?
+  record Json @db.Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([projectId, state])
+  @@index([versionId])
+}
+
+model TestReply {
+  id String @id @default(uuid(7)) @db.Uuid
+  taskId String @db.Uuid
+  trialId String? @unique @db.Uuid
+  reply String
+  good Boolean
+  @@index([taskId])
+}
+
+model RubricTest {
+  id String @id @default(uuid(7)) @db.Uuid
+  versionId String @db.Uuid
+  modelEntryId String @db.Uuid
+  replyIds String[] @db.Uuid
+  state String @default("waiting")
+  results Json @default("[]") @db.Json
+  consistency Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([versionId])
 }

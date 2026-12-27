@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { experimentInAddress } from '../experiments/experiments.controller.js';
+import { labels } from '../reviews/labels.js';
 import { prepare, storedResults } from './score-versions.js';
 import {
   changesSchema,
@@ -36,7 +37,7 @@ export class ScoreVersionsController {
   ): Promise<ScoreVersionAnswer[]> {
     const experiment = await this.db.experiment.findFirst({
       where: { id: experimentId, projectId },
-      select: { results: true },
+      select: { results: true, taskReviews: true },
     });
     if (!experiment) throw new NotFoundException();
     const versions = await this.db.scoreVersion.findMany({
@@ -53,6 +54,16 @@ export class ScoreVersionsController {
               orderBy: { trialId: 'asc' },
             })
           : [];
+        const reviews = await labels(
+          this.db,
+          [...new Set(scores.map((s) => s.taskVersionId))],
+          experiment.taskReviews,
+        );
+        const reviewFor = (versionId: string) => {
+          const review = reviews.find((r) => r.taskVersionId === versionId)?.review;
+          if (!review) throw new Error('Missing task version.');
+          return review;
+        };
         return {
           ...v,
           changes: changesSchema.parse(v.changes),
@@ -67,6 +78,7 @@ export class ScoreVersionsController {
           scores: scores.map(
             ({ trialId, taskVersionId, ending, reason, judgeModelEntryId, realModel, grade }) => ({
               trialId,
+              review: reviewFor(taskVersionId),
               taskVersionId,
               ending,
               reason,

@@ -1,20 +1,60 @@
 # Web screen parts
 
-Screens own data and navigation. Pass values, actions and links into the parts below.
+Every screen is built from the parts below, which come from the storyboard's own design system (`docs/design/storyboard/`, the `<style>` that all its screens share). Look here before writing markup or CSS. A part that two screens need and that is missing is added here, not copied.
 
-| File under `src/ui/` | When to use it |
+## Rules
+
+1. **Colour, font and state come from `src/ui/tokens.css`.** A screen never writes a colour. Flat colour only: no gradient, no shadow, no theme selector.
+2. **A screen owns its data and navigation; a part owns its look.** Parts take values and links and emit actions. They never call the API.
+3. **Scoped CSS in a screen is for the layout of that screen alone.** If it draws a border, a badge, a bar, a chart or a control, there is a part for it, or one is missing.
+4. **Server data is read with `useAnswer` and changed with `useAction`** (`src/api/`), so it stays in the TanStack Query cache. Pinia holds only the session and what is not saved yet.
+5. **The text is part of the design.** Titles are nouns. A state is a word with an icon, never colour alone. A chart draws figures that are also printed.
+6. **Lines of a page:** `PageHead`, then `PageTabs` if it has any, then cards 14px apart. Body text is 13px; only a page title is larger, and the one figure or finding a card is about.
+7. It works at 1280px and 390px wide, and with a keyboard alone.
+
+## Parts in `src/ui/`
+
+| Part | Use |
 | --- | --- |
-| `PageHead.vue` | Start a page with a title and optional breadcrumb, state, context and actions. |
-| `PageTabs.vue` | Group links to related pages in a named navigation area. Arrow keys, Home and End move focus. |
-| `DataTable.vue` | Give table headings and rows a scrolling container and optional minimum width. |
-| `FilterPills.vue` | Filter by named choices with optional counts and pressed states. |
-| `ModalDialog.vue` | Mount a modal with a heading ID. Remove it on close. Escape dismisses it. |
-| `FormRow.vue` | Group a field with its label, hint and inline error. Use the slot's labelledBy on the control. |
-| `LockedOption.vue` | Disable a control and explain why it is unavailable. |
-| `StateBadge.vue` | Pair a state in words with an icon and tone. |
-| `EmptyState.vue` | Explain an empty collection after loading. |
-| `LoadingState.vue` | Announce a pending read. |
-| `ErrorNote.vue` | Announce a failure with its reason. |
-| `ListDetail.vue` | Choose one item and display its detail below the choices. |
+| `PageHead` | The top of a page: breadcrumb, title, state, one line of context, actions. One primary action at most. |
+| `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
+| `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
+| `DataTable` | A table that scrolls inside its card. Figures get `class="number"` on both the heading and the cell. |
+| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>` |
+| `FormRow` | A setting: its name and source on the left, its control on the right. |
+| `ChoiceButtons` | One of a few short choices, all in view. |
+| `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. |
+| `ListDetail` | Choose one of many things and show it below. |
+| `FilterPills` | Filter by named choices with counts. |
+| `LockedOption` | A control that cannot be used, and why. |
+| `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over. |
+| `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did. |
+| `ErrorNote` | A failure with its reason, announced. |
+| `EmptyState` | What would be here, and the action that fills it. |
+| `LoadingState` | A pending read. |
+| `ModalDialog` | A modal with `title` and `actions`. Remove it on `close`. Escape dismisses it. |
+| `PersonName` | A person with a coloured initial. The slot is a second line, such as the role. |
+| `ConfigName` | A config of an experiment with its chart colour. Place 0 is the baseline. |
+| `ValueChange` | An old value and the new one. |
+| `CodeBlock` | Code, a command or a file as it is. |
+| `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. |
+
+## Charts in `src/ui/charts/`
+
+Own SVG on one scale (`scale.ts`). They are hidden from screen readers, so the figures are always printed beside them.
+
+| Part | Use |
+| --- | --- |
+| `ShareBar` | A pass rate, or how much of a limit is used (`thin`). `mark` draws a pass mark. |
+| `IntervalPlot` | A change with its interval around no change. `axis` adds the scale. |
+| `PairPlot` | The two pass rates of one task. |
+
+A config has the same colour in every chart of its experiment: `configColour(place)`.
+
+## Classes in `src/style.css`
+
+`button` (`primary`), `link` (an action or page), `name` (a thing with its own page), `muted`, `mono`, `quoted`, `stack`, `rows`, `split`, `columns` (`even`, `three`), `column`, `values` (names and values, `--label-width`), `field`, `fields` (`--field-width`), `toolbar`, `page-actions`, `number`, `hidden-text`.
+
+## Navigation
 
 `src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project.
