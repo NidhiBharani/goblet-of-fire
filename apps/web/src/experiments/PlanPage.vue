@@ -76,10 +76,10 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
         </p>
         <ModelPrice
           v-for="[id, name] in pricedModels(estimate, changedVersions)"
-          :id
-          :name
           :key="experimentId + id"
           v-model="draft.plan.prices"
+          :id
+          :name
         />
       </CostEstimate>
     </template>
