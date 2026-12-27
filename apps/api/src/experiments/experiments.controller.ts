@@ -17,6 +17,7 @@ import {
 } from './experiment.schema.js';
 import { Experiments } from './experiments.js';
 import type { Results } from './results.schema.js';
+import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
 const experimentInAddress: FindTarget = async (params, database) => {
@@ -105,5 +106,15 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<Results> {
     return this.experiments.readResults(projectId, id);
+  }
+
+  /** Refused for a draft, as its design can still change. */
+  @Get(':experimentId/statistical-calibration')
+  @Needs('experiment.view', projectInAddress)
+  async statisticalCalibration(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<StatisticalCalibrationAnswer> {
+    return this.experiments.readStatisticalCalibration(projectId, id);
   }
 }

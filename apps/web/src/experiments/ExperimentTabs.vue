@@ -3,7 +3,10 @@ import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 
-/** The row every page of an experiment shares. A tab with no screen yet is not available, nor are Run and Results in a draft. */
+/**
+ * The row every page of an experiment shares. A tab with no screen yet is not available, nor are Run,
+ * Results and Validity in a draft.
+ */
 const props = defineProps<{ projectId: string; experimentId: string; started: boolean }>();
 const { query } = useAwaitingDiagnosis();
 
@@ -13,7 +16,7 @@ const tabs = computed((): { label: string; page?: string }[] => [
   props.started ? { label: 'Run', page: 'experiment-run' } : { label: 'Run' },
   props.started ? { label: 'Results', page: 'experiment-results' } : { label: 'Results' },
   { label: 'Failures' },
-  { label: 'Validity' },
+  props.started ? { label: 'Validity', page: 'experiment-validity' } : { label: 'Validity' },
   { label: 'Report' },
 ]);
 </script>
