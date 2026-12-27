@@ -19,7 +19,7 @@ import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { describeVersion, readConfigVersions, versionParts } from './config-versions.js';
-import { parseComparisonResult } from '@goblet/contracts';
+import { configHistory } from '../trail/config-history.js';
 import { runQuery } from '../trail/trail.schema.js';
 import type { z } from 'zod';
 import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
@@ -27,6 +27,7 @@ import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import { createConfig } from './create-config.js';
 import {
+  configSettingsSchema,
   configChangeSchema,
   type ConfigChange,
   newConfigSchema,
@@ -54,8 +55,8 @@ export class ConfigsController {
     const visible =
       platformGrants(caller)['experiment.view'] === 'yes' ||
       projectGrants(caller, projectId)['experiment.view'] === 'yes';
-    const [versions, profiles, authors, tested, results] = await Promise.all([
-      readConfigVersions(this.database, { config: { projectId } }),
+    const [{ entries, awaitingDiagnosis }, profiles, authors, tested] = await Promise.all([
+      configHistory(this.database, projectId, visible, query),
       this.database.behaviourProfileVersion.findMany({
         where: { profile: { projectId } },
         select: {
@@ -81,37 +82,9 @@ export class ConfigsController {
             where: { projectId, result: { not: null } },
           })
         : [],
-      visible
-        ? this.database.experimentResults.findMany({
-            where: { experiment: { projectId, state: 'completed' } },
-            select: {
-              experiment: {
-                select: {
-                  name: true,
-                  runs: { select: { number: true }, take: 1, orderBy: { number: 'desc' } },
-                },
-              },
-              awaitingDiagnosis: true,
-              countedAsFailures: true,
-              leftOut: true,
-            },
-          })
-        : [],
     ]);
     const details = new Map(authors.map((row) => [row.id, row]));
     const tried = new Set(tested.map((row) => row.configVersionId));
-    const latest = new Map<string, { verdict: string; experiment: string }>();
-    let awaitingDiagnosis = 0;
-    for (const row of results.sort(
-      (a, b) => (a.experiment.runs[0]?.number ?? 0) - (b.experiment.runs[0]?.number ?? 0),
-    )) {
-      awaitingDiagnosis += row.awaitingDiagnosis;
-      const form = parseComparisonResult(
-        query['awaiting-diagnosis'] === 'left-out' ? row.leftOut : row.countedAsFailures,
-      );
-      for (const c of form.comparisons)
-        latest.set(c.config, { verdict: c.verdict, experiment: row.experiment.name });
-    }
     return {
       awaitingDiagnosis,
       profiles: profiles.map((p) => ({
@@ -121,16 +94,36 @@ export class ConfigsController {
         number: p.number,
         seeded: !!p.seedMemoryVersionId,
       })),
-      versions: versions.map((v) => {
+      versions: entries.map(({ version: v, changes, runs }) => {
+        const latest = runs.find((run) => run.verdict !== null);
+        // The list compares an initial version to defaults, since it has no predecessor.
+        const differences =
+          changes ??
+          compareConfigs(
+            {
+              ...v,
+              settings: configSettingsSchema.parse({
+                temperature: null,
+                maxOutputTokens: null,
+                thinkingEffort: null,
+                stepBudget: 30,
+                tokenBudget: 200000,
+                profiles:
+                  v.settings.profiles.mode === 'each_agents_own' ? v.settings.profiles : undefined,
+              }),
+            },
+            v,
+          ).differences;
         const row = details.get(v.versionId);
         return {
           ...v,
           author: row?.savedBy?.name ?? null,
           modelState: row?.modelEntry.state ?? 'unknown',
           tested: visible ? tried.has(v.versionId) : null,
-          verdict: null,
-          experiment: null,
-          ...latest.get(v.versionId),
+          differences,
+          verdict: latest?.verdict ?? null,
+          experiment: latest?.experiment.name ?? null,
+          scoreVersion: latest ? (latest.scoreVersion ?? 1) : null,
         };
       }),
     };

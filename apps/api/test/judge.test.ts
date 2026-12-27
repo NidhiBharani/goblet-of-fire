@@ -1,3 +1,5 @@
+import { coverageSchema } from '../src/configs/config.schema.js';
+import { parseComparisonResult } from '@goblet/contracts';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { versionsToRun } from './platform.js';
 import { setTimeout } from 'node:timers/promises';
@@ -314,6 +316,31 @@ test('only people label the calibration set, and only an eligible real model sco
     base + '/configs/' + (compared?.configId ?? '') + '/versions',
   );
   expect(history.body).toMatchObject([{ runs: [{ scoreVersion: 2, role: 'compared' }] }]);
+  async function checkCoverage(number: number, results: unknown) {
+    const figures = z
+      .object({
+        awaitingDiagnosis: z.number(),
+        countedAsFailures: z.unknown(),
+        leftOut: z.unknown(),
+      })
+      .parse(results);
+    for (const [choice, form] of [
+      ['counted-as-failures', figures.countedAsFailures],
+      ['left-out', figures.leftOut],
+    ] as const) {
+      const coverage = coverageSchema.parse(
+        (await admin.call('GET', base + '/config-coverage?awaiting-diagnosis=' + choice)).body,
+      );
+      expect(coverage.awaitingDiagnosis).toBe(figures.awaitingDiagnosis);
+      const [comparison] = parseComparisonResult(form).comparisons;
+      if (!comparison) throw new Error('Missing planned comparison');
+      expect(coverage.versions.find((v) => v.versionId === comparison.config)).toMatchObject({
+        scoreVersion: number,
+        verdict: comparison.verdict,
+      });
+    }
+  }
+  await checkCoverage(2, after[1]?.results);
   const assignment =
     z
       .object({ entries: z.array(z.object({ versionId: z.string() })) })
@@ -337,6 +364,7 @@ test('only people label the calibration set, and only an eligible real model sco
   expect(updated.attempts[0]?.ending).toBe('passed');
   expect((await admin.call('POST', versions + '/1/official')).status).toBe(201);
   expect((await admin.call('GET', address + '/results')).body).toEqual(worked);
+  await checkCoverage(1, worked);
   await admin.call('POST', task + '/draft', { fromVersionId: question });
   await admin.call('PUT', task + '/draft', {
     ...content,

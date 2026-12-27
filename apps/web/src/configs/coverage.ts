@@ -1,10 +1,5 @@
-import {
-  configSettingsSchema,
-  coverageSchema,
-  type CoverageVersion,
-  type ConfigSettings,
-} from '@goblet/api/config';
-import { compareConfigs } from '@goblet/api/config-difference';
+import { coverageSchema, type ConfigSettings } from '@goblet/api/config';
+
 import { useAnswer } from '../api/use-answer';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 
@@ -39,16 +34,4 @@ export function shown(
   return part === 'model' || part === 'harness' || part === 'harnessVersion'
     ? value
     : value.replaceAll('_', ' ');
-}
-export function changes(v: CoverageVersion, versions: CoverageVersion[]) {
-  const previous = versions.find((p) => p.configId === v.configId && p.number === v.number - 1);
-  const defaults = configSettingsSchema.parse({
-    temperature: null,
-    maxOutputTokens: null,
-    thinkingEffort: null,
-    stepBudget: 30,
-    tokenBudget: 200000,
-    profiles: v.settings.profiles.mode === 'each_agents_own' ? v.settings.profiles : undefined,
-  });
-  return compareConfigs(previous ?? { ...v, settings: defaults }, v).differences;
 }

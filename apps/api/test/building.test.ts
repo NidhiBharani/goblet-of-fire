@@ -398,6 +398,7 @@ test('a config change needs a reason and records its author and starting version
         configId: first.configId,
         number: 2,
         author: account.name,
+        differences: [{ part: 'stepBudget', name: 'Step budget', from: 30, to: 15, forced: null }],
         tested: false,
         verdict: null,
       }),
