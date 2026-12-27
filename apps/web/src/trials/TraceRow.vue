@@ -27,7 +27,12 @@ import {
 } from './trace-names';
 
 /** One event of a trace. A tool call and its result have the same number. */
-const props = defineProps<{ event: TraceEvent; offset: string; callNumber?: number | undefined }>();
+const props = defineProps<{
+  event: TraceEvent;
+  chat?: boolean;
+  offset: string;
+  callNumber?: number | undefined;
+}>();
 
 type Look = 'talk' | 'model' | 'tool' | 'stop' | 'other';
 const kinds: Record<TraceEvent['type'], { label: string; icon: LucideIcon; look: Look }> = {
@@ -85,7 +90,9 @@ const callArguments = computed(() => {
     <span class="mono muted">{{ offset }}</span>
     <div class="kind">
       <b>{{ label }}</b>
-      <span v-if="event.type === 'message'" class="muted">{{ senders[event.sender] }}</span>
+      <span v-if="event.type === 'message'" class="muted">{{
+        chat && event.sender === 'user' ? 'From you' : senders[event.sender]
+      }}</span>
     </div>
     <div class="body">
       <dl v-if="event.type === 'session_started'" class="values">

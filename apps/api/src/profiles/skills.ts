@@ -56,6 +56,7 @@ export async function saveSkill(
   savedById: string | null,
   { files, reason }: SkillUpload,
   id?: string,
+  origin?: import('./versions.js').DraftOrigin,
 ) {
   const { name, ...content } = readFolder(files);
   if (!id) {
@@ -75,7 +76,7 @@ export async function saveSkill(
     data: {
       skillId: id,
       ...content,
-      ...versionFields(content, reason, savedById, item.versions[0]),
+      ...versionFields(content, reason, savedById, item.versions[0], origin),
     },
   });
   return describeSkill(item, version);

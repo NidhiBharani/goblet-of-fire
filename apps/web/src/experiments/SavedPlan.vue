@@ -3,6 +3,7 @@ import { experimentSchema } from '@goblet/api/experiment';
 import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
+import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
 
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
@@ -56,5 +57,6 @@ const { data, failure } = useAnswer(
         {{ data.plan.trialsPerTask.other }}
       </p>
     </section>
+    <CostEstimate v-if="!settings && data.estimate" :plan="data.plan" :estimate="data.estimate" />
   </template>
 </template>
