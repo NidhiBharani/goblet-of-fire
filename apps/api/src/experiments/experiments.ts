@@ -131,8 +131,31 @@ export class Experiments {
   }
 
   async list(projectId: string, filters: ExperimentFilters): Promise<ExperimentList> {
+    // Keep large result documents and the sets of IDs passed to spend and scoring bounded.
+    const size = 50;
+    const limits = await this.limits.read();
+    const search = filters.search?.toLowerCase();
+    const matches: ExperimentList = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const rows = await this.listBatch(projectId, filters, limits, size, cursor);
+      for (const row of rows) {
+        if (!search || [row.name, row.variable].some((s) => s?.toLowerCase().includes(search)))
+          matches.push(row);
+      }
+      if (rows.length < size) return matches;
+      cursor = rows.at(-1)?.id;
+    }
+  }
+
+  private async listBatch(
+    projectId: string,
+    filters: ExperimentFilters,
+    limits: LimitsInForce,
+    take: number,
+    cursor?: string,
+  ): Promise<ExperimentList> {
     const {
-      search,
       status,
       ownerId,
       awaitingDiagnosis = filters['awaiting-diagnosis'] === 'left-out'
@@ -140,6 +163,8 @@ export class Experiments {
         : 'countedAsFailures',
     } = filters;
     const experiments = await this.database.experiment.findMany({
+      take,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 }),
       where: {
         projectId,
         archivedAt: null,
@@ -170,8 +195,7 @@ export class Experiments {
       experiment,
       plan: this.readPlan(plan),
     }));
-    const [limits, configs, costs] = await Promise.all([
-      this.limits.read(),
+    const [configs, costs] = await Promise.all([
       readPlannedConfigs(this.database, ...listed.map((r) => r.plan)),
       experimentCosts(
         this.database,
@@ -195,45 +219,38 @@ export class Experiments {
       const [part] = changed;
       return changed.size > 1 ? 'Several' : part ? configPartNames[part] : null;
     }
-    return listed
-      .map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
-        const scoring = figures.get(experiment.id);
-        const results = scoring?.results ?? original;
-        const overLimits =
-          experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
-        const comparisons =
-          experiment.state === 'completed' && results
-            ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
-            : [];
-        const usd = costs.get(experiment.id);
-        return {
-          ...experiment,
-          variable: experiment.variable ?? axis(plan),
-          ...(scoring ? { scoreVersion: scoring.number } : {}),
-          overLimits: overLimits.map(({ text }) => text),
-          costUsd: usd === undefined ? 0 : usd,
-          endedAt: runEvents[0]?.at.toISOString() ?? null,
-          mainTasks: plan.tasks.filter(
-            ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
-          ).length,
-          awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
-          leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
-          verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
-            configVersionId: config,
-            label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
-            verdict,
-            mainTasks:
-              stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
-              main_tasks?.tasks ??
-              null,
-          })),
-        };
-      })
-      .filter(
-        (row) =>
-          !search ||
-          [row.name, row.variable].some((s) => s?.toLowerCase().includes(search.toLowerCase())),
-      );
+    return listed.map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
+      const scoring = figures.get(experiment.id);
+      const results = scoring?.results ?? original;
+      const overLimits = experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
+      const comparisons =
+        experiment.state === 'completed' && results
+          ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
+          : [];
+      const usd = costs.get(experiment.id);
+      return {
+        ...experiment,
+        variable: experiment.variable ?? axis(plan),
+        ...(scoring ? { scoreVersion: scoring.number } : {}),
+        overLimits: overLimits.map(({ text }) => text),
+        costUsd: usd === undefined ? 0 : usd,
+        endedAt: runEvents[0]?.at.toISOString() ?? null,
+        mainTasks: plan.tasks.filter(
+          ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
+        ).length,
+        awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
+        leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
+        verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
+          configVersionId: config,
+          label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
+          verdict,
+          mainTasks:
+            stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
+            main_tasks?.tasks ??
+            null,
+        })),
+      };
+    });
   }
 
   /** Makes a draft, which costs nothing. */

@@ -1068,3 +1068,14 @@ test('a new thinking effort in the capability map is usable when saving a config
   ]);
   expect((await configVersion(baselineId)).settings.thinkingEffort).toBe('extended');
 });
+
+test('search includes older matches beyond a full batch of newer drafts', async () => {
+  const oldest = await newDraft(engineer, 'Batch boundary');
+  for (let i = 0; i < 50; i++) await newDraft(engineer, 'Newer draft');
+  const newest = await newDraft(engineer, 'Batch boundary');
+  const list = await engineer.call('GET', project + '/experiments?search=boundary');
+  expect(list.body).toMatchObject([
+    { id: newest.split('/').at(-1) },
+    { id: oldest.split('/').at(-1) },
+  ]);
+});
