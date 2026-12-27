@@ -8,10 +8,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, Field, JsonValue, ValidationError
 
 from contracts import MessageEvent, ToolCall, ToolResult, TrialSpec
-from runner.adapter import Failed, Finished, HarnessAdapter, Report, SessionEvent, Usage
+from runner.adapter import (
+    BudgetReached,
+    Failed,
+    Finished,
+    HarnessAdapter,
+    Report,
+    SessionEvent,
+    Usage,
+)
+from runner.gateway import ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
 from runner.trial import as_time, now
 
@@ -20,6 +29,37 @@ _COMMAND = ["opencode", "run", "--format", "json", "--thinking", "--title", "Tri
 
 class _Text(BaseModel):
     text: str
+
+
+class _Cache(BaseModel):
+    read: int
+    write: int
+
+
+class _Tokens(BaseModel):
+    input: int
+    output: int
+    reasoning: int
+    cache: _Cache
+
+
+class _Step(BaseModel):
+    reason: str
+    tokens: _Tokens
+
+
+class _Details(BaseModel):
+    message: str = ""
+    response_body: str = Field("", alias="responseBody")
+
+
+class _Error(BaseModel):
+    name: str
+    data: _Details = _Details()
+
+
+class _Body(BaseModel):
+    error: dict[str, JsonValue]
 
 
 class _Time(BaseModel):
@@ -40,14 +80,22 @@ class _Tool(BaseModel):
     tool: str
     state: _State
 
+    @property
+    def name(self) -> str:
+        # OpenCode repairs an unknown tool call by routing it to its own invalid tool.
+        original = self.state.input.get("tool")
+        if self.tool == "invalid" and isinstance(original, str) and original:
+            return original
+        return self.tool
+
     def call(self) -> ToolCall:
         return ToolCall(
             type="tool_call",
             time=_at(self.state.time.start),
             call_id=self.call_id,
-            tool=self.tool,
+            tool=self.name,
             arguments=self.state.input,
-            purpose_group=_purpose(self.tool),
+            purpose_group=_purpose(self.name),
         )
 
     def result(self) -> ToolResult:
@@ -56,9 +104,9 @@ class _Tool(BaseModel):
             type="tool_result",
             time=_at(end) if end else now(),
             call_id=self.call_id,
-            tool=self.tool,
+            tool=self.name,
             output=self.state.error or self.state.output,
-            failed=self.state.status == "error",
+            failed=self.state.status == "error" or self.tool == "invalid",
             duration_ms=end - self.state.time.start if end else None,
         )
 
@@ -77,6 +125,7 @@ class Adapter(HarnessAdapter):
     def __init__(self) -> None:
         self._process = HarnessProcess()
         self._answer: str | None = None
+        self._error: BudgetReached | Failed | None = None
         self._usage = Usage(steps=0, input_tokens=0, output_tokens=0)
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
@@ -135,7 +184,19 @@ class Adapter(HarnessAdapter):
                     reasoning += _Text.model_validate(value["part"]).text
                 case "text":
                     text += _Text.model_validate(value["part"]).text
+                case "error":
+                    self._error = _failure(_Error.model_validate(value["error"]))
                 case "step_finish":
+                    step = _Step.model_validate(value["part"])
+                    tokens = step.tokens
+                    self._usage = Usage(
+                        steps=self._usage.steps + 1,
+                        input_tokens=self._usage.input_tokens
+                        + tokens.input
+                        + tokens.cache.read
+                        + tokens.cache.write,
+                        output_tokens=self._usage.output_tokens + tokens.output + tokens.reasoning,
+                    )
                     if text or reasoning:
                         self._answer = text
                         yield _message("assistant", text, reasoning or None)
@@ -145,6 +206,8 @@ class Adapter(HarnessAdapter):
         self._process.stop()
 
     def report(self) -> Report:
+        if self._error:
+            return Report(self._error, self._usage)
         if self._process.exit_status or self._answer is None:
             return Report(
                 Failed("harness", "the harness process", "OpenCode stopped."), self._usage
@@ -157,6 +220,17 @@ class Adapter(HarnessAdapter):
     def clean_up(self) -> None:
         self._process.stop()
         self._token.unlink(missing_ok=True)
+
+
+def _failure(error: _Error) -> BudgetReached | Failed:
+    try:
+        body = _Body.model_validate_json(error.data.response_body)
+    except ValidationError:
+        pass
+    else:
+        if gateway := find_gateway_error(json.dumps(body.error)):
+            return ending_after(gateway)
+    return Failed("harness", "the harness process", error.name)
 
 
 def _message(
