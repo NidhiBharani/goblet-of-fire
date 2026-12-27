@@ -1,3 +1,4 @@
+import { recordActivity } from '../platform/activity.js';
 import { readDefaults, storedDefaults } from './defaults.js';
 import { setDefaultsSchema, type SetDefaults } from './options.schema.js';
 import { SETTINGS, type Settings } from '../settings.js';
@@ -100,6 +101,14 @@ export class OptionsController {
       const before = await storedDefaults(tx, projectId);
       if (before.reviewMode !== reviewMode && !platformGrants(caller)['policy.edit'])
         throw new ForbiddenException();
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'setting_changed',
+        targetKind: 'project',
+        targetId: projectId,
+        targetName: 'Project defaults',
+        projectId,
+      });
       await tx.project.update({
         where: { id: projectId },
         data: { startingMode: reviewMode, experimentDefaults: toJson(plan) },
