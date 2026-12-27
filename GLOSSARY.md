@@ -94,6 +94,10 @@ _Avoid_: matchup, contrast
 The **Tasks** of an **Experiment** that share an **Agent**, a grader type or what they measure. A way to split the figures of a **Comparison**. It has a **Verdict** of its own only when that was planned, and the plan then counts one more **Comparison**.
 _Avoid_: slice, segment, bucket
 
+**Experiment limit**:
+The most any **Experiment** may use of one thing: time, tokens, **Trials** at once, container size or outside addresses. An admin sets it for the whole platform.
+_Avoid_: quota, budget, cap
+
 **Run**:
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
@@ -105,6 +109,10 @@ _Avoid_: sample, episode, rollout
 **Attempt**:
 One execution of a **Trial** in its own container. A **Trial** has one, plus a new one each time a **Not scored** result is retried. Only the last decides the **Trial result**. Never a word for the **Trial** itself.
 _Avoid_: retry (as a noun), rerun
+
+**Trial terms**:
+What one **Trial** may use, saved with it when it is made: its time limit, processors, memory, disk and retries after platform faults.
+_Avoid_: quota, resource config
 
 **Trial result**:
 The single outcome of a **Trial**: passed, one of the failed results, or one of the not scored results.

@@ -61,6 +61,20 @@ test('a default start has one account, one task and no canned model', async ({ p
   expect(services()).not.toContain('canned-model');
 });
 
+test('under the default network policy the list of outside addresses stays empty, and the page says why', async ({
+  page,
+}) => {
+  await signIn(page, admin);
+  await page.getByRole('link', { name: 'Project settings' }).click();
+
+  const addresses = page.getByLabel('Outside addresses');
+  await expect(addresses).toHaveValue('');
+  await expect(addresses).not.toBeEditable();
+  await expect(addresses).toHaveAccessibleDescription(
+    /widest network policy of this platform is No internet/,
+  );
+});
+
 test('with no proxy link the setup page says so, and a trial is not scored for that reason', async ({
   page,
 }) => {

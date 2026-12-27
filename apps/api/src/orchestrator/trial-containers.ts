@@ -7,6 +7,7 @@ import {
 } from '@goblet/contracts';
 import { extract, pack } from 'tar-stream';
 import { z } from 'zod';
+import type { AttemptLimits } from './attempt-limits.js';
 import { readStdoutLines } from './docker-logs.js';
 import { callInternal, PlatformFault } from './internal-call.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
@@ -122,16 +123,17 @@ export class TrialContainers {
   }
 
   /**
-   * Starts the runner of an image on the attempt's network, with the trial spec copied in. With
-   * egress, programs in it are told of the egress proxy in the way they all know.
+   * Starts the runner of an image on the attempt's network, within these limits and with the trial
+   * spec copied in. With egress, programs in it are told of the egress proxy in the way they all know.
    */
   async start(
     attemptId: string,
     image: string,
     spec: TrialSpec,
+    { processors, memoryBytes, diskBytes }: AttemptLimits,
     { egress }: { egress: boolean },
   ): Promise<void> {
-    const { memoryBytes, diskBytes, processes, processors, runnerImageTag } = this.settings;
+    const { processes, runnerImageTag } = this.settings;
     const name = this.nameOf(attemptId);
     await this.expect('POST', `/containers/create?name=${name}`, {
       Image: `${image}:${runnerImageTag}`,

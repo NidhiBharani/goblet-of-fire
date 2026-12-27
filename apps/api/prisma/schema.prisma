@@ -11,17 +11,17 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
-  id              String        @id @default(uuid(7)) @db.Uuid
+  id              String                    @id @default(uuid(7)) @db.Uuid
   /// Always lower case.
-  email           String        @unique
+  email           String                    @unique
   name            String
   /// Covers the whole platform. Every other role is given per project.
-  admin           Boolean       @default(false)
+  admin           Boolean                   @default(false)
   /// Argon2id with its parameters and salt. Empty until the person sets a password.
   passwordHash    String?
   /// Goes up each time the password changes, which ends every session of an earlier one.
-  passwordVersion Int           @default(0)
-  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  passwordVersion Int                       @default(0)
+  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
   sessions        Session[]
   passwordLink    PasswordLink?
   roles           ProjectRole[]
@@ -30,6 +30,7 @@ model Account {
   agents          Agent[]
   tasks           Task[]
   trials          Trial[]
+  savedLimits     ExperimentLimitsVersion[]
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -243,6 +244,9 @@ model Trial {
   /// Counts the trials of one config version on one task version, from 1.
   index           Int
   state           TrialState     @default(planned)
+  /// `trialTermsSchema` in src/trials/trial.schema.ts. Empty for a trial made before they were kept,
+  /// which runs under the platform defaults.
+  terms           Json?
   /// The policy it ran under. Empty until its first attempt.
   networkPolicy   NetworkPolicy?
   /// The domains it could reach. Empty unless the policy is limited.
@@ -321,4 +325,23 @@ model CheckResult {
   result   Json   @db.Json
 
   @@id([trialId, position])
+}
+
+/// The most any experiment may use. The newest version is in force on the whole platform, and the
+/// migration makes the first. Insert-only: a trigger refuses any change.
+model ExperimentLimitsVersion {
+  /// From 1.
+  number           Int      @id
+  minutesPerTrial  Int
+  tokensPerTrial   Int
+  concurrentTrials Int
+  processors       Int
+  memoryGb         Int
+  diskGb           Int
+  /// The domains an experiment may open.
+  addresses        String[]
+  /// Empty when the platform set it.
+  savedById        String?  @db.Uuid
+  savedBy          Account? @relation(fields: [savedById], references: [id])
+  savedAt          DateTime @default(now()) @db.Timestamptz(3)
 }
