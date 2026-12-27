@@ -63,7 +63,7 @@ async function agentsOf(inProject: string) {
   return new Map(list.map(({ name, id }) => [name, id]));
 }
 
-/** Configs beside the two of setup, each different in a known way. No route makes a config yet. */
+/** Configs beside those of setup, each different in a known way. No route makes a config yet. */
 async function addConfigs(): Promise<void> {
   const database = new Database(platform.settings());
   try {
@@ -689,9 +689,15 @@ test('the harness builds and model entries that exist can be read, and a change 
   expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
     { name: 'Other harness', version: harness.version },
     harness,
+    // The second build and the second model of setup, in test-experiments.test.ts.
+    { name: harness.name, version: `${harness.version}-second` },
     { name: harness.name, version: 'newer' },
   ]);
-  expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'other-model']);
+  expect(before.entries.map(({ name }) => name)).toEqual([
+    'deepseek-v4-pro',
+    'other-model',
+    'qwen4-max',
+  ]);
 
   const newer = before.builds.find(({ version }) => version === 'newer')?.id;
   const other = before.entries.find(({ name }) => name === 'other-model')?.id;
