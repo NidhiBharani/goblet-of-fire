@@ -23,7 +23,7 @@ import { cost, estimateSchema, pending, useJudges } from './judges';
 
 const MINIMUM = 80;
 const session = useSession();
-const projectId = ref(session.value?.projects[0]?.id);
+const projectId = ref(session.value?.projects.find((p) => !p.demo)?.id);
 const { data: judges, failure, readAgain } = useJudges();
 type Judge = NonNullable<typeof judges.value>[number];
 const { run, busy, failure: problem } = useAction();
@@ -177,7 +177,11 @@ function calibrate() {
         <template v-if="judge && mayCalibrate">
           <FormField v-slot="{ field }" label="Project charged for calibration">
             <select v-bind="field" v-model="projectId">
-              <option v-for="p in session?.projects" :key="p.id" :value="p.id">
+              <option
+                v-for="p in session?.projects.filter((p) => !p.demo)"
+                :key="p.id"
+                :value="p.id"
+              >
                 {{ p.name }}
               </option>
             </select>

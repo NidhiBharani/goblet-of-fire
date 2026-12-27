@@ -46,6 +46,7 @@ export function shown(
     return 'Each agent’s own' + (known.length ? ': ' + known.join(', ') : '');
   }
   if (typeof value === 'number') return value.toLocaleString('en', { maximumFractionDigits: 10 });
+  if (part === 'thinkingEffort' && value === 'xhigh') return 'Extra high';
   if (part === 'harness') return harnessName(value);
   if (part === 'memoryMode' || part === 'skills') return valueNames[value] ?? inWords(value);
   return part === 'model' || part === 'harnessVersion' ? value : inWords(value);

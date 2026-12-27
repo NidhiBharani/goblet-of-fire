@@ -303,6 +303,9 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
       .click();
   };
   await openCalibration();
+  const billed = page.getByLabel('Project charged for calibration');
+  await expect(billed).toContainText('Sample project');
+  await expect(billed).not.toContainText('Demo recorded');
   const models: unknown = await (await page.request.get('/api/judges')).json();
   if (!Array.isArray(models)) throw new Error('Expected models');
   const model: unknown = models.find((j: { name: string }) => j.name === 'qwen4-max');

@@ -100,6 +100,9 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await expect(page.getByLabel('Max output tokens', { exact: true })).toHaveValue('1024');
   const probes = page.getByRole('region', { name: 'Capability test' });
   await page.getByRole('button', { name: /Run .* test calls .*cost unknown/ }).click();
+  const billed = page.getByLabel('Project charged for the test');
+  await expect(billed).toContainText('Sample project');
+  await expect(billed).not.toContainText('Demo recorded');
   await button('Run test').click();
   await expect(probes.getByRole('row').filter({ hasText: 'Tool calls' })).toContainText(
     'Contradicted',
