@@ -41,6 +41,12 @@ export function showPValue(value: number): string {
   return value.toLocaleString('en', { maximumSignificantDigits: 3 });
 }
 
+/** The same for a reader without statistics: how often chance alone would show such a difference. */
+export function showChance(value: number): string {
+  if (value > 0.5) return 'More than 1 in 2';
+  return `1 in ${(1 / value).toLocaleString('en', { maximumSignificantDigits: 2 })}`;
+}
+
 /** Which rule stopped a verdict, in words. `nameOf` gives the name of a config from its id. */
 export function describeRule(rule: StoppingRule, nameOf: (config: string) => string): string {
   switch (rule.rule) {

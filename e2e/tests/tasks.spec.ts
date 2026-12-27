@@ -299,7 +299,7 @@ authorTest(
     await expect(field('Reason for version')).toBeFocused();
     await field('Reason for version').fill('Check arithmetic');
     await button('Save version').click();
-    await expect(page.getByRole('alert')).toContainText('checks.name');
+    await expect(page.getByRole('alert')).toContainText('Graders, name');
     await field('Check name').nth(1).fill('File');
     await button('Save version').click();
     await button('Run validation').click();

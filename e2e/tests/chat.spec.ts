@@ -266,7 +266,7 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
     'deepseek-v4-pro',
   );
   await button(page, 'End chat').click();
-  await expect(page.getByText(/Chat ended/)).toBeVisible();
+  await expect(page.getByText('Chat ended by you.')).toBeVisible();
   await button(page, 'New chat').click();
   await expect(page.getByRole('log')).not.toContainText('First reply.');
   await link(page, 'API').click();

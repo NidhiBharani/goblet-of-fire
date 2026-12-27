@@ -77,7 +77,13 @@ async function restored(notice: string) {
     <div :key="path" :class="manage ? 'columns' : 'column'">
       <div v-if="manage" class="column"><ApiSamples :address="address" :options="options" /></div>
       <div class="column">
-        <ApiAccess v-if="manage" v-model="create" :root="root" :path="path" />
+        <ApiAccess
+          v-if="manage"
+          v-model="create"
+          :root="root"
+          :path="path"
+          :may-detail="holds(session, 'chat.details', projectId)"
+        />
         <ApiLimits :path="path" :manage="manage" />
       </div>
     </div>

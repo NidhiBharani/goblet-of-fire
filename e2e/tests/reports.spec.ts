@@ -129,6 +129,9 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   ])
     await expect(region(page, title)).toBeVisible();
   await expect(region(page, 'Pass rate by run')).toContainText(name);
+  await expect(region(page, 'Pass rate by config and agent')).toContainText(
+    /House config\s*Hermes Agent \S+ × \S+ × memory on/,
+  );
   await expect(region(page, 'Latest verdicts')).toContainText(/[+−]?\d+ to [+−]?\d+/);
   await expect(region(page, 'Decision required')).toContainText('Repeat the experiment');
   await page.getByRole('link', { name: 'Review report' }).click();
@@ -161,6 +164,12 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   );
   await expect(page.getByRole('link', { name: /in chat and make live/ })).toHaveCount(0);
   await page.goto(url.pathname + url.search);
+  await expect(region(page, 'Hypothesis and setup')).toContainText(
+    /Hermes Agent \S+ × \S+ × memory on/,
+  );
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
+    /Chance if there were no effect\s*1 in \d+.*p-value 0\.\d+/is,
+  );
   await page
     .getByRole('region', { name: 'Results', exact: true })
     .getByRole('link', { name: /\+100 points/ })
