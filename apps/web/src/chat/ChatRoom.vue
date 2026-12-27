@@ -200,6 +200,14 @@ function newSession() {
     await read();
   });
 }
+const endedWhy = computed(() => {
+  const reason = chat.value?.reason;
+  if (!reason) return 'Chat ended.';
+  // Only its owner sees a chat here.
+  return reason === 'Ended by owner'
+    ? 'Chat ended by you.'
+    : `Chat ended: ${reason.toLowerCase()}.`;
+});
 function fresh() {
   return run(async () => {
     await end();
@@ -317,8 +325,7 @@ function fresh() {
           <p v-if="replying" class="muted" role="status">Reply in progress…</p>
           <p v-else-if="chat?.state === 'starting'" class="muted" role="status">Starting chat…</p>
           <p v-else-if="ended" class="muted" role="status">
-            Chat ended{{ chat?.reason ? ': ' + chat.reason.toLowerCase() : '' }}. Start a new chat
-            to continue.
+            {{ endedWhy }} Start a new chat to continue.
           </p>
         </div>
       </div>

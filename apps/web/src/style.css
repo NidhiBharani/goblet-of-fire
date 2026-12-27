@@ -218,6 +218,8 @@ textarea:disabled {
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px 20px;
+  /* As high without a button as with one, so that the tabs below never move. */
+  min-height: 30px;
 }
 
 .page-title,

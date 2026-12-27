@@ -6,6 +6,7 @@ import {
   showInterval,
   showPercent,
   showPoints,
+  showChance,
   showPValue,
   verdictTones,
 } from '../experiments/verdict-words';
@@ -13,6 +14,7 @@ import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ConfigName from '../ui/ConfigName.vue';
+import { counted } from '../ui/words';
 import IntervalPlot from '../ui/charts/IntervalPlot.vue';
 import EvidenceLink from './EvidenceLink.vue';
 import type { Report } from './report';
@@ -96,14 +98,18 @@ const comparisons = computed(() =>
               </dd>
             </div>
             <div>
-              <dt>{{ c.main.corrected_p_value === null ? 'P-value' : 'Corrected p-value' }}</dt>
+              <dt>Chance if there were no effect</dt>
               <dd>
                 <b
                   ><EvidenceLink :filters="c.pair">{{
-                    showPValue(c.main.corrected_p_value ?? c.main.p_value)
+                    showChance(c.main.corrected_p_value ?? c.main.p_value)
                   }}</EvidenceLink></b
                 >
-                <p class="muted">on {{ c.main.tasks }} main tasks</p>
+                <p class="muted">
+                  {{ c.main.corrected_p_value === null ? 'P-value' : 'Corrected p-value' }}
+                  {{ showPValue(c.main.corrected_p_value ?? c.main.p_value) }},
+                  {{ counted(c.main.tasks, 'main task') }}
+                </p>
               </dd>
             </div>
           </dl>
@@ -157,11 +163,20 @@ h3 {
 dl {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px 16px;
+  gap: 0 16px;
   margin: 0;
 }
 
+/* The figures stand in one line, however long the names over them are. */
+dl > div {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  padding-bottom: 10px;
+}
+
 dt {
+  align-self: end;
   color: var(--muted);
 }
 
