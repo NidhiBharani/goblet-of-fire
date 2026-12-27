@@ -1,5 +1,6 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
 import {
   experimentTrialsSchema,
   type ExperimentAnswer,
@@ -42,8 +43,8 @@ const TRIALS = 12;
  */
 const SEED = 11;
 
-async function start(): Promise<string> {
-  const address = await makeDraft(platform.admin, platform.project, plan);
+async function start(draft = plan): Promise<string> {
+  const address = await makeDraft(platform.admin, platform.project, draft);
   const answer = await platform.admin.call('POST', `${address}/start`, { seed: SEED });
   expect(answer).toMatchObject({ status: 202, body: { state: 'running' } });
   return address;
@@ -70,6 +71,9 @@ async function readTrials(address: string): Promise<TrialAnswer[]> {
  */
 const KEPT: Record<string, (address: string) => Promise<unknown>> = {
   'the experiment with its locked plan': read,
+  'the verdicts': async (address) => read(`${address}/results`),
+  'the statistical calibration': async (address) => read(`${address}/statistical-calibration`),
+  'the experiment limit versions': async () => read('/api/experiment-limits/versions'),
   'the run order': async (address) => read(`${address}/trials`),
   'the run events': async (address) => read(`${address}/run-events`),
   // Each whole, as the API answers it: its attempts with their traces, model calls and changed
@@ -235,7 +239,7 @@ function expectEvidence(trials: TrialAnswer[]): void {
     attempts.flatMap(({ output }) => output?.changedFiles.map(({ path }) => path) ?? []),
   );
   // One for each trial of the task that writes it.
-  expect(changed).toEqual(Array<string>(4).fill('planted.txt'));
+  expect(changed).toEqual(Array<string>(2).fill('planted.txt'));
 }
 
 describe('with a completed experiment', () => {
@@ -243,10 +247,57 @@ describe('with a completed experiment', () => {
   let kept: Record<string, unknown>;
 
   beforeAll(async () => {
-    completed = await start();
+    const limitsAddress = '/api/experiment-limits';
+    const { limits } = limitsInForceSchema.parse(await read(limitsAddress));
+    for (const concurrentTrials of [7, 6]) {
+      const saved = await platform.admin.call('POST', limitsAddress, {
+        ...limits,
+        concurrentTrials,
+      });
+      expect(saved.status).toBe(201);
+    }
+
+    // Ten gains and one failure awaiting diagnosis on both sides. Leaving it out puts
+    // the unscored share over 5%. The other task keeps the changed files in this check.
+    completed = await start({
+      ...plan,
+      main: [
+        ...Array.from(
+          { length: 10 },
+          (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
+        ),
+        'Slow check',
+      ],
+      other: ['Planted file and memory'],
+      trialsPerTask: { main: 1, other: 1 },
+    });
     await untilCompleted(completed);
     expectEvidence(await readTrials(completed));
+    // Both calculations may finish after the last trial. Never snapshot a pending answer.
+    for (const [path, state] of [
+      ['results', 'worked out'],
+      ['statistical-calibration', 'worked_out'],
+    ] as const) {
+      await expect
+        .poll(() => read(`${completed}/${path}`), { timeout: 90_000 })
+        .toMatchObject({ state });
+    }
     kept = await readKept(completed);
+    const method = { seed: SEED, test: 'paired_permutation', correction: 'holm', comparisons: 1 };
+    expect(kept['the verdicts']).toMatchObject({
+      awaitingDiagnosis: 2,
+      countedAsFailures: { method, comparisons: [{ verdict: 'better' }] },
+      leftOut: { method, comparisons: [{ verdict: 'no_verdict' }] },
+    });
+    expect(kept['the statistical calibration']).toMatchObject({
+      state: 'worked_out',
+      request: { seed: SEED, tasks: 11, trials: 1 },
+    });
+    expect(kept['the experiment limit versions']).toMatchObject([
+      { number: 1, saved: { by: null }, limits: { concurrentTrials: 8 } },
+      { number: 2, saved: { by: 'Mara' }, limits: { concurrentTrials: 7 } },
+      { number: 3, saved: { by: 'Mara' }, limits: { concurrentTrials: 6 } },
+    ]);
     expect(kept['the run events']).toMatchObject([{ type: 'started' }, { type: 'completed' }]);
   });
 
