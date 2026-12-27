@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 const wholePlatform = [
+  'test/samples.test.ts',
   'test/judge.test.ts',
   'test/chat.test.ts',
   'test/orchestrator.test.ts',
