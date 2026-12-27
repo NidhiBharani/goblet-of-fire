@@ -260,3 +260,9 @@ The **Tasks** present in every selected **Run** with the same question. Current 
 
 **Report**:
 An **Experiment**'s recommendation, evidence, limitations and conclusion. Its draft can change. Each published version keeps the text and figures it had when published.
+
+**Current scoring**:
+The checks, rubric and judge in use today. Changed checks are applied to saved replies. A task that needs new judge marks stays out of the totals until it is rescored. A planned comparison shows the verdict of its official score version.
+
+**Original scoring**:
+The checks, rubric and judge used when a **Run** was first scored. Its figures and recorded verdict come from score version 1, even after a later rescore becomes official.

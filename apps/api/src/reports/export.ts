@@ -14,6 +14,9 @@ import {
 import { planSchema } from '../experiments/plan.js';
 import { trialCosts } from '../experiments/spend.js';
 import { isId } from '../is-id.js';
+import { officialScore, storedResults } from '../judge/score-versions.js';
+import { changesSchema, excludedSchema } from '../judge/judge.schema.js';
+import { z } from 'zod';
 import { readContent } from '../tasks/versions.js';
 import type { Db } from '../trail/sources.js';
 import type { ExperimentExport } from './export.schema.js';
@@ -59,6 +62,12 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
   if (!e) throw new NotFoundException();
   if (!endedStates.includes(e.state) || !e.results || e.seed === null)
     throw new ConflictException('Wait for results before exporting.');
+  const official = await officialScore(db, id);
+  const scoreVersion = official?.number ?? 1;
+  const results =
+    official && scoreVersion > 1
+      ? storedResults.extend({ request: z.unknown().optional() }).parse(official.results)
+      : e.results;
   const plan = planSchema.parse(e.plan);
   const configs = await readConfigVersions(db, {
     config: { projectId },
@@ -114,33 +123,31 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
       checks: checks.map(({ name, type, weight, required }) => ({ name, type, weight, required })),
     };
   });
-  const original = await db.scoreVersion.findFirst({ where: { experimentId: id, number: 1 } });
-  const request = e.results.request
-    ? parseComparisonRequest(e.results.request)
+  const request = results.request
+    ? parseComparisonRequest(results.request)
     : {
-        ...(await readComparisonRequest(db, id, undefined, original ?? undefined)),
+        ...(await readComparisonRequest(db, id, undefined, official ?? undefined)),
         awaiting_diagnosis: 'count_as_failures' as const,
       };
+  const included = new Set(request.tasks.map((t) => t.task));
   const cost = await trialCosts(db, id);
   const compared = new Map<string, ComparedTrial>();
-  await readTrials(db, id, 1, undefined, compared);
-  const official = await db.scoreVersion.findFirst({
-    where: { experimentId: id, official: true },
-    select: { number: true },
-  });
+  await readTrials(db, id, scoreVersion, undefined, compared);
   const trials = rows.map(({ scores, attempts, ...t }) => {
     const figures = compared.get(t.id);
+    const excluded = !included.has(t.taskVersionId);
     const ending = attempts[0]?.ending ?? null;
     return {
       ...t,
       ending,
-      result: scores.find((s) => s.number === (official?.number ?? 1))?.ending ?? ending,
+      excluded,
+      result: excluded ? null : (scores.find((s) => s.number === scoreVersion)?.ending ?? ending),
       scores: scores.map(({ grade, ...fields }) => ({ ...fields, grade: marks(grade) })),
       agentCostUsd: cost(t.id, 'agent'),
       judgeCostUsd: cost(t.id, 'judge'),
       durationMs: figures?.duration_ms ?? null,
       tokens: figures?.tokens ?? null,
-      compared: figures ?? null,
+      compared: excluded ? null : (figures ?? null),
     };
   });
   return {
@@ -153,13 +160,15 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
     runs: e.runs,
     tasks,
     trials,
-    scoreVersion: official?.number ?? 1,
+    scoreVersion,
+    excluded: excludedSchema.parse(official?.excluded ?? []),
+    changes: changesSchema.parse(official?.changes ?? []),
     request: {
       ...request,
       awaiting_diagnosis: leftOut ? ('leave_out' as const) : ('count_as_failures' as const),
     },
-    countedAsFailures: parseComparisonResult(e.results.countedAsFailures),
-    leftOut: parseComparisonResult(e.results.leftOut),
+    countedAsFailures: parseComparisonResult(results.countedAsFailures),
+    leftOut: parseComparisonResult(results.leftOut),
   };
 }
 
@@ -179,6 +188,8 @@ export function csv(data: ExperimentExport) {
       experiment: data.name,
       experimentId: data.experimentId,
       seed: data.seed,
+      scoreVersion: data.scoreVersion,
+      excluded: t.excluded,
       trialId: t.id,
       runId: t.runId,
       place: t.place,
