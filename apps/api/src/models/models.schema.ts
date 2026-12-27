@@ -89,3 +89,16 @@ export const assignmentSchema = z.object({
 });
 export const assignmentsSchema = z.record(jobSchema, assignmentSchema.nullable());
 export type Assignments = z.infer<typeof assignmentsSchema>;
+
+export const webDraftSchema = z.strictObject({
+  projectId: z.guid(),
+  pages: z
+    .array(z.url({ protocol: /^https$/ }))
+    .min(1)
+    .max(5),
+});
+export const draftAnswerSchema = z.union([
+  modelVersionSchema,
+  z.object({ template: modelContentSchema }),
+]);
+export type DraftAnswer = z.infer<typeof draftAnswerSchema>;

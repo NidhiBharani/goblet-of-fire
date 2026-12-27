@@ -121,7 +121,10 @@ export function refusals(options: Options, settings: Record<string, unknown>): R
           'Set ' + name + ' to ' + choices.join(' or ') + '.',
         );
     }
-    if (values && [value].flat().some((item) => !values.includes(String(item)))) {
+    if (
+      values &&
+      [value].flat().some((item) => typeof item !== 'string' || !values.includes(item))
+    ) {
       refuse('Unsupported value.', 'Choose ' + values.join(' or ') + '.');
     }
     if (typeof value === 'number') {

@@ -67,18 +67,19 @@ model SignInTries {
 }
 
 model Project {
-  id          String        @id @default(uuid(7)) @db.Uuid
-  name        String
-  createdBy   Account       @relation(fields: [createdById], references: [id])
-  createdById String        @db.Uuid
-  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
-  roles       ProjectRole[]
-  configs     Config[]
-  agents      Agent[]
-  tasks       Task[]
-  trials      Trial[]
-  experiments Experiment[]
-  runs        Run[]
+  platformCalls PlatformModelCall[]
+  id            String              @id @default(uuid(7)) @db.Uuid
+  name          String
+  createdBy     Account             @relation(fields: [createdById], references: [id])
+  createdById   String              @db.Uuid
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  roles         ProjectRole[]
+  configs       Config[]
+  agents        Agent[]
+  tasks         Task[]
+  trials        Trial[]
+  experiments   Experiment[]
+  runs          Run[]
 }
 
 /// The roles a person can have in a project. Admin is not one: it is on the account.
@@ -120,6 +121,7 @@ enum ModelState {
 
 /// A stable proxy name. Config versions reference this, trials its exact version.
 model ModelEntry {
+  platformCalls    PlatformModelCall[]
   assignments      ModelAssignment[]
   id               String              @id @default(uuid(7)) @db.Uuid
   name             String              @unique
@@ -407,6 +409,7 @@ model TraceEvent {
 
 /// What a model call was made for.
 enum ModelCallPurpose {
+  web_draft
   /// The agent's own, in a trial. Those of an attempt that was not its trial's last are its retries.
   agent
 }
@@ -555,4 +558,25 @@ model ModelAssignment {
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
 
   @@index([job, createdAt])
+}
+
+model PlatformModelCall {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  projectId       String           @db.Uuid
+  project         Project          @relation(fields: [projectId], references: [id])
+  modelEntryId    String           @db.Uuid
+  modelEntry      ModelEntry       @relation(fields: [modelEntryId], references: [id])
+  purpose         ModelCallPurpose
+  modelAskedFor   String
+  realModel       String?
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal?
+  durationMs      Int
+  rateLimitWaitMs Int
+  retries         Int
+  ending          ModelCallEnding
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([projectId, purpose])
 }

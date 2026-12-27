@@ -15,7 +15,7 @@ const name = z
   .string()
   .min(1)
   .max(500)
-  .regex(/^[^\x00-\x1f]+$/);
+  .refine((text) => !/\p{Cc}/u.test(text));
 const list = z.object({ data: z.array(fields.extend({ id: name })) });
 const info = z.object({
   data: z.array(

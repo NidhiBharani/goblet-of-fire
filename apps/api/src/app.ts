@@ -1,3 +1,4 @@
+import { PlatformCalls } from './models/platform-calls.js';
 import { AssignmentsController } from './models/assignments.controller.js';
 import { ProxyLinkController } from './models/proxy-link.js';
 import { ModelsController } from './models/models.controller.js';
@@ -41,6 +42,7 @@ class AppModule {
         ExperimentLimitsModule,
         ExperimentsModule,
       ],
+      providers: [PlatformCalls],
       controllers: [
         HealthController,
         ProjectsController,

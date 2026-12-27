@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
+const anyText: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -74,8 +75,8 @@ test('capability edits keep the author, time and reason, reject invalid JSON and
       number: 2,
       entry,
       note: 'Correct the label',
-      savedById: expect.any(String),
-      createdAt: expect.any(String),
+      savedById: anyText,
+      createdAt: anyText,
       startedFromId: first?.id,
     },
     { number: 1, savedById: null },
@@ -158,16 +159,17 @@ async function parts() {
 }
 
 test('config options intersect limits, explain conditional and unavailable settings and honor a pair override', async () => {
+  const memoryReason: unknown = expect.stringMatching(/memory/i);
   const { build, model, path } = await parts();
   expect(await read(path)).toMatchObject({
     temperature: {
       allowed: true,
       onlyWhen: { thinkingEffort: ['none'] },
-      reason: expect.any(String),
+      reason: anyText,
     },
     thinkingEffort: { values: ['none', 'low', 'high', 'max'], appliedBy: 'gateway' },
     maxOutputTokens: { min: 1, max: 393216 },
-    memoryMode: { allowed: false, reason: expect.stringMatching(/memory/i) },
+    memoryMode: { allowed: false, reason: memoryReason },
   });
   const url = '/api/capability-entries/adapter/' + build.name + '/versions';
   const adapter = z.array(capabilityVersionSchema).parse(await read(url.slice(5)))[0]?.entry;
@@ -230,7 +232,7 @@ test('trials keep their prices and map versions, and disabling the model names a
   const getTrial = () => read(before.path + '/' + id);
   expect(await getTrial()).toMatchObject({
     modelEntryVersionId: first.id,
-    adapterEntryId: expect.any(String),
+    adapterEntryId: anyText,
     modelEntryVersion: { inputPricePerMillion: null },
   });
   const save = await admin.call('POST', '/api/' + path + '/versions', {
@@ -252,6 +254,7 @@ test('trials keep their prices and map versions, and disabling the model names a
     modelEntryVersionId: first.id,
     modelEntryVersion: { inputPricePerMillion: null },
   });
+  const disabledReason: unknown = expect.stringContaining('disabled');
   const disabled = await admin.call('POST', '/api/' + path + '/disable', {});
   expect(disabled.body).toMatchObject({ configs: [{ name: 'House config' }] });
   expect((await startTrial()).started).toMatchObject({
@@ -260,8 +263,8 @@ test('trials keep their prices and map versions, and disabling the model names a
       refusals: [
         {
           setting: 'modelEntryId',
-          reason: expect.stringContaining('disabled'),
-          instead: expect.any(String),
+          reason: disabledReason,
+          instead: anyText,
         },
       ],
     },

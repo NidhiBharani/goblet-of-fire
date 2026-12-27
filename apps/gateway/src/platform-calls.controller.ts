@@ -58,6 +58,9 @@ export class PlatformCallsController {
           noReply(outcome.kind === 'rejected' ? outcome.ending : 'provider_fault'),
         ),
       };
-    return { response: JSON.parse(outcome.rest) as unknown, call: call.toRecord(outcome.result) };
+    return {
+      response: z.json().parse(JSON.parse(outcome.rest)),
+      call: call.toRecord(outcome.result),
+    };
   }
 }

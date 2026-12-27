@@ -68,7 +68,7 @@ export class CapabilitiesController {
     @CurrentCaller() caller: Caller,
   ) {
     const entry = checkedEntry(change.entry);
-    if (entry.kind !== kind || (entry.name !== undefined && entry.name !== name))
+    if (entry.kind !== kind || (Object.hasOwn(entry, 'name') && entry.name !== name))
       throw new BadRequestException('entry.kind and entry.name must match the address.');
     return this.database.$transaction(async (tx) => {
       await tx.$executeRaw`LOCK TABLE "CapabilityEntry" IN SHARE ROW EXCLUSIVE MODE`;

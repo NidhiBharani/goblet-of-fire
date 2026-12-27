@@ -8,6 +8,7 @@ import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from '
 const testPassword = newPassword();
 
 /** There is no orchestrator here, so what is started stays as the start left it. */
+const anyText: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -311,14 +312,10 @@ test('a saved plan and the single trial both recheck a family edit before starti
     reason: 'Tool calls under review',
   });
   expect(edit.status).toBe(201);
-  const refusal = {
-    status: 400,
-    body: {
-      refusals: expect.arrayContaining([
-        expect.objectContaining({ setting: 'toolCalls', instead: expect.any(String) }),
-      ]),
-    },
-  };
+  const refusals: unknown = expect.arrayContaining([
+    expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
+  ]);
+  const refusal = { status: 400, body: { refusals } };
   expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
   expect(
     await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
