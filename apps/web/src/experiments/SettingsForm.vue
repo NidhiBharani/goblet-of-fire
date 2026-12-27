@@ -20,6 +20,7 @@ import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
 const props = defineProps<{
+  defaults?: boolean;
   configs: import('@goblet/api/config').ConfigVersionAnswer[];
   basis: Omit<SettingsBasis, 'tasks'> & { tasks: TaskVersionSummary[] };
   limits: LimitsInForce;
@@ -103,7 +104,7 @@ function resetAll(): void {
 </script>
 
 <template>
-  <div class="bar">
+  <div v-if="!defaults" class="bar">
     <p class="muted">These settings apply to this experiment only.</p>
     <button
       class="button"
@@ -114,7 +115,7 @@ function resetAll(): void {
       Reset all
     </button>
   </div>
-  <dl class="card figures">
+  <dl v-if="!defaults" class="card figures">
     <div>
       <dt>Trials</dt>
       <dd>{{ review.trialCount.toLocaleString('en') }}</dd>
@@ -124,10 +125,10 @@ function resetAll(): void {
       <dd>{{ review.overrides.length }}</dd>
     </div>
   </dl>
-  <div class="groups">
+  <div :class="defaults ? 'stack' : 'groups'">
     <section class="card" aria-labelledby="trials-and-tasks">
       <h2 id="trials-and-tasks">Trials and tasks</h2>
-      <SettingRow setting="tasksUsed" :review="review" @reset="reset('tasksUsed')">
+      <SettingRow v-if="!defaults" setting="tasksUsed" :review="review" @reset="reset('tasksUsed')">
         <span v-if="plan.agentIds.length === 0" class="muted">No agent chosen</span>
         <ChoiceButtons v-else :choices="taskChoices" :chosen="chosenTasks" @choose="useTasks" />
       </SettingRow>
@@ -164,7 +165,7 @@ function resetAll(): void {
         />
       </SettingRow>
     </section>
-    <section class="card" aria-labelledby="inspection">
+    <section v-if="!defaults" class="card" aria-labelledby="inspection">
       <h2 id="inspection">Inspection</h2>
       <SettingRow
         setting="traceDetail"

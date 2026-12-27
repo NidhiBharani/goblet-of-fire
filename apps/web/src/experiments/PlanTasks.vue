@@ -153,7 +153,17 @@ const size = computed(() => {
           min="1"
           step="1"
           required
-        />
+        /><button
+          v-if="
+            review.settings.trialsPerMainTask.reset.source === 'project' &&
+            review.settings.trialsPerMainTask.source === 'this experiment'
+          "
+          class="link"
+          type="button"
+          @click="plan.trialsPerTask.main = review.settings.trialsPerMainTask.reset.value"
+        >
+          Changed · Reset to {{ review.settings.trialsPerMainTask.reset.value }}
+        </button>
       </div>
       <div>
         <label for="other-trials">Trials per other task</label>
@@ -165,7 +175,17 @@ const size = computed(() => {
           min="1"
           step="1"
           required
-        />
+        /><button
+          v-if="
+            review.settings.trialsPerOtherTask.reset.source === 'project' &&
+            review.settings.trialsPerOtherTask.source === 'this experiment'
+          "
+          class="link"
+          type="button"
+          @click="plan.trialsPerTask.other = review.settings.trialsPerOtherTask.reset.value"
+        >
+          Changed · Reset to {{ review.settings.trialsPerOtherTask.reset.value }}
+        </button>
       </div>
       <div>
         <label for="tag">Tag</label>

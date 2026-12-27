@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { projectBudgetSchema } from '@goblet/api/experiment-options';
+import { sayUsd } from '@goblet/api/plan-settings';
+import AppNote from '../ui/AppNote.vue';
 import { modelSchema } from '@goblet/api/models';
 import LoadingState from '../ui/LoadingState.vue';
 import { agentListSchema } from '@goblet/api/agent';
@@ -76,6 +79,16 @@ watch(
   { immediate: true },
 );
 const draft = computed(() => drafts.draftOf(props.experimentId));
+const {
+  data: budget,
+  failure: noBudget,
+  readAgain: refreshBudget,
+} = useAnswer(() => inProject('budget'), projectBudgetSchema);
+const aboveBudget = computed(() => {
+  const cap = draft.value?.plan.execution.spendingCap;
+  const left = budget.value?.leftUsd;
+  return left != null && cap?.unit === 'usd' && cap.amount > left;
+});
 const changed = computed(() => drafts.isChanged(props.experimentId));
 const isDraft = computed(() => experiment.value?.state === 'draft');
 const holdsAll = (...permissions: Permission[]) =>
@@ -185,14 +198,14 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   } catch (error) {
     refusal.value = reasonOf(error);
     // An admin may have changed a limit since the page was opened.
-    await readLimitsAgain();
+    await Promise.all([readLimitsAgain(), refreshBudget()]);
   } finally {
     busy.value = false;
   }
 }
 
 const problem = computed(() =>
-  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits]
+  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits, noBudget]
     .map(({ value }) => value)
     .find((reason) => reason !== undefined),
 );
@@ -212,12 +225,14 @@ const problem = computed(() =>
       <template v-if="mayChange" #actions>
         <div class="page-actions">
           <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
-          <button class="button" type="submit" form="draft" :disabled="busy">Save draft</button>
+          <button class="button" type="submit" form="draft" :disabled="busy || aboveBudget">
+            Save draft
+          </button>
           <button
             v-if="mayStart"
             class="button primary"
             type="button"
-            :disabled="busy || changed || !review?.ready"
+            :disabled="busy || changed || aboveBudget || !review?.ready"
             @click="start"
           >
             Lock plan and run
@@ -225,6 +240,14 @@ const problem = computed(() =>
         </div>
       </template>
     </ExperimentHead>
+    <AppNote v-if="budget && isDraft" :tone="aboveBudget ? 'bad' : 'neutral'">
+      Project budget · {{ budget.month }} UTC ·
+      {{ budget.leftUsd === null ? 'No budget set' : sayUsd(budget.leftUsd) + ' left' }}
+      <template v-if="budget.unknownPriceCalls">
+        · {{ budget.unknownPriceCalls }} calls with unknown prices</template
+      >
+      <b v-if="aboveBudget"> The spending cap exceeds the remaining project budget.</b>
+    </AppNote>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
       <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
