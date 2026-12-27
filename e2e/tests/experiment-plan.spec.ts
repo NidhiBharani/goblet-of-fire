@@ -107,7 +107,30 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
 
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Step budget' });
-  await expect(row.getByRole('cell')).toHaveText(['Draft', 'Engineer', 'Duplicate']);
+  await expect(row.getByRole('cell')).toHaveText([
+    '—',
+    'Draft',
+    '—',
+    'Engineer',
+    '$0.00',
+    '—',
+    'Duplicate',
+  ]);
+  await page.getByLabel('Search').fill('STEP');
+  await page.getByLabel('Owner').selectOption({ label: 'Engineer' });
+  await page.getByLabel('Status').selectOption('draft');
+  await expect(row).toBeVisible();
+  await page.getByLabel('Status').selectOption('completed');
+  await expect(page.getByText('No matching experiments')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Search')).toHaveValue('STEP');
+  await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Engineer');
+  await expect(page.getByText('0 of 1 experiments')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('Search')).toHaveValue('');
+  await expect(page.getByLabel('Owner')).toHaveValue('');
+  await expect(page.getByLabel('Status')).toHaveValue('');
+  await expect(row).toBeVisible();
 });
 
 test("an engineer reads another person's draft and cannot change it", async ({ page }) => {

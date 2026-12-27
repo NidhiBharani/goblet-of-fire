@@ -177,6 +177,13 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await counted.click();
   await expect(figure(page, 'Qwen')).toHaveText('90.9%');
   await expect(page).toHaveURL(new RegExp(`${address}/results$`));
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  const row = page.getByRole('row').filter({ hasText: 'Verdict' }).filter({ hasText: 'Engineer' });
+  await expect(row).toContainText('Better');
+  await leftOut.click();
+  await expect(row).toContainText('Left out · 2 awaiting diagnosis');
+  await row.getByRole('link').click();
+  await expect(figure(page, 'Qwen')).toHaveText('100%');
 });
 
 /** What the contract's examples of a comparison result hold, as far as it is read here. */
