@@ -59,6 +59,5 @@ test('the admin sets a password from the setup log, signs in, and runs and reads
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
   // Nothing loads the page again.
-  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 60_000 });
   await readPassedOrderTotal(page);
 });

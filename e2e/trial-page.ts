@@ -23,12 +23,15 @@ export function valueOf(page: Page, name: string): Locator {
     .locator('+ dd');
 }
 
-/** Reads the whole page of a trial of the seeded task that passed: its trace and its one check. */
+/** Reads the whole page of a trial of the seeded task that passed in the default harness, Hermes. */
 export async function readPassedOrderTotal(page: Page): Promise<void> {
   await waitForEnd(page, 'Passed');
 
   const kinds = [
     'Session 1 started',
+    // The two files of its memory, which are new and so empty.
+    'Memory loaded\\s*MEMORY\\.md',
+    'Memory loaded\\s*USER\\.md',
     'Message\\s*From the harness',
     'Skills offered',
     'Message\\s*From the task',
@@ -38,8 +41,8 @@ export async function readPassedOrderTotal(page: Page): Promise<void> {
   ];
   const rows = rowsOf(page);
   await expect(rows).toHaveText(kinds.map((kind) => new RegExp(`^\\s*\\d+:\\d\\d\\s*${kind}`)));
-  await expect(rows.nth(3)).toContainText('Reply with the total of its amount column.');
-  await expect(rows.nth(5)).toContainText('The total is 42.');
+  await expect(rows.nth(5)).toContainText('Reply with the total of its amount column.');
+  await expect(rows.nth(7)).toContainText('The total is 42.');
 
   const checks = page.getByRole('region', { name: 'Check results' }).getByRole('listitem');
   await expect(checks).toHaveCount(1);

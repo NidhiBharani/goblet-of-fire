@@ -29,50 +29,56 @@ const { data: experiment, failure } = useAnswer(
     <ExperimentHead :project-id="projectId" :experiment="experiment" />
     <AppNote v-if="!experiment.lock">The run has not started.</AppNote>
     <template v-else>
-      <div v-if="!experiment.demo" class="columns even">
-        <StatisticalCalibrationCard :project-id="projectId" :experiment-id="experimentId" />
-        <SettingsAppliedCard
-          :key="experimentId"
-          :project-id
-          :experiment-id
-          :plan="experiment.plan"
-        />
-      </div>
       <div class="columns even">
-        <JudgeReliabilityCard v-if="!experiment.demo" :project-id :experiment-id />
-        <AppCard title="Reproduce run">
-          <template v-if="experiment.repeatChanges.length && experiment.repeatedFrom">
-            <h3>Changes from {{ experiment.repeatedFrom.name }}</h3>
-            <ul>
-              <li v-for="change in experiment.repeatChanges" :key="change">{{ change }}</li>
-            </ul>
-          </template>
-          <template v-if="experiment.repeats.length">
-            <h3>Repeats</h3>
-            <div class="rows">
-              <div v-for="repeat in experiment.repeats" :key="repeat.id">
-                <RouterLink
-                  class="name"
-                  :to="{
-                    name: 'experiment-validity',
-                    params: { projectId, experimentId: repeat.id },
-                  }"
-                  >{{ repeat.name }}</RouterLink
-                >
-                <p v-for="change in repeat.repeatChanges" :key="change" class="muted">
-                  {{ change }}
-                </p>
+        <div class="column">
+          <StatisticalCalibrationCard
+            v-if="!experiment.demo"
+            :project-id="projectId"
+            :experiment-id="experimentId"
+          />
+          <AppCard title="Reproduce run">
+            <template v-if="experiment.repeatChanges.length && experiment.repeatedFrom">
+              <h3>Changes from {{ experiment.repeatedFrom.name }}</h3>
+              <ul>
+                <li v-for="change in experiment.repeatChanges" :key="change">{{ change }}</li>
+              </ul>
+            </template>
+            <template v-if="experiment.repeats.length">
+              <h3>Repeats</h3>
+              <div class="rows">
+                <div v-for="repeat in experiment.repeats" :key="repeat.id">
+                  <RouterLink
+                    class="name"
+                    :to="{
+                      name: 'experiment-validity',
+                      params: { projectId, experimentId: repeat.id },
+                    }"
+                    >{{ repeat.name }}</RouterLink
+                  >
+                  <p v-for="change in repeat.repeatChanges" :key="change" class="muted">
+                    {{ change }}
+                  </p>
+                </div>
               </div>
-            </div>
-          </template>
-          <RepeatPreview
-            v-if="holds(session, 'experiment.run', projectId)"
+            </template>
+            <RepeatPreview
+              v-if="holds(session, 'experiment.run', projectId)"
+              :key="experimentId"
+              :project-id
+              :experiment-id
+            />
+            <AppNote v-else locked>Running again requires permission to start experiments.</AppNote>
+          </AppCard>
+        </div>
+        <div v-if="!experiment.demo" class="column">
+          <SettingsAppliedCard
             :key="experimentId"
             :project-id
             :experiment-id
+            :plan="experiment.plan"
           />
-          <AppNote v-else locked>Running again requires permission to start experiments.</AppNote>
-        </AppCard>
+          <JudgeReliabilityCard :project-id :experiment-id />
+        </div>
       </div>
       <ScoreVersions :key="experimentId" :experiment :project-id />
     </template>

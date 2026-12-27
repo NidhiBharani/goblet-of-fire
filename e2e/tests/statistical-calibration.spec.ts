@@ -125,6 +125,7 @@ test('an engineer follows the statistical calibration of a locked experiment on 
         settings: {
           scored: 23,
           matching: 23,
+          modelUnchecked: 4,
           withoutEvidence: 0,
           configs: [
             {
@@ -171,6 +172,7 @@ test('an engineer follows the statistical calibration of a locked experiment on 
   await expect(setting('Temperature')).toContainText('No evidence');
   await expect(applied.getByRole('link', { name: 'Recall 01, trial 1' })).toBeVisible();
   await expect(applied).toContainText('Not scored');
+  await expect(applied).toContainText('In 4 of these the model served could not be compared');
   await expect(judge).toContainText('87% of 150 marks');
   await expect(judge.getByRole('link', { name: 'view calibration' })).toHaveAttribute(
     'href',

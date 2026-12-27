@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { compose } from '../compose.js';
 import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
-import { readPassedOrderTotal, valueOf } from '../trial-page.js';
+import { readPassedOrderTotal, resultOf, valueOf } from '../trial-page.js';
 
 /** A real trial. */
 test.setTimeout(120_000);
@@ -60,8 +60,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   await expect(terms).toContainText(/Disk\s*10 GB/);
   await expect(terms).toContainText(/Retries after platform faults\s*3/);
   // Nothing loads the page again.
-  await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
-  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 30_000 });
+  await expect(resultOf(page)).toHaveText('Running', { timeout: 20_000 });
   await readPassedOrderTotal(page);
   await page.getByRole('button', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog');

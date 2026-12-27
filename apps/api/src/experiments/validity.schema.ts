@@ -46,6 +46,8 @@ export const validitySchema = z.object({
       scored: z.number(),
       /** Those that called the model and in which no setting differs. */
       matching: z.number(),
+      /** Those of `matching` whose served model could not be compared: the real one was unknown. */
+      modelUnchecked: z.number(),
       /** Those that never called the model, so nothing shows their settings. */
       withoutEvidence: z.number(),
       /** The baseline first, then in the order of the plan. */
