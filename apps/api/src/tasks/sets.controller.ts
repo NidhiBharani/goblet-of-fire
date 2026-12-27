@@ -80,6 +80,8 @@ async function changes(db: Prisma.TransactionClient, p: Address) {
             ['in_review', 'changes_requested'].includes(v.state?.state ?? ''))),
     );
     if (!current) {
+      const previous = before.find((v) => v.taskId === taskId);
+      if (previous) diff.removed.push(previous.id);
       diff.blocked.push(taskId);
       continue;
     }
@@ -151,8 +153,11 @@ export class SetsController {
       await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
       const { diff, number } = await changes(tx, p);
       const { taskVersionIds, incompleteReviewIds, blocked } = diff;
-      if (blocked.length || !taskVersionIds.length)
-        throw new ConflictException({ message: 'Every member needs a ready version.', blocked });
+      if (!taskVersionIds.length)
+        throw new ConflictException({
+          message: 'At least one task needs a ready version.',
+          blocked,
+        });
       return tx.taskSetVersion.create({
         data: {
           savedById: caller.id,

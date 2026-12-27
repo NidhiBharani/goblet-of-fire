@@ -1103,9 +1103,20 @@ checks:
     expect(await validate(wrong)).toMatchObject({
       state: 'failed',
       checks: [
-        { outcome: 'passed' },
-        { outcome: 'failed', grade: { checks: [{ outcome: 'passed' }] } },
-        { outcome: 'not_run' },
+        {
+          name: 'reference_solution',
+          outcome: 'not_run',
+          grade: null,
+          detail: 'Choose an approved judge.',
+        },
+        {
+          name: 'untouched_workspace',
+          outcome: 'not_run',
+          grade: null,
+          detail: 'Choose an approved judge.',
+        },
+        { name: 'good_replies', outcome: 'failed', detail: 'Choose an approved judge.' },
+        { name: 'bad_replies', outcome: 'failed', detail: 'Choose an approved judge.' },
       ],
     });
     expect((await ready(wrong)).status).toBe(409);

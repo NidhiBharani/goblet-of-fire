@@ -1672,7 +1672,24 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   expect((await save(second.versionId)).status).toBe(201);
   const set = base + '/task-sets/' + id;
   expect((await admin.call('GET', set + '/changes')).body).toMatchObject({ blocked: [taskId] });
-  expect((await admin.call('POST', set + '/versions', { note: 'Blocked' })).status).toBe(409);
+  const changes = z
+    .object({ taskVersionIds: z.array(z.guid()) })
+    .parse((await admin.call('GET', set + '/changes')).body);
+  expect(changes.taskVersionIds.length).toBeGreaterThan(0);
+  expect(changes.taskVersionIds).not.toContain(first.versionId);
+  expect(await admin.call('POST', set + '/versions', { note: 'Only ready tasks' })).toMatchObject({
+    status: 201,
+    body: { taskVersionIds: changes.taskVersionIds },
+  });
+  const empty = await admin.call('POST', base + '/task-sets', {
+    name: 'Nothing ready',
+    taskIds: [taskId],
+  });
+  const emptyId = z.object({ id: z.guid() }).parse(empty.body).id;
+  expect(
+    (await admin.call('POST', base + '/task-sets/' + emptyId + '/versions', { note: 'Blocked' }))
+      .status,
+  ).toBe(409);
 });
 const anyStringValue: unknown = expect.any(String);
 
