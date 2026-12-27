@@ -45,6 +45,8 @@ export function describeRule(rule: StoppingRule, nameOf: (config: string) => str
       const [now, then] = [verdictNames[rule.verdict], verdictNames[rule.verdict_if_failed]];
       return `The verdict would change from ${now} to ${then} if the missing trials were failures.`;
     }
+    case 'shared_memory':
+      return 'The trials share memory and are not independent.';
     case 'cancelled':
       return 'The experiment was cancelled.';
     case 'not_planned':

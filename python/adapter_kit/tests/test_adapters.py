@@ -11,7 +11,21 @@ from jsonschema import validate
 
 from adapter_kit import Budget, Cancelled, Fault, Finished, Harness, Trials, check, docker, marker
 from adapter_kit.trials import HARNESSES, REPO
-from contracts import ErrorEvent, LimitReached, MessageEvent, ToolCall, ToolResult
+from contracts import (
+    ErrorEvent,
+    LaterSession,
+    LimitReached,
+    MemoryLoaded,
+    MemoryWritten,
+    MessageEvent,
+    ProfileSkill,
+    SessionStarted,
+    SkillOffered,
+    SkillUsed,
+    StartingFile,
+    ToolCall,
+    ToolResult,
+)
 from runner import HOME, WORKSPACE
 from runner.adapter import SettingName
 
@@ -27,6 +41,7 @@ def test_finishes_with_its_answer(harness: Harness, trials: Trials) -> None:
         "final_answer": "The total is 42.",
         "changed_files": [],
         "removed_files": [],
+        "memory_files": None,
     }
 
 
@@ -149,3 +164,79 @@ def test_can_write_only_in_its_home_and_workspace(harness: Harness, trials: Tria
 
     assert set(image["Config"]["Volumes"]) == {str(HOME), str(WORKSPACE)}
     assert image["Config"]["User"] not in ("", "0", "root")
+
+
+def test_linked_sessions_restore_files_and_stop_on_limit(harness: Harness, trials: Trials) -> None:
+    spec = trials.spec(harness.script("plant"), {"planted.txt": "original"})
+    spec.later_sessions = [LaterSession("Another question")]
+    run = trials.run(harness.manifest, spec)
+    events = check(run, harness.manifest, Finished())
+    assert [e.session for e in events if isinstance(e, SessionStarted)] == [1, 2]
+    assert run.output and run.output.changed_files == [] and run.output.removed_files == []
+    assert run.output.final_answer == "The total is 42."
+    spec.later_sessions = [LaterSession(marker("kit-step-budget")), LaterSession("Never reached")]
+    stopped = check(trials.run(harness.manifest, spec), harness.manifest, Budget("steps"))
+    assert [e.session for e in stopped if isinstance(e, SessionStarted)] == [1, 2]
+
+
+@pytest.mark.parametrize("mode", ["own_and_profile", "profile_only", "off"])
+def test_profile_and_tool_selection(
+    harness: Harness, trials: Trials, mode: Literal["own_and_profile", "profile_only", "off"]
+) -> None:
+    spec = trials.spec(harness.script("profile") if mode != "off" else "Count")
+    spec.instructions = "Report the quantity."
+    spec.skills.mode = mode
+    spec.skills.profile = [
+        ProfileSkill(
+            name="total",
+            version=7,
+            files=[
+                StartingFile(
+                    path="SKILL.md",
+                    content="---\nname: total\ndescription: Count orders.\n---\nCount them.",
+                )
+            ],
+        )
+    ]
+    spec.tools = ["files"]
+    run = trials.run(harness.manifest, spec)
+    events = check(run, harness.manifest, Finished())
+    assert any(isinstance(e, MessageEvent) and spec.instructions in e.text for e in events)
+    offered = [(s.name, s.version) for e in events if isinstance(e, SkillOffered) for s in e.skills]
+    if mode == "off":
+        assert offered == []
+        return
+    assert run.output and run.output.final_answer == "Profile applied."
+    if mode == "profile_only":
+        assert offered == [("total", "7")]
+    assert ("total", "7") in offered
+    assert [(e.skill.name, e.skill.version) for e in events if isinstance(e, SkillUsed)] == [
+        ("total", "7")
+    ]
+
+
+def test_only_memory_can_carry_a_reference(harness: Harness, trials: Trials) -> None:
+    declared = json.loads(trials.start(harness.manifest, "--capabilities"))
+    spec = trials.spec("Reference is blue.")
+    spec.later_sessions = [LaterSession(marker("recall-reference"))]
+    spec.memory.files = [StartingFile(path="MEMORY.md", content="Reference is blue.")]
+    off = trials.run(harness.manifest, spec)
+    events = check(off, harness.manifest, Finished())
+    assert off.output and off.output.final_answer == "Unknown." and off.output.memory_files is None
+    assert not any(isinstance(e, (MemoryLoaded, MemoryWritten)) for e in events)
+    if not declared["memory_mode"]["supported"]:
+        return
+    spec.memory.on = True
+    spec.memory.files = []
+    spec.question = "Reference is blue. " + harness.script("save-reference")
+    run = trials.run(harness.manifest, spec)
+    events = check(run, harness.manifest, Finished())
+    assert run.output and run.output.final_answer == "Blue."
+    assert [
+        (e.session, e.text)
+        for e in events
+        if isinstance(e, MemoryLoaded) and e.source == "MEMORY.md"
+    ] == [(1, ""), (2, "Reference is blue.")]
+    assert [(e.session, e.before, e.after) for e in events if isinstance(e, MemoryWritten)] == [
+        (1, None, "Reference is blue.")
+    ]

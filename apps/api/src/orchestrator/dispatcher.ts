@@ -145,7 +145,13 @@ export class Dispatcher {
     const next = await this.database.trial.findFirst({
       where: {
         state: 'planned',
-        run: { experimentId },
+        run: {
+          experimentId,
+          OR: [
+            { configVersion: { NOT: { settings: { path: ['memoryMode'], equals: 'shared' } } } },
+            { trials: { none: handedOver } },
+          ],
+        },
         configVersion: { modelEntry: { name: { notIn: limitedModels } } },
       },
       select: { id: true },

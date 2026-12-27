@@ -16,14 +16,29 @@
       "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent"
     },
     "skills": {
-      "support": "no",
-      "reason": "Pi runs with its default skills.",
-      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent"
+      "support": "yes",
+      "reason": "Explicit skill paths and discovery switch",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "type": "enum",
+      "values": [
+        "own_and_profile",
+        "profile_only",
+        "off"
+      ],
+      "how": "Explicit skill paths and discovery switch",
+      "applied_by": "adapter"
     },
     "tools": {
-      "support": "no",
-      "reason": "Pi runs with its default tools.",
-      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent"
+      "support": "yes",
+      "reason": "CLI tool allowlist",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "type": "list",
+      "values": [
+        "files",
+        "terminal"
+      ],
+      "how": "CLI tool allowlist",
+      "applied_by": "adapter"
     },
     "step_budget": {
       "support": "yes",

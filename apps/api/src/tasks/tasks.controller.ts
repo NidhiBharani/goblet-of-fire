@@ -67,6 +67,7 @@ export class TasksController {
       note: version.note,
       contentHash: version.contentHash,
       question: version.question,
+      laterSessions: version.laterSessions,
       startingFiles,
       checks: checks.map(describe),
       networkPolicy: version.networkPolicy,

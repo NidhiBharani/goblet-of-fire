@@ -118,3 +118,7 @@ export const [isIntervalCoverage, parseIntervalCoverage] = definition('IntervalC
 export const [isTrialOutput, parseTrialOutput] = definition('TrialOutput');
 export const [isGatewayError, parseGatewayError] = definition('GatewayError');
 export const [isHarnessManifest, parseHarnessManifest] = definition('HarnessManifest');
+export const [isTrialMemory, parseTrialMemory] = definition('TrialMemory');
+export const [isProfileSkill, parseProfileSkill] = definition('ProfileSkill');
+export const [isTrialSkills, parseTrialSkills] = definition('TrialSkills');
+export const [isSharedMemory, parseSharedMemory] = definition('SharedMemory');

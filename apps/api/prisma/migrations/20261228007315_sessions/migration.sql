@@ -1,0 +1,1 @@
+ALTER TABLE "TaskVersion" ADD COLUMN "laterSessions" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

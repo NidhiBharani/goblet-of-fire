@@ -42,6 +42,7 @@ from contracts import (
     PlannedComparison,
     ScoredCount,
     SecondaryFigures,
+    SharedMemory,
     TaskDifference,
     TaskGroup,
     TaskLeftOut,
@@ -59,7 +60,12 @@ FEWEST_MAIN_TASKS = 10
 type Verdict = Literal["better", "worse", "inconclusive", "same"]
 type MeanPassRate = KnownPassRate | MissingPassRate
 type StoppingRule = (
-    TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned
+    TooFewMainTasks
+    | TooManyUnscored
+    | FlipsIfMissingFailed
+    | ExperimentCancelled
+    | GroupNotPlanned
+    | SharedMemory
 )
 
 
@@ -472,6 +478,13 @@ def _stopping_rules(
         fix = "Run the experiment again: a cancelled one never gets a verdict."
         return [ExperimentCancelled(rule="cancelled", fix=fix)]
     rules: list[StoppingRule] = []
+    if request.baseline in request.shared_memory or comparison.config in request.shared_memory:
+        rules.append(
+            SharedMemory(
+                rule="shared_memory",
+                fix="Run again without shared memory so the trials are independent.",
+            )
+        )
     main = [task for task in comparison.tasks if task.main]
     left_out = [task for task in main if not task.is_compared]
     compared = len(main) - len(left_out)
