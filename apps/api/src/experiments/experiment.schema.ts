@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { configChangeSchema, configSummarySchema } from '../configs/config.schema.js';
-import { categorySchema } from '../trials/failures.schema.js';
+import { categorySchema, labelSchema } from '../trials/failures.schema.js';
 import { trialResultSchema, trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
 import { averagesSchema, estimateSchema } from './estimate.js';
@@ -244,6 +244,10 @@ export const concurrentTrialsSchema = z.strictObject({
 export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
 
 const experimentTrialSchema = z.object({
+  scoreVersion: z.number().optional(),
+  taskName: z.string().optional(),
+  configName: z.string().optional(),
+  suggestion: labelSchema.nullable().optional(),
   agentId: z.string().optional(),
   taskId: z.string().optional(),
   main: z.boolean().optional(),
