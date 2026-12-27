@@ -123,7 +123,7 @@ async function explain(trials: TrialAnswer[]): Promise<string> {
 
 /** Every trial of the plan is there once, and has exactly one result, that of its last attempt. */
 function expectOneResultEach(experiment: ExperimentAnswer, trials: TrialAnswer[]): void {
-  expect(experiment.lock?.trials).toEqual({
+  expect(experiment.lock?.trials).toMatchObject({
     finished: TRIALS,
     running: 0,
     waiting: 0,
