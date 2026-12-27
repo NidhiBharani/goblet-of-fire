@@ -488,3 +488,64 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
     ).status,
   ).toBe(422);
 });
+
+test('an admin who wrote an inherited part is excluded until all five parts are replaced, including after a restore', async () => {
+  const author = await platform.author();
+  const first = await create('INHERITED', 'human_only', {
+    ...content,
+    reasoning: 'Original reason',
+    passMark: 90,
+  });
+  const { task } = first;
+  const adminId = z
+    .object({ authorId: z.string() })
+    .parse((await admin.call('GET', first.version)).body).authorId;
+  async function revise(fromVersionId: string, basedOnVersionId: string, edit?: object) {
+    expect((await author.call('POST', task + '/draft', { fromVersionId })).status).toBe(201);
+    if (edit) await author.call('PUT', task + '/draft', edit);
+    const saved = await author.call('POST', task + '/versions', {
+      note: 'Revision',
+      basedOnVersionId,
+    });
+    const { versionId } = z.object({ versionId: z.string() }).parse(saved.body);
+    return { versionId, version: base + '/task-versions/' + versionId };
+  }
+  async function candidates() {
+    const { reviewers } = z
+      .object({ reviewers: z.array(id) })
+      .parse((await author.call('GET', task + '/reviewers')).body);
+    return reviewers.map((r) => r.id);
+  }
+  const second = await revise(first.versionId, first.versionId, {
+    ...content,
+    reasoning: 'Original reason',
+    passMark: 90,
+    sessions: [{ prompt: 'Please give 42' }],
+  });
+  await validate(second.version);
+  const available = await candidates();
+  expect(available).not.toContain(adminId);
+  const sendTo = (reviewerId: string | undefined) =>
+    author.call('POST', second.version + '/reviews', { reviewerId });
+  expect((await sendTo(adminId)).status).toBe(409);
+  const path = base + '/reviews/' + id.parse((await sendTo(available[0])).body).id;
+  expect((await author.call('PUT', path + '/reviewer', { reviewerId: adminId })).status).toBe(409);
+  expect((await admin.call('PUT', path + '/answers/prompt', keep)).status).toBe(403);
+  await author.call('POST', path + '/withdraw');
+  const third = await revise(second.versionId, second.versionId, {
+    sessions: [{ prompt: 'Give 43' }],
+    reasoning: 'New total',
+    passMark: 85,
+    answer: { finalAnswer: '43' },
+    checks: [{ name: 'Give 43', type: 'final_answer_equals', expected: '43' }],
+  });
+  expect(await candidates()).toContain(adminId);
+  await validate(third.version);
+  const allowed = await author.call('POST', third.version + '/reviews', { reviewerId: adminId });
+  expect(allowed.status).toBe(201);
+  expect((await approve(admin, base + '/reviews/' + id.parse(allowed.body).id)).body).toMatchObject(
+    { outcome: 'accepted' },
+  );
+  await revise(first.versionId, third.versionId);
+  expect(await candidates()).not.toContain(adminId);
+});

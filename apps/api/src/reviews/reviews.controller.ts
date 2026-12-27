@@ -242,7 +242,7 @@ export class ReviewsController {
     @Body({ schema: reasonSchema }) input: z.infer<typeof reasonSchema>,
   ) {
     return this.change(p, caller, async (r, record, tx) => {
-      open(r, caller);
+      await open(tx, r, caller);
       r.state = 'declined';
       record.declineReason = input.reason;
       await notify(
@@ -263,7 +263,7 @@ export class ReviewsController {
     @Body({ schema: answerSchema }) input: z.infer<typeof answerSchema>,
   ) {
     return this.change(p, caller, async (r, record, tx) => {
-      open(r, caller);
+      await open(tx, r, caller);
       if (check === 'alignment' && input.evidence)
         alignment(
           readContent(await tx.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } })),
@@ -281,8 +281,8 @@ export class ReviewsController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: problem }) input: z.infer<typeof problem>,
   ) {
-    return this.change(p, caller, (r, record) => {
-      open(r, caller);
+    return this.change(p, caller, async (r, record, tx) => {
+      await open(tx, r, caller);
       record.findings.push({ ...input, id: randomUUID(), source: 'reviewer', decision: 'change' });
     });
   }
@@ -293,8 +293,8 @@ export class ReviewsController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: decision }) input: z.infer<typeof decision>,
   ) {
-    return this.change(p, caller, (r, record) => {
-      open(r, caller);
+    return this.change(p, caller, async (r, record, tx) => {
+      await open(tx, r, caller);
       const f = record.findings.find((f) => f.id === p.findingId);
       if (!f) throw new NotFoundException();
       f.decision = input.decision;
@@ -305,8 +305,8 @@ export class ReviewsController {
   @Post('reviews/:reviewId/finish')
   @Needs('task.review', target)
   finish(@Param() p: Address, @CurrentCaller() caller: Caller) {
-    return this.change(p, caller, (r, record, tx) => {
-      open(r, caller);
+    return this.change(p, caller, async (r, record, tx) => {
+      await open(tx, r, caller);
       return finish(tx, this.settings.publicUrl, r, record);
     });
   }
