@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { ref, computed, watch } from 'vue';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
@@ -63,8 +64,7 @@ function calibrate() {
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState v-else-if="!judges" />
   <div class="columns">
     <div class="column">
-      <section class="card stack">
-        <h2>Agreement with human labels</h2>
+      <AppCard title="Agreement with human labels">
         <p>
           Requires at least 80% agreement and every known bad reply must fail. Kappa does not decide
           eligibility.
@@ -93,8 +93,8 @@ function calibrate() {
           <dt>Known bad replies</dt>
           <dd>{{ figures.bad_failed }} of {{ figures.bad_total }} failed</dd>
         </dl>
-      </section>
-      <section v-if="figures" class="card stack">
+      </AppCard>
+      <AppCard v-if="figures">
         <h2>Disagreements · {{ figures.disagreements.length }}</h2>
         <DataTable
           ><thead>
@@ -117,11 +117,10 @@ function calibrate() {
         <p>
           The judge was more lenient in {{ figures.lenient }} and stricter in {{ figures.strict }}.
         </p>
-      </section>
+      </AppCard>
     </div>
     <div class="column">
-      <section class="card stack">
-        <h2>Eligible judges</h2>
+      <AppCard title="Eligible judges">
         <EmptyState v-if="judges && !judges.length" title="No approved models" />
         <DataTable v-else
           ><thead>
@@ -160,7 +159,7 @@ function calibrate() {
             {{ estimate ? 'Start calibration' : 'Estimate calibration cost' }}
           </button>
         </template>
-      </section>
+      </AppCard>
       <CalibrationLabels v-if="holds(session, 'model.assign')" />
     </div>
   </div>

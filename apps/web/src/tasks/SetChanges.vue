@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ValueChange from '../ui/ValueChange.vue';
+import AppCard from '../ui/AppCard.vue';
 import {
   changesSchema,
   taskSetVersionSchema,
@@ -53,7 +55,7 @@ function publish() {
 </script>
 <template>
   <ErrorNote v-if="versionError || diffError">{{ versionError || diffError }}</ErrorNote>
-  <section v-if="versions && diff" class="card stack">
+  <AppCard v-if="versions && diff">
     <div class="page-head">
       <div>
         <strong>{{ name }}</strong> ·
@@ -89,12 +91,12 @@ function publish() {
       <p v-for="id in diff.added" :key="id">Added · {{ version(id) }}</p>
       <p v-for="id in diff.removed" :key="id">Removed · {{ version(id) }}</p>
       <p v-for="pair in diff.changed" :key="pair.to">
-        {{ version(pair.from) }} → {{ version(pair.to) }}
+        <ValueChange :before="version(pair.from)" :after="version(pair.to)" />
       </p>
       <p v-for="id in diff.blocked" :key="id">
         Needs a ready version · {{ tasks.find((t) => t.taskId === id)?.name ?? id }}
       </p>
     </div>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-  </section>
+  </AppCard>
 </template>

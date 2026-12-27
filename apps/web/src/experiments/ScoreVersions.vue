@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FormField from '../ui/FormField.vue';
+import AppCard from '../ui/AppCard.vue';
 import RescoreJudge from './RescoreJudge.vue';
 import { computed, ref, watch } from 'vue';
 import { z } from 'zod';
@@ -95,8 +97,7 @@ function official(number: number) {
 }
 </script>
 <template>
-  <section class="card stack" aria-labelledby="scores">
-    <h2 id="scores">Score versions</h2>
+  <AppCard title="Score versions">
     <ErrorNote v-if="failure || taskError || problem">{{
       failure || taskError || problem
     }}</ErrorNote>
@@ -131,7 +132,9 @@ function official(number: number) {
       <fieldset class="stack" :disabled="busy || versions?.some((v) => pending(v.state))">
         <h2>Rescore saved replies</h2>
         <p>All runs are scored together. The agents do not run again.</p>
-        <label class="field">Rescoring reason<input v-model="reason" required /></label>
+        <FormField v-slot="{ field }" label="Rescoring reason"
+          ><input v-bind="field" v-model="reason" required
+        /></FormField>
         <RescoreJudge v-model="judge" />
         <DataTable
           ><thead>
@@ -185,5 +188,5 @@ function official(number: number) {
         </button>
       </fieldset>
     </form>
-  </section>
+  </AppCard>
 </template>

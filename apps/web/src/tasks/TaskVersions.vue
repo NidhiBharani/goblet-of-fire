@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
@@ -98,7 +99,7 @@ function choose(event: Event, index: number) {
       ><RouterLink :to="path + '/versions'">Versions</RouterLink></PageTabs
     >
     <p v-if="right.answersHidden">Answers are hidden.</p>
-    <section class="card stack">
+    <AppCard>
       <DataTable fixed :min-width="680">
         <thead>
           <tr>
@@ -119,7 +120,9 @@ function choose(event: Event, index: number) {
               ><td v-if="left.partHashes[part] === right.partHashes[part]" class="muted">
                 Unchanged
               </td>
-              <td v-else class="quoted changed">{{ describe(right, part) }}</td></template
+              <td v-else class="quoted">
+                <strong>Changed</strong> · {{ describe(right, part) }}
+              </td></template
             >
           </tr>
           <tr>
@@ -160,14 +163,10 @@ function choose(event: Event, index: number) {
       <div v-if="impact === 'Rescore saved replies'" class="page-actions">
         <ShareDialog :key="right.versionId" :project-id type="task" :id="right.versionId" rescore />
       </div>
-    </section>
+    </AppCard>
   </template>
 </template>
 <style scoped>
-.changed {
-  background: var(--accent-bg);
-  border-left: 2px solid var(--accent);
-}
 td {
   vertical-align: top;
   overflow-wrap: anywhere;

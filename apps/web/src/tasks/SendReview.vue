@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import type { TaskVersionAnswer } from '@goblet/api/task';
 import { computed, ref } from 'vue';
 import { z } from 'zod';
@@ -60,7 +61,7 @@ function act(action: 'send' | 'withdraw' | 'reviewer') {
 }
 </script>
 <template>
-  <section class="card stack">
+  <AppCard>
     <h2>Review · Version {{ task.number }} · {{ modes[task.reviewMode] }}</h2>
     <p v-if="active">{{ active.state.replaceAll('_', ' ') }} · {{ active.reviewer ?? 'AI' }}</p>
     <template v-if="human">
@@ -108,5 +109,5 @@ function act(action: 'send' | 'withdraw' | 'reviewer') {
       failure || reviewError || peopleError
     }}</ErrorNote>
     <p v-if="notice" role="status">{{ notice }}</p>
-  </section>
+  </AppCard>
 </template>

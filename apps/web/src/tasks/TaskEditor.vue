@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import FormField from '../ui/FormField.vue';
+import AppNote from '../ui/AppNote.vue';
+import AppCard from '../ui/AppCard.vue';
 import VersionActions from './VersionActions.vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -180,8 +183,10 @@ function tryReply() {
         {{ problem.field }} · {{ problem.message }}
       </p></ErrorNote
     >
-    <section v-if="newer" class="card stack">
-      <h2>A newer version was saved. Review the differences before saving again.</h2>
+    <AppCard v-if="newer" title="Version differences"
+      ><AppNote tone="warn" announce
+        >A newer version was saved. Review the differences before saving again.</AppNote
+      >
       <DataTable fixed
         ><thead>
           <tr>
@@ -204,7 +209,7 @@ function tryReply() {
           </tr>
         </tbody></DataTable
       >
-    </section>
+    </AppCard>
     <PageTabs label="Task"
       ><RouterLink :to="path + '/edit'">Definition</RouterLink
       ><RouterLink :to="path + '/rubric'">Rubric</RouterLink
@@ -214,13 +219,12 @@ function tryReply() {
       <div class="column">
         <RubricFields v-if="rubric" v-model="draft" />
         <template v-else>
-          <section class="card stack">
-            <div class="page-head">
-              <h2>Prompt</h2>
+          <AppCard title="Prompt"
+            ><template #aside>
               <button class="button" @click="draft.sessions.push({ prompt: '' })">
                 Add session
               </button>
-            </div>
+            </template>
             <div v-for="(s, i) in draft.sessions" :key="i" class="field">
               <label>Session {{ i + 1 }}<textarea v-model="s.prompt" rows="4" /></label>
               <button
@@ -232,20 +236,21 @@ function tryReply() {
               </button>
             </div>
             <FileFields v-model="draft.startingFiles" label="Starting files" />
-          </section>
-          <section class="card stack">
-            <h2>Reference solution</h2>
-            <label class="field">Final answer<textarea v-model="draft.answer.finalAnswer" /></label>
+          </AppCard>
+          <AppCard title="Reference solution">
+            <FormField v-slot="{ field }" label="Final answer">
+              <textarea v-bind="field" v-model="draft.answer.finalAnswer" />
+            </FormField>
             <FileFields v-model="draft.answer.files" label="Solution files" />
-            <label class="field"
-              >Removed files, one per line<textarea
+            <FormField v-slot="{ field }" label="Removed files, one per line">
+              <textarea
+                v-bind="field"
                 :value="draft.answer.removedFiles.join('\n')"
                 @change="draft.answer.removedFiles = lines($event)"
               />
-            </label>
-          </section>
-          <section class="card stack">
-            <h2>Limits and tags</h2>
+            </FormField>
+          </AppCard>
+          <AppCard title="Limits and tags">
             <div class="page-actions">
               <label
                 v-for="(label, key) in {
@@ -277,14 +282,18 @@ function tryReply() {
                 @change="draft.allowedDomains = lines($event)"
               />
             </label>
-            <label class="field">Name<input v-model="task.name" /></label>
+            <FormField v-slot="{ field }" label="Name"
+              ><input v-bind="field" v-model="task.name"
+            /></FormField>
             <label
               >Agent
               <select v-model="task.agent.id" class="input">
                 <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
               </select></label
             >
-            <label class="field">Focus<input v-model="task.tags.focus" /></label>
+            <FormField v-slot="{ field }" label="Focus"
+              ><input v-bind="field" v-model="task.tags.focus"
+            /></FormField>
             <label
               >Measures
               <select v-model="task.tags.measures" class="input">
@@ -293,13 +302,14 @@ function tryReply() {
                 </option>
               </select></label
             >
-          </section></template
+          </AppCard></template
         >
       </div>
       <div class="column">
-        <section v-if="rubric" class="card stack">
-          <h2>Test result</h2>
-          <label class="field">Reply<textarea v-model="reply" rows="4" /></label>
+        <AppCard v-if="rubric" title="Test result">
+          <FormField v-slot="{ field }" label="Reply">
+            <textarea v-bind="field" v-model="reply" rows="4" />
+          </FormField>
           <button class="button" :disabled="busy || !reply" @click="tryReply">
             Save draft and try reply
           </button>
@@ -311,7 +321,7 @@ function tryReply() {
             :model="result.realModel"
           />
           <ErrorNote v-else-if="result">The judge gave no usable marks.</ErrorNote>
-        </section>
+        </AppCard>
         <VersionActions
           v-if="rubric && task.versionId"
           :key="task.versionId"
@@ -319,8 +329,7 @@ function tryReply() {
           :version-id="task.versionId"
         />
         <CheckFields v-show="!rubric" v-model="draft" @invalid="invalid = $event" />
-        <section class="card stack">
-          <h2>Review mode</h2>
+        <AppCard title="Review mode">
           <div class="page-actions">
             <label v-for="(label, id) in modes" :key="id"
               ><input v-model="task.reviewMode" type="radio" :value="id" />{{ label }}</label
@@ -331,7 +340,7 @@ function tryReply() {
           <RouterLink v-if="task.versionId" class="link" :to="base + '/tasks/' + task.versionId"
             >Open version {{ task.number }}</RouterLink
           >
-        </section>
+        </AppCard>
       </div>
     </div>
   </template>

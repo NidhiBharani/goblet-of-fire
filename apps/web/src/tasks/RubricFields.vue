@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FormField from '../ui/FormField.vue';
+import AppCard from '../ui/AppCard.vue';
 import type { Editor } from './draft';
 import DataTable from '../ui/DataTable.vue';
 const draft = defineModel<Editor>({ required: true });
@@ -21,18 +23,16 @@ function remove(index: number) {
 }
 </script>
 <template>
-  <section class="card stack">
-    <h2>Judge context</h2>
+  <AppCard title="Judge context">
     <p v-for="(s, i) in draft.sessions" :key="i" class="quoted">{{ s.prompt }}</p>
-    <label class="field"
-      >Reasoning, why an answer is right<textarea v-model="draft.reasoning" />
-    </label>
-    <label class="field"
-      >Answer, an example that passes<textarea v-model="draft.answer.finalAnswer" />
-    </label>
-  </section>
-  <section class="card stack">
-    <h2>Criteria</h2>
+    <FormField v-slot="{ field }" label="Reasoning, why an answer is right">
+      <textarea v-bind="field" v-model="draft.reasoning" />
+    </FormField>
+    <FormField v-slot="{ field }" label="Answer, an example that passes">
+      <textarea v-bind="field" v-model="draft.answer.finalAnswer" />
+    </FormField>
+  </AppCard>
+  <AppCard title="Criteria">
     <DataTable :min-width="570">
       <thead>
         <tr>
@@ -61,13 +61,13 @@ function remove(index: number) {
             /><label><input v-model="c.required" type="checkbox" />Required</label>
           </td>
           <td v-for="field in ['passExample', 'failExample'] as const" :key="field">
-            <div class="field">
-              <textarea
-                v-model="c[field]"
-                :aria-label="field === 'passExample' ? 'Pass example' : 'Fail example'"
-              />
-            </div>
-            <span v-if="!c[field].trim()" style="color: var(--bad)">Example missing</span>
+            <FormField
+              v-slot="{ field: control }"
+              :label="field === 'passExample' ? 'Pass example' : 'Fail example'"
+              :error="c[field].trim() ? undefined : 'Example missing'"
+            >
+              <textarea v-bind="control" v-model="c[field]" />
+            </FormField>
           </td>
           <td><button class="button" @click="remove(i)">Remove</button></td>
         </tr>
@@ -80,9 +80,8 @@ function remove(index: number) {
         <input v-model.number="draft.passMark" type="number" min="1" max="100" class="input"
       /></label>
     </div>
-  </section>
-  <section class="card stack">
-    <h2>Validation replies</h2>
+  </AppCard>
+  <AppCard title="Validation replies">
     <div v-for="key in ['goodReplies', 'badReplies'] as const" :key="key" class="stack">
       <div v-for="(_, i) in draft.answer[key]" :key="i" class="field">
         <label
@@ -94,5 +93,5 @@ function remove(index: number) {
         Add {{ key === 'goodReplies' ? 'good' : 'bad' }} reply
       </button>
     </div>
-  </section>
+  </AppCard>
 </template>

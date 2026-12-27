@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppNote from '../ui/AppNote.vue';
 import type { Plan } from '@goblet/api/plan';
 import type { ConfigVersionAnswer } from '@goblet/api/config';
 import { computed } from 'vue';
@@ -62,7 +63,7 @@ const passMark = computed({
   <p v-if="plan.analysis.judgeModelEntryId && !selected?.eligible">
     Selected judge unavailable or no longer calibrated.
   </p>
-  <p v-if="overlaps" style="color: var(--warn)">
+  <AppNote v-if="overlaps" tone="warn">
     The judge is a model under comparison or shares its family. It may favour its own family.
-  </p>
+  </AppNote>
 </template>
