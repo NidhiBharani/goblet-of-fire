@@ -1,3 +1,5 @@
+import { applyFamily } from '../models/versions.js';
+import { familySchema } from './capabilities.schema.js';
 import { Query } from '@nestjs/common';
 import { configOptions } from './check-config.js';
 import {
@@ -76,6 +78,14 @@ export class CapabilitiesController {
       });
       if ((last?.number ?? 0) !== change.baseNumber)
         throw new ConflictException('Reload the newest version before saving.');
+      if (entry.kind === 'model_family')
+        await applyFamily(
+          tx,
+          entry,
+          last ? familySchema.parse(last.entry) : undefined,
+          change.reason,
+          caller.id,
+        );
       return tx.capabilityEntry.create({
         include,
         data: {

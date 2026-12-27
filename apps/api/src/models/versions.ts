@@ -185,3 +185,39 @@ export async function observeRealModel(
   await addVersion(tx, model, content, note);
   if (changed) await tx.modelEntry.update({ where: { id }, data: { warning: note } });
 }
+
+/** Materialise family edits as new versions so a queued trial can still use the original map.
+ * Per-model overrides (including a lower reported limit) survive a change to the family. */
+export async function applyFamily(
+  tx: Tx,
+  family: Family,
+  previous: Family | undefined,
+  note: string,
+  savedById: string,
+) {
+  const rows = await tx.modelEntry.findMany({
+    where: { currentVersion: { family: family.name } },
+    orderBy: { id: 'asc' },
+  });
+  for (const { id } of rows) {
+    const model = await lockedModel(tx, id);
+    const content = describeVersion(model.currentVersion).content;
+    if (content.family !== family.name) continue;
+    const match = (entry: Family) =>
+      matchFamily([entry], content.realModel?.split('/').at(-1) ?? model.name) ??
+      matchFamily([entry], model.name) ??
+      entry;
+    const before = previous ? match(previous) : undefined;
+    const capabilities = match(family);
+    for (const [name, setting] of Object.entries(content.capabilities.settings)) {
+      const prior = before?.settings[name];
+      if (prior && contentHash(setting) !== contentHash(prior))
+        capabilities.settings[name] = setting;
+    }
+    if (content.maxOutputTokens === before?.settings.max_output_tokens?.max)
+      content.maxOutputTokens = capabilities.settings.max_output_tokens?.max ?? null;
+    if (content.contextWindow === before?.settings.context_window?.max)
+      content.contextWindow = capabilities.settings.context_window?.max ?? null;
+    await addVersion(tx, model, { ...content, capabilities }, note, savedById);
+  }
+}

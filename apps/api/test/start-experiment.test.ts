@@ -292,3 +292,36 @@ test('a plan with more trials than can be written at once is refused', async () 
     },
   });
 });
+
+test('a saved plan and the single trial both recheck a family edit before starting', async () => {
+  const path = '/api/capability-entries/model_family/deepseek/versions';
+  const draft = await makeDraft(engineer, project, small);
+  const versions = await versionsToRun(admin, project);
+  const first = z
+    .array(z.object({ entry: z.looseObject({ settings: z.record(z.string(), z.json()) }) }))
+    .parse((await admin.call('GET', path)).body)[0];
+  if (!first) throw new Error('Missing family');
+  const entry = {
+    ...first.entry,
+    settings: { ...first.entry.settings, tool_calls: { support: 'unknown' } },
+  };
+  const edit = await admin.call('POST', path, {
+    baseNumber: 1,
+    entry,
+    reason: 'Tool calls under review',
+  });
+  expect(edit.status).toBe(201);
+  const refusal = {
+    status: 400,
+    body: {
+      refusals: expect.arrayContaining([
+        expect.objectContaining({ setting: 'toolCalls', instead: expect.any(String) }),
+      ]),
+    },
+  };
+  expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
+  expect(
+    await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
+  ).toMatchObject(refusal);
+  expect((await readExperiment(engineer, draft)).state).toBe('draft');
+});
