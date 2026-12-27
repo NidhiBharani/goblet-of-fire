@@ -134,6 +134,18 @@ const review = computed(() =>
     : undefined,
 );
 
+// Changing tasks on either tab can remove an agent's eligibility before the lock.
+watch(
+  () => review.value?.eligibleAgentIds,
+  (eligible) => {
+    if (!eligible || !mayChange.value || !draft.value) return;
+    for (const config of draft.value.plan.compared) {
+      const ids = config.verdictAgentIds;
+      if (ids?.some((id) => !eligible.includes(id)))
+        config.verdictAgentIds = ids.filter((id) => eligible.includes(id));
+    }
+  },
+);
 const busy = ref(false);
 const refusal = ref<string>();
 

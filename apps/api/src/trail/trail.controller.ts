@@ -1,3 +1,4 @@
+import { officialFigures } from '../judge/score-versions.js';
 import {
   BadRequestException,
   Controller,
@@ -179,6 +180,10 @@ export class TrailController {
           orderBy: { number: 'desc' },
         })
       : [];
+    const figures = await officialFigures(
+      this.db,
+      runs.map((r) => r.experiment.id),
+    );
     return versions.map((v, i) => {
       const previous = versions[i + 1];
       return {
@@ -187,7 +192,8 @@ export class TrailController {
         runs: runs
           .filter((r) => r.configVersionId === v.versionId)
           .map(({ id: runId, number, experiment }) => {
-            const { id, name, results, state, plan } = experiment;
+            const { id, name, state, plan } = experiment;
+            const results = figures.get(id)?.results ?? experiment.results;
             const role =
               planSchema.parse(plan).baselineId === v.versionId ? 'baseline' : 'compared';
             const form =
@@ -202,6 +208,7 @@ export class TrailController {
               runId,
               number,
               experiment: { id, name },
+              ...(figures.has(id) ? { scoreVersion: figures.get(id)?.number ?? 1 } : {}),
               role,
               verdict: form?.comparisons.find((c) => c.config === v.versionId)?.verdict ?? null,
             };

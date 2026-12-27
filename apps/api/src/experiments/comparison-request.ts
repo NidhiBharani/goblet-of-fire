@@ -1,3 +1,5 @@
+import { officialScore, scoringTasks } from '../judge/score-versions.js';
+import type { ScoreVersion } from '../generated/prisma/client.js';
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
 import { ExperimentState, type Prisma, type TrialResult } from '../generated/prisma/client.js';
 import { planSchema, type Plan } from './plan.js';
@@ -23,6 +25,7 @@ export async function readComparisonRequest(
   database: Prisma.TransactionClient,
   experimentId: string,
   pair?: ExploratoryPair,
+  version?: ScoreVersion,
 ): Promise<Omit<ComparisonRequest, 'awaiting_diagnosis'>> {
   const {
     plan: stored,
@@ -32,13 +35,24 @@ export async function readComparisonRequest(
     where: { id: experimentId },
   });
   const plan = planSchema.parse(stored);
+  const scoring = version ?? (await officialScore(database, experimentId));
+  const selected =
+    scoring && scoring.number > 1 ? await scoringTasks(database, plan, scoring) : null;
+  if (selected) plan.tasks = plan.tasks.filter((t) => selected.has(t.taskVersionId));
   const { tasks, analysis } = plan;
   const baselineId = pair?.baselineId ?? plan.baselineId;
   const compared: Pick<Plan['compared'][number], 'configVersionId' | 'verdictAgentIds'>[] = pair
     ? [pair]
     : plan.compared;
   if (baselineId === null || seed === null) throw new Error('The plan is not locked');
-  const { byTask } = await taskGroups(database, plan);
+  const { byTask } = await taskGroups(database, {
+    ...plan,
+    tasks: tasks.map((t) => ({
+      ...t,
+      taskVersionId: selected?.get(t.taskVersionId)?.id ?? t.taskVersionId,
+    })),
+  });
+  const groupFor = (id: string) => byTask.get(selected?.get(id)?.id ?? id) ?? [];
   const shared = await database.configVersion.findMany({
     where: {
       runs: { some: { experimentId } },
@@ -46,7 +60,7 @@ export async function readComparisonRequest(
     },
     select: { id: true },
   });
-  const trials = await readTrials(database, experimentId, pair);
+  const trials = await readTrials(database, experimentId, scoring?.number ?? 1, pair);
   const trialsOf = (configVersionId: string, taskVersionId: string) =>
     trials.get(keyOf({ configVersionId, taskVersionId })) ?? [];
 
@@ -55,12 +69,18 @@ export async function readComparisonRequest(
     exploratory: pair !== undefined,
     comparisons: compared.map(({ configVersionId, verdictAgentIds = [] }) => ({
       config: configVersionId,
-      planned_groups: verdictAgentIds.map(agentGroup),
+      planned_groups: verdictAgentIds
+        .filter((id) =>
+          tasks.some((t) =>
+            groupFor(t.taskVersionId).some((g) => g.grouping === 'agent' && g.group === id),
+          ),
+        )
+        .map(agentGroup),
     })),
     tasks: tasks.map(({ taskVersionId, main }) => ({
       task: taskVersionId,
       main,
-      groups: byTask.get(taskVersionId) ?? [],
+      groups: groupFor(taskVersionId),
       baseline: trialsOf(baselineId, taskVersionId),
       configs: compared.map(({ configVersionId }) => ({
         config: configVersionId,
@@ -85,6 +105,7 @@ const keyOf = (of: { configVersionId: string; taskVersionId: string }) =>
 async function readTrials(
   database: Prisma.TransactionClient,
   experimentId: string,
+  number: number,
   pair?: ExploratoryPair,
 ): Promise<Map<string, ComparedTrial[]>> {
   const where = {
@@ -94,7 +115,13 @@ async function readTrials(
   const ofExperiment = { trial: where };
   const trials = await database.trial.findMany({
     where,
-    select: { id: true, configVersionId: true, taskVersionId: true, state: true },
+    select: {
+      id: true,
+      configVersionId: true,
+      taskVersionId: true,
+      state: true,
+      scores: { where: { number }, select: { ending: true } },
+    },
     orderBy: { place: 'asc' },
   });
   const attempts = await database.attempt.findMany({
@@ -121,7 +148,7 @@ async function readTrials(
     byConfigAndTask.set(key, [
       ...(byConfigAndTask.get(key) ?? []),
       {
-        result: countsAs(last.ending),
+        result: countsAs(trial.scores[0]?.ending ?? last.ending),
         cost_usd: usd,
         duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
         tokens,
@@ -139,6 +166,7 @@ function countsAs(result: TrialResult): ComparedTrial['result'] {
       return 'awaiting_diagnosis';
     case 'not_scored_provider_fault':
     case 'not_scored_container_fault':
+    case 'not_scored_judge_fault':
     case 'not_scored_settings_mismatch':
       return 'not_scored';
     case 'failed_wrong_result':

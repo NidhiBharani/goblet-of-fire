@@ -1,0 +1,352 @@
+import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { versionsToRun } from './platform.js';
+import { setTimeout } from 'node:timers/promises';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { z } from 'zod';
+import { WholePlatform } from './whole-platform.js';
+
+let platform: WholePlatform;
+beforeAll(async () => {
+  platform = await WholePlatform.start();
+});
+afterAll(async () => {
+  await platform.stop();
+});
+
+async function waitFor(path: string, ready: (value: unknown) => boolean) {
+  for (let n = 0; n < 240; n++) {
+    const { body } = await platform.admin.call('GET', path);
+    if (ready(body)) return body;
+    await setTimeout(500);
+  }
+  throw new Error('Still waiting for ' + path);
+}
+
+test('only people label the calibration set, and only an eligible real model scores trials', async () => {
+  const { admin, engineer, project } = platform;
+  const judges = z
+    .array(z.object({ modelEntryId: z.string(), name: z.string() }))
+    .parse((await admin.call('GET', '/api/judges')).body);
+  const id = judges.find((m) => m.name === 'qwen4-max')?.modelEntryId ?? '';
+  const path = '/api/judges/' + id;
+  expect(
+    (await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId: id })).status,
+  ).toBe(200);
+  const base = '/api/projects/' + project;
+  const agentId = z
+    .array(z.object({ agent: z.object({ id: z.string() }) }))
+    .parse((await admin.call('GET', base + '/tasks')).body)[0]?.agent.id;
+  const name = 'Judged total';
+  const { taskId } = z.object({ taskId: z.string() }).parse(
+    (
+      await admin.call('POST', base + '/tasks', {
+        key: 'MARK-1',
+        name,
+        agentId,
+        tags: { focus: 'Totals', measures: 'control' },
+        reviewMode: 'none',
+      })
+    ).body,
+  );
+  const task = base + '/tasks/' + taskId;
+  const content = {
+    sessions: [{ prompt: 'Compute 40 + 2. [canned-model: judge-total]' }],
+    criteria: [{ id: 'sum', text: 'Gives 42' }],
+    answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
+  };
+  async function save(input: unknown, basedOnVersionId: string | null) {
+    await admin.call('PUT', task + '/draft', input);
+    const saved = await admin.call('POST', task + '/versions', {
+      note: 'Scoring',
+      basedOnVersionId,
+    });
+    return z.object({ versionId: z.string() }).parse(saved.body).versionId;
+  }
+  async function validate(version: string) {
+    const path = base + '/task-versions/' + version + '/validation';
+    await admin.call('POST', path);
+    return waitFor(
+      path,
+      (v) => z.object({ state: z.enum(['passed', 'failed']) }).safeParse(v).success,
+    );
+  }
+  const first = await save({ ...content, answer: { finalAnswer: '42' } }, null);
+  expect(await validate(first)).toMatchObject({ state: 'failed' });
+  expect((await admin.call('POST', base + '/task-versions/' + first + '/ready')).status).toBe(409);
+  await admin.call('POST', task + '/draft', { fromVersionId: first });
+  await admin.call('PUT', task + '/draft', content);
+  const tries = base + '/rubric-tries';
+  expect((await admin.call('POST', tries, { taskId, reply: '42' })).body).toMatchObject({
+    judgeCalibrated: false,
+    rubric: { passed: true },
+  });
+  const versionId = await save(content, first);
+  expect((await admin.call('POST', tries, { versionId, reply: '41' })).body).toMatchObject({
+    rubric: { passed: false },
+  });
+  expect(await validate(versionId)).toMatchObject({
+    state: 'passed',
+    judgeCalibrated: false,
+    checks: [
+      { name: 'reference_solution' },
+      { name: 'untouched_workspace' },
+      { name: 'good_replies' },
+      { name: 'bad_replies' },
+    ],
+  });
+  expect((await admin.call('POST', base + '/task-versions/' + versionId + '/ready')).status).toBe(
+    201,
+  );
+  expect(
+    (
+      await admin.call('POST', base + '/task-sets/' + project + '/versions', {
+        note: 'Include rubric',
+      })
+    ).status,
+  ).toBe(201);
+  const calibrated: unknown = expect.stringContaining('calibrated');
+  expect(
+    (await admin.call('POST', base + '/trials', await versionsToRun(admin, project, name))).body,
+  ).toMatchObject({ message: calibrated });
+  const plan = { main: [name, 'Order total'], analysis: { rubricPassMark: 70 } };
+  const address = await makeDraft(admin, project, plan);
+  expect((await admin.call('POST', address + '/start', {})).status).toBe(409);
+  const collection = '/api/calibration-replies';
+  const examples = z
+    .array(
+      z.object({
+        number: z.number(),
+        knownBad: z.boolean(),
+        criteria: z.array(z.unknown()).length(5),
+        labels: z.null(),
+      }),
+    )
+    .length(30)
+    .parse((await admin.call('GET', collection)).body);
+  expect(examples.filter((r) => r.knownBad)).toHaveLength(10);
+  const labels = Array.from({ length: 5 }, (_, i) => ({
+    id: String(i + 1),
+    met: false,
+    note: 'Test mark',
+  }));
+  expect((await engineer.call('PUT', collection + '/1/labels', labels)).status).toBe(403);
+  for (const r of examples) {
+    if (r.number === 30) {
+      expect((await admin.call('POST', path + '/calibrations')).status).toBe(409);
+      const saved = z
+        .array(z.object({ labels: z.unknown() }))
+        .parse((await admin.call('GET', collection)).body);
+      expect(saved[0]?.labels).toEqual(labels);
+      expect(saved[29]?.labels).toBeNull();
+    }
+    expect(
+      (await admin.call('PUT', collection + '/' + String(r.number) + '/labels', labels)).status,
+    ).toBe(200);
+  }
+  expect((await admin.call('POST', path + '/calibrations/estimate')).body).toMatchObject({
+    calls: 30,
+    costUsd: null,
+  });
+  expect((await admin.call('POST', path + '/calibrations')).status).toBe(201);
+  const done = await waitFor(
+    path,
+    (v) => z.object({ eligible: z.literal(true) }).safeParse(v).success,
+  );
+  const price: unknown = expect.closeTo(0.3);
+  expect(done).toMatchObject({
+    calibrations: [
+      {
+        completed: 30,
+        costUsd: price,
+        figures: { agreed: 150, bad_failed: 10, eligible: true },
+      },
+    ],
+  });
+
+  const review = (await readExperiment(admin, address)).review;
+  expect(review.readiness.some((r) => r.state === 'warning' && r.text.includes('family'))).toBe(
+    true,
+  );
+  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+  expect((await readExperiment(admin, address)).plan.analysis).toMatchObject({
+    rubricPassMark: 70,
+    judgeModelEntryId: id,
+  });
+  const trial = await platform.runTrial(name, 'House config');
+  expect(trial).toMatchObject({
+    result: 'passed',
+    realModel: 'qwen4-max',
+    judgeModelEntryId: id,
+    grade: { rubric_result: { score: 100 } },
+  });
+  const worked = await waitFor(
+    address + '/results',
+    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
+  );
+  const warnings: unknown = expect.arrayContaining([
+    expect.stringContaining('family'),
+    expect.stringContaining('80%'),
+  ]);
+  expect(worked).toMatchObject({ limitations: warnings });
+  expect(trial.judgeCalls).toBeGreaterThan(0);
+  expect(trial.judgeCostUsd).toBeGreaterThan(0);
+  expect(trial.totals.modelCalls).toBe(1);
+  const versions = address + '/score-versions';
+  const read = async () =>
+    z
+      .array(
+        z.object({
+          number: z.number(),
+          state: z.string(),
+          official: z.boolean(),
+          results: z.unknown(),
+          scores: z.array(
+            z.object({
+              trialId: z.string(),
+              taskVersionId: z.string(),
+              ending: z.string(),
+              score: z.number().nullable(),
+            }),
+          ),
+        }),
+      )
+      .parse((await platform.admin.call('GET', versions)).body);
+  const initial = await read();
+  const fault = initial[0]?.scores.find((s) => s.ending === 'not_scored_judge_fault');
+  expect(fault?.score).toBeNull();
+  const evidence = await platform.readTrial(fault?.trialId ?? '');
+  expect(evidence.judgeCalls).toBe(4);
+  expect(evidence.attempts).toHaveLength(1);
+  expect(evidence.attempts[0]?.output?.finalAnswer).toContain('No answer');
+  expect((await admin.call('POST', versions + '/estimate', {})).body).toMatchObject({
+    calls: 2,
+    costUsd: null,
+  });
+  expect((await engineer.call('POST', versions, { reason: 'Not mine' })).status).toBe(403);
+  expect(
+    (await admin.call('POST', versions, { reason: 'Exclude', excluded: [{ taskId, reason: ' ' }] }))
+      .status,
+  ).toBe(400);
+  const excluded = [{ taskId, reason: 'Ambiguous wording' }];
+  expect((await admin.call('POST', versions + '/estimate', { excluded })).body).toMatchObject({
+    calls: 0,
+    costUsd: 0,
+  });
+  const order = z
+    .array(z.object({ taskId: z.string(), name: z.string() }))
+    .parse((await admin.call('GET', base + '/tasks')).body)
+    .find((t) => t.name === 'Order total');
+  const changed = await save(
+    {
+      ...content,
+      reasoning: 'Only exact totals',
+      criteria: [{ id: 'sum', text: 'The sum must be 42', required: true }],
+      checks: [
+        {
+          type: 'unit_tests',
+          name: 'Hidden',
+          command: 'sleep 2; pytest -q',
+          test_files: [{ path: 'test_total.py', content: 'def test_total(): assert False' }],
+        },
+      ],
+    },
+    versionId,
+  );
+  const question = await save({ ...content, sessions: [{ prompt: 'Another question' }] }, changed);
+  expect(
+    (
+      await admin.call('POST', versions, {
+        reason: 'Question',
+        changes: [{ taskId, versionId: question }],
+      })
+    ).status,
+  ).toBe(409);
+  const change = {
+    reason: 'Revised scoring',
+    judgeModelEntryId: id,
+    changes: [{ taskId, versionId: changed }],
+    excluded: [{ taskId: order?.taskId, reason: 'Invalid order file' }],
+  };
+  expect((await admin.call('POST', versions, change)).status).toBe(201);
+  await waitFor(
+    versions,
+    (v) => z.array(z.object({ state: z.string() })).parse(v)[1]?.state === 'running',
+  );
+  expect((await admin.call('POST', versions + '/2/official')).status).toBe(409);
+  await platform.compose('kill', 'orchestrator');
+  await platform.compose('start', 'orchestrator');
+  await waitFor(
+    versions,
+    (v) => z.array(z.object({ state: z.string() })).parse(v)[1]?.state === 'completed',
+  );
+  const after = await read();
+  expect(after[0]).toEqual(initial[0]);
+  expect(after[1]?.scores).toHaveLength(2);
+  expect(after[1]?.scores.every((s) => s.taskVersionId === changed)).toBe(true);
+  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  expect((await read()).map((v) => v.official)).toEqual([false, true]);
+  expect((await admin.call('GET', address + '/results')).body).toMatchObject({
+    scoreVersion: 2,
+    excluded: change.excluded,
+    ...z.record(z.string(), z.unknown()).parse(after[1]?.results),
+  });
+  const experimentId = address.split('/').at(-1);
+  const list = z
+    .array(z.object({ id: z.string(), mainTasks: z.number(), scoreVersion: z.number().optional() }))
+    .parse((await admin.call('GET', base + '/experiments')).body);
+  expect(list.find((e) => e.id === experimentId)).toMatchObject({ mainTasks: 1, scoreVersion: 2 });
+  const report = z
+    .object({
+      agentCostOnly: z.boolean(),
+      judge: z.object({ actualUsd: z.number() }),
+      none: z.array(z.string()),
+    })
+    .parse((await admin.call('GET', address + '/results/spend')).body);
+  expect(report.agentCostOnly).toBe(false);
+  expect(report.none).not.toContain('Judge');
+  expect(report.judge.actualUsd).toBeGreaterThan(0);
+  const configs = z
+    .array(z.object({ configId: z.string(), name: z.string() }))
+    .parse((await admin.call('GET', base + '/configs')).body);
+  const compared = configs.find((c) => c.name === 'Second model');
+  const history = await admin.call(
+    'GET',
+    base + '/configs/' + (compared?.configId ?? '') + '/versions',
+  );
+  expect(history.body).toMatchObject([{ runs: [{ scoreVersion: 2, role: 'compared' }] }]);
+  const assignment =
+    z
+      .object({ entries: z.array(z.object({ versionId: z.string() })) })
+      .parse((await admin.call('GET', base + '/trail?kind=judge')).body).entries[0]?.versionId ??
+    '';
+  expect(
+    (
+      await admin.call(
+        'GET',
+        base + '/versions/compare?kind=judge&a=' + assignment + '&b=' + assignment,
+      )
+    ).body,
+  ).toMatchObject({ differences: [] });
+  expect((await admin.call('GET', address + '/repeat-preview')).body).toMatchObject({
+    plan: { analysis: { judgeModelEntryId: id, rubricPassMark: 70 } },
+  });
+  const graded = after[1]?.scores.find((s) => s.ending === 'failed_wrong_result');
+  const updated = await platform.readTrial(graded?.trialId ?? '');
+  expect(updated.grade?.test_runs[0]?.failed).toBe(1);
+  expect(updated.attempts).toHaveLength(1);
+  expect(updated.attempts[0]?.ending).toBe('passed');
+  expect((await admin.call('POST', versions + '/1/official')).status).toBe(201);
+  expect((await admin.call('GET', address + '/results')).body).toEqual(worked);
+  await admin.call('POST', task + '/draft', { fromVersionId: question });
+  await admin.call('PUT', task + '/draft', {
+    ...content,
+    sessions: [{ prompt: '[canned-model: changed-judge]' }],
+  });
+  await admin.call('POST', tries, { taskId, reply: '42' });
+  expect((await admin.call('GET', path)).body).toMatchObject({ eligible: false });
+  const preview = await admin.call('GET', address + '/repeat-preview');
+  expect(JSON.stringify(preview.body)).toContain('original judge');
+  expect(
+    (await admin.call('POST', address + '/score-versions', { reason: 'Changed judge' })).status,
+  ).toBe(409);
+});

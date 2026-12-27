@@ -91,16 +91,31 @@ def grade(request: GradeRequest) -> GradeResult:
     ]
     rule = request.scoring
     mark = rule.passMark if isinstance(rule, Weighted) else 100
-    score = 100 * (sum(p.earned for p in parts) / sum(p.weight for p in parts))
+    rubric = request.rubric_result
+    if rubric:
+        weight = rule.rubricWeight if isinstance(rule, Weighted) else 1
+        parts.append(
+            ScorePart(
+                name="Rubric", weight=weight, required=False, earned=weight * rubric.score / 100
+            )
+        )
+    score = 100 * sum(p.earned for p in parts) / sum(p.weight for p in parts)
     passed = all(r.outcome == "passed" for r in results)
+    if rubric:
+        passed = passed and rubric.passed
+        if not results:
+            mark = rubric.pass_mark
     if isinstance(rule, Weighted):
+        mark = rule.passMark
         passed = (
             score >= mark
+            and (rubric is None or rubric.required_met)
             and all(p.earned or not p.required for p in parts)
             and all(r.outcome != "could_not_run" for r in results)
         )
     return GradeResult(
         passed=passed,
+        rubric_result=rubric,
         checks=results,
         parts=parts,
         score=score,
