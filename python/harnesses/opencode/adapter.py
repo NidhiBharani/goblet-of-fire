@@ -312,7 +312,9 @@ class Adapter(HarnessAdapter):
                     event = pending.result()
                     if event is None:
                         break
-                    if event.get("type") == "step_start":
+                    if not started and event.get("type") == "step_start":
+                        # The provider is now configured. Leave no key file for tools to read.
+                        self._token.unlink(missing_ok=True)
                         started = True
                     yield event
                 if started and self._process.exit_status:

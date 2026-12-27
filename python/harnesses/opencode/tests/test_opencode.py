@@ -102,3 +102,9 @@ def test_a_nonzero_command_is_a_failed_tool_in_a_finished_session(trials: Trials
     assert [(e.tool, e.failed, e.output.strip()) for e in events if isinstance(e, ToolResult)] == [
         ("bash", True, "missing orders.csv")
     ]
+
+
+def test_the_terminal_cannot_read_the_gateway_key_file(trials: Trials) -> None:
+    run = trials.run(OPENCODE.manifest, trials.spec(OPENCODE.script("key")))
+    events = check(run, OPENCODE.manifest, Finished())
+    assert [e.output.strip() for e in events if isinstance(e, ToolResult)] == ["absent"]
