@@ -1,0 +1,168 @@
+{
+  "valid": {
+    "too few tasks, with the gap they could detect": {
+      "trials_to_run": 640,
+      "simulated": {
+        "main_tasks": "too_few",
+        "tasks_required": 266,
+        "detectable_gap": {
+          "pass_rate": 0.78,
+          "difference": -0.17
+        }
+      },
+      "approximation": {
+        "interval_half_width": 0.09602067652240057,
+        "detectable": false,
+        "tasks_required": 337,
+        "tasks_required_with_twice_the_trials": 299,
+        "tasks_required_with_half_the_variation": 141,
+        "largest_hidden_difference": 0.09375
+      },
+      "method": {
+        "test": "paired_permutation",
+        "power": 0.8,
+        "runs": 1500,
+        "most_tasks": 2000,
+        "seed": 2208
+      }
+    },
+    "sufficient": {
+      "trials_to_run": 240,
+      "simulated": {
+        "main_tasks": "sufficient",
+        "tasks_required": 10,
+        "detectable_gap": null
+      },
+      "approximation": {
+        "interval_half_width": 0.22286739056399726,
+        "detectable": true,
+        "tasks_required": 4,
+        "tasks_required_with_twice_the_trials": 3,
+        "tasks_required_with_half_the_variation": 3,
+        "largest_hidden_difference": 0.25
+      },
+      "method": {
+        "test": "paired_permutation",
+        "power": 0.8,
+        "runs": 1500,
+        "most_tasks": 2000,
+        "seed": 2208
+      }
+    },
+    "equal pass rates, which leave no gap": {
+      "trials_to_run": 640,
+      "simulated": {
+        "main_tasks": "no_gap",
+        "tasks_required": "no_gap",
+        "detectable_gap": null
+      },
+      "approximation": {
+        "interval_half_width": 0.10279488338956941,
+        "detectable": false,
+        "tasks_required": "no_gap",
+        "tasks_required_with_twice_the_trials": "no_gap",
+        "tasks_required_with_half_the_variation": "no_gap",
+        "largest_hidden_difference": 0.09375
+      },
+      "method": {
+        "test": "paired_permutation",
+        "power": 0.8,
+        "runs": 1500,
+        "most_tasks": 2000,
+        "seed": 2208
+      }
+    },
+    "no main task chosen yet, and more needed than are tried": {
+      "trials_to_run": 0,
+      "simulated": {
+        "main_tasks": "too_few",
+        "tasks_required": "too_many",
+        "detectable_gap": null
+      },
+      "approximation": {
+        "interval_half_width": null,
+        "detectable": false,
+        "tasks_required": 5981,
+        "tasks_required_with_twice_the_trials": 5082,
+        "tasks_required_with_half_the_variation": 2843,
+        "largest_hidden_difference": null
+      },
+      "method": {
+        "test": "paired_permutation",
+        "power": 0.8,
+        "runs": 1500,
+        "most_tasks": 2000,
+        "seed": 2208
+      }
+    }
+  },
+  "invalid": {
+    "neither sufficient nor too few": {
+      "change": {
+        "simulated": {
+          "main_tasks": "perhaps",
+          "tasks_required": 266,
+          "detectable_gap": {
+            "pass_rate": 0.78,
+            "difference": -0.17
+          }
+        }
+      },
+      "fault": "main_tasks"
+    },
+    "a word for the tasks required that does not exist": {
+      "change": {
+        "simulated": {
+          "main_tasks": "too_few",
+          "tasks_required": "No gap",
+          "detectable_gap": {
+            "pass_rate": 0.78,
+            "difference": -0.17
+          }
+        }
+      },
+      "fault": "tasks_required"
+    },
+    "a detectable gap without the pass rate it needs": {
+      "change": {
+        "simulated": {
+          "main_tasks": "too_few",
+          "tasks_required": 266,
+          "detectable_gap": {
+            "difference": -0.17
+          }
+        }
+      },
+      "fault": "pass_rate"
+    },
+    "tasks required left empty": {
+      "change": {
+        "approximation": {
+          "interval_half_width": 0.09602067652240057,
+          "detectable": false,
+          "tasks_required": null,
+          "tasks_required_with_twice_the_trials": 299,
+          "tasks_required_with_half_the_variation": 141,
+          "largest_hidden_difference": 0.09375
+        }
+      },
+      "fault": "tasks_required"
+    },
+    "another test": {
+      "change": {
+        "method": {
+          "test": "t_test",
+          "power": 0.8,
+          "runs": 1500,
+          "most_tasks": 2000,
+          "seed": 2208
+        }
+      },
+      "fault": "test"
+    },
+    "no simulated answer": {
+      "remove": "simulated",
+      "fault": "simulated"
+    }
+  }
+}
