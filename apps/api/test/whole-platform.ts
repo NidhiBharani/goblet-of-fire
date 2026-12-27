@@ -95,7 +95,22 @@ export class WholePlatform {
     this.changedEnv = env;
     const again = ['--no-deps', '--force-recreate', '--wait', '--wait-timeout', '60'];
     await this.compose('up', ...again, ...services);
-    // Docker has picked another port. The session is still the same.
+    await this.connectAgain();
+  }
+
+  /** Stops every service and removes its container. The volumes stay, and so do trials' containers. */
+  async stopStack(): Promise<void> {
+    await this.compose('down');
+  }
+
+  /** Starts every service, as `docker compose up` does on a machine that had the platform before. */
+  async startStack(...options: string[]): Promise<void> {
+    await this.compose('up', ...options, '--wait', '--wait-timeout', '180');
+    await this.connectAgain();
+  }
+
+  /** Docker has picked another port. The session is still the same. */
+  private async connectAgain(): Promise<void> {
     const { cookie } = this.admin;
     this.admin = await this.newVisitor();
     this.admin.cookie = cookie;
@@ -306,14 +321,27 @@ export class WholePlatform {
     const networks = lines(await docker(['network', 'ls', '--quiet', ...filter]));
     await this.compose('down', '--volumes', '--rmi', 'local', '--timeout', '5');
     if (networks.length > 0) await docker(['network', 'rm', ...networks]);
+    await this.removeRunnerImages();
+  }
+
+  /** Removes every image that was built for this platform. Its services must be stopped. */
+  async removeImages(): Promise<void> {
+    await this.compose('down', '--rmi', 'local');
+    await this.removeRunnerImages();
+  }
+
+  /** `down --rmi local` leaves them, as they belong to no service. */
+  private async removeRunnerImages(): Promise<void> {
+    const images = await this.runnerImages();
+    if (images.length > 0) await docker(['image', 'rm', ...images]);
+  }
+
+  private async runnerImages(): Promise<string[]> {
     const filters = [`*:${this.name}`, `*/*:${this.name}`].flatMap((name) => [
       '--filter',
       `reference=${name}`,
     ]);
-    const images = lines(
-      await docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]),
-    );
-    if (images.length > 0) await docker(['image', 'rm', ...images]);
+    return lines(await docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]));
   }
 }
 
