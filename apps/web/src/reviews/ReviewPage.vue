@@ -58,6 +58,12 @@ const others = computed(() =>
   queue.value?.filter((row) => row.mine && row.id !== props.reviewId && row.state === 'open'),
 );
 const changeCount = computed(() => (r.value ? requested(r.value).length : 0));
+/** An item approved as a whole is not accepted while a change to it is requested. */
+const accepted = computed(() =>
+  r.value?.answers.filter(({ check }) =>
+    r.value?.outcomes.some((o) => o.check === check && o.outcome === 'approved'),
+  ),
+);
 const revising = computed(
   () => manage.value && r.value?.mode === 'ai_only' && r.value.outcome === 'changes_requested',
 );
@@ -217,10 +223,8 @@ function edit({ path: part, method, body, success }: Edit) {
       </div>
       <div class="column">
         <AppCard v-if="returned" title="Accepted">
-          <StateLine
-            v-for="a in r.answers.filter((a) => a.decision === 'keep')"
-            :key="a.check"
-            tone="good"
+          <p v-if="!accepted?.length" class="muted">No item was accepted.</p>
+          <StateLine v-for="a in accepted" :key="a.check" tone="good"
             >{{ titles[a.check] }}{{ r.ai?.answers ? ': ' + r.ai.answers[a.check] : '' }}</StateLine
           >
           <StateLine
