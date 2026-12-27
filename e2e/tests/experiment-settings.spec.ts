@@ -60,6 +60,32 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toContainText(
     'Temperature, thinking effort',
   );
+
+  // The selected model becomes unavailable while the engineer is editing the plan.
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await setting('Model').selectOption({ label: 'qwen4-max' });
+  await page.route('**/api/model-entries', async (route) => {
+    const response = await route.fetch();
+    const entries: unknown = await response.json();
+    if (!Array.isArray(entries)) throw new Error('Expected model entries');
+    const json = entries.map((entry: unknown) =>
+      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max'
+        ? { ...entry, state: 'retired' }
+        : entry,
+    );
+    await route.fulfill({ response, json });
+  });
+  await tabs.getByRole('link', { name: 'Plan' }).click();
+  await expect(configs.getByRole('row').last()).toContainText('qwen4-max');
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  const selected = setting('Model').locator('option:checked');
+  await expect(selected).toHaveText('qwen4-max (retired)');
+  await expect(selected).toBeDisabled();
+  await expect(grid.getByLabel('Model, Baseline').locator('option')).toHaveText([
+    'deepseek-v4-pro',
+  ]);
+  await setting('Model').selectOption({ label: 'deepseek-v4-pro' });
+  await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro']);
 });
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
