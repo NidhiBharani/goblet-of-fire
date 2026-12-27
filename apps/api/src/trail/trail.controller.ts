@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 
 import type { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { canViewAnswers, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { checkTarget } from '../access/access.guard.js';
 
@@ -86,7 +86,7 @@ export class TrailController {
       const from = previous.get(key);
       previous.set(key, v);
       if (q.by && q.by !== (v.savedById ?? 'platform')) continue;
-      const changes = differences(from, v, !!held['answer.view']);
+      const changes = differences(from, v, canViewAnswers(caller, projectId));
       entries.push({
         ...identity(v),
         by: authors.find((a) => a.id === v.savedById) ?? null,
@@ -187,7 +187,7 @@ export class TrailController {
       b = find(rows, q.b);
     if (a.itemId !== b.itemId)
       throw new BadRequestException('Choose two versions of the same item.');
-    return compare(a, b, !!grants(caller, projectId)['answer.view']);
+    return compare(a, b, canViewAnswers(caller, projectId));
   }
   @Get('configs/:configId/versions')
   @Needs('config.view', projectInAddress)
