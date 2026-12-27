@@ -375,5 +375,9 @@ thead tr:last-child > * {
     padding-right: 0;
     padding-left: 0;
   }
+
+  .grid td:not(.side) {
+    padding: 1px;
+  }
 }
 </style>
