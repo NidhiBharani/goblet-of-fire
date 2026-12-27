@@ -1221,6 +1221,17 @@ test('invalid arguments, early stopping and opposite checks are distinct failure
     const task = await platform.addTask({ question, checks: [...checks] });
     const read = await platform.runTrial(task);
     expect(read.category).toBe(category);
+    if (category === 'invalid_tool_arguments') {
+      const absent = await platform.runTrial(task, 'House config');
+      expect(lastAttempt(absent).trace).toContainEqual(
+        expect.objectContaining({
+          type: 'tool_result',
+          failed: true,
+          output: expect.stringMatching(/Tool 'read' does not exist/),
+        }),
+      );
+      expect(absent.category).toBe(category);
+    }
     expect(read.labels.map((l) => l.source)).toEqual(['rule']);
   }
 });
