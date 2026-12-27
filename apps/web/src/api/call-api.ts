@@ -2,6 +2,11 @@ import { z } from 'zod';
 
 const ANSWER_LIMIT_MS = 10_000;
 const refusalSchema = z.object({
+  problems: z
+    .array(z.object({ file: z.string(), field: z.string(), message: z.string() }))
+    .optional()
+    .catch(undefined),
+  versionId: z.string().optional().catch(undefined),
   code: z.string().optional().catch(undefined),
   omitted: z.array(z.string()).optional().catch(undefined),
   retryAfter: z.number().optional().catch(undefined),
@@ -22,6 +27,8 @@ export class Refusal extends Error {
     message: string,
     readonly notReachable: string | undefined,
     readonly omitted?: string[],
+    readonly problems?: { file: string; field: string; message: string }[],
+    readonly versionId?: string,
   ) {
     super(message);
   }
@@ -38,14 +45,16 @@ export async function callApi<T extends z.ZodType>(
     signal: AbortSignal.timeout(options.limitMs ?? ANSWER_LIMIT_MS),
     ...(options.body === undefined
       ? {}
-      : {
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify(options.body),
-        }),
+      : options.body instanceof FormData
+        ? { body: options.body }
+        : {
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(options.body),
+          }),
   });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => ({}));
-    const { message, notReachable, code, omitted, retryAfter } = refusalSchema
+    const { message, notReachable, code, omitted, retryAfter, problems, versionId } = refusalSchema
       .catch({})
       .parse(answer);
     // A fault inside the platform has no message for the person.
@@ -61,6 +70,8 @@ export async function callApi<T extends z.ZodType>(
       (words ?? noAnswer) + (retryAfter ? ' Try again in ' + String(retryAfter) + ' seconds.' : ''),
       notReachable,
       code === 'profile_left_out' ? omitted : undefined,
+      problems,
+      versionId,
     );
   }
   const content = await response.text();
