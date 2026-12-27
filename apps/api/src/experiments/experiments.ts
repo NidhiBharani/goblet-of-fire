@@ -564,7 +564,9 @@ export class Experiments {
       this.database,
       id,
       filters,
-      experiment.state === 'completed' ? planSchema.parse(experiment.plan) : undefined,
+      experiment.state === 'completed' || experiment.state === 'cancelled'
+        ? planSchema.parse(experiment.plan)
+        : undefined,
     );
   }
 

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 
 /**
  * Text as it was written. It can be a whole file, so a long one starts folded after `lines`. What is
- * folded stays in the page: the browser's own search finds it and opens it.
+ * folded stays in the page, after an ellipsis: the browser's own search finds it and opens it.
  */
 const props = withDefaults(defineProps<{ text: string; lines?: number | undefined }>(), {
   lines: 12,
@@ -20,18 +20,17 @@ const fold = computed(() => {
   const cut = start.slice(0, most);
   return Math.max(cut.lastIndexOf('\n'), cut.lastIndexOf(' ')) + 1 || most;
 });
+const start = computed(() => props.text.slice(0, fold.value));
 const rest = computed(() => props.text.trimEnd().slice(fold.value));
 </script>
 
 <template>
   <div>
     <div class="text">
-      <span>{{ text.slice(0, fold) }}</span><span
-        v-if="rest"
-        :hidden="open ? undefined : 'until-found'"
-        @beforematch="open = true"
-        >{{ rest }}</span
-      >
+      <span>{{ rest && !open ? start.trimEnd() : start }}</span><span v-if="rest && !open">…</span
+      ><span v-if="rest" :hidden="open ? undefined : 'until-found'" @beforematch="open = true">{{
+        rest
+      }}</span>
     </div>
     <button v-if="rest" type="button" class="link" :aria-expanded="open" @click="open = !open">
       {{ open ? 'Show less' : 'Show all' }}
