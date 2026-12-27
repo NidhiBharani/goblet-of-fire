@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
 import { computed } from 'vue';
@@ -59,6 +60,7 @@ const others = computed(() => rows.value.filter((row) => !row.main));
 const expanded = computed(
   () => route.query.others === 'show' || others.value.some((row) => row.id === route.query.task),
 );
+const pair = computed(() => sides.value.join(','));
 const summary = computed(() => props.outcome.other_tasks);
 function toggleTask(id: string) {
   void router.replace({
@@ -105,10 +107,27 @@ const position = (rate: number) => String(rate * 100) + '%';
               </button>
             </th>
             <template v-if="summary"
-              ><td>{{ showPercent(summary.baseline_pass_rate) }}</td>
-              <td>{{ showPercent(summary.config_pass_rate) }}</td>
-              <td>{{ showPoints(100 * summary.difference) }}</td>
-              <td>{{ summary.tasks }} compared</td></template
+              ><td>
+                <TrialsLink :filters="{ main: 'false', config: baseline, 'counts-as': 'scored' }">{{
+                  showPercent(summary.baseline_pass_rate)
+                }}</TrialsLink>
+              </td>
+              <td>
+                <TrialsLink
+                  :filters="{ main: 'false', config: outcome.config, 'counts-as': 'scored' }"
+                  >{{ showPercent(summary.config_pass_rate) }}</TrialsLink
+                >
+              </td>
+              <td>
+                <TrialsLink :filters="{ main: 'false', pair }">{{
+                  showPoints(100 * summary.difference)
+                }}</TrialsLink>
+              </td>
+              <td>
+                <TrialsLink :filters="{ main: 'false', pair }"
+                  >{{ summary.tasks }} compared</TrialsLink
+                >
+              </td></template
             >
             <td v-else colspan="4">All left out</td>
           </tr>
@@ -127,21 +146,36 @@ const position = (rate: number) => String(rate * 100) + '%';
                 </button>
                 <template v-for="side in row.configs" :key="side.configVersionId">
                   <p v-if="side.notScored">
-                    {{ nameOf(side.configVersionId) }} · {{ side.notScored }} {{ reasons(side) }}
+                    {{ nameOf(side.configVersionId) }} ·
+                    <TrialsLink
+                      :filters="{ task: row.id, config: side.configVersionId, only: 'faults' }"
+                      >{{ side.notScored }}</TrialsLink
+                    >
+                    {{ reasons(side) }}
                   </p>
                   <p v-if="leavesOut && side.awaitingDiagnosis">
-                    {{ nameOf(side.configVersionId) }} · {{ side.awaitingDiagnosis }} awaiting
-                    diagnosis left out
+                    {{ nameOf(side.configVersionId) }} ·
+                    <TrialsLink
+                      :filters="{ task: row.id, config: side.configVersionId, only: 'awaiting' }"
+                      >{{ side.awaitingDiagnosis }}</TrialsLink
+                    >
+                    awaiting diagnosis left out
                   </p>
                 </template>
               </th>
               <template v-if="row.change">
                 <td v-for="(rate, i) in [row.change.baseline, row.change.config]" :key="i">
-                  {{ showPercent(rate.pass_rate) }}
-                  <span class="muted">({{ rate.passed }} of {{ rate.scored }})</span>
+                  <TrialsLink :filters="{ task: row.id, config: sides[i], 'counts-as': 'scored' }"
+                    >{{ showPercent(rate.pass_rate) }}
+                    <span class="muted">({{ rate.passed }} of {{ rate.scored }})</span></TrialsLink
+                  >
                 </td>
                 <td>
-                  <b>{{ showPoints(100 * row.change.difference) }}</b>
+                  <b
+                    ><TrialsLink :filters="{ task: row.id, pair, 'counts-as': 'scored' }">{{
+                      showPoints(100 * row.change.difference)
+                    }}</TrialsLink></b
+                  >
                 </td>
                 <td>
                   <div
@@ -171,7 +205,10 @@ const position = (rate: number) => String(rate * 100) + '%';
               </template>
               <template v-else>
                 <td v-for="(count, i) in row.counts" :key="i">
-                  {{ count.scored }} of {{ 'trials' in count ? count.trials : 0 }} scored
+                  <TrialsLink :filters="{ task: row.id, config: sides[i] }"
+                    >{{ count.scored }} of
+                    {{ 'trials' in count ? count.trials : 0 }} scored</TrialsLink
+                  >
                 </td>
                 <td colspan="2">
                   Left out because half or fewer of the trials were scored in at least one config.

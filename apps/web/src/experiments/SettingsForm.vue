@@ -164,6 +164,43 @@ function resetAll(): void {
         />
       </SettingRow>
     </section>
+    <section class="card" aria-labelledby="inspection">
+      <h2 id="inspection">Inspection</h2>
+      <SettingRow
+        setting="traceDetail"
+        :review="review"
+        @reset="reset('traceDetail')"
+        v-slot="{ labelledBy }"
+      >
+        <select :aria-labelledby="labelledBy" v-model="plan.inspection.traceDetail">
+          <option value="full">Full</option>
+          <option value="without_tool_output">Without tool output</option>
+        </select>
+      </SettingRow>
+      <SettingRow
+        setting="retainedFiles"
+        :review="review"
+        @reset="reset('retainedFiles')"
+        v-slot="{ labelledBy }"
+      >
+        <select :aria-labelledby="labelledBy" v-model="plan.inspection.retainedFiles">
+          <option value="every_changed_file">Every changed file</option>
+          <option value="failed_trials">Failed trials only</option>
+          <option value="none">None</option>
+        </select>
+      </SettingRow>
+      <SettingRow
+        setting="suggestFailureCauses"
+        :review="review"
+        @reset="reset('suggestFailureCauses')"
+        v-slot="{ labelledBy }"
+      >
+        <select :aria-labelledby="labelledBy" v-model="plan.inspection.suggestFailureCauses">
+          <option :value="false">Off</option>
+          <option :value="true">On</option>
+        </select>
+      </SettingRow>
+    </section>
     <section class="card" aria-labelledby="execution">
       <h2 id="execution">Execution</h2>
       <SettingRow

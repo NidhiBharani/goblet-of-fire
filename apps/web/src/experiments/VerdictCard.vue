@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import type { ComparisonMethod, ComparisonOutcome } from '@goblet/contracts';
 import { computed } from 'vue';
 import {
@@ -15,6 +16,7 @@ import VerdictBadge from './VerdictBadge.vue';
 const props = defineProps<{
   /** The label of the compared config. */
   label: string;
+  baseline: string;
   outcome: ComparisonOutcome;
   method: ComparisonMethod;
   nameOf: (config: string) => string;
@@ -24,6 +26,8 @@ const props = defineProps<{
   leftOut: { trials: number; recorded: Verdict } | undefined;
 }>();
 
+const pair = computed(() => [props.baseline, props.outcome.config].join(','));
+const evidence = computed(() => ({ pair: pair.value, main: 'true', 'counts-as': 'scored' }));
 const main = computed(() => props.outcome.main_tasks);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString('en')} ${value === 1 ? one : many}`;
@@ -65,52 +69,79 @@ const interval = computed(() => {
     <h2>{{ label }} against the baseline <VerdictBadge :verdict="outcome.verdict" /></h2>
     <slot />
     <p v-if="leftOut" class="notice">
-      {{ count(leftOut.trials, 'trial') }} awaiting diagnosis
-      {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict counts
-      {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures' }}:
+      <TrialsLink :filters="{ only: 'awaiting' }">{{ count(leftOut.trials, 'trial') }}</TrialsLink>
+      awaiting diagnosis {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict
+      counts {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures' }}:
       {{ verdictNames[leftOut.recorded] }}.
     </p>
     <div v-for="rule in outcome.stopped_by" :key="JSON.stringify(rule)" class="notice">
       <p>
-        <b>{{ describeRule(rule, nameOf) }}</b>
+        <b
+          ><TrialsLink :filters="{ pair, main: 'true' }">{{
+            describeRule(rule, nameOf)
+          }}</TrialsLink></b
+        >
       </p>
       <p>{{ rule.fix }}</p>
     </div>
     <p v-if="outcome.verdict === 'inconclusive' && main && main.largest_hidden_gap !== null">
       A difference of up to
-      {{ (100 * main.largest_hidden_gap).toLocaleString('en', { maximumFractionDigits: 1 }) }}
+      <TrialsLink :filters="{ ...evidence }">{{
+        (100 * main.largest_hidden_gap).toLocaleString('en', { maximumFractionDigits: 1 })
+      }}</TrialsLink>
       points could still be hidden.
     </p>
     <p v-if="outcome.verdict === 'same'">
       The whole interval lies inside the minimum difference<template
         v-if="minimumDifference !== null"
       >
-        of {{ count(minimumDifference, 'point') }}</template
+        of
+        <TrialsLink :filters="{ ...evidence }">{{
+          count(minimumDifference, 'point')
+        }}</TrialsLink></template
       >.
     </p>
     <template v-if="main && interval && failed">
       <dl class="figures">
         <div>
           <dt>Change</dt>
-          <dd>{{ showPoints(main.points) }} points</dd>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{ showPoints(main.points) }} points</TrialsLink>
+          </dd>
         </div>
         <div>
-          <dt>{{ interval.level }} interval</dt>
-          <dd>{{ interval.range }}</dd>
+          <dt>
+            <TrialsLink :filters="{ ...evidence }">{{ interval.level }} interval</TrialsLink>
+          </dt>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{ interval.range }}</TrialsLink>
+          </dd>
         </div>
         <div>
           <dt>Raw p-value</dt>
-          <dd>{{ showPValue(main.p_value) }}</dd>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{ showPValue(main.p_value) }}</TrialsLink>
+          </dd>
         </div>
         <div v-if="main.corrected_p_value !== null">
           <dt>Corrected p-value</dt>
-          <dd>{{ showPValue(main.corrected_p_value) }}</dd>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{
+              showPValue(main.corrected_p_value)
+            }}</TrialsLink>
+          </dd>
         </div>
         <div>
           <dt>Failed trials, main tasks</dt>
           <dd>
-            {{ failed.counts }}
-            <span v-if="failed.fewer" class="muted">{{ failed.fewer }}</span>
+            <TrialsLink :filters="{ pair, main: 'true', 'counts-as': 'failed' }">{{
+              failed.counts
+            }}</TrialsLink>
+            <span v-if="failed.fewer" class="muted"
+              ><TrialsLink :filters="{ pair, main: 'true', 'counts-as': 'failed' }">{{
+                failed.fewer
+              }}</TrialsLink></span
+            >
           </dd>
         </div>
       </dl>
@@ -118,7 +149,16 @@ const interval = computed(() => {
       <dl class="rates">
         <div v-for="{ name, kind, rate } in passRates" :key="kind">
           <dt>{{ name }}</dt>
-          <dd>{{ showPercent(rate) }}</dd>
+          <dd>
+            <TrialsLink
+              :filters="{
+                config: kind === 'baseline' ? baseline : outcome.config,
+                main: 'true',
+                'counts-as': 'scored',
+              }"
+              >{{ showPercent(rate) }}</TrialsLink
+            >
+          </dd>
           <div class="track" aria-hidden="true">
             <i :class="kind" :style="{ width: `${String(100 * rate)}%` }"></i>
           </div>
@@ -139,9 +179,16 @@ const interval = computed(() => {
         </div>
       </div>
       <p class="muted">
-        Paired permutation test on {{ count(main.tasks, 'main task') }}, Holm-corrected for
-        {{ count(method.comparisons, 'planned comparison') }}. Interval from
-        {{ method.resamples.toLocaleString('en') }} resamples of tasks and trials.
+        Paired permutation test on
+        <TrialsLink :filters="{ ...evidence }">{{ count(main.tasks, 'main task') }}</TrialsLink>,
+        Holm-corrected for
+        <TrialsLink :filters="{ ...evidence }">{{
+          count(method.comparisons, 'planned comparison')
+        }}</TrialsLink>. Interval from
+        <TrialsLink :filters="{ ...evidence }">{{
+          method.resamples.toLocaleString('en')
+        }}</TrialsLink>
+        resamples of tasks and trials.
       </p>
     </template>
   </section>
