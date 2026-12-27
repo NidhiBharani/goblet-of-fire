@@ -56,6 +56,7 @@ function text(value: unknown) {
 const partFor: Record<Kind, Part> = {
   model_entry: 'model',
   harness_build: 'harness',
+  adapter_map: 'harness',
   config: 'settings',
   profile: 'settings',
   skill: 'settings',
@@ -152,7 +153,8 @@ export function compare(a: SourceVersion, b: SourceVersion, answers: boolean) {
 }
 export function effect(kind: Kind, changes: PartDifference[], savedReplies = 0): Effect {
   if (changes.length) {
-    if (kind === 'config') return { kind: 'new_runs', savedReplies: 0, free: false };
+    if (kind === 'config' || kind === 'adapter_map')
+      return { kind: 'new_runs', savedReplies: 0, free: false };
     if (kind === 'task' && changes.some((d) => d.part === 'question'))
       return { kind: 'rerun_task', savedReplies: 0, free: false };
     if (kind === 'task' || kind === 'judge')
