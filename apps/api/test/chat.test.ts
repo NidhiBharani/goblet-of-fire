@@ -191,6 +191,15 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     reply: 'Second reply.',
   });
   expect((await live(house)).status).toBe(201);
+  const version = configVersionSchema.parse(
+    (await admin.call('GET', root + '/config-versions/' + house)).body,
+  );
+  const item = root + '/items/config/' + version.configId;
+  expect(await admin.call('POST', item + '/archive')).toMatchObject({
+    status: 409,
+    body: { message: expect.stringContaining('Make another config live') },
+  });
+
   expect((await send(app.key, { session: 'repeat' })).body).toMatchObject({
     reply: 'First reply.',
     config: { name: 'House config' },
@@ -204,6 +213,8 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     config: { name: 'Script tools' },
   });
   await live(saved);
+  expect((await admin.call('POST', item + '/archive')).status).toBe(201);
+  expect((await admin.call('POST', item + '/restore')).status).toBe(201);
   expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
     entries: containsRow({ action: 'config_made_live' }),
   });

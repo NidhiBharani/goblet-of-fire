@@ -183,6 +183,7 @@ export class LiveController {
   ) {
     const { projectId, agentId } = address;
     return this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR UPDATE`;
       const a = await agent(tx, projectId, agentId);
       const id = change.chatId
         ? await this.save(tx, address, change.chatId, caller)
