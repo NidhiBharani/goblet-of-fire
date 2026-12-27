@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { projectBudgetSchema } from '@goblet/api/experiment-options';
+import { defaultsSchema, projectBudgetSchema } from '@goblet/api/experiment-options';
 import { sayUsd } from '@goblet/api/plan-settings';
+import EarlierExperiments from './EarlierExperiments.vue';
 import AppNote from '../ui/AppNote.vue';
 import { modelSchema } from '@goblet/api/models';
 import LoadingState from '../ui/LoadingState.vue';
@@ -84,6 +85,37 @@ const {
   failure: noBudget,
   readAgain: refreshBudget,
 } = useAnswer(() => inProject('budget'), projectBudgetSchema);
+const { data: defaults } = useAnswer(() => inProject('defaults'), defaultsSchema);
+const projectBaseline = computed(() => {
+  const d = defaults.value;
+  if (!d?.harnessBuildId || !d.modelEntryId || d.problems.length) return;
+  return configVersions.value?.find((v) => {
+    if (v.harnessBuildId !== d.harnessBuildId || v.modelEntryId !== d.modelEntryId) return false;
+    // Each agent's own profiles are resolved to their versions when the config is created.
+    const profiles =
+      v.settings.profiles.mode === 'each_agents_own'
+        ? { mode: 'each_agents_own', versions: [] }
+        : v.settings.profiles;
+    return JSON.stringify({ ...v.settings, profiles }) === JSON.stringify(d.settings);
+  });
+});
+const changedBaseline = computed(() => {
+  const d = draft.value;
+  return (
+    d &&
+    projectBaseline.value &&
+    (d.plan.baselineId !== projectBaseline.value.versionId ||
+      d.configChanges.some((c) => c.configVersionId === d.plan.baselineId))
+  );
+});
+function resetBaseline() {
+  const id = projectBaseline.value?.versionId;
+  const d = draft.value;
+  if (!id || !d) return;
+  d.plan.baselineId = id;
+  d.plan.compared = d.plan.compared.filter((c) => c.configVersionId !== id);
+  d.configChanges = d.configChanges.filter((c) => c.configVersionId !== id);
+}
 const aboveBudget = computed(() => {
   const cap = draft.value?.plan.execution.spendingCap;
   const left = budget.value?.leftUsd;
@@ -228,6 +260,15 @@ const problem = computed(() =>
       </template>
       <template v-if="mayChange" #actions>
         <div class="page-actions">
+          <button
+            v-if="changedBaseline"
+            type="button"
+            class="link"
+            :disabled="busy"
+            @click="resetBaseline"
+          >
+            Changed · Reset baseline
+          </button>
           <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
           <button class="button" type="submit" form="draft" :disabled="busy || aboveBudget">
             Save draft
@@ -244,6 +285,11 @@ const problem = computed(() =>
         </div>
       </template>
     </ExperimentHead>
+    <EarlierExperiments
+      v-if="isDraft && experiment.follows"
+      :project-id
+      :earlier="experiment.earlierExperiments"
+    />
     <AppNote v-if="isDraft && drafts.unmatched.get(experimentId)?.length" tone="warn">
       <b>Saved setup · Unmatched items at creation</b>
       <p v-for="(item, i) in drafts.unmatched.get(experimentId)" :key="i">

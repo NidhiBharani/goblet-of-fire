@@ -246,6 +246,22 @@ function resetAll(): void {
     <section class="card" aria-labelledby="analysis">
       <h2 id="analysis">Analysis</h2>
       <JudgeSettings v-model="plan" :configs />
+      <button
+        v-if="
+          !defaults &&
+          basis.projectDefaults &&
+          (plan.analysis.judgeModelEntryId !== basis.projectDefaults.analysis.judgeModelEntryId ||
+            plan.analysis.rubricPassMark !== basis.projectDefaults.analysis.rubricPassMark)
+        "
+        class="link"
+        type="button"
+        @click="
+          plan.analysis.judgeModelEntryId = basis.projectDefaults.analysis.judgeModelEntryId;
+          plan.analysis.rubricPassMark = basis.projectDefaults.analysis.rubricPassMark;
+        "
+      >
+        Changed · Reset judge and pass mark
+      </button>
       <SettingRow setting="confidenceLevel" :review="review" @reset="reset('confidenceLevel')">
         <ChoiceButtons
           :choices="levels"

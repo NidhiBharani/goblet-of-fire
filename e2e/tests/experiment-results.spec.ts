@@ -159,6 +159,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Better');
+  await expect(page.getByRole('button', { name: 'Plan follow-up' })).toHaveCount(0);
   // Ten differences of +1 and one of 0: p = 4 / 2^11, and one comparison corrects nothing.
   await expect(figure(page, 'Change')).toHaveText('+90.9 points');
   await expect(figure(page, '90% interval')).toHaveText(/^\+\d+(\.\d)? to \+100 points$/);
@@ -678,4 +679,25 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await tabs.getByRole('link', { name: 'Results' }).click();
   await waitForVerdict(page);
   await expect(region(page, 'Verdict')).toContainText('Inconclusive');
+  await page.getByLabel('Gap to detect, points').fill('5');
+  await button('Plan follow-up').click();
+  await expect(page.getByLabel('Expected outcome')).toHaveValue('More steps have no effect.', {
+    timeout: 120000,
+  });
+  await expect(page.getByLabel('Trials per main task')).toHaveValue('1000');
+  await expect(page.getByText(/additional main tasks needed/).first()).toBeVisible();
+  await expect(region(page, 'Earlier experiments')).toContainText('Inconclusive');
+  const followUp = page.url();
+  await page.goto(followUp + '/report');
+  await expect(region(page, 'Earlier experiments')).toContainText('Equal outcomes');
+  await expect(region(page, 'Earlier experiments')).toContainText('Inconclusive');
+  await button('Sign out').click();
+  await signIn(page, 'decision maker');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  await page.goto(followUp);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Follow-up');
+  await expect(button('Build from grid')).toHaveCount(0);
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(button('Save setup')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Project settings' })).toHaveCount(0);
 });

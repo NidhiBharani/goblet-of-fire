@@ -35,6 +35,11 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await page.getByLabel('Name', { exact: true }).fill('Project values');
   await button('New experiment').click();
   await expect(page.getByLabel('Baseline', { exact: true })).not.toHaveValue('');
+  await page.getByLabel('Baseline', { exact: true }).selectOption({ index: 0 });
+  await button('Changed · Reset baseline').click();
+  await expect(
+    page.getByLabel('Baseline', { exact: true }).locator('option:checked'),
+  ).not.toHaveText('None chosen');
   const trials = page.getByLabel('Trials per main task');
   await expect(trials).toHaveValue('7');
   await trials.fill('8');
@@ -46,5 +51,20 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await expect(button('Save draft')).toBeDisabled();
   await expect(page.getByText(/exceeds the remaining project budget/)).toBeVisible();
   await page.getByLabel('Spending cap in dollars').fill('50');
-  await expect(button('Save draft')).toBeEnabled();
+  await button('Save draft').click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await link('Settings').click();
+  await page.getByLabel('Setup name').fill('Priced setup');
+  await button('Save setup').click();
+  await expect(page.getByText('Setup saved · Priced setup')).toBeVisible();
+  await link('Project settings').click();
+  await budget.getByLabel('Monthly budget in dollars').fill('25');
+  await button('Save budget').click();
+  await expect(budget).toContainText('$25.00 left');
+  await link('Experiments').click();
+  await page.getByLabel('Saved setup').selectOption({ label: 'Priced setup' });
+  await page.getByLabel('Name', { exact: true }).fill('Old cap');
+  await button('New experiment').click();
+  await expect(page.getByText(/Spending cap · Above the remaining project budget/)).toBeVisible();
+  await expect(button('Save draft')).toBeDisabled();
 });
