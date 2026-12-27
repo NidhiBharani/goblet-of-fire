@@ -2,7 +2,7 @@
 import { projectListSchema, projectSchema } from '@goblet/api/project';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { holds, readSession, useSession } from '../access/session';
+import { holds, readSession, useSession, useProject } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
@@ -16,6 +16,9 @@ import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 
+import ProjectBudget from './ProjectBudget.vue';
+import ExperimentDefaults from './ExperimentDefaults.vue';
+const project = useProject();
 const router = useRouter();
 const session = useSession();
 const {
@@ -58,11 +61,15 @@ function archive(id: string, restore: boolean) {
 </script>
 <template>
   <PageHead title="Project settings">
-    <span class="muted">Experiment limits and projects</span>
+    <span class="muted">Defaults, budget and limits for {{ project?.name }}</span>
     <template v-if="holds(session, 'project.manage')" #actions>
       <button class="button primary" @click="edit()">New project</button>
     </template>
   </PageHead>
+  <div v-if="project" :key="project.id" class="columns even">
+    <ExperimentDefaults v-if="holds(session, 'project.manage')" :project-id="project.id" />
+    <ProjectBudget v-if="holds(session, 'budget.manage')" :project-id="project.id" />
+  </div>
   <ExperimentLimitsCard />
   <AppCard v-if="holds(session, 'project.manage')" title="Projects">
     <ErrorNote v-if="readFailure || (!editing && failure)">{{ readFailure || failure }}</ErrorNote>
