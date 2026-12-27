@@ -1,5 +1,6 @@
 from typing import Literal
 
+import regex
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -68,3 +69,18 @@ def sample_size(request: SampleSizeRequest) -> SampleSizeResult:
 @app.post("/statistical-calibration")
 def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationResult:
     return statistical_calibration.calibrate(request)
+
+
+class Patterns(BaseModel):
+    patterns: list[str]
+
+
+@app.post("/patterns")
+def invalid_patterns(request: Patterns) -> list[int]:
+    invalid: list[int] = []
+    for i, pattern in enumerate(request.patterns):
+        try:
+            regex.compile(pattern)
+        except regex.error, OverflowError, RecursionError:
+            invalid.append(i)
+    return invalid
