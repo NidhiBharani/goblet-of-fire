@@ -14,6 +14,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   const navigation = page.getByRole('navigation', { name: 'Main' });
 
   await signIn(page, 'engineer');
+  await navigation.getByRole('link', { name: 'Configs' }).click();
   await expect(heading('Configs')).toBeVisible();
   await page.getByRole('link', { name: 'House config' }).click();
   await expect(heading('House config')).toBeVisible();

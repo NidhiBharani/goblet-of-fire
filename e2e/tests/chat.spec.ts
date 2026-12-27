@@ -17,6 +17,7 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   page,
 }) => {
   await signIn(page, 'engineer');
+  await link(page, 'Configs').click();
   const script = await configId(page, 'Script tools');
   const house = await configId(page, 'House config');
   const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
@@ -155,6 +156,7 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
   page,
 }) => {
   await signIn(page, 'decision maker');
+  await link(page, 'Configs').click();
   const version = await configId(page, 'Script tools');
   await link(page, 'Chat and API').press('Enter');
   await agentSelect(page).selectOption({ label: 'File analyst' });

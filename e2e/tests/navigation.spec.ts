@@ -1,9 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 
-test('the sidebar offers each role its screens and marks those still unavailable', async ({
-  page,
-}) => {
+test('the sidebar offers each role its screens', async ({ page }) => {
   const nav = page.getByRole('navigation', { name: 'Main' });
   for (const role of ['admin', 'engineer'] as const) {
     await signIn(page, role);
@@ -25,9 +23,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     ]) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
-    for (const label of ['Dashboard']) {
-      await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
-    }
+    await expect(nav.getByRole('link', { name: 'Dashboard' })).toBeVisible();
     for (const label of ['Reviews', 'Project settings', 'Setup']) {
       const item = nav.getByText(label, { exact: true });
       if (role === 'engineer') await expect(item).toHaveCount(0);
@@ -146,4 +142,36 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await expect(page.getByText('No matching changes')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(main.getByRole('table').first()).toBeVisible();
+});
+
+test('first use offers the demo and a next step after a dashboard retry', async ({ page }) => {
+  await signIn(page, 'admin');
+  await page.getByRole('navigation', { name: 'Main' }).waitFor();
+  const created = await page.request.post('/api/projects', { data: { name: 'Dashboard project' } });
+  const project: unknown = await created.json();
+  if (
+    !project ||
+    typeof project !== 'object' ||
+    !('id' in project) ||
+    typeof project.id !== 'string'
+  )
+    throw new Error('Missing project');
+  const root = '/projects/' + project.id;
+  try {
+    await page.route(
+      '**/api' + root + '/dashboard?*',
+      async (route) => {
+        await expect(page.getByText('Loading dashboard…')).toBeVisible();
+        await route.fulfill({ status: 400, json: { message: 'Unavailable' } });
+      },
+      { times: 1 },
+    );
+    await page.goto(root + '/dashboard');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('No budget set')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Plan an experiment' })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Explore the demo/ })).toBeVisible();
+  } finally {
+    await page.request.post('/api' + root + '/archive');
+  }
 });

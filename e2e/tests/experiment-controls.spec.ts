@@ -30,7 +30,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Controlled run');
   await page.getByRole('button', { name: 'Create draft' }).click();
-  const configs = region('Configs');
+  const configs = region('Dashboard');
   await configs.getByLabel('Baseline').selectOption('Script tools, version 1');
   await configs.getByRole('button', { name: 'Add config' }).click();
   await configs.getByLabel('Config version').selectOption('Script comparison, version 1');
@@ -78,7 +78,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
 
   await button('Sign out').click();
   await signIn(page, 'second engineer');
-  await expect(page.getByRole('heading', { level: 1, name: 'Configs' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await page.goto(address);
   await expect(badge('Paused')).toBeVisible();
   await expect(region('Event log')).toContainText('Paused');
@@ -87,7 +87,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   }
   await button('Sign out').click();
   await signIn(page, 'engineer');
-  await expect(page.getByRole('heading', { level: 1, name: 'Configs' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dashboard' })).toBeVisible();
   await page.goto(address);
   // Nothing went on meanwhile.
   await expect(badge('Paused')).toBeVisible();

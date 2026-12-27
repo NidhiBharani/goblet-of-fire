@@ -52,6 +52,8 @@ export function holds(
 }
 
 export function projectHome(session: SessionAnswer, id: string): string {
+  if (holds(session, 'experiment.view', id) && !holds(session, 'status.view'))
+    return `/projects/${id}/dashboard`;
   if (holds(session, 'config.view', id)) return `/projects/${id}/configs`;
   if (holds(session, 'task.view', id)) return `/projects/${id}/tasks`;
   return '/permission-required';
