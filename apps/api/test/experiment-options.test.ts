@@ -29,7 +29,7 @@ afterAll(async () => {
 
 const small = { main: ['Recall 01, second model only'] };
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { configVersionListSchema } from '../src/configs/config.schema.js';
+import { harnessBuildListSchema, configVersionListSchema } from '../src/configs/config.schema.js';
 import { gridAnswerSchema } from '../src/experiments/options.schema.js';
 
 const path = () => `/api/projects/${project}`;
@@ -42,9 +42,18 @@ test('a grid previews without writing, excludes the baseline and invalid values 
   const base = before.find((v) => v.versionId === plan.baselineId);
   if (!base) throw new Error('Missing baseline');
   const models = [...new Set(before.map((v) => v.modelEntryId))].slice(0, 2);
+  const builds = harnessBuildListSchema
+    .parse((await engineer.call('GET', '/api/harness-builds')).body)
+    .filter((b) => b.name === base.harness.name);
+  expect(builds.length).toBeGreaterThan(1);
+  expect(models).toHaveLength(2);
+  const prices = Object.fromEntries(
+    models.map((id) => [id, { inputUsdPerMillion: 1, outputUsdPerMillion: 5 }]),
+  );
+  await engineer.call('PUT', address, { name: 'Grid', plan: { ...plan, prices } });
   const grid = {
     baselineId: base.versionId,
-    harnessBuildIds: [base.harnessBuildId],
+    harnessBuildIds: builds.map((b) => b.id),
     modelEntryIds: models,
     settings: { stepBudget: [base.settings.stepBudget, 41, 42, -1] },
   };
@@ -53,12 +62,13 @@ test('a grid previews without writing, excludes the baseline and invalid values 
   const preview = await apply('/preview');
   expect(preview.leftOut.some((c) => c.reason.includes('baseline'))).toBe(true);
   expect(preview.leftOut.filter((c) => c.composition.settings.stepBudget === -1)).toHaveLength(
-    models.length,
+    models.length * builds.length,
   );
-  expect(preview.trials).toBe(models.length * 3);
+  expect(preview.trials).toBe(models.length * builds.length * 3);
+  expect(preview.estimate.costUsd).toBeCloseTo(1.2);
   expect(preview.configs.some((c) => c.configVersionId === null)).toBe(true);
   expect(await versions()).toEqual(before);
-  expect((await readExperiment(engineer, address)).plan).toEqual(plan);
+  expect((await readExperiment(engineer, address)).plan).toEqual({ ...plan, prices });
   const made = await apply();
   expect(made.estimate.costUsd).toBe(preview.estimate.costUsd);
   expect((await apply()).configs).toEqual(made.configs);
