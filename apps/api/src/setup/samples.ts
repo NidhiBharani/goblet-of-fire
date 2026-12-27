@@ -29,7 +29,7 @@ export async function installSamples(
   for (const key of missing) {
     const item = await readTaskFolder(
       key,
-      groups.get(key) ?? new Map(),
+      groups.get(key) ?? new Map<string, string>(),
       agents,
       settings.gradingUrl,
       problems,

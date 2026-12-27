@@ -17,7 +17,12 @@ beforeAll(async () => {
     .parse((await platform.admin.call('GET', '/api/judges')).body);
   const modelEntryId = judges.find((m) => m.name === 'deepseek-v4-pro')?.modelEntryId;
   expect(
-    (await platform.admin.call('PUT', '/api/model-assignments/judge', { modelEntryId })).status,
+    (
+      await platform.admin.call('PUT', '/api/model-assignments/judge', {
+        modelEntryId,
+        reason: 'Validate the sample replies',
+      })
+    ).status,
   ).toBe(200);
 });
 afterAll(async () => {

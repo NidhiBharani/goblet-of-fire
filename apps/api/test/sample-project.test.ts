@@ -109,7 +109,7 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       }
       for (const check of version.checks)
         if (check.type === 'final_answer_equals')
-          expect(version.sessions.at(-1)?.prompt).not.toContain(String(check.expected));
+          expect(version.sessions.at(-1)?.prompt).not.toContain(z.string().parse(check.expected));
       if (version.criteria.length) {
         expect(version.answer?.goodReplies.length).toBeGreaterThan(0);
         expect(version.answer?.badReplies.length).toBeGreaterThan(0);
