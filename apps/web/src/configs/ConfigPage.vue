@@ -48,12 +48,19 @@ const base = computed(() =>
       >
       <span class="muted">Version {{ config.number }}</span>
       <template #actions
-        ><RouterLink
-          v-if="holds(session, 'config.edit', projectId) && version"
-          class="button primary"
-          :to="path + '/edit'"
-          >New version</RouterLink
-        ></template
+        ><div class="page-actions">
+          <RouterLink
+            v-if="holds(session, 'chat.use', projectId)"
+            class="button"
+            :to="{ path: `/projects/${projectId}/chat`, query: { config: versionId } }"
+            >Test in chat</RouterLink
+          ><RouterLink
+            v-if="holds(session, 'config.edit', projectId) && version"
+            class="button primary"
+            :to="path + '/edit'"
+            >New version</RouterLink
+          >
+        </div></template
       >
     </PageHead>
     <PageTabs label="Config"

@@ -25,8 +25,8 @@ function send() {
 
 <template>
   <form :aria-label="label" @submit.prevent="send">
-    <FormField v-slot="{ field }" :label="label" :hint="hint">
-      <div class="line">
+    <FormField :label="label" :hint="hint">
+      <template #default="{ field }">
         <input
           v-bind="field"
           v-model.number="typed"
@@ -35,20 +35,10 @@ function send() {
           :min="min"
           :step="step"
         />
+      </template>
+      <template #action>
         <button class="button" type="submit" :disabled="busy">Update</button>
-      </div>
+      </template>
     </FormField>
   </form>
 </template>
-
-<style scoped>
-.line {
-  display: flex;
-  gap: 8px;
-}
-
-input {
-  flex: 1;
-  min-width: 0;
-}
-</style>

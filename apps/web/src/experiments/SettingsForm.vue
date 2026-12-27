@@ -6,6 +6,7 @@ import type { PlanReview } from '@goblet/api/plan-review';
 import {
   groupingNames,
   resetSettings,
+  sayUsd,
   withTasks,
   type SettingName,
   type SettingsBasis,
@@ -18,15 +19,19 @@ import AppNote from '../ui/AppNote.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
 import JudgeSettings from './JudgeSettings.vue';
 import SpendingCapField from './SpendingCapField.vue';
+import SettingGroup from './SettingGroup.vue';
 import SettingRow from './SettingRow.vue';
 
-/** The settings of one experiment, in groups. */
+/** The settings of one experiment, in groups, or those a project starts each one with. */
 const props = defineProps<{
+  /** Set for the defaults of a project: the groups open one at a time and nothing is reset. */
   defaults?: boolean;
   configs: ConfigVersionAnswer[];
   basis: Omit<SettingsBasis, 'tasks'> & { tasks: TaskVersionSummary[] };
   limits: LimitsInForce;
   review: PlanReview;
+  /** What is left of the project budget, if it has one. */
+  budgetLeftUsd?: number | null | undefined;
 }>();
 const plan = defineModel<Plan>('plan', { required: true });
 
@@ -109,6 +114,10 @@ function mostOf(limit: (typeof numberLimits)[number]): string {
   return `At most ${limits[limit].toLocaleString('en')}, set by ${whoSet(lastSet, limit)}`;
 }
 
+const capHint = computed(() =>
+  props.budgetLeftUsd == null ? undefined : `${sayUsd(props.budgetLeftUsd)} left in project budget`,
+);
+
 /** The admin's list, and what the experiment has that is no longer on it. */
 const addressChoices = computed(() =>
   [...new Set([...props.limits.limits.addresses, ...plan.value.execution.addresses])].sort(),
@@ -124,14 +133,14 @@ function resetAll(): void {
 </script>
 
 <template>
-  <div :class="defaults ? 'stack' : 'columns even'">
-    <div class="column">
-      <AppCard title="Trials and tasks">
+  <div :class="defaults ? 'rows' : 'columns even'">
+    <div :class="{ column: !defaults }">
+      <AppCard v-if="!defaults" title="Trials and tasks">
         <div>
           <SettingRow
-            v-if="!defaults"
             setting="tasksUsed"
             :review="review"
+            :bare="defaults"
             @reset="reset('tasksUsed')"
           >
             <span v-if="plan.agentIds.length === 0" class="muted">No agent chosen</span>
@@ -141,6 +150,7 @@ function resetAll(): void {
             v-slot="{ labelledBy }"
             setting="trialsPerMainTask"
             :review="review"
+            :bare="defaults"
             @reset="reset('trialsPerMainTask')"
           >
             <input
@@ -156,6 +166,7 @@ function resetAll(): void {
             v-slot="{ labelledBy }"
             setting="trialsPerOtherTask"
             :review="review"
+            :bare="defaults"
             @reset="reset('trialsPerOtherTask')"
           >
             <input
@@ -169,27 +180,19 @@ function resetAll(): void {
           </SettingRow>
         </div>
       </AppCard>
-      <AppCard title="Analysis">
+      <SettingGroup title="Analysis" :folded="defaults">
         <div>
-          <JudgeSettings v-model="plan" :configs />
-          <button
-            v-if="
-              !defaults &&
-              basis.projectDefaults &&
-              (plan.analysis.judgeModelEntryId !==
-                basis.projectDefaults.analysis.judgeModelEntryId ||
-                plan.analysis.rubricPassMark !== basis.projectDefaults.analysis.rubricPassMark)
-            "
-            class="link"
-            type="button"
-            @click="
-              plan.analysis.judgeModelEntryId = basis.projectDefaults.analysis.judgeModelEntryId;
-              plan.analysis.rubricPassMark = basis.projectDefaults.analysis.rubricPassMark;
-            "
+          <JudgeSettings
+            v-model="plan"
+            :configs
+            :project-defaults="defaults ? undefined : basis.projectDefaults?.analysis"
+          />
+          <SettingRow
+            setting="confidenceLevel"
+            :review="review"
+            :bare="defaults"
+            @reset="reset('confidenceLevel')"
           >
-            Changed · Reset judge and pass mark
-          </button>
-          <SettingRow setting="confidenceLevel" :review="review" @reset="reset('confidenceLevel')">
             <ChoiceButtons
               :choices="levels"
               :chosen="plan.analysis.confidenceLevel"
@@ -202,6 +205,7 @@ function resetAll(): void {
             unit="points"
             hint="0 counts every difference"
             :review="review"
+            :bare="defaults"
             @reset="reset('minimumDifference')"
           >
             <input
@@ -220,6 +224,7 @@ function resetAll(): void {
             unit="%"
             hint="Above it a config gets no verdict"
             :review="review"
+            :bare="defaults"
             @reset="reset('maximumUnscored')"
           >
             <input
@@ -232,7 +237,7 @@ function resetAll(): void {
               :aria-labelledby="labelledBy"
             />
           </SettingRow>
-          <SettingRow setting="groupBy" :review="review" @reset="reset('groupBy')">
+          <SettingRow setting="groupBy" :review="review" :bare="defaults" @reset="reset('groupBy')">
             <ChoiceButtons
               :choices="groupings"
               :chosen="plan.analysis.groupBy"
@@ -240,17 +245,27 @@ function resetAll(): void {
             />
           </SettingRow>
         </div>
-      </AppCard>
+      </SettingGroup>
       <AppCard v-if="!defaults" title="Inspection">
         <div>
-          <SettingRow setting="traceDetail" :review="review" @reset="reset('traceDetail')">
+          <SettingRow
+            setting="traceDetail"
+            :review="review"
+            :bare="defaults"
+            @reset="reset('traceDetail')"
+          >
             <ChoiceButtons
               :choices="traceDetails"
               :chosen="plan.inspection.traceDetail"
               @choose="plan.inspection.traceDetail = $event"
             />
           </SettingRow>
-          <SettingRow setting="retainedFiles" :review="review" @reset="reset('retainedFiles')">
+          <SettingRow
+            setting="retainedFiles"
+            :review="review"
+            :bare="defaults"
+            @reset="reset('retainedFiles')"
+          >
             <ChoiceButtons
               :choices="retainedFiles"
               :chosen="plan.inspection.retainedFiles"
@@ -261,6 +276,7 @@ function resetAll(): void {
             setting="suggestFailureCauses"
             hint="A person assigns the cause"
             :review="review"
+            :bare="defaults"
             @reset="reset('suggestFailureCauses')"
           >
             <ChoiceButtons
@@ -272,7 +288,7 @@ function resetAll(): void {
         </div>
       </AppCard>
     </div>
-    <AppCard title="Execution">
+    <SettingGroup title="Execution" :folded="defaults">
       <div>
         <SettingRow
           v-for="{ setting, unit, limit, min, max, step } in amounts"
@@ -282,6 +298,7 @@ function resetAll(): void {
           :unit="unit"
           :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
           :review="review"
+          :bare="defaults"
           @reset="reset(setting)"
         >
           <input
@@ -294,13 +311,20 @@ function resetAll(): void {
             :aria-labelledby="labelledBy"
           />
         </SettingRow>
-        <SettingRow setting="spendingCap" :review="review" @reset="reset('spendingCap')">
+        <SettingRow
+          setting="spendingCap"
+          :hint="capHint"
+          :review="review"
+          :bare="defaults"
+          @reset="reset('spendingCap')"
+        >
           <SpendingCapField v-model="plan.execution.spendingCap" />
         </SettingRow>
         <SettingRow
           setting="addresses"
           :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
           :review="review"
+          :bare="defaults"
           @reset="reset('addresses')"
         >
           <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
@@ -312,7 +336,7 @@ function resetAll(): void {
           </div>
         </SettingRow>
       </div>
-    </AppCard>
+    </SettingGroup>
   </div>
   <AppNote v-if="review.limitations.length > 0" tone="warn" role="region" aria-label="Limitations">
     <b>Less strict than the default.</b> Listed as a limitation on the report.
@@ -320,7 +344,7 @@ function resetAll(): void {
       <li v-for="limitation in review.limitations" :key="limitation">{{ limitation }}</li>
     </ul>
   </AppNote>
-  <div>
+  <div v-if="!defaults">
     <button
       class="button"
       type="button"

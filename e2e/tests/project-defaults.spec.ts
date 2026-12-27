@@ -18,12 +18,12 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await button('Save budget').click();
   await expect(budget).toContainText('$50.00 left');
   await expect(budget).toContainText('Alert at $40.00');
-  await expect(budget).toContainText('Model test');
-  await expect(budget).toContainText(/\d{4}-\d{2} UTC/);
+  await expect(budget).toContainText('model tests');
+  await expect(budget).toContainText(/[A-Z][a-z]+ \d{4}, UTC/);
   const defaults = page.getByRole('region', { name: 'Experiment defaults' });
   await defaults.getByLabel('Model', { exact: true }).selectOption({ label: 'deepseek-v4-pro' });
   await button('Save defaults').click();
-  await expect(defaults).toContainText('Invalid default');
+  await expect(defaults).toContainText('cannot be used');
   await defaults.getByLabel('Harness build').selectOption({ index: 1 });
   await defaults.getByRole('spinbutton', { name: 'Trials per main task' }).fill('7');
   await page.getByLabel('Starting mode').selectOption('human_only');
@@ -37,7 +37,7 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await button('Create draft').click();
   await expect(page.getByLabel('Baseline', { exact: true })).not.toHaveValue('');
   await page.getByLabel('Baseline', { exact: true }).selectOption({ index: 0 });
-  await button('Changed · Reset baseline').click();
+  await button('Reset baseline').click();
   await expect(
     page.getByLabel('Baseline', { exact: true }).locator('option:checked'),
   ).not.toHaveText('None chosen');
@@ -46,7 +46,9 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await trials.fill('8');
   await button('Changed · Reset to 7').click();
   await expect(trials).toHaveValue('7');
-  await expect(page.getByText(/Project budget ·/)).toContainText('$50.00 left');
+  await expect(page.getByRole('region', { name: 'Cost estimate' })).toContainText(
+    '$50.00 left in project budget',
+  );
   await page.getByLabel('Cap unit').selectOption('usd');
   await page.getByLabel('Spending cap in dollars').fill('51');
   await expect(button('Save draft')).toBeDisabled();
@@ -67,6 +69,6 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await page.getByLabel('Saved setup').selectOption({ label: 'Priced setup' });
   await page.getByLabel('Name', { exact: true }).fill('Old cap');
   await button('Create draft').click();
-  await expect(page.getByText(/Spending cap · Above the remaining project budget/)).toBeVisible();
+  await expect(page.getByText(/Spending cap: Above the remaining project budget/)).toBeVisible();
   await expect(button('Save draft')).toBeDisabled();
 });

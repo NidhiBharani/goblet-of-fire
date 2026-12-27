@@ -19,6 +19,9 @@ export function sayDuration(seconds: number): string {
   );
 }
 
+/** A time left is a guess, so it is told to the minute. */
+export const sayMinutes = (ms: number) => sayDuration(Math.max(1, Math.ceil(ms / 60_000)) * 60);
+
 export const sourceWords: Record<Estimate['configs'][number]['source'], string> = {
   'platform default': 'Platform default',
   'earlier trials': 'Average of earlier trials',

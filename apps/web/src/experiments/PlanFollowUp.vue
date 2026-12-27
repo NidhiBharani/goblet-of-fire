@@ -5,9 +5,11 @@ import { useRouter } from 'vue-router';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import AppCard from '../ui/AppCard.vue';
-import FormField from '../ui/FormField.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 
+/** A new experiment on a question this one left open. Nothing is added to this one. */
 const props = defineProps<{ address: string; projectId: string }>();
 const gap = ref<number>();
 const router = useRouter();
@@ -29,23 +31,28 @@ function plan() {
 <template>
   <AppCard title="Follow-up experiment">
     <p>
-      The sample size planner sizes a new draft for the same question. The report lists every
-      earlier experiment and its verdicts.
+      A follow-up is a new draft on the same question, with as many tasks and trials as the gap
+      needs. Its report lists every earlier experiment and its verdicts.
     </p>
-    <form class="page-actions" @submit.prevent="plan">
-      <FormField label="Gap to detect, points" v-slot="{ field }">
-        <input
-          v-bind="field"
-          type="number"
-          min="0.000001"
-          max="100"
-          step="any"
-          required
-          v-model.number="gap"
-        />
+    <form @submit.prevent="plan">
+      <FormField label="Gap to detect, points" hint="A smaller gap needs more main tasks.">
+        <template #default="{ field }">
+          <input
+            v-bind="field"
+            v-model.number="gap"
+            type="number"
+            min="0.000001"
+            max="100"
+            step="any"
+            required
+          />
+        </template>
+        <template #action>
+          <button class="button" :disabled="busy">Plan follow-up</button>
+        </template>
       </FormField>
-      <button class="button" :disabled="busy">Plan follow-up</button>
     </form>
+    <LoadingState v-if="busy">Working out the sample size. This can take a minute.</LoadingState>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   </AppCard>
 </template>
