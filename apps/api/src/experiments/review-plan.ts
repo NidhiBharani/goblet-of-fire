@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { configParts, differencesBetween } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { Plan } from './plan.js';
+import { reviewSettings, settingsReviewSchema, type PlannableTask } from './settings.js';
 
 /** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
 const MAIN_TASKS_FOR_A_VERDICT = 10;
@@ -22,7 +23,7 @@ const readinessSchema = z.object({
 });
 export type ReadinessItem = z.infer<typeof readinessSchema>;
 
-export const planReviewSchema = z.object({
+export const planReviewSchema = settingsReviewSchema.extend({
   /** The baseline and the compared configs. */
   configCount: z.number(),
   mainTaskCount: z.number(),
@@ -40,12 +41,13 @@ export type PlanReview = z.infer<typeof planReviewSchema>;
 export interface PlanParts {
   configVersions: ConfigVersionAnswer[];
   agents: { id: string; name: string }[];
-  tasks: { versionId: string; agent: { id: string } }[];
+  tasks: PlannableTask[];
 }
 
 /**
- * Works out what a plan comes to: its size, what each config changes and what it still lacks. The
- * API and the plan's page both use it, so an unsaved plan reads as it will once it is saved.
+ * Works out what a plan comes to: its size, what each config changes, how it is set and what it
+ * still lacks. The API and the experiment's pages both use it, so an unsaved plan reads as it will
+ * once it is saved.
  */
 export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   const configCount = plan.compared.length + (plan.baselineId === null ? 0 : 1);
@@ -54,6 +56,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   const { main, other } = plan.trialsPerTask;
   const readiness = checkReadiness(plan, parts, mainTaskCount);
   return {
+    ...reviewSettings(plan, parts.tasks),
     configCount,
     mainTaskCount,
     otherTaskCount,

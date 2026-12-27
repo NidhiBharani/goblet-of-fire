@@ -63,21 +63,29 @@ export class Experiments {
 
   private async readParts({ baselineId, compared, agentIds, tasks }: Plan): Promise<PlanParts> {
     const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, taskVersions] = await Promise.all([
+    const [configVersions, agents, storedTasks] = await Promise.all([
       readConfigVersions(this.database, { id: { in: configVersionIds } }),
       this.database.agent.findMany({
         where: { id: { in: agentIds } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
-      this.database.taskVersion.findMany({
-        where: { id: { in: tasks.map(({ taskVersionId }) => taskVersionId) } },
-        select: { id: true, task: { select: { agentId: true } } },
+      this.database.task.findMany({
+        where: { agentId: { in: agentIds } },
+        select: {
+          agentId: true,
+          versions: { select: { id: true }, orderBy: { number: 'desc' } },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
     ]);
+    const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
     return {
       configVersions,
       agents,
-      tasks: taskVersions.map(({ id, task }) => ({ versionId: id, agent: { id: task.agentId } })),
+      tasks: storedTasks.flatMap(({ agentId, versions }) => {
+        const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
+        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
+      }),
     };
   }
 
