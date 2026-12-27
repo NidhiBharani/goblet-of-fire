@@ -10,7 +10,7 @@ import { officialFigures, officialScore, storedResults } from '../judge/score-ve
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { configSettingsSchema, type ConfigVersionAnswer } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
 import {
   BadRequestException,
@@ -57,7 +57,14 @@ import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import { emptyPlan, planSchema, spendingCapSchema, type Execution, type Plan } from './plan.js';
+import {
+  emptyPlan,
+  nowComparing,
+  planSchema,
+  spendingCapSchema,
+  type Execution,
+  type Plan,
+} from './plan.js';
 import {
   readStoredCalibration,
   type StatisticalCalibrationAnswer,
@@ -75,10 +82,17 @@ import type {
 import { readValidity } from './validity.js';
 import type { Validity } from './validity.schema.js';
 import { variableOf } from './presets.js';
-import { labels, unfinished, planReviews } from '../reviews/labels.js';
+import type { ReviewLabel } from '../reviews/label.schema.js';
+import { labels, planReviews, reviewed, unfinished } from '../reviews/labels.js';
 import { previewRepeat } from './preview-repeat.js';
 import { previewCopy } from './preview-copy.js';
-import { describeComparison, isObstacle, reviewPlan, type PlanParts } from './review-plan.js';
+import {
+  describeComparison,
+  isObstacle,
+  reviewPlan,
+  type PlanParts,
+  type ReadinessItem,
+} from './review-plan.js';
 import { tasksToPlan } from './settings.js';
 import { takeNewerTasks } from './take-newer-tasks.js';
 import type { RunEvent } from './run-event.schema.js';
@@ -504,23 +518,11 @@ export class Experiments {
           isDraft: lock === null,
         });
         const review = reviewPlan(plan, parts);
-        if (!lock) {
-          const policy = await planReviews(transaction, projectId, plan.tasks);
-          if (policy.blocked) {
-            review.ready = false;
-            review.readiness.push({ state: 'missing', text: policy.message });
-          }
-          const { required, judge, limitations } = await planJudge(transaction, plan);
-          if (policy.warn) limitations.push(policy.message);
-          for (const text of limitations) review.readiness.push({ state: 'warning', text });
-          review.limitations.push(...limitations);
-          if (required && !judge?.eligible) {
-            review.ready = false;
-            review.readiness.push({
-              state: 'blocked',
-              text: 'A rubric needs an eligible, calibrated judge.',
-            });
-          }
+        const saved = lock ? null : await checkSaved(transaction, projectId, plan);
+        if (saved) {
+          review.readiness.push(...saved.checks);
+          review.ready &&= !saved.checks.some(isObstacle);
+          review.limitations.push(...saved.limitations);
         } else {
           const locked = await transaction.scoreVersion.findUnique({
             where: { experimentId_number: { experimentId: id, number: 1 } },
@@ -540,6 +542,7 @@ export class Experiments {
           executionDefaults: parts.executionDefaults,
           projectDefaults: parts.projectDefaults ?? null,
           review,
+          savedChecks: saved?.checks ?? [],
           estimate,
           trialAverages,
           budget,
@@ -812,11 +815,14 @@ export class Experiments {
       }
       refuseInvalid(reasons);
       const madeFrom = await saveConfigChanges(transaction, configChanges, savedById);
+      const versions = await readConfigVersions(transaction, {
+        id: { in: [...madeFrom].flat() },
+      });
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
         data: {
           name,
-          plan: toJson(withVersions(plan, madeFrom)),
+          plan: toJson(withVersions(plan, madeFrom, versions)),
           variable: variableOf(plan.presets),
         },
       });
@@ -925,8 +931,9 @@ export class Experiments {
     if (plan.tasks.some((t) => !set?.taskVersionIds.includes(t.taskVersionId)))
       throw new ConflictException('Choose tasks from one published version.');
     if (ready && trialCount <= MOST_TRIALS) return;
+    readiness.push(...(await checkSaved(database, projectId, plan)).checks);
     const reasons = [
-      ...readiness.filter(isObstacle).map(({ text }) => `${text}.`),
+      ...readiness.filter(isObstacle).map(({ text }) => (text.endsWith('.') ? text : `${text}.`)),
       ...(trialCount > MOST_TRIALS
         ? [
             `It has ${trialCount.toLocaleString('en')} trials, and at most ${MOST_TRIALS.toLocaleString('en')} can start at once.`,
@@ -939,6 +946,46 @@ export class Experiments {
       readiness,
     });
   }
+}
+
+/** What a page cannot say of a plan by itself: how its tasks were reviewed, and its judge. */
+async function checkSaved(
+  database: Prisma.TransactionClient,
+  projectId: string,
+  plan: Plan,
+): Promise<{ checks: ReadinessItem[]; limitations: string[] }> {
+  const { reviews, blocked, warn, message } = await planReviews(database, projectId, plan.tasks);
+  const { required, judge, limitations } = await planJudge(database, plan);
+  if (warn) limitations.push(message);
+  const checks: ReadinessItem[] = [];
+  if (blocked) checks.push({ state: 'missing', text: message });
+  else if (reviews.length > 0 && !warn) checks.push(countReviews(reviews.map((t) => t.review)));
+  checks.push(...limitations.map((text) => ({ state: 'warning' as const, text })));
+  if (required && !judge?.eligible) {
+    checks.push({ state: 'blocked', text: 'A rubric needs an eligible, calibrated judge.' });
+  }
+  return { checks, limitations };
+}
+
+/** Under a policy that only records an unfinished review, it is still said here. */
+function countReviews(reviews: ReviewLabel[]): ReadinessItem {
+  const done = reviews.filter(reviewed).length;
+  const pending = reviews.filter(unfinished).length;
+  const without = reviews.length - done - pending;
+  const parts: [number, string][] = [
+    [done, 'reviewed'],
+    [without, 'set to no review'],
+    [pending, 'not finished'],
+  ];
+  // The first says what is counted, as in "31 tasks reviewed, 1 set to no review".
+  const text = parts
+    .filter(([count]) => count > 0)
+    .map(([count, how], index) => {
+      const noun = index > 0 ? '' : count === 1 ? ' task' : ' tasks';
+      return `${String(count)}${noun} ${how}`;
+    })
+    .join(', ');
+  return { state: pending > 0 ? 'warning' : 'ready', text };
 }
 
 /** All that a plan of a project can name, with every version of every task. */
@@ -979,14 +1026,18 @@ function derivedName(kind: 'Copy' | 'Repeat', name: string): string {
 }
 
 /** The plan with each config version that a new one was made from replaced by it. */
-function withVersions(plan: Plan, madeFrom: Map<string, string>): Plan {
-  const current = (id: string) => madeFrom.get(id) ?? id;
+function withVersions(
+  plan: Plan,
+  madeFrom: Map<string, string>,
+  versions: ConfigVersionAnswer[],
+): Plan {
+  const versionOf = (id?: string | null) => versions.find(({ versionId }) => versionId === id);
   return {
     ...plan,
-    baselineId: plan.baselineId === null ? null : current(plan.baselineId),
-    compared: plan.compared.map((one) => ({
-      ...one,
-      configVersionId: current(one.configVersionId),
-    })),
+    baselineId: madeFrom.get(plan.baselineId ?? '') ?? plan.baselineId,
+    compared: plan.compared.map((one) => {
+      const made = versionOf(madeFrom.get(one.configVersionId));
+      return made ? nowComparing(one, versionOf(one.configVersionId), made) : one;
+    }),
   };
 }

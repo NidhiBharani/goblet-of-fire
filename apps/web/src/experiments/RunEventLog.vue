@@ -78,7 +78,7 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
 
 <template>
   <AppCard title="Event log">
-    <DataTable :min-width="520">
+    <DataTable class="events" :max-rows="10">
       <thead>
         <tr>
           <th scope="col">Time</th>
@@ -94,7 +94,7 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
               showDayAndTime(event.at)
             }}</time>
           </th>
-          <td>
+          <td class="event">
             <StateBadge v-bind="looks[event.type]">{{ runEventNames[event.type] }}</StateBadge>
           </td>
           <td>
@@ -116,12 +116,49 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
 </template>
 
 <style scoped>
-th:first-child {
-  width: 118px;
+/* A detail names a trial and gives a reason, in two lines at most beside a budget. */
+.events {
+  --lines: 2;
+}
+
+th:first-child,
+.event {
   white-space: nowrap;
 }
 
-th:nth-child(2) {
-  width: 238px;
+/* The time and the event are as wide as they need, and the detail has the rest. */
+@media (min-width: 861px) {
+  th:first-child,
+  .event {
+    width: 1px;
+  }
+}
+
+/* On a phone the detail stands under its event. */
+@media (max-width: 860px) {
+  .events :deep(table),
+  tbody {
+    display: block;
+  }
+
+  thead {
+    display: none;
+  }
+
+  tbody > tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    padding: 7px 10px;
+  }
+
+  .events tbody > tr > * {
+    padding: 0 10px 0 0;
+  }
+
+  .events tbody > tr > :last-child {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
 }
 </style>
