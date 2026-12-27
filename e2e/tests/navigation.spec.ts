@@ -96,7 +96,10 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
       },
     }),
   );
-  await page.route('**/api/projects/review/tasks', (route) => route.fulfill({ json: [] }));
+  // The API knows no such session. An answer of its own would send the person to sign in.
+  for (const read of ['projects/review/tasks', 'projects/review/task-sets', 'access-contacts']) {
+    await page.route('**/api/' + read, (route) => route.fulfill({ json: [] }));
+  }
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
