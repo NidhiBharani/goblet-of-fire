@@ -56,6 +56,10 @@ export type Check =
 export type StoppingRule =
   TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned;
 /**
+ * One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.
+ */
+export type MeanPassRate = KnownPassRate | MissingPassRate;
+/**
  * A figure with its interval, or why there is none.
  */
 export type SecondaryFigure = KnownFigure | MissingFigure;
@@ -625,7 +629,7 @@ export interface ComparisonResult {
    */
   comparisons: ComparisonOutcome[];
   /**
-   * The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.
+   * The pass rate and the secondary figures of each config on its own: the baseline, then the others in the order of the request. They never change a verdict.
    *
    * @minItems 2
    */
@@ -962,18 +966,57 @@ export interface GroupOutcome {
   other_tasks: OtherTasksResult | null;
 }
 /**
- * What one config's trials cost and took, over all the tasks and over each group of them.
+ * What one config's trials passed, cost and took, over all the tasks and over each group of them.
  */
 export interface ConfigFigures {
   /**
    * The config's id, which can be the baseline's.
    */
   config: string;
+  pass_rate: MeanPassRate;
   figures: SecondaryFigures;
   /**
    * The same figures for each group of tasks, in the order the request first names them.
    */
   groups: GroupFigures[];
+}
+/**
+ * A pass rate that could be worked out.
+ */
+export interface KnownPassRate {
+  state: "known";
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  value: number;
+  interval: PassRateInterval;
+}
+/**
+ * The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.
+ */
+export interface PassRateInterval {
+  /**
+   * The confidence level asked for. No correction applies, because this pass rate decides nothing.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit.
+   */
+  high: number;
+}
+/**
+ * A pass rate that cannot be given. It is not zero.
+ */
+export interface MissingPassRate {
+  state: "missing";
+  /**
+   * No task has more than half of the config's trials scored.
+   */
+  reason: "no_task_mostly_scored";
 }
 /**
  * Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.
@@ -1027,7 +1070,7 @@ export interface MissingFigure {
   reason: "unknown" | "no_scored_trial" | "no_passed_trial";
 }
 /**
- * What one config's trials on one group of tasks cost and took.
+ * What one config's trials on one group of tasks passed, cost and took.
  */
 export interface GroupFigures {
   /**
@@ -1038,10 +1081,15 @@ export interface GroupFigures {
    * The group's id.
    */
   group: string;
+  pass_rate: MeanPassRate;
+  /**
+   * This pass rate minus the baseline's on the same group, each as it is given. Null for the baseline itself, and when either has no pass rate.
+   */
+  pass_rate_change: number | null;
   figures: SecondaryFigures;
 }
 /**
- * The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
+ * The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.
  */
 export interface GroupVariation {
   /**
@@ -1570,6 +1618,18 @@ export declare function parseConfigFigures(value: unknown): ConfigFigures;
 export declare function isGroupFigures(value: unknown): value is GroupFigures;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGroupFigures(value: unknown): GroupFigures;
+export declare function isMeanPassRate(value: unknown): value is MeanPassRate;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMeanPassRate(value: unknown): MeanPassRate;
+export declare function isKnownPassRate(value: unknown): value is KnownPassRate;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseKnownPassRate(value: unknown): KnownPassRate;
+export declare function isPassRateInterval(value: unknown): value is PassRateInterval;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parsePassRateInterval(value: unknown): PassRateInterval;
+export declare function isMissingPassRate(value: unknown): value is MissingPassRate;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMissingPassRate(value: unknown): MissingPassRate;
 export declare function isSecondaryFigures(value: unknown): value is SecondaryFigures;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseSecondaryFigures(value: unknown): SecondaryFigures;
