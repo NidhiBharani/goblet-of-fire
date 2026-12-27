@@ -10,6 +10,7 @@ export interface NamedPlan {
   main: string[];
   other?: string[];
   trialsPerTask?: { main: number; other: number };
+  inspection?: Partial<Plan["inspection"]>;
   analysis?: Partial<Plan['analysis']>;
   /** What differs from the platform's defaults, and from a cap that no test here reaches. */
   execution?: Partial<Plan['execution']>;
@@ -34,7 +35,7 @@ async function planOf(
     main,
     other = [],
     trialsPerTask = { main: 1, other: 1 },
-    analysis = {},
+    inspection = {}, analysis = {},
   }: NamedPlan,
 ) {
   const read = async (kind: string) =>
@@ -55,7 +56,7 @@ async function planOf(
       main: main.includes(name),
     })),
     trialsPerTask,
-    analysis,
+    inspection, analysis,
   };
 }
 

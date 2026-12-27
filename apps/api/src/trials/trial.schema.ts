@@ -31,6 +31,7 @@ export type TrialState = z.infer<typeof trialStateSchema>;
 
 /** The results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds. */
 export const trialResultSchema = z.enum([
+  'failed_diagnosed','not_scored_task_fault','not_scored_platform_fault',
   'passed',
   'failed_wrong_result',
   'failed_out_of_budget',
