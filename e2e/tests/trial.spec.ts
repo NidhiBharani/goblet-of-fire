@@ -279,6 +279,7 @@ for (const width of [1280, 768, 390]) {
       'Check results',
       'Model calls',
       'Versions',
+      'Trial terms',
       'Network policy',
     ]) {
       const box = await page.getByRole('region', { name }).boundingBox();

@@ -50,6 +50,13 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   }
   await expect(page.getByRole('link', { name: 'House config, version 1' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Order total, version 1' })).toBeVisible();
+  // The defaults of the Settings sheet, known before anything has run.
+  const terms = page.getByRole('region', { name: 'Trial terms' });
+  await expect(terms).toContainText(/Time limit\s*10 minutes/);
+  await expect(terms).toContainText(/Processors\s*2/);
+  await expect(terms).toContainText(/Memory\s*4 GB/);
+  await expect(terms).toContainText(/Disk\s*10 GB/);
+  await expect(terms).toContainText(/Retries after platform faults\s*3/);
   // Nothing loads the page again.
   await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
   await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 30_000 });

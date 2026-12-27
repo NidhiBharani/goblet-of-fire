@@ -28,6 +28,19 @@ export const trialResultSchema = z.enum([
 ]);
 export type TrialResult = z.infer<typeof trialResultSchema>;
 
+/** What one trial may use. It is saved with the trial when it is made, and never changes. */
+export const trialTermsSchema = z.object({
+  /** Waiting on a rate limit does not count. */
+  timeLimitMinutes: z.number().positive(),
+  processors: z.number().positive(),
+  memoryGb: z.number().positive(),
+  /** For the workspace and the harness home together. */
+  diskGb: z.number().positive(),
+  /** How many more attempts a result that is not scored gets. */
+  platformFaultRetries: z.number().int().min(0).max(10),
+});
+export type TrialTerms = z.infer<typeof trialTermsSchema>;
+
 const versionSchema = z.object({ versionId: z.string(), name: z.string(), number: z.number() });
 
 /** What an attempt asked the egress proxy for. */
@@ -100,6 +113,8 @@ export const trialSchema = z.object({
   state: trialStateSchema,
   /** Null until the trial is over: its last attempt has ended and, if it is to be graded, is. */
   result: trialResultSchema.nullable(),
+  /** Null for a trial made before they were kept. */
+  terms: trialTermsSchema.nullable(),
   /** What its container could reach, or null until its first attempt. */
   networkPolicy: networkPolicySchema.nullable(),
   /** The domains it could reach under Limited. Empty under any other policy. */
