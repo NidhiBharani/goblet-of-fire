@@ -55,6 +55,10 @@ export type Check =
  */
 export type StoppingRule =
   TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned;
+/**
+ * A figure with its interval, or why there is none.
+ */
+export type SecondaryFigure = KnownFigure | MissingFigure;
 
 /**
  * Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -577,13 +581,25 @@ export interface ComparedTask {
   configs: ConfigTrials[];
 }
 /**
- * What a comparison needs to know of one trial.
+ * What a comparison needs to know of one trial. Only its result can change a verdict.
  */
 export interface ComparedTrial {
   /**
    * How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
    */
   result: "passed" | "failed" | "awaiting_diagnosis" | "not_scored";
+  /**
+   * What the agent's model calls cost, without the judge's. Null when it is not known, never zero.
+   */
+  cost_usd: number | null;
+  /**
+   * Its model and tool time, already without waiting in the queue or on a rate limit.
+   */
+  duration_ms: number;
+  /**
+   * The input and output tokens of the agent's model calls. Null when they are not known, never zero.
+   */
+  tokens: number | null;
 }
 /**
  * One config's trials on one task.
@@ -608,6 +624,12 @@ export interface ComparisonResult {
    * @minItems 1
    */
   comparisons: ComparisonOutcome[];
+  /**
+   * The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.
+   *
+   * @minItems 2
+   */
+  configs: ConfigFigures[];
   /**
    * For each way of grouping, the config that depends most on the group.
    */
@@ -938,6 +960,85 @@ export interface GroupOutcome {
    * Null when every other task was left out, or there was none.
    */
   other_tasks: OtherTasksResult | null;
+}
+/**
+ * What one config's trials cost and took, over all the tasks and over each group of them.
+ */
+export interface ConfigFigures {
+  /**
+   * The config's id, which can be the baseline's.
+   */
+  config: string;
+  figures: SecondaryFigures;
+  /**
+   * The same figures for each group of tasks, in the order the request first names them.
+   */
+  groups: GroupFigures[];
+}
+/**
+ * Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.
+ */
+export interface SecondaryFigures {
+  /**
+   * The scored trials the figures are about.
+   */
+  trials: number;
+  cost_per_trial_usd: SecondaryFigure;
+  cost_per_passed_task_usd: SecondaryFigure;
+  median_duration_ms: SecondaryFigure;
+  tokens_per_trial: SecondaryFigure;
+}
+/**
+ * A figure that could be worked out.
+ */
+export interface KnownFigure {
+  state: "known";
+  /**
+   * The figure, in the unit its name says.
+   */
+  value: number;
+  interval: FigureInterval;
+}
+/**
+ * The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
+ */
+export interface FigureInterval {
+  /**
+   * The confidence level asked for. No correction applies, because these figures decide nothing.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.
+   */
+  high: number | null;
+}
+/**
+ * A figure that cannot be given. It is not zero.
+ */
+export interface MissingFigure {
+  state: "missing";
+  /**
+   * Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.
+   */
+  reason: "unknown" | "no_scored_trial" | "no_passed_trial";
+}
+/**
+ * What one config's trials on one group of tasks cost and took.
+ */
+export interface GroupFigures {
+  /**
+   * What the tasks are grouped by.
+   */
+  grouping: string;
+  /**
+   * The group's id.
+   */
+  group: string;
+  figures: SecondaryFigures;
 }
 /**
  * The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
@@ -1463,6 +1564,27 @@ export declare function parseTaskLeftOut(value: unknown): TaskLeftOut;
 export declare function isScoredCount(value: unknown): value is ScoredCount;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseScoredCount(value: unknown): ScoredCount;
+export declare function isConfigFigures(value: unknown): value is ConfigFigures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseConfigFigures(value: unknown): ConfigFigures;
+export declare function isGroupFigures(value: unknown): value is GroupFigures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGroupFigures(value: unknown): GroupFigures;
+export declare function isSecondaryFigures(value: unknown): value is SecondaryFigures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSecondaryFigures(value: unknown): SecondaryFigures;
+export declare function isSecondaryFigure(value: unknown): value is SecondaryFigure;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSecondaryFigure(value: unknown): SecondaryFigure;
+export declare function isKnownFigure(value: unknown): value is KnownFigure;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseKnownFigure(value: unknown): KnownFigure;
+export declare function isFigureInterval(value: unknown): value is FigureInterval;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFigureInterval(value: unknown): FigureInterval;
+export declare function isMissingFigure(value: unknown): value is MissingFigure;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMissingFigure(value: unknown): MissingFigure;
 export declare function isGroupVariation(value: unknown): value is GroupVariation;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGroupVariation(value: unknown): GroupVariation;
