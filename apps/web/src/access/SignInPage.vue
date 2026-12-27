@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { reasonOf } from '../api/call-api';
 import AuthLayout from './AuthLayout.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
 import ExampleResult from './ExampleResult.vue';
 import { signIn } from './session';
 
@@ -38,27 +39,31 @@ async function submit(): Promise<void> {
         <h1>Sign in</h1>
         <p v-if="next !== '/'" class="muted">You will return to the page you requested.</p>
       </div>
-      <div class="field">
-        <label for="email">Email</label>
-        <input id="email" v-model="email" type="email" autocomplete="username" required />
-      </div>
-      <div class="field">
-        <label for="password">Password</label>
+      <FormField v-slot="{ field }" label="Email">
+        <input v-bind="field" v-model="email" type="email" autocomplete="username" required />
+      </FormField>
+      <FormField v-slot="{ field }" label="Password">
         <input
-          id="password"
+          v-bind="field"
           v-model="password"
           type="password"
           autocomplete="current-password"
           required
         />
-      </div>
+      </FormField>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-      <button class="button primary" type="submit" :disabled="busy">Sign in</button>
-      <div class="page-actions">
-        <RouterLink class="link" to="/forgot-password">Forgot password</RouterLink
-        ><RouterLink class="link" to="/sign-up">Request access</RouterLink>
+      <div class="page-actions links">
+        <button class="button primary" type="submit" :disabled="busy">Sign in</button>
+        <RouterLink class="link" to="/forgot-password">Forgot password</RouterLink>
+        <RouterLink class="link" to="/sign-up">Request access</RouterLink>
       </div>
     </form>
     <template #after><ExampleResult /></template>
   </AuthLayout>
 </template>
+
+<style scoped>
+.links {
+  gap: 4px 14px;
+}
+</style>

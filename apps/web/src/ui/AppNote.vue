@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Info, TriangleAlert, X } from '@lucide/vue';
+import { Check, Info, LockKeyhole, TriangleAlert, X } from '@lucide/vue';
 
 /** Something the reader has to know here, with what to do about it in `actions`. */
 withDefaults(
@@ -7,6 +7,8 @@ withDefaults(
     tone?: 'good' | 'bad' | 'warn' | 'neutral';
     /** It appeared because of what the person did, so a screen reader says it. */
     announce?: boolean;
+    /** What it is about is kept back for now. */
+    locked?: boolean;
   }>(),
   { tone: 'neutral' },
 );
@@ -19,7 +21,12 @@ const icons = { good: Check, bad: X, warn: TriangleAlert, neutral: Info };
     :class="tone"
     :role="announce ? (tone === 'bad' ? 'alert' : 'status') : undefined"
   >
-    <component :is="icons[tone]" :size="14" :stroke-width="2" aria-hidden="true" />
+    <component
+      :is="locked ? LockKeyhole : icons[tone]"
+      :size="14"
+      :stroke-width="2"
+      aria-hidden="true"
+    />
     <div class="text"><slot /></div>
     <div v-if="$slots.actions" class="page-actions"><slot name="actions" /></div>
   </div>
@@ -37,6 +44,11 @@ const icons = { good: Check, bad: X, warn: TriangleAlert, neutral: Info };
   background: var(--quiet);
 }
 
+/* One line of text stands level with its buttons. */
+.note:has(> .page-actions) {
+  align-items: center;
+}
+
 svg {
   flex: none;
   margin-top: 2.5px;
@@ -47,6 +59,10 @@ svg {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.note:has(> .page-actions) > svg {
+  margin-top: 0;
 }
 
 .good {

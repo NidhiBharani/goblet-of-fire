@@ -11,7 +11,7 @@ import { modelSchema } from '@goblet/api/models';
 import { emptyPlan, planSchema, type Plan } from '@goblet/api/plan';
 import { reviewPlan } from '@goblet/api/plan-review';
 import type { Options } from '@goblet/api/allowed-options';
-import { holds, useSession } from '../access/session';
+
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
@@ -28,7 +28,7 @@ import FormRow from '../ui/FormRow.vue';
 
 const props = defineProps<{ projectId: string }>();
 const path = () => '/projects/' + props.projectId + '/defaults';
-const session = useSession();
+
 const { data: saved, failure: readFailure, readAgain } = useAnswer(path, defaultsSchema);
 const { data: limits, failure: noLimits } = useAnswer(
   () => '/experiment-limits',
@@ -48,8 +48,7 @@ watch(
   saved,
   (data) => {
     if (!data) return;
-    const { problems, ...values } = data;
-    draft.value = setDefaultsSchema.parse(values);
+    draft.value = setDefaultsSchema.strip().parse(data);
     plan.value = planSchema.parse({
       ...emptyPlan,
       analysis: data.analysis,
@@ -85,7 +84,15 @@ function save() {
   return run(async () => {
     if (!draft.value || !plan.value) return;
     const { execution, analysis, trialsPerTask } = plan.value;
-    const body = setDefaultsSchema.parse({ ...draft.value, execution, analysis, trialsPerTask });
+    // Review policy owns the starting mode and can be saved independently on this page.
+    const { reviewMode } = await callApi('GET', path(), { answer: defaultsSchema });
+    const body = setDefaultsSchema.parse({
+      ...draft.value,
+      execution,
+      analysis,
+      trialsPerTask,
+      reviewMode,
+    });
     await callApi('PUT', path(), { body, answer: defaultsSchema });
     await readAgain();
     return 'Experiment defaults saved.';
@@ -124,17 +131,6 @@ function save() {
             >
               {{ m.name }}
             </option>
-          </select></FormField
-        >
-        <FormField
-          v-if="holds(session, 'policy.edit')"
-          label="Default review mode"
-          v-slot="{ field }"
-          ><select v-bind="field" v-model="draft.reviewMode">
-            <option value="ai_and_human">AI and human</option>
-            <option value="ai_only">AI only</option>
-            <option value="human_only">Human only</option>
-            <option value="none">No review</option>
           </select></FormField
         >
       </div>

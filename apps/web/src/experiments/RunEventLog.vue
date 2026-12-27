@@ -1,28 +1,44 @@
 <script setup lang="ts">
-import DataTable from '../ui/DataTable.vue';
 import { sayCap } from '@goblet/api/plan-settings';
 import { runEventNames, type RunEvent } from '@goblet/api/run-event';
+import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
+import AppCard from '../ui/AppCard.vue';
+import DataTable from '../ui/DataTable.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { showMoment } from './show-moment';
+import { sayPauseReason } from './pause-words';
+import { showDayAndTime, showMoment } from './show-moment';
 
 /** What happened to an experiment while it ran, the newest first. */
-defineProps<{ projectId: string; events: RunEvent[] }>();
+const props = defineProps<{ projectId: string; events: RunEvent[] }>();
 
-const tones = {
-  started: 'neutral',
-  rate_limited: 'warn',
-  retried: 'neutral',
-  not_scored: 'bad',
-  paused: 'warn',
-  resumed: 'neutral',
-  concurrent_trials_changed: 'neutral',
-  spending_cap_changed: 'neutral',
-  completed: 'good',
-  cancelled: 'bad',
-} as const satisfies Record<RunEvent['type'], string>;
+/** A long run has hundreds. The newest are what a person looks for while it goes on. */
+const NEWEST = 30;
+const all = ref(false);
+const shown = computed(() => {
+  const newestFirst = props.events.toReversed();
+  return all.value ? newestFirst : newestFirst.slice(0, NEWEST);
+});
 
-const seconds = (ms: number) => `${Math.ceil(ms / 1000).toLocaleString('en')} s`;
+const looks = {
+  started: { tone: 'neutral', sign: 'live' },
+  rate_limited: { tone: 'warn' },
+  retried: { tone: 'neutral', sign: 'over' },
+  not_scored: { tone: 'bad' },
+  paused: { tone: 'warn', sign: 'waiting' },
+  resumed: { tone: 'neutral', sign: 'live' },
+  concurrent_trials_changed: { tone: 'neutral', sign: 'over' },
+  spending_cap_changed: { tone: 'neutral', sign: 'over' },
+  completed: { tone: 'good' },
+  cancelled: { tone: 'bad' },
+} as const satisfies Record<RunEvent['type'], object>;
+
+const seconds = (ms: number) => {
+  const all = Math.ceil(ms / 1000);
+  if (all < 60) return `${String(all)} s`;
+  const rest = all % 60;
+  return `${Math.floor(all / 60).toLocaleString('en')} min${rest > 0 ? ` ${String(rest)} s` : ''}`;
+};
 
 const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -35,7 +51,7 @@ function describe(event: RunEvent): string {
       return `${waiting} waited ${seconds(waitedMs)} for ${model}`;
     }
     case 'paused':
-      return event.by === null ? capitalised(event.reason) : '';
+      return event.by === null ? capitalised(sayPauseReason(event.reason)) : '';
     case 'resumed':
       return event.proxyLinkAwayMs === null
         ? ''
@@ -58,9 +74,8 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
 </script>
 
 <template>
-  <section class="card" aria-labelledby="event-log">
-    <h2 id="event-log">Event log</h2>
-    <DataTable :min-width="560">
+  <AppCard title="Event log">
+    <DataTable :min-width="520">
       <thead>
         <tr>
           <th scope="col">Time</th>
@@ -69,12 +84,14 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
         </tr>
       </thead>
       <tbody>
-        <tr v-for="event in events.toReversed()" :key="event.id">
+        <tr v-for="event in shown" :key="event.id">
           <th scope="row" class="mono muted">
-            <time :datetime="event.at">{{ showMoment(event.at) }}</time>
+            <time :datetime="event.at" :title="showMoment(event.at)">{{
+              showDayAndTime(event.at)
+            }}</time>
           </th>
           <td>
-            <StateBadge :tone="tones[event.type]">{{ runEventNames[event.type] }}</StateBadge>
+            <StateBadge v-bind="looks[event.type]">{{ runEventNames[event.type] }}</StateBadge>
           </td>
           <td>
             <template v-if="'trial' in event">
@@ -88,20 +105,19 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
         </tr>
       </tbody>
     </DataTable>
-  </section>
+    <button v-if="!all && events.length > NEWEST" class="link" type="button" @click="all = true">
+      Show all {{ events.length.toLocaleString('en') }} events
+    </button>
+  </AppCard>
 </template>
 
 <style scoped>
-h2 {
-  margin-bottom: 10px;
-}
-
 th:first-child {
-  width: 150px;
+  width: 118px;
   white-space: nowrap;
 }
 
 th:nth-child(2) {
-  width: 200px;
+  width: 238px;
 }
 </style>
