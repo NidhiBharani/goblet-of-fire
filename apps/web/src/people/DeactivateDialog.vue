@@ -7,8 +7,12 @@ import { useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
-import ModalDialog from '../ui/ModalDialog.vue';
+import ActionNote from '../ui/ActionNote.vue';
+import CheckField from '../ui/CheckField.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import ModalDialog from '../ui/ModalDialog.vue';
 const props = defineProps<{ person: Person; accounts: Person[] }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
 const session = useSession();
@@ -28,6 +32,13 @@ const eligible = computed(() =>
       (p.admin || items.value.every((item) => p.roles.some((r) => r.projectId === item.projectId))),
   ),
 );
+const kinds = {
+  agent: 'Agent',
+  config: 'Config',
+  task: 'Task',
+  experiment: 'Experiment',
+  profile: 'Agent profile',
+};
 function project(id: string) {
   return session.value?.projects.find((p) => p.id === id)?.name ?? id;
 }
@@ -54,42 +65,65 @@ function deactivate() {
 }
 </script>
 <template>
-  <ModalDialog labelled-by="deactivation" @close="emit('close')">
-    <div class="stack">
-      <h2 id="deactivation">Deactivate {{ person.name }}</h2>
-      <ErrorNote v-if="failure || loadError">{{ failure || loadError }}</ErrorNote>
-      <template v-if="data">
-        <h2>Owned work ({{ data.items.length }})</h2>
-        <form v-if="data.items.length" class="stack" @submit.prevent="transfer">
-          <label v-for="item in data.items" :key="item.kind + item.id"
-            ><input v-model="selected" type="checkbox" :value="item.kind + item.id" />
-            {{ project(item.projectId) }} · {{ item.kind }} · {{ item.name }}</label
-          >
-          <label
-            >Hand over to
-            <select v-model="receiver" class="input" required>
-              <option value="">Choose a member</option>
-              <option v-for="p in eligible" :key="p.id" :value="p.id">
-                {{ p.name }} · {{ p.email }}
-              </option>
-            </select></label
-          >
-          <button class="button" :disabled="busy || !items.length">Hand over selected work</button>
-        </form>
-        <p v-if="notice" role="status">{{ notice }}</p>
-        <h2>Open reviews ({{ data.openReviews.length }})</h2>
-        <p v-for="review in data.openReviews" :key="review.id">
-          {{ project(review.projectId) }} · {{ review.name }}
-        </p>
-        <p>
-          Deactivation ends all sessions and returns open reviews for reassignment. Work keeps its
-          creator’s name.
-        </p>
-        <button class="button primary" :disabled="busy || !!selected.length" @click="deactivate">
-          Confirm deactivation
-        </button>
-      </template>
-      <button class="button" @click="emit('close')">Cancel</button>
-    </div>
+  <ModalDialog :title="`Deactivate ${person.name}`" @close="emit('close')">
+    <p class="muted">
+      Deactivation ends all sessions and returns open reviews for reassignment. Work keeps its
+      creator’s name.
+    </p>
+    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <LoadingState v-else-if="!data" />
+    <template v-if="data">
+      <h3>Owned work ({{ data.items.length }})</h3>
+      <form v-if="data.items.length" class="stack" @submit.prevent="transfer">
+        <ul class="rows owned">
+          <li v-for="item in data.items" :key="item.kind + item.id">
+            <CheckField
+              v-model="selected"
+              :value="item.kind + item.id"
+              :label="item.name"
+              :hint="`${kinds[item.kind]} in ${project(item.projectId)}`"
+            />
+          </li>
+        </ul>
+        <FormField
+          v-slot="{ field }"
+          label="Hand over to"
+          :hint="eligible.length ? '' : 'No other active member has a role in that project.'"
+        >
+          <select v-bind="field" v-model="receiver" required>
+            <option value="">Choose a member</option>
+            <option v-for="p in eligible" :key="p.id" :value="p.id">
+              {{ p.name }}, {{ p.email }}
+            </option>
+          </select>
+        </FormField>
+        <button class="button" :disabled="busy || !items.length">Hand over selected work</button>
+      </form>
+      <h3>Open reviews ({{ data.openReviews.length }})</h3>
+      <ul v-if="data.openReviews.length" class="rows">
+        <li v-for="review in data.openReviews" :key="review.id">
+          {{ review.name }} <span class="muted">in {{ project(review.projectId) }}</span>
+        </li>
+      </ul>
+    </template>
+    <ActionNote :failure="failure" :notice="notice" />
+    <template #actions="{ close }">
+      <button
+        class="button primary"
+        :disabled="busy || !data || !!selected.length"
+        @click="deactivate"
+      >
+        Confirm deactivation
+      </button>
+      <button class="button" type="button" @click="close">Cancel</button>
+      <span v-if="selected.length" class="muted">Hand over or clear the selected work first.</span>
+    </template>
   </ModalDialog>
 </template>
+
+<style scoped>
+.owned {
+  max-height: 240px;
+  overflow-y: auto;
+}
+</style>

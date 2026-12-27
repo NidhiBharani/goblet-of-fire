@@ -10,6 +10,7 @@ import {
   ListChecks,
   MessageSquare,
   Plug,
+  Scale,
   Server,
   Settings,
   SlidersHorizontal,
@@ -110,7 +111,7 @@ export const navigation: NavigationGroup[] = [
       { label: 'Models', icon: Cpu, to: '/models', permission: 'model.view' },
       {
         label: 'Judge calibration',
-        icon: ClipboardCheck,
+        icon: Scale,
         to: '/judge-calibration',
         permission: 'model.view',
       },
