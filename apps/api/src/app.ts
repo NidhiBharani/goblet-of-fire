@@ -1,3 +1,4 @@
+import { SetsController } from './tasks/sets.controller.js';
 import 'reflect-metadata';
 import {
   Module,
@@ -44,6 +45,7 @@ class AppModule {
         ConfigsController,
         ConfigPartsController,
         TasksController,
+        SetsController,
         ...controllers,
       ],
     };

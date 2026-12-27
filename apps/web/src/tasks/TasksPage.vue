@@ -45,14 +45,16 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
         </tr>
       </thead>
       <tbody>
-        <tr v-for="task in shown" :key="task.versionId">
+        <tr v-for="task in shown" :key="task.taskId">
           <th scope="row">
             <RouterLink
+              v-if="task.versionId"
               class="link"
               :to="{ name: 'task', params: { projectId, versionId: task.versionId } }"
             >
               {{ task.name }}
             </RouterLink>
+            <span v-else>{{ task.name }} (draft)</span>
           </th>
           <td class="name">{{ task.agent.name }}</td>
           <td class="name">{{ task.tags.focus }}</td>

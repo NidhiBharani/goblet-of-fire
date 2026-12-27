@@ -50,11 +50,13 @@ type Access =
       at?: (project: Project) => string;
       body?: (project: Project) => object;
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
-      refusedWith?: 409;
+      refusedWith?: 409 | 400 | 422;
     };
 
 /** A project with something in it to call each route about. */
 interface Project {
+  taskId: string;
+  agentId: string;
   id: string;
   configVersionId: string;
   taskVersionId: string;
@@ -96,6 +98,98 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
     at: inProject(() => 'agents'),
+  },
+  'POST /api/projects/:projectId/tasks': {
+    permission: 'task.edit',
+    at: inProject(() => `tasks`),
+    body: (p) => ({
+      agentId: p.agentId,
+      key: 'ACCESS',
+      name: 'Access',
+      tags: { focus: 'A', measures: 'control' },
+    }),
+  },
+  'PATCH /api/projects/:projectId/tasks/:taskId': {
+    permission: 'task.edit',
+    at: inProject((p) => `tasks/${p.taskId}`),
+    body: () => ({}),
+  },
+  'POST /api/projects/:projectId/tasks/:taskId/draft': {
+    permission: 'task.edit',
+    at: inProject((p) => `tasks/${p.taskId}/draft`),
+    body: (p) => ({ fromVersionId: p.taskVersionId }),
+  },
+  'GET /api/projects/:projectId/tasks/:taskId/draft': {
+    permission: 'task.edit',
+    at: inProject((p) => `tasks/${p.taskId}/draft`),
+  },
+  'PUT /api/projects/:projectId/tasks/:taskId/draft': {
+    permission: 'task.edit',
+    at: inProject((p) => `tasks/${p.taskId}/draft`),
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/tasks/:taskId/versions': {
+    permission: 'task.view',
+    at: inProject((p) => `tasks/${p.taskId}/versions`),
+  },
+  'POST /api/projects/:projectId/tasks/:taskId/versions': {
+    permission: 'task.edit',
+    at: inProject((p) => `tasks/${p.taskId}/versions`),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'DELETE /api/projects/:projectId/tasks/:taskId/draft': {
+    permission: 'task.edit',
+    at: inProject((p) => `tasks/${p.taskId}/draft`),
+  },
+  'GET /api/projects/:projectId/task-versions/:versionId/validation': {
+    permission: 'task.view',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/validation': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/validation`),
+  },
+  'POST /api/projects/:projectId/task-versions/:versionId/ready': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-versions/${p.taskVersionId}/ready`),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/task-sets': {
+    permission: 'task.view',
+    at: inProject(() => `task-sets`),
+  },
+  'POST /api/projects/:projectId/task-sets': {
+    permission: 'task.edit',
+    at: inProject(() => `task-sets`),
+    body: () => ({ name: 'Extra' }),
+  },
+  'PUT /api/projects/:projectId/task-sets/:setId/tasks': {
+    permission: 'task.edit',
+    at: inProject((p) => `task-sets/${p.id}/tasks`),
+    body: (p) => ({ taskIds: [p.taskId] }),
+  },
+  'GET /api/projects/:projectId/task-sets/:setId/changes': {
+    permission: 'task.view',
+    at: inProject((p) => `task-sets/${p.id}/changes`),
+  },
+  'GET /api/projects/:projectId/task-sets/:setId/versions': {
+    permission: 'task.view',
+    at: inProject((p) => `task-sets/${p.id}/versions`),
+  },
+  'POST /api/projects/:projectId/task-sets/:setId/versions': {
+    permission: 'task.publish',
+    at: inProject((p) => `task-sets/${p.id}/versions`),
+    body: () => ({ note: 'Access' }),
+  },
+  'POST /api/projects/:projectId/task-imports': {
+    permission: 'task.edit',
+    at: inProject(() => `task-imports`),
+    refusedWith: 422,
+  },
+  'POST /api/projects/:projectId/task-imports/shipped': {
+    permission: 'task.edit',
+    at: inProject(() => `task-imports/shipped`),
   },
   'GET /api/projects/:projectId/tasks': {
     permission: 'task.view',
@@ -261,6 +355,13 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   return {
     id,
     ...versions,
+    ...z
+      .object({ taskId: z.string(), agent: z.object({ id: z.string() }) })
+      .transform((t) => ({ taskId: t.taskId, agentId: t.agent.id }))
+      .parse(
+        (await admin.call('GET', `/api/projects/${id}/task-versions/${versions.taskVersionId}`))
+          .body,
+      ),
     trialId: await make('trials', versions),
     experimentId: await make('experiments', { name: 'To call' }),
   };
@@ -388,7 +489,8 @@ test('an engineer sees the expected value of every check, as an admin does', asy
   const seen = await engineer.call('GET', address);
 
   expect(seen.body).toMatchObject({ checks: [{ expected: String.raw`\b42\b` }] });
-  expect(seen).toEqual(await admin.call('GET', address));
+  expect(seen.body).toMatchObject({ answersHidden: true });
+  expect(seen.body).not.toHaveProperty('answer');
 });
 
 test("nothing of one project is reached through another project's address", async () => {
@@ -476,3 +578,80 @@ function routesOf(api: NestExpressApplication): string[] {
         : [],
     );
 }
+
+test('private drafts, stale saves, independent hashes and hidden answers', async () => {
+  const { id, agentId } = engineersProject;
+  const base = `/api/projects/${id}`;
+  const { body } = await admin.call('POST', base + '/tasks', {
+    key: 'PRIVATE',
+    name: 'Private',
+    agentId,
+    tags: { focus: 'Files', measures: 'control' },
+  });
+  const { taskId } = z.object({ taskId: z.string() }).parse(body);
+  const path = base + '/tasks/' + taskId;
+  const content = {
+    sessions: [{ prompt: 'Reply' }],
+    checks: [
+      { type: 'final_answer_equals', name: 'Result', expected: 'OK' },
+      {
+        type: 'unit_tests',
+        name: 'Suite',
+        command: 'pytest',
+        test_files: [{ path: 'test.py', content: 'hidden' }],
+      },
+    ],
+    answer: { finalAnswer: 'hidden', goodReplies: ['hidden'], badReplies: ['hidden'] },
+    criteria: [{ id: 'one', text: 'Correct', passExample: 'hidden', failExample: 'hidden' }],
+  };
+  const put = async (data: object) => admin.call('PUT', path + '/draft', data);
+  const save = async (basedOnVersionId: string | null, note = 'Reason') =>
+    admin.call('POST', path + '/versions', { basedOnVersionId, note });
+  await put({ reasoning: 'incomplete' });
+  expect((await engineer.call('GET', path + '/draft')).status).toBe(403);
+  expect((await save(null, ' ')).status).toBe(400);
+  for (const change of [
+    { checks: [], criteria: [] },
+    { scoring: { rule: 'weighted', passMark: 101, rubricWeight: 1 } },
+    { scoring: { rule: 'weighted', passMark: 0, rubricWeight: 1 } },
+    { checks: [content.checks[0], content.checks[0]] },
+    { checks: [{ type: 'final_answer_matches', pattern: '(', name: 'Bad' }] },
+  ]) {
+    await put({ ...content, ...change });
+    expect(await save(null)).toMatchObject({
+      status: 422,
+      body: { problems: [{ field: expect.any(String) }] },
+    });
+  }
+  await put(content);
+  const saved = z.object({
+    versionId: z.string(),
+    number: z.number(),
+    partHashes: z.record(z.string(), z.string()),
+  });
+  const first = saved.parse((await save(null)).body);
+  const address = base + '/task-versions/' + first.versionId;
+  const publicVersion = await engineer.call('GET', address);
+  expect(JSON.stringify(publicVersion.body)).not.toContain('hidden');
+  expect(publicVersion.body).toMatchObject({
+    answersHidden: true,
+    checks: [{ expected: 'OK' }, { name: 'Suite' }],
+  });
+  const start = async () => admin.call('POST', path + '/draft', { fromVersionId: first.versionId });
+  await start();
+  await put({ ...content, reasoning: 'because' });
+  const second = saved.parse((await save(first.versionId)).body);
+  expect(second.number).toBe(2);
+  expect(second.partHashes.reasoning).not.toBe(first.partHashes.reasoning);
+  expect({ ...second.partHashes, reasoning: first.partHashes.reasoning }).toEqual(first.partHashes);
+  expect((await admin.call('GET', address)).body).toMatchObject({ ...first, reasoning: '' });
+  expect(await start()).toMatchObject({ body: { content: { reasoning: '' } } });
+  expect(await save(first.versionId)).toMatchObject({
+    status: 409,
+    body: { versionId: second.versionId },
+  });
+  expect((await save(second.versionId)).status).toBe(201);
+  const set = base + '/task-sets/' + id;
+  expect((await admin.call('GET', set + '/changes')).body).toMatchObject({ blocked: [taskId] });
+  expect((await admin.call('POST', set + '/versions', { note: 'Blocked' })).status).toBe(409);
+});

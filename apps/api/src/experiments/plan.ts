@@ -51,6 +51,7 @@ const analysisSchema = z.strictObject({
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
  */
 export const planSchema = z.strictObject({
+  taskSetVersionId: versionId.nullable().default(null),
   /** The config version the others are compared with. */
   baselineId: versionId.nullable(),
   compared: z.array(
@@ -78,6 +79,7 @@ export type Plan = z.infer<typeof planSchema>;
 
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
+  taskSetVersionId: null,
   baselineId: null,
   compared: [],
   hypothesis: '',
