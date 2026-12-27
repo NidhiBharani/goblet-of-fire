@@ -33,6 +33,9 @@ export const presetOfferSchema = z.object({
   chosen: z.boolean(),
   /** How many main tasks it picks when it is the only preset. */
   mainTaskCount: z.number(),
+  /** The whole combination, including a preview when something is missing. */
+  mainTaskCountAfter: z.number(),
+  otherTaskCountAfter: z.number(),
   /** Whether that is enough main tasks for a verdict. */
   verdictPossible: z.boolean(),
   /** What a reader of its result has to know. */
@@ -148,6 +151,9 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
     const presets = press(plan.presets, preset);
     const alone = pickTasks(plan, [preset], parts);
     const mainTaskCount = alone.tasks.filter(({ main }) => main).length;
+    // Taking out the last preset leaves the plan as it is.
+    const { agentIds, tasks } = presets.length === 0 ? plan : pickTasks(plan, presets, parts);
+    const mainTaskCountAfter = tasks.filter(({ main }) => main).length;
     const { name, variable, statement = null } = definitions[preset];
     const offer = {
       preset,
@@ -155,25 +161,27 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
       variable,
       chosen,
       mainTaskCount,
+      agentIds,
+      tasks,
+      mainTaskCountAfter,
+      otherTaskCountAfter: tasks.length - mainTaskCountAfter,
       verdictPossible: mainTaskCount >= MAIN_TASKS_FOR_A_VERDICT,
       statement,
       presets,
     };
-    const { baselineId, compared, agentIds, tasks } = plan;
+    const { baselineId, compared } = plan;
     const asPlanned = { baselineId, compared };
-    // Without a preset nothing says what the plan should be, so it is left to the person.
     if (presets.length === 0) {
-      return { ...offer, agentIds, tasks, configs: asPlanned, missing: [] };
+      return { ...offer, configs: asPlanned, missing: [] };
     }
-    const picked = pickTasks(plan, presets, parts);
     const configs = pickConfigs(plan, presets, parts);
     // Taking one out is never refused, whatever became of the configs of the rest.
-    if (chosen) return { ...offer, ...picked, configs: configs ?? asPlanned, missing: [] };
+    if (chosen) return { ...offer, configs: configs ?? asPlanned, missing: [] };
     const missing = [
       ...(configs === null ? missingConfigs(presets, parts) : []),
-      ...missingTasks(presets, picked.tasks),
+      ...missingTasks(presets, tasks),
     ];
-    return { ...offer, ...picked, configs: missing.length === 0 ? configs : null, missing };
+    return { ...offer, configs: missing.length === 0 ? configs : null, missing };
   });
 }
 

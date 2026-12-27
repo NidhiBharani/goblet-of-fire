@@ -38,8 +38,8 @@ const mainTasks = computed(() => {
     const verb = mainTaskCount === 1 ? 'decides' : 'decide';
     return `${counted(mainTaskCount, 'main task')} ${verb} the verdict. ${counted(otherTaskCount, 'other task')}.`;
   }
-  const main = offer.tasks.filter((task) => task.main).length;
-  return `${counted(main, 'main task')} would decide the verdict. ${counted(offer.tasks.length - main, 'other task')}.`;
+  const { mainTaskCountAfter, otherTaskCountAfter } = offer;
+  return `${counted(mainTaskCountAfter, 'main task')} would decide the verdict. ${counted(otherTaskCountAfter, 'other task')}.`;
 });
 const statements = computed(() =>
   props.review.presets.flatMap(({ chosen, preset, statement }) =>
