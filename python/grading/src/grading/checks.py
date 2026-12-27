@@ -1,9 +1,10 @@
 """Runs a task's checks on what a trial left behind."""
 
 import json
-from typing import Any, Literal
+from typing import Literal
 
 import regex
+from pydantic import JsonValue
 
 from contracts import (
     CheckResult,
@@ -124,7 +125,7 @@ def _state(name: str, path: str, expected: str, found: str | None) -> CheckResul
 def _json_value(check: FileJsonEquals, files: Files) -> CheckResult:
     found = None
     try:
-        value: Any = json.loads(files.get(check.path) or "")
+        value: JsonValue = json.loads(files.get(check.path) or "")
         for token in check.pointer.split("/")[1:]:
             key = token.replace("~1", "/").replace("~0", "~")
             if (
