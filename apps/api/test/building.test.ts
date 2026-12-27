@@ -354,6 +354,15 @@ test('a config locks each agent’s current profile and supplies all Settings de
   expect(await read(sample + '/config-coverage')).toMatchObject({
     ownProfiles: { mode: 'each_agents_own', versions },
   });
+  const held = profiles.find((p) => p.versionId === versions[0]?.profileVersionId);
+  if (!held) throw new Error('Missing locked profile');
+  const referenced: unknown = expect.arrayContaining([
+    expect.objectContaining({ kind: 'config', id: configId }),
+  ]);
+  expect(await admin.call('DELETE', sample + '/items/profile/' + held.id)).toMatchObject({
+    status: 409,
+    body: { dependents: referenced },
+  });
   const profileVersionId = profiles[0]?.versionId;
   const settings = {
     temperature: 0.6,
@@ -407,6 +416,13 @@ test('a profile says who saved each version and how many configs have it', async
   await make(sample + '/items/config/' + one.configId + '/archive', {});
   expect(await read(profiles + '/' + first.id)).toMatchObject({
     versions: [{ configCount: 0 }, { configCount: 1 }],
+  });
+  const archived: unknown = expect.arrayContaining([
+    expect.objectContaining({ kind: 'config', id: one.configId, name: 'Counted once' }),
+  ]);
+  expect(await admin.call('DELETE', sample + '/items/profile/' + first.id)).toMatchObject({
+    status: 409,
+    body: { dependents: archived },
   });
 });
 test('a config change needs a reason and records its author and starting version', async () => {
