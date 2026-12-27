@@ -693,6 +693,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
     .click();
   await page.getByRole('link', { name: 'Runs', exact: true }).click();
   const matrix = region(page, 'Run figures');
+  await expect(page.getByLabel('Harness', { exact: true })).toContainText('Hermes Agent');
   const header = (config: string) =>
     matrix.getByRole('columnheader').filter({ hasText: name }).filter({ hasText: config });
   await expect(header('House config')).toBeVisible({ timeout: 30000 });
@@ -752,8 +753,14 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'The second model passes more often.',
   );
   await expect(region(page, 'Hypothesis and setup')).toContainText('30 trials');
+  await expect(region(page, 'Hypothesis and setup')).toContainText(
+    /Hermes Agent \S+ × \S+ × memory on/,
+  );
   await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
     '+100 points',
+  );
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
+    /Chance if there were no effect\s*1 in \d+.*p-value 0\.\d+/is,
   );
   await expect(region(page, 'Confidence and limitations')).toContainText(
     '10 of 10 planned main tasks compared.',
@@ -846,6 +853,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   ])
     await expect(region(page, title)).toBeVisible();
   await expect(region(page, 'Pass rate by run')).toContainText(name);
+  await expect(region(page, 'Pass rate by config and agent')).toContainText(
+    /House config\s*Hermes Agent \S+ × \S+ × memory on/,
+  );
   await expect(region(page, 'Latest verdicts')).toContainText(/[+−]?\d+ to [+−]?\d+/);
   await expect(region(page, 'Decision required')).toContainText('Repeat the experiment');
   await page.getByRole('link', { name: 'Review report' }).click();

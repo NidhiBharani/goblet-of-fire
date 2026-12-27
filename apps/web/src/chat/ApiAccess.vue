@@ -17,7 +17,12 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 
-const props = defineProps<{ root: string; path: string }>();
+const props = defineProps<{
+  root: string;
+  path: string;
+  /** Whether this person may see reply details, and so give them to a key. */
+  mayDetail: boolean;
+}>();
 const open = defineModel<boolean>({ required: true });
 const key = z.object({
   id: z.guid(),
@@ -152,8 +157,16 @@ function revoke(id: string) {
       <FormField v-slot="{ field }" label="Key name"
         ><input v-bind="field" v-model.trim="name" required maxlength="150"
       /></FormField>
-      <label class="check"><input v-model="details" type="checkbox" /> Include reply details</label>
-      <p class="muted">Details are the steps, memory, tools and cost of a reply.</p>
+      <label class="check"
+        ><input v-model="details" type="checkbox" :disabled="!mayDetail" /> Include reply
+        details</label
+      >
+      <p class="muted">
+        Details are the steps, memory, tools and cost of a reply.
+        <template v-if="!mayDetail"
+          >Your role cannot view them, so your keys leave them out.</template
+        >
+      </p>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <div class="page-actions">
         <button class="button primary" :disabled="busy || !name">Create key</button
