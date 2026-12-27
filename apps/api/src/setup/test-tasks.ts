@@ -15,6 +15,8 @@ const forAnyHarness = {
   'Context limit': 'context-limit',
   'Provider outage': 'unreachable',
   'Rate limit': 'long-rate-limit',
+  'Priced calls': 'priced',
+  'Missing price': 'price-missing',
 };
 
 /** Its first check cannot run, so its trials end Failed: awaiting diagnosis (ADR-0011). */
