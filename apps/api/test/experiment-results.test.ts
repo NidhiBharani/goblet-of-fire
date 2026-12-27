@@ -420,3 +420,77 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
   },
 );
 const anyNumberValue: unknown = expect.any(Number);
+
+test('review counts saved replies and saving leaves trial scores, results and recorded verdicts intact', async () => {
+  const address = await start({ main: ['Order total'] });
+  const results = await waitForResults(address);
+  const root = '/api/projects/' + platform.project + '/';
+  const read = async (path: string) => (await platform.admin.call('GET', path)).body;
+  const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+  const evidence = () => Promise.all(trials.map(({ id }) => platform.readTrial(id)));
+  const before = await evidence();
+  const { plan } = await readExperiment(platform.admin, address);
+  const fromVersionId = plan.tasks[0]?.taskVersionId;
+  const compared = plan.compared[0]?.configVersionId;
+  if (!compared || !fromVersionId) throw new Error('Missing versions');
+  const config = z
+    .object({ configId: z.string() })
+    .parse(await read(root + 'config-versions/' + compared));
+  for (const [choice, form] of [
+    ['left-out', results.leftOut],
+    ['counted-as-failures', results.countedAsFailures],
+  ] as const) {
+    const versions = z
+      .array(
+        z.object({
+          versionId: z.string(),
+          runs: z.array(
+            z.object({ experiment: z.object({ id: z.string() }), verdict: z.string().nullable() }),
+          ),
+        }),
+      )
+      .parse(
+        await read(root + 'configs/' + config.configId + '/versions?awaiting-diagnosis=' + choice),
+      );
+    expect(
+      versions
+        .find((v) => v.versionId === compared)
+        ?.runs.find((r) => address.endsWith(r.experiment.id))?.verdict,
+    ).toBe(nth(form.comparisons, 0).verdict);
+  }
+  for (const kind of ['model_entry', 'harness_build']) {
+    const trail = z
+      .object({
+        entries: z.array(
+          z.object({ usedBy: z.object({ runs: z.array(z.object({ experimentId: z.string() })) }) }),
+        ),
+      })
+      .parse(await read(root + 'trail?kind=' + kind));
+    expect(
+      trail.entries.some((e) => e.usedBy.runs.some((r) => address.endsWith(r.experimentId))),
+    ).toBe(true);
+  }
+  const draft = z
+    .object({ id: z.string(), content: z.record(z.string(), z.json()) })
+    .parse(
+      (await platform.admin.call('POST', root + 'drafts', { kind: 'task', fromVersionId })).body,
+    );
+  const path = root + 'drafts/' + draft.id;
+  await platform.admin.call('PUT', path, {
+    ...draft.content,
+    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^42$' }],
+  });
+  expect(await read(path + '/review')).toMatchObject({
+    effect: { kind: 'rescore', savedReplies: trials.length, free: true },
+  });
+  expect(
+    (
+      await platform.admin.call('POST', path + '/save', {
+        seenVersionId: fromVersionId,
+        reason: 'Require the number alone',
+      })
+    ).status,
+  ).toBe(201);
+  expect(await evidence()).toEqual(before);
+  expect(await readResults(address)).toEqual(results);
+});
