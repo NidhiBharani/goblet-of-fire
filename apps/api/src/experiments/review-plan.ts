@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { configParts, differencesBetween } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import { MAIN_TASKS_FOR_A_VERDICT, type Plan } from './plan.js';
-import { offerPresets, presetOfferSchema, type PresetParts } from './presets.js';
+import { offerPresets, presetOfferSchema, presetsNotHeld, type PresetParts } from './presets.js';
 import { reviewSettings, settingsReviewSchema } from './settings.js';
 
 const comparisonSchema = z.object({
@@ -52,7 +52,14 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   const mainTaskCount = plan.tasks.filter(({ main }) => main).length;
   const otherTaskCount = plan.tasks.length - mainTaskCount;
   const { main, other } = plan.trialsPerTask;
-  const readiness = checkReadiness(plan, parts, mainTaskCount);
+  const comparisons = comparePlanned(plan, parts.configVersions);
+  const readiness = [
+    ...checkReadiness(plan, parts, mainTaskCount),
+    ...presetsNotHeld(
+      plan.presets,
+      comparisons.map(({ differences }) => differences),
+    ).map((text) => ({ state: 'warning' as const, text })),
+  ];
   return {
     ...reviewSettings(plan, parts.tasks),
     presets: offerPresets(plan, parts),
@@ -60,7 +67,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     mainTaskCount,
     otherTaskCount,
     trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
-    comparisons: comparePlanned(plan, parts.configVersions),
+    comparisons,
     readiness,
     ready: readiness.every(({ state }) => state !== 'missing'),
   };
