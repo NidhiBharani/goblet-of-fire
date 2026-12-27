@@ -12,6 +12,7 @@ import { AgentsController } from './agents/agents.controller.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExperimentLimitsModule } from './experiment-limits/experiment-limits.module.js';
+import { ExperimentsModule } from './experiments/experiments.module.js';
 import { HealthController } from './health.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -33,6 +34,7 @@ class AppModule {
         StatusModule,
         TrialsModule,
         ExperimentLimitsModule,
+        ExperimentsModule,
       ],
       controllers: [
         HealthController,
