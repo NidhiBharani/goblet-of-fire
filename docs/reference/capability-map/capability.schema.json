@@ -470,6 +470,10 @@
         "min": {
           "type": "number"
         },
+        "max_characters": {
+          "type": "integer",
+          "minimum": 1
+        },
         "max": {
           "type": "number"
         },

@@ -1,0 +1,410 @@
+import { setTimeout } from 'node:timers/promises';
+import type { ComparisonOutcome } from '@goblet/contracts';
+import { afterAll, beforeAll, expect, test } from 'vitest';
+import { z } from 'zod';
+import {
+  experimentStateSchema,
+  experimentTrialsSchema,
+} from '../src/experiments/experiment.schema.js';
+import {
+  exploratoryResultsSchema,
+  resultsSchema,
+  type Results,
+} from '../src/experiments/results.schema.js';
+import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
+import { lastAttempt } from './trial-answers.js';
+import { WholePlatform } from './whole-platform.js';
+
+let platform: WholePlatform;
+
+beforeAll(async () => {
+  platform = await WholePlatform.start();
+});
+
+afterAll(async () => {
+  try {
+    await platform.waitUntilClean();
+  } finally {
+    await platform.stop();
+  }
+});
+
+async function start(plan: NamedPlan): Promise<string> {
+  const address = await makeDraft(platform.admin, platform.project, plan);
+  expect((await platform.admin.call('POST', `${address}/start`, { seed: 7 })).status).toBe(202);
+  return address;
+}
+
+async function readResults(address: string): Promise<Results> {
+  const { status, body } = await platform.admin.call('GET', `${address}/results`);
+  expect(status).toBe(200);
+  return resultsSchema.parse(body);
+}
+
+async function waitFor<T>(what: string, read: () => Promise<T | undefined>): Promise<T> {
+  const deadline = Date.now() + 240_000;
+  for (;;) {
+    const found = await read();
+    if (found !== undefined) return found;
+    if (Date.now() > deadline) {
+      const log = await platform.compose('logs', '--tail', '40', 'orchestrator');
+      throw new Error(`Still waiting for ${what}\n${log}`);
+    }
+    await setTimeout(500);
+  }
+}
+
+async function waitForResults(address: string) {
+  return waitFor('the results', async () => {
+    const results = await readResults(address);
+    return results.state === 'worked out' ? results : undefined;
+  });
+}
+
+/** The comparison of the plan's nth compared config. */
+function nth(comparisons: ComparisonOutcome[], index: number): ComparisonOutcome {
+  const outcome = comparisons[index];
+  if (!outcome) throw new Error(`There is no comparison ${String(index)}`);
+  return outcome;
+}
+
+/** The first model fails them and the second passes them. */
+const recall = Array.from(
+  { length: 10 },
+  (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
+);
+
+test('a completed experiment has a verdict for each planned comparison, with awaiting diagnosis counted and left out', async () => {
+  // Every trial of Slow check is Failed: awaiting diagnosis.
+  const address = await start({
+    main: [...recall, 'Slow check'],
+    compared: ['Second model', 'Second build'],
+    analysis: { minimumDifference: 30 },
+  });
+  // Nothing about results is given while it runs.
+  expect((await platform.admin.call('GET', `${address}/results`)).body).toEqual({
+    state: 'trials not ended',
+  });
+
+  const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
+  const { plan, state } = await readExperiment(platform.admin, address);
+  expect(state).toBe('completed');
+  // One trial of each of the three configs.
+  expect(awaitingDiagnosis).toBe(3);
+
+  expect(countedAsFailures.method).toEqual({
+    test: 'paired_permutation',
+    correction: 'holm',
+    comparisons: 2,
+    resamples: 10_000,
+    seed: 7,
+  });
+  expect(countedAsFailures.comparisons.map(({ config }) => config)).toEqual(
+    plan.compared.map(({ configVersionId }) => configVersionId),
+  );
+  // The differences are +1 ten times and 0 once: only the arrangements with all ten signs alike are
+  // as far from zero, 2 x 2 of 2^11, so p = 4 / 2048. Holm doubles the smaller of two.
+  const better = nth(countedAsFailures.comparisons, 0);
+  expect(better).toMatchObject({ verdict: 'better', stopped_by: [] });
+  expect(better.main_tasks).toMatchObject({
+    tasks: 11,
+    baseline_pass_rate: 0,
+    failed_trials: { baseline: { failed: 11, scored: 11 }, config: { failed: 1, scored: 11 } },
+    interval: { level: 0.975 },
+  });
+  expect(better.main_tasks?.config_pass_rate).toBeCloseTo(10 / 11);
+  expect(better.main_tasks?.points).toBeCloseTo(1000 / 11);
+  expect(better.main_tasks?.p_value).toBeCloseTo(4 / 2048);
+  expect(better.main_tasks?.corrected_p_value).toBeCloseTo(8 / 2048);
+  // Both builds fail every task, so the interval is 3 / 11 = 27.3 points: inside the 30 planned.
+  const same = nth(countedAsFailures.comparisons, 1);
+  expect(same).toMatchObject({ verdict: 'same', main_tasks: { points: 0, p_value: 1 } });
+  expect(same.main_tasks?.interval.high).toBeCloseTo(3 / 11);
+
+  // Without Slow check there are ten tasks, and 1 of the 11 trials of each config is missing: 9.1%,
+  // over the default maximum of 5%.
+  expect(leftOut.method).toEqual(countedAsFailures.method);
+  expect(nth(leftOut.comparisons, 0)).toMatchObject({
+    verdict: 'no_verdict',
+    stopped_by: [
+      { rule: 'too_many_unscored', config: plan.baselineId, unscored: 1, trials: 11 },
+      { rule: 'too_many_unscored', config: plan.compared[0]?.configVersionId, maximum: 0.05 },
+    ],
+    main_tasks: { tasks: 10, baseline_pass_rate: 0, config_pass_rate: 1 },
+  });
+
+  // The two compared configs were never planned against each other. Even a gap this
+  // large gets no verdict, and asking for it changes nothing about the stored results.
+  const [one, two] = plan.compared;
+  if (!one || !two || !plan.baselineId) throw new Error('Missing configs');
+  const explore = (base: string, config: string) =>
+    platform.admin.call(
+      'GET',
+      `${address}/results/exploratory?baselineId=${base}&configVersionId=${config}`,
+    );
+  const pair = await explore(one.configVersionId, two.configVersionId);
+  expect(pair.status).toBe(200);
+  const figures = exploratoryResultsSchema.parse(pair.body);
+  expect(figures).toMatchObject({
+    exploratory: true,
+    baselineId: one.configVersionId,
+    comparison: { configVersionId: two.configVersionId, differences: ['harnessVersion', 'model'] },
+    awaitingDiagnosis: 2,
+    countedAsFailures: {
+      method: { seed: 7, comparisons: 0 },
+      comparisons: [
+        {
+          verdict: 'no_verdict',
+          stopped_by: [{ rule: 'not_planned' }],
+          main_tasks: {
+            tasks: 11,
+            baseline_pass_rate: 10 / 11,
+            config_pass_rate: 0,
+            interval: { level: 0.95 },
+            corrected_p_value: null,
+          },
+        },
+      ],
+    },
+    leftOut: {
+      comparisons: [
+        {
+          verdict: 'no_verdict',
+          main_tasks: { tasks: 10, baseline_pass_rate: 1, config_pass_rate: 0, points: -100 },
+        },
+      ],
+    },
+  });
+  expect(figures.leftOut.comparisons[0]?.tasks.map((task) => task.difference)).toEqual(
+    Array(10).fill(-1),
+  );
+  expect(await explore(one.configVersionId, two.configVersionId)).toEqual(pair);
+  expect((await explore(plan.baselineId, plan.baselineId)).status).toBe(400);
+  expect((await explore(one.configVersionId, one.configVersionId)).status).toBe(400);
+  expect((await explore(two.configVersionId, plan.baselineId)).status).toBe(400);
+  const another = await makeDraft(platform.admin, platform.project, {
+    main: ['Slow check'],
+    baseline: 'Second model and build',
+  });
+  const outside = await readExperiment(platform.admin, another);
+  expect((await explore(one.configVersionId, outside.plan.baselineId ?? '')).status).toBe(400);
+
+  // What was stored is what is read, each time.
+  expect(await waitForResults(address)).toEqual({
+    state: 'worked out',
+    awaitingDiagnosis,
+    countedAsFailures,
+    leftOut,
+  });
+});
+
+test('a config that passes less is worse, and one that passes the same is inconclusive', async () => {
+  const address = await start({
+    baseline: 'Second model',
+    compared: ['House config', 'Second model and build'],
+    main: recall,
+    other: ['Priced calls'],
+    analysis: { confidenceLevel: 90 },
+  });
+
+  const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
+  // All ten differ by -1, so p = 2 / 1024, and Holm doubles it.
+  const worse = nth(countedAsFailures.comparisons, 0);
+  expect(worse).toMatchObject({
+    verdict: 'worse',
+    main_tasks: {
+      tasks: 10,
+      baseline_pass_rate: 1,
+      config_pass_rate: 0,
+      points: -100,
+      failed_trials: { baseline: { failed: 0 }, config: { failed: 10 } },
+      interval: { level: 0.95 },
+      p_value: 2 / 1024,
+      corrected_p_value: 4 / 1024,
+    },
+    other_tasks: { tasks: 1, difference: 0 },
+  });
+  // No task differs, so up to 3 / 10 could be hidden. No minimum difference was set: never Same.
+  expect(nth(countedAsFailures.comparisons, 1)).toMatchObject({
+    verdict: 'inconclusive',
+    main_tasks: { interval: { level: 0.9, low: -0.3, high: 0.3 }, largest_hidden_gap: 0.3 },
+  });
+  // No trial awaits a diagnosis, so there is nothing to leave out.
+  expect(awaitingDiagnosis).toBe(0);
+  expect(leftOut).toEqual(countedAsFailures);
+});
+
+test('without the grading service an experiment still completes, and gets its verdict when it is back', async () => {
+  // Neither task is graded: a crash and a refusal have their result without it.
+  const address = await start({ main: ['Harness crash'], other: ['Model refusal'] });
+  await platform.compose('stop', 'grading');
+  await waitFor('completion', async () => {
+    const { state } = await readExperiment(platform.admin, address);
+    return state === 'completed' || undefined;
+  });
+  // For longer than a call to it takes to fail.
+  await setTimeout(3_000);
+  expect(await readResults(address)).toEqual({ state: 'being worked out' });
+
+  await platform.compose('start', 'grading');
+  const { countedAsFailures } = await waitForResults(address);
+  expect(nth(countedAsFailures.comparisons, 0)).toMatchObject({
+    verdict: 'no_verdict',
+    stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],
+  });
+});
+
+test('what a trial cost and took comes from its last attempt, without its wait on a rate limit', async () => {
+  const address = await start({ main: ['Priced calls'], other: ['Rate limit'] });
+  const { countedAsFailures } = await waitForResults(address);
+  const { body } = await platform.admin.call('GET', `${address}/trials`);
+  const trials = await Promise.all(
+    experimentTrialsSchema.parse(body).map(({ id }) => platform.readTrial(id)),
+  );
+  const { plan } = await readExperiment(platform.admin, address);
+  const ofBaseline = trials.filter(({ config }) => config.versionId === plan.baselineId);
+  const waited = ofBaseline.map((trial) =>
+    lastAttempt(trial).trace.reduce(
+      (total, event) => total + z.number().catch(0).parse(event['rate_limit_wait_ms']),
+      0,
+    ),
+  );
+  expect(Math.max(...waited)).toBeGreaterThan(5_000);
+
+  const figures = countedAsFailures.configs[0]?.figures;
+  // The canned model reports 1,020 and 1,110 tokens for the two calls of the one, 1,010 for the other.
+  expect(figures?.tokens_per_trial).toMatchObject({ state: 'known', value: (2_130 + 1_010) / 2 });
+  // The median of two is their mean, and the wait alone is longer than that.
+  expect(figures?.median_duration_ms).toMatchObject({ state: 'known' });
+  if (figures?.median_duration_ms.state !== 'known') return;
+  expect(figures.median_duration_ms.value).toBeGreaterThan(0);
+  expect(figures.median_duration_ms.value).toBeLessThan(Math.max(...waited) / 2);
+});
+
+test('the twelve main tasks of one agent have a planned verdict beside the grid of both agents', async () => {
+  const address = await makeDraft(platform.admin, platform.project, {
+    main: [...recall, 'Recall 11, both models', 'Recall 12, both models'],
+    other: ['Report 12, neither model'],
+  });
+  const { plan, name } = await readExperiment(platform.admin, address);
+  const [shop, code] = plan.agentIds;
+  const compared = plan.compared.map((one) => ({ ...one, verdictAgentIds: [shop] }));
+  expect(
+    (await platform.admin.call('PUT', address, { name, plan: { ...plan, compared } })).status,
+  ).toBe(200);
+  expect((await platform.admin.call('POST', `${address}/start`, { seed: 7 })).status).toBe(202);
+
+  const { countedAsFailures: results } = await waitForResults(address);
+  // Ten +1s and two ties, both overall and on Shop. Holm counts the two tests.
+  expect(results.method.comparisons).toBe(2);
+  expect(results.comparisons[0]).toMatchObject({
+    verdict: 'better',
+    main_tasks: { corrected_p_value: 4 / 1024 },
+    groups: [
+      {
+        grouping: 'agent',
+        group: shop,
+        verdict: 'better',
+        main_tasks: { tasks: 12, corrected_p_value: 4 / 1024 },
+      },
+      {
+        grouping: 'agent',
+        group: code,
+        verdict: 'no_verdict',
+        stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 0 }, { rule: 'not_planned' }],
+      },
+    ],
+  });
+  const [baseline, config] = results.configs;
+  expect(baseline?.groups).toMatchObject([
+    { group: shop, pass_rate: { value: 2 / 12 }, changes: null },
+    { group: code, pass_rate: { value: 0 }, changes: null },
+  ]);
+  expect(config).toMatchObject({
+    pass_rate: { value: 12 / 13, interval: { level: 0.95 } },
+    groups: [
+      {
+        group: shop,
+        pass_rate: { value: 1, interval: { level: 0.95 } },
+        main_pass_rate: { value: 1 },
+        other_pass_rate: { state: 'missing' },
+        changes: { pass_rate: 1 - 2 / 12, main_pass_rate: 1 - 2 / 12, other_pass_rate: null },
+        figures: { median_duration_ms: { state: 'known' }, tokens_per_trial: { state: 'known' } },
+      },
+      {
+        group: code,
+        pass_rate: { value: 0 },
+        other_pass_rate: { value: 0 },
+        changes: { pass_rate: 0 },
+      },
+    ],
+  });
+  expect(results.variations).toEqual([
+    {
+      grouping: 'agent',
+      config: compared[0]?.configVersionId,
+      highest: { group: shop, pass_rate: 1 },
+      lowest: { group: code, pass_rate: 0 },
+      difference: 1,
+    },
+  ]);
+});
+
+test('the grid uses the grouping locked in the plan and leaves unknown costs and missing rates empty', async () => {
+  for (const groupBy of ['measure', 'grader', 'off'] as const) {
+    // All tasks use the same check type. Slow check has two checks of that type.
+    const address = await start({
+      main: ['Missing price', 'Slow check'],
+      other: ['Recall 11, both models'],
+      analysis: { groupBy },
+    });
+    const { countedAsFailures, leftOut } = await waitForResults(address);
+    for (const config of countedAsFailures.configs) {
+      if (groupBy === 'off') {
+        expect(config.groups).toEqual([]);
+      } else {
+        const expected =
+          groupBy === 'measure'
+            ? [
+                { group: 'control', pass_rate: { value: 0.5 } },
+                { group: 'memory', pass_rate: { value: 1 } },
+              ]
+            : [{ group: 'final_answer_matches', pass_rate: { value: 2 / 3 } }];
+        expect(config.groups).toMatchObject(expected.map((one) => ({ ...one, grouping: groupBy })));
+        expect(config.groups[0]?.figures.cost_per_trial_usd).toMatchObject({ state: 'missing' });
+        expect(config.groups[0]?.changes?.cost_per_trial_usd ?? null).toBeNull();
+      }
+    }
+    if (groupBy !== 'off') {
+      expect(leftOut.configs[0]?.groups[0]?.pass_rate).toMatchObject({ value: 1 });
+    }
+  }
+});
+
+// The cancellation route and state arrive with the run controls (#33).
+test.runIf(experimentStateSchema.options.some((state: string) => state === 'cancelled'))(
+  'cancelling the experiment stops the verdict in both forms even when no trial ended',
+  async () => {
+    await platform.compose('pause', 'orchestrator');
+    let address: string;
+    try {
+      address = await start({ main: ['Recall 01, second model only'] });
+      expect((await platform.admin.call('POST', `${address}/cancel`)).status).toBe(200);
+    } finally {
+      await platform.compose('unpause', 'orchestrator');
+    }
+    const { countedAsFailures, leftOut } = await waitForResults(address);
+    for (const form of [countedAsFailures, leftOut]) {
+      expect(form.comparisons[0]).toMatchObject({
+        verdict: 'no_verdict',
+        main_tasks: null,
+        stopped_by: [
+          {
+            rule: 'cancelled',
+            fix: 'Run the experiment again: a cancelled one never gets a verdict.',
+          },
+        ],
+      });
+    }
+  },
+);

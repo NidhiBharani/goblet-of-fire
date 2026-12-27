@@ -129,3 +129,14 @@ ALTER TABLE "Experiment" ADD CONSTRAINT "Experiment_createdById_fkey" FOREIGN KE
 -- AddForeignKey
 ALTER TABLE "InvitationLink" ADD CONSTRAINT "InvitationLink_invitationId_fkey" FOREIGN KEY ("invitationId") REFERENCES "Invitation"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
+
+ALTER TABLE "BehaviourProfile" ADD COLUMN "createdById" UUID, ADD COLUMN "ownerId" UUID;
+UPDATE "BehaviourProfile" p SET "createdById" = COALESCE(
+ (SELECT "savedById" FROM "BehaviourProfileVersion" WHERE "profileId"=p.id AND number=1),
+ (SELECT "createdById" FROM "Project" WHERE id=p."projectId"));
+UPDATE "BehaviourProfile" SET "ownerId" = "createdById";
+ALTER TABLE "BehaviourProfile"
+ ALTER COLUMN "createdById" SET NOT NULL,
+ ALTER COLUMN "ownerId" SET NOT NULL,
+ ADD FOREIGN KEY ("createdById") REFERENCES "Account"(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+ ADD FOREIGN KEY ("ownerId") REFERENCES "Account"(id) ON DELETE RESTRICT ON UPDATE CASCADE;

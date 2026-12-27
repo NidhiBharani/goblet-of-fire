@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ConfigChange, ConfigVersionAnswer } from '@goblet/api/config';
-import type { Plan } from '@goblet/api/plan';
+import { comparedAs, type Plan } from '@goblet/api/plan';
 import type { PlannedComparison } from '@goblet/api/plan-review';
 import { X } from '@lucide/vue';
 import { computed } from 'vue';
@@ -49,20 +49,18 @@ function comparisonOf(versionId: string): PlannedComparison | undefined {
 function isChanged(versionId: string | null): boolean {
   return props.changes.some(({ configVersionId }) => configVersionId === versionId);
 }
-
-function add({ versionId, name, number }: ConfigVersionAnswer): void {
-  plan.value.compared.push({
-    configVersionId: versionId,
-    label: `${name} v${String(number)}`.slice(0, 80),
-  });
-}
 </script>
 
 <template>
   <section class="card stack" aria-labelledby="configs">
     <div class="head">
       <h2 id="configs">Configs</h2>
-      <button class="button" type="button" :disabled="!next" @click="next && add(next)">
+      <button
+        class="button"
+        type="button"
+        :disabled="!next"
+        @click="next && plan.compared.push(comparedAs(next))"
+      >
         Add config
       </button>
     </div>

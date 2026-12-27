@@ -25,6 +25,9 @@ def _in_the_plan(request: ComparisonRequest) -> Iterator[Fault]:
             msg = "This config is the baseline or already compared with it"
             yield Fault(loc=(*at, "config"), msg=msg, type="config_repeated")
         configs.append(planned.config)
+        if request.exploratory and planned.planned_groups:
+            msg = "An exploratory request has no planned verdict"
+            yield Fault(loc=(*at, "planned_groups"), msg=msg, type="exploratory")
         for place, group in enumerate(planned.planned_groups):
             loc = (*at, "planned_groups", place)
             if group not in groups:

@@ -1,22 +1,29 @@
 import { randomInt } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { parseComparisonResult } from '@goblet/contracts';
+import { readHarnessBuilds, readModelEntries } from '../configs/config-parts.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { reasonTooWide } from '../tasks/widest-policy.js';
+import { readTaskVersions } from '../tasks/task-versions.js';
 import {
   LARGEST_SEED,
+  LONGEST_NAME,
+  type Copy,
+  type CopyPreview,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -29,7 +36,25 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
-import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import {
+  readStoredCalibration,
+  type StatisticalCalibrationAnswer,
+} from './statistical-calibration.schema.js';
+import { endedStates, readComparisonRequest } from './comparison-request.js';
+import { workOutResults } from './work-out-results.js';
+import { taskGroups } from './task-groups.js';
+import { readTaskResults } from './task-results.js';
+import type {
+  ExploratoryPair,
+  ExploratoryResults,
+  Results,
+  TaskResults,
+} from './results.schema.js';
+import { variableOf } from './presets.js';
+import { previewCopy } from './preview-copy.js';
+import { describeComparison, reviewPlan, type PlanReview } from './review-plan.js';
+import { tasksToPlan } from './settings.js';
+import { takeNewerTasks } from './take-newer-tasks.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -39,6 +64,7 @@ const summary = {
   id: true,
   name: true,
   state: true,
+  variable: true,
   owner: { select: { id: true, name: true } },
   createdBy: { select: { id: true, name: true } },
 } as const;
@@ -71,6 +97,51 @@ export class Experiments {
     });
   }
 
+  /** Says what a copy would hold and what has changed since, and makes nothing. */
+  async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
+    const { name, plan: stored } = await this.findExperiment(projectId, id);
+    const plan = planOfCopy(stored);
+    const [parts, limits] = await Promise.all([
+      readParts(this.database, projectId),
+      this.limits.read(),
+    ]);
+    return { name, ...previewCopy(plan, { ...parts, limits }) };
+  }
+
+  /**
+   * Makes a draft with the whole plan of an experiment, so that every part a plan gains is copied
+   * too. Only the hypothesis stays behind: a new experiment asks its own question.
+   */
+  async copy(
+    projectId: string,
+    id: string,
+    { newerTaskVersionIds }: Copy,
+    ownerId: string,
+  ): Promise<{ id: string }> {
+    const source = await this.findExperiment(projectId, id);
+    const plan = await takeNewerTasks(this.database, planOfCopy(source.plan), newerTaskVersionIds);
+    return this.database.experiment.create({
+      data: {
+        projectId,
+        name: nameOfCopy(source.name),
+        ownerId,
+        createdById: ownerId,
+        plan: toJson(plan),
+        variable: variableOf(plan.presets),
+        copiedFromId: source.id,
+      },
+      select: { id: true },
+    });
+  }
+
+  private async findExperiment(projectId: string, id: string): Promise<Experiment> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({ where: { id, projectId } })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    return experiment;
+  }
+
   async read(projectId: string, id: string): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     // The state and the counts are several queries, and must be of one moment.
@@ -84,6 +155,7 @@ export class Experiments {
             lockedAt: true,
             plannedComparisons: true,
             seed: true,
+            copiedFrom: { select: { id: true, name: true } },
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
@@ -101,58 +173,127 @@ export class Experiments {
                 plannedComparisons,
                 seed,
                 runs,
+                groups: (await taskGroups(transaction, plan)).counts,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        const review = await this.review(transaction, projectId, plan, {
+          isLocked: lock !== null,
+        });
+        return { ...rest, plan, review, lock };
       },
       { isolationLevel: 'RepeatableRead' },
     );
   }
 
   async readTrials(projectId: string, id: string): Promise<ExperimentTrial[]> {
-    const experiment = isId(id)
-      ? await this.database.experiment.findUnique({
-          where: { id, projectId },
-          select: { id: true },
-        })
-      : null;
-    if (!experiment) throw noSuchExperiment();
+    await this.findExperiment(projectId, id);
     return readRunOrder(this.database, id);
   }
 
-  private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
-    return reviewPlan(plan, await this.readParts(database, plan));
+  /** The stored results of an experiment. The orchestrator has them worked out once it is completed. */
+  async readResults(projectId: string, id: string): Promise<Results> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { state: true, results: { omit: { experimentId: true } } },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    const { state, results } = experiment;
+    if (!endedStates.includes(state)) return { state: 'trials not ended' };
+    if (!results) return { state: 'being worked out' };
+    return {
+      state: 'worked out',
+      awaitingDiagnosis: results.awaitingDiagnosis,
+      countedAsFailures: parseComparisonResult(results.countedAsFailures),
+      leftOut: parseComparisonResult(results.leftOut),
+    };
   }
 
-  private async readParts(
+  private async completedPlan(projectId: string, id: string): Promise<Plan> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { state: true, plan: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    if (experiment.state !== 'completed') {
+      throw new ConflictException('These results are available once the experiment is completed.');
+    }
+    return planSchema.parse(experiment.plan);
+  }
+
+  async taskResults(projectId: string, id: string): Promise<TaskResults> {
+    const plan = await this.completedPlan(projectId, id);
+    return readTaskResults(this.database, id, plan);
+  }
+
+  async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
+    const plan = await this.completedPlan(projectId, id);
+    // Every pair involving the original baseline was already planned, in either order.
+    const ids = plan.compared.map((one) => one.configVersionId);
+    const { baselineId, configVersionId } = pair;
+    if (
+      baselineId === configVersionId ||
+      !ids.includes(baselineId) ||
+      !ids.includes(configVersionId)
+    ) {
+      throw new BadRequestException(
+        'Choose two different configs compared with the baseline in this experiment.',
+      );
+    }
+    const versions = await readConfigVersions(this.database, {
+      id: { in: [baselineId, configVersionId] },
+    });
+    const baseline = versions.find((one) => one.versionId === baselineId);
+    const version = versions.find((one) => one.versionId === configVersionId);
+    if (!baseline || !version) throw noSuchExperiment();
+    const request = await readComparisonRequest(this.database, id, pair);
+    try {
+      const results = await workOutResults(this.settings.gradingUrl, request);
+      return {
+        exploratory: true,
+        baselineId,
+        comparison: describeComparison(baseline, version),
+        ...results,
+      };
+    } catch {
+      throw new ServiceUnavailableException(
+        'The grading service could not compare this pair. Try again later.',
+      );
+    }
+  }
+
+  /** How far the statistical calibration of an experiment's design is, and what it says once it is there. */
+  async readStatisticalCalibration(
+    projectId: string,
+    id: string,
+  ): Promise<StatisticalCalibrationAnswer> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { statisticalCalibration: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    if (!experiment.statisticalCalibration) {
+      throw new ConflictException('The plan is not locked, so its design can still change.');
+    }
+    return readStoredCalibration(experiment.statisticalCalibration);
+  }
+
+  private async review(
     database: Prisma.TransactionClient,
-    { baselineId, compared, agentIds, tasks }: Plan,
-  ): Promise<PlanParts> {
-    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, storedTasks] = await Promise.all([
-      readConfigVersions(database, { id: { in: configVersionIds } }),
-      database.agent.findMany({
-        where: { id: { in: agentIds } },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
-      database.task.findMany({
-        where: { agentId: { in: agentIds } },
-        select: {
-          agentId: true,
-          versions: { select: { id: true }, orderBy: { number: 'desc' } },
-        },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
+    projectId: string,
+    plan: Plan,
+    { isLocked }: { isLocked: boolean },
+  ): Promise<PlanReview> {
+    const [{ taskVersions, ...parts }, limits] = await Promise.all([
+      readParts(database, projectId),
+      isLocked ? null : this.limits.read(database),
     ]);
-    const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
-    return {
-      configVersions,
-      agents,
-      tasks: storedTasks.flatMap(({ agentId, versions }) => {
-        const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
-        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
-      }),
-    };
+    return reviewPlan(plan, { ...parts, tasks: tasksToPlan(plan, taskVersions), limits });
   }
 
   /**
@@ -163,15 +304,20 @@ export class Experiments {
     projectId: string,
     id: string,
     { name, plan, configChanges }: Draft,
+    savedById: string,
   ): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     await checkPlan(this.database, projectId, plan);
     await checkConfigChanges(this.database, plan, configChanges, await this.limits.read());
     await this.database.$transaction(async (transaction) => {
-      const madeFrom = await saveConfigChanges(transaction, configChanges);
+      const madeFrom = await saveConfigChanges(transaction, configChanges, savedById);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
-        data: { name, plan: toJson(withVersions(plan, madeFrom)) },
+        data: {
+          name,
+          plan: toJson(withVersions(plan, madeFrom)),
+          variable: variableOf(plan.presets),
+        },
       });
       if (count === 0) throw await this.reasonNotDraft(transaction, projectId, id);
     });
@@ -211,7 +357,7 @@ export class Experiments {
           throw new ConflictException('The run has already started.');
         }
         const plan = planSchema.parse(experiment.plan);
-        await this.checkReady(transaction, plan);
+        await this.checkReady(transaction, projectId, plan);
         await lockPlan(transaction, {
           projectId,
           experimentId: id,
@@ -226,21 +372,18 @@ export class Experiments {
     return this.read(projectId, id);
   }
 
-  private async checkReady(database: Prisma.TransactionClient, plan: Plan): Promise<void> {
-    const { ready, readiness, trialCount } = await this.review(database, plan);
+  private async checkReady(
+    database: Prisma.TransactionClient,
+    projectId: string,
+    plan: Plan,
+  ): Promise<void> {
+    const { ready, readiness, trialCount } = await this.review(database, projectId, plan, {
+      isLocked: false,
+    });
     const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
-    const taskVersions = await database.taskVersion.findMany({
-      where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
-      include: { task: true },
-    });
-    const tooWide = taskVersions.flatMap(({ task, networkPolicy }) => {
-      const reason = reasonTooWide(networkPolicy, this.settings.widestNetworkPolicy);
-      return reason === undefined ? [] : [`${task.name} ${reason}`];
-    });
-    if (ready && tooWide.length === 0 && trialCount <= MOST_TRIALS) return;
+    if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...missing.map((text) => `${text}.`),
-      ...tooWide,
       ...(trialCount > MOST_TRIALS
         ? [
             `It has ${trialCount.toLocaleString('en')} trials, and at most ${MOST_TRIALS.toLocaleString('en')} can start at once.`,
@@ -255,8 +398,35 @@ export class Experiments {
   }
 }
 
+/** All that a plan of a project can name, with every version of every task. */
+async function readParts(database: Prisma.TransactionClient, projectId: string) {
+  const [configVersions, harnessBuilds, modelEntries, agents, taskVersions] = await Promise.all([
+    readConfigVersions(database, { config: { projectId } }),
+    readHarnessBuilds(database),
+    readModelEntries(database),
+    database.agent.findMany({
+      where: { projectId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    readTaskVersions(database, { task: { projectId } }),
+  ]);
+  return { configVersions, harnessBuilds, modelEntries, agents, taskVersions };
+}
+
 function noSuchExperiment(): NotFoundException {
   return new NotFoundException('This project has no such experiment.');
+}
+
+/** The preview and the copy carry the same setup, without the source's hypothesis. */
+function planOfCopy(stored: Experiment['plan']): Plan {
+  return { ...planSchema.parse(stored), hypothesis: '' };
+}
+
+/** The end of a name that would be too long is left out, whole characters at a time. */
+function nameOfCopy(name: string): string {
+  const characters = Array.from(`Copy of ${name}`);
+  while (characters.join('').length > LONGEST_NAME) characters.pop();
+  return characters.join('').trim();
 }
 
 /** The plan with each config version that a new one was made from replaced by it. */

@@ -1,0 +1,26 @@
+import { available } from '../adapters/builds.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import type { HarnessBuildSummary, ModelEntrySummary } from './config.schema.js';
+
+/** Every build that a config can use now, by name and then oldest first. */
+export async function readHarnessBuilds(
+  database: Prisma.TransactionClient,
+): Promise<HarnessBuildSummary[]> {
+  const builds = await database.harnessBuild.findMany({
+    select: { id: true, name: true, version: true, status: true },
+    orderBy: [{ name: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return builds
+    .filter(({ status }) => available(status))
+    .map(({ id, name, version }) => ({ id, name, version }));
+}
+
+/** Every model entry, by name. */
+export async function readModelEntries(
+  database: Prisma.TransactionClient,
+): Promise<ModelEntrySummary[]> {
+  return database.modelEntry.findMany({
+    select: { id: true, name: true },
+    orderBy: [{ name: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+  });
+}

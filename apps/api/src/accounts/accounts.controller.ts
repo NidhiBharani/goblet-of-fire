@@ -77,7 +77,10 @@ export class AccountsController {
   async readSession(@CurrentCaller() caller: Caller): Promise<SessionAnswer> {
     const { id, name, email, admin, roles } = caller;
     const projects = await this.database.project.findMany({
-      where: admin ? {} : { id: { in: roles.map(({ projectId }) => projectId) } },
+      where: {
+        archivedAt: null,
+        ...(admin ? {} : { id: { in: roles.map(({ projectId }) => projectId) } }),
+      },
       select: { id: true, name: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });

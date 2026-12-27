@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { configSettingsSchema, configVersionSchema, settingNames } from '@goblet/api/config';
+import {
+  configSettingsSchema,
+  configVersionSchema,
+  settingNames,
+  type ConfigSettings,
+} from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
@@ -11,17 +16,22 @@ const { data: config, failure } = useAnswer(
   configVersionSchema,
 );
 
-function shown(value: string | number | null): string {
+function shown(setting: keyof ConfigSettings, value: ConfigSettings[keyof ConfigSettings]): string {
+  if (setting === 'tools' && value === null) return 'Harness defaults without web';
   if (value === null) return 'Model default';
-  return typeof value === 'number' ? value.toLocaleString('en') : value;
+  if (Array.isArray(value)) return value.join(', ').replaceAll('_', ' ') || 'None';
+  if (typeof value === 'object')
+    return value.mode === 'named' ? value.profileVersionId : 'Each agent’s own';
+  return typeof value === 'number' ? value.toLocaleString('en') : value.replaceAll('_', ' ');
 }
 
 const settings = computed(() => {
   if (!config.value) return [];
   const { settings } = config.value;
-  return configSettingsSchema
-    .keyof()
-    .options.map((setting) => ({ name: settingNames[setting], value: shown(settings[setting]) }));
+  return configSettingsSchema.keyof().options.map((setting) => ({
+    name: settingNames[setting],
+    value: shown(setting, settings[setting]),
+  }));
 });
 </script>
 

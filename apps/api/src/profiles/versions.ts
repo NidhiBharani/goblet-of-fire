@@ -1,0 +1,60 @@
+import { NotFoundException } from '@nestjs/common';
+import { contentHash } from '../content-hash.js';
+import { isId } from '../is-id.js';
+
+interface Version {
+  id: string;
+  number: number;
+  note: string;
+  savedById: string | null;
+  startedFromId: string | null;
+  contentHash: string;
+  createdAt: Date;
+}
+
+export function versionFields(
+  content: object,
+  note: string,
+  savedById: string | null,
+  previous?: Version,
+) {
+  return {
+    number: (previous?.number ?? 0) + 1,
+    note,
+    savedById,
+    startedFromId: previous?.id ?? null,
+    contentHash: contentHash(content),
+  };
+}
+
+export function describe(item: { id: string; name: string }, version: Version) {
+  const { id, number, note, savedById, startedFromId, contentHash, createdAt } = version;
+  return {
+    id: item.id,
+    name: item.name,
+    versionId: id,
+    number,
+    note,
+    savedById,
+    startedFromId,
+    contentHash,
+    createdAt: createdAt.toISOString(),
+  };
+}
+
+export function inProject(projectId: string, id: string) {
+  if (!isId(id)) throw new NotFoundException();
+  return { id, projectId };
+}
+
+export function detail<T extends { versionId: string }>(versions: T[]) {
+  const [latest] = versions;
+  if (!latest) throw new NotFoundException();
+  return { ...latest, versions };
+}
+
+export const newest = { orderBy: { number: 'desc' }, take: 1 } as const;
+export const byCreation = [{ createdAt: 'asc' }, { id: 'asc' }] satisfies {
+  createdAt?: 'asc';
+  id?: 'asc';
+}[];

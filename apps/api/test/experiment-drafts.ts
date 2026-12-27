@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { type ExperimentAnswer, experimentSchema } from '../src/experiments/experiment.schema.js';
+import type { Plan } from '../src/experiments/plan.js';
 import type { Visitor } from './platform.js';
 
 /** What to compare, on what and how often, each thing by its name. */
@@ -9,6 +10,7 @@ export interface NamedPlan {
   main: string[];
   other?: string[];
   trialsPerTask?: { main: number; other: number };
+  analysis?: Partial<Plan['analysis']>;
 }
 
 const configs = z.array(z.object({ versionId: z.string(), name: z.string() }));
@@ -30,6 +32,7 @@ async function planOf(
     main,
     other = [],
     trialsPerTask = { main: 1, other: 1 },
+    analysis = {},
   }: NamedPlan,
 ) {
   const read = async (kind: string) =>
@@ -50,6 +53,7 @@ async function planOf(
       main: main.includes(name),
     })),
     trialsPerTask,
+    analysis,
   };
 }
 

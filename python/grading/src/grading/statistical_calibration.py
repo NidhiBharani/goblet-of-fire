@@ -131,6 +131,7 @@ def _experiment(
         maximum_unscored=0,
         awaiting_diagnosis="count_as_failures",
         cancelled=False,
+        exploratory=False,
         seed=seed,
     )
 

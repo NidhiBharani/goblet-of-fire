@@ -1,10 +1,10 @@
 # The runner image for Pi. python/runner/images.hcl gives it `runner`, the image every harness starts from.
 
 FROM node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS install
-COPY manifest.json ./
+ARG HARNESS_VERSION
 # --before fixes the packages Pi itself asks for to those of that day. Move it with the version.
 RUN npm install --prefix /opt/pi --ignore-scripts --before 2026-12-24 \
-  "@earendil-works/pi-coding-agent@$(node -p "require('./manifest.json').version")"
+  "@earendil-works/pi-coding-agent@${HARNESS_VERSION}"
 
 FROM runner
 USER root
