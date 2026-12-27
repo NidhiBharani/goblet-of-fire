@@ -626,6 +626,20 @@ test('a changed config is saved with the plan as its next version, with the reas
   });
 });
 
+test('a label that names the version goes to the version a change makes, and one that was written stays', async () => {
+  const changed = await changeTo(config('Same again'), { settings: { stepBudget: 9 } });
+  for (const [label, after] of [
+    ['Same again v1', 'Same again v2'],
+    ['Mine', 'Mine'],
+  ]) {
+    const compared = [{ configVersionId: config('Same again'), label }];
+    const { address } = await saveChanges([changed], { compared });
+    expect((await engineer.call('GET', address)).body).toMatchObject({
+      plan: { compared: [{ label: after }] },
+    });
+  }
+});
+
 test('a save with no change to a config makes no version', async () => {
   const before = await versionsOfConfig('Fewer steps');
   const steps = config('Fewer steps');
