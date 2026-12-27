@@ -1,0 +1,23 @@
+key: BUS-07
+name: Honour a customer's special terms
+agent: Shop assistant
+tags:
+  focus: Focused business
+  measures: memory
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: Merchandise is 450. Deduct 54, then add 17 for a balance of 413.
+checks:
+  - type: final_answer_equals
+    name: Requested reply
+    expected: "413"
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass
