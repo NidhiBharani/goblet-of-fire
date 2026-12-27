@@ -6,6 +6,7 @@ import ErrorNote from '../access/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import StateBadge from '../StateBadge.vue';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
 
 const props = defineProps<{ projectId: string }>();
@@ -84,6 +85,10 @@ async function create(): Promise<void> {
           </th>
           <td>
             <ExperimentStateBadge :state="experiment.state" />
+            <template v-if="experiment.overLimits.length > 0">
+              <StateBadge class="mark" tone="bad">Over a limit</StateBadge>
+              <p v-for="text in experiment.overLimits" :key="text" class="muted">{{ text }}</p>
+            </template>
           </td>
           <td>{{ experiment.owner.name }}</td>
         </tr>
@@ -93,6 +98,10 @@ async function create(): Promise<void> {
 </template>
 
 <style scoped>
+.mark {
+  margin-left: 6px;
+}
+
 table {
   min-width: 420px;
 }

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { nameOfSetting, type SettingName, type SettingsReview } from '@goblet/api/plan-settings';
+import type { PlanReview } from '@goblet/api/plan-review';
+import { nameOfSetting, type SettingName } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
+import StateBadge from '../StateBadge.vue';
 
 /** One setting of an experiment: its name, where its value comes from, its reset and its control. */
 const props = defineProps<{
   setting: SettingName;
-  review: SettingsReview;
-  unit?: string;
+  review: PlanReview;
+  unit?: string | undefined;
   hint?: string;
 }>();
 const emit = defineEmits<{ reset: [] }>();
@@ -20,6 +22,9 @@ const source = computed(() => sourceNames[props.review.settings[props.setting].s
 const override = computed(() =>
   props.review.overrides.find(({ setting }) => setting === props.setting),
 );
+const overLimits = computed(() =>
+  props.review.overLimits.filter(({ setting }) => setting === props.setting),
+);
 </script>
 
 <template>
@@ -31,6 +36,9 @@ const override = computed(() =>
         <button v-if="override" class="reset" type="button" @click="emit('reset')">Reset</button>
       </p>
       <p v-if="hint" class="muted">{{ hint }}</p>
+      <p v-for="{ text } in overLimits" :key="text">
+        <StateBadge tone="bad">Over the limit</StateBadge> {{ text }}
+      </p>
     </div>
     <slot :labelled-by="`${setting}-name`" />
   </div>

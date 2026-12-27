@@ -105,6 +105,7 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
       tags: { focus: 'File analysis', measures: 'control' },
       checkTypes: ['final_answer_matches'],
       networkPolicy: 'no_internet',
+      allowedDomains: [],
     },
   ]);
 

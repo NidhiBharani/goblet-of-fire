@@ -154,3 +154,64 @@ test('the tasks used are chosen by what they measure, and reset to all of them',
   await tab(page, 'Plan').click();
   await expect(used).toBeChecked();
 });
+
+test('execution settings stay inside the limits, and a lowered limit marks the draft', async ({
+  page,
+}) => {
+  const limitsCard = region(page, 'Experiment limits');
+  const setLimits = async (minutes: string, addresses: string) => {
+    await page.getByRole('link', { name: 'Project settings' }).click();
+    await limitsCard.getByLabel('Minutes per trial').fill(minutes);
+    await limitsCard.getByLabel('Outside addresses').fill(addresses);
+    await limitsCard.getByRole('button', { name: 'Save limits' }).click();
+    await expect(limitsCard.getByRole('status')).toContainText('Saved as version');
+  };
+  await signIn(page, 'admin');
+  await setLimits('30', 'allowed.example');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Experiments' }).click();
+  await page.getByLabel('Name').fill('Long trials');
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  await tab(page, 'Settings').click();
+
+  const time = setting(page, 'Time limit, minutes');
+  await expect(time).toContainText('Platform default');
+  await expect(time).toContainText('At most 30, set by');
+  await time.getByRole('spinbutton').fill('31');
+  await expect(time).toContainText('Minutes per trial: 31 asked for, at most 30, set by');
+  const save = page.getByRole('button', { name: 'Save draft' });
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('31 asked for, at most 30');
+  await time.getByRole('spinbutton').fill('25');
+  await expect(time).not.toContainText('Over the limit');
+  const addresses = setting(page, 'Outside addresses');
+  await addresses.getByLabel('allowed.example').check();
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(time).toContainText('This experiment. Default: 10 minutes');
+  await addresses.getByRole('button', { name: 'Reset' }).click();
+  await expect(addresses.getByLabel('allowed.example')).not.toBeChecked();
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'admin');
+  await setLimits('20', '');
+  await page.getByRole('link', { name: 'Experiments' }).click();
+  const row = page.getByRole('row').filter({ hasText: 'Long trials' });
+  await expect(row).toContainText('Over a limit');
+  const reason = 'Minutes per trial: 25 asked for, at most 20, set by Mara';
+  await expect(row).toContainText(reason);
+  await row.getByRole('link').click();
+  await expect(region(page, 'Readiness checks')).toContainText(reason);
+
+  await tab(page, 'Settings').click();
+  await time.getByRole('button', { name: 'Reset' }).click();
+  await expect(time).not.toContainText('Over the limit');
+  await save.click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.getByRole('link', { name: 'Experiments' }).first().click();
+  await expect(row).not.toContainText('Over a limit');
+  await setLimits('30', '');
+});

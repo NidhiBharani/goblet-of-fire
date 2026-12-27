@@ -6,7 +6,7 @@ import {
 } from '../src/experiments/experiment.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
-import { fourAttempts, outcome } from './trial-answers.js';
+import { fourAttempts, lastAttempt, oneAttempt, outcome } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
 
 /** Fewer than a round of these experiments holds trials, so that some always have to wait. */
@@ -173,4 +173,78 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     expect(starts).not.toContain(NaN);
   }
+});
+
+/** When a trial's last attempt started and when its trace ends. */
+function timesOf(trial: TrialAnswer): { from: number; to: number } {
+  const { startedAt, trace } = lastAttempt(trial);
+  return { from: Date.parse(startedAt ?? ''), to: Date.parse(trace.at(-1)?.time ?? '') };
+}
+
+test("trials run under the experiment's terms, and one that breaks its container stops no other", async () => {
+  // The platform's defaults are 10 minutes and 4 GB, under which neither would happen.
+  const execution = { timeLimitMinutes: 0.2, memoryGb: 0.4 };
+  const address = await start({
+    main: ['Full memory'],
+    other: ['Long wait'],
+    compared: ['Second build'],
+    execution,
+  });
+  expect((await follow(address)).at(-1)).toMatchObject({
+    state: 'completed',
+    lock: { trials: { finished: 4, notScored: 0 } },
+  });
+
+  const trials = await readTrials(address);
+  for (const { terms } of trials) expect(terms).toMatchObject(execution);
+  const of = (name: string) => trials.filter(({ task }) => task.name === name);
+  const broke = oneAttempt('fault', 'failed_broke_container');
+  const outOfTime = oneAttempt('graded', 'failed_out_of_budget');
+  expect(of('Full memory').map(outcome)).toEqual([broke, broke]);
+  expect(of('Long wait').map(outcome)).toEqual([outOfTime, outOfTime]);
+  for (const trial of of('Full memory')) expect(lastAttempt(trial).reason).toContain('memory');
+  for (const trial of of('Long wait')) {
+    expect(lastAttempt(trial).trace).toContainEqual(
+      expect.objectContaining({ type: 'limit_reached', limit: 'time', value: 12 }),
+    );
+  }
+  // At least one was running when the other's container broke, and went on.
+  const broken = of('Full memory').map((trial) => timesOf(trial).to);
+  const wentOn = of('Long wait')
+    .map(timesOf)
+    .filter(({ from, to }) => broken.some((at) => from < at && at < to));
+  expect(wentOn).not.toEqual([]);
+});
+
+test('an experiment keeps to its own concurrent trials, which can change while it runs', async () => {
+  const address = await start({
+    main: ['Recall 11, both models'],
+    trialsPerTask: { main: 6, other: 1 },
+    execution: { concurrentTrials: 1 },
+  });
+
+  let changedAt: number | undefined;
+  const readings = await follow(address, async () => {
+    const { finished = 0 } = (await readExperiment(platform.admin, address)).lock?.trials ?? {};
+    if (changedAt !== undefined || finished < 3) return;
+    const body = { concurrentTrials: 3 };
+    const answer = await platform.admin.call('PUT', `${address}/concurrent-trials`, body);
+    expect(answer.status).toBe(200);
+    changedAt = Date.now();
+    // An experiment that runs keeps what it has when the limit falls below it.
+    await platform.setLimits({ concurrentTrials: 1 });
+  });
+  await platform.setLimits({ concurrentTrials: 8 });
+
+  expect(readings.at(-1)).toMatchObject({ state: 'completed', lock: { trials: { finished: 12 } } });
+  const times = (await readTrials(address)).map(timesOf);
+  const together = ({ from }: { from: number }) =>
+    times.filter((other) => other.from <= from && from < other.to).length;
+  const [before, after] = [
+    times.filter(({ from }) => from < (changedAt ?? 0)),
+    times.filter(({ from }) => from >= (changedAt ?? 0)),
+  ];
+  expect(before.length).toBeGreaterThan(2);
+  expect(Math.max(...before.map(together))).toBe(1);
+  expect(Math.max(...after.map(together))).toBe(3);
 });

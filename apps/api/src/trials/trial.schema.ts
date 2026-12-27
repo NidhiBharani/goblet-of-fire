@@ -38,6 +38,11 @@ export const trialTermsSchema = z.object({
   diskGb: z.number().positive(),
   /** How many more attempts a result that is not scored gets. */
   platformFaultRetries: z.number().int().min(0).max(10),
+  /**
+   * The outside addresses of its experiment. Under Limited it reaches those domains of its task that
+   * are among them. Left out for a trial in no experiment, which reaches every domain of its task.
+   */
+  addresses: z.array(z.string()).optional(),
 });
 export type TrialTerms = z.infer<typeof trialTermsSchema>;
 

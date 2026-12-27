@@ -1,5 +1,6 @@
 import { BlockList, isIP } from 'node:net';
 import { z } from 'zod';
+import { tidyAddress } from './tidy-address.js';
 
 const privateNetworks = new BlockList();
 for (const [network, prefix] of [
@@ -21,11 +22,6 @@ privateNetworks.addSubnet('fe80::', 10, 'ipv6');
  * RFC 6762 with its appendix G, RFC 8375) and `internal`, which ICANN keeps out of public use.
  */
 const LOCAL_ENDING = /\.(?:localhost|local|internal|intranet|private|corp|home|lan|home\.arpa)$/;
-
-/** Written as the egress proxy compares it: the names of a request are lower case, without a last dot. */
-export function tidyAddress(address: string): string {
-  return address.trim().toLowerCase().replace(/\.$/, '');
-}
 
 /**
  * Why an address cannot be on the admin's list, or undefined when it can. It judges the name only.
