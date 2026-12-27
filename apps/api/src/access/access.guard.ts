@@ -16,7 +16,7 @@ import { Sessions } from '../accounts/sessions.js';
 import { answerInTime } from '../answer-in-time.js';
 import { Database } from '../database/database.js';
 import { platformGrants, projectGrants, rememberCaller, type Caller } from './caller.js';
-import { ACCESS, IN_ANY_PROJECT, type Access, type FindTarget, type Target } from './needs.js';
+import { ACCESS, IN_ANY_PROJECT, type Access, type Target } from './needs.js';
 import type { Grant, Permission } from './permissions.js';
 
 /** Stands in front of every route, and opens only those that say who may use them. */
@@ -41,11 +41,16 @@ export class AccessGuard implements CanActivate {
     if (access === 'only-sign-in') return true;
     if (!access) throw new ForbiddenException('This route names no permission.');
 
-    const { permission, target } = access;
+    const { permissions, target } = access;
     if (typeof target === 'function') {
-      await this.checkTarget(caller, permission, target, request.params);
-    } else if (!holdsSomewhere(caller, permission, target === IN_ANY_PROJECT)) {
-      throw refusal(permission);
+      const found = await target(request.params, this.database);
+      for (const permission of permissions) checkTarget(caller, permission, found);
+      return true;
+    }
+    for (const permission of permissions) {
+      if (!holdsSomewhere(caller, permission, target === IN_ANY_PROJECT)) {
+        throw refusal(permission);
+      }
     }
     return true;
   }
@@ -63,21 +68,19 @@ export class AccessGuard implements CanActivate {
       });
     }
   }
+}
 
-  private async checkTarget(
-    caller: Caller,
-    permission: Permission,
-    find: FindTarget,
-    params: Record<string, string>,
-  ): Promise<void> {
-    const target = await find(params, this.database);
-    if (!target) {
-      // Only someone who may see everything learns that it does not exist.
-      throw caller.admin ? new NotFoundException('There is nothing here.') : refusal(permission);
-    }
-    const grants = [platformGrants(caller), projectGrants(caller, target.projectId)];
-    if (!grants.some((held) => covers(held[permission], caller, target))) throw refusal(permission);
+function checkTarget(caller: Caller, permission: Permission, target: Target | undefined): void {
+  if (!target) {
+    // Only someone who may see everything learns that it does not exist.
+    throw caller.admin ? new NotFoundException('There is nothing here.') : refusal(permission);
   }
+  const grants = [platformGrants(caller), projectGrants(caller, target.projectId)].map(
+    (held) => held[permission],
+  );
+  if (grants.some((grant) => covers(grant, caller, target))) return;
+  const onlyOwn = grants.includes('own') && target.ownerId !== undefined;
+  throw refusal(permission, onlyOwn ? 'Only the owner or an admin can do this.' : undefined);
 }
 
 function covers(grant: Grant | undefined, caller: Caller, { ownerId }: Target): boolean {
@@ -95,10 +98,13 @@ function holdsSomewhere(caller: Caller, permission: Permission, inAnyProject: bo
 }
 
 /** Names the permission, so the person knows what to ask an admin for. */
-function refusal(permission: Permission): ForbiddenException {
+function refusal(
+  permission: Permission,
+  message = 'Your role does not include this.',
+): ForbiddenException {
   return new ForbiddenException({
     statusCode: HttpStatus.FORBIDDEN,
-    message: 'Your role does not include this.',
+    message,
     permission,
   });
 }

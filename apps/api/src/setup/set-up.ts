@@ -4,6 +4,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { Settings } from '../settings.js';
 import { prepareSampleProject } from './sample-project.js';
 import { prepareTestAccounts } from './test-accounts.js';
+import { prepareTestConfigs } from './test-configs.js';
 import { prepareTestTasks } from './test-tasks.js';
 
 interface SetupOptions {
@@ -27,6 +28,7 @@ export async function setUp(settings: Settings, { newLink, write }: SetupOptions
       const sample = await prepareSampleProject(transaction, admin.id, harnessesFolder);
       if (settings.testTasks) {
         await prepareTestTasks(transaction, sample.id, admin.id, harnessesFolder);
+        await prepareTestConfigs(transaction, sample.id, admin.id);
       }
       const password = settings.testAccountsPassword;
       if (password === undefined) return admin.lines;
