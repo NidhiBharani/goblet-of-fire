@@ -99,6 +99,19 @@ const figures = computed(() => {
         <section class="card stack" aria-labelledby="versions">
           <h2 id="versions">Versions</h2>
           <dl class="values">
+            <template v-if="trial.run">
+              <dt>Experiment</dt>
+              <dd>
+                <RouterLink
+                  class="link"
+                  :to="{
+                    name: 'experiment-run',
+                    params: { projectId, experimentId: trial.run.experiment.id },
+                  }"
+                >
+                  {{ trial.run.experiment.name }}</RouterLink>, run {{ trial.run.number }}
+              </dd>
+            </template>
             <dt>Config</dt>
             <dd>
               <RouterLink

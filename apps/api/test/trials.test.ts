@@ -68,6 +68,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
     status: 200,
     body: {
       id,
+      run: null,
       index: 1,
       state: 'queued',
       result: null,

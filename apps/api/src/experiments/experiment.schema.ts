@@ -1,13 +1,21 @@
 import { z } from 'zod';
 import { configChangeSchema } from '../configs/config.schema.js';
+import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
 import { planSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
 
-export const experimentStateSchema = z.enum(['draft']);
+export const experimentStateSchema = z.enum(['draft', 'running', 'completed']);
 export type ExperimentState = z.infer<typeof experimentStateSchema>;
 
-export const experimentStateNames: Record<ExperimentState, string> = { draft: 'Draft' };
+export const experimentStateNames: Record<ExperimentState, string> = {
+  draft: 'Draft',
+  running: 'Running',
+  completed: 'Completed',
+};
+
+/** The largest whole number the database holds. */
+export const LARGEST_SEED = 2 ** 31 - 1;
 
 const nameSchema = typedText.pipe(z.string().min(1, 'Give the experiment a name').max(120));
 
@@ -41,9 +49,65 @@ export const draftSchema = z.strictObject({
 });
 export type Draft = z.infer<typeof draftSchema>;
 
-/** What `GET` and `PUT /api/projects/:projectId/experiments/:experimentId` answer. */
+/** What starting an experiment fixes. */
+const lockSchema = z.object({
+  /** When the run started. The plan does not change after it. */
+  at: z.string(),
+  plannedComparisons: z.number(),
+  /** The run order comes from it and the plan. */
+  seed: z.number(),
+  /** One for each config of the plan, the baseline first. */
+  runs: z.array(
+    z.object({
+      /** Counts the runs of the project. */
+      number: z.number(),
+      configVersionId: z.string(),
+    }),
+  ),
+  /** How many trials are where. Each is counted once. */
+  trials: z.object({
+    /** With a result that is scored. */
+    finished: z.number(),
+    running: z.number(),
+    waiting: z.number(),
+    notScored: z.number(),
+  }),
+});
+
+/** What the routes of one experiment answer. No part of it says how many trials passed. */
 export const experimentSchema = experimentSummarySchema.extend({
   plan: planSchema,
   review: planReviewSchema,
+  /** Null in a draft. */
+  lock: lockSchema.nullable(),
 });
 export type ExperimentAnswer = z.infer<typeof experimentSchema>;
+
+/** What `POST /api/projects/:projectId/experiments/:experimentId/start` takes. */
+export const startSchema = z
+  .strictObject({
+    /** To get the run order of an earlier experiment again. Left out, the platform draws one. */
+    seed: z.int().min(0).max(LARGEST_SEED).optional(),
+  })
+  .prefault({});
+export type Start = z.infer<typeof startSchema>;
+
+const experimentTrialSchema = z.object({
+  id: z.string(),
+  /** Its place in the run order, from 1. */
+  place: z.number(),
+  /** A round holds one trial of every config, for the same task and trial number. */
+  round: z.number(),
+  runNumber: z.number(),
+  configVersionId: z.string(),
+  taskVersionId: z.string(),
+  /** Counts the trials of its run on its task version, from 1. */
+  index: z.number(),
+  state: trialStateSchema,
+  /** When its first attempt started, or null while it waits. */
+  startedAt: z.string().nullable(),
+});
+export type ExperimentTrial = z.infer<typeof experimentTrialSchema>;
+
+/** What `GET /api/projects/:projectId/experiments/:experimentId/trials` answers, in the run order. */
+export const experimentTrialsSchema = z.array(experimentTrialSchema);

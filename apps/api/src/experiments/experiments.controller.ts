@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
@@ -6,11 +6,14 @@ import { projectInAddress } from '../projects/projects.controller.js';
 import {
   draftSchema,
   newExperimentSchema,
+  startSchema,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
+  type ExperimentTrial,
   type MadeExperiment,
   type NewExperiment,
+  type Start,
 } from './experiment.schema.js';
 import { Experiments } from './experiments.js';
 
@@ -70,5 +73,27 @@ export class ExperimentsController {
     @Body({ schema: draftSchema }) draft: Draft,
   ): Promise<ExperimentAnswer> {
     return this.experiments.save(projectId, id, draft);
+  }
+  /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
+  @Post(':experimentId/start')
+  @Needs(['experiment.run', 'experiment.control'], experimentInAddress)
+  @HttpCode(202)
+  async start(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: startSchema }) start: Start,
+    @CurrentCaller() caller: Caller,
+  ): Promise<ExperimentAnswer> {
+    return this.experiments.start(projectId, id, start, caller.id);
+  }
+
+  /** In the run order. Empty for a draft. */
+  @Get(':experimentId/trials')
+  @Needs('experiment.view', projectInAddress)
+  async trials(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<ExperimentTrial[]> {
+    return this.experiments.readTrials(projectId, id);
   }
 }

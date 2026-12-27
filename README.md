@@ -12,12 +12,13 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
-- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. A preset fills in the baseline, the compared configs and the main tasks for a common change, or says what to set up first. Memory impact and skill impact cannot be filled in yet, as no config holds memory or a skill. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. It also sets the tasks used, the trials per task and how the results will be analysed, for that experiment only: each value says where it comes from and can be reset, and what is looser than the default is listed as a limitation. Nothing starts one yet.
+- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. A preset fills in the baseline, the compared configs and the main tasks for a common change, or says what to set up first. Memory impact and skill impact cannot be filled in yet, as no config holds memory or a skill. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. It also sets the tasks used, the trials per task and how the results will be analysed, for that experiment only: each value says where it comes from and can be reset, and what is looser than the default is listed as a limitation.
+- Its owner or an admin locks a ready plan and runs it. Every config then runs every task the same number of times, several trials at once, in a shuffled order that mixes the configs. The Run tab shows when the plan was locked and how many trials are finished, running, waiting and not scored. The experiment is Completed when every trial has a result.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:
 
-- run an experiment and compare its configs: repeated trials and verdicts (milestone 2);
+- compare the configs of an experiment: pass rates and verdicts (milestone 2);
 - run Hermes or OpenCode, find models, or create a config (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);
@@ -78,7 +79,7 @@ Every API route names a permission from `docs/prd/permissions.md` with `@Needs`;
 
 Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for two Engineers of the sample project and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a config that differs from the seeded one in one setting. It also adds what tests of experiments run: two agents with 12 tasks each, whose results differ between two model entries in a known pattern, and a config for each pair of those models and two builds of the same harness. `apps/api/src/setup/test-experiments.ts` has the pattern. `.env.example` describes both settings.
 
-Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
+Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. The trials of an experiment get there one by one, as described [below](#experiments). Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 
 `GET /api/projects/:projectId/trials/:trialId/progress` is a stream of server-sent events for a screen that shows the trial. The first message says where the trial is, and each later one that this has changed: its state, its result, its last attempt and how many trace events that has. The screen then reads the trial itself again. Redis only says when to look; what is sent comes from PostgreSQL, which is also looked at every 5 seconds. When nothing has changed an event of the type `unchanged` is sent, so a silent stream is a broken one. The stream ends with the trial's result. `apps/web/src/api/use-changes.ts` follows it and connects again when it is lost.
 
@@ -98,6 +99,14 @@ And it checks the comparison itself, on simulated results where the right answer
 
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
+## Experiments
+
+`POST /api/projects/:projectId/experiments/:experimentId/start` locks the plan of a draft and starts its run. It writes one run per config version, numbered within the project, and every trial with its place in the run order, and then the plan takes no more changes. The order goes in rounds: a round holds one trial of every config for the same task and trial number. `apps/api/src/experiments/run-order.ts` shuffles the rounds and the configs within each by the seed, which is stored; sending `{ "seed": ... }` along uses that seed again. A plan that is not ready is refused with the readiness list, and so is one of more than 20,000 trials.
+
+The database holds the order and what has finished; the queue is only the hand-off (ADR-0014). `apps/api/src/orchestrator/dispatcher.ts` puts the next trial on the queue when one of the `CONCURRENT_TRIALS` places is free, and completes an experiment when each of its trials has a result. A trial started from a task's page takes a place too, but belongs to no run.
+
+`GET /api/projects/:projectId/experiments/:experimentId` has the lock and the four counts, and `.../trials` every trial in the run order, with its state and when its first attempt started. Neither says how many trials passed.
+
 ## Trials
 
 The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and is the only service that reaches Docker, through `docker-proxy`, which lets it touch only this platform's trials. Each attempt of a trial gets:
@@ -106,7 +115,7 @@ The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and i
 - a token at the model gateway;
 - a container with limits on processors, memory, disk, processes and time, no capabilities and a read-only root. It can write only to the workspace and the harness home.
 
-The time limit, the processors, the memory, the disk and the number of retries are the trial's terms. They are saved with the trial when it is made, its page shows them, and the orchestrator reads them from there. A trial started from a task's page gets the platform defaults, which `.env.example` has. A trial made before terms were kept has none: its page shows none, and if it still has to run it runs under the defaults of that moment.
+The time limit, the processors, the memory, the disk and the number of retries are the trial's terms. They are saved with the trial when it is made, its page shows them, and the orchestrator reads them from there. A trial gets the platform defaults, which `.env.example` has. A trial made before terms were kept has none: its page shows none, and if it still has to run it runs under the defaults of that moment.
 
 When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token, the rule at the egress proxy and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
 
