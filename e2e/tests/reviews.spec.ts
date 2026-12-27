@@ -240,6 +240,15 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(page.getByText('Marked both ways', { exact: true })).toBeVisible();
     await expect(page.getByText('Unlinked criterion')).toBeVisible();
     await expect(page.getByText(/No grader scores “show the date”/)).toBeVisible();
+    await admin.goto(base + '/tasks/' + flagged.versionId);
+    await expect(admin.getByRole('link', { name: 'review not finished' })).toHaveAttribute(
+      'href',
+      flagged.url,
+    );
+    await admin.getByRole('link', { name: 'Versions', exact: true }).click();
+    await expect(admin.getByRole('row', { name: /Judge consistency/ })).toContainText(
+      '0 of 1 criteria',
+    );
     await admin.goto(flagged.url);
     await expect(button(admin, 'Approve')).toHaveCount(0);
     await button(admin, 'Withdraw').click();
