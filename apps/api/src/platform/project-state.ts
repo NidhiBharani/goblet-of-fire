@@ -35,6 +35,7 @@ export async function checkWrite(db: Database, request: Request<Record<string, s
  id=ANY(${ids}::uuid[]) OR
  id IN (SELECT "taskId" FROM "TaskVersion" WHERE id=ANY(${ids}::uuid[])) OR
  id IN (SELECT "configId" FROM "ConfigVersion" WHERE id=ANY(${ids}::uuid[])) OR
+ id IN (SELECT r."experimentId" FROM "Trial" t JOIN "Run" r ON t."runId"=r.id WHERE t.id=ANY(${ids}::uuid[])) OR
  id IN (SELECT "taskId" FROM "TaskReview" WHERE id=ANY(${ids}::uuid[]))
  ) LIMIT 1`;
   if (archived.length) throw new ConflictException('Restore the archived item first.');

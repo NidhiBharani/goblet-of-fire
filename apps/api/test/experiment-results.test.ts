@@ -243,6 +243,19 @@ test('a completed experiment has a verdict for each planned comparison, with awa
       latestVersion: 2,
     });
     expect((await platform.engineer.call('GET', report + '/versions/1')).body).toEqual(first);
+    const files =
+      '/api/projects/' + platform.project + '/trials/' + (chosenTrialIds[0] ?? '') + '/files';
+    expect((await platform.engineer.call('GET', files)).status).toBe(200);
+    for (const scope of ['own', 'not-own']) {
+      await platform.admin.call('PUT', '/api/roles/' + role.id, {
+        name: 'Other reports',
+        grants: { 'experiment.view': 'yes', 'report.decide': scope },
+      });
+      const pending = dashboardSchema.parse(
+        (await platform.engineer.call('GET', dashboard)).body,
+      ).pendingActions;
+      expect(pending.some((a) => a.kind === 'decision')).toBe(scope === 'not-own');
+    }
     expect((await choose(false)).status).toBe(200);
     expect((await platform.admin.call('POST', shares, { ...share, version: 1 })).status).toBe(422);
     expect((await choose(true)).status).toBe(200);
@@ -297,6 +310,14 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     ).toBe(201);
   }
   expect((await load()).decisionRequired?.openAt).not.toBe(reportAt);
+  expect(await platform.admin.call('DELETE', item)).toMatchObject({
+    status: 409,
+    body: { dependents: containsRow({ kind: 'report_decision' }) },
+  });
+  expect((await platform.admin.call('POST', item + '/archive')).status).toBe(201);
+  expect((await load()).runs).toHaveLength(0);
+  expect((await load()).decisionRequired).toBeNull();
+  expect((await platform.admin.call('POST', item + '/restore')).status).toBe(201);
   const historyOfDecisions = ['more_evidence', 'drop', 'keep'].map((decision) => ({
     decision,
     number: 2,
@@ -1447,6 +1468,12 @@ test('only unanimous tasks scored in a majority of every config are low-signal',
   const row = experimentTrialsSchema
     .parse(await get(address + '/trials'))
     .find((t) => t.taskVersionId === task?.taskVersionId);
+  const taskItem = root + '/items/task/' + (row?.taskId ?? '');
+  expect((await admin.call('POST', taskItem + '/archive')).status).toBe(201);
+  expect(await get(root + '/low-signal-tasks')).not.toContainEqual(
+    expect.objectContaining({ taskVersionId: task?.taskVersionId }),
+  );
+  await admin.call('POST', taskItem + '/restore');
   if (!row) throw new Error('No failed trial');
   await admin.call('POST', root + '/trials/' + row.id + '/diagnoses', {
     cause: 'platform',
@@ -1494,4 +1521,10 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
     { cause: 'model', note: 'Confirmed', suggestionId: accept.id, byId: expectString },
   ]);
   expect((await read()).some((s) => s.state === 'offered')).toBe(false);
+  expect(
+    await admin.call('DELETE', address.replace('/experiments/', '/items/experiment/')),
+  ).toMatchObject({
+    status: 409,
+    body: { dependents: containsRow({ kind: 'suggestion_response', id: target.id }) },
+  });
 });

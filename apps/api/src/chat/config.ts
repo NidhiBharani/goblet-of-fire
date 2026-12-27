@@ -147,13 +147,21 @@ export function visible(value: unknown) {
 
 export async function liveUsage(db: Tx, projectId: string) {
   const agents = await db.agent.findMany({
-    where: { projectId },
+    where: { projectId, archivedAt: null },
     select: { id: true, name: true, slug: true },
   });
   const createdAt = { gte: new Date(Date.now() - 7 * 86400000) };
   return Promise.all(
     agents.map(async (a) => {
-      const id = await current(db, a.id);
+      const currentId = await current(db, a.id);
+      const id = currentId
+        ? (
+            await db.configVersion.findFirst({
+              where: { id: currentId, config: { archivedAt: null } },
+              select: { id: true },
+            })
+          )?.id
+        : undefined;
       const chats = await db.chat.count({
         where: { agentId: a.id, keyId: null, createdAt },
       });

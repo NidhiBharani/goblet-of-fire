@@ -597,6 +597,9 @@ test('the author can edit a requested change from a check in a private draft', a
   const item = base + '/items/task/' + taskId;
   expect((await admin.call('POST', item + '/archive')).status).toBe(201);
   const reviewId = path.split('/').at(-1);
+  expect((await admin.call('GET', base + '/dashboard')).body).not.toMatchObject({
+    pendingActions: containsRow({ openAt: path.slice(4) }),
+  });
   expect((await reviewer.call('GET', base + '/reviews')).body).not.toContainEqual(
     expect.objectContaining({ id: reviewId }),
   );
