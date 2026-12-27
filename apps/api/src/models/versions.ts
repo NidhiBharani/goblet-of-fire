@@ -159,6 +159,16 @@ export async function prepareModels(tx: Tx) {
   }
 }
 
+/** LiteLLM may omit the provider prefix in a reply. Keep distinct qualified names distinct. */
+export function sameRealModel(previous: string | null, observed: string) {
+  if (previous === null) return false;
+  return (
+    previous === observed ||
+    previous.slice(previous.indexOf('/') + 1) === observed ||
+    observed.slice(observed.indexOf('/') + 1) === previous
+  );
+}
+
 /** A call or a sync can be first to see a change. Recheck the name under its row lock. */
 export async function observeRealModel(
   tx: Tx,
@@ -168,7 +178,7 @@ export async function observeRealModel(
 ) {
   const model = await lockedModel(tx, id);
   const previous = describeVersion(model.currentVersion).content;
-  if (previous.realModel === realModel) return;
+  if (sameRealModel(previous.realModel, realModel)) return;
   const changed = previous.realModel !== null;
   const content = changed
     ? (report ?? {

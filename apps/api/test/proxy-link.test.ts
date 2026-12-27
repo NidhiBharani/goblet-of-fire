@@ -138,6 +138,36 @@ test('sync matches families, applies reported prices, retires missing names and 
   await admin.call('PUT', '/api/proxy-link', { address, key });
 });
 
+test('a provider prefix alone does not change the model version, dated prices or warning', async () => {
+  await admin.call('PUT', '/api/proxy-link', { address, key });
+  const item = catalogue.models.find((m) => m.model_name === 'mistral-large-4');
+  if (!item) throw new Error('Missing proxy model');
+  const read = async () => {
+    expect((await sync()).status).toBe(201);
+    return (await models()).find((m) => m.name === item.model_name);
+  };
+  const before = await read();
+  expect(before).toMatchObject({
+    warning: null,
+    currentVersion: {
+      content: {
+        realModel: 'mistral/mistral-large-4',
+        inputPricePerMillion: 2,
+        outputPricePerMillion: 6,
+        priceDate: anyText,
+      },
+    },
+  });
+  const qualified = item.litellm_params.model;
+  try {
+    item.litellm_params.model = 'mistral-large-4';
+    expect(await read()).toMatchObject({ warning: null, currentVersion: before?.currentVersion });
+  } finally {
+    item.litellm_params.model = qualified;
+  }
+  expect(await read()).toMatchObject({ warning: null, currentVersion: before?.currentVersion });
+});
+
 test('registration uses the proxy template, requires approval for every assignment, and flags a changed real model', async () => {
   await admin.call('PUT', '/api/proxy-link', { address, key });
   await sync();
