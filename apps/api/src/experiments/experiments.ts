@@ -333,7 +333,7 @@ export class Experiments {
 
   /** Keep the lock intact. Changes made during the run apply to its review and repeat. */
   private effectivePlan(row: {
-    plan: unknown;
+    plan: Prisma.JsonValue;
     lockedAt: Date | null;
     spendingCap: unknown;
     concurrentTrials: number | null;

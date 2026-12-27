@@ -1,3 +1,4 @@
+import { METHODS } from 'node:http';
 import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -261,7 +262,6 @@ const routes: Record<string, Access> = {
     permission: 'project.view',
     at: inProject(() => 'drafts/:draftId/review'),
     refusedWith: 404,
-    body: () => ({}),
   },
   'DELETE /api/projects/:projectId/drafts/:draftId': {
     permission: 'project.view',
@@ -279,7 +279,6 @@ const routes: Record<string, Access> = {
     permission: 'project.view',
     at: inProject(() => 'drafts/:draftId'),
     refusedWith: 404,
-    body: () => ({}),
   },
   'POST /api/projects/:projectId/drafts': {
     permission: 'project.view',
@@ -589,6 +588,61 @@ const routes: Record<string, Access> = {
     permission: 'score.regrade',
     at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions/1/official'),
     refusedWith: 404,
+  },
+  'GET /api/config-options': { permission: 'adapter.view', refusedWith: 400 },
+  'GET /api/capability-entries': { permission: 'adapter.view' },
+  'GET /api/capability-entries/:kind/:name/versions': {
+    permission: 'adapter.view',
+    refusedWith: 400,
+  },
+  'POST /api/capability-entries/:kind/:name/versions': {
+    permission: 'adapter.manage',
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/proxy-link': { permission: 'proxy.configure' },
+  'PUT /api/proxy-link': { permission: 'proxy.configure', refusedWith: 400, body: () => ({}) },
+  'POST /api/proxy-link/test': { permission: 'proxy.configure', body: () => ({}) },
+  'GET /api/model-assignments': { permission: 'model.view' },
+  'PUT /api/model-assignments/:job': {
+    permission: 'model.assign',
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'POST /api/model-entries': { permission: 'model.manage', refusedWith: 400, body: () => ({}) },
+  'POST /api/model-entries/sync': { permission: 'model.manage', body: () => ({}) },
+  'GET /api/model-entries/:id': { permission: 'model.view', refusedWith: 404 },
+  'GET /api/model-entries/:id/estimate': { permission: 'model.view', refusedWith: 400 },
+  'GET /api/model-entries/:id/versions': { permission: 'model.view', refusedWith: 404 },
+  'GET /api/model-entries/:id/template': { permission: 'model.manage', refusedWith: 404 },
+  'POST /api/model-entries/:id/disable': {
+    permission: 'model.manage',
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'POST /api/model-entries/:id/approve': {
+    permission: 'model.manage',
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'POST /api/model-entries/:id/web-drafts': {
+    permission: 'model.manage',
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'POST /api/model-entries/:id/versions': {
+    permission: 'model.manage',
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'POST /api/model-entries/:id/restore': {
+    permission: 'model.manage',
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/config-coverage': {
+    permission: 'config.view',
+    at: inProject(() => 'config-coverage'),
   },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/model-assignments/families-under-test': { permission: 'model.view' },
@@ -1356,7 +1410,16 @@ test('a second engineer holds the same in the same project, as another person', 
 });
 
 test('every route is listed with its row of the sheet', () => {
-  expect(routesOf(app).sort()).toEqual(Object.keys(routes).sort());
+  // Nest mounts the prefix exclusion for every verb. It is middleware, with no controller.
+  const excluded = METHODS.map((method) => method + ' /v1/*path');
+  expect(routesOf(app).sort()).toEqual([...Object.keys(routes), ...excluded].sort());
+});
+
+test('the v1 prefix grants no API access to an unknown path', async () => {
+  for (const who of [new Visitor(origin), admin, ...visitors.values()]) {
+    for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
+      expect((await who.call(method, '/v1/unmatched')).status).toBe(404);
+  }
 });
 
 test('every route allows and refuses each role as its row says', async () => {

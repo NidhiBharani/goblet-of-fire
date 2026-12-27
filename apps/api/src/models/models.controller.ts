@@ -226,14 +226,16 @@ export class ModelsController {
           setting.support === 'unknown' ||
           (setting.support === 'yes' && setting.max !== limit))
       ) {
-        content.capabilities.settings.max_output_tokens = {
-          ...(setting?.support === 'yes' ? setting : {}),
-          support: 'yes',
-          type: 'integer',
-          min: setting?.min ?? 1,
-          max: limit,
-          source: 'Model entry',
-        };
+        content.capabilities.settings.max_output_tokens = Object.assign(
+          setting?.support === 'yes' ? setting : {},
+          {
+            support: 'yes' as const,
+            type: 'integer' as const,
+            min: setting?.min ?? 1,
+            max: limit,
+            source: 'Model entry',
+          },
+        );
       }
       if (limit === null && setting?.source === 'Model entry')
         content.capabilities.settings.max_output_tokens = { support: 'unknown', type: 'integer' };

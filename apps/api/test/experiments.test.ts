@@ -124,7 +124,7 @@ async function addConfigs(): Promise<void> {
         ...same,
         name: 'Other harness',
         harnessBuild: otherHarness,
-        settings: { ...settings, memoryMode: 'off' },
+        settings: { ...settings, memoryMode: 'off' as const },
       },
       { ...same, name: 'Other model', modelEntry: otherModel },
       {
@@ -132,7 +132,7 @@ async function addConfigs(): Promise<void> {
         name: 'All settings',
         modelEntry: otherModel,
         settings: {
-          memoryMode: 'on',
+          memoryMode: 'on' as const,
           temperature: 0,
           thinkingEffort: 'low',
           maxOutputTokens: 1_000,
