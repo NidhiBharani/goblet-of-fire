@@ -6,15 +6,23 @@ import {
   type ModelContent,
   type ModelVersion,
 } from '@goblet/api/models';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import { useAction } from '../api/use-action';
 import { callApi, Refusal } from '../api/call-api';
+import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormRow from '../ui/FormRow.vue';
-import { label, values } from './setting';
-import { useAction } from './use-action';
+import FormField from '../ui/FormField.vue';
+import { inWords } from '../ui/words';
+import { values } from './setting';
 
-const props = defineProps<{ version: ModelVersion; initial: ModelContent; editable: boolean }>();
+const props = defineProps<{
+  version: ModelVersion;
+  initial: ModelContent;
+  editable: boolean;
+  /** There is something to save, which makes saving the main action. */
+  dirty: boolean;
+}>();
 const emit = defineEmits<{ saved: []; dirty: [value: boolean] }>();
 const labels = {
   family: 'Model family',
@@ -33,8 +41,9 @@ for (const key of Object.keys(labels)) {
 }
 const json = ref(JSON.stringify(initial.capabilities, null, 2));
 const reason = ref('');
+const jsonId = useId();
 const errors = ref<Record<string, string>>({});
-const { pending, error, run } = useAction();
+const { busy: pending, failure: error, run } = useAction();
 watch(
   [fields, json],
   () => {
@@ -53,6 +62,16 @@ const settings = computed(() => {
 function number(key: string) {
   const text = fields.value[key]?.trim();
   return text ? Number(text) : null;
+}
+/** A long number is easier to check with its separators. */
+function hint(key: string) {
+  const value = key === 'contextWindow' || key === 'maxOutputTokens' ? number(key) : null;
+  return value && value >= 10_000 ? value.toLocaleString('en') + ' tokens' : undefined;
+}
+/** The site a source is on, or nothing when it has no address to open. */
+function site(source: string | undefined) {
+  if (!source || !/^https?:\/\//i.test(source)) return undefined;
+  return URL.canParse(source) ? new URL(source).hostname.split('.').slice(-2).join('.') : undefined;
 }
 function save() {
   errors.value = {};
@@ -75,7 +94,8 @@ function save() {
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       const key = String(issue.path.at(-1));
-      errors.value[key] =
+      // What is wrong first is what to put right first.
+      errors.value[key] ??=
         key === 'contextWindow' || key === 'maxOutputTokens'
           ? 'Enter a positive whole number or leave empty if unknown.'
           : issue.message;
@@ -104,78 +124,78 @@ function save() {
 <template>
   <form class="columns" @submit.prevent="save">
     <div class="column">
-      <section class="card stack">
-        <h2>Supported settings</h2>
-        <DataTable v-if="settings" :min-width="460">
+      <AppCard title="Supported settings">
+        <DataTable v-if="settings" :min-width="520">
           <thead>
             <tr>
-              <th>Setting</th>
-              <th>Supported</th>
-              <th>Allowed values</th>
-              <th>Source</th>
+              <th scope="col">Setting</th>
+              <th scope="col">Supported</th>
+              <th scope="col">Allowed values</th>
+              <th scope="col">Source</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(setting, key) in settings" :key="key">
-              <th>{{ label(key) }}</th>
-              <td>{{ label(setting.support) }}</td>
-              <td>{{ values(setting) }}</td>
+              <th scope="row">{{ inWords(String(key)) }}</th>
+              <td>{{ inWords(setting.support) }}</td>
+              <td>{{ setting.support === 'unknown' ? '' : values(setting, String(key)) }}</td>
               <td>
                 <a
-                  v-if="setting.source && /^https?:\/\//i.test(setting.source)"
+                  v-if="site(setting.source)"
                   class="link"
                   :href="setting.source"
                   target="_blank"
                   rel="noopener noreferrer"
-                  >Source page</a
-                ><span v-else class="muted">Unknown</span>
+                  >{{ site(setting.source) }}</a><span v-else class="muted">No source</span>
               </td>
             </tr>
           </tbody>
         </DataTable>
         <p v-else class="muted">Complete the capability JSON to see the settings.</p>
-      </section>
-      <section class="card">
-        <h2>Model details, limits and prices</h2>
-        <FormRow
-          v-for="(title, key) in labels"
-          :key="key"
-          v-slot="{ labelledBy }"
-          :label="title"
-          :error="errors[key]"
-        >
-          <input
-            v-model="fields[key]"
-            class="input"
-            :aria-labelledby="labelledBy"
-            :type="key === 'priceDate' ? 'date' : 'text'"
-            placeholder="Unknown"
-            :disabled="!editable || pending"
-          />
-        </FormRow>
-      </section>
+      </AppCard>
+      <AppCard title="Model details, limits and prices">
+        <div class="fields">
+          <FormField
+            v-for="(title, key) in labels"
+            :key="key"
+            v-slot="{ field }"
+            :label="title"
+            :error="errors[key]"
+            :hint="hint(key)"
+          >
+            <input
+              v-bind="field"
+              v-model="fields[key]"
+              :type="key === 'priceDate' ? 'date' : 'text'"
+              :inputmode="key === 'family' || key === 'realModel' ? undefined : 'decimal'"
+              placeholder="Unknown"
+              :disabled="!editable || pending"
+            />
+          </FormField>
+        </div>
+      </AppCard>
     </div>
     <div class="column">
-      <section class="card stack field">
-        <h2><label for="json">Capability JSON</label></h2>
+      <AppCard>
+        <template #title><label :for="jsonId">Capability JSON</label></template>
         <textarea
-          id="json"
+          :id="jsonId"
           v-model="json"
           class="mono"
           rows="19"
           spellcheck="false"
           :readonly="!editable || pending"
+          :aria-invalid="errors.capabilities ? 'true' : undefined"
         />
         <ErrorNote v-if="errors.capabilities">{{ errors.capabilities }}</ErrorNote>
-        <template v-if="editable">
-          <div>
-            <label for="reason">Reason</label
-            ><input id="reason" v-model="reason" maxlength="500" :disabled="pending" />
-          </div>
-          <ErrorNote v-if="errors.reason || error">{{ errors.reason || error }}</ErrorNote>
-          <button class="button primary" :disabled="pending">Save version</button>
-        </template>
-      </section>
+      </AppCard>
+      <AppCard v-if="editable" title="New version">
+        <FormField v-slot="{ field }" label="Reason" :error="errors.reason"
+          ><input v-bind="field" v-model="reason" maxlength="500" :disabled="pending"
+        /></FormField>
+        <ErrorNote v-if="error">{{ error }}</ErrorNote>
+        <button class="button" :class="{ primary: dirty }" :disabled="pending">Save version</button>
+      </AppCard>
       <slot />
     </div>
   </form>
@@ -186,15 +206,14 @@ function save() {
     grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
   }
 }
+.fields {
+  --field-width: 230px;
+}
 textarea.mono {
-  background: var(--quiet);
+  width: 100%;
   line-height: 1.55;
 }
-h2 label {
-  color: var(--text);
-  margin: 0;
-}
-.input {
-  max-width: 100%;
+a {
+  white-space: nowrap;
 }
 </style>

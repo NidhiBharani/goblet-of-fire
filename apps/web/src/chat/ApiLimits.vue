@@ -4,6 +4,10 @@ import { z } from 'zod';
 import { callApi } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { useAction } from '../api/use-action';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { showCost } from '../trials/trace-figures';
 
@@ -40,52 +44,47 @@ function save() {
 }
 </script>
 <template>
-  <section class="card stack">
-    <h2>Limits</h2>
+  <AppCard title="Limits">
     <ErrorNote v-if="failure || loadError">{{ failure || loadError }}</ErrorNote>
+    <LoadingState v-if="!data && !loadError" />
     <form v-if="data" class="stack" @submit.prevent="save">
-      <div class="page-actions">
-        <div class="field">
-          <label for="calls">Calls per minute</label
+      <div class="fields">
+        <FormField v-slot="{ field }" label="Calls per minute"
           ><input
-            id="calls"
+            v-bind="field"
             v-model.number="calls"
             :readonly="!manage"
             required
             type="number"
             min="1"
-          />
-        </div>
-        <div class="field">
-          <label for="spend">Daily spend, $</label
+        /></FormField>
+        <FormField v-slot="{ field }" label="Daily spend, $"
           ><input
-            id="spend"
+            v-bind="field"
             v-model.number="spend"
             :readonly="!manage"
             required
             type="number"
             min="0"
             step="any"
-          />
-        </div>
+        /></FormField>
       </div>
       <p>
         Spent today (UTC)
-        <b>{{ data.unknownReplies ? 'Unknown' : showCost(data.spentTodayUsd) }}</b>
-        <span v-if="data.unknownReplies">
-          · {{ showCost(data.spentTodayUsd) }} known, {{ data.unknownReplies }} replies without a
-          price</span
+        <template v-if="data.unknownReplies"
+          >at least <b>{{ showCost(data.spentTodayUsd) }}</b>. {{ data.unknownReplies }}
+          {{ data.unknownReplies === 1 ? 'reply has' : 'replies have' }} no known price.</template
         >
+        <b v-else>{{ showCost(data.spentTodayUsd) }}</b>
       </p>
       <p class="muted">Chat and API calls share both limits.</p>
+      <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
       <button v-if="manage" class="button" :disabled="busy">Save limits</button>
-      <p v-if="notice" role="status">{{ notice }}</p>
     </form>
-  </section>
+  </AppCard>
 </template>
 <style scoped>
-.field {
-  flex: 1 1 120px;
-  min-width: 0;
+.fields {
+  --field-width: 110px;
 }
 </style>

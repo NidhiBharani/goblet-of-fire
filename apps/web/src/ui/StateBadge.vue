@@ -14,7 +14,7 @@ import {
 defineProps<{
   tone: 'good' | 'bad' | 'warn' | 'neutral';
   /** What the tone's own icon does not say: it waits, goes on now, is locked, or is over. */
-  sign?: 'waiting' | 'live' | 'locked' | 'over';
+  sign?: 'waiting' | 'live' | 'locked' | 'over' | undefined;
 }>();
 
 const icons = { good: Check, bad: X, warn: TriangleAlert, neutral: Minus };
