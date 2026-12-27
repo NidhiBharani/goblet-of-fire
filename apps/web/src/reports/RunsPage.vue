@@ -22,7 +22,18 @@ const props = defineProps<{ projectId: string; runId?: string }>();
 const route = useRoute(),
   router = useRouter();
 const { choice, query } = useAwaitingDiagnosis();
-const scoring = computed(() => (route.query.scoring === 'original' ? 'original' : 'current'));
+/** Runs side by side are measured alike. One run opens as it was scored, whatever changed since. */
+const scoring = computed(() => {
+  const chosen = route.query.scoring;
+  if (chosen === 'original' || chosen === 'current') return chosen;
+  return props.runId ? 'original' : 'current';
+});
+/** Back to the list, with the scoring only if a person chose one. */
+const toList = computed(() => ({
+  name: 'runs',
+  params: { projectId: props.projectId },
+  query: { ...query.value, scoring: route.query.scoring },
+}));
 const pair = computed(() => !props.runId && !!route.query.a && !!route.query.b);
 const list = computed(() => !props.runId && !pair.value);
 const root = computed(() => '/projects/' + props.projectId);
@@ -110,6 +121,13 @@ const period = computed(() => {
   const when = !first ? '' : first === last ? ', ' + first : `, ${first} to ${last ?? ''}`;
   return counted(runs.value.length, 'run') + when;
 });
+/** The tasks left out of the totals, together where the reason is one. */
+const leftOut = computed(() => {
+  const reasons = new Map<string, string[]>();
+  for (const { why, name } of data.value?.leftOutTasks ?? [])
+    reasons.set(why, [...(reasons.get(why) ?? []), name]);
+  return [...reasons];
+});
 /** Only what a rescoring could bring back into the totals. */
 const rescorable = computed(() => data.value?.leftOutTasks.some((t) => t.rescore));
 function change(key: string, value: string) {
@@ -122,10 +140,7 @@ function setFilter(key: string, event: Event) {
 <template>
   <PageHead :title="title">
     <template v-if="!list" #breadcrumb
-      ><RouterLink :to="{ name: 'runs', params: { projectId }, query: { ...query, scoring } }"
-        >Runs</RouterLink
-      >
-      / {{ title }}</template
+      ><RouterLink :to="toList">Runs</RouterLink> / {{ title }}</template
     >
     <span v-if="period" class="muted">{{ period }}</span>
     <template #actions
@@ -156,12 +171,9 @@ function setFilter(key: string, event: Event) {
         />
       </div>
       <AwaitingDiagnosisFilter />
-      <RouterLink
-        v-if="!list || filtered"
-        class="link"
-        :to="{ name: 'runs', params: { projectId }, query: { ...query, scoring } }"
-        >{{ list ? 'Clear filters' : 'All runs' }}</RouterLink
-      >
+      <RouterLink v-if="!list || filtered" class="link" :to="toList">{{
+        list ? 'Clear filters' : 'All runs'
+      }}</RouterLink>
     </div>
   </AppCard>
   <ErrorNote v-if="failure" what="Runs" :retry>{{ failure }}</ErrorNote><LoadingState
@@ -174,12 +186,7 @@ function setFilter(key: string, event: Event) {
         : 'Each config of an experiment is a run, from the moment it starts.'
     }}
     <template #actions>
-      <RouterLink
-        v-if="filtered"
-        class="button"
-        :to="{ name: 'runs', params: { projectId }, query: { ...query, scoring } }"
-        >Clear filters</RouterLink
-      >
+      <RouterLink v-if="filtered" class="button" :to="toList">Clear filters</RouterLink>
       <RouterLink v-else class="button" :to="root + '/experiments'">Experiments</RouterLink>
     </template>
   </EmptyState>
@@ -191,7 +198,6 @@ function setFilter(key: string, event: Event) {
       :project-id
       :runs
       :left-out-tasks="data.leftOutTasks"
-      :scoring
       :selectable="list"
       :unplanned="'a' in data && !data.planned"
     />
@@ -214,8 +220,8 @@ function setFilter(key: string, event: Event) {
       <details v-if="data.leftOutTasks.length">
         <summary>{{ counted(data.leftOutTasks.length, 'task') }} left out of totals</summary>
         <ul class="rows">
-          <li v-for="t in data.leftOutTasks" :key="t.taskId">
-            {{ t.name }} <span class="muted">{{ t.why }}</span>
+          <li v-for="[why, names] in leftOut" :key="why">
+            <span class="muted">{{ why }}</span> {{ names.join('; ') }}
           </li>
         </ul>
       </details>

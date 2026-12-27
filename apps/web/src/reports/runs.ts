@@ -3,6 +3,8 @@ import { experimentStateSchema } from '@goblet/api/experiment';
 import { modelVersionSchema } from '@goblet/api/models';
 import { z } from 'zod';
 import { differences } from './trail';
+import { showDayOf } from '../experiments/show-moment';
+import { inWords } from '../ui/words';
 import { showPercent } from '../experiments/verdict-words';
 import { dollars } from '../experiments/result-figures';
 import { showCount, showDuration } from '../trials/trace-figures';
@@ -33,6 +35,18 @@ export const measuresInOrder: {
   { key: 'medianTime', label: 'Median time', format: showDuration },
   { key: 'tokensPerTrial', label: 'Tokens per trial', format: (n) => showCount(Math.round(n)) },
 ];
+/** Whether a run has all the results it will ever have. */
+export const isOver = (state: string) => state === 'completed' || state === 'cancelled';
+/** Why a run has no figure. Every page says it with these words. */
+export function missingFigure(state: string, measure: keyof Measures): string {
+  if (!isOver(state)) return 'Pending';
+  return measure === 'passRate' ? 'No pass rate' : 'Unknown';
+}
+/** When the experiment of a run ended, or how far it is. */
+export function endOf({ state, endedAt }: { state: string; endedAt: string | null }): string {
+  if (!endedAt) return inWords(state);
+  return (state === 'cancelled' ? 'Cancelled, ' : '') + showDayOf(endedAt);
+}
 const task = z.object({
   taskId: id,
   versionId: id,
@@ -104,39 +118,49 @@ export const runsAnswer = z.union([
   }),
 ]);
 export type Detail = Extract<z.infer<typeof runsAnswer>, { id: string }>;
-/** Every agent and task of these runs with its figures in each, those left out of the totals last. */
+/** Whether a task is in each of these runs. One that is not has no figure beside another. */
+const isShared = (runs: Run[], taskId: string) =>
+  runs.every((r) => r.taskVersions.some((t) => t.taskId === taskId));
+/**
+ * The agents and tasks of these runs with their figures in each. A task that is in every run and is
+ * still left out of the totals stands last, with the reason.
+ */
 export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
   const reasons = new Map(leftOutTasks.map((t) => [t.taskId, t.why]));
-  const tasks = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
-  const agents = new Map([...tasks.values()].map((t) => [t.agent.id, t.agent.name]));
-  return [
-    {
-      title: 'By agent',
-      rows: [...agents]
-        .sort(([, a], [, b]) => a.localeCompare(b))
-        .map(([id, name]) => ({
-          id,
-          name,
-          reason: undefined,
-          values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
-        }))
-        .filter(({ values }) => values.some(Boolean)),
-    },
-    {
-      title: 'By task',
-      rows: [...tasks.values()]
-        .sort(
-          (a, b) =>
-            Number(reasons.has(a.taskId)) - Number(reasons.has(b.taskId)) ||
-            Number(b.main) - Number(a.main) ||
-            a.name.localeCompare(b.name),
-        )
-        .map(({ taskId: id, name }) => ({
-          id,
-          name,
-          reason: reasons.get(id),
-          values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
-        })),
-    },
-  ];
+  const all = new Map(runs.flatMap((r) => r.taskVersions.map((t) => [t.taskId, t] as const)));
+  const tasks = [...all.values()].filter((t) => isShared(runs, t.taskId));
+  const counted = tasks.filter((t) => !reasons.has(t.taskId));
+  const agents = new Map(counted.map((t) => [t.agent.id, t.agent.name]));
+  return {
+    unshared: all.size - tasks.length,
+    groups: [
+      {
+        title: 'By agent',
+        rows: [...agents]
+          .sort(([, a], [, b]) => a.localeCompare(b))
+          .map(([id, name]) => ({
+            id,
+            name,
+            reason: undefined,
+            values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
+          })),
+      },
+      {
+        title: 'By task',
+        rows: tasks
+          .sort(
+            (a, b) =>
+              Number(reasons.has(a.taskId)) - Number(reasons.has(b.taskId)) ||
+              Number(b.main) - Number(a.main) ||
+              a.name.localeCompare(b.name),
+          )
+          .map(({ taskId: id, name }) => ({
+            id,
+            name,
+            reason: reasons.get(id),
+            values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
+          })),
+      },
+    ].filter(({ rows }) => rows.length),
+  };
 }

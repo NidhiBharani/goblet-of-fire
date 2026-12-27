@@ -15,6 +15,8 @@ export function useAnswer<T extends z.ZodType>(
   again: (data: z.output<T> | undefined) => number | false = () => false,
 ): {
   data: Ref<z.output<T> | undefined>;
+  /** Read since this page opened. Until then `data` may be what an earlier page was told. */
+  fresh: Ref<boolean>;
   failure: ComputedRef<string | undefined>;
   /** The API's answer was no, so asking again is of no use. */
   refused: ComputedRef<boolean>;
@@ -23,7 +25,7 @@ export function useAnswer<T extends z.ZodType>(
   /** Never throws: what goes wrong shows in `failure`. */
   readAgain: () => Promise<unknown>;
 } {
-  const { data, error, refetch } = useQuery({
+  const { data, error, refetch, isFetchedAfterMount } = useQuery({
     queryKey: computed(() => ['answer', path()]),
     queryFn: () => callApi('GET', path(), { answer }),
     refetchInterval: ({ state }) => again(state.data),
@@ -32,6 +34,7 @@ export function useAnswer<T extends z.ZodType>(
   });
   return {
     data,
+    fresh: isFetchedAfterMount,
     failure: computed(() => (error.value ? reasonOf(error.value) : undefined)),
     refused: computed(() => isNo(error.value)),
     retry: computed(() => (error.value && !isNo(error.value) ? () => refetch() : undefined)),

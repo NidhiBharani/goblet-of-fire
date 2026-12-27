@@ -72,7 +72,7 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await expect(changed).toContainText('Temperature, thinking effort');
 
   await tabs.getByRole('link', { name: 'Plan' }).click();
-  await expect(configs).toBeVisible();
+  await expect(page).toHaveURL(/\/experiments\/[a-f0-9-]+$/);
   await page.reload();
   await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
     'Fewer steps v2',
@@ -99,6 +99,7 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
     await route.fulfill({ response, json });
   });
   await tabs.getByRole('link', { name: 'Plan' }).click();
+  await expect(page).toHaveURL(/\/experiments\/[a-f0-9-]+$/);
   await expect(configs.getByRole('row').last()).toContainText('qwen4-max');
   await tabs.getByRole('link', { name: 'Settings' }).click();
   const selected = setting('Model').locator('option:checked');
@@ -152,15 +153,15 @@ test('an engineer tunes one experiment, sees each source, and resets', async ({ 
   await expect(region(page, 'Overrides').getByRole('definition')).toHaveText([
     '8, was 5',
     '90%, was 95%',
-    '3 points, was None',
+    '3 points, was none',
     '10%, was 5%',
-    'Grader, was Agent',
+    'Grader, was agent',
   ]);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
 
   await tab(page, 'Settings').click();
-  await expect(level).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
   await page.reload();
   await expect(level.getByRole('button', { name: '90%' })).toHaveAttribute('aria-pressed', 'true');
 

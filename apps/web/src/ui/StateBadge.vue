@@ -20,6 +20,8 @@ defineProps<{
    * change is a rise, a fall or not known.
    */
   sign?: 'waiting' | 'live' | 'locked' | 'over' | 'rise' | 'fall' | 'unsure' | undefined;
+  /** For a column no wider than the word: the icon stands over it, without a tint. */
+  narrow?: boolean;
 }>();
 
 const icons = { good: Check, bad: X, warn: TriangleAlert, neutral: Minus };
@@ -35,7 +37,7 @@ const signs = {
 </script>
 
 <template>
-  <span class="badge" :class="tone">
+  <span class="badge" :class="[tone, { narrow }]">
     <component
       :is="sign ? signs[sign] : icons[tone]"
       :size="12"
@@ -93,5 +95,14 @@ svg {
 .neutral {
   color: var(--muted);
   background: var(--track);
+}
+
+.narrow {
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  background: none;
+  font-weight: 500;
 }
 </style>
