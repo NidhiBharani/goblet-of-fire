@@ -18,7 +18,11 @@ const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
-const { data: preview, failure } = useAnswer(() => `${address()}/copy-preview`, copyPreviewSchema);
+const {
+  data: preview,
+  failure,
+  retry,
+} = useAnswer(() => `${address()}/copy-preview`, copyPreviewSchema);
 
 /** The newest versions the person takes. Every other task keeps the version it has. */
 const taken = ref<string[]>([]);
@@ -73,7 +77,7 @@ async function duplicate(): Promise<void> {
     @close="emit('close')"
   >
     <form class="stack" @submit.prevent="duplicate">
-      <ErrorNote v-if="refusal ?? failure">{{ refusal ?? failure }}</ErrorNote>
+      <ErrorNote v-if="refusal ?? failure" :retry>{{ refusal ?? failure }}</ErrorNote>
       <LoadingState v-else-if="!preview" />
       <DataTable v-if="preview" class="components">
         <thead>

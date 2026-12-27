@@ -11,7 +11,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 
 const emit = defineEmits<{ close: [] }>();
-const { data: link, failure, readAgain } = useAnswer(() => '/proxy-link', proxyAnswer);
+const { data: link, failure, readAgain, retry } = useAnswer(() => '/proxy-link', proxyAnswer);
 const { busy: pending, failure: error, run } = useAction();
 const address = ref<string>();
 const key = ref('');
@@ -59,7 +59,7 @@ function submit(test: boolean) {
 <template>
   <ModalDialog v-slot="{ close }" title="Proxy link" @close="emit('close')">
     <form class="stack" @submit.prevent="submit(false)">
-      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
       <LoadingState v-else-if="!link" />
       <template v-else>
         <FormField v-slot="{ field }" label="Proxy address"

@@ -13,7 +13,11 @@ import { effectRows, fixOf, methodWords, simulationWords } from './statistical-c
 const props = defineProps<{ projectId: string; experimentId: string }>();
 
 const READ_AGAIN_MS = 3_000;
-const { data: calibration, failure } = useAnswer(
+const {
+  data: calibration,
+  failure,
+  retry,
+} = useAnswer(
   () => `/projects/${props.projectId}/experiments/${props.experimentId}/statistical-calibration`,
   statisticalCalibrationSchema,
   (answer) =>
@@ -23,7 +27,7 @@ const { data: calibration, failure } = useAnswer(
 
 <template>
   <AppCard title="Statistical calibration">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!calibration" />
     <div v-if="calibration" class="stack" aria-live="polite">
       <p v-if="calibration.state === 'waiting'" class="muted">

@@ -17,10 +17,11 @@ const props = defineProps<{
   configs: ConfigFigures[];
   labels: PlanLabels;
 }>();
-const { data: spend, failure } = useAnswer(
-  () => props.address + '/results/spend',
-  spendReportSchema,
-);
+const {
+  data: spend,
+  failure,
+  retry,
+} = useAnswer(() => props.address + '/results/spend', spendReportSchema);
 const columns: Measure[] = [
   'pass_rate',
   'cost_per_trial_usd',
@@ -67,7 +68,7 @@ const list = new Intl.ListFormat('en-GB');
     </p>
   </AppCard>
   <AppCard title="Estimated and actual spend">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!spend" />
     <template v-else>
       <DataTable :min-width="420">

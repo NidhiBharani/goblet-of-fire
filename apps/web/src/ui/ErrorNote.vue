@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AppNote from './AppNote.vue';
 
 type Retry = (() => unknown) | undefined;
@@ -11,8 +11,12 @@ const props = defineProps<{
 }>();
 const retries = computed(() => [props.retry].flat().filter((retry) => retry !== undefined));
 
-function tryAgain(): void {
-  for (const retry of retries.value) retry();
+const trying = ref(false);
+
+async function tryAgain(): Promise<void> {
+  trying.value = true;
+  await Promise.allSettled(retries.value.map((retry) => retry()));
+  trying.value = false;
 }
 </script>
 
@@ -25,9 +29,10 @@ function tryAgain(): void {
         v-if="retries.length"
         class="button"
         type="button"
+        :disabled="trying"
         @click="tryAgain"
       >
-        Try again
+        {{ trying ? 'Trying again' : 'Try again' }}
       </button></template
     ></AppNote
   >

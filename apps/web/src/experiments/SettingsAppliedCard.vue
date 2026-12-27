@@ -18,7 +18,11 @@ import { checkedNames, matchWords, settingRows } from './settings-applied-words'
 const props = defineProps<{ projectId: string; experimentId: string; plan: Plan }>();
 
 const READ_AGAIN_MS = 10_000;
-const { data: validity, failure } = useAnswer(
+const {
+  data: validity,
+  failure,
+  retry,
+} = useAnswer(
   () => `/projects/${props.projectId}/experiments/${props.experimentId}/validity`,
   validitySchema,
   (answer) => (answer?.settings === null ? READ_AGAIN_MS : false),
@@ -48,7 +52,7 @@ const config = computed(() =>
 
 <template>
   <AppCard title="Settings applied">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!validity" />
     <p v-else-if="!settings" class="muted">Shown once every trial has ended.</p>
     <p v-else-if="!config" class="muted">No trial ended with a result.</p>

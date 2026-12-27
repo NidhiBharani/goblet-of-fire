@@ -24,7 +24,7 @@ const emit = defineEmits<{
   /** What the newest test of the current version found. */
   tested: [results: CapabilityResult[] | undefined];
 }>();
-const { data: tests, failure: noTests } = useAnswer(() => props.path, capabilityTestsSchema);
+const { data: tests, failure: noTests, retry } = useAnswer(() => props.path, capabilityTestsSchema);
 const { run, busy, failure } = useAction();
 
 const chosen = ref<string>();
@@ -79,7 +79,7 @@ function approve() {
 </script>
 
 <template>
-  <ErrorNote v-if="noTests">{{ noTests }}</ErrorNote>
+  <ErrorNote v-if="noTests" :retry>{{ noTests }}</ErrorNote>
   <AppCard v-if="test && tests" title="Capability test">
     <template #aside>
       <span v-if="tests.length === 1">{{ showMoment(test.testedAt) }}</span>

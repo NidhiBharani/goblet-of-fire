@@ -11,7 +11,7 @@ import { deed } from './activity-words';
 
 /** The latest changes. Who signed in is only in the full log. */
 defineProps<{ projectId: string }>();
-const { data, failure } = useAnswer(() => '/activity?signIns=no', activityPage);
+const { data, failure, retry } = useAnswer(() => '/activity?signIns=no', activityPage);
 const entries = computed(() => data.value?.entries.slice(0, 5));
 </script>
 
@@ -22,7 +22,7 @@ const entries = computed(() => data.value?.entries.slice(0, 5));
         >View all</RouterLink
       ></template
     >
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!entries" />
     <p v-else-if="!entries.length" class="muted">No changes yet</p>
     <dl v-else class="values">
