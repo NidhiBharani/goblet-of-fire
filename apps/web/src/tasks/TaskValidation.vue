@@ -32,7 +32,7 @@ const {
   failure: readFailure,
 } = useAnswer(
   () => path() + '/validation',
-  validationSchema.nullable(),
+  validationSchema.nullable().default(null),
   (v) => (pending(v?.state) ? 1000 : false),
 );
 const { run, busy, failure } = useAction();
