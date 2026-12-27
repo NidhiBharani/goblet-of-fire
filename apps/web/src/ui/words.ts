@@ -10,6 +10,12 @@ export function harnessBuild({ name, version }: { name: string; version: string 
   return `${harnessName(name)} ${version}`;
 }
 
+/** The same from the one text a chat keeps, "hermes 1.1.1". */
+export function harnessText(text: string): string {
+  const [name = '', ...version] = text.split(' ');
+  return [harnessName(name), ...version].join(' ');
+}
+
 /** A stored value as words inside a sentence: "on_from_seed" is "on from seed". */
 export function plainWords(value: string): string {
   return value.replaceAll('_', ' ');

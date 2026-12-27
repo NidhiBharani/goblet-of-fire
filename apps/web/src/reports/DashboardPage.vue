@@ -67,6 +67,15 @@ const colour = (configVersionId: string) => {
   return place < 0 ? 'var(--config-rest)' : configColour(place);
 };
 
+/** One figure of every baseline run that ended, the oldest first. */
+function trend(figure: (run: Dashboard['runs'][number]) => number | undefined, colour: string) {
+  const values = (shown.value?.runs ?? [])
+    .filter((r) => r.role === 'baseline' && r.state === 'completed')
+    .toSorted((a, b) => (a.endedAt ?? '').localeCompare(b.endedAt ?? '') || a.number - b.number)
+    .flatMap((r) => figure(r) ?? []);
+  return { values, colour };
+}
+
 /** The baseline run before the latest one is what its figures are compared with. */
 const earlier = computed(() =>
   (shown.value?.runs ?? [])
@@ -128,11 +137,13 @@ const figures = computed(() => {
             name: 'Baseline pass rate',
             value: rate.value === null ? 'No pass rate' : showPercent(rate.value),
             note: since((r) => (r.passRate && showPercent(r.passRate.value)) || undefined),
+            trend: trend((r) => r.passRate?.value, configColour(0)),
           },
           {
             name: 'Baseline cost per trial',
             value: dollars(cost.value),
             note: since((r) => (r.costPerTrial && dollars(r.costPerTrial.value)) || undefined),
+            trend: trend((r) => r.costPerTrial?.value, configColour(1)),
           },
         ]
       : []),
@@ -141,6 +152,7 @@ const figures = computed(() => {
       value: (usage.value ?? 0).toLocaleString('en'),
       unit: usage.value === 1 ? 'call' : 'calls',
       note: `${counted(usage.chats, 'chat')}. ${counted(usage.agents, 'agent')} in use`,
+      trend: usage.value ? { values: usage.callsByDay, colour: configColour(2) } : undefined,
     },
     budgetFigure.value,
   ];

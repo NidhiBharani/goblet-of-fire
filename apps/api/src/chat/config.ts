@@ -145,12 +145,34 @@ export function visible(value: unknown) {
   return { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId };
 }
 
+const DAYS = 7;
+const DAY_MS = 86_400_000;
+
+/** API calls to these agents on each of the last seven days, the oldest first. */
+export async function callsByDay(db: Tx, agentIds: string[]) {
+  const end = new Date();
+  const replies = await db.chatReply.findMany({
+    where: {
+      agentId: { in: agentIds },
+      session: { chat: { keyId: { not: null } } },
+      createdAt: { gt: new Date(end.getTime() - DAYS * DAY_MS), lte: end },
+    },
+    select: { createdAt: true },
+  });
+  const days = Array.from({ length: DAYS }, () => 0);
+  for (const { createdAt } of replies) {
+    const day = DAYS - 1 - Math.floor((end.getTime() - createdAt.getTime()) / DAY_MS);
+    days[day] = (days[day] ?? 0) + 1;
+  }
+  return days;
+}
+
 export async function liveUsage(db: Tx, projectId: string) {
   const agents = await db.agent.findMany({
     where: { projectId, archivedAt: null },
     select: { id: true, name: true, slug: true },
   });
-  const createdAt = { gte: new Date(Date.now() - 7 * 86400000) };
+  const createdAt = { gte: new Date(Date.now() - DAYS * DAY_MS) };
   return Promise.all(
     agents.map(async (a) => {
       const currentId = await current(db, a.id);

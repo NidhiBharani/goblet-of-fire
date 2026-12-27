@@ -158,7 +158,9 @@ const publish = () =>
         >Published · version {{ report.number }}</StateBadge
       ><StateBadge v-else tone="neutral" sign="waiting">Draft</StateBadge></template
     >
-    <span v-if="report?.publishedAt" class="muted">{{ showMoment(report.publishedAt) }}</span>
+    <span v-if="report?.publishedAt" class="muted"
+      >{{ showMoment(report.publishedAt) }}, by {{ report.publishedBy }}</span
+    >
     <span v-else-if="report" class="muted">Report, version {{ latest + 1 }}</span>
     <template #actions>
       <div v-if="report" class="page-actions">

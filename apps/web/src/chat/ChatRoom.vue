@@ -6,6 +6,7 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useChanges } from '../api/use-changes';
 import SettingsList from '../configs/SettingsList.vue';
+import { harnessBuild } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import CodeBlock from '../ui/CodeBlock.vue';
@@ -91,7 +92,7 @@ const active = computed(() => {
   return {
     name: saved?.name ?? 'Unsaved',
     version: saved?.version ?? null,
-    harness: build ? build.name + ' ' + build.version : 'Unavailable',
+    harness: build ? harnessBuild(build) : 'Unavailable',
     model: props.options.models.find((m) => m.id === modelEntryId)?.name ?? 'Unavailable',
     settings,
   };
