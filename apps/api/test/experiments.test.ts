@@ -199,11 +199,37 @@ test('a project has no experiments until someone makes one, and then lists it wi
       variable: null,
       owner: { id: anyId, name: 'Engineer' },
       overLimits: [],
+      costUsd: 0,
+      endedAt: null,
+      mainTasks: 0,
+      awaitingDiagnosis: 0,
+      leftOut: false,
+      verdicts: [],
       createdBy: { id: anyId, name: 'Engineer' },
     },
   ]);
 });
 
+test('name or variable search combines with owner and status, and clearing returns all matches', async () => {
+  const list = project + '/experiments';
+  const address = await newDraft(engineer, 'Needle in hay');
+  const { body } = await engineer.call('PUT', address, {
+    name: 'Needle in hay',
+    plan: planWith({ presets: ['model comparison'] }),
+  });
+  const { owner } = z.object({ owner: z.object({ id: z.string() }) }).parse(body);
+  await newDraft(admin, 'Needle elsewhere');
+  const query = '?status=draft&ownerId=' + owner.id + '&search=';
+  const matches = await admin.call('GET', list + query + 'NEEDLE');
+  expect(matches.body).toMatchObject([{ name: 'Needle in hay', variable: 'Model' }]);
+  expect(await admin.call('GET', list + query + 'model')).toEqual(matches);
+  expect((await admin.call('GET', list + query + 'absent%25')).body).toEqual([]);
+  expect((await admin.call('GET', list + '?status=completed&search=needle')).body).toEqual([]);
+  expect(z.array(z.unknown()).parse((await admin.call('GET', list)).body).length).toBeGreaterThan(
+    1,
+  );
+  expect((await engineer.call('GET', otherProject + '/experiments')).status).toBe(403);
+});
 test('a draft is saved whole, and read back as it was saved', async () => {
   const draft = await newDraft(engineer, 'Steps');
   expect((await engineer.call('GET', draft)).body).toMatchObject({

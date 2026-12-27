@@ -7,6 +7,8 @@ import {
   concurrentTrialsSchema,
   copySchema,
   draftSchema,
+  experimentFiltersSchema,
+  type ExperimentFilters,
   newExperimentSchema,
   startSchema,
   type ConcurrentTrials,
@@ -58,8 +60,11 @@ export class ExperimentsController {
 
   @Get()
   @Needs('experiment.view', projectInAddress)
-  async list(@Param('projectId') projectId: string): Promise<ExperimentList> {
-    return this.experiments.list(projectId);
+  async list(
+    @Param('projectId') projectId: string,
+    @Query({ schema: experimentFiltersSchema }) filters: ExperimentFilters,
+  ): Promise<ExperimentList> {
+    return this.experiments.list(projectId, filters);
   }
 
   @Post()
