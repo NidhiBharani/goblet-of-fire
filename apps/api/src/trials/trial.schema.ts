@@ -133,7 +133,10 @@ const checkResultSchema = z
   });
 
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
+import { labelSchema } from '../reviews/label.schema.js';
 export const trialSchema = z.object({
+  review: labelSchema,
+  pilot: z.boolean(),
   modelEntryVersionId: z.string().nullable(),
   adapterEntryId: z.string().nullable(),
   pairEntryId: z.string().nullable(),

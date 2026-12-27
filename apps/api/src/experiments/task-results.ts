@@ -1,3 +1,4 @@
+import { labels } from '../reviews/labels.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from './plan.js';
@@ -29,6 +30,15 @@ export async function readTaskResults(
     },
     orderBy: { place: 'asc' },
   });
+  const { taskReviews } = await database.experiment.findUniqueOrThrow({
+    where: { id: experimentId },
+    select: { taskReviews: true },
+  });
+  const reviews = await labels(
+    database,
+    plan.tasks.map((t) => t.taskVersionId),
+    taskReviews,
+  );
   const byTask = Map.groupBy(trials, (trial) => trial.taskVersionId);
   return plan.tasks
     .filter((t) => !selected || selected.has(t.taskVersionId))
@@ -52,6 +62,8 @@ export async function readTaskResults(
           trials,
         };
       });
-      return { taskVersionId, name: first.taskVersion.task.name, configs };
+      const review = reviews.find((r) => r.taskVersionId === taskVersionId)?.review;
+      if (!review) throw new Error('Missing task review');
+      return { taskVersionId, review, name: first.taskVersion.task.name, configs };
     });
 }
