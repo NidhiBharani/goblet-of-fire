@@ -34,9 +34,10 @@ export class ChatController {
       refuse(response, 'unknown_script', `The canned model has no script named "${name}".`);
       return;
     }
-    const reply = script.replies[repliesGiven] ?? (script.repeat_last && script.replies.at(-1));
+    const { replies, repeat_last } = script.by_model.get(model) ?? script;
+    const reply = replies[repliesGiven] ?? (repeat_last && replies.at(-1));
     if (!reply) {
-      const count = String(script.replies.length);
+      const count = String(replies.length);
       refuse(response, 'script_ended', `All ${count} replies of "${name}" have been given.`);
       return;
     }
