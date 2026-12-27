@@ -12,6 +12,7 @@ import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import { inWords } from '../ui/words';
 
 /** Every email the platform queued, newest first, so one that failed is seen and sent again. */
 const emails = z.array(
@@ -51,10 +52,6 @@ function retry(id: string) {
     return 'Email queued again.';
   });
 }
-function kindName(kind: string) {
-  const words = kind.replaceAll('_', ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 </script>
 
 <template>
@@ -83,7 +80,7 @@ function kindName(kind: string) {
       <tbody>
         <tr v-for="row in shown" :key="row.id">
           <th scope="row">{{ row.to }}</th>
-          <td>{{ kindName(row.kind) }}</td>
+          <td>{{ inWords(row.kind) }}</td>
           <td>
             <StateBadge :tone="states[row.state].tone" :sign="states[row.state].sign">{{
               states[row.state].label

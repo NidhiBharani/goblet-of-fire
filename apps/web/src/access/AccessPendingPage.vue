@@ -8,7 +8,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import { showMoment } from '../experiments/show-moment';
 import { signOut } from './session';
 import { useAnswer } from '../api/use-answer';
-import { account, contacts, inWords } from './answers';
+import { account, contacts, listed } from './answers';
 
 const { data: profile, failure: profileError } = useAnswer(() => '/account', account);
 const { data: admins, failure: contactError } = useAnswer(() => '/access-contacts', contacts);
@@ -40,7 +40,7 @@ async function leave(): Promise<void> {
           Awaiting approval since {{ showMoment(profile.confirmedAt) }}
         </p>
         <p v-if="admins?.length">
-          Admins notified: {{ inWords(admins.map((admin) => admin.name)) }}
+          Admins notified: {{ listed(admins.map((admin) => admin.name)) }}
         </p>
       </AppNote>
       <ErrorNote v-if="profileError || contactError || failure">{{
