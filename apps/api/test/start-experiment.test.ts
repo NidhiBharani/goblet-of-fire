@@ -576,6 +576,10 @@ test('a draft gives the inputs for estimates of unsaved choices and the lock kee
     concurrentTrials: 1,
   });
   expect(changed.body).toMatchObject({ estimate: { seconds: 35.625 }, concurrentTrials: 1 });
+  // Two waiting trials at 71.25 seconds each, now in one place.
+  expect((await engineer.call('GET', address + '/progress')).body).toMatchObject({
+    remainingMs: 142500,
+  });
 });
 
 test('a saved plan and the single trial both recheck a family edit before starting', async () => {
