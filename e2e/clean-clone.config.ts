@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   maxFailures: 1,
   forbidOnly: Boolean(process.env['CI']),
-  reporter: 'list',
+  reporter: process.env['GOF_TIMES'] ? [['list'], ['./timings.ts']] : 'list',
   // Several of these run on one machine at once, so a page may be slow to change.
   expect: { timeout: 15_000 },
   use: {

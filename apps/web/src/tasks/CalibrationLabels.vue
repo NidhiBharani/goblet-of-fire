@@ -82,7 +82,7 @@ function choose(event: Event) {
       <p>{{ current.question }}</p>
       <p class="quoted">{{ current.reply }}</p>
       <p v-if="current.knownBad"><StateBadge tone="bad">Known bad reply</StateBadge></p>
-      <ReplyMarks v-model="marks" :criteria="current.criteria" :locked="busy || !!current.labels" />
+      <ReplyMarks v-model="marks" :criteria="current.criteria" :labelled="!!current.labels" :busy />
       <ActionNote :failure="problem" :notice />
     </form>
     <template #actions="{ close }">

@@ -7,12 +7,19 @@ defineProps<{
   chosen: Value | undefined;
   /** Names the choice, where nothing around it does. */
   label?: string;
+  /** A decision that is still to be made: each choice is a button of its own. */
+  decision?: boolean;
 }>();
 const emit = defineEmits<{ choose: [value: Value] }>();
 </script>
 
 <template>
-  <div class="choices" :role="label ? 'group' : undefined" :aria-label="label">
+  <div
+    class="choices"
+    :class="{ decision }"
+    :role="label ? 'group' : undefined"
+    :aria-label="label"
+  >
     <button
       v-for="{ value, name } in choices"
       :key="value"
@@ -66,8 +73,31 @@ button[aria-pressed='true'] {
   font-weight: 600;
 }
 
+.decision {
+  gap: 8px;
+  padding: 0;
+  background: none;
+}
+
+.decision > button {
+  min-height: 30px;
+  border-color: var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+}
+
+.decision > button:hover {
+  background: var(--bg);
+}
+
+.decision > button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
 @media (max-width: 860px) {
-  button {
+  .choices > button {
     min-height: 44px;
   }
 }
