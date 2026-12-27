@@ -81,17 +81,36 @@ const live = (configVersionId: string) =>
   admin.call('POST', controls + '/live-config', { configVersionId, confirmed: true });
 const close = (path: string) => admin.call('POST', path + '/end');
 
-test('saved and unsaved chats have isolated workspaces, private replies and replayable sessions', async () => {
-  const before = await platform.chatEvidence(agentId);
-  const a = await start({ configVersionId: saved });
+test('the config API returns its error format even when JSON parsing fails', async () => {
+  for (const [body, status, code] of [
+    ['{"message":', 400, 'invalid_json'],
+    [JSON.stringify({ message: 'a'.repeat(110000) }), 413, 'body_too_large'],
+  ] as const) {
+    const response = await fetch(api + '/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: { code, message: stringValue } });
+  }
+});
+
+async function unsaved() {
   const version = configVersionSchema.parse(
     (await admin.call('GET', root + '/config-versions/' + saved)).body,
   );
-  const setup = {
+  return {
     harnessBuildId: version.harnessBuildId,
     modelEntryId: version.modelEntryId,
     settings: { ...version.settings, stepBudget: 19 },
   };
+}
+
+test('saved and unsaved chats have isolated workspaces, private replies and replayable sessions', async () => {
+  const before = await platform.chatEvidence(agentId);
+  const a = await start({ configVersionId: saved });
+  const setup = await unsaved();
   const b = await start({ setup });
   const details = await message(a, '[canned-model: pi-plant]');
   expect((await admin.call('GET', details)).body).toMatchObject({
@@ -225,7 +244,10 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
     headers: { Authorization: 'Bearer ' + app.key },
   });
   expect(await file.text()).toBe('planted in the workspace\n');
-  await send(app.key);
+  expect(await send(app.key)).toMatchObject({
+    status: 200,
+    body: { reply: 'First reply.', usage: { cost: 0.1 } },
+  });
   const path = await start({});
   const url = controls + '/api-limits';
   expect((await admin.call('GET', url)).body).toMatchObject({
@@ -293,6 +315,88 @@ test('a replay longer than the calls per minute waits for a free minute and stop
   });
   await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
 });
+
+test('the fifth concurrent chat is refused until a place opens', async () => {
+  const paths = await Promise.all(Array.from({ length: 4 }, () => start({})));
+  expect(await admin.call('POST', root + '/chats', { agentId })).toMatchObject({
+    status: 503,
+    body: { code: 'chats_busy' },
+  });
+  await Promise.all(paths.map(close));
+  await close(await start({}));
+});
+
+test('publishing an unsaved setup needs config.edit only to create the version', async () => {
+  const setup = await unsaved();
+  const decider = await platform.decisionMaker();
+  const publish = (who: Visitor, path: string) =>
+    who.call('POST', controls + '/live-config', {
+      chatId: path.split('/').at(-1),
+      confirmed: true,
+    });
+  const a = await start({ setup }, decider);
+  expect((await publish(decider, a)).status).toBe(403);
+  const b = await start({ setup });
+  const result = await publish(admin, b);
+  expect(result.body).toMatchObject({ state: 'live', config: { settings: { stepBudget: 19 } } });
+  const { configVersionId } = z.object({ configVersionId: z.guid() }).parse(result.body);
+  expect((await publish(decider, a)).body).toMatchObject({ configVersionId });
+  await decider.call('POST', a + '/end');
+  await close(b);
+  await live(saved);
+});
+
+const slow = '[canned-model: chat-in-progress]';
+async function spend() {
+  return z
+    .object({ spentTodayUsd: z.number() })
+    .parse((await admin.call('GET', controls + '/api-limits')).body).spentTodayUsd;
+}
+
+// Synchronize on the second model call. The first has already cost $0.10.
+async function duringReply(chatId?: string) {
+  const path = chatId ? '/attempts/' + chatId : '/rate-limits';
+  const script = `fetch(process.env.GATEWAY_CONTROL_URL + ${JSON.stringify(path)})
+    .then(r => r.json()).then(r => console.log(Boolean(r.models?.length || r.steps === 2)))`;
+  await expect.poll(() => platform.runIn('orchestrator', script), { timeout: 60000 }).toBe('true');
+}
+
+test('revoking a key during a reply keeps its spend and refuses the next call', async () => {
+  const app = await issue(false);
+  const before = await spend();
+  const reply = send(app.key, { message: slow });
+  await duringReply();
+  await admin.call('DELETE', controls + '/api-keys/' + app.id);
+  expect(await reply).toMatchObject({ status: 502, body: { error: { code: 'reply_failed' } } });
+  expect((await send(app.key)).status).toBe(401);
+  await expect.poll(spend, { timeout: 20000 }).toBeCloseTo(before + 0.1);
+});
+
+for (const interrupt of ['End', 'Restart']) {
+  test(interrupt + ' during a reply marks it failed and keeps its spend', async () => {
+    const before = await spend();
+    const path = await start({ configVersionId: saved });
+    const { id } = await ready(path);
+    const ask = () => admin.call('POST', path + '/messages', { text: slow });
+    expect((await ask()).status).toBe(202);
+    await duringReply(id);
+    expect(await ask()).toMatchObject({ status: 409, body: { code: 'reply_going' } });
+    if (interrupt === 'End') {
+      await close(path);
+      await platform.runTrial('Order total');
+    } else {
+      await platform.compose('restart', 'orchestrator');
+    }
+    await expect
+      .poll(async () => (await admin.call('GET', path)).body, { timeout: 60000 })
+      .toMatchObject({
+        state: 'ended',
+        reason: interrupt === 'End' ? 'Ended by owner' : 'Orchestrator restarted',
+        sessions: [{ replies: [{ failed: true, reply: null }] }],
+      });
+    expect(await spend()).toBeCloseTo(before + 0.1);
+  });
+}
 
 test('memory survives a new session in its chat alone, and restart and idle timeout release resources', async () => {
   const path = await start({ configVersionId: house });
