@@ -735,3 +735,68 @@ test('a copy of each agent’s own maps the locked versions onto agents in the d
     ]),
   });
 });
+test('profile, seed and skill copies can be edited without affecting the source', async () => {
+  const { id: projectId } = named.parse(await make(projects, { name: 'Copy parts' }));
+  const destination = projects + '/' + projectId;
+  const skill = saved.parse(await make(sample + '/skills', { files: folder('Original'), reason }));
+  const seed = saved.parse(
+    await make(sample + '/seed-memories', { name: 'Return period', text: '30 days', reason }),
+  );
+  const profile = saved.parse(
+    await make(sample + '/profiles', {
+      name: 'Policy',
+      instructions: 'Apply',
+      seedMemoryVersionId: seed.versionId,
+      skillVersionIds: [skill.versionId],
+      reason,
+    }),
+  );
+  for (const [kind, item, change] of [
+    ['profiles', profile, { instructions: 'Discuss' }],
+    ['skills', skill, { files: folder('New') }],
+    ['seed-memories', seed, { text: '60 days' }],
+  ] as const) {
+    const path = sample + '/' + kind + '/' + item.id;
+    const before = await read(path);
+    expect(await engineer.call('POST', path + '/copy', { projectId })).toMatchObject({
+      status: 403,
+      body: { permission: 'profile.edit' },
+    });
+    const copy = saved.parse(await make(path + '/copy', { projectId }));
+    expect(copy.versionId).not.toBe(item.versionId);
+    expect(copy.name).toBe(item.name);
+    const there = destination + '/' + kind + '/' + copy.id;
+    if (kind === 'profiles')
+      expect(await read(there)).toMatchObject({
+        skills: [{ description: 'Original' }],
+        seedMemory: { text: '30 days' },
+      });
+    await make(there + '/versions', { ...change, reason });
+    expect(await read(path)).toEqual(before);
+  }
+});
+test('an agent copy takes an independent profile even when its starter name is in use', async () => {
+  const { id: projectId } = named.parse(await make(projects, { name: 'Agent copies' }));
+  const agent = named
+    .extend({ profileId: z.string().nullable() })
+    .array()
+    .parse(await read(sample + '/agents'))
+    .find((a) => a.name === 'Shop assistant');
+  if (!agent) throw new Error('No starter agent');
+  const url = sample + '/agents/' + agent.id + '/copy';
+  expect(await engineer.call('POST', url, { projectId })).toMatchObject({
+    status: 403,
+    body: { permission: 'agent.edit' },
+  });
+  const copy = named.extend({ profileId: z.string() }).parse(await make(url, { projectId }));
+  expect(copy.id).not.toBe(agent.id);
+  expect(copy.profileId).not.toBe(agent.profileId);
+  const there = projects + '/' + projectId;
+  await make(there + '/profiles/' + copy.profileId + '/versions', {
+    instructions: 'Local',
+    reason,
+  });
+  expect(await read(sample + '/profiles/' + agent.profileId)).toMatchObject({
+    instructions: expect.stringContaining('online shop'),
+  });
+});

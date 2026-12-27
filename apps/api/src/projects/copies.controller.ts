@@ -35,4 +35,48 @@ export class CopiesController {
   ) {
     return this.copy(projectId, destination, caller, 'config.edit', (copy) => copy.config(id));
   }
+
+  @Post('profiles/:id/copy')
+  @Needs('config.view', projectInAddress)
+  profile(
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copySchema }) destination: CopyDestination,
+  ) {
+    return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.profile(id));
+  }
+
+  @Post('skills/:id/copy')
+  @Needs('config.view', projectInAddress)
+  skill(
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copySchema }) destination: CopyDestination,
+  ) {
+    return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.skill(id));
+  }
+
+  @Post('seed-memories/:id/copy')
+  @Needs('config.view', projectInAddress)
+  seedMemory(
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copySchema }) destination: CopyDestination,
+  ) {
+    return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.seedMemory(id));
+  }
+
+  @Post('agents/:id/copy')
+  @Needs('agent.view', projectInAddress)
+  agent(
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copySchema }) destination: CopyDestination,
+  ) {
+    return this.copy(projectId, destination, caller, 'agent.edit', (copy) => copy.agent(id));
+  }
 }
