@@ -1,3 +1,5 @@
+import { trialVersions } from '../capabilities/check-config.js';
+import { describeVersion, withSaver } from '../models/versions.js';
 import {
   ConflictException,
   HttpStatus,
@@ -99,6 +101,7 @@ export class Trials {
       const index = (last.index ?? 0) + 1;
       return transaction.trial.create({
         data: {
+          ...(await trialVersions(transaction, configVersionId)),
           projectId,
           configVersionId,
           taskVersionId,
@@ -117,6 +120,7 @@ export class Trials {
       trial: await transaction.trial.findUnique({
         where: { id, projectId },
         include: {
+          modelEntryVersion: { include: withSaver },
           run: { include: { experiment: { select: { id: true, name: true } } } },
           configVersion: { include: { config: true } },
           taskVersion: { include: { task: true } },
@@ -134,6 +138,12 @@ export class Trials {
     const checks = readChecks(taskVersion.checks);
     return {
       id,
+      modelEntryVersionId: trial.modelEntryVersionId,
+      adapterEntryId: trial.adapterEntryId,
+      pairEntryId: trial.pairEntryId,
+      modelEntryVersion: trial.modelEntryVersion
+        ? describeVersion(trial.modelEntryVersion).content
+        : null,
       run: run && { number: run.number, place, experiment: run.experiment },
       index,
       state,

@@ -91,3 +91,45 @@ export function allowedOptions({ adapter, model, pair }: Match): Options {
   };
   return options;
 }
+
+export interface Refusal {
+  setting: string;
+  reason: string;
+  instead: string;
+}
+
+export function refusals(options: Options, settings: Record<string, unknown>): Refusal[] {
+  const refused: Refusal[] = [];
+  for (const [setting, option] of Object.entries(options)) {
+    const value = settings[setting];
+    if (value == null || (setting === 'memoryMode' && value === 'off')) continue;
+    const { allowed, reason, min, max, values, onlyWhen } = option;
+    const refuse = (why: string, instead: string) =>
+      refused.push({ setting, reason: why, instead });
+    if (!allowed) {
+      refuse(
+        reason ?? 'Not supported.',
+        setting === 'memoryMode' ? 'Use off.' : 'Leave this setting unset.',
+      );
+      continue;
+    }
+    for (const [name, choices] of Object.entries(onlyWhen ?? {})) {
+      const actual = settings[name] ?? options[name]?.default;
+      if (!choices.some((choice) => choice === actual))
+        refuse(
+          reason ?? 'The condition is not met.',
+          'Set ' + name + ' to ' + choices.join(' or ') + '.',
+        );
+    }
+    if (values && [value].flat().some((item) => !values.includes(String(item)))) {
+      refuse('Unsupported value.', 'Choose ' + values.join(' or ') + '.');
+    }
+    if (typeof value === 'number') {
+      if (min !== null && value < min)
+        refuse('Below the minimum.', 'Use at least ' + String(min) + '.');
+      if (max !== null && value > max)
+        refuse('Above the maximum.', 'Use at most ' + String(max) + '.');
+    }
+  }
+  return refused;
+}

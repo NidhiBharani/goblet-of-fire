@@ -68,6 +68,10 @@ test('a started trial is queued, and names the exact versions it runs with', asy
     status: 200,
     body: {
       id,
+      modelEntryVersionId: expect.any(String),
+      adapterEntryId: expect.any(String),
+      pairEntryId: null,
+      modelEntryVersion: expect.objectContaining({ family: 'deepseek' }),
       run: null,
       index: 1,
       state: 'queued',

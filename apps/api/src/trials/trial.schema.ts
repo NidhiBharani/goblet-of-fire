@@ -1,3 +1,4 @@
+import { modelContentSchema } from '../models/models.schema.js';
 import { isCheckResult, isOutputFile, type OutputFile } from '@goblet/contracts';
 import { z } from 'zod';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
@@ -109,6 +110,10 @@ const checkResultSchema = z
 
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
 export const trialSchema = z.object({
+  modelEntryVersionId: z.string().nullable(),
+  adapterEntryId: z.string().nullable(),
+  pairEntryId: z.string().nullable(),
+  modelEntryVersion: modelContentSchema.nullable(),
   id: z.string(),
   /** Null for a trial that was started by itself, from a task's page. */
   run: z
