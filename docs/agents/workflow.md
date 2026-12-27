@@ -29,6 +29,52 @@ The owner set a 24-hour limit for milestones 2 to 8. It changes steps 3 to 5 for
 5. Versions, trail, run history, reports, export, failure analysis.
 6. Chat and API, accounts and email in full, then the Should list.
 
+## Choosing tests
+
+Use Node 26 with the pinned pnpm, run `pnpm install --frozen-lockfile` and `uv sync --directory python`, and install Playwright's Chromium. Docker is required for the services, isolation checks and real harnesses.
+
+| Command | Scope |
+|---|---|
+| `pnpm test:plan changed origin/build/v1` | Explain the selection without starting a test. The same preview accepts `module results`, `journey reviewer`, a list of parts or `all`. |
+| `pnpm test:changed BASE` | Compare the worktree with that commit, including staged, unstaged, deleted and untracked files. The default base is `origin/build/v1`. Use an earlier commit on the integration branch. |
+| `pnpm test:module results` | Run this module across seams. Multiple module names are allowed. |
+| `pnpm test:journey reviewer` | Run just this role's browser journey. Roles are `admin`, `engineer`, `author`, `reviewer` and `decision-maker`. |
+| `pnpm test:part api browser-3` | Run the named parts sequentially. |
+| `pnpm test:summary` and `pnpm test:failed` | Show this commit's results and repeat failed selections. Local results live in `.scratch/results`. A focused pass cannot clear a wider failure. Only unchanged, clean commits get records. |
+| `pnpm check` | Release check. Run all parts from clean platforms even when a reusable one exists. `pnpm test` runs the same tests without static checks. |
+
+[The selection table](../../tools/test-map.js) assigns files across browser, API and Python. Add an entry when adding a source folder or test. The map test in `checks` checks both directions. A file with several tags runs once. Changed files that reach several modules include the role journeys. Shared sources marked with an asterisk include every module. Unknown paths print a warning and select everything.
+
+| Module | Includes |
+|---|---|
+| experiments | Plan, presets, settings, limits, run |
+| results | Verdicts, failures, trials, validity |
+| configs | Configs, agents and behaviour profiles |
+| models | Model entries, harnesses, adapters and proxy link |
+| tasks | Tasks and grading |
+| reviews | Task reviews and judge |
+| reports | Reports and change history |
+| chat | Chat and config API |
+| accounts | Accounts and people |
+| platform | Setup, projects, navigation and demo |
+
+The parts are `checks`, `api`, `api-size`, `node`, `python`, `harness`, `trials-1` through `trials-5`, `browser-1` through `browser-5`, `browser-clean` and `journeys`. Expensive experiment runs, result comparisons, the orchestrator, sample validation and browser trial flows have separate parts. The clean-clone check follows the README in a temporary copy. The explicit demo recording command remains a maintenance operation.
+
+On the shared 12-core, 24 GB host use the lead's `gate-parts.sh` with `changed [BASE]`, `module NAME`, `journey ROLE`, part names, `failed`, `summary` or `all`. One part at a time per invocation, one Docker-heavy part across these invocations and at most three run lanes in total. Browser runs reserve both platform locks because Chrome can lose its connection during another Docker network change. API parts use at most two workers, trials and browser parts one. The gate checks free RAM, disk and load before each part. Shared gate records live in the build folder under `parts` by commit. Check the summary for unrun parts after interruption.
+
+### Focused reruns
+
+Run one command at a time in the same worktree. On the shared host pass each command through `gate.sh run`.
+
+```sh
+pnpm platform:up
+pnpm test:reuse browser refusals.spec.ts
+pnpm test:reuse trials test/model-calls.test.ts -t 'a trial gives the number'
+pnpm platform:down
+```
+
+The warm platform has a random Compose project and image tags, ephemeral ports, a canned model, real harnesses and private state in the worktree's Git directory. Each invocation restores the seeded PostgreSQL database, clears Redis and restarts services with in-memory state. Changes to image inputs trigger builds. Switching to the sample tasks requires a new seed. Stop the platform before removing the worktree. For a fresh run use `pnpm --filter @goblet/e2e exec playwright test refusals.spec.ts` or `pnpm --filter @goblet/api exec vitest run test/model-calls.test.ts -t 'a trial gives the number'`. The browser sign-in helper posts to the API. The admin journey exercises the one-time link and sign-in screen itself.
+
 ## Test seams
 
 Tests of behaviour live only at these four seams.

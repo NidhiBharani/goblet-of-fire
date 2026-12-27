@@ -49,11 +49,17 @@ test('an engineer builds a profile, compares config versions and plans with both
     .selectOption({ label: 'Returns' });
   await button('Add agent').click();
   await expect(page.getByRole('row', { name: /Returns clerk/ })).toContainText('10 main tasks');
+  // The editor waits for the profiles as they are now, however slowly they are read.
+  await page.route('**/config-coverage?*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
   await link('Use in config').click();
   const select = (name: string) => page.getByRole('combobox', { name, exact: true });
   const step = page.getByRole('spinbutton', { name: 'Step budget' });
   await page.getByRole('textbox', { name: 'Config name' }).fill('Returns policy');
   await expect(select('Behaviour profile').locator('option:checked')).toHaveText('Returns v2');
+  await page.unroute('**/config-coverage?*');
   /** One of the cards of a choice, such as a harness or a memory mode. */
   const card = (group: string, name: string | RegExp) =>
     page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
@@ -165,7 +171,12 @@ test('an engineer builds a profile, compares config versions and plans with both
           configVersionId: v.versionId,
           harnessBuildId: v.harnessBuildId,
           modelEntryId: v.modelEntryId,
-          settings: { ...v.settings, stepBudget: 12 },
+          settings: {
+            ...v.settings,
+            stepBudget: 12,
+            memoryMode: 'off',
+            profiles: { mode: 'each_agents_own', versions: [] },
+          },
           reason: 'Concurrent edit',
         },
       })
@@ -181,17 +192,23 @@ test('an engineer builds a profile, compares config versions and plans with both
   await select('Compare with').selectOption({ label: 'Version 2' });
   await field('Experiment name').fill('Returns comparison');
   await button('Plan experiment').click();
-  await expect(select('Baseline').locator('option:checked')).toHaveText(
-    'Returns policy, version 1',
-  );
-  await expect(select('Config version').locator('option:checked')).toHaveText(
-    'Returns policy, version 2',
-  );
+  await expect(select('Baseline').locator('option:checked')).toHaveText('Returns policy v1');
+  await expect(select('Config version').locator('option:checked')).toHaveText('Returns policy v2');
   await link('Settings').click();
   await expect(select('Memory, Baseline')).toHaveValue('on_from_seed');
   await expect(select('Behaviour profile, Baseline').locator('option:checked')).toHaveText(
     'Returns v2',
   );
+
+  // The trail names the profiles that a version changed, before and after.
+  await page.goto((root ?? '') + '/history');
+  const changed = page.getByRole('row').filter({ hasText: 'Reason: Concurrent edit' });
+  await expect(changed).toContainText(
+    /Behaviour profile\s*Before: Returns v2\s*→\s*After: Each agent’s own/,
+  );
+  await expect(changed).toContainText(/Step budget\s*Before: 15\s*→\s*After: 12/);
+  await expect(changed).not.toContainText('profileVersionId');
+
   // Another agent would be part of every config the other journeys save.
   await link('Agent profiles').click();
   const clerk = page.getByRole('row', { name: /Returns clerk/ });

@@ -66,9 +66,25 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     await page.getByRole('link', { name: 'Failures', exact: true }).click();
     await expect(page.getByText('Failures unavailable')).toBeVisible();
     await page.getByRole('link', { name: 'Results', exact: true }).click();
+    // Its runs and their tasks wait. Nothing of them is left out or missing.
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Experiments' })
+      .click();
+    await page.getByRole('link', { name: 'Runs', exact: true }).click();
+    const started = region(page, 'Run figures');
+    await started
+      .getByRole('columnheader')
+      .getByRole('link', { name: /^Run \d/ })
+      .last()
+      .click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Run \d+$/);
+    await expect(started.getByRole('row', { name: /^Slow check/ })).toContainText('Pending');
+    await expect(started).not.toContainText(/Left out|Not in this run|Unknown/);
   } finally {
     compose('unpause', 'orchestrator');
   }
+  await page.goto(address + '/results');
   await waitForVerdict(page);
 
   const comparison = page.getByRole('group', { name: 'Compared config' }).getByRole('button');
@@ -599,6 +615,23 @@ test('an engineer compares runs, publishes evidence and shares that version with
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Experiments' })
     .click();
+  // The harness build this experiment added reads in words, and only a version 1 is a first version.
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Change history' })
+    .click();
+  const later = page.getByRole('row').filter({ hasText: /, version ([2-9]|\d\d)/ });
+  await expect(later.filter({ hasText: 'Harness build' }).first()).toContainText(
+    /Version\s*Before: \d.*Supported settings/s,
+  );
+  await expect(later.filter({ hasText: 'Harness build' }).first()).not.toContainText(
+    /Settings ·|goblet-runner|kind|origin/,
+  );
+  await expect(later.filter({ hasText: 'First version' })).toHaveCount(0);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Experiments' })
+    .click();
   await page.getByRole('link', { name: 'Runs', exact: true }).click();
   const matrix = region(page, 'Run figures');
   const header = (config: string) =>
@@ -614,10 +647,17 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await header('House config')
     .getByRole('link', { name: /^Run \d/ })
     .click();
+  // One run opens as it was scored, however many versions came after it.
+  await expect(page.getByRole('button', { name: 'Original scoring' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   const versions = region(page, 'Versions used');
   await expect(versions.getByRole('link', { name: /House config v/ })).toBeVisible();
   await versions.getByText(/Tasks, checks and rubrics/).click();
   await expect(versions.getByRole('link', { name: /Recall 01/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Current scoring' }).click();
+  await expect(page).toHaveURL(/scoring=current/);
   await page.getByRole('button', { name: 'Original scoring' }).click();
   await expect(page).toHaveURL(/scoring=original/);
   await page.getByRole('link', { name: 'All runs' }).click();
@@ -661,6 +701,17 @@ test('an engineer compares runs, publishes evidence and shares that version with
   );
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+  const publication = region(page, 'Publication').getByRole('listitem');
+  await expect(publication).toHaveText([
+    'Experiment completed, with results',
+    'Missing. Trials to read, 0 of 2 selected',
+    'Missing. Recommendation',
+    'Missing. Conclusion',
+  ]);
+  // A spend with a known total is broken down, and one without is one plain statement.
+  await expect(region(page, 'Cost and latency')).toContainText(
+    /Experiment spend: \$[\d.]+, (against \$[\d.]+ estimated|not estimated)\. Agents \$|Experiment spend is unknown, because/,
+  );
   await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
   await page
     .getByRole('textbox', { name: 'Conclusion', exact: true })
@@ -701,6 +752,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   expect(url.searchParams.get('awaiting-diagnosis')).toBe('left-out');
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Edit draft' }).click();
+  // The draft opens as it was published, with its trials.
+  await expect(publication.first()).toBeVisible();
+  await expect(region(page, 'Publication')).not.toContainText('Missing');
   await page.getByLabel('Recommendation', { exact: true }).fill('Repeat the experiment');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 2')).toBeVisible();

@@ -32,7 +32,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `FilterPills` | Filter by named choices with counts. Set `--label-width` where two stand under each other. |
 | `LockedOption` | A control that cannot be used, and why. `wide` for a control as wide as its column. |
 | `LockedChoices` | The choices a select has disabled, each with its reason. An option never holds its reason: it is cut off there. |
-| `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. |
+| `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. `narrow` in a column no wider than the word: the icon stands over it. |
 | `StateLine` | A checked thing in a list or a cell: a state as an icon, then a sentence. |
 | `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did, `locked` if it says what is kept back for now. |
 | `ErrorNote` | A failure with its reason, announced. A failed read passes `what` could not be loaded and the `retry` of its `useAnswer`, or a list of them, for the button that tries again. `actions` for anything else. |
@@ -50,7 +50,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. The last row is always full. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
 
-`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `configVersionName` for "House config v4", `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, and `counted` for "1 task" and "2 tasks".
+`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `configVersionName` for "House config v4", `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, `midSentence` for words that stand on their own elsewhere, and `counted` for "1 task" and "2 tasks".
 
 A cost is written with `showCost` (`src/trials/trace-figures.ts`), or `dollars` where it may be unknown: cents, or three figures for a sum that cents would round away.
 
