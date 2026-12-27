@@ -9,6 +9,7 @@ import { ChatController } from './chat.controller.js';
 import { ControlNetworkGuard } from './control-network.guard.js';
 import { DiscoveryController } from './discovery.controller.js';
 import { ModelCalls } from './model-calls.js';
+import { PlatformCallsController } from './platform-calls.controller.js';
 import { SETTINGS, type Settings } from './settings.js';
 import { StatusController } from './status.controller.js';
 
@@ -54,9 +55,15 @@ export async function startGateway(
   chat.useBodyParser('json', { limit: '50mb' });
   const control = await NestFactory.create<NestExpressApplication>({
     module: ControlModule,
-    controllers: [AttemptsController, StatusController, DiscoveryController],
+    controllers: [
+      AttemptsController,
+      StatusController,
+      DiscoveryController,
+      PlatformCallsController,
+    ],
     providers: shared,
   });
+  control.useBodyParser('json', { limit: '2mb' });
   control.useGlobalGuards(new ControlNetworkGuard());
   for (const app of [chat, control]) app.enableShutdownHooks();
 
