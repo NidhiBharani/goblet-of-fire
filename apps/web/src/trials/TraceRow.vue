@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Settings, TraceEvent } from '@goblet/contracts';
+import type { TraceEvent } from '@goblet/contracts';
 import {
   BookOpen,
   CirclePause,
@@ -13,7 +13,7 @@ import {
   Wrench,
   type LucideIcon,
 } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import StateBadge from '../ui/StateBadge.vue';
 import LongText from './LongText.vue';
 import { hasReply, showCost, showCount, showDuration } from './trace-figures';
@@ -21,7 +21,9 @@ import {
   callEndings,
   faults,
   limitUnits,
+  listSettings,
   purposeGroups,
+  saySettings,
   senders,
   sessionEndings,
 } from './trace-names';
@@ -35,7 +37,7 @@ const props = defineProps<{
   callNumber?: number | undefined;
 }>();
 
-type Look = 'talk' | 'model' | 'tool' | 'stop' | 'other';
+type Look = 'talk' | 'model' | 'tool' | 'memory' | 'stop' | 'other';
 const kinds: Record<TraceEvent['type'], { label: string; icon: LucideIcon; look: Look }> = {
   session_started: { label: 'Session started', icon: CirclePlay, look: 'other' },
   session_ended: { label: 'Session ended', icon: CircleStop, look: 'other' },
@@ -45,8 +47,8 @@ const kinds: Record<TraceEvent['type'], { label: string; icon: LucideIcon; look:
   tool_result: { label: 'Tool result', icon: Reply, look: 'tool' },
   limit_reached: { label: 'Limit reached', icon: CirclePause, look: 'stop' },
   error: { label: 'Error', icon: TriangleAlert, look: 'stop' },
-  memory_loaded: { label: 'Memory loaded', icon: Database, look: 'other' },
-  memory_written: { label: 'Memory written', icon: Database, look: 'other' },
+  memory_loaded: { label: 'Memory loaded', icon: Database, look: 'memory' },
+  memory_written: { label: 'Memory written', icon: Database, look: 'memory' },
   skill_offered: { label: 'Skills offered', icon: BookOpen, look: 'other' },
   skill_used: { label: 'Skill used', icon: BookOpen, look: 'other' },
 };
@@ -57,16 +59,6 @@ const label = computed(() => {
   if (event.type === 'session_ended') return `Session ${String(event.session)} ended`;
   return callNumber === undefined ? kind.value.label : `${kind.value.label} ${String(callNumber)}`;
 });
-
-function listSettings({ temperature, thinking_effort, max_output_tokens }: Settings) {
-  const orDefault = (value: string | number | null) =>
-    typeof value === 'number' ? showCount(value) : (value ?? 'Model default');
-  return [
-    { name: 'Temperature', value: orDefault(temperature) },
-    { name: 'Thinking effort', value: orDefault(thinking_effort) },
-    { name: 'Max output tokens', value: orDefault(max_output_tokens) },
-  ];
-}
 
 const count = (value: number | null) => (value === null ? 'unknown' : showCount(value));
 
@@ -80,6 +72,37 @@ const callArguments = computed(() => {
     ? Object.entries(given).map(([name, value]) => ({ name, value: show(value) }))
     : [{ name: 'Arguments', value: show(given) }];
 });
+
+/** What a call used, in a line. The rest of it is under Call details. */
+const usage = computed(() => {
+  const { event } = props;
+  if (event.type !== 'model_call') return '';
+  const { input_tokens, output_tokens, cost_usd, duration_ms, rate_limit_wait_ms } = event;
+  return [
+    ...(hasReply(event)
+      ? [`${count(input_tokens)} tokens in`, `${count(output_tokens)} out`]
+      : ['No reply']),
+    ...(cost_usd === null ? [] : [showCost(cost_usd)]),
+    showDuration(Math.max(duration_ms - rate_limit_wait_ms, 0)),
+    ...(rate_limit_wait_ms > 0 ? [`and ${showDuration(rate_limit_wait_ms)} waiting`] : []),
+  ].join(', ');
+});
+
+/** A harness can offer dozens of skills, so they are one run of text and a long one starts folded. */
+const FOLDED_SKILLS = 8;
+const allSkills = ref(false);
+const skills = computed(() => {
+  const { event } = props;
+  if (event.type === 'skill_used') return [event.skill];
+  return event.type === 'skill_offered' ? event.skills : [];
+});
+const skillParts = computed(() =>
+  [skills.value.slice(0, FOLDED_SKILLS), skills.value.slice(FOLDED_SKILLS)].filter(
+    (part) => part.length > 0,
+  ),
+);
+/** The harness's own instructions are the same in every trial, so less of them shows. */
+const INSTRUCTION_LINES = 3;
 </script>
 
 <template>
@@ -95,23 +118,23 @@ const callArguments = computed(() => {
       }}</span>
     </div>
     <div class="body">
-      <dl v-if="event.type === 'session_started'" class="values">
-        <dt>Harness version</dt>
-        <dd>{{ event.harness_version }}</dd>
-        <dt>Model</dt>
-        <dd>{{ event.settings.model }}</dd>
-        <template v-for="{ name, value } in listSettings(event.settings)" :key="name">
-          <dt>{{ name }}</dt>
-          <dd>{{ value }}</dd>
-        </template>
-      </dl>
+      <span v-if="event.type === 'session_started'"
+        >{{ event.settings.model }}
+        <span class="muted"
+          >Harness version {{ event.harness_version }}. {{ saySettings(event.settings) }}.</span
+        ></span
+      >
 
       <template v-else-if="event.type === 'message'">
         <div v-if="event.reasoning !== null" class="reasoning" role="group" aria-label="Reasoning">
           <span class="muted">Reasoning</span>
           <LongText :text="event.reasoning" />
         </div>
-        <LongText v-if="event.text !== ''" :text="event.text" />
+        <LongText
+          v-if="event.text !== ''"
+          :text="event.text"
+          :lines="event.sender === 'system' ? INSTRUCTION_LINES : undefined"
+        />
         <span v-else class="muted">No text</span>
       </template>
 
@@ -119,41 +142,48 @@ const callArguments = computed(() => {
         <StateBadge v-if="event.ending !== 'answered'" :tone="callEndings[event.ending].tone">
           {{ callEndings[event.ending].label }}
         </StateBadge>
-        <dl class="values">
-          <dt>Asked for</dt>
-          <dd>{{ event.settings_sent.model }}</dd>
-          <dt>Answered by</dt>
-          <dd v-if="event.real_model !== null">{{ event.real_model }}</dd>
-          <dd v-else class="muted">{{ hasReply(event) ? 'Not reported' : 'No reply' }}</dd>
-          <template v-for="{ name, value } in listSettings(event.settings_sent)" :key="name">
-            <dt>{{ name }}</dt>
-            <dd>{{ value }}</dd>
-          </template>
-          <template v-if="hasReply(event)">
-            <dt>Tokens</dt>
-            <dd>{{ count(event.input_tokens) }} in, {{ count(event.output_tokens) }} out</dd>
-          </template>
-          <template v-if="event.cost_usd !== null">
-            <dt>Cost</dt>
-            <dd>{{ showCost(event.cost_usd) }}</dd>
-          </template>
-          <dt>Time</dt>
-          <dd>{{ showDuration(Math.max(event.duration_ms - event.rate_limit_wait_ms, 0)) }}</dd>
-          <template v-if="event.rate_limit_wait_ms > 0">
-            <dt>Rate limit wait</dt>
-            <dd>{{ showDuration(event.rate_limit_wait_ms) }}</dd>
-          </template>
-          <template v-if="event.retries > 0">
-            <dt>Retries</dt>
-            <dd>{{ event.retries }}</dd>
-          </template>
-        </dl>
+        <span
+          >{{ event.real_model ?? event.settings_sent.model }}
+          <span class="muted">{{ usage }}</span></span
+        >
+        <details>
+          <summary>Call details</summary>
+          <dl class="values">
+            <dt>Asked for</dt>
+            <dd>{{ event.settings_sent.model }}</dd>
+            <dt>Answered by</dt>
+            <dd v-if="event.real_model !== null">{{ event.real_model }}</dd>
+            <dd v-else class="muted">{{ hasReply(event) ? 'Not reported' : 'No reply' }}</dd>
+            <template v-for="{ name, value } in listSettings(event.settings_sent)" :key="name">
+              <dt>{{ name }}</dt>
+              <dd>{{ value }}</dd>
+            </template>
+            <template v-if="hasReply(event)">
+              <dt>Tokens</dt>
+              <dd>{{ count(event.input_tokens) }} in, {{ count(event.output_tokens) }} out</dd>
+            </template>
+            <template v-if="event.cost_usd !== null">
+              <dt>Cost</dt>
+              <dd>{{ showCost(event.cost_usd) }}</dd>
+            </template>
+            <dt>Time</dt>
+            <dd>{{ showDuration(Math.max(event.duration_ms - event.rate_limit_wait_ms, 0)) }}</dd>
+            <template v-if="event.rate_limit_wait_ms > 0">
+              <dt>Rate limit wait</dt>
+              <dd>{{ showDuration(event.rate_limit_wait_ms) }}</dd>
+            </template>
+            <template v-if="event.retries > 0">
+              <dt>Retries</dt>
+              <dd>{{ event.retries }}</dd>
+            </template>
+          </dl>
+        </details>
       </template>
 
       <template v-else-if="event.type === 'tool_call'">
         <div class="line">
           <span class="mono">{{ event.tool }}</span>
-          <span class="tag">{{ purposeGroups[event.purpose_group] }}</span>
+          <span class="muted">{{ purposeGroups[event.purpose_group] }}</span>
         </div>
         <dl v-if="callArguments.length > 0" class="values">
           <template v-for="{ name, value } in callArguments" :key="name">
@@ -193,8 +223,15 @@ const callArguments = computed(() => {
       </template>
 
       <template v-else-if="event.type === 'memory_loaded' || event.type === 'memory_written'">
-        <b>{{ event.source }}</b>
-        <LongText v-if="event.type === 'memory_loaded'" :text="event.text || 'Empty'" />
+        <span
+          ><span class="mono">{{ event.source }}</span
+          ><span v-if="event.type === 'memory_loaded' && !event.text" class="muted">
+            Empty</span
+          ></span
+        >
+        <template v-if="event.type === 'memory_loaded'"
+          ><LongText v-if="event.text" :text="event.text"
+        /></template>
         <dl v-else class="values">
           <dt>Before</dt>
           <dd><LongText :text="event.before ?? 'Empty'" /></dd>
@@ -203,13 +240,30 @@ const callArguments = computed(() => {
         </dl>
       </template>
       <template v-else-if="event.type === 'skill_offered' || event.type === 'skill_used'">
-        <span v-if="event.type === 'skill_offered' && !event.skills.length">None</span>
-        <div
-          v-for="skill in event.type === 'skill_used' ? [event.skill] : event.skills"
-          :key="skill.name"
-        >
-          {{ skill.name }} <span v-if="skill.version">v{{ skill.version }}</span>
+        <span v-if="!skills.length">None</span>
+        <div v-else>
+          <!-- The second part is what is folded. The browser's own search finds it and opens it. -->
+          <span
+            v-for="(part, index) in skillParts"
+            :key="index"
+            :hidden="index > 0 && !allSkills ? 'until-found' : undefined"
+            @beforematch="allSkills = true"
+          >
+            <span v-for="skill in part" :key="skill.name" class="skill"
+              >{{ skill.name }}
+              <span v-if="skill.version" class="muted">v{{ skill.version }}</span></span
+            >
+          </span>
         </div>
+        <button
+          v-if="skills.length > FOLDED_SKILLS"
+          type="button"
+          class="link"
+          :aria-expanded="allSkills"
+          @click="allSkills = !allSkills"
+        >
+          {{ allSkills ? 'Show fewer' : `Show all ${showCount(skills.length)}` }}
+        </button>
       </template>
       <template v-else-if="event.type === 'session_ended'">
         {{ sessionEndings[event.reason] }}
@@ -231,10 +285,38 @@ li + li {
   border-top: 1px solid var(--border);
 }
 
+/* The band of a session reaches the edges of the card. */
 li.session {
+  margin: 0 -14px;
+  padding-right: 14px;
+  padding-left: 14px;
   background: var(--quiet);
-  font-weight: 500;
 }
+
+.skill {
+  display: inline-block;
+  margin-right: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* Only a block can stay hidden until it is found. */
+[hidden='until-found'] {
+  display: block;
+}
+
+details {
+  width: 100%;
+}
+
+summary {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+details .values {
+  margin-top: 4px;
+}
+
 .icon {
   display: grid;
   place-items: center;
@@ -252,6 +334,11 @@ li.session {
 .model {
   color: var(--model);
   background: var(--model-bg);
+}
+
+.memory {
+  color: var(--memory);
+  background: var(--memory-bg);
 }
 
 .tool {
@@ -316,13 +403,6 @@ li.session {
   background: var(--quiet);
 }
 
-.tag {
-  padding: 0 7px;
-  border-radius: 5px;
-  font-weight: 600;
-  background: var(--track);
-}
-
 @media (max-width: 860px) {
   li {
     grid-template-columns: 22px 40px minmax(0, 1fr);
@@ -330,6 +410,14 @@ li.session {
 
   .body {
     grid-column: 1 / -1;
+  }
+
+  summary {
+    padding: 8px 0;
+  }
+
+  button.link {
+    min-height: 44px;
   }
 
   .kind .muted {

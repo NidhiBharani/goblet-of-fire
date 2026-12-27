@@ -1,19 +1,25 @@
 <script setup lang="ts">
 import type { TrialTerms } from '@goblet/api/trial';
+import AppCard from '../ui/AppCard.vue';
+import { counted } from '../ui/words';
 import { showCount } from './trace-figures';
 
 defineProps<{ terms: TrialTerms }>();
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="terms">
-    <h2 id="terms">Trial terms</h2>
+  <AppCard title="Trial terms">
     <dl class="values">
       <dt>Time limit</dt>
-      <dd>
-        {{ showCount(terms.timeLimitMinutes) }}
-        {{ terms.timeLimitMinutes === 1 ? 'minute' : 'minutes' }}
-      </dd>
+      <dd>{{ counted(terms.timeLimitMinutes, 'minute') }}</dd>
+      <template v-if="terms.stepBudget">
+        <dt>Step budget</dt>
+        <dd>{{ counted(terms.stepBudget, 'step') }}</dd>
+      </template>
+      <template v-if="terms.tokenBudget">
+        <dt>Token budget</dt>
+        <dd>{{ counted(terms.tokenBudget, 'token') }}</dd>
+      </template>
       <dt>Processors</dt>
       <dd>{{ showCount(terms.processors) }}</dd>
       <dt>Memory</dt>
@@ -27,5 +33,5 @@ defineProps<{ terms: TrialTerms }>();
         <dd>{{ terms.addresses.join(', ') || 'Off' }}</dd>
       </template>
     </dl>
-  </section>
+  </AppCard>
 </template>

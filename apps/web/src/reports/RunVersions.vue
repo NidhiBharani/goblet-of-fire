@@ -1,105 +1,142 @@
 <script setup lang="ts">
-import type { Detail } from './runs';
-import { inWords } from '../ui/words';
-import AppCard from '../ui/AppCard.vue';
-import { useRoute } from 'vue-router';
+import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
+import { holds, useSession } from '../access/session';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
-defineProps<{ run: Detail; projectId: string }>();
-const route = useRoute();
+import { checkTypeNames } from '../tasks/check-types';
+import AppCard from '../ui/AppCard.vue';
+import DataTable from '../ui/DataTable.vue';
+import { harnessBuild, inWords } from '../ui/words';
+import type { Detail } from './runs';
+
+/** The exact versions a run used, however many came after. */
+const props = defineProps<{ run: Detail; projectId: string }>();
+const session = useSession();
 const { query } = useAwaitingDiagnosis();
-function open(part: string) {
-  return { query: { ...route.query, part } };
-}
+const checkNames: Partial<Record<string, string>> = checkTypeNames;
+const tasks = computed(() =>
+  props.run.taskVersions.toSorted(
+    (a, b) => Number(b.main) - Number(a.main) || a.name.localeCompare(b.name),
+  ),
+);
 </script>
+
 <template>
   <AppCard title="Versions used">
     <dl class="values">
+      <dt>Experiment</dt>
+      <dd>
+        <RouterLink
+          class="name"
+          :to="{
+            name: 'experiment-results',
+            params: { projectId, experimentId: run.experiment.id },
+            query,
+          }"
+          >{{ run.experiment.name }}</RouterLink
+        >
+      </dd>
       <dt>Config</dt>
       <dd>
         <RouterLink
-          class="link"
+          class="name"
           :to="{ name: 'config', params: { projectId, versionId: run.configVersion.versionId } }"
           >{{ run.configVersion.name }} v{{ run.configVersion.number }}</RouterLink
         >
       </dd>
       <dt>Harness build</dt>
-      <dd>
-        <RouterLink class="link" :to="open('harness')"
-          >{{ run.harnessBuild.name }} {{ run.harnessBuild.version }}</RouterLink
-        >
-      </dd>
+      <dd>{{ harnessBuild(run.harnessBuild) }}</dd>
       <dt>Model entry</dt>
-      <dd>
-        <RouterLink v-if="run.modelEntry" class="link" :to="open('model')"
+      <dd v-if="run.modelEntry">
+        <RouterLink
+          v-if="holds(session, 'model.view', projectId)"
+          class="name"
+          :to="'/models/' + run.modelEntry.modelEntryId"
           >{{ run.configVersion.model }} v{{ run.modelEntry.number }}</RouterLink
-        ><span v-else>Not recorded</span>
+        ><template v-else>{{ run.configVersion.model }} v{{ run.modelEntry.number }}</template>
+        <p class="muted">
+          Real model {{ run.modelEntry.content.realModel ?? 'not recorded' }}, context window
+          {{ run.modelEntry.content.contextWindow?.toLocaleString('en') ?? 'unknown'
+          }}<template v-if="run.modelEntry.content.contextWindow"> tokens</template>
+        </p>
       </dd>
+      <dd v-else class="muted">Not recorded</dd>
       <dt>Task set</dt>
       <dd>
-        <RouterLink v-if="run.taskSet" class="link" :to="open('tasks')"
-          >{{ run.taskSet.name }} v{{ run.taskSet.number }}</RouterLink
-        ><span v-else>Individual tasks</span>
+        {{
+          run.taskSet ? `${run.taskSet.name}, version ${run.taskSet.number}` : 'Individual tasks'
+        }}
       </dd>
       <dt>Judge</dt>
       <dd>
-        <RouterLink v-if="run.judge" class="link" :to="open('judge')"
-          >{{ run.judge.realModel ?? run.judge.modelEntryId }} · score version
-          {{ run.scoreVersion }}</RouterLink
-        ><span v-else>No judge recorded</span>
+        <template v-if="run.judge">{{ run.judge.realModel ?? 'Model not reported' }}</template>
+        <span v-else class="muted">No judge recorded</span>
       </dd>
-      <dt>Experiment</dt>
+      <dt>Scoring</dt>
       <dd>
         <RouterLink
-          class="link"
+          class="name"
           :to="{
-            name: 'experiment-report',
+            name: 'experiment-validity',
             params: { projectId, experimentId: run.experiment.id },
             query,
           }"
-          >{{ run.experiment.name }} report</RouterLink
+          >Score version {{ run.scoreVersion }}</RouterLink
         >
       </dd>
     </dl>
-    <div v-if="route.query.part === 'model' && run.modelEntry" class="stack">
-      <h2>{{ run.configVersion.model }} v{{ run.modelEntry.number }}</h2>
-      <p>{{ run.modelEntry.note }}</p>
-      <p>
-        Real model · {{ run.modelEntry.content.realModel ?? 'Not recorded' }} · Context window
-        {{ run.modelEntry.content.contextWindow ?? 'unknown' }}
-      </p>
-      <p class="mono">{{ run.modelEntry.contentHash }}</p>
-    </div>
-    <p v-if="route.query.part === 'harness'">
-      Build {{ run.harnessBuild.id }} · {{ run.harnessBuild.name }} {{ run.harnessBuild.version }} ·
-      Model {{ run.configVersion.model }}
-    </p>
-    <p v-if="route.query.part === 'judge' && run.judge">
-      Judge {{ run.judge.modelEntryId }} · Score version {{ run.judge.scoreVersionId }}
-      <RouterLink
-        class="link"
-        :to="{
-          name: 'experiment-validity',
-          params: { projectId, experimentId: run.experiment.id },
-          query,
-        }"
-        >Score versions</RouterLink
-      >
-    </p>
-    <details :open="route.query.part === 'tasks'">
+    <details>
       <summary>Tasks, checks and rubrics ({{ run.taskVersions.length }})</summary>
-      <div class="rows">
-        <div v-for="t in run.taskVersions" :key="t.versionId">
-          <RouterLink
-            class="link"
-            :to="{ name: 'task', params: { projectId, versionId: t.versionId } }"
-            >{{ t.name }} v{{ t.number }}</RouterLink
-          >
-          · {{ t.main ? 'Main' : 'Other' }} · {{ t.agent.name }}
-          <p v-for="c in t.checks" :key="c.name">{{ c.name }} · {{ inWords(c.type) }}</p>
-          <p v-if="t.rubric.criteria.length">Rubric · pass mark {{ t.rubric.passMark }}%</p>
-          <p v-for="c in t.rubric.criteria" :key="c.text">{{ c.text }} · weight {{ c.weight }}</p>
-        </div>
-      </div>
+      <DataTable :min-width="720">
+        <thead>
+          <tr>
+            <th scope="col">Task</th>
+            <th scope="col">Part</th>
+            <th scope="col">Agent</th>
+            <th scope="col">Checks</th>
+            <th scope="col">Rubric</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="t in tasks" :key="t.versionId">
+            <th scope="row">
+              <RouterLink
+                class="name"
+                :to="{ name: 'task', params: { projectId, versionId: t.versionId } }"
+                >{{ t.name }} v{{ t.number }}</RouterLink
+              >
+            </th>
+            <td>{{ t.main ? 'Main' : 'Other' }}</td>
+            <td>{{ t.agent.name }}</td>
+            <td>
+              <p v-for="c in t.checks" :key="c.name">
+                {{ c.name }}
+                <span class="muted">{{ checkNames[c.type] ?? inWords(c.type) }}</span>
+              </p>
+              <span v-if="!t.checks.length" class="muted">None</span>
+            </td>
+            <td>
+              <details v-if="t.rubric.criteria.length">
+                <summary>
+                  {{ t.rubric.criteria.length }}
+                  {{ t.rubric.criteria.length === 1 ? 'criterion' : 'criteria' }}, pass mark
+                  {{ t.rubric.passMark }}%
+                </summary>
+                <p v-for="c in t.rubric.criteria" :key="c.text">
+                  {{ c.text }} <span class="muted">weight {{ c.weight }}</span>
+                </p>
+              </details>
+              <span v-else class="muted">None</span>
+            </td>
+          </tr>
+        </tbody>
+      </DataTable>
     </details>
   </AppCard>
 </template>
+
+<style scoped>
+summary + * {
+  margin-top: 10px;
+}
+</style>
