@@ -141,3 +141,7 @@ export const [isMarkedReply, parseMarkedReply] = definition('MarkedReply');
 export const [isJudgeAgreementRequest, parseJudgeAgreementRequest] = definition('JudgeAgreementRequest');
 export const [isDisagreement, parseDisagreement] = definition('Disagreement');
 export const [isJudgeAgreementResult, parseJudgeAgreementResult] = definition('JudgeAgreementResult');
+export const [isRunTask, parseRunTask] = definition('RunTask');
+export const [isRunFiguresRequest, parseRunFiguresRequest] = definition('RunFiguresRequest');
+export const [isRunMeasures, parseRunMeasures] = definition('RunMeasures');
+export const [isRunFiguresResult, parseRunFiguresResult] = definition('RunFiguresResult');

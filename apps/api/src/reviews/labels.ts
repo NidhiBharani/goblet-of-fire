@@ -43,6 +43,9 @@ export async function labels(db: Prisma.TransactionClient, ids: string[], stored
 }
 export const unfinished = (review: ReviewLabel) =>
   !['accepted', 'not_reviewed', 'replaced'].includes(review.state);
+/** A replaced version keeps the mode it was accepted with, so only no review leaves it unreviewed. */
+export const reviewed = (review: ReviewLabel) =>
+  review.state === 'accepted' || (review.state === 'replaced' && review.mode !== 'none');
 export async function planReviews(
   db: Prisma.TransactionClient,
   projectId: string,
