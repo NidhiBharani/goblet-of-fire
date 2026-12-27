@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SettingsReview } from '@goblet/api/plan-settings';
 import AppCard from '../ui/AppCard.vue';
+import { midSentence } from '../ui/words';
 
 /** Every setting that differs from its default. */
 defineProps<{
@@ -14,7 +15,7 @@ defineProps<{
     <dl v-else class="values">
       <template v-for="one in overrides" :key="one.name">
         <dt>{{ one.name }}</dt>
-        <dd>{{ one.value }}, was {{ one.default }}</dd>
+        <dd>{{ one.value }}, was {{ midSentence(one.default) }}</dd>
       </template>
     </dl>
   </AppCard>

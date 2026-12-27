@@ -40,3 +40,8 @@ export function inWords(value: string): string {
 export function counted(count: number, noun: string, plural = noun + 's'): string {
   return `${count.toLocaleString('en')} ${count === 1 ? noun : plural}`;
 }
+
+/** Words that stand on their own, "All 54", as they read later in a sentence: "was all 54". */
+export function midSentence(words: string): string {
+  return words.charAt(0).toLowerCase() + words.slice(1);
+}

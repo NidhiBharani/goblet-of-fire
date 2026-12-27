@@ -23,6 +23,35 @@ const byPlace = <T,>(rows: T[], id: (row: T) => string) =>
   rows.toSorted((a, b) => props.labels.place(id(a)) - props.labels.place(id(b)));
 const configs = computed(() => byPlace(props.report.comparison?.configs ?? [], (c) => c.config));
 
+/** What the experiment cost, without a line for what is not known. */
+const spend = computed(() => {
+  const { spend } = props.report;
+  if (!spend) return undefined;
+  const { total, estimate, agents, judge, retries, none } = spend;
+  const against = estimate?.costUsd ?? null;
+  if (total.actualUsd !== null) {
+    const parts = [
+      `Agents ${dollars(agents.actualUsd)}`,
+      none.includes('Judge') ? 'no judge' : `judge ${dollars(judge.actualUsd)}`,
+      `retries ${dollars(retries.actualUsd)}`,
+    ];
+    const estimated = against === null ? 'not estimated' : `against ${dollars(against)} estimated`;
+    return `Experiment spend: ${dollars(total.actualUsd)}, ${estimated}. ${parts.join(', ')}.`;
+  }
+  const known = [
+    ['Agents', agents],
+    ['Judge', judge],
+    ['Retries', retries],
+  ] as const;
+  return [
+    'Experiment spend is unknown, because some model calls have no known price.',
+    ...known.flatMap(([name, { actualUsd }]) =>
+      actualUsd ? `${name}: ${dollars(actualUsd)}.` : [],
+    ),
+    ...(against === null ? [] : [`Estimate: ${dollars(against)}.`]),
+  ].join(' ');
+});
+
 type Rate = RunMeasures['pass_rate'] | undefined;
 const known = (rate: Rate) => (rate?.state === 'known' ? rate.value : undefined);
 const grid = computed(() =>
@@ -79,14 +108,8 @@ const grid = computed(() =>
           </tr>
         </tbody>
       </DataTable>
-      <p v-if="report.spend" class="muted">
-        Second line: the interval. Experiment spend: {{ dollars(report.spend.total.actualUsd)
-        }}{{ report.spend.total.incomplete ? ' (incomplete)' : '' }}, against
-        {{ dollars(report.spend.estimate?.costUsd ?? null) }} estimated. Agents
-        {{ dollars(report.spend.agents.actualUsd) }}, judge
-        {{ report.spend.none.includes('Judge') ? 'none' : dollars(report.spend.judge.actualUsd) }},
-        retries {{ dollars(report.spend.retries.actualUsd) }}.
-      </p>
+      <p class="muted">Second line: the interval.</p>
+      <p v-if="spend" class="muted">{{ spend }}</p>
     </AppCard>
   </template>
 </template>

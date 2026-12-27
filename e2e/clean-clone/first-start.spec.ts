@@ -1,21 +1,32 @@
-import { randomBytes } from 'node:crypto';
+import { cleanupProbe } from '../cleanup-probe.js';
+import { setPassword } from '../sign-in.js';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { compose, leftBehind, publishedAddress, services, setupLog } from '../compose.js';
+import { compose, publishedAddress, services, setupLog } from '../compose.js';
 
 /** Real trials, tried again after each provider fault. */
 test.setTimeout(180_000);
 
 const admin = 'admin@example.com';
-const password = randomBytes(16).toString('hex');
+const password = process.env['ADMIN_PASSWORD'] ?? '';
+async function prepareAdmin() {
+  await setPassword(setupLog(), password);
+}
 
 const heading = (page: Page, name: string | RegExp) =>
   page.getByRole('heading', { level: 1, name });
 
 async function signIn(page: Page, email: string): Promise<void> {
   // Compose may replace the web container when it is started again, and Docker then picks a new port.
-  await page.goto(publishedAddress());
+  const url = publishedAddress();
+  if (email === admin) {
+    const response = await page.request.post(url + '/api/session', { data: { email, password } });
+    expect(response.status()).toBe(204);
+    await page.goto(url);
+    return;
+  }
+  await page.goto(url);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
@@ -64,10 +75,11 @@ test('a default start has one account, 32 tasks and no canned model', async ({ p
 test('under the default network policy the list of outside addresses stays empty, and the page says why', async ({
   page,
 }) => {
+  await prepareAdmin();
   await signIn(page, admin);
   await page.getByRole('link', { name: 'Project settings' }).click();
 
-  const addresses = page.getByLabel('Outside addresses');
+  const addresses = page.getByRole('textbox', { name: 'Outside addresses', exact: true });
   await expect(addresses).toHaveValue('');
   await expect(addresses).not.toBeEditable();
   await expect(addresses).toHaveAccessibleDescription(
@@ -78,11 +90,16 @@ test('under the default network policy the list of outside addresses stays empty
 test('with no proxy link the setup page says so, and a trial is not scored for that reason', async ({
   page,
 }) => {
+  await prepareAdmin();
   await signIn(page, admin);
 
-  await expect(proxyLink(page)).toContainText('Not set');
+  await expect(proxyLink(page)).toContainText('Action needed');
+  const proxy = page.getByRole('region', { name: 'LiteLLM proxy' });
+  await expect(proxy.getByRole('definition')).toHaveText(['Not set', 'Not set']);
   await expect(proxyLink(page)).toContainText('No proxy link is set');
-  await expect(page.getByRole('status')).toHaveText(/\d+ items? needs? action/);
+  await expect(page.locator('.page-head').getByRole('status')).toHaveText(
+    /\d+ items? needs? action/,
+  );
 
   await runSeededTrial(page, 'Not scored: provider fault');
   await expect(page.getByRole('region', { name: 'Grader results' })).toContainText(
@@ -90,9 +107,14 @@ test('with no proxy link the setup page says so, and a trial is not scored for t
   );
 });
 
-test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+async function enableCannedModel() {
+  await prepareAdmin();
   appendFileSync(join(process.env['PLATFORM_FOLDER'] ?? '', '.env'), '\nCANNED_MODEL=1\n');
   compose('up', '--wait', '--wait-timeout', '180');
+}
+
+test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+  await enableCannedModel();
 
   await signIn(page, admin);
 
@@ -100,6 +122,13 @@ test('with the canned model switched on in .env, the seeded trial passes', async
   await runSeededTrial(page, 'Passed');
 });
 
-test('the trials left nothing behind', async () => {
+test('the trials left nothing behind', async ({ request }) => {
+  const leftBehind = await cleanupProbe(
+    request,
+    admin,
+    password,
+    'Total a messy sales file',
+    enableCannedModel,
+  );
   await expect.poll(leftBehind, { timeout: 60_000 }).toEqual([]);
 });
