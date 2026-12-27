@@ -26,10 +26,11 @@ from contracts import (
     VerdictShares,
 )
 from grading import simulation
-from grading.comparison import RESAMPLES, StoppingRule, compare
+from grading.comparison import RESAMPLES, StoppingRule, comparison_outcomes
 
-PASSED = ComparedTrial(result="passed")
-FAILED = ComparedTrial(result="failed")
+# A simulated trial has only a trial result: what it cost and took is in no verdict.
+PASSED = ComparedTrial(result="passed", cost_usd=None, duration_ms=0, tokens=None)
+FAILED = ComparedTrial(result="failed", cost_usd=None, duration_ms=0, tokens=None)
 
 
 def calibrate(request: StatisticalCalibrationRequest) -> StatisticalCalibrationResult:
@@ -92,7 +93,7 @@ def _simulated(
 
     def outcomes(run: int) -> list[ComparisonOutcome]:
         experiment = _experiment(request, [side[run].tolist() for side in passed], int(seeds[run]))
-        return compare(experiment).comparisons
+        return comparison_outcomes(experiment)
 
     # Nearly all the time goes to random draws, during which NumPy lets other threads run.
     with ThreadPoolExecutor() as threads:
