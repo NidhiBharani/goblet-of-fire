@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import DataTable from '../ui/DataTable.vue';
 import { statisticalCalibrationSchema } from '@goblet/api/statistical-calibration';
-import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import DataTable from '../ui/DataTable.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { effectRows, fixOf, methodWords, simulationWords } from './statistical-calibration-words';
 
@@ -19,24 +22,23 @@ const { data: calibration, failure } = useAnswer(
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="statistical-calibration">
-    <h2 id="statistical-calibration">Statistical calibration</h2>
+  <AppCard title="Statistical calibration">
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <LoadingState v-else-if="!calibration" />
     <div v-if="calibration" class="stack" aria-live="polite">
       <p v-if="calibration.state === 'waiting'" class="muted">
         Being worked out for the design of this experiment. The run goes on meanwhile.
       </p>
-      <p v-else-if="calibration.state === 'not_reachable'">
-        <StateBadge tone="warn">Not worked out yet</StateBadge>
-        The grading service, which works it out, is not reachable. It is tried again until it
-        answers. The rest of the experiment is not affected.
-      </p>
+      <AppNote v-else-if="calibration.state === 'not_reachable'" tone="warn">
+        <b>Not worked out yet.</b> The grading service, which works it out, is not reachable. It is
+        tried again until it answers. The rest of the experiment is not affected.
+      </AppNote>
       <p v-else-if="calibration.state === 'too_large'" class="muted">
         Not available. The design is larger than the grading service can simulate.
       </p>
       <template v-else>
         <p>{{ methodWords(calibration) }}</p>
-        <p>{{ simulationWords(calibration) }}</p>
+        <p class="muted">{{ simulationWords(calibration) }}</p>
         <DataTable :min-width="420">
           <thead>
             <tr>
@@ -49,7 +51,7 @@ const { data: calibration, failure } = useAnswer(
             <tr v-for="row in effectRows(calibration)" :key="row.effect">
               <th scope="row">{{ row.effect }}</th>
               <td>{{ row.detected }}</td>
-              <td>
+              <td class="reading">
                 <StateBadge :tone="row.tone">{{ row.reading }}</StateBadge>
               </td>
             </tr>
@@ -58,5 +60,18 @@ const { data: calibration, failure } = useAnswer(
         <p v-if="fixOf(calibration)" class="muted">{{ fixOf(calibration) }}</p>
       </template>
     </div>
-  </section>
+  </AppCard>
 </template>
+
+<style scoped>
+/* A reading is one short phrase, so it stays on its line. */
+.reading {
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .reading {
+    white-space: normal;
+  }
+}
+</style>

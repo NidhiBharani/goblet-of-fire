@@ -1,47 +1,63 @@
 <script setup lang="ts">
 import type { SpendingCap } from '@goblet/api/plan';
 import { sayCap, sayUsd } from '@goblet/api/plan-settings';
-defineProps<{
+import { computed } from 'vue';
+import ShareBar from '../ui/charts/ShareBar.vue';
+
+/** What was or would be spent, led by the unit of the cap, and how much of the cap that is. */
+const props = defineProps<{
   cap: SpendingCap | null;
   costUsd: number | null;
   tokens: number | null;
   share: number | null;
 }>();
+const spent = computed(() => {
+  const cost = props.costUsd === null ? 'Cost unknown' : sayUsd(props.costUsd);
+  const tokens =
+    props.tokens === null
+      ? 'Tokens unknown'
+      : `${Math.round(props.tokens).toLocaleString('en')} tokens`;
+  return props.cap?.unit === 'tokens'
+    ? { first: tokens, then: cost }
+    : { first: cost, then: tokens };
+});
 </script>
 <template>
-  <div class="usage">
-    <div>
-      <b
-        >{{ costUsd === null ? 'Cost unknown' : sayUsd(costUsd) }} ·
-        {{ tokens === null ? 'Tokens unknown' : tokens.toLocaleString('en') + ' tokens' }}</b
+  <div class="stack">
+    <div class="usage">
+      <span
+        ><b>{{ spent.first }}</b>
+        <span class="muted">{{ cap ? ` of ${sayCap(cap)} cap` : ' · No spending cap' }}</span></span
       >
-      <span v-if="cap"> of {{ sayCap(cap) }} cap</span>
-      <span v-else class="muted"> · No spending cap</span>
+      <span v-if="cap">{{
+        share === null
+          ? 'Share unknown'
+          : share.toLocaleString('en', { style: 'percent', maximumFractionDigits: 1 })
+      }}</span>
     </div>
-    <b v-if="cap">{{
-      share === null
-        ? 'Share unknown'
-        : share.toLocaleString('en', { style: 'percent', maximumFractionDigits: 2 })
-    }}</b>
-  </div>
-  <div v-if="cap && share !== null" class="track" aria-hidden="true">
-    <div :style="{ width: Math.min(100, share * 100) + '%' }"></div>
+    <ShareBar
+      v-if="cap && share !== null"
+      thin
+      :share
+      :colour="share >= 1 ? 'var(--bad-solid)' : undefined"
+    />
+    <p class="muted">{{ spent.then }}</p>
   </div>
 </template>
 <style scoped>
+.stack {
+  gap: 6px;
+}
+
 .usage {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
 }
-.track,
-.track div {
-  height: 8px;
-  border-radius: 3px;
-  background: var(--track);
-}
-.track div {
-  background: var(--accent);
+
+b {
+  font-size: 15px;
 }
 </style>

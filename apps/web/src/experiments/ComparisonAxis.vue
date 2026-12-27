@@ -18,3 +18,9 @@ defineProps<{ comparison: PlannedComparison }>();
     </dd>
   </dl>
 </template>
+
+<style scoped>
+.values {
+  --label-width: 130px;
+}
+</style>

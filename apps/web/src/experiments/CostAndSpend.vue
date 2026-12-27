@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import TrialsLink from './TrialsLink.vue';
 import { spendReportSchema } from '@goblet/api/results';
 import type { ConfigFigures } from '@goblet/contracts';
+import { computed } from 'vue';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { displayFigure, dollars, measureLabels, type Measure } from './result-figures';
+import type { PlanLabels } from './plan-labels';
+import { displayFigure, dollars, measureLabels, sayFormula, type Measure } from './result-figures';
+import TrialsLink from './TrialsLink.vue';
 
 const props = defineProps<{
   address: string;
   configs: ConfigFigures[];
-  nameOf: (id: string) => string;
+  labels: PlanLabels;
 }>();
 const { data: spend, failure } = useAnswer(
   () => props.address + '/results/spend',
@@ -24,112 +28,129 @@ const columns: Measure[] = [
   'median_duration_ms',
   'tokens_per_trial',
 ];
+/** The judge has a row of its own. */
+const unused = computed(() => spend.value?.none.filter((purpose) => purpose !== 'Judge') ?? []);
+const list = new Intl.ListFormat('en-GB');
 </script>
 <template>
-  <section class="card stack" aria-label="Cost and latency">
-    <h2>Cost and latency</h2>
+  <AppCard title="Cost and latency">
     <DataTable :min-width="800">
       <thead>
         <tr>
           <th scope="col">Config</th>
-          <th v-for="key in columns" :key="key" scope="col">{{ measureLabels[key] }}</th>
+          <th v-for="key in columns" :key="key" scope="col" class="number">
+            {{ measureLabels[key] }}
+          </th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="row in configs" :key="row.config">
-          <th scope="row">{{ nameOf(row.config) }}</th>
-          <td v-for="(figure, i) in columns.map((key) => displayFigure(row, key))" :key="i">
-            <TrialsLink :filters="{ config: row.config, 'counts-as': 'scored' }"
-              >{{ figure.text }}
-              <p v-if="figure.range" class="muted" :title="figure.interval">
-                {{ figure.range }}
-              </p></TrialsLink
-            >
+          <th scope="row">
+            <ConfigName :name="labels.name(row.config)" :place="labels.place(row.config)" />
+          </th>
+          <td
+            v-for="(figure, i) in columns.map((key) => displayFigure(row, key))"
+            :key="i"
+            class="number"
+          >
+            <TrialsLink :filters="{ config: row.config, 'counts-as': 'scored' }">{{
+              figure.text
+            }}</TrialsLink>
+            <p v-if="figure.range" class="muted" :title="figure.interval">{{ figure.range }}</p>
           </td>
         </tr>
       </tbody>
     </DataTable>
     <p class="muted">
-      Cost per trial is agent cost only. Median time excludes queue and rate-limit waits.
+      Second line: the interval. Cost per trial is agent cost only. Median time excludes queue and
+      rate-limit waits.
     </p>
-  </section>
-  <section class="card stack" aria-label="Estimated and actual spend">
-    <h2>Estimated and actual spend</h2>
+  </AppCard>
+  <AppCard title="Estimated and actual spend">
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!spend" />
     <template v-else>
-      <template v-if="spend.estimate">
-        <p>Locked estimate · Trials × average tokens × price per million tokens</p>
-        <div class="muted">
-          <p v-for="row in spend.estimate.configs" :key="row.configVersionId">
-            <TrialsLink :filters="{ config: row.configVersionId }"
-              >{{ nameOf(row.configVersionId) }} · {{ row.formula }} =
-              {{ dollars(row.costUsd) }}</TrialsLink
-            >
-          </p>
-        </div>
-      </template>
-      <p v-else>No locked estimate</p>
       <DataTable :min-width="420">
         <thead>
           <tr>
             <th scope="col">Purpose</th>
-            <th scope="col">Estimated</th>
-            <th scope="col">Actual</th>
+            <th scope="col" class="number">Estimated</th>
+            <th scope="col" class="number">Actual</th>
           </tr>
         </thead>
         <tbody>
           <tr>
             <th scope="row">Agents</th>
-            <td>
+            <td class="number">
               <TrialsLink>{{ dollars(spend.agents.estimatedUsd) }}</TrialsLink>
             </td>
-            <td>
+            <td class="number">
               <TrialsLink>{{ dollars(spend.agents.actualUsd) }}</TrialsLink>
             </td>
           </tr>
           <tr>
+            <th scope="row">Judge</th>
+            <td class="number muted">
+              {{ spend.none.includes('Judge') ? 'None' : 'Not estimated' }}
+            </td>
+            <td class="number">
+              <template v-if="spend.none.includes('Judge')">None</template>
+              <TrialsLink v-else>{{ dollars(spend.judge.actualUsd) }}</TrialsLink>
+            </td>
+          </tr>
+          <tr>
             <th scope="row">Retries after platform errors</th>
-            <td>{{ spend.retries.estimated }}</td>
-            <td>
+            <td class="number muted">{{ spend.retries.estimated }}</td>
+            <td class="number">
               <TrialsLink>{{ dollars(spend.retries.actualUsd) }}</TrialsLink>
             </td>
           </tr>
-          <tr v-if="!spend.agentCostOnly">
-            <th scope="row">Judge</th>
-            <td>Not estimated</td>
-            <td>
-              <TrialsLink>{{ dollars(spend.judge.actualUsd) }}</TrialsLink>
-            </td>
-          </tr>
-          <tr v-if="spend.failureSuggestions.actualUsd">
+          <tr v-if="spend.failureSuggestions.actualUsd !== 0">
             <th scope="row">AI failure suggestions</th>
-            <td>Not estimated</td>
-            <td>
+            <td class="number muted">Not estimated</td>
+            <td class="number">
               <TrialsLink :filters="{ 'counts-as': 'failed' }">{{
                 dollars(spend.failureSuggestions.actualUsd)
               }}</TrialsLink>
             </td>
           </tr>
-          <tr v-for="purpose in spend.none" :key="purpose">
-            <th scope="row">{{ purpose }}</th>
-            <td>None</td>
-            <td>None</td>
-          </tr>
-          <tr>
-            <th scope="row">Total</th>
-            <td>
-              <TrialsLink>{{ dollars(spend.estimate?.costUsd ?? null) }}</TrialsLink>
-            </td>
-            <td>
-              <TrialsLink>
-                {{ dollars(spend.total.actualUsd)
-                }}<span v-if="spend.total.incomplete"> · Incomplete</span>
-              </TrialsLink>
-            </td>
-          </tr>
         </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row"><b>Total</b></th>
+            <td class="number">
+              <b
+                ><TrialsLink>{{ dollars(spend.estimate?.costUsd ?? null) }}</TrialsLink></b
+              >
+            </td>
+            <td class="number">
+              <b
+                ><TrialsLink>{{ dollars(spend.total.actualUsd) }}</TrialsLink></b
+              ><span v-if="spend.total.incomplete"> · Incomplete</span>
+            </td>
+          </tr>
+        </tfoot>
       </DataTable>
+      <p v-if="unused.length" class="muted">
+        Nothing was spent on {{ list.format(unused).toLowerCase().replace('api', 'API') }}.
+      </p>
+      <template v-if="spend.estimate">
+        <h3>Locked estimate: trials × average tokens × price per million tokens</h3>
+        <dl class="values">
+          <template v-for="row in spend.estimate.configs" :key="row.configVersionId">
+            <dt>{{ labels.name(row.configVersionId) }}</dt>
+            <dd class="mono">{{ sayFormula(row.formula) }} = {{ dollars(row.costUsd) }}</dd>
+          </template>
+        </dl>
+      </template>
+      <p v-else class="muted">No locked estimate</p>
     </template>
-  </section>
+  </AppCard>
 </template>
+
+<style scoped>
+h3 {
+  color: var(--muted);
+  font-weight: 500;
+}
+</style>

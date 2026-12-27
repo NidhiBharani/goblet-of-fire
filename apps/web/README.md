@@ -30,8 +30,8 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `FilterPills` | Filter by named choices with counts. |
 | `LockedOption` | A control that cannot be used, and why. |
 | `LockedChoices` | The choices a select has disabled, each with its reason. An option never holds its reason: it is cut off there. |
-| `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over. |
-| `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did. |
+| `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. |
+| `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did, `locked` if it says what is kept back for now. |
 | `ErrorNote` | A failure with its reason, announced. |
 | `ActionNote` | How an action went: the `failure` and `notice` of `useAction`, beside the button that started it. |
 | `EmptyState` | What would be here, and the action that fills it. |
@@ -42,7 +42,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ValueChange` | An old value and the new one. |
 | `CodeBlock` | Code, a command or a file as it is. |
 | `CopyButton` | Copies a text and says so. |
-| `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. |
+| `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `colour` marks a figure with its colour in the chart in the slot. |
 
 A stored value such as `own_and_profile` is shown through `words.ts`: `inWords` for a value on its own, `plainWords` inside a sentence.
 
@@ -54,7 +54,11 @@ Own SVG on one scale (`scale.ts`). They are hidden from screen readers, so the f
 | --- | --- |
 | `ShareBar` | A pass rate, or how much of a limit is used (`thin`). `mark` draws a pass mark. |
 | `IntervalPlot` | A change with its interval around no change. `axis` adds the scale. |
-| `PairPlot` | The two pass rates of one task. |
+| `PairPlot` | The two pass rates of one task. `colour` when the baseline is not the experiment's own. |
+| `PartsBar` | The parts of a whole as one low bar, such as trials by where they are. |
+| `CountCells` | One cell for each thing, darker the more of its count is reached. |
+| `ShadeCell` | A figure of a grid on a tint that is darker the larger it is. |
+| `PassPips` | A square for each trial of a task, filled for those that passed. |
 
 A config has the same colour in every chart of its experiment: `configColour(place)`.
 
