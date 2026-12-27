@@ -61,6 +61,17 @@ const figures = computed(() => {
       <template #actions
         ><ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" /></template
       ><template #breadcrumb>
+        <template v-if="trial.run"
+          ><RouterLink
+            :to="{
+              name: 'experiment-results',
+              params: { projectId, experimentId: trial.run.experiment.id },
+              query: $route.query,
+            }"
+            >{{ trial.run.experiment.name }} results</RouterLink
+          >
+          /
+        </template>
         <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> /
         <RouterLink
           :to="{ name: 'task', params: { projectId, versionId: trial.task.versionId } }"

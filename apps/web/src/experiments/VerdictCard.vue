@@ -63,6 +63,7 @@ const interval = computed(() => {
 <template>
   <section class="card stack" aria-label="Verdict">
     <h2>{{ label }} against the baseline <VerdictBadge :verdict="outcome.verdict" /></h2>
+    <slot />
     <p v-if="leftOut" class="notice">
       {{ count(leftOut.trials, 'trial') }} awaiting diagnosis
       {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict counts
