@@ -15,6 +15,9 @@ export type SignIn = z.infer<typeof signInSchema>;
 export const passwordLinkSchema = z.object({ token: z.string() });
 export type PasswordLink = z.infer<typeof passwordLinkSchema>;
 
+export const confirmationSchema = passwordLinkSchema.extend({ password: z.string().optional() });
+export type Confirmation = z.infer<typeof confirmationSchema>;
+
 /** What `POST /api/password-link/read` answers. */
 export const passwordLinkOwnerSchema = z.object({
   email: z.string(),

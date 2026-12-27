@@ -12,6 +12,8 @@ export const totalStated = { type: 'final_answer_matches', name: 'Total stated',
 /** Cases that any harness reaches, by the canned model's own scripts. */
 const forAnyHarness = {
   'Visible reasoning': 'reasoning',
+  'Suggestion evidence': 'failure-evidence',
+  'Missing evidence': 'failure-no-evidence',
   'Wrong answer': 'wrong-answer',
   Overspend: 'overspend',
   'Model refusal': 'refusal',
