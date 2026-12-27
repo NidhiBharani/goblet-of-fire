@@ -1,3 +1,4 @@
+import { ReviewsController } from './reviews/reviews.controller.js';
 import { PolicyController } from './reviews/policy.controller.js';
 import { ScoreVersionsController } from './judge/score-versions.controller.js';
 import { JudgesController } from './judge/judges.controller.js';
@@ -85,6 +86,7 @@ class AppModule {
         AdaptersController,
         TasksController,
         PolicyController,
+        ReviewsController,
         ImportsController,
         SetsController,
         ...controllers,
