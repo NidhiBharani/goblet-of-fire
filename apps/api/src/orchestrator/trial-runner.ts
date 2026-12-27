@@ -238,6 +238,7 @@ async function describeAttempt(
 ): Promise<AttemptToRun> {
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
+  if (terms.memoryPilot) settings.memoryMode = 'off';
   const profile = trial.profileVersion;
   const skillIds = settings.skills === 'off' ? [] : (profile?.skillVersionIds ?? []);
   const skills = await database.skillVersion.findMany({
@@ -268,6 +269,7 @@ async function describeAttempt(
   return {
     id,
     trialId: trial.id,
+    purpose: terms.memoryPilot ? 'pilot' : 'agent',
     image: configVersion.harnessBuild.image,
     thinkingParam:
       pair?.settings.thinking_effort?.param ??

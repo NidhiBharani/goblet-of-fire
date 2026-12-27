@@ -28,6 +28,7 @@ export type CommonSpec = Pick<
 >;
 
 export interface AttemptToRun {
+  purpose?: 'agent' | 'pilot';
   id: string;
   trialId: string;
   image: string;
@@ -70,8 +71,11 @@ export class AttemptRunner {
    * It throws only when the database fails. Calling it again then goes on from there.
    */
   async run(attempt: AttemptToRun): Promise<Ended> {
-    const trace = await AttemptTrace.open(this.database, attempt.id, () =>
-      this.states.publishTrace(attempt.trialId),
+    const trace = await AttemptTrace.open(
+      this.database,
+      attempt.id,
+      () => this.states.publishTrace(attempt.trialId),
+      attempt.purpose,
     );
     try {
       if (!(await this.containers.find(attempt.id))) {

@@ -67,3 +67,48 @@ test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
     );
   },
 );
+
+test('a pass without memory warns after the cost is shown and leaves the task usable', async () => {
+  const task = sample('FIL-05');
+  const { configVersionId } = await versionsToRun(platform.admin, platform.project, task.name);
+  const validation = base + '/task-versions/' + task.versionId + '/validation';
+  const path = validation + '/memory-required';
+  const { admin, engineer } = platform;
+  expect((await validate(task)).checks.at(-1)).toMatchObject({
+    name: 'memory_required',
+    outcome: 'not_run',
+  });
+  expect((await engineer.call('POST', path + '/estimate', { configVersionId })).status).toBe(403);
+  const estimate = await admin.call('POST', path + '/estimate', { configVersionId });
+  expect(estimate.body).toMatchObject({
+    memoryMode: 'off',
+    count: 3,
+    calls: 6,
+    inputTokens: 6000,
+    outputTokens: 3000,
+  });
+  const { estimateId } = z
+    .object({ estimateId: z.string(), costUsd: z.number().nullable() })
+    .parse(estimate.body);
+  expect((await admin.call('POST', path, { configVersionId, estimateId: 'stale' })).status).toBe(
+    409,
+  );
+  const started = await admin.call('POST', path, { configVersionId, estimateId });
+  const { trialIds } = z.object({ trialIds: z.array(z.string()).length(3) }).parse(started.body);
+  for (const id of trialIds) {
+    const trial = await platform.waitForEnd(id);
+    expect(trial).toMatchObject({ result: 'passed', terms: { memoryPilot: true }, run: null });
+    const trace = trial.attempts.at(-1)?.trace ?? [];
+    expect(trace.filter((e) => e.type === 'session_started')).toHaveLength(2);
+    expect(trace.filter((e) => ['memory_loaded', 'memory_written'].includes(e.type))).toHaveLength(
+      0,
+    );
+  }
+  const after = validationSchema.parse((await admin.call('GET', validation)).body);
+  expect(after.state).toBe('passed');
+  const check = after.checks.find((c) => c.name === 'memory_required');
+  expect(check?.outcome).toBe('warning');
+  expect(check?.detail).toContain('does not test memory');
+  expect(check?.trialIds).toEqual(trialIds);
+  expect((await platform.runTrial(task.name, 'House config')).result).toBe('passed');
+});

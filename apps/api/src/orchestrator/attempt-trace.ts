@@ -25,6 +25,7 @@ export class AttemptTrace {
     private calls: number,
     private timeLimit: boolean,
     private readonly hasGrown: () => Promise<void>,
+    private readonly purpose: 'pilot' | 'agent',
   ) {}
 
   /** `hasGrown` is called each time more of the trace can be read. It is not waited for. */
@@ -32,13 +33,14 @@ export class AttemptTrace {
     database: Database,
     attemptId: string,
     hasGrown: () => Promise<void>,
+    purpose: 'pilot' | 'agent' = 'agent',
   ): Promise<AttemptTrace> {
     const stored = await database.traceEvent.findMany({ where: { attemptId } });
     const events = stored.map(({ event }) => parseTraceEvent(event));
     const calls = events.filter(({ type }) => type === 'model_call').length;
     const timeLimit = events.some(isTimeLimit);
     const printed = events.length - calls - (timeLimit ? 1 : 0);
-    return new AttemptTrace(database, attemptId, printed, calls, timeLimit, hasGrown);
+    return new AttemptTrace(database, attemptId, printed, calls, timeLimit, hasGrown, purpose);
   }
 
   get isEmpty(): boolean {
@@ -118,7 +120,9 @@ export class AttemptTrace {
     );
     const placed = events.map((event, index) => ({ position: first + index, event }));
     const calls = placed.flatMap(({ position, event }) =>
-      event.type === 'model_call' ? [{ attemptId, position, ...describeCall(event) }] : [],
+      event.type === 'model_call'
+        ? [{ attemptId, position, ...describeCall(event), purpose: this.purpose }]
+        : [],
     );
     const limited = await this.describeLimits(limits);
     await this.database.$transaction(async (tx) => {
