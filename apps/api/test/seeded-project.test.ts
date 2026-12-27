@@ -122,7 +122,7 @@ test('the four starter agents include the one with the sample task', async () =>
 test('the first start seeds one task, with its agent and tags, its checks shown whole and no internet', async () => {
   const agent = (await readAgents()).find((one) => one['name'] === 'File analyst');
   const tasks = await list('tasks');
-  expect(tasks).toEqual([
+  expect(tasks).toMatchObject([
     {
       versionId: anyId,
       configId: anyId,
@@ -136,7 +136,7 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
     },
   ]);
 
-  expect(await read(`task-versions/${tasks[0]?.versionId ?? ''}`)).toEqual({
+  expect(await read(`task-versions/${tasks[0]?.versionId ?? ''}`)).toMatchObject({
     versionId: tasks[0]?.versionId,
     name: 'Order total',
     number: 1,

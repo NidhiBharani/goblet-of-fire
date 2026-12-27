@@ -27,6 +27,10 @@ export const resultsSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('being worked out') }),
   z.strictObject({
     state: z.literal('worked out'),
+    taskSetVersionId: z.string().nullable(),
+    taskSetName: z.string().nullable(),
+    taskSetNumber: z.number().nullable(),
+    incompleteReviewIds: z.array(z.string()),
     ...forms,
   }),
 ]);

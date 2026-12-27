@@ -1,3 +1,5 @@
+import { ImportsController } from './tasks/imports.controller.js';
+import { SetsController } from './tasks/sets.controller.js';
 import { PlatformCalls } from './models/platform-calls.js';
 import { AssignmentsController } from './models/assignments.controller.js';
 import { ProxyLinkController } from './models/proxy-link.js';
@@ -65,6 +67,8 @@ class AppModule {
         ConfigPartsController,
         AdaptersController,
         TasksController,
+        ImportsController,
+        SetsController,
         ...controllers,
       ],
     };

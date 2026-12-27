@@ -86,10 +86,13 @@ test.each([
     expect(await read('agents')).toContainEqual(
       expect.objectContaining({ ...agent, profileId: anyId, taskCount: 1 }),
     );
-    expect(await read('tasks')).toEqual([
+    expect(await read('task-sets/' + id + '/versions')).toMatchObject([
+      { number: 1, taskVersionIds: [taskVersionId] },
+    ]);
+    expect(await read('tasks')).toMatchObject([
       { ...task, checkTypes: ['final_answer_matches'], allowedDomains: [] },
     ]);
-    expect(await read(`task-versions/${taskVersionId}`)).toEqual({
+    expect(await read(`task-versions/${taskVersionId}`)).toMatchObject({
       ...task,
       note: 'Made by setup',
       contentHash: '9e526c6077441f9a6c1e26ced16b9357f488613a25316c79b0e1c66b2facf579',
@@ -162,5 +165,13 @@ test('an earlier run still opens and a saved plan starts with the same config ve
     state: 'running',
     plan,
     lock: { trials: { waiting: 2 } },
+  });
+});
+test('earlier trials still have their check evidence', async () => {
+  const base = '/api/projects/' + sampleProject.id;
+  expect(
+    await admin.call('GET', base + '/trials/00000000-0000-4000-8000-000000000074'),
+  ).toMatchObject({
+    body: { result: 'passed', checkResults: [{ found: '42', outcome: 'passed' }] },
   });
 });

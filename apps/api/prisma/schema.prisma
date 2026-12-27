@@ -244,6 +244,9 @@ enum Measure {
 }
 
 model Task {
+  key         String
+  reviewMode  String        @default("ai_and_human")
+  drafts      TaskDraft[]
   id          String        @id @default(uuid(7)) @db.Uuid
   ownerId     String        @db.Uuid
   owner       Account       @relation("ownerTask", fields: [ownerId], references: [id])
@@ -261,6 +264,7 @@ model Task {
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   versions    TaskVersion[]
 
+  @@unique([projectId, key])
   @@index([projectId])
   @@index([agentId])
 }
@@ -274,9 +278,21 @@ enum NetworkPolicy {
 
 /// Insert-only: a trigger refuses any change.
 model TaskVersion {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  taskId         String        @db.Uuid
-  task           Task          @relation(fields: [taskId], references: [id])
+  authorId       String            @db.Uuid
+  source         String
+  sessions       Json
+  limits         Json
+  reasoning      String
+  answer         Json
+  criteria       Json
+  passMark       Float
+  scoring        Json
+  partHashes     Json
+  state          TaskVersionState?
+  validation     TaskValidation?
+  id             String            @id @default(uuid(7)) @db.Uuid
+  taskId         String            @db.Uuid
+  task           Task              @relation(fields: [taskId], references: [id])
   number         Int
   /// Why it was made.
   note           String
@@ -285,12 +301,12 @@ model TaskVersion {
   startingFiles  Json
   /// `Check[]` in the contracts.
   checks         Json
-  networkPolicy  NetworkPolicy @default(no_internet)
+  networkPolicy  NetworkPolicy     @default(no_internet)
   /// Empty unless the policy is limited.
   allowedDomains String[]
   /// SHA-256 of what the version holds. Equal hashes mean equal content.
   contentHash    String
-  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
   trials         Trial[]
 
   @@unique([taskId, number])
@@ -503,7 +519,7 @@ model Trial {
   createdBy        Account                  @relation(fields: [createdById], references: [id])
   createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
   attempts         Attempt[]
-  checkResults     CheckResult[]
+  scores           TrialScore[]
   runEvents        RunEvent[]
 
   modelEntryVersionId String?            @db.Uuid
@@ -626,15 +642,63 @@ model ModelCall {
   @@id([attemptId, position])
 }
 
-model CheckResult {
-  trialId  String @db.Uuid
-  trial    Trial  @relation(fields: [trialId], references: [id])
-  /// The place of its check in the task version.
-  position Int
-  /// `CheckResult` in the contracts. JSONB takes no NUL, and what a check found may hold one.
-  result   Json   @db.Json
+model TrialScore {
+  trialId       String      @db.Uuid
+  trial         Trial       @relation(fields: [trialId], references: [id])
+  number        Int
+  taskVersionId String      @db.Uuid
+  ending        TrialResult
+  reason        String?
+  grade         Json?       @db.Json
 
-  @@id([trialId, position])
+  @@id([trialId, number])
+}
+
+model TaskDraft {
+  taskId           String  @db.Uuid
+  task             Task    @relation(fields: [taskId], references: [id])
+  accountId        String  @db.Uuid
+  basedOnVersionId String? @db.Uuid
+  content          Json
+  source           String
+
+  @@id([taskId, accountId])
+}
+
+model TaskVersionState {
+  versionId String      @id @db.Uuid
+  version   TaskVersion @relation(fields: [versionId], references: [id])
+  state     String      @default("draft")
+}
+
+model TaskValidation {
+  versionId String      @id @db.Uuid
+  version   TaskVersion @relation(fields: [versionId], references: [id])
+  state     String      @default("waiting")
+  checks    Json        @default("[]") @db.Json
+}
+
+model TaskSet {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  projectId String           @db.Uuid
+  name      String
+  taskIds   String[]         @db.Uuid
+  versions  TaskSetVersion[]
+
+  @@unique([projectId, name])
+}
+
+model TaskSetVersion {
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  setId               String   @db.Uuid
+  set                 TaskSet  @relation(fields: [setId], references: [id])
+  number              Int
+  note                String
+  taskVersionIds      String[] @db.Uuid
+  incompleteReviewIds String[] @db.Uuid
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([setId, number])
 }
 
 /// The most any experiment may use. The newest version is in force on the whole platform, and the

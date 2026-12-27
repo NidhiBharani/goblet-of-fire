@@ -1,6 +1,6 @@
 # Generated from contracts.schema.json by `pnpm contracts:generate`. Do not edit.
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 from pydantic import ConfigDict, Field, RootModel
 from contracts.base import Contract
 from enum import IntEnum
@@ -466,6 +466,8 @@ class FileExists(Contract):
     """
     A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
     """
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
 
 
 class FileContentEquals(Contract):
@@ -486,6 +488,8 @@ class FileContentEquals(Contract):
     A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
     """
     expected: str
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
 
 
 class FileContentContains(Contract):
@@ -506,6 +510,8 @@ class FileContentContains(Contract):
     A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
     """
     expected: Annotated[str, Field(min_length=1)]
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
 
 
 class FinalAnswerEquals(Contract):
@@ -522,6 +528,8 @@ class FinalAnswerEquals(Contract):
     What an author calls the check.
     """
     expected: str
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
 
 
 class FinalAnswerContains(Contract):
@@ -538,6 +546,8 @@ class FinalAnswerContains(Contract):
     What an author calls the check.
     """
     expected: Annotated[str, Field(min_length=1)]
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
 
 
 class FinalAnswerMatches(Contract):
@@ -557,6 +567,8 @@ class FinalAnswerMatches(Contract):
     """
     A regular expression.
     """
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
 
 
 class OutputFile(Contract):
@@ -1294,6 +1306,96 @@ class HarnessManifest(Contract):
     """
 
 
+class FileAbsent(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["file_absent"]
+    name: Annotated[str, Field(min_length=1)]
+    path: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+
+
+class FileJsonEquals(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["file_json_equals"]
+    name: Annotated[str, Field(min_length=1)]
+    path: Annotated[str, Field(pattern="^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$")]
+    """
+    A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
+    """
+    pointer: Annotated[str, Field(pattern="^(?:/(?:[^~/]|~[01])*)*$")]
+    expected: Any
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+
+
+class OnlyChanged(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["only_changed"]
+    name: Annotated[str, Field(min_length=1)]
+    paths: list[WorkspacePath]
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+
+
+class UnitTests(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["unit_tests"]
+    name: Annotated[str, Field(min_length=1)]
+    test_files: Annotated[list[StartingFile], Field(min_length=1)]
+    command: Annotated[str, Field(min_length=1)]
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+
+
+class TestRun(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(min_length=1)]
+    exit_code: int | None
+    output: str
+    passed: Annotated[int, Field(ge=0)]
+    failed: Annotated[int, Field(ge=0)]
+
+
+class AllMustPass(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["all_must_pass"]
+
+
+class Weighted(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["weighted"]
+    passMark: Annotated[float, Field(gt=0.0, le=100.0)]
+    rubricWeight: Annotated[float, Field(ge=0.0)]
+
+
+class ScorePart(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(min_length=1)]
+    weight: float
+    required: bool
+    earned: float
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -1382,7 +1484,11 @@ class GradeRequest(Contract):
                 | FileContentContains
                 | FinalAnswerEquals
                 | FinalAnswerContains
-                | FinalAnswerMatches,
+                | FinalAnswerMatches
+                | FileAbsent
+                | FileJsonEquals
+                | OnlyChanged
+                | UnitTests,
                 Field(discriminator="type"),
             ]
         ],
@@ -1396,6 +1502,11 @@ class GradeRequest(Contract):
     """
     The files in the workspace that the checks may look at.
     """
+    starting_files: Annotated[list[StartingFile], Field(validate_default=True)] = []
+    test_runs: Annotated[list[TestRun], Field(validate_default=True)] = []
+    scoring: Annotated[
+        AllMustPass | Weighted, Field(discriminator="rule", validate_default=True)
+    ] = cast("AllMustPass | Weighted", {"rule": "all_must_pass"})
 
 
 class GradeResult(Contract):
@@ -1407,13 +1518,15 @@ class GradeResult(Contract):
         extra="forbid",
     )
     passed: bool
-    """
-    Whether the task's scoring rule was met: every check passed.
-    """
     checks: Annotated[list[CheckResult], Field(min_length=1)]
     """
     One for each check, in the order of the request.
     """
+    score: float
+    pass_mark: float
+    parts: list[ScorePart]
+    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
+    test_runs: list[TestRun]
 
 
 class PlannedComparison(Contract):

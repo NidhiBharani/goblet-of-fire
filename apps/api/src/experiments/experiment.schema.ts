@@ -154,6 +154,14 @@ const lockSchema = z.object({
 
 /** What the routes of one experiment answer. No part of it says how many trials passed. */
 export const experimentSchema = experimentSummarySchema.extend({
+  taskSetVersion: z
+    .object({
+      id: z.string(),
+      name: z.string(),
+      number: z.number(),
+      incompleteReviewIds: z.array(z.string()),
+    })
+    .nullable(),
   plan: planSchema,
   review: planReviewSchema,
   /** What a reset of the execution settings gives on this platform. */

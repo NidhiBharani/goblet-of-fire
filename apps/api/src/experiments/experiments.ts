@@ -128,11 +128,27 @@ export class Experiments {
   ): Promise<{ id: string }> {
     const plan: Plan = { ...emptyPlan, execution: this.executionDefaults };
     return this.database.experiment.create({
-      data: { projectId, name, ownerId, createdById: ownerId, plan: toJson(plan) },
+      data: {
+        projectId,
+        name,
+        ownerId,
+        createdById: ownerId,
+        plan: toJson({ ...plan, taskSetVersionId: await this.latestSet(projectId) }),
+      },
       select: { id: true },
     });
   }
 
+  private async latestSet(projectId: string) {
+    return (
+      (
+        await this.database.taskSetVersion.findFirst({
+          where: { set: { projectId } },
+          orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
+        })
+      )?.id ?? null
+    );
+  }
   /** Says what a copy would hold and what has changed since, and makes nothing. */
   async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
     const { name, plan: stored } = await this.findExperiment(projectId, id);
@@ -163,6 +179,17 @@ export class Experiments {
       withoutHypothesis(this.readPlan(source.plan)),
       newerTaskVersionIds,
     );
+    if (newerTaskVersionIds.length) {
+      const published = await this.database.taskSetVersion.findFirst({
+        where: {
+          set: { projectId },
+          taskVersionIds: { hasEvery: plan.tasks.map((t) => t.taskVersionId) },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!published) throw new ConflictException('Choose task versions published together.');
+      plan.taskSetVersionId = published.id;
+    }
     return this.database.experiment.create({
       data: {
         projectId,
@@ -239,6 +266,20 @@ export class Experiments {
                 groups: (await taskGroups(transaction, plan)).counts,
                 trials: await countTrials(transaction, id),
               };
+        const published = plan.taskSetVersionId
+          ? await transaction.taskSetVersion.findUnique({
+              where: { id: plan.taskSetVersionId },
+              include: { set: true },
+            })
+          : null;
+        const taskSetVersion = published
+          ? {
+              id: published.id,
+              name: published.set.name,
+              number: published.number,
+              incompleteReviewIds: published.incompleteReviewIds,
+            }
+          : null;
         const [lastPause] = runEvents;
         const pause =
           lastPause && pauseReason
@@ -260,6 +301,7 @@ export class Experiments {
         return {
           ...rest,
           plan,
+          taskSetVersion,
           review: reviewPlan(plan, parts),
           executionDefaults: this.executionDefaults,
           estimate,
@@ -288,15 +330,26 @@ export class Experiments {
     const experiment = isId(id)
       ? await this.database.experiment.findUnique({
           where: { id, projectId },
-          select: { state: true, results: { omit: { experimentId: true } } },
+          select: { state: true, plan: true, results: { omit: { experimentId: true } } },
         })
       : null;
     if (!experiment) throw noSuchExperiment();
     const { state, results } = experiment;
     if (!endedStates.includes(state)) return { state: 'trials not ended' };
     if (!results) return { state: 'being worked out' };
+    const { taskSetVersionId } = planSchema.parse(experiment.plan);
+    const published = taskSetVersionId
+      ? await this.database.taskSetVersion.findUnique({
+          where: { id: taskSetVersionId },
+          include: { set: true },
+        })
+      : null;
     return {
       state: 'worked out',
+      taskSetVersionId,
+      taskSetName: published?.set.name ?? null,
+      taskSetNumber: published?.number ?? null,
+      incompleteReviewIds: published?.incompleteReviewIds ?? [],
       awaitingDiagnosis: results.awaitingDiagnosis,
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
@@ -387,10 +440,16 @@ export class Experiments {
       readParts(database, projectId),
       isDraft ? this.limits.read(database) : null,
     ]);
+    const set = plan.taskSetVersionId
+      ? await database.taskSetVersion.findUnique({ where: { id: plan.taskSetVersionId } })
+      : null;
     return {
-      ...parts,
-      tasks: tasksToPlan(plan, taskVersions),
       executionDefaults: this.executionDefaults,
+      ...parts,
+      tasks: tasksToPlan(
+        plan,
+        taskVersions.filter((v) => set?.taskVersionIds.includes(v.versionId)),
+      ),
       limits,
     };
   }
@@ -410,6 +469,7 @@ export class Experiments {
       : null;
     if (!stored) throw noSuchExperiment();
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
+    plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
     const limits = await this.limits.read();
     await checkConfigChanges(this.database, plan, configChanges, limits);
@@ -512,7 +572,7 @@ export class Experiments {
         }
         const plan = this.readPlan(experiment.plan);
         const parts = await this.planParts(transaction, projectId, plan, { isDraft: true });
-        this.checkReady(plan, parts);
+        await this.checkReady(transaction, projectId, plan, parts);
         const averages = await readTrialAverages(transaction, projectId);
         await lockPlan(transaction, {
           projectId,
@@ -528,8 +588,26 @@ export class Experiments {
     return this.read(projectId, id);
   }
 
-  private checkReady(plan: Plan, parts: PlanParts): void {
+  private async checkReady(
+    database: Prisma.TransactionClient,
+    projectId: string,
+    plan: Plan,
+    parts: PlanParts,
+  ): Promise<void> {
     const { ready, readiness, trialCount } = reviewPlan(plan, parts);
+    const set = plan.taskSetVersionId
+      ? await database.taskSetVersion.findFirst({
+          where: { id: plan.taskSetVersionId, set: { projectId } },
+        })
+      : null;
+    if (plan.tasks.some((t) => !set?.taskVersionIds.includes(t.taskVersionId)))
+      throw new ConflictException('Choose tasks from one published version.');
+    const versions = await database.taskVersion.findMany({
+      where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
+      select: { sessions: true },
+    });
+    if (versions.some((v) => Array.isArray(v.sessions) && v.sessions.length > 1))
+      throw new ConflictException('Running several sessions needs TSK-03.');
     if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...readiness.filter(isObstacle).map(({ text }) => `${text}.`),

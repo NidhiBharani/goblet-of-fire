@@ -8,6 +8,7 @@ x-api: &api
     DATABASE_URL: postgresql://goblet:${POSTGRES_PASSWORD:?set it in .env, .env.example describes it}@postgres:5432/goblet
     REDIS_URL: redis://redis:6379
     GRADING_URL: http://grading:8000
+    TASKS_FOLDER: /tasks
     GATEWAY_CONTROL_URL: http://gateway-control:3001
     SECRETS_KEY: ${SECRETS_KEY:-}
     PROXY_LINK_URL: ${PROXY_LINK_URL:-}
@@ -57,6 +58,7 @@ services:
       test: [CMD, wget, --quiet, --spider, http://127.0.0.1:8080/]
 
   api:
+    volumes: [./tasks:/tasks:ro]
     <<: *api
     environment:
       <<: *api-settings
