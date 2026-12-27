@@ -22,19 +22,18 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   const changed = grid.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell').last();
   await expect(setting('Step budget')).toHaveValue('20');
   await expect(changed).toHaveText('Step budget');
-  // Only what exists is offered: the platform of these tests has two of each.
-  await expect(setting('Harness').locator('option')).toHaveText([/\d$/, /-second$/]);
+  for (const name of ['Memory', 'Skills', 'Behaviour profile', 'Tools'])
+    await expect(grid.getByRole('rowheader', { name, exact: true })).toBeVisible();
   await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro', 'qwen4-max']);
-
   await setting('Step budget').fill('30');
   await expect(changed).toContainText('Matches the baseline');
-  await setting('Temperature').fill('0.05');
-  await expect(changed).toHaveText('Temperature');
   await setting('Thinking effort').selectOption('low');
+  await expect(setting('Temperature')).toBeDisabled();
+  await expect(changed).toHaveText('Thinking effort');
+  await setting('Thinking effort').selectOption('none');
+  await setting('Temperature').fill('0.05');
   await expect(changed).toContainText('Temperature, thinking effort');
   await expect(changed).toContainText('The cause cannot be isolated');
-  await setting('Thinking effort').selectOption('Model default');
-  await expect(changed).toHaveText('Temperature');
   await expect(page.getByRole('status')).toHaveText('Unsaved changes');
 
   // A new version needs its reason.
