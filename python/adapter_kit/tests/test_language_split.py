@@ -131,6 +131,13 @@ def problems(file: str, text: str) -> list[str]:
 
 def _in_typescript(file: str, text: str) -> Iterator[str]:
     code = _COMMENT.sub("", text)
+    # The suite selector is the test gate. Only its pytest invocation crosses the split.
+    if file == "tools/suite.js":
+        code = re.sub(r"'uv',\s*'run',\s*'--directory',\s*'python',\s*'pytest',", "", code)
+        code = code.replace("['python', 'harness'].includes(part)", "")
+    if file == "tools/map.test.js":
+        # The map tests iterate over arrays of literal example filenames.
+        code = re.sub(r"for \(const \w+ of \[(?:\s*'[\w./-]+',?\s*)+\]\)", "", code)
     for match in _QUOTED.finditer(code):
         quoted = next(group for group in match.groups() if group is not None)
         # These literals are sent as data to a grader or typed into a task form.
@@ -141,6 +148,16 @@ def _in_typescript(file: str, text: str) -> Iterator[str]:
             r"(?:\b(?:path|command|content)\s*:|\b(?:suite|fill|toContain)\()\s*$", before
         ):
             continue
+        # Test selection uses a group name and paths as data, including a changed-file example.
+        if file == "tools/test-map.js":
+            if quoted == "python" and re.search(r"(?:\[|part ===|add\(file,)\s*$", before):
+                continue
+            if (
+                quoted.startswith("python/")
+                and quoted.endswith(".py")
+                and re.search(r"file ===\s*$", before)
+            ):
+                continue
         if _PYTHON_PROGRAM.search(quoted):
             yield f"starts or imports Python: {quoted}"
         if quoted in _PYTHON_IN_JAVASCRIPT:
@@ -230,6 +247,9 @@ def test_finds_a_file_on_the_wrong_side(file: str, text: str) -> None:
 @pytest.mark.parametrize(
     ("file", "text"),
     [
+        ("tools/map.test.js", "execFile('python/runner/run.py')"),
+        ("tools/suite.js", "spawn('python', ['-m', 'grading'])"),
+        ("tools/test-map.js", "exec('python/runner/worker.py')"),
         ("apps/api/src/a.ts", "spawn('python3', ['-m', 'grading'])"),
         ("apps/api/src/a.ts", "execFileSync('uv', ['run', 'uvicorn', app])"),
         ("apps/api/src/a.ts", 'exec("cd python && python -m runner")'),
