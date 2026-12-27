@@ -54,7 +54,7 @@ test('setup registers every release once, and all the shipped builds can be chos
   expect(before.filter((b) => b.name === current.name).at(-1)?.version).toBe(current.version);
   expect(before.map(({ name, version }) => `${name} ${version}`).sort()).toEqual(wanted.sort());
   // The oldest release of a harness first, however they were registered.
-  expect(before.filter((b) => b.name === 'hermes').map((b) => b.version)).toEqual([
+  expect(before.filter((b) => b.name === current.name).map((b) => b.version)).toEqual([
     '1.1.0',
     '1.1.1',
   ]);
