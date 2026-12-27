@@ -139,7 +139,7 @@ const problem = computed(() =>
         <slot :draft :parts :changed-versions :review />
       </fieldset>
     </form>
-    <slot v-if="review" name="after" :review />
+    <slot v-if="review" name="after" :draft :review :may-change :busy />
   </template>
 </template>
 
