@@ -1,5 +1,5 @@
 import { setTimeout } from 'node:timers/promises';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
   experimentTrialsSchema,
   type ExperimentAnswer,
@@ -62,6 +62,30 @@ async function readTrials(address: string): Promise<TrialAnswer[]> {
   return trials;
 }
 
+/**
+ * What must read the same after the platform has stopped: each thing by its name, and how the API
+ * gives it for an experiment. A ticket that stores something more adds it here.
+ */
+const KEPT: Record<string, (address: string) => Promise<unknown>> = {
+  'the experiment with its locked plan': read,
+  'the run order': async (address) => read(`${address}/trials`),
+  // Each whole, as the API answers it: its attempts with their traces, model calls and changed
+  // files, and its check results.
+  'the trials': async (address) => {
+    const trials: unknown[] = [];
+    for (const { id } of experimentTrialsSchema.parse(await read(`${address}/trials`))) {
+      trials.push(await read(`/api/projects/${platform.project}/trials/${id}`));
+    }
+    return trials;
+  },
+};
+
+async function readKept(address: string): Promise<Record<string, unknown>> {
+  const kept: Record<string, unknown> = {};
+  for (const [name, readOne] of Object.entries(KEPT)) kept[name] = await readOne(address);
+  return kept;
+}
+
 const isOver = ({ result }: TrialAnswer) => result !== null;
 
 /** Whether the trial has begun its long wait, and so goes on for about 20 seconds more. */
@@ -75,7 +99,7 @@ async function untilHalfWay(address: string): Promise<void> {
   for (;;) {
     const trials = await readTrials(address);
     if (trials.filter(isOver).length >= 2 && trials.filter(isWaitingLong).length >= 2) return;
-    if (Date.now() > deadline) throw new Error(`Not half way: ${await describe(trials)}`);
+    if (Date.now() > deadline) throw new Error(`Not half way: ${await explain(trials)}`);
     await setTimeout(200);
   }
 }
@@ -86,13 +110,13 @@ async function untilCompleted(address: string): Promise<ExperimentAnswer> {
     const experiment = await readExperiment(platform.admin, address);
     if (experiment.state === 'completed') return experiment;
     if (Date.now() > deadline) {
-      throw new Error(`Not completed: ${await describe(await readTrials(address))}`);
+      throw new Error(`Not completed: ${await explain(await readTrials(address))}`);
     }
     await setTimeout(500);
   }
 }
 
-async function describe(trials: TrialAnswer[]): Promise<string> {
+async function explain(trials: TrialAnswer[]): Promise<string> {
   const log = await platform.compose('logs', '--tail', '40', 'orchestrator');
   return `${JSON.stringify(trials.map(outcome))}\n${log}`;
 }
@@ -119,6 +143,13 @@ function expectOneResultEach(experiment: ExperimentAnswer, trials: TrialAnswer[]
   }
 }
 
+/** The trials that had a result before have the same one after, with the same attempts. */
+function expectKept(before: TrialAnswer[], after: TrialAnswer[]): void {
+  const finished = before.filter(isOver);
+  expect(finished.length).toBeGreaterThanOrEqual(2);
+  expect(after.filter(({ id }) => finished.some((trial) => trial.id === id))).toEqual(finished);
+}
+
 test('an experiment whose orchestrator is killed carries on, and no trial is lost or counted twice', async () => {
   const address = await start();
   await untilHalfWay(address);
@@ -134,12 +165,63 @@ test('an experiment whose orchestrator is killed carries on, and no trial is los
 
   const after = await readTrials(address);
   expectOneResultEach(experiment, after);
-  const finished = before.filter(isOver);
-  expect(finished.length).toBeGreaterThanOrEqual(2);
+  expectKept(before, after);
   expect(going.length).toBeGreaterThanOrEqual(2);
-  expect(after.filter(({ id }) => finished.some((trial) => trial.id === id))).toEqual(finished);
   // Only the trial that lost its container was run again.
   const attempts = after.map((trial) => trial.attempts.length).sort();
   expect(attempts).toEqual([...Array<number>(TRIALS - 1).fill(1), 2]);
   await platform.waitUntilClean();
+});
+
+/** That the trials hold something of each kind that is compared, so that no check passes on nothing. */
+function expectEvidence(trials: TrialAnswer[]): void {
+  for (const { attempts, checkResults, totals } of trials) {
+    expect(attempts.flatMap(typesIn)).toContain('model_call');
+    expect(checkResults).not.toHaveLength(0);
+    expect(totals.modelCalls).toBeGreaterThan(0);
+  }
+  const changed = trials.flatMap(({ attempts }) =>
+    attempts.flatMap(({ output }) => output?.changedFiles.map(({ path }) => path) ?? []),
+  );
+  // One for each trial of the task that writes it.
+  expect(changed).toEqual(Array<string>(4).fill('planted.txt'));
+}
+
+describe('with a completed experiment', () => {
+  let completed: string;
+  let kept: Record<string, unknown>;
+
+  beforeAll(async () => {
+    completed = await start();
+    await untilCompleted(completed);
+    expectEvidence(await readTrials(completed));
+    kept = await readKept(completed);
+  });
+
+  test('stopping and starting the stack loses nothing, and what was running carries on', async () => {
+    const running = await start();
+    await untilHalfWay(running);
+
+    const before = await readTrials(running);
+    await platform.stopStack();
+    await platform.startStack();
+
+    expect(await readKept(completed)).toEqual(kept);
+    const experiment = await untilCompleted(running);
+    const after = await readTrials(running);
+    expectOneResultEach(experiment, after);
+    expectKept(before, after);
+    await platform.waitUntilClean();
+  }, 300_000);
+
+  test('rebuilding the images and running the migrations again loses nothing', async () => {
+    await platform.removeImages();
+    await platform.startStack('--build');
+
+    // From the container that ran them this time: the earlier one is gone.
+    expect(await platform.compose('logs', '--no-log-prefix', 'migrate')).toContain(
+      'No pending migrations to apply.',
+    );
+    expect(await readKept(completed)).toEqual(kept);
+  }, 400_000);
 });
