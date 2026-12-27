@@ -314,6 +314,20 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
+      path: '/projects/:projectId/dashboard',
+      component: () => import('./reports/DashboardPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
+      path: '/projects/:projectId/experiments/:experimentId/report/versions/:number',
+      redirect: ({ params, query }) => ({
+        name: 'experiment-report',
+        params: { projectId: params.projectId, experimentId: params.experimentId },
+        query: { ...query, version: params.number },
+      }),
+    },
+    {
       path: '/projects/:projectId/experiments/:experimentId/report',
       name: 'experiment-report',
       component: () => import('./reports/ReportPage.vue'),
@@ -331,6 +345,13 @@ export const router = createRouter({
       path: '/projects/:projectId/trials/:trialId/cross-checks/:crossCheckId',
       name: 'cross-check',
       component: () => import('./trials/CrossCheckPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
+      path: '/projects/:projectId/trial-comparison',
+      name: 'trial-comparison',
+      component: () => import('./trials/ComparisonPage.vue'),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
@@ -360,7 +381,9 @@ export function toSignIn(next: string): RouteLocationRaw {
 /** The first page a person sees: the platform's state for an admin, their project for the rest. */
 function homeOf(session: SessionAnswer): RouteLocationRaw {
   if (holds(session, 'status.view')) return '/setup';
-  const [project] = session.projects;
+  const project =
+    session.projects.find((p) => !p.demo && holds(session, 'experiment.view', p.id)) ??
+    session.projects.find((p) => !p.demo);
   return project ? projectHome(session, project.id) : { name: 'permission-required' };
 }
 

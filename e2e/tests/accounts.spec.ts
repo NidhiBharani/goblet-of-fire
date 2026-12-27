@@ -64,7 +64,7 @@ test('confirmed sign-up waits for approval, then changes personal details and re
   await button(admin, 'Save roles').click();
   await expect(row).toContainText('Active');
   await button(page, 'Check access').click();
-  await expect(heading(page, 'Configs')).toBeVisible();
+  await expect(heading(page, 'Dashboard')).toBeVisible();
   await account(page).click();
   await page.getByLabel('Name', { exact: true }).fill('Uma Lee');
   await button(page, 'Save name').click();
@@ -86,7 +86,7 @@ test('confirmed sign-up waits for approval, then changes personal details and re
   await page.goto(await mailPath(next, 'Password reset', 'reset-password'));
   await page.getByLabel('New password').fill(password());
   await button(page, 'Save and continue').click();
-  await expect(heading(page, 'Configs')).toBeVisible();
+  await expect(heading(page, 'Dashboard')).toBeVisible();
   await page.goto(path);
   await expect(button(page, 'Send new confirmation')).toBeVisible();
   await admin.reload();
@@ -109,7 +109,7 @@ for (const role of ['Author', 'Reviewer', 'Decision maker']) {
     await page.getByLabel('Name').fill('Invited ' + role);
     await page.getByLabel('New password').fill(password());
     await button(page, 'Save and continue').press('Enter');
-    await expect(heading(page, role === 'Reviewer' ? 'Tasks' : 'Configs')).toBeVisible();
+    await expect(heading(page, role === 'Reviewer' ? 'Tasks' : 'Dashboard')).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Main' });
     await expect(nav.getByText('Setup')).toHaveCount(0);
     await expect(nav.getByText('Models')).toHaveCount(role === 'Author' ? 1 : 0);

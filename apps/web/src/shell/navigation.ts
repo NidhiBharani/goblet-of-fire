@@ -38,7 +38,13 @@ interface NavigationGroup {
 export const navigation: NavigationGroup[] = [
   {
     items: [
-      { label: 'Dashboard', icon: LayoutDashboard, permission: 'experiment.view', inProject: true },
+      {
+        label: 'Dashboard',
+        icon: LayoutDashboard,
+        to: '/dashboard',
+        permission: 'experiment.view',
+        inProject: true,
+      },
     ],
   },
   {

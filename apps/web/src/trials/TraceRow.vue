@@ -35,6 +35,8 @@ const props = defineProps<{
   offset: string;
   step?: number | undefined;
   callNumber?: number | undefined;
+  /** In half a page: the body stands under what the event is. */
+  narrow?: boolean;
 }>();
 
 type Look = 'talk' | 'model' | 'tool' | 'memory' | 'stop' | 'other';
@@ -106,7 +108,7 @@ const INSTRUCTION_LINES = 3;
 </script>
 
 <template>
-  <li :class="{ session: event.type === 'session_started' }">
+  <li :class="{ session: event.type === 'session_started', narrow }">
     <span class="icon" :class="kind.look">
       <component :is="kind.icon" :size="13" :stroke-width="2" aria-hidden="true" />
     </span>
@@ -401,6 +403,25 @@ details .values {
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--quiet);
+}
+
+li.narrow {
+  grid-template-columns: 22px 40px minmax(0, 1fr);
+}
+
+li.narrow.session {
+  margin: 0;
+  padding: 8px 0;
+  background: none;
+}
+
+.narrow .body {
+  grid-column: 1 / -1;
+}
+
+.narrow .kind .muted {
+  display: inline;
+  margin-left: 6px;
 }
 
 @media (max-width: 860px) {

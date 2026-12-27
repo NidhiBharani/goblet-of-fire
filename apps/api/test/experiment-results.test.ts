@@ -1148,9 +1148,9 @@ test('only a person can cross-check a failure after its estimate, with no effect
     '/api/projects/' + project + '/trial-comparison?left=' + failed.id + '&right=' + passed.id,
   );
   const expectedSteps: unknown = expect.arrayContaining([expect.objectContaining({ same: false })]);
-  const step: unknown = expect.any(Number);
   expect(comparison).toMatchObject({
-    firstDifference: { session: 1, step },
+    // The harness's instructions name the model, which is no difference in what the agent did.
+    firstDifference: { session: 1, step: 1 },
     steps: expectedSteps,
     files: { left: { files: [] }, right: { files: [] } },
   });

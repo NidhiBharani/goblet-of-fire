@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { useProject } from '../access/session';
+import { trialPairSchema } from '@goblet/api/insight';
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { useProject } from '../access/session';
+import { callApi } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import { useAction } from '../api/use-action';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { trialResults } from '../trials/trial-results';
 import AppCard from '../ui/AppCard.vue';
@@ -21,8 +24,6 @@ import type { PlanLabels } from './plan-labels';
 import TrialsLink from './TrialsLink.vue';
 import { showPercent, showPoints } from './verdict-words';
 
-const project = useProject();
-
 const props = defineProps<{
   address: string;
   projectId: string;
@@ -32,8 +33,24 @@ const props = defineProps<{
   leavesOut: boolean;
 }>();
 const route = useRoute();
+const project = useProject();
 const router = useRouter();
 const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
+const { busy, run, failure: pairError } = useAction();
+/** Opens one trial of each config side by side. The API picks two that ended differently, if any did. */
+function compare(task: string) {
+  return run(async () => {
+    const path =
+      props.address + '/tasks/' + task + '/trial-pair?configVersionId=' + props.outcome.config;
+    const pair = await callApi('GET', path, { answer: trialPairSchema });
+    if (route.query.task === task)
+      await router.push({
+        name: 'trial-comparison',
+        params: { projectId: props.projectId },
+        query: { ...pair },
+      });
+  });
+}
 const evidence = computed(() => new Map(data.value?.map((task) => [task.taskVersionId, task])));
 const sides = computed(() => [props.baseline, props.outcome.config]);
 type Evidence = TaskResults[number]['configs'][number];
@@ -282,6 +299,12 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                     </tr>
                   </tbody>
                 </table>
+                <div v-if="row.change && !project?.demo" class="stack compare">
+                  <button class="button" type="button" :disabled="busy" @click="compare(row.id)">
+                    Compare trials
+                  </button>
+                  <ErrorNote v-if="pairError">{{ pairError }}</ErrorNote>
+                </div>
               </td>
             </tr>
           </template>
@@ -375,6 +398,10 @@ button svg {
 
 .detail {
   padding: 10px 18px;
+}
+
+.compare {
+  margin-top: 8px;
 }
 
 .scale {

@@ -120,6 +120,8 @@ export class InspectionController {
 function action(event: TrialComparison['steps'][number]['left'][number]) {
   if (event.type === 'model_call') return { type: event.type, ending: event['ending'] };
   if (event.type === 'session_started') return { type: event.type };
+  // A harness writes the name of its model into its own instructions.
+  if (event.type === 'message' && event['sender'] === 'system') return { type: event.type };
   return Object.fromEntries(
     Object.entries(event).filter(([key]) => !['time', 'duration_ms', 'call_id'].includes(key)),
   );
