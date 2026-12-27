@@ -155,7 +155,7 @@ docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs 
 
 ### Network policies
 
-A trial runs under the network policy its task version states (ADR-0007). The trial shows the policy, and under Limited the domains. In an experiment a Limited task reaches only those of its domains that are in the experiment's outside addresses, which come from the admin's list and start empty: a plan with a task that needs another domain cannot start. A result under Limited or Internet is less repeatable.
+A trial runs under the network policy its task version states (ADR-0007). The trial shows the policy, and under Limited the domains. In an experiment a Limited task reaches only those of its domains that are in the experiment's outside addresses, which come from the admin's list and start empty: a plan with a task that needs another domain cannot start. A task requiring Internet needs every public address, so only a standalone trial can run it. A result under Limited or Internet is less repeatable.
 
 | Policy | What the container reaches |
 | ------ | -------------------------- |
