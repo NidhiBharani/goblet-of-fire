@@ -60,7 +60,6 @@ services:
     <<: *api
     environment:
       <<: *api-settings
-      SECRETS_KEY: ${SECRETS_KEY:-}
       CONFIRM_LINK_HOURS: ${CONFIRM_LINK_HOURS:-}
       RESET_LINK_HOURS: ${RESET_LINK_HOURS:-}
       INVITATION_LINK_DAYS: ${INVITATION_LINK_DAYS:-}

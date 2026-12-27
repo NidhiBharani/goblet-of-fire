@@ -12,7 +12,7 @@ import {
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
-import { encrypt } from '../secrets/secrets.js';
+import { seal } from '../secrets/secret-box.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { DeliveryWorker, isEmailKind } from './delivery.js';
 import {
@@ -51,7 +51,7 @@ export class MailController {
       current.security === fields.security &&
       current.username === fields.username;
     const encryptedPassword = password
-      ? encrypt(password, this.settings.secretsKey)
+      ? seal(password, this.settings.secretsKey, 'mail')
       : same && password === undefined
         ? current.encryptedPassword
         : null;
