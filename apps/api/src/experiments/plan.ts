@@ -64,9 +64,16 @@ export const executionSchema = z.strictObject({
   concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule).default(4),
   platformFaultRetries: z.int(retriesRule).min(0, retriesRule).max(10, retriesRule).default(3),
   timeLimitMinutes: amountAboveZero('The time limit').default(10),
-  processors: amountAboveZero('Processors').default(2),
-  memoryGb: amountAboveZero('Memory').default(4),
-  diskGb: amountAboveZero('Disk').default(10),
+  // The container takes whole NanoCpus and bytes. A limit rounded down to zero can be unlimited.
+  processors: amountAboveZero('Processors')
+    .min(1e-9, 'Processors must be at least one billionth of a processor')
+    .default(2),
+  memoryGb: amountAboveZero('Memory')
+    .min(1 / 1024 ** 3, 'Memory must be at least one byte')
+    .default(4),
+  diskGb: amountAboveZero('Disk')
+    .min(1 / 1024 ** 3, 'Disk must be at least one byte')
+    .default(10),
   /** The domains its trials may open, where their task needs them. Empty means none. */
   addresses: z.array(z.string()).transform(tidyAddresses).default([]),
 });

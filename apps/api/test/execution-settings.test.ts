@@ -152,8 +152,11 @@ test.each([
   [{ platformFaultRetries: -1 }, 'Retries after platform faults is a whole number from 0 to 10'],
   [{ timeLimitMinutes: 0 }, 'The time limit must be a number above zero'],
   [{ processors: null }, 'Processors must be a number above zero'],
+  [{ processors: 1e-12 }, 'Processors must be at least one billionth of a processor'],
   [{ memoryGb: -1 }, 'Memory must be a number above zero'],
+  [{ memoryGb: 1e-12 }, 'Memory must be at least one byte'],
   [{ diskGb: 'much' }, 'Disk must be a number above zero'],
+  [{ diskGb: 1e-12 }, 'Disk must be at least one byte'],
 ])('%o is refused with what it can be', async (execution, reason) => {
   const draft = await makeDraft(engineer, project, small);
 
