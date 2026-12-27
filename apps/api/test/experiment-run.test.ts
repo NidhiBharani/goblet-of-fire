@@ -21,7 +21,8 @@ let platform: WholePlatform;
 beforeAll(async () => {
   platform = await WholePlatform.start({
     CONCURRENT_TRIALS: String(PLACES),
-    // The gateway's tries at a provider that is away are its own tests' business.
+    // The scripted provider faults in the run events test exhaust eight attempts.
+    PROXY_FAULTS_BEFORE_PAUSE: '10',
     RETRY_WAIT_SECONDS: '0.1',
   });
 });
@@ -64,6 +65,7 @@ async function follow(address: string, look: () => Promise<void> = async () => {
       throw new Error(`Still running: ${JSON.stringify(experiment.lock)}\n${log}`);
     }
     await look();
+    await setTimeout(100);
   }
 }
 
@@ -570,6 +572,62 @@ test('the estimate uses plan prices, but the spending cap counts reported cost f
     { type: 'resumed' },
     { type: 'completed' },
   ]);
+});
+
+test('a proxy outage pauses at the fifth fault, keeps an exhausted trial and resumes when the link answers', async () => {
+  await platform.restart({ PROXY_FAULTS_BEFORE_PAUSE: '5', PROXY_CHECK_SECONDS: '1' });
+  await platform.compose('stop', '--timeout', '1', 'canned-model');
+  let address: string;
+  try {
+    address = await start({
+      main: ['Order total'],
+      concurrentTrials: 1,
+      trialsPerTask: { main: 2, other: 1 },
+    });
+    // The first trial has one attempt and three retries. The second gets as far as one attempt.
+    const stopped = (await follow(address)).at(-1);
+    expect(stopped).toMatchObject({
+      state: 'paused',
+      pause: { by: null, reason: 'proxy link not reachable' },
+      lock: { trials: { notScored: 1, running: 0, waiting: 3 } },
+    });
+    await setTimeout(2500);
+    const trials = await readTrials(address);
+    expect(trials.map(({ attempts }) => attempts.length)).toEqual([4, 1, 0, 0]);
+    expect(trials.map(({ result }) => result)).toEqual([
+      'not_scored_provider_fault',
+      null,
+      null,
+      null,
+    ]);
+    expect(await readExperiment(platform.admin, address)).toEqual(stopped);
+  } finally {
+    await platform.compose('up', '--no-deps', '--wait', 'canned-model');
+  }
+  await expect
+    .poll(async () => (await readExperiment(platform.admin, address)).state, { timeout: 20000 })
+    .not.toBe('paused');
+  expect((await follow(address)).at(-1)).toMatchObject({
+    state: 'completed',
+    lock: { trials: { finished: 3, notScored: 1 } },
+  });
+  const trials = await readTrials(address);
+  expect(trials.map(({ attempts }) => attempts.length)).toEqual([4, 2, 1, 1]);
+  expect(trials.map(({ result }) => result)).toEqual([
+    'not_scored_provider_fault',
+    'passed',
+    'passed',
+    'passed',
+  ]);
+  const events = await readEvents(address);
+  expect(events.slice(-4)).toMatchObject([
+    { type: 'paused', reason: 'proxy link not reachable', by: null },
+    { type: 'resumed', by: null },
+    { type: 'retried' },
+    { type: 'completed' },
+  ]);
+  const resumed = events.find((event) => event.type === 'resumed');
+  expect(resumed?.proxyLinkAwayMs).toBeGreaterThanOrEqual(2500);
 });
 
 test('a token cap counts calls of all attempts, even when their cost is unknown', async () => {

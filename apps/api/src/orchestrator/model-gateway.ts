@@ -65,6 +65,12 @@ export class ModelGateway {
     return z.object({ models: z.array(z.string()) }).parse(await answer.json()).models;
   }
 
+  async proxyAnswers(): Promise<boolean> {
+    const answer = await this.call('GET', '/status/proxy-link');
+    if (!answer.ok) throw refused(answer);
+    return z.object({ reachable: z.boolean() }).parse(await answer.json()).reachable;
+  }
+
   private async call(method: string, path: string, body?: object): Promise<Response> {
     return callInternal('The model gateway', `${this.settings.gatewayControlUrl}${path}`, {
       method,

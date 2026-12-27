@@ -264,6 +264,9 @@ model Experiment {
   estimate           Json?
   /// Why it is paused. Empty unless it is.
   pauseReason        PauseReason?
+  /// Consecutive attempts ending in provider fault, from the first until recovery.
+  providerFaults     Int             @default(0)
+  firstFaultAt       DateTime?       @db.Timestamptz(3)
   /// When one of its trials was last given a place. The experiment for which that is longest ago has
   /// the next turn. Empty before the first.
   lastTurnAt         DateTime?       @db.Timestamptz(3)

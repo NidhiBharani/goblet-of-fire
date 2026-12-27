@@ -112,6 +112,8 @@ The database holds the order and what has finished; the queue is only the hand-o
 
 Running experiments take turns: a free place goes to the one that got a place longest ago, as long as it is under its own concurrent trials, which its plan sets (4 by default). While a model call waits on a rate limit, no new trial of an experiment starts on that model; the model gateway says which models those are. The next trial in the run order on another model starts instead. The trial that waits goes on when the wait is over, and the wait does not count against its time limit.
 
+After `PROXY_FAULTS_BEFORE_PAUSE` consecutive attempts end in provider faults (default 3), the experiment pauses. Trials that have retries left wait too. While any experiment is paused for this reason, the orchestrator asks the gateway every `PROXY_CHECK_SECONDS` (default 30) whether the proxy link answers. When it does, the experiment resumes. The event records the time since the first fault. Its owner or an admin can still resume or cancel it by hand.
+
 The run's `budget` gives the current cap, spend and share used. Each recorded call of every attempt counts at its reported cost, or at the plan's prices if only tokens were reported. Missing figures leave the corresponding total unknown. Known spend still counts towards the cap. At the cap no new trial starts. Trials already going finish. `PUT .../spending-cap` with a higher amount in the same unit, above spend so far, resumes a run paused for this reason.
 
 `POST .../pause`, `.../resume` and `.../cancel`, and `PUT .../concurrent-trials`, change an experiment that has started. The API only saves the change with its run event, and the orchestrator reads what is saved:

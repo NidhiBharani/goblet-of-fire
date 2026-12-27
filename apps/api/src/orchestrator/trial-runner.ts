@@ -9,6 +9,8 @@ import { awaitsGrading } from '../trials/awaits-grading.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { trialTermsSchema, type TrialTerms } from '../trials/trial.schema.js';
 import { mayStart, mayTryAgain } from '../experiments/may-run.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+import { noteAttempt } from './proxy-outage.js';
 import { limitsUnder } from './attempt-limits.js';
 import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
 import { TrialContainers } from './trial-containers.js';
@@ -34,6 +36,7 @@ export class TrialRunner {
     @Inject(AttemptRunner) private readonly attempts: AttemptRunner,
     @Inject(TrialGrader) private readonly grader: TrialGrader,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
 
@@ -145,24 +148,36 @@ export class TrialRunner {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
     const next = notScored && number <= platformFaultRetries ? 'queued' : state;
-    await this.states.moveWith(trialId, next, async (transaction) => {
-      await transaction.attempt.update({
-        where: { id },
-        data: {
-          state,
-          endedAt: new Date(),
-          ending: result,
-          reason,
-          output: output ? toJson(output) : Prisma.DbNull,
-          networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
-        },
-      });
-      if (run && notScored && next !== 'queued') {
-        await transaction.runEvent.create({
-          data: { ...run, trialId, type: 'not_scored', reason },
+    await this.states.moveWith(
+      trialId,
+      next,
+      async (transaction) => {
+        await transaction.attempt.update({
+          where: { id },
+          data: {
+            state,
+            endedAt: new Date(),
+            ending: result,
+            reason,
+            output: output ? toJson(output) : Prisma.DbNull,
+            networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
+          },
         });
-      }
-    });
+        if (run && notScored && next !== 'queued') {
+          await transaction.runEvent.create({
+            data: { ...run, trialId, type: 'not_scored', reason },
+          });
+        }
+      },
+      async (transaction) =>
+        !run ||
+        noteAttempt(
+          transaction,
+          run.experimentId,
+          result,
+          this.orchestrator.proxyFaultsBeforePause,
+        ),
+    );
   }
 
   /** What stays behind when this fails is removed before the next trial starts. */
