@@ -74,6 +74,9 @@ export const configListSchema = z.array(configSummarySchema);
 export const configVersionSchema = configSummarySchema.extend({
   /** Why the version was made. */
   note: z.string(),
+  startedFromId: id.nullable(),
+  savedById: id.nullable(),
+  createdAt: z.iso.datetime(),
   contentHash: z.string(),
   harnessBuildId: z.string(),
   modelEntryId: z.string(),
