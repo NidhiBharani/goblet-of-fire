@@ -1,6 +1,7 @@
 import { parseTraceEvent, type ModelCall, type TraceEvent } from '@goblet/contracts';
 import type { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
+import type { Prisma } from '../generated/prisma/client.js';
 
 /**
  * The stored trace of one attempt. It joins what the container prints with the model calls the
@@ -110,6 +111,9 @@ export class AttemptTrace {
     if (events.length === 0) return;
     const { attemptId } = this;
     const first = this.printed + this.calls + (this.timeLimit ? 1 : 0) + 1;
+    const limits = events.flatMap((event) =>
+      event.type === 'model_call' && event.rate_limit_wait_ms > 0 ? [event] : [],
+    );
     const placed = events.map((event, index) => ({ position: first + index, event }));
     await this.database.$transaction([
       this.database.traceEvent.createMany({
@@ -120,8 +124,28 @@ export class AttemptTrace {
           event.type === 'model_call' ? [{ attemptId, position, ...describeCall(event) }] : [],
         ),
       }),
+      this.database.runEvent.createMany({ data: await this.describeLimits(limits) }),
     ]);
     void this.hasGrown();
+  }
+
+  /** A run event for each call that waited on a rate limit, if the trial is in an experiment. */
+  private async describeLimits(calls: ModelCall[]): Promise<Prisma.RunEventCreateManyInput[]> {
+    if (calls.length === 0) return [];
+    const { trialId, trial } = await this.database.attempt.findUniqueOrThrow({
+      where: { id: this.attemptId },
+      select: { trialId: true, trial: { select: { run: { select: { experimentId: true } } } } },
+    });
+    const { run } = trial;
+    if (!run) return [];
+    return calls.map(({ time, settings_sent, rate_limit_wait_ms }) => ({
+      ...run,
+      trialId,
+      type: 'rate_limited',
+      at: time,
+      model: settings_sent.model,
+      waitedMs: rate_limit_wait_ms,
+    }));
   }
 }
 
