@@ -1,4 +1,4 @@
-import { ExitCode } from '@goblet/contracts';
+import { ExitCode, type Settings } from '@goblet/contracts';
 import type { AttemptState, TrialResult } from '../generated/prisma/client.js';
 import type { AttemptRecord } from './model-gateway.js';
 
@@ -14,6 +14,7 @@ export interface Ending {
 /** What is known about an attempt whose container has ended. */
 export interface Evidence {
   record: AttemptRecord;
+  requested: Settings;
   exitCode: number;
   outOfMemory: boolean;
   diskFull: boolean;
@@ -28,6 +29,24 @@ export function containerFault(reason: string): Ending {
 /** Reads the trial result from the evidence. The order matters: the first cause that holds wins. */
 export function decideEnding(evidence: Evidence): Ending {
   const { record, exitCode, outOfMemory, diskFull, timeLimitPassed, hasOutput } = evidence;
+  const names = {
+    model: 'model',
+    temperature: 'temperature',
+    thinking_effort: 'thinkingEffort',
+    max_output_tokens: 'maxOutputTokens',
+  };
+  for (const { settings_sent: sent, ending } of record.calls) {
+    if (ending === 'refused_over_budget') continue;
+    for (const key of ['model', 'temperature', 'thinking_effort', 'max_output_tokens'] as const) {
+      if (sent[key] !== evidence.requested[key]) {
+        return {
+          state: 'fault',
+          result: 'not_scored_settings_mismatch',
+          reason: 'The recorded ' + names[key] + ' differs from the config.',
+        };
+      }
+    }
+  }
   if (record.provider_fault !== null) {
     return {
       state: 'fault',

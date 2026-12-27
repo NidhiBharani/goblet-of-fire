@@ -7,6 +7,3 @@ CREATE TABLE "ProxyLink" (
 
     CONSTRAINT "ProxyLink_pkey" PRIMARY KEY ("id")
 );
-
-
-

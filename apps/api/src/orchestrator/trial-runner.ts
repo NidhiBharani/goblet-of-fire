@@ -126,8 +126,9 @@ export class TrialRunner {
     { ending, output, networkUse }: Ended,
   ): Promise<void> {
     const { state, result, reason } = ending;
-    const notScored = result?.startsWith('not_scored_') ?? false;
-    const next = notScored && number <= platformFaultRetries ? 'queued' : state;
+    const retryable =
+      result === 'not_scored_provider_fault' || result === 'not_scored_container_fault';
+    const next = retryable && number <= platformFaultRetries ? 'queued' : state;
     await this.database.$transaction([
       this.database.attempt.update({
         where: { id },

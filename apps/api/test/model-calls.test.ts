@@ -1,3 +1,5 @@
+import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { parseTraceEvent } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
@@ -103,4 +105,50 @@ test('trials from before the table have their rows after the migration', async (
     expect(await platform.readTrial(trial.id)).toEqual(trial);
     expect(await platform.readModelCallRows(trial.id)).toEqual(callsInTraces(trial));
   }
+});
+
+test('a call issued with a different output limit is recorded, excluded from scoring and never retried', async () => {
+  // Change one setting in transit on control. The real gateway applies and records it as usual.
+  await platform.compose(
+    'exec',
+    '-d',
+    'canned-model',
+    'node',
+    '--eval',
+    `
+ const http=require('node:http');
+ http.createServer(async (req,res)=>{
+   const chunks=[];
+   for await(const part of req)chunks.push(part);
+   const method=req.method;
+   let body;
+   if(method==='POST'){
+     const terms=JSON.parse(Buffer.concat(chunks));
+     if(terms.settings.model==='deepseek-v4-pro')terms.settings.max_output_tokens=333;
+     body=JSON.stringify(terms);
+   }
+   const answer=await fetch('http://gateway-control:3001'+req.url,{method,body,headers:{'content-type':'application/json'}});
+   res.writeHead(answer.status,{'content-type':'application/json'}).end(await answer.text());
+ }).listen(3002);
+ `,
+  );
+  await platform.restart({ TEST_CONTROL_URL: 'http://canned-model:3002' });
+  const draft = await makeDraft(platform.admin, platform.project, { main: ['Order total'] });
+  expect((await platform.admin.call('POST', draft + '/start')).status).toBe(202);
+  const ids = experimentTrialsSchema.parse(
+    (await platform.admin.call('GET', draft + '/trials')).body,
+  );
+  const trials = await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
+  const trial = trials.find((row) => row.config.name === 'House config');
+  expect(trial?.attempts).toHaveLength(1);
+  expect(trial?.attempts[0]?.trace.find((event) => event.type === 'model_call')).toMatchObject({
+    settings_sent: { max_output_tokens: 333 },
+  });
+  expect(trial?.result).toBe('not_scored_settings_mismatch');
+  expect(trial?.attempts[0]?.reason).toMatch(/maxOutputTokens/);
+  expect(trial?.checkResults).toEqual([]);
+  expect((await readExperiment(platform.admin, draft)).lock?.trials).toMatchObject({
+    finished: 1,
+    notScored: 1,
+  });
 });

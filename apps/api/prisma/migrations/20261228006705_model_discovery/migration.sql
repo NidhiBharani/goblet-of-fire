@@ -8,6 +8,3 @@ CREATE TABLE "ModelSync" (
 
     CONSTRAINT "ModelSync_pkey" PRIMARY KEY ("id")
 );
-
-
-
