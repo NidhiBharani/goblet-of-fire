@@ -72,6 +72,7 @@ const problem = computed(
     :source="source"
     :versions="data.versions"
     :profiles="data.profiles"
+    :own-profiles="data.ownProfiles"
     :models="models"
     :builds="builds"
     :limit="limits.limits.tokensPerTrial"
