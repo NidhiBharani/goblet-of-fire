@@ -153,3 +153,14 @@ test('the probes carry the list they read', () => {
     expect(addresses?.content.split('\n')).toContain('gateway 3000');
   }
 });
+
+test('a second config, that differs from the seeded one only in its step budget, is made once', async () => {
+  const { body } = await admin.call('GET', `${project}/config-versions`);
+  const settings = { stepBudget: 30, tokenBudget: 200_000 };
+
+  expect(body).toHaveLength(2);
+  expect(body).toMatchObject([
+    { name: 'House config', settings },
+    { name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
+  ]);
+});

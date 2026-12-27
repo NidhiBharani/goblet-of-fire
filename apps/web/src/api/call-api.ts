@@ -2,7 +2,11 @@ import { z } from 'zod';
 
 const ANSWER_LIMIT_MS = 10_000;
 const refusalSchema = z.object({
-  message: z.string().optional().catch(undefined),
+  /** One reason, or one for each part of what was sent that is wrong. */
+  message: z
+    .union([z.string(), z.array(z.string()).transform((reasons) => reasons.join('. '))])
+    .optional()
+    .catch(undefined),
   /** The dependency the API itself could not reach. */
   notReachable: z.string().optional().catch(undefined),
 });
@@ -21,7 +25,7 @@ export class Refusal extends Error {
 
 /** Calls the API and checks what it answers. Throws a `Refusal` when the answer is no. */
 export async function callApi<T extends z.ZodType>(
-  method: 'GET' | 'POST' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   options: { body?: unknown; answer: T; limitMs?: number },
 ): Promise<z.output<T>> {

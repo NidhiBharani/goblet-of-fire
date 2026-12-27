@@ -12,11 +12,12 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
+- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Nothing starts one yet.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:
 
-- compare configs: experiments, repeated trials and verdicts (milestone 2);
+- run an experiment and compare its configs: repeated trials and verdicts (milestone 2);
 - run Hermes or OpenCode, find models, or create and edit configs (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);
@@ -73,13 +74,15 @@ TypeScript and Python meet only at the contracts generated from one JSON Schema 
 
 `python/` holds only Python and every other source folder only TypeScript. The queue and every database write stay on the TypeScript side. `python/adapter_kit/tests/test_language_split.py` fails when a file is on the wrong side, when code of one side imports or starts code of the other, or when Python reaches the queue or the database.
 
-Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
+Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. It can name several, which a route then needs all of. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
-Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a second config. `.env.example` describes both.
 
 Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 
 `GET /api/projects/:projectId/trials/:trialId/progress` is a stream of server-sent events for a screen that shows the trial. The first message says where the trial is, and each later one that this has changed: its state, its result, its last attempt and how many trace events that has. The screen then reads the trial itself again. Redis only says when to look; what is sent comes from PostgreSQL, which is also looked at every 5 seconds. When nothing has changed an event of the type `unchanged` is sent, so a silent stream is a broken one. The stream ends with the trial's result. `apps/web/src/api/use-changes.ts` follows it and connects again when it is lost.
+
+An experiment is saved whole, with `PUT /api/projects/:projectId/experiments/:experimentId`: its name and its plan, which is one document (ADR-0013). `apps/api/src/experiments/review-plan.ts` works out the total of trials, the differences and the readiness checks, for the API's answer and for a plan that is not saved yet. `apps/api/src/configs/config-difference.ts` is the one place that says what differs between two config versions.
 
 `@goblet/contracts` has an `is` and a `parse` function for each contract and for each of its parts, such as `isStartingFile`, so no part is ever written again by hand.
 
@@ -211,6 +214,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | pnpm         |      | 11.0.4    |                                                |
 | Vue Router   |      | 5.7.7     |                                                |
 | TanStack Query |    | 5.108.10  |                                                |
+| Pinia        |      | 4.1.1     | Holds an unsaved plan. Server data stays in TanStack Query |
 | BullMQ       |      | 6.9.1     | 6.9.2 is out, but too new for pnpm's release-age rule |
 | ioredis      |      | 6.2.0     |                                                |
 | tar-stream   |      | 3.3.0     | Docker takes and gives files as tar archives   |
@@ -236,5 +240,3 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | Caddy        |      | 2.11.9    |                                                |
 | Mailpit      |      | 1.35.1    |                                                |
 | socket-proxy |      | 1.14.0    | `wollomatic/socket-proxy`, pinned by digest    |
-
-Pinia is in the agreed stack and arrives with the first ticket that uses it.
