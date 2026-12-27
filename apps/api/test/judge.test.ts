@@ -104,9 +104,10 @@ test('only people label the calibration set, and only an eligible real model sco
       })
     ).status,
   ).toBe(201);
+  const calibrated: unknown = expect.stringContaining('calibrated');
   expect(
     (await admin.call('POST', base + '/trials', await versionsToRun(admin, project, name))).body,
-  ).toMatchObject({ message: expect.stringContaining('calibrated') });
+  ).toMatchObject({ message: calibrated });
   const plan = { main: [name, 'Order total'], analysis: { rubricPassMark: 70 } };
   const address = await makeDraft(admin, project, plan);
   expect((await admin.call('POST', address + '/start', {})).status).toBe(409);
@@ -151,11 +152,12 @@ test('only people label the calibration set, and only an eligible real model sco
     path,
     (v) => z.object({ eligible: z.literal(true) }).safeParse(v).success,
   );
+  const price: unknown = expect.closeTo(0.3);
   expect(done).toMatchObject({
     calibrations: [
       {
         completed: 30,
-        costUsd: expect.closeTo(0.3),
+        costUsd: price,
         figures: { agreed: 150, bad_failed: 10, eligible: true },
       },
     ],
@@ -181,12 +183,11 @@ test('only people label the calibration set, and only an eligible real model sco
     address + '/results',
     (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
   );
-  expect(worked).toMatchObject({
-    limitations: expect.arrayContaining([
-      expect.stringContaining('family'),
-      expect.stringContaining('80%'),
-    ]),
-  });
+  const warnings: unknown = expect.arrayContaining([
+    expect.stringContaining('family'),
+    expect.stringContaining('80%'),
+  ]);
+  expect(worked).toMatchObject({ limitations: warnings });
   expect(trial.judgeCalls).toBeGreaterThan(0);
   expect(trial.judgeCostUsd).toBeGreaterThan(0);
   expect(trial.totals.modelCalls).toBe(1);

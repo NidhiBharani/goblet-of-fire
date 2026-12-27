@@ -1,9 +1,24 @@
 import { z } from 'zod';
 import type { JudgeAgreementResult, RubricResult } from '@goblet/contracts';
-import type { Judge, judgingCost } from './judge-choice.js';
-import type { Marking } from './mark.js';
+
 import type { replies } from './replies.js';
 
+export interface Marking {
+  rubric: RubricResult | null;
+  judgeModelEntryId: string;
+  realModel: string | null;
+  judgeCalibrated: boolean;
+}
+
+export interface Judge {
+  modelEntryId: string;
+  name: string;
+  family: string | null;
+  realModel: string | null;
+  eligible: boolean;
+  inputPrice: number | null;
+  outputPrice: number | null;
+}
 export const labelSchema = z
   .array(
     z.strictObject({
@@ -30,7 +45,13 @@ export type JudgeAnswer = Judge & {
     costUsd: number | null;
   }[];
 };
-export type Estimate = ReturnType<typeof judgingCost>;
+export type Estimate = {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+  modelEntryId: string | null;
+};
 export type RubricTry = Marking;
 export const trySchema = z.union([
   z.strictObject({ taskId: z.guid(), reply: z.string() }),
