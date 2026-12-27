@@ -74,7 +74,7 @@ export class Chats {
       // Serialize admission only. A slow harness never holds this lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
       const { agentId, configVersionId, setup, replayOf } = input;
-      await agent(tx, projectId, agentId);
+      const chosen=await agent(tx,projectId,agentId);if(chosen.archivedAt)missing();
       const selected = await this.configs.resolve(tx, projectId, agentId, configVersionId, setup);
       if (app?.session) {
         const open = await tx.chat.findFirst({

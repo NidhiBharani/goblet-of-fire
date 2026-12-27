@@ -37,7 +37,7 @@ export class ChatController {
   async options(@Param('projectId') projectId: string, @Query('agentId') agentId?: string) {
     if (agentId) await agent(this.db, projectId, agentId);
     const agents = await this.db.agent.findMany({
-      where: { projectId },
+      where: { projectId,archivedAt:null },
       select: { id: true, name: true, slug: true, profileId: true },
     });
     const builds = await this.db.harnessBuild.findMany({ include: { status: true } });
@@ -45,7 +45,7 @@ export class ChatController {
       select: { id: true, name: true, state: true },
     });
     const versions = await this.db.configVersion.findMany({
-      where: { config: { projectId } },
+      where: { config: { projectId,archivedAt:null } },
       include: { config: true },
     });
     const configs = await Promise.all(
@@ -86,7 +86,7 @@ export class ChatController {
         }
       }
     const profiles = await this.db.behaviourProfile.findMany({
-      where: { projectId },
+      where: { projectId,archivedAt:null },
       select: { id: true, name: true, versions: { select: { id: true, number: true } } },
     });
     return {

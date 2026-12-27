@@ -16,12 +16,12 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   const taskVersionIds = tasks.map(({ taskVersionId }) => taskVersionId);
   const [storedConfigs, storedAgents, storedTasks] = await Promise.all([
     database.configVersion.findMany({
-      where: { id: { in: configVersionIds }, config: { projectId } },
+      where: { id: { in: configVersionIds }, config: { projectId,archivedAt:null } },
       include: { config: true },
     }),
-    database.agent.findMany({ where: { id: { in: agentIds }, projectId } }),
+    database.agent.findMany({ where: { id: { in: agentIds },archivedAt:null, projectId } }),
     database.taskVersion.findMany({
-      where: { id: { in: taskVersionIds }, task: { projectId } },
+      where: { id: { in: taskVersionIds }, task: { projectId,archivedAt:null,agent:{archivedAt:null} } },
       include: { task: { include: { agent: true } } },
     }),
   ]);

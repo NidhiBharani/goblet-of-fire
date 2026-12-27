@@ -69,7 +69,7 @@ export async function listRuns(
   const rows = await db.run.findMany({
     where: {
       projectId,
-      configVersionId: { in: configs.map((c) => c.versionId) },
+      ...(!ids?{experiment:{archivedAt:null}}:{}),configVersionId: { in: configs.map((c) => c.versionId) },
       ...(ids ? { id: { in: ids } } : {}),
       ...(q.agent ? { trials: { some: { taskVersion: { task: { agentId: q.agent } } } } } : {}),
     },

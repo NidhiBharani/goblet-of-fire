@@ -123,7 +123,7 @@ export class LiveController {
   @Needs('agent.view', projectInAddress)
   async list(@Param('projectId') projectId: string) {
     const agents = await this.db.agent.findMany({
-      where: { projectId },
+      where: { projectId,archivedAt:null },
       select: { id: true, name: true, slug: true },
     });
     const createdAt = { gte: new Date(Date.now() - 7 * 86400000) };

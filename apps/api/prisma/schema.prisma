@@ -183,6 +183,8 @@ model ModelEntry {
 }
 
 model Config {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   slug        String          @default(dbgenerated())
   id          String          @id @default(uuid(7)) @db.Uuid
   ownerId     String          @db.Uuid
@@ -229,6 +231,8 @@ model ConfigVersion {
 
 /// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
 model Agent {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   slug        String            @default(dbgenerated())
   id          String            @id @default(uuid(7)) @db.Uuid
   ownerId     String            @db.Uuid
@@ -257,6 +261,8 @@ enum Measure {
 }
 
 model Task {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   key         String
   reviewMode  String        @default("ai_and_human")
   drafts      TaskDraft[]
@@ -337,6 +343,8 @@ enum ExperimentState {
 }
 
 model Experiment {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   taskReviews Json?
   id                     String                  @id @default(uuid(7)) @db.Uuid
   createdById            String                  @db.Uuid
@@ -1005,6 +1013,8 @@ model SeedMemoryVersion {
 }
 
 model BehaviourProfile {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
   ownerId     String                    @db.Uuid
   owner       Account                   @relation("ownerProfile", fields: [ownerId], references: [id])
   createdById String                    @db.Uuid
