@@ -12,7 +12,7 @@ import type { Category } from './failures.schema.js';
 import { trialTermsSchema } from './trial.schema.js';
 
 const refused =
-  /unknown tool|no such tool|tool .*not (?:found|available|registered)|invalid (?:tool )?(?:arguments?|parameters?|input)|validation (?:failed|error)|required (?:parameter|argument)|arguments? .*refused|missing required|invalid json/i;
+  /unknown tool|no such tool|tool ["'][^"']+["'] does not exist|tool .*not (?:found|available|registered)|invalid (?:tool )?(?:arguments?|parameters?|input)|validation (?:failed|error)|required (?:parameter|argument)|arguments? .*refused|missing required|invalid json/i;
 
 export async function evidenceFor(db: Prisma.TransactionClient, trialId: string) {
   const trial = await db.trial.findUniqueOrThrow({
