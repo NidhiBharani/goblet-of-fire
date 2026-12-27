@@ -15,6 +15,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
       'Experiments',
       'Configs',
       'Tasks',
+      'Rubrics',
       'Models',
       'Harness adapters',
       'Agent profiles',
@@ -23,7 +24,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     ]) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
-    for (const label of ['Dashboard', 'Change history', 'Rubrics']) {
+    for (const label of ['Dashboard', 'Change history']) {
       await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
     }
     for (const label of ['Reviews', 'Project settings', 'Setup']) {

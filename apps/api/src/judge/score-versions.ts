@@ -115,7 +115,7 @@ export const storedResults = z.object({
 export async function officialFigures(db: Db, ids: string[]) {
   const versions = await db.scoreVersion.findMany({
     where: { experimentId: { in: ids }, official: true, number: { gt: 1 } },
-    select: { experimentId: true, results: true, excluded: true, number: true },
+    select: { experimentId: true, results: true, excluded: true, number: true, scoredAt: true },
   });
   const excluded = versions.flatMap((v) => excludedSchema.parse(v.excluded).map((e) => e.taskId));
   const tasks = excluded.length
@@ -124,28 +124,49 @@ export async function officialFigures(db: Db, ids: string[]) {
         select: { id: true, taskId: true },
       })
     : [];
-  const revised = await db.revisedResults.findMany({
-    where: { experimentId: { in: ids } },
-    orderBy: [{ at: 'desc' }, { id: 'desc' }],
-    distinct: ['experimentId', 'scoreNumber'],
-  });
-  for (const r of revised) {
-    const current = versions.find((v) => v.experimentId === r.experimentId);
-    if (current?.number === r.scoreNumber) current.results = r.results;
-    else if (!current && r.scoreNumber === 1)
-      versions.push({ experimentId: r.experimentId, results: r.results, excluded: [], number: 1 });
+  const revisions = await latestRevisions(db, ids);
+  for (const experimentId of new Set(ids)) {
+    if (
+      !versions.some((v) => v.experimentId === experimentId) &&
+      revisions.has(experimentId + ':1')
+    )
+      versions.push({ experimentId, results: null, excluded: [], number: 1, scoredAt: null });
   }
   return new Map(
     versions.map((v) => {
+      const revision = revisions.get(v.experimentId + ':' + String(v.number));
       const omit = new Set(excludedSchema.parse(v.excluded).map((e) => e.taskId));
       return [
         v.experimentId,
         {
           number: v.number,
-          results: storedResults.parse(v.results),
+          results: storedResults.parse(revision?.results ?? v.results),
+          recorded: v.results ? storedResults.parse(v.results) : null,
+          revised: !!revision,
+          cutoff: revision?.cutoff ?? v.scoredAt ?? true,
           excluded: new Set(tasks.filter((t) => omit.has(t.taskId)).map((t) => t.id)),
         },
       ];
     }),
+  );
+}
+
+// A revision includes diagnoses through the diagnosis time, not the later worker finish time.
+export async function latestRevisions(db: Db, ids: string[]) {
+  const revisions = await db.revisedResults.findMany({
+    where: { experimentId: { in: ids } },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    distinct: ['experimentId', 'scoreNumber'],
+  });
+  const diagnoses = await db.diagnosis.findMany({
+    where: { id: { in: revisions.map((r) => r.diagnosisId) } },
+    select: { id: true, at: true },
+  });
+  const dates = new Map(diagnoses.map((d) => [d.id, d.at]));
+  return new Map(
+    revisions.map((r) => [
+      r.experimentId + ':' + String(r.scoreNumber),
+      { results: r.results, cutoff: dates.get(r.diagnosisId) },
+    ]),
   );
 }

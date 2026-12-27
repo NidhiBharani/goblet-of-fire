@@ -1,5 +1,7 @@
+import { versionLabel } from '../reviews/labels.js';
+import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
-import { taskRow, replies, replyCount } from '../trail/sources.js';
+import { taskRow, replies, replyCount, grants } from '../trail/sources.js';
 import type { TaskHistory } from '../trail/trail.schema.js';
 import {
   Body,
@@ -54,6 +56,8 @@ function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boo
     agent: t.agent,
     tags: t,
     reviewMode: t.reviewMode,
+    review: versionLabel(v?.source ?? '', t.reviewMode, v?.state),
+    consistency: v?.state?.consistency ?? null,
     versionId: v?.id ?? '',
     number: v?.number ?? 0,
     state: v?.state?.state ?? 'draft',
@@ -116,7 +120,18 @@ export async function makeTask(
   if (await tx.task.findUnique({ where: { projectId_key: { projectId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
-    data: { projectId, createdById, ownerId: createdById, agentId, key, name, ...tags, reviewMode },
+    data: {
+      projectId,
+      createdById,
+      ownerId: createdById,
+      agentId,
+      key,
+      name,
+      ...tags,
+      reviewMode:
+        reviewMode ??
+        (await tx.project.findUniqueOrThrow({ where: { id: projectId } })).startingMode,
+    },
   });
 }
 @Controller('projects/:projectId')
@@ -193,6 +208,16 @@ export class TasksController {
     const t = await this.task(p);
     const mine = !!(await this.mine(t.id, caller.id));
     const rows = t.versions.map((v) => taskRow(t, v));
+    const runs = grants(caller, p.projectId)['experiment.view']
+      ? await this.db.trial.findMany({
+          where: { projectId: p.projectId, taskVersion: { taskId: t.id }, runId: { not: null } },
+          distinct: ['runId', 'taskVersionId'],
+          select: {
+            taskVersionId: true,
+            run: { select: { id: true, number: true, experimentId: true } },
+          },
+        })
+      : [];
     const saved = await replies(this.db, p.projectId);
     const answers = !hidden(caller, p.projectId);
     const history: TaskHistory[] = [];
@@ -214,6 +239,11 @@ export class TasksController {
         };
       }
       history.push({
+        runs: runs.flatMap((r) =>
+          r.run && r.taskVersionId === v.id
+            ? [{ runId: r.run.id, number: r.run.number, experimentId: r.run.experimentId }]
+            : [],
+        ),
         ...show(t, v, caller, mine),
         savedById: v.savedById,
         startedFromId: v.startedFromId,
@@ -335,9 +365,17 @@ export class TasksController {
   @Get('task-versions/:versionId/validation')
   @Needs('task.view', projectInAddress)
   async validation(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
-    const v = (await this.version(p)).validation;
-    if (!v) return null;
-    const result = validationSchema.parse(v);
+    const version = await this.version(p);
+    const v = version.validation;
+    const memory =
+      Array.isArray(version.sessions) && version.sessions.length > 1
+        ? await memoryCheck(this.db, p.versionId)
+        : null;
+    if (!v && !memory?.trialIds?.length) return null;
+    const result = validationSchema.parse(
+      v ?? { versionId: p.versionId, state: 'waiting', checks: [] },
+    );
+    if (memory) result.checks.push(memory);
     if (hidden(caller, p.projectId)) for (const check of result.checks) check.grade = null;
     return {
       ...result,
@@ -366,6 +404,7 @@ export class TasksController {
       const t = await this.task({ ...p, taskId }, tx);
       const validation = await tx.taskValidation.findUnique({ where: { versionId } });
       if (
+        t.versions.find((v) => v.id === versionId)?.state?.state !== 'draft' ||
         t.reviewMode !== 'none' ||
         validation?.state !== 'passed' ||
         t.versions.some(
@@ -380,7 +419,21 @@ export class TasksController {
         },
         data: { state: 'replaced' },
       });
-      return tx.taskVersionState.update({ where: { versionId }, data: { state: 'not_reviewed' } });
+      return tx.taskVersionState.update({
+        where: { versionId },
+        data: {
+          state: 'not_reviewed',
+          review: {
+            state: 'not_reviewed',
+            label:
+              t.versions.find((v) => v.id === versionId)?.source === 'shipped'
+                ? 'came with the platform'
+                : 'not reviewed',
+            mode: 'none',
+            dismissed: [],
+          },
+        },
+      });
     });
   }
 }

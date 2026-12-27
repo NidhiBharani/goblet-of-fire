@@ -40,6 +40,10 @@ from contracts import (
     OtherTasksResult,
     PassRateInterval,
     PlannedComparison,
+    RunFiguresRequest,
+    RunFiguresResult,
+    RunMeasures,
+    RunTask,
     ScoredCount,
     SecondaryFigures,
     SharedMemory,
@@ -393,7 +397,7 @@ def _change(
 
 
 def _mean_pass_rate(
-    tasks: Sequence[Sequence[ComparedTrial]], request: ComparisonRequest
+    tasks: Sequence[Sequence[ComparedTrial]], request: ComparisonRequest | RunFiguresRequest
 ) -> MeanPassRate:
     """One config's pass rate over the tasks that have enough of its trials scored."""
     counts = [_count(trials, request) for trials in tasks]
@@ -441,7 +445,9 @@ def _variations(configs: Sequence[ConfigFigures]) -> list[GroupVariation]:
     return list(widest.values())
 
 
-def _count(trials: Sequence[ComparedTrial], request: ComparisonRequest) -> _Count:
+def _count(
+    trials: Sequence[ComparedTrial], request: ComparisonRequest | RunFiguresRequest
+) -> _Count:
     results = Counter(trial.result for trial in trials)
     awaiting = results["awaiting_diagnosis"]
     left_out = awaiting if request.awaiting_diagnosis == "leave_out" else 0
@@ -700,3 +706,28 @@ def _p_value(tasks: Sequence[TaskDifference], seed: int) -> float:
     random = _random(seed).for_test
     differences = np.array([[task.difference for task in tasks]])
     return float(permutation.p_values(differences, random)[0])
+
+
+def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
+    missing = {"not_scored"}
+    if request.awaiting_diagnosis == "leave_out":
+        missing.add("awaiting_diagnosis")
+
+    def measures(name: str, tasks: list[RunTask]) -> RunMeasures:
+        scored = [[t for t in task.trials if t.result not in missing] for task in tasks]
+        return RunMeasures(
+            id=name,
+            pass_rate=_mean_pass_rate([t.trials for t in tasks], request),
+            figures=secondary_figures.work_out(
+                scored, request.level, RESAMPLES, _random(request.seed).for_figures
+            ),
+        )
+
+    agents: dict[str, list[RunTask]] = {}
+    for task in request.tasks:
+        agents.setdefault(task.agent, []).append(task)
+    return RunFiguresResult(
+        overall=measures("overall", request.tasks),
+        by_agent=[measures(agent, tasks) for agent, tasks in agents.items()],
+        by_task=[measures(t.task, [t]) for t in request.tasks],
+    )
