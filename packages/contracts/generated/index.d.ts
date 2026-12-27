@@ -385,9 +385,6 @@ export interface ErrorEvent {
  * A task version's checks, and what a trial left behind for them to look at.
  */
 export interface GradeRequest {
-  /**
-   * @minItems 1
-   */
   checks: Check[];
   /**
    * Null when the trial ended without one.
@@ -400,6 +397,7 @@ export interface GradeRequest {
   starting_files?: StartingFile[];
   test_runs?: TestRun[];
   scoring?: Scoring;
+  rubric_result?: RubricResult | null;
 }
 /**
  * Passes when the file is there.
@@ -540,6 +538,21 @@ export interface Weighted {
   passMark: number;
   rubricWeight: number;
 }
+export interface RubricResult {
+  marks: JudgeMark[];
+  score: number;
+  pass_mark: number;
+  passed: boolean;
+  required_met: boolean;
+}
+export interface JudgeMark {
+  id: string;
+  met: boolean;
+  reason: string;
+  quote: string;
+  weight: number;
+  required: boolean;
+}
 /**
  * The grading service's answer to a grade request.
  */
@@ -547,8 +560,6 @@ export interface GradeResult {
   passed: boolean;
   /**
    * One for each check, in the order of the request.
-   *
-   * @minItems 1
    */
   checks: CheckResult[];
   score: number;
@@ -556,6 +567,7 @@ export interface GradeResult {
   parts: ScorePart[];
   scoring: Scoring1;
   test_runs: TestRun[];
+  rubric_result?: RubricResult | null;
 }
 /**
  * What one check found. It is shown to an Engineer, the expected value included, and never enters a container.
@@ -1906,3 +1918,33 @@ export declare function parseScoring(value: unknown): Scoring;
 export declare function isScorePart(value: unknown): value is ScorePart;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseScorePart(value: unknown): ScorePart;
+export declare function isCriterion(value: unknown): value is Criterion;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseCriterion(value: unknown): Criterion;
+export declare function isJudgeMark(value: unknown): value is JudgeMark;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeMark(value: unknown): JudgeMark;
+export declare function isRubricResult(value: unknown): value is RubricResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseRubricResult(value: unknown): RubricResult;
+export declare function isJudgeRequest(value: unknown): value is JudgeRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeRequest(value: unknown): JudgeRequest;
+export declare function isJudgeResult(value: unknown): value is JudgeResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeResult(value: unknown): JudgeResult;
+export declare function isLabelledMark(value: unknown): value is LabelledMark;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseLabelledMark(value: unknown): LabelledMark;
+export declare function isMarkedReply(value: unknown): value is MarkedReply;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMarkedReply(value: unknown): MarkedReply;
+export declare function isJudgeAgreementRequest(value: unknown): value is JudgeAgreementRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeAgreementRequest(value: unknown): JudgeAgreementRequest;
+export declare function isDisagreement(value: unknown): value is Disagreement;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseDisagreement(value: unknown): Disagreement;
+export declare function isJudgeAgreementResult(value: unknown): value is JudgeAgreementResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseJudgeAgreementResult(value: unknown): JudgeAgreementResult;

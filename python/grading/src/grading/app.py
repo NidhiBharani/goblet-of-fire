@@ -13,12 +13,16 @@ from contracts import (
     ComparisonResult,
     GradeRequest,
     GradeResult,
+    JudgeAgreementRequest,
+    JudgeAgreementResult,
+    JudgeRequest,
+    JudgeResult,
     SampleSizeRequest,
     SampleSizeResult,
     StatisticalCalibrationRequest,
     StatisticalCalibrationResult,
 )
-from grading import checks, comparison, comparison_faults, planner, statistical_calibration
+from grading import checks, comparison, comparison_faults, judge, planner, statistical_calibration
 
 
 class Health(BaseModel):
@@ -53,7 +57,21 @@ def health() -> Health:
 
 @app.post("/grade")
 def grade(request: GradeRequest) -> GradeResult:
+    if not request.checks and not request.rubric_result:
+        raise RequestValidationError(
+            [dict(loc=("body", "checks"), msg="Give a check or rubric.", type="missing")]
+        )
     return checks.grade(request)
+
+
+@app.post("/judge")
+def mark(request: JudgeRequest) -> JudgeResult:
+    return judge.judge(request)
+
+
+@app.post("/judge-agreement")
+def agreement(request: JudgeAgreementRequest) -> JudgeAgreementResult:
+    return judge.agreement(request)
 
 
 @app.post("/compare")
