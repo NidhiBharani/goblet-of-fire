@@ -1,85 +1,147 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { suggestionsSchema, suggestionSchema, diagnosisSchema } from '@goblet/api/failures';
-import { useSession, holds } from '../access/session';
-import { useAnswer } from '../api/use-answer';
-import { useAction } from '../api/use-action';
+import { diagnosisSchema, suggestionSchema, suggestionsSchema } from '@goblet/api/failures';
+import { computed, ref } from 'vue';
+import { RouterLink } from 'vue-router';
+import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
+import { useAnswer } from '../api/use-answer';
+import { showMoment } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
-import StateBadge from '../ui/StateBadge.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
-import { showMoment } from '../experiments/show-moment';
-import { inWords } from '../ui/words';
+import StateBadge from '../ui/StateBadge.vue';
+import { counted, inWords } from '../ui/words';
+
+/**
+ * Causes and fixes from what people found in like failures. Each is only an offer: the trial has no
+ * cause until a person accepts one, with a note of their own (ADR-0011).
+ */
 const props = defineProps<{ projectId: string; trialId: string }>();
 const emit = defineEmits<{ saved: [] }>();
 const session = useSession();
-const path = () => '/projects/' + props.projectId + '/trials/' + props.trialId + '/suggestions';
+const path = () => `/projects/${props.projectId}/trials/${props.trialId}/suggestions`;
 const { data, failure, readAgain } = useAnswer(path, suggestionsSchema);
+const mayAnswer = computed(() => holds(session.value, 'trial.label', props.projectId));
 const { busy, run, failure: problem } = useAction();
-const notes = ref<Record<string, string>>({});
-function respond(id: string, accept: boolean) {
+/** The one being answered, and how. */
+const answering = ref<{ id: string; accept: boolean }>();
+const note = ref('');
+function answer(id: string, accept: boolean) {
+  note.value = '';
+  answering.value = { id, accept };
+}
+function save() {
   return run(async () => {
+    if (!answering.value) return;
+    const { id, accept } = answering.value;
     const url = path() + '/' + encodeURIComponent(id);
-    const text = notes.value[id]?.trim();
-    if (accept) {
-      await callApi('POST', url + '/accept', { body: { note: text }, answer: diagnosisSchema });
-      emit('saved');
-    } else {
-      await callApi('POST', url + '/reject', { body: { reason: text }, answer: suggestionSchema });
-    }
+    if (accept)
+      await callApi('POST', url + '/accept', {
+        body: { note: note.value },
+        answer: diagnosisSchema,
+      });
+    else
+      await callApi('POST', url + '/reject', {
+        body: { reason: note.value },
+        answer: suggestionSchema,
+      });
+    answering.value = undefined;
     await readAgain();
+    if (accept) emit('saved');
   });
 }
 </script>
+
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure">Suggestions could not be read. {{ failure }}</ErrorNote>
   <AppCard v-else-if="data?.length" title="Suggested causes and fixes">
-    <p class="muted">Accepting records a diagnosis in your name. No fix runs automatically.</p>
-    <article v-for="s in data" :key="s.id" class="stack">
-      <div>
-        <StateBadge tone="neutral">{{
-          s.state === 'offered' ? 'Suggestion' : inWords(s.state)
-        }}</StateBadge>
-        <strong>{{ inWords(s.cause) }}</strong>
-      </div>
-      <p class="quoted">{{ s.fix }}</p>
-      <details>
-        <summary>Past diagnoses ({{ s.basedOn.length }})</summary>
-        <div v-for="past in s.basedOn" :key="past.trialId">
-          <RouterLink
-            class="link"
-            :to="{ name: 'trial', params: { projectId, trialId: past.trialId } }"
-            >{{ past.by }} · {{ showMoment(past.at) }}</RouterLink
+    <p class="muted">
+      From past diagnoses of like failures. Nothing changes until one is accepted.
+    </p>
+    <div class="rows">
+      <article v-for="s in data" :key="s.id" class="stack">
+        <div class="split">
+          <b>{{ inWords(s.cause) }}</b>
+          <StateBadge v-if="s.state === 'offered'" tone="neutral" sign="unsure"
+            >Suggestion</StateBadge
           >
-          <p class="quoted">{{ past.note }}</p>
+          <StateBadge v-else :tone="s.state === 'accepted' ? 'good' : 'neutral'">{{
+            inWords(s.state)
+          }}</StateBadge>
         </div>
-      </details>
-      <template v-if="s.state === 'offered' && holds(session, 'trial.label', projectId)">
-        <p v-if="s.cause === 'task' || s.cause === 'platform'" class="muted">
-          Accepting makes the trial Not scored.
-        </p>
-        <FormField label="Note for acceptance or reason for rejection" v-slot="{ field }">
-          <textarea v-bind="field" v-model="notes[s.id]" rows="2" maxlength="5000" />
-        </FormField>
-        <div class="page-actions">
-          <button
-            class="button"
-            :disabled="busy || !notes[s.id]?.trim()"
-            @click="respond(s.id, true)"
-          >
-            Accept suggestion
-          </button>
-          <button
-            class="button"
-            :disabled="busy || !notes[s.id]?.trim()"
-            @click="respond(s.id, false)"
-          >
-            Reject suggestion
-          </button>
-        </div>
-      </template>
-    </article>
-    <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+        <p class="fix">{{ s.fix }}</p>
+        <details>
+          <summary>{{ counted(s.basedOn.length, 'past diagnosis', 'past diagnoses') }}</summary>
+          <ul class="stack">
+            <li v-for="past in s.basedOn" :key="past.trialId">
+              <RouterLink
+                class="link"
+                :to="{ name: 'trial', params: { projectId, trialId: past.trialId } }"
+                >{{ past.by }}, {{ showMoment(past.at) }}</RouterLink
+              >
+              <p v-if="past.note !== s.fix">{{ past.note }}</p>
+            </li>
+          </ul>
+        </details>
+        <template v-if="s.state === 'offered' && mayAnswer">
+          <form v-if="answering?.id === s.id" class="stack" @submit.prevent="save">
+            <FormField
+              v-slot="{ field }"
+              :label="answering.accept ? 'Diagnosis note' : 'Reason for rejection'"
+              :hint="
+                !answering.accept
+                  ? undefined
+                  : s.cause === 'task' || s.cause === 'platform'
+                    ? 'Saves this cause in your name. The trial becomes Not scored.'
+                    : 'Saves this cause in your name. The trial still counts as a failure.'
+              "
+            >
+              <textarea v-bind="field" v-model.trim="note" rows="2" maxlength="5000" required />
+            </FormField>
+            <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+            <div class="page-actions">
+              <button class="button primary" :disabled="busy || !note">
+                {{ answering.accept ? 'Accept suggestion' : 'Reject suggestion' }}
+              </button>
+              <button class="button" type="button" @click="answering = undefined">Cancel</button>
+            </div>
+          </form>
+          <div v-else class="page-actions">
+            <button class="button" type="button" :disabled="busy" @click="answer(s.id, true)">
+              Accept
+            </button>
+            <button class="button" type="button" :disabled="busy" @click="answer(s.id, false)">
+              Reject
+            </button>
+          </div>
+        </template>
+      </article>
+    </div>
   </AppCard>
 </template>
+
+<style scoped>
+.rows {
+  overflow-wrap: anywhere;
+}
+
+.rows > :first-child {
+  padding-top: 0;
+}
+
+.rows > :last-child {
+  padding-bottom: 0;
+}
+
+.fix {
+  white-space: pre-line;
+}
+
+ul {
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+</style>

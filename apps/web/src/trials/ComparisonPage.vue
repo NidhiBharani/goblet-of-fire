@@ -1,49 +1,74 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
 import { trialComparisonSchema } from '@goblet/api/insight';
 import { parseTraceEvent } from '@goblet/contracts';
+import { computed } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import PageHead from '../ui/PageHead.vue';
-import LoadingState from '../ui/LoadingState.vue';
+import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import CodeBlock from '../ui/CodeBlock.vue';
+import ComparedOutputs from './ComparedOutputs.vue';
+import ComparedTrial from './ComparedTrial.vue';
+import { useParts } from './in-parts';
+import { showOffset } from './trace-figures';
 import TraceRow from './TraceRow.vue';
-import { trialResults } from './trial-results';
-import FileChanges from './FileChanges.vue';
-import ChangeTrials from './ChangeTrials.vue';
 
+/** Two trials of one task from different configs, lined up by step. Which two is in the address. */
 const props = defineProps<{ projectId: string }>();
 const route = useRoute();
 const root = computed(() => '/projects/' + props.projectId);
 const sides = ['left', 'right'] as const;
-const { data: pair, failure } = useAnswer(() => {
+const chosen = computed(() => sides.every((side) => typeof route.query[side] === 'string'));
+const address = computed(() => {
   const params = new URLSearchParams();
-  for (const key of sides) {
-    const value = route.query[key];
-    if (typeof value === 'string') params.set(key, value);
-  }
+  for (const side of sides) params.set(side, String(route.query[side]));
   return root.value + '/trial-comparison?' + params.toString();
-}, trialComparisonSchema);
-const first = computed(() => pair.value?.firstDifference);
-const columns = computed(() => {
-  const p = pair.value;
-  return p
-    ? sides.map((side) => {
-        const trial = p[side];
-        return {
-          side,
-          trial,
-          result: trial.result ? trialResults[trial.result] : null,
-          answer: trial.attempts.at(-1)?.output?.finalAnswer,
-        };
-      })
-    : [];
 });
+const { data: pair, failure } = useAnswer(() => address.value, trialComparisonSchema);
+
+const steps = computed(() => {
+  const both = pair.value;
+  if (!both) return [];
+  const starts = sides.map((side) =>
+    (both[side].attempts.at(-1)?.trace ?? []).reduce(
+      (first, event) => Math.min(first, Date.parse(parseTraceEvent(event).time)),
+      Infinity,
+    ),
+  );
+  return both.steps.map((step) => ({
+    ...step,
+    first:
+      both.firstDifference?.session === step.session && both.firstDifference.step === step.step,
+    // What comes before the first model call is the start of the session.
+    name:
+      step.step === 0
+        ? `Session ${String(step.session)} starts`
+        : `Session ${String(step.session)}, step ${String(step.step)}`,
+    events: sides.map((side, i) =>
+      step[side].map((raw) => {
+        const event = parseTraceEvent(raw);
+        return { event, offset: showOffset(Date.parse(event.time) - (starts[i] ?? 0)) };
+      }),
+    ),
+  }));
+});
+const PART = 20;
+const { added, complete } = useParts(() => Math.ceil(steps.value.length / PART));
+const first = computed(() => steps.value.find((step) => step.first));
+const names = computed((): [string, string] => {
+  const name = (side: 'left' | 'right') =>
+    pair.value ? `${pair.value[side].config.name}, trial ${String(pair.value[side].index)}` : '';
+  return [name('left'), name('right')];
+});
+function goToFirst() {
+  document.getElementById('first-difference')?.scrollIntoView({ block: 'center' });
+}
 </script>
+
 <template>
   <PageHead title="Trial comparison">
     <template #breadcrumb
@@ -57,97 +82,129 @@ const columns = computed(() => {
             query: { task: pair.left.task.versionId },
           }"
           >{{ pair.left.run.experiment.name }}</RouterLink
-        ></template
+        >
+        / {{ pair.left.task.name }}</template
       ></template
     >
-    <template v-if="pair"
-      >{{ pair.left.task.name }} ·
-      {{
-        first
-          ? 'First difference at session ' + first.session + ', step ' + first.step
-          : 'No difference in recorded steps'
-      }}</template
-    >
+    <span v-if="pair" class="muted">
+      <template v-if="first"
+        >The trials first differ at
+        <button class="link" type="button" :disabled="!complete" @click="goToFirst">
+          {{
+            first.step === 0
+              ? `the start of session ${String(first.session)}`
+              : first.name.toLowerCase()
+          }}</button>.</template
+      ><template v-else>No difference in what the agents did.</template>
+    </span>
   </PageHead>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <EmptyState v-if="!chosen" title="No trials chosen">
+    Open a task difference on an experiment’s results and choose Compare trials.
+  </EmptyState>
+  <ErrorNote v-else-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!pair" />
-  <AppCard v-else flush>
-    <DataTable fixed :min-width="680">
-      <thead>
-        <tr>
-          <th v-for="{ trial, result, side } in columns" :key="side" scope="col">
-            <div class="stack">
-              <div class="toolbar">
-                <RouterLink
-                  class="link"
-                  :to="{ name: 'trial', params: { projectId, trialId: trial.id } }"
-                  >{{ trial.config.name }} · Trial {{ trial.index }}</RouterLink
-                >
-                <StateBadge v-if="result" :tone="result.tone">{{ result.label }}</StateBadge>
-              </div>
-              <ChangeTrials
-                v-if="trial.run"
-                :address="root + '/experiments/' + trial.run.experiment.id"
-                :config="trial.config.versionId"
-                :task="trial.task.versionId"
+  <template v-else>
+    <AppCard title="Steps" flush>
+      <DataTable fixed :min-width="720" :aria-busy="!complete">
+        <thead>
+          <tr>
+            <th scope="col" class="step"><span class="hidden-text">Step</span></th>
+            <th v-for="side in sides" :key="side" scope="col">
+              <ComparedTrial
+                v-if="pair[side].run"
+                :project-id
+                :experiment-id="pair[side].run.experiment.id"
+                :trial="pair[side]"
                 :side
               />
-            </div>
-          </th>
-        </tr>
-      </thead>
-      <tbody v-for="step in pair.steps" :key="step.session + '/' + step.step">
-        <tr>
-          <th colspan="2" scope="rowgroup">
-            Session {{ step.session }}, step {{ step.step }}
-            <StateBadge
-              v-if="first?.session === step.session && first.step === step.step"
-              tone="warn"
-              >First difference</StateBadge
-            >
-            <span v-else-if="!step.same" class="muted"> · Different</span>
-          </th>
-        </tr>
-        <tr>
-          <td v-for="side in sides" :key="side">
-            <ol v-if="step[side].length">
-              <TraceRow
-                v-for="(event, index) in step[side]"
-                :key="index"
-                :event="parseTraceEvent(event)"
-                offset=""
-              />
-            </ol>
-            <span v-else class="muted">No events</span>
-          </td>
-        </tr>
-      </tbody>
-      <tbody>
-        <tr>
-          <th colspan="2" scope="rowgroup">Output</th>
-        </tr>
-        <tr>
-          <td v-for="{ side, answer } in columns" :key="side">
-            <CodeBlock v-if="answer != null" :text="answer" wrap /><span v-else class="muted"
-              >No final answer</span
-            >
-          </td>
-        </tr>
-        <tr>
-          <td v-for="side in sides" :key="side"><FileChanges :changes="pair.files[side]" /></td>
-        </tr>
-      </tbody>
-    </DataTable>
-  </AppCard>
+              <template v-else>{{ pair[side].config.name }}</template>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="step in steps.slice(0, added * PART)"
+            :id="step.first ? 'first-difference' : undefined"
+            :key="step.name"
+            :class="{ first: step.first }"
+          >
+            <th scope="row">
+              {{ step.name }}
+              <p v-if="step.first"><StateBadge tone="warn">First difference</StateBadge></p>
+              <p v-else class="muted">{{ step.same ? 'Same' : 'Different' }}</p>
+            </th>
+            <td v-for="(events, i) in step.events" :key="i">
+              <ol v-if="events.length">
+                <TraceRow
+                  v-for="({ event, offset }, index) in events"
+                  :key="index"
+                  :event
+                  :offset
+                  narrow
+                />
+              </ol>
+              <span v-else class="muted">No such step</span>
+            </td>
+          </tr>
+        </tbody>
+      </DataTable>
+    </AppCard>
+    <ComparedOutputs :pair :names />
+  </template>
 </template>
+
 <style scoped>
+.step {
+  width: 170px;
+}
+
+th,
+td {
+  vertical-align: top;
+}
+
+thead th {
+  padding: 10px 14px;
+  color: var(--text);
+  background: var(--quiet);
+}
+
+tbody :is(th, td) {
+  padding: 10px 14px;
+}
+
+tbody td {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+th + th,
+td {
+  border-left: 1px solid var(--border);
+}
+
+.first {
+  background: var(--warn-surface);
+}
+
+th p {
+  margin-top: 2px;
+}
+
 ol {
   margin: 0;
   padding: 0;
+  list-style: none;
 }
-td {
-  vertical-align: top;
-  overflow-wrap: anywhere;
-  white-space: normal;
+
+td > .muted {
+  display: block;
+  padding: 8px 0;
+}
+
+@media (max-width: 860px) {
+  .step {
+    width: 112px;
+  }
 }
 </style>

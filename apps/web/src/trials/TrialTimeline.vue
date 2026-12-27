@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { TrialAnswer } from '@goblet/api/trial';
 import type { TraceEvent } from '@goblet/contracts';
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import { counted } from '../ui/words';
+import { useParts } from './in-parts';
 import { callIdOf } from './trace-names';
 import TimelinePart from './TimelinePart.vue';
 
@@ -22,30 +23,12 @@ const start = computed(() =>
   props.trace.reduce((first, { time }) => Math.min(first, Date.parse(time)), Infinity),
 );
 
-/**
- * A trace can have thousands of events. Its rows are added a part at a time, so that the page opens and
- * answers at once, and all of them are in it a moment later: the browser's search, the keyboard and a
- * screen reader need every row, which virtual rows would take away.
- */
+/** A trace can have thousands of events, so its rows are added in parts. */
 const PART = 100;
-const added = ref(1);
 const parts = computed(() =>
   Array.from({ length: Math.ceil(props.trace.length / PART) }, (_, part) => part * PART),
 );
-const complete = computed(() => added.value >= parts.value.length);
-let timer: ReturnType<typeof setTimeout> | undefined;
-watch(
-  [added, complete],
-  () => {
-    clearTimeout(timer);
-    // A timer and not a frame: a page in the background has no frames, and is still complete.
-    if (!complete.value) timer = setTimeout(() => (added.value += 1));
-  },
-  { immediate: true, flush: 'post' },
-);
-onScopeDispose(() => {
-  clearTimeout(timer);
-});
+const { added, complete } = useParts(() => parts.value.length);
 
 /** Tool calls by number, from 1. Several can be going on at once, and each result names its own. */
 const callNumbers = computed(() => {
