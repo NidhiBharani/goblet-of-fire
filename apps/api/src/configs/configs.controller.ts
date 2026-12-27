@@ -61,6 +61,7 @@ export class ConfigsController {
         select: {
           id: true,
           number: true,
+          profileId: true,
           seedMemoryVersionId: true,
           profile: { select: { name: true } },
         },
@@ -115,6 +116,7 @@ export class ConfigsController {
       awaitingDiagnosis,
       profiles: profiles.map((p) => ({
         id: p.id,
+        profileId: p.profileId,
         name: p.profile.name,
         number: p.number,
         seeded: !!p.seedMemoryVersionId,
