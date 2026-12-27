@@ -69,6 +69,7 @@ export async function lockPlan(
       plannedComparisons: compared.length,
       seed,
       concurrentTrials: plan.execution.concurrentTrials,
+      ...(plan.execution.spendingCap && { spendingCap: plan.execution.spendingCap }),
     },
   });
 }

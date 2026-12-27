@@ -5,6 +5,8 @@ import { isId } from '../is-id.js';
 import { reasonOverLimit, ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { cancelTrials } from './experiment-trials.js';
 import { noSuchExperiment } from './no-such-experiment.js';
+import { spendingCapSchema, type SpendingCap } from './plan.js';
+import { readSpend } from './spend.js';
 import { pauseExperiment, resumeExperiment } from './run-state.js';
 
 /** An experiment can have many trials to cancel. */
@@ -57,6 +59,26 @@ export class ExperimentControls {
       await cancelTrials(transaction, id);
       await transaction.runEvent.create({ data: { experimentId: id, type: 'cancelled', byId } });
     });
+  }
+
+  async raiseCap(control: Control, to: SpendingCap): Promise<void> {
+    const { accountId: byId } = control;
+    await this.change(
+      control,
+      { from: started, verb: 'changed' },
+      async (transaction, id, experiment) => {
+        const from = spendingCapSchema.nullable().parse(experiment.spendingCap);
+        if (from && (from.unit !== to.unit || from.amount >= to.amount)) {
+          throw new ConflictException('Raise the spending cap in the same unit.');
+        }
+        const spend = await readSpend(transaction, id);
+        if (spend.reaches(to)) throw new ConflictException('Set a cap above the spend so far.');
+        await transaction.experiment.update({ where: { id }, data: { spendingCap: to } });
+        await transaction.runEvent.create({
+          data: { experimentId: id, type: 'spending_cap_changed', byId, change: { from, to } },
+        });
+      },
+    );
   }
 
   /** Sets how many trials run at once, at most, from the next start on. */

@@ -161,18 +161,21 @@ const routes: Record<string, Access> = {
   // The draft has not started, so there is nothing to control. control-experiment.test.ts tries them on
   // one that has.
   ...Object.fromEntries(
-    ['POST pause', 'POST resume', 'POST cancel', 'PUT concurrent-trials'].map((control) => {
-      const [method = '', name = ''] = control.split(' ');
-      return [
-        `${method} /api/projects/:projectId/experiments/:experimentId/${name}`,
-        {
-          permission: 'experiment.control',
-          at: inProject(({ experimentId }) => `experiments/${experimentId}/${name}`),
-          body: () => ({ concurrentTrials: 2 }),
-          refusedWith: 409,
-        },
-      ];
-    }),
+    ['POST pause', 'POST resume', 'POST cancel', 'PUT concurrent-trials', 'PUT spending-cap'].map(
+      (control) => {
+        const [method = '', name = ''] = control.split(' ');
+        return [
+          `${method} /api/projects/:projectId/experiments/:experimentId/${name}`,
+          {
+            permission: 'experiment.control',
+            at: inProject(({ experimentId }) => `experiments/${experimentId}/${name}`),
+            body: () =>
+              name === 'spending-cap' ? { unit: 'tokens', amount: 100 } : { concurrentTrials: 2 },
+            refusedWith: 409,
+          },
+        ];
+      },
+    ),
   ),
   'GET /api/projects/:projectId/experiments/:experimentId/run-events': {
     permission: 'experiment.view',

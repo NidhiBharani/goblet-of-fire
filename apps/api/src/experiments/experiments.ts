@@ -1,4 +1,3 @@
-import { estimatePlan } from './estimate.js';
 import { randomInt } from 'node:crypto';
 import {
   ConflictException,
@@ -27,10 +26,12 @@ import {
 } from './experiment.schema.js';
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
+import { estimatePlan } from './estimate.js';
+import { readSpend } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { emptyPlan, planSchema, spendingCapSchema, type Plan } from './plan.js';
 import type { RunEvent } from './run-event.schema.js';
 import { pauseReasons, readRunEvents } from './run-events.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
@@ -89,6 +90,7 @@ export class Experiments {
             seed: true,
             concurrentTrials: true,
             pauseReason: true,
+            spendingCap: true,
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
@@ -102,8 +104,16 @@ export class Experiments {
           },
         });
         if (!experiment) throw noSuchExperiment();
-        const { lockedAt, plannedComparisons, seed, runs, runEvents, pauseReason, ...rest } =
-          experiment;
+        const {
+          lockedAt,
+          plannedComparisons,
+          seed,
+          runs,
+          runEvents,
+          pauseReason,
+          spendingCap,
+          ...rest
+        } = experiment;
         const plan = planSchema.parse(experiment.plan);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
@@ -124,9 +134,11 @@ export class Experiments {
                 reason: pauseReasons[pauseReason],
               }
             : null;
+        const cap = spendingCapSchema.nullable().parse(spendingCap);
+        const budget = lock ? (await readSpend(transaction, id)).budget(cap) : null;
         const parts = await this.readParts(transaction, plan);
         const estimate = estimatePlan(plan, parts.configVersions);
-        return { ...rest, plan, review: reviewPlan(plan, parts), estimate, lock, pause };
+        return { ...rest, plan, review: reviewPlan(plan, parts), estimate, budget, lock, pause };
       },
       { isolationLevel: 'RepeatableRead' },
     );

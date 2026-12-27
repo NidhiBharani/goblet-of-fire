@@ -19,6 +19,7 @@ import {
 } from './experiment.schema.js';
 import { ExperimentControls } from './experiment-controls.js';
 import { Experiments } from './experiments.js';
+import { spendingCapSchema, type SpendingCap } from './plan.js';
 import type { RunEvent } from './run-event.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
@@ -130,6 +131,18 @@ export class ExperimentsController {
     @CurrentCaller() { id: accountId }: Caller,
   ): Promise<ExperimentAnswer> {
     await this.controls.cancel({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  @Put(':experimentId/spending-cap')
+  @Needs('experiment.control', experimentInAddress)
+  async raiseCap(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @Body({ schema: spendingCapSchema }) cap: SpendingCap,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.raiseCap({ projectId, experimentId, accountId }, cap);
     return this.experiments.read(projectId, experimentId);
   }
 

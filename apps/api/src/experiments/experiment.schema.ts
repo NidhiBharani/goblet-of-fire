@@ -1,9 +1,9 @@
-import { estimateSchema } from './estimate.js';
 import { z } from 'zod';
 import { configChangeSchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
-import { executionSchema, planSchema } from './plan.js';
+import { estimateSchema } from './estimate.js';
+import { executionSchema, planSchema, spendingCapSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
 import { pauseReasonSchema } from './run-event.schema.js';
 
@@ -89,6 +89,16 @@ export const experimentSchema = experimentSummarySchema.extend({
   plan: planSchema,
   review: planReviewSchema,
   estimate: estimateSchema.nullable(),
+  /** Since the lock, across all attempts, including those of trials still running. */
+  budget: z
+    .object({
+      cap: spendingCapSchema.nullable(),
+      tokens: z.number().nullable(),
+      costUsd: z.number().nullable(),
+      /** One at the cap, possibly more as trials already going finish. */
+      shareUsed: z.number().nullable(),
+    })
+    .nullable(),
   /** Null in a draft. */
   lock: lockSchema.nullable(),
   /** The most of its trials that run at once. Null in a draft. */
