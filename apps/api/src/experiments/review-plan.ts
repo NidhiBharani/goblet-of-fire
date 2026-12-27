@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { configParts, differencesBetween } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
-import type { Plan } from './plan.js';
+import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
+import type { TaskVersionSummary } from '../tasks/task.schema.js';
+import { findMisfits } from './find-misfits.js';
+import { MAIN_TASKS_FOR_A_VERDICT, type Plan } from './plan.js';
+import { offerPresets, presetOfferSchema, presetsNotHeld, type PresetParts } from './presets.js';
 import { reviewSettings, settingsReviewSchema, type PlannableTask } from './settings.js';
-
-/** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
-const MAIN_TASKS_FOR_A_VERDICT = 10;
 
 export const comparisonSchema = z.object({
   configVersionId: z.string(),
@@ -26,6 +27,8 @@ const readinessSchema = z.object({
 export type ReadinessItem = z.infer<typeof readinessSchema>;
 
 export const planReviewSchema = settingsReviewSchema.extend({
+  /** Every preset, with what pressing it would do. */
+  presets: z.array(presetOfferSchema),
   /** The baseline and the compared configs. */
   configCount: z.number(),
   mainTaskCount: z.number(),
@@ -41,11 +44,13 @@ export const planReviewSchema = settingsReviewSchema.extend({
 });
 export type PlanReview = z.infer<typeof planReviewSchema>;
 
-/** What a plan's ids stand for. It may hold more than the plan names. */
-export interface PlanParts {
-  configVersions: ConfigVersionAnswer[];
+/** What a plan's ids stand for, and all else in the project that a preset can pick. */
+export interface PlanParts extends PresetParts {
   agents: { id: string; name: string }[];
-  tasks: PlannableTask[];
+  /** Each at the version the plan names, or else at its newest. */
+  tasks: TaskVersionSummary[];
+  /** Null once the plan is locked: a later limit does not touch it. */
+  limits: LimitsInForce | null;
 }
 
 /**
@@ -58,21 +63,32 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   const mainTaskCount = plan.tasks.filter(({ main }) => main).length;
   const otherTaskCount = plan.tasks.length - mainTaskCount;
   const { main, other } = plan.trialsPerTask;
-  const readiness = checkReadiness(plan, parts, mainTaskCount);
+  const comparisons = comparePlanned(plan, parts.configVersions);
+  const readiness = [
+    ...checkReadiness(plan, parts, mainTaskCount),
+    ...presetsNotHeld(
+      plan.presets,
+      comparisons.map(({ differences }) => differences),
+    ).map((text) => ({ state: 'warning' as const, text })),
+  ];
   return {
     ...reviewSettings(plan, parts.tasks),
+    presets: offerPresets(plan, parts),
     configCount,
     mainTaskCount,
     eligibleAgentIds: eligibleAgents(plan, parts.tasks),
     otherTaskCount,
     trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
-    comparisons: comparePlanned(plan, parts.configVersions),
+    comparisons,
     readiness,
     ready: readiness.every(({ state }) => state !== 'missing'),
   };
 }
 
-export function eligibleAgents(plan: Plan, tasks: PlannableTask[]): string[] {
+export function eligibleAgents(
+  plan: Plan,
+  tasks: Pick<PlannableTask, 'versionId' | 'agent'>[],
+): string[] {
   const main = new Set(plan.tasks.filter((task) => task.main).map((task) => task.taskVersionId));
   const counts = new Map<string, number>();
   for (const { versionId, agent } of tasks) {
@@ -140,7 +156,20 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
     checkMainTasks(mainTaskCount),
+    ...misfitsOf(plan, parts).map((text) => item(false, '', text)),
   ];
+}
+
+function misfitsOf(plan: Plan, { configVersions, tasks, limits }: PlanParts): string[] {
+  if (limits === null) return [];
+  const planned = new Set([
+    plan.baselineId,
+    ...plan.compared.map(({ configVersionId }) => configVersionId),
+    ...plan.tasks.map(({ taskVersionId }) => taskVersionId),
+  ]);
+  return findMisfits({ configVersions, tasks }, limits)
+    .filter(({ versionId }) => planned.has(versionId))
+    .map(({ text }) => text);
 }
 
 function checkMainTasks(count: number): ReadinessItem {

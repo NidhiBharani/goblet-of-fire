@@ -101,6 +101,10 @@ const routes: Record<string, Access> = {
     permission: 'task.view',
     at: inProject(() => 'tasks'),
   },
+  'GET /api/projects/:projectId/task-versions': {
+    permission: 'task.view',
+    at: inProject(() => 'task-versions'),
+  },
   'GET /api/projects/:projectId/task-versions/:versionId': {
     permission: 'task.view',
     at: inProject(({ taskVersionId }) => `task-versions/${taskVersionId}`),
@@ -150,6 +154,15 @@ const routes: Record<string, Access> = {
     permission: 'experiment.run',
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
+  },
+  // This and the next also need `experiment.run`, which the same roles hold.
+  'GET /api/projects/:projectId/experiments/:experimentId/copy-preview': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/copy-preview`),
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/copies': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
   },
   // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
   // nobody can start it.

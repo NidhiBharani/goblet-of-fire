@@ -9,17 +9,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { parseComparisonResult } from '@goblet/contracts';
+import { readHarnessBuilds, readModelEntries } from '../configs/config-parts.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { reasonTooWide } from '../tasks/widest-policy.js';
+import { readTaskVersions } from '../tasks/task-versions.js';
 import {
   LARGEST_SEED,
+  LONGEST_NAME,
+  type Copy,
+  type CopyPreview,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -46,7 +50,11 @@ import type {
   Results,
   TaskResults,
 } from './results.schema.js';
-import { describeComparison, reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import { variableOf } from './presets.js';
+import { previewCopy } from './preview-copy.js';
+import { describeComparison, reviewPlan, type PlanReview } from './review-plan.js';
+import { tasksToPlan } from './settings.js';
+import { takeNewerTasks } from './take-newer-tasks.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -56,6 +64,7 @@ const summary = {
   id: true,
   name: true,
   state: true,
+  variable: true,
   owner: { select: { id: true, name: true } },
 } as const;
 
@@ -87,6 +96,50 @@ export class Experiments {
     });
   }
 
+  /** Says what a copy would hold and what has changed since, and makes nothing. */
+  async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
+    const { name, plan: stored } = await this.findExperiment(projectId, id);
+    const plan = planOfCopy(stored);
+    const [parts, limits] = await Promise.all([
+      readParts(this.database, projectId),
+      this.limits.read(),
+    ]);
+    return { name, ...previewCopy(plan, { ...parts, limits }) };
+  }
+
+  /**
+   * Makes a draft with the whole plan of an experiment, so that every part a plan gains is copied
+   * too. Only the hypothesis stays behind: a new experiment asks its own question.
+   */
+  async copy(
+    projectId: string,
+    id: string,
+    { newerTaskVersionIds }: Copy,
+    ownerId: string,
+  ): Promise<{ id: string }> {
+    const source = await this.findExperiment(projectId, id);
+    const plan = await takeNewerTasks(this.database, planOfCopy(source.plan), newerTaskVersionIds);
+    return this.database.experiment.create({
+      data: {
+        projectId,
+        name: nameOfCopy(source.name),
+        ownerId,
+        plan: toJson(plan),
+        variable: variableOf(plan.presets),
+        copiedFromId: source.id,
+      },
+      select: { id: true },
+    });
+  }
+
+  private async findExperiment(projectId: string, id: string): Promise<Experiment> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({ where: { id, projectId } })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    return experiment;
+  }
+
   async read(projectId: string, id: string): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     // The state and the counts are several queries, and must be of one moment.
@@ -100,6 +153,7 @@ export class Experiments {
             lockedAt: true,
             plannedComparisons: true,
             seed: true,
+            copiedFrom: { select: { id: true, name: true } },
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
@@ -120,20 +174,17 @@ export class Experiments {
                 groups: (await taskGroups(transaction, plan)).counts,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        const review = await this.review(transaction, projectId, plan, {
+          isLocked: lock !== null,
+        });
+        return { ...rest, plan, review, lock };
       },
       { isolationLevel: 'RepeatableRead' },
     );
   }
 
   async readTrials(projectId: string, id: string): Promise<ExperimentTrial[]> {
-    const experiment = isId(id)
-      ? await this.database.experiment.findUnique({
-          where: { id, projectId },
-          select: { id: true },
-        })
-      : null;
-    if (!experiment) throw noSuchExperiment();
+    await this.findExperiment(projectId, id);
     return readRunOrder(this.database, id);
   }
 
@@ -230,39 +281,17 @@ export class Experiments {
     return readStoredCalibration(experiment.statisticalCalibration);
   }
 
-  private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
-    return reviewPlan(plan, await this.readParts(database, plan));
-  }
-
-  private async readParts(
+  private async review(
     database: Prisma.TransactionClient,
-    { baselineId, compared, agentIds, tasks }: Plan,
-  ): Promise<PlanParts> {
-    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, storedTasks] = await Promise.all([
-      readConfigVersions(database, { id: { in: configVersionIds } }),
-      database.agent.findMany({
-        where: { id: { in: agentIds } },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
-      database.task.findMany({
-        where: { agentId: { in: agentIds } },
-        select: {
-          agentId: true,
-          versions: { select: { id: true }, orderBy: { number: 'desc' } },
-        },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
+    projectId: string,
+    plan: Plan,
+    { isLocked }: { isLocked: boolean },
+  ): Promise<PlanReview> {
+    const [{ taskVersions, ...parts }, limits] = await Promise.all([
+      readParts(database, projectId),
+      isLocked ? null : this.limits.read(database),
     ]);
-    const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
-    return {
-      configVersions,
-      agents,
-      tasks: storedTasks.flatMap(({ agentId, versions }) => {
-        const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
-        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
-      }),
-    };
+    return reviewPlan(plan, { ...parts, tasks: tasksToPlan(plan, taskVersions), limits });
   }
 
   /**
@@ -281,7 +310,11 @@ export class Experiments {
       const madeFrom = await saveConfigChanges(transaction, configChanges);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
-        data: { name, plan: toJson(withVersions(plan, madeFrom)) },
+        data: {
+          name,
+          plan: toJson(withVersions(plan, madeFrom)),
+          variable: variableOf(plan.presets),
+        },
       });
       if (count === 0) throw await this.reasonNotDraft(transaction, projectId, id);
     });
@@ -321,7 +354,7 @@ export class Experiments {
           throw new ConflictException('The run has already started.');
         }
         const plan = planSchema.parse(experiment.plan);
-        await this.checkReady(transaction, plan);
+        await this.checkReady(transaction, projectId, plan);
         await lockPlan(transaction, {
           projectId,
           experimentId: id,
@@ -336,21 +369,18 @@ export class Experiments {
     return this.read(projectId, id);
   }
 
-  private async checkReady(database: Prisma.TransactionClient, plan: Plan): Promise<void> {
-    const { ready, readiness, trialCount } = await this.review(database, plan);
+  private async checkReady(
+    database: Prisma.TransactionClient,
+    projectId: string,
+    plan: Plan,
+  ): Promise<void> {
+    const { ready, readiness, trialCount } = await this.review(database, projectId, plan, {
+      isLocked: false,
+    });
     const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
-    const taskVersions = await database.taskVersion.findMany({
-      where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
-      include: { task: true },
-    });
-    const tooWide = taskVersions.flatMap(({ task, networkPolicy }) => {
-      const reason = reasonTooWide(networkPolicy, this.settings.widestNetworkPolicy);
-      return reason === undefined ? [] : [`${task.name} ${reason}`];
-    });
-    if (ready && tooWide.length === 0 && trialCount <= MOST_TRIALS) return;
+    if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...missing.map((text) => `${text}.`),
-      ...tooWide,
       ...(trialCount > MOST_TRIALS
         ? [
             `It has ${trialCount.toLocaleString('en')} trials, and at most ${MOST_TRIALS.toLocaleString('en')} can start at once.`,
@@ -365,8 +395,35 @@ export class Experiments {
   }
 }
 
+/** All that a plan of a project can name, with every version of every task. */
+async function readParts(database: Prisma.TransactionClient, projectId: string) {
+  const [configVersions, harnessBuilds, modelEntries, agents, taskVersions] = await Promise.all([
+    readConfigVersions(database, { config: { projectId } }),
+    readHarnessBuilds(database),
+    readModelEntries(database),
+    database.agent.findMany({
+      where: { projectId },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    }),
+    readTaskVersions(database, { task: { projectId } }),
+  ]);
+  return { configVersions, harnessBuilds, modelEntries, agents, taskVersions };
+}
+
 function noSuchExperiment(): NotFoundException {
   return new NotFoundException('This project has no such experiment.');
+}
+
+/** The preview and the copy carry the same setup, without the source's hypothesis. */
+function planOfCopy(stored: Experiment['plan']): Plan {
+  return { ...planSchema.parse(stored), hypothesis: '' };
+}
+
+/** The end of a name that would be too long is left out, whole characters at a time. */
+function nameOfCopy(name: string): string {
+  const characters = Array.from(`Copy of ${name}`);
+  while (characters.join('').length > LONGEST_NAME) characters.pop();
+  return characters.join('').trim();
 }
 
 /** The plan with each config version that a new one was made from replaced by it. */
