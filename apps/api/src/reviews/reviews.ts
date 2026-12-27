@@ -1,0 +1,207 @@
+import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
+import { toJson } from '../database/to-json.js';
+import { Emails } from '../email/emails.js';
+import type { Prisma, TaskReview, TaskVersion } from '../generated/prisma/client.js';
+import { isId } from '../is-id.js';
+import { lockTask, readContent } from '../tasks/versions.js';
+import { changes, undecided } from './checks.js';
+import { versionLabel } from './labels.js';
+import {
+  recordSchema,
+  type ReviewRecord,
+  type ReviewSummary,
+  type ReviewDetail,
+  type Reviewers,
+} from './review.schema.js';
+
+export type Db = Prisma.TransactionClient;
+export type Address = { projectId: string; reviewId: string };
+export async function eligible(
+  db: Db,
+  projectId: string,
+  v: TaskVersion,
+  authorId = v.authorId,
+): Promise<Reviewers> {
+  const reviewers = await db.account.findMany({
+    where: {
+      deactivatedAt: null,
+      emailConfirmedAt: { not: null },
+      id: { notIn: [v.authorId, v.savedById ?? v.authorId, authorId] },
+      OR: [{ admin: true }, { roles: { some: { projectId, role: 'reviewer' } } }],
+    },
+    select: { id: true, name: true },
+    orderBy: { name: 'asc' },
+  });
+  return { reviewers, message: reviewers.length ? null : 'Ask an admin to add another reviewer.' };
+}
+export async function choose(
+  db: Db,
+  projectId: string,
+  v: TaskVersion,
+  authorId: string,
+  id?: string | null,
+) {
+  const { reviewers, message } = await eligible(db, projectId, v, authorId);
+  if (!id || !reviewers.some((p) => p.id === id))
+    throw new ConflictException(
+      message ?? 'Choose an eligible reviewer who did not edit this version.',
+    );
+  return id;
+}
+export async function notify(db: Db, url: string, r: TaskReview, id: string, intro: string) {
+  const { email } = await db.account.findUniqueOrThrow({ where: { id }, select: { email: true } });
+  const link = new URL('/projects/' + r.projectId + '/reviews/' + r.id, url);
+  await Emails.queue(db, {
+    projectId: r.projectId,
+    to: email,
+    kind: r.authorId === id ? 'review_outcome' : 'review_request',
+    intro,
+    text: link.href,
+  });
+}
+export async function findReview(db: Db, { projectId, reviewId: id }: Address, lock = false) {
+  const row = isId(id) && (await db.taskReview.findUnique({ where: { id, projectId } }));
+  if (!row) throw new NotFoundException();
+  if (!lock) return row;
+  await lockTask(db, row.taskId);
+  return db.taskReview.findUniqueOrThrow({ where: { id } });
+}
+async function person(db: Db, id: string) {
+  return (await db.account.findUniqueOrThrow({ where: { id }, select: { name: true } })).name;
+}
+export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<ReviewSummary> {
+  const { task, number } = await db.taskVersion.findUniqueOrThrow({
+    where: { id: r.versionId },
+    select: { number: true, task: { select: { key: true, name: true } } },
+  });
+  const {
+    id,
+    versionId,
+    taskId,
+    authorId,
+    reviewerId,
+    state,
+    mode,
+    outcome,
+    createdAt,
+    updatedAt,
+  } = r;
+  return {
+    id,
+    versionId,
+    taskId,
+    authorId,
+    reviewerId,
+    state,
+    mode,
+    outcome,
+    number,
+    ...task,
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
+    author: await person(db, authorId),
+    reviewer: reviewerId ? await person(db, reviewerId) : null,
+    mine: reviewerId === caller.id,
+  };
+}
+export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<ReviewDetail> {
+  const v = await db.taskVersion.findUniqueOrThrow({
+    where: { id: r.versionId },
+    include: { state: true },
+  });
+  const hidden = !(
+    platformGrants(caller)['answer.view'] ?? projectGrants(caller, r.projectId)['answer.view']
+  );
+  const record = recordSchema.parse(hidden ? {} : r.record);
+  const prior =
+    !hidden && r.previousId
+      ? await db.taskVersion.findUniqueOrThrow({ where: { id: r.previousId } })
+      : null;
+  return {
+    ...(await summary(db, r, caller)),
+    ...record,
+    review: versionLabel(v.source, r.mode, v.state),
+    previousId: r.previousId,
+    changes: prior ? changes(prior, v) : [],
+    answersHidden: hidden,
+    ...(hidden ? {} : { task: readContent(v) }),
+    undecided: hidden || r.mode === 'ai_only' ? [] : undecided(record),
+  };
+}
+export function author(r: TaskReview, caller: Caller) {
+  if (r.authorId !== caller.id && !caller.admin) throw new ForbiddenException();
+}
+export function open(r: TaskReview, caller: Caller) {
+  if (r.reviewerId !== caller.id || r.authorId === caller.id) throw new ForbiddenException();
+  if (r.state !== 'open') throw new ConflictException('This review is ' + r.state + '.');
+}
+export function reset(record: ReviewRecord) {
+  record.answers = [...record.carried];
+  record.findings = record.findings
+    .filter((f) => f.source !== 'reviewer')
+    .map((f) => ({
+      id: f.id,
+      check: f.check,
+      source: f.source,
+      reason: f.reason,
+      suggestion: f.suggestion,
+      decision: null,
+    }));
+  record.declineReason = null;
+}
+/** All state changes hold the task lock, including the orchestrator's last step. */
+export async function persist(db: Db, r: TaskReview, record: ReviewRecord) {
+  return db.taskReview.update({
+    where: { id: r.id },
+    data: { reviewerId: r.reviewerId, state: r.state, outcome: r.outcome, record: toJson(record) },
+  });
+}
+export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, state: string) {
+  let label = 'review not finished';
+  const dismissed = record.findings.flatMap((f) =>
+    f.decision === 'dismiss' && f.decisionReason
+      ? [{ finding: f.reason, reason: f.decisionReason }]
+      : [],
+  );
+  if (state === 'accepted') {
+    const approval = r.reviewerId ? 'approved by ' + (await person(db, r.reviewerId)) : '';
+    label = [
+      r.mode !== 'human_only' ? 'checked by AI' : '',
+      approval,
+      dismissed.length
+        ? String(dismissed.length) +
+          ' issue' +
+          (dismissed.length === 1 ? '' : 's') +
+          ' dismissed by the author'
+        : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    const { number } = await db.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
+    const active = { version: { taskId: r.taskId }, state: { in: ['accepted', 'not_reviewed'] } };
+    if (
+      await db.taskVersionState.findFirst({
+        where: { ...active, version: { taskId: r.taskId, number: { gt: number } } },
+      })
+    )
+      state = 'replaced';
+    else await db.taskVersionState.updateMany({ where: active, data: { state: 'replaced' } });
+  }
+  await db.taskVersionState.update({
+    where: { versionId: r.versionId },
+    data: { state, review: { state, mode: r.mode, label, dismissed, reviewId: r.id } },
+  });
+}
+export async function finish(db: Db, url: string, r: TaskReview, record: ReviewRecord) {
+  const missing = undecided(record);
+  if (r.mode !== 'ai_only' && missing.length)
+    throw new ConflictException({ message: 'Decide on ' + missing.join(', '), undecided: missing });
+  const change =
+    record.answers.some((a) => a.decision === 'change') ||
+    record.findings.some((f) => f.decision === 'change' || !f.decision);
+  r.state = 'finished';
+  r.outcome = change ? 'changes_requested' : 'accepted';
+  await publishState(db, r, record, r.outcome);
+  await notify(db, url, r, r.authorId, change ? 'Changes requested.' : 'Task version accepted.');
+}

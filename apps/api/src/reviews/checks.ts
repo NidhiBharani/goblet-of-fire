@@ -1,0 +1,188 @@
+import { randomUUID } from 'node:crypto';
+import { isGradeResult } from '@goblet/contracts';
+import { ConflictException } from '@nestjs/common';
+import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
+import { validationSchema, versionContent, type VersionContent } from '../tasks/task.schema.js';
+import { partsOfTask, readContent, snapshot } from '../tasks/versions.js';
+import { taskParts } from '../trail/trail.schema.js';
+import { consistencySchema } from './label.schema.js';
+import {
+  checks,
+  recordSchema,
+  type Evidence,
+  type Finding,
+  type ReviewRecord,
+} from './review.schema.js';
+
+const looksAt = {
+  prompt: ['question', 'answer'],
+  scoring: ['criteria', 'checks', 'reasoning'],
+  alignment: ['question', 'criteria', 'checks'],
+};
+export function changes(previous: TaskVersion, current: TaskVersion) {
+  const before = readContent(previous),
+    after = readContent(current);
+  const old = snapshot(before).partHashes,
+    next = snapshot(after).partHashes;
+  return taskParts
+    .filter((p) => old[p] !== next[p])
+    .map((part) => ({ part, old: partsOfTask(before)[part], new: partsOfTask(after)[part] }));
+}
+export async function carry(
+  db: Prisma.TransactionClient,
+  previous: TaskVersion,
+  version: TaskVersion,
+  record: ReviewRecord,
+) {
+  const earlier = await db.taskReview.findFirst({
+    where: { versionId: previous.id, outcome: 'accepted' },
+  });
+  if (!earlier) return;
+  const diff = changes(previous, version);
+  const prior = recordSchema.parse(earlier.record);
+  for (const check of checks) {
+    if (diff.some((d) => looksAt[check].includes(d.part))) continue;
+    const answer = prior.answers.find((a) => a.check === check);
+    if (answer?.decision === 'keep')
+      record.carried.push({ ...answer, fromVersion: previous.number, fromVersionId: previous.id });
+    if (check === 'alignment') {
+      record.links = prior.links;
+      record.requests = prior.requests;
+    }
+  }
+  record.answers = [...record.carried];
+}
+export function undecided(record: ReviewRecord) {
+  return [
+    ...checks.filter((check) => !record.answers.some((a) => a.check === check)),
+    ...record.findings.filter((f) => !f.decision).map((f) => f.id + ' ' + f.reason),
+  ];
+}
+function flag(check: Finding['check'], reason: string): Finding {
+  return { id: randomUUID(), source: 'platform', check, reason, suggestion: null, decision: null };
+}
+export function rubricProblems(c: VersionContent) {
+  return c.criteria.flatMap((x) =>
+    !x.passExample.trim() && !x.failExample.trim() ? [x.id + ' has no example.'] : [],
+  );
+}
+export async function scoring(db: Prisma.TransactionClient, versionId: string, c: VersionContent) {
+  const issues = rubricProblems(c);
+  if (c.criteria.length) {
+    const tests = await db.rubricTest.findMany({
+      where: { versionId, state: 'completed' },
+      select: { consistency: true },
+    });
+    const inconsistent = new Set(
+      tests.flatMap((t) => consistencySchema.parse(t.consistency).inconsistent),
+    );
+    for (const id of inconsistent) issues.push(id + ' was marked both ways on the same reply.');
+  } else {
+    const validation = validationSchema.parse(
+      await db.taskValidation.findUnique({ where: { versionId } }),
+    );
+    const trials = await db.trialScore.findMany({
+      where: { taskVersionId: versionId },
+      select: { grade: true },
+    });
+    const results = [...validation.checks, ...trials].flatMap((r) =>
+      isGradeResult(r.grade) ? r.grade.checks : [],
+    );
+    for (const { name } of c.checks) {
+      const outcomes = results.filter((r) => r.name === name).map((r) => r.outcome);
+      for (const outcome of ['passed', 'failed'] as const)
+        if (!outcomes.includes(outcome))
+          issues.push(name + ' has never ' + outcome + ' in validation or a trial.');
+    }
+  }
+  return issues.map((reason) => flag('scoring', reason));
+}
+export function alignment(c: VersionContent, record: ReviewRecord, input?: Evidence) {
+  const prompts = c.sessions.map((s) => s.prompt);
+  const targets = [
+    ...c.criteria.map((x) => ({ kind: 'criterion' as const, id: x.id, words: x.text })),
+    ...c.checks.map((x) => ({ kind: 'check' as const, id: x.name, words: x.name })),
+  ];
+  const files = c.startingFiles.filter((f) => prompts.some((p) => p.includes(f.path)));
+  function appears(q: Evidence['requests'][number]) {
+    return q.file === null
+      ? prompts.some((p) => p.includes(q.words))
+      : files.some((f) => f.path === q.file && f.content.includes(q.words));
+  }
+  const inferred = targets.flatMap((t) => {
+    if (prompts.some((p) => p.includes(t.words))) return [{ ...t, file: null }];
+    const file = files.find((f) => f.content.includes(t.words));
+    return file ? [{ ...t, file: file.path }] : [];
+  });
+  const requests = prompts.flatMap((prompt) =>
+    prompt
+      .split(/(?:[.!?;]\s+|\n+|\s+and\s+)/i)
+      .map((s) => s.replace(/\[canned-model: [^\]]+\]/g, '').trim())
+      .filter(Boolean)
+      .map((words) => ({ file: null, words })),
+  );
+  const proposed =
+    input ??
+    (record.links.length || record.requests.length ? record : { links: inferred, requests });
+  record.links = proposed.links.filter(
+    (l) => appears(l) && targets.some((t) => t.kind === l.kind && t.id === l.id),
+  );
+  record.requests = proposed.requests.filter(appears);
+  if (!record.requests.length) record.requests = requests;
+  record.findings = record.findings.filter(
+    (f) => f.source !== 'platform' || f.check !== 'alignment',
+  );
+  for (const t of targets)
+    if (!record.links.some((l) => l.id === t.id && l.kind === t.kind))
+      record.findings.push(
+        flag('alignment', t.kind + ' ' + t.id + ' has no verified link to the question.'),
+      );
+  for (const q of record.requests)
+    if (
+      !record.links.some(
+        (l) => l.file === q.file && (q.words.includes(l.words) || l.words.includes(q.words)),
+      )
+    )
+      record.findings.push(
+        flag(
+          'alignment',
+          'No grader scores “' + q.words + '”' + (q.file ? ' in ' + q.file : '') + '.',
+        ),
+      );
+}
+export function applyChange(content: unknown, s: NonNullable<Finding['suggestion']>) {
+  const parts = partsOfTask(versionContent.parse(content));
+  let matches = 0;
+  function replace(v: unknown): unknown {
+    if (typeof v === 'string' && s.old && v.includes(s.old)) {
+      matches += v.split(s.old).length - 1;
+      return v.replace(s.old, () => s.new);
+    }
+    if (Array.isArray(v)) return v.map(replace);
+    if (v && typeof v === 'object')
+      return Object.fromEntries(Object.entries(v).map(([k, value]) => [k, replace(value)]));
+    return v;
+  }
+  const value = parts[s.part];
+  let updated: unknown;
+  if (typeof value !== 'string' && JSON.stringify(value) === s.old) {
+    try {
+      updated = JSON.parse(s.new);
+      matches = 1;
+    } catch {
+      throw new ConflictException('The replacement must be valid JSON.');
+    }
+  } else updated = replace(value);
+  if (matches !== 1)
+    throw new ConflictException('The suggestion needs one exact match in the draft.');
+  const next = { ...parts, [s.part]: updated };
+  const parsed = versionContent.safeParse({
+    ...next.question,
+    answer: next.answer,
+    reasoning: next.reasoning,
+    ...next.criteria,
+    checks: next.checks,
+  });
+  if (!parsed.success) throw new ConflictException('The suggested change needs editing.');
+  return parsed.data;
+}

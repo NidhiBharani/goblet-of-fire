@@ -37,19 +37,17 @@ async function save(task: string, input: object, basedOnVersionId: string | null
   return { versionId, version: base + '/task-versions/' + versionId };
 }
 async function create(key: string, reviewMode?: string, input: object = content) {
-  const { taskId } = z
-    .object({ taskId: z.string() })
-    .parse(
-      (
-        await admin.call('POST', base + '/tasks', {
-          key,
-          name: key,
-          agentId,
-          tags: { focus: 'Totals', measures: 'control' },
-          reviewMode,
-        })
-      ).body,
-    );
+  const { taskId } = z.object({ taskId: z.string() }).parse(
+    (
+      await admin.call('POST', base + '/tasks', {
+        key,
+        name: key,
+        agentId,
+        tags: { focus: 'Totals', measures: 'control' },
+        reviewMode,
+      })
+    ).body,
+  );
   const task = base + '/tasks/' + taskId;
   return { task, taskId, ...(await save(task, input)) };
 }
@@ -117,4 +115,156 @@ test('project defaults, mode changes and lock-time policy stay visible after a p
     );
     expect(parsed.limitations.some((s) => s.includes('review not finished'))).toBe(mode === 'warn');
   }
+});
+async function send(version: string, reviewerId?: string) {
+  const response = await admin.call('POST', version + '/reviews', { reviewerId });
+  expect(response.status).toBe(201);
+  return base + '/reviews/' + id.parse(response.body).id;
+}
+const keep = { decision: 'keep' };
+const change = {
+  decision: 'change',
+  reason: 'Specify units',
+  suggestion: { part: 'question', old: 'Give 42', new: 'Give 42 dollars' },
+};
+async function approve(person: Visitor, path: string) {
+  for (const check of ['prompt', 'scoring', 'alignment'])
+    expect((await person.call('PUT', path + '/answers/' + check, keep)).status).toBe(200);
+  return person.call('POST', path + '/finish');
+}
+test('human review excludes the saver, requires answers, carries only unaffected checks and never calls AI', async () => {
+  const reviewer = await platform.reviewer();
+  const { task, version, versionId } = await create('HUMAN', 'human_only');
+  const reviewerId = await reviewerFor(task);
+  expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
+  await validate(version);
+  const { authorId } = z
+    .object({ authorId: z.string() })
+    .parse((await admin.call('GET', version)).body);
+  expect((await admin.call('POST', version + '/reviews', { reviewerId: authorId })).status).toBe(
+    409,
+  );
+  const path = await send(version, reviewerId);
+  const mine = z.array(id).parse((await reviewer.call('GET', base + '/reviews')).body);
+  expect(mine.some((r) => path.endsWith(r.id))).toBe(true);
+  expect((await reviewer.call('GET', path)).body).toMatchObject({
+    state: 'open',
+    ai: null,
+    links: [{ words: 'Give 42' }],
+    findings: [],
+    task: { answer: { finalAnswer: '42' } },
+  });
+  expect((await platform.engineer.call('GET', path)).body).not.toHaveProperty('task');
+  expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
+    undecided: ['prompt', 'scoring', 'alignment'],
+  });
+  expect(
+    (await reviewer.call('PUT', path + '/answers/prompt', { decision: 'change' })).status,
+  ).toBe(400);
+  expect(
+    (await reviewer.call('POST', base + '/rubric-tries', { versionId, reply: '42' })).status,
+  ).toBe(403);
+  expect((await approve(reviewer, path)).body).toMatchObject({
+    outcome: 'accepted',
+    review: { label: 'approved by Reviewer' },
+  });
+  await policy('record');
+  expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
+  const next = await save(task, { ...content, reasoning: 'Use dollars' }, versionId);
+  await validate(next.version);
+  const second = await send(next.version, reviewerId);
+  expect((await reviewer.call('GET', second)).body).toMatchObject({
+    changes: [{ part: 'reasoning', old: '', new: 'Use dollars' }],
+    answers: [
+      { check: 'prompt', fromVersion: 1 },
+      { check: 'alignment', fromVersion: 1 },
+    ],
+    undecided: ['scoring'],
+  });
+  expect((await admin.call('GET', next.version)).body).toMatchObject({ inUseVersionId: versionId });
+  await reviewer.call('PUT', second + '/answers/scoring', keep);
+  expect((await reviewer.call('POST', second + '/finish')).body).toMatchObject({
+    outcome: 'accepted',
+  });
+  expect((await admin.call('GET', version)).body).toMatchObject({
+    state: 'replaced',
+    review: { label: 'approved by Reviewer' },
+    inUseVersionId: next.versionId,
+  });
+});
+test('withdrawal, decline, reassignment, email and a requested change with discussion', async () => {
+  const reviewer = await platform.reviewer();
+  const { task, version } = await create('REASSIGN', 'human_only');
+  await validate(version);
+  const reviewerId = await reviewerFor(task);
+  const first = await send(version, reviewerId);
+  await admin.call('POST', first + '/withdraw');
+  expect(
+    JSON.stringify((await reviewer.call('PUT', first + '/answers/prompt', keep)).body),
+  ).toContain('withdrawn');
+  const path = await send(version, reviewerId);
+  await reviewer.call('PUT', path + '/answers/prompt', keep);
+  expect((await reviewer.call('POST', path + '/decline', { reason: ' ' })).status).toBe(400);
+  expect((await reviewer.call('POST', path + '/decline', { reason: 'Away' })).body).toMatchObject({
+    state: 'declined',
+  });
+  const accounts = z
+    .array(id.extend({ email: z.string() }))
+    .parse((await admin.call('GET', '/api/accounts')).body);
+  const other = accounts.find((p) => p.email === 'engineer@test.example')?.id ?? '';
+  await admin.call('PUT', base + '/people/' + other, { roles: ['engineer', 'reviewer'] });
+  expect((await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body).toMatchObject({
+    answers: [],
+    state: 'open',
+  });
+  expect((await reviewer.call('POST', path + '/finish')).status).toBe(403);
+  expect(
+    (await platform.engineer.call('POST', path + '/findings', { ...change, check: 'prompt' }))
+      .status,
+  ).toBe(201);
+  expect((await approve(platform.engineer, path)).body).toMatchObject({
+    outcome: 'changes_requested',
+    findings: [{ ...change, source: 'reviewer' }],
+  });
+  expect(
+    (await admin.call('POST', path + '/messages', { message: 'Which currency?' })).body,
+  ).toMatchObject({ messages: [{ message: 'Which currency?' }] });
+  const mail = z
+    .array(z.object({ kind: z.string(), to: z.string() }))
+    .parse((await admin.call('GET', '/api/emails')).body);
+  expect(
+    mail.filter((m) => m.kind === 'review_request' && m.to === 'reviewer@test.example').length,
+  ).toBeGreaterThanOrEqual(3);
+  expect(mail.some((m) => m.kind === 'review_request' && m.to === 'engineer@test.example')).toBe(
+    true,
+  );
+  expect(mail.some((m) => m.kind === 'review_outcome')).toBe(true);
+  await admin.call('PUT', base + '/people/' + other, { roles: ['engineer'] });
+});
+test('checks that never fail and unverifiable file links are findings alongside unscored requests', async () => {
+  const { task, version } = await create('LINKS', 'human_only', {
+    ...content,
+    sessions: [{ prompt: 'Use policy.md and provide a date' }],
+    startingFiles: [{ path: 'policy.md', content: 'Give 42' }],
+    checks: [...content.checks, { name: 'Policy exists', type: 'file_exists', path: 'policy.md' }],
+  });
+  await validate(version);
+  const result = await admin.call('POST', version + '/reviews', {
+    reviewerId: await reviewerFor(task),
+    evidence: {
+      links: [
+        { id: 'Give 42', kind: 'check', file: 'policy.md', words: 'Give 42' },
+        { id: 'Policy exists', kind: 'check', file: 'policy.md', words: 'Invented' },
+      ],
+      requests: [{ words: 'provide a date' }],
+    },
+  });
+  expect(result.body).toMatchObject({
+    links: [{ file: 'policy.md', words: 'Give 42' }],
+    findings: [
+      { check: 'scoring', reason: 'Policy exists has never failed in validation or a trial.' },
+      { check: 'alignment' },
+      { check: 'alignment', reason: 'No grader scores “provide a date”.' },
+    ],
+  });
 });
