@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
@@ -47,6 +48,7 @@ export class Trials {
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
   async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
+    await admitSpend(this.database, projectId);
     const terms = await this.checkVersions(projectId, versions);
     const { id } = await this.plan(projectId, versions, startedById, terms);
     try {

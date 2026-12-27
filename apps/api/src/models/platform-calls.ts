@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { BadGatewayException, BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { parseTraceEvent } from '@goblet/contracts';
 import { z } from 'zod';
@@ -23,6 +24,7 @@ export class PlatformCalls {
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
   async callModel({ purpose, modelEntryId, projectId, request }: PlatformCall) {
+    await admitSpend(this.database, projectId);
     const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
     if (model?.state !== 'approved') throw new BadRequestException('Choose an approved model.');
     const link = await controlLink(this.database, this.settings);

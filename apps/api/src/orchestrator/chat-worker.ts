@@ -1,3 +1,4 @@
+import { budgetMessage, exhausted } from '../experiments/project-budget.js';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { parseTrialSpec, type TraceEvent, type TrialOutput } from '@goblet/contracts';
@@ -112,6 +113,13 @@ export class ChatWorker implements OnApplicationBootstrap {
         const reply = await this.pending(id);
         if (!reply) throw new Error('Missing reply');
         // A replay is admitted once, for its first reply. Each later one is a new spend.
+        if (await exhausted(this.db, chat.projectId)) {
+          await this.db.chat.updateMany({
+            where: { id, state: 'replying' },
+            data: { state: 'ended', reason: budgetMessage },
+          });
+          break;
+        }
         if (replaying && reached(await limits(this.db, chat.agentId))) {
           await this.db.chat.updateMany({
             where: { id, state: 'replying' },

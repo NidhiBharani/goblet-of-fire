@@ -48,3 +48,16 @@ export const experimentProgressSchema = z.object({
   remainingMs: z.number().nullable(),
 });
 export type ExperimentProgress = z.infer<typeof experimentProgressSchema>;
+
+export const setBudgetSchema = z.strictObject({ amountUsd: z.number().nonnegative().nullable() });
+export type SetBudget = z.infer<typeof setBudgetSchema>;
+const spend = { spentUsd: z.number(), unknownPriceCalls: z.number() };
+export const projectBudgetSchema = z.object({
+  month: z.string(),
+  amountUsd: z.number().nullable(),
+  ...spend,
+  leftUsd: z.number().nullable(),
+  alertAtUsd: z.number().nullable(),
+  byPurpose: z.array(z.object({ purpose: z.string(), ...spend })),
+});
+export type Budget = z.infer<typeof projectBudgetSchema>;
