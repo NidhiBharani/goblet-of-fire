@@ -17,7 +17,9 @@ function save() {
     reason: reason.value,
     suggestion: { part: part.value, old: old.value, new: replacement.value },
   };
-  const success = () => emit('close');
+  const success = () => {
+    emit('close');
+  };
   if (props.check)
     emit('edit', {
       path: props.finding ? '/findings/' + props.finding.id : '/answers/' + props.check,
@@ -51,8 +53,13 @@ function save() {
     </FormField>
     <div class="page-actions">
       <button class="button" :disabled="busy || !reason.trim() || old === replacement">
-        {{ check ? 'Save change' : 'Save issue' }}</button
-      ><button type="button" class="link" @click="emit('close')">Cancel</button>
+        {{ check ? 'Save change' : 'Save issue' }}</button><button
+        type="button"
+        class="link"
+        @click="emit('close')"
+      >
+        Cancel
+      </button>
     </div>
   </form>
 </template>
