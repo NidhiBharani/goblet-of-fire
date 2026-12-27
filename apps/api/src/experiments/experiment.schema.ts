@@ -161,6 +161,7 @@ const experimentTrialSchema = z.object({
   round: z.number(),
   runNumber: z.number(),
   configVersionId: z.string(),
+  profileVersionId: z.string().nullable(),
   taskVersionId: z.string(),
   /** Counts the trials of its run on its task version, from 1. */
   index: z.number(),

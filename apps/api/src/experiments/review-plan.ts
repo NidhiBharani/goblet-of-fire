@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { configParts, differencesBetween } from '../configs/config-difference.js';
+import { configParts, differencesBetween, findingFor } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { TaskVersionSummary } from '../tasks/task.schema.js';
@@ -118,15 +118,9 @@ export function describeComparison(
       !differences.includes(part) &&
       !(part === 'harnessVersion' && differences.includes('harness')),
   );
-  const finding =
-    differences.length === 0
-      ? 'matches'
-      : differences.length === 1
-        ? 'one difference'
-        : 'several differences';
   return {
     configVersionId: version.versionId,
-    finding,
+    finding: findingFor(differences),
     differences,
     heldConstant,
     warning:
