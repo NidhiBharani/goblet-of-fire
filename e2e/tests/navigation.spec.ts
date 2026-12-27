@@ -99,6 +99,9 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
   for (const list of ['tasks', 'task-sets']) {
     await page.route('**/api/projects/review/' + list, (route) => route.fulfill({ json: [] }));
   }
+  await page.route('**/api/access-contacts', (route) =>
+    route.fulfill({ json: [{ name: 'Mara' }] }),
+  );
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
