@@ -24,8 +24,8 @@ import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { inWords, plainWords } from '../ui/words';
-import { values } from './setting';
+import { plainWords } from '../ui/words';
+import { settingName, values } from './setting';
 
 const session = useSession();
 const project = useProject();
@@ -187,7 +187,7 @@ function change(id: string, action: 'install' | 'remove') {
         </thead>
         <tbody>
           <tr v-for="name in settings" :key="name">
-            <th scope="row">{{ inWords(name) }}</th>
+            <th scope="row">{{ settingName(name) }}</th>
             <td v-for="{ entry } in columns" :key="entry.name">
               <template v-for="(setting, index) in [entry.settings[name]]" :key="index">
                 <template
