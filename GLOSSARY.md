@@ -254,3 +254,12 @@ A workspace with its own people, roles, budget and starting values.
 
 **Role**:
 A named set of permissions given to a person in a **Project**: Admin, Author, Reviewer, Engineer or Decision maker.
+
+**Failure label**:
+A rule's category, a suggestion with quotes from the trace, or a person's choice. The latest person's choice takes precedence. A suggestion alone never changes the category.
+
+**Effective result**:
+What a trial counts as under its official score and latest diagnosis. Its original attempt ending stays on record.
+
+**Revised results**:
+The comparison after a diagnosis or rescore, using the locked seed. It stands beside the recorded results.
