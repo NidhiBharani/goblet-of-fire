@@ -38,12 +38,13 @@ async function planOf(
     inspection = {},
     analysis = {},
   }: NamedPlan,
+  set: string | null,
 ) {
   const read = async (kind: string) =>
     (await visitor.call('GET', `/api/projects/${projectId}/${kind}`)).body;
   const [allConfigs, allTasks] = [
     configs.parse(await read('configs')),
-    tasks.parse(await read('tasks')),
+    tasks.parse(await read(set ? 'task-versions?taskSetVersionId=' + set : 'tasks')),
   ];
   const config = (name: string) => named(allConfigs, name).versionId;
   const used = [...main, ...other].map((name) => named(allTasks, name));
@@ -72,11 +73,11 @@ export async function makeDraft(
   const experiments = `/api/projects/${projectId}/experiments`;
   const { body } = await visitor.call('POST', experiments, { name });
   const address = `${experiments}/${z.object({ id: z.string() }).parse(body).id}`;
-  const { execution } = (await readExperiment(visitor, address)).plan;
+  const { execution, taskSetVersionId } = (await readExperiment(visitor, address)).plan;
   const saved = await visitor.call('PUT', address, {
     name,
     plan: {
-      ...(await planOf(visitor, projectId, plan)),
+      ...(await planOf(visitor, projectId, plan, taskSetVersionId)),
       execution: {
         ...execution,
         spendingCap: { unit: 'tokens', amount: 1_000_000 },

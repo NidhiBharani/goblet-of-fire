@@ -818,6 +818,8 @@ const platformDefault = <T>(value: T) => ({
 
 /** The defaults of the Settings sheet (docs/prd/settings.md), before any agent is chosen. */
 const defaults = {
+  rubricPassMark: platformDefault(null),
+  judgeModelEntryId: platformDefault(null),
   traceDetail: platformDefault('full'),
   retainedFiles: platformDefault('every_changed_file'),
   suggestFailureCauses: platformDefault(false),
@@ -906,6 +908,25 @@ test('a setting put back to the value of its reset has the source of the level a
   });
 });
 
+test('the rubric pass mark can be reset without project defaults', async () => {
+  const draft = await newDraft(engineer, 'Mark');
+  await engineer.call('PUT', draft, {
+    name: 'Mark',
+    plan: planWith({ analysis: { rubricPassMark: 40 } }),
+  });
+  const review = await settingsOf(draft);
+  expect(review.settings.rubricPassMark).toMatchObject({
+    value: 40,
+    source: 'this experiment',
+    reset: { value: null, source: 'platform default' },
+  });
+  expect(review.overrides).toContainEqual({
+    setting: 'rubricPassMark',
+    name: 'Rubric pass mark',
+    value: '40%',
+    default: 'Each task’s pass mark',
+  });
+});
 test('every value that differs from its default is listed, with the default beside it', async () => {
   const draft = await newDraft(engineer, 'Overrides');
   await engineer.call('PUT', draft, { name: 'Overrides', plan: planWith(tuned) });
@@ -1001,7 +1022,7 @@ test('a plan refuses every unsupported setting together, including temperature w
       settings: { temperature: 0.3, maxOutputTokens: 400000 },
     }),
   ]);
-  expect(message).toContain('temperature');
+  expect(message).toContain('Temperature');
   expect(message).toContain('thinkingEffort to none');
   expect(message).toContain('393216');
 });

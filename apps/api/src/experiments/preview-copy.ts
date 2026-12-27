@@ -75,7 +75,11 @@ export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'>
       ];
     }),
     trialsPerTask: plan.trialsPerTask,
-    settings: reviewSettings(plan, { tasks: tasksToPlan(plan, taskVersions), executionDefaults })
+    settings: reviewSettings(plan, {
+      modelEntries: parts.modelEntries,
+      tasks: tasksToPlan(plan, taskVersions),
+      executionDefaults,
+    })
       .overrides.filter(({ setting }) => !shownApart.includes(setting))
       .map(({ name, value }) => ({ name, value })),
   };

@@ -57,14 +57,6 @@ export async function makeReport(
   const chosenTrials = text.chosenTrialIds.flatMap((id) => trials.find((t) => t.id === id) ?? []);
   const unscored = trials.filter((t) => t.result.startsWith('not_scored_')).length;
   const overrides: ReportSnapshot['overrides'] = [...review.overrides];
-  const mark = plan.analysis.rubricPassMark;
-  if (mark !== null)
-    overrides.push({
-      setting: 'rubricPassMark',
-      name: 'Rubric pass mark',
-      value: String(mark) + '%',
-      default: 'Each task’s pass mark',
-    });
   const byAgent: ReportSnapshot['byAgent'] = { countedAsFailures: [], leftOut: [] };
   if (results.state === 'worked out') {
     const otherGrouping = plan.analysis.groupBy !== 'agent';

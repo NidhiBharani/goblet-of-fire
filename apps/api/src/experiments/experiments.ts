@@ -303,7 +303,7 @@ export class Experiments {
     const source = await this.findExperiment(projectId, id);
     const plan = await takeNewerTasks(
       this.database,
-      withoutHypothesis(this.readPlan(source.plan)),
+      withoutHypothesis(this.effectivePlan(source)),
       newerTaskVersionIds,
     );
     if (newerTaskVersionIds.length) {
@@ -329,6 +329,21 @@ export class Experiments {
       },
       select: { id: true },
     });
+  }
+
+  /** Keep the lock intact. Changes made during the run apply to its review and repeat. */
+  private effectivePlan(row: {
+    plan: unknown;
+    lockedAt: Date | null;
+    spendingCap: unknown;
+    concurrentTrials: number | null;
+  }) {
+    const plan = this.readPlan(row.plan);
+    if (row.lockedAt) {
+      plan.execution.spendingCap = spendingCapSchema.nullable().parse(row.spendingCap);
+      plan.execution.concurrentTrials = row.concurrentTrials ?? plan.execution.concurrentTrials;
+    }
+    return plan;
   }
 
   private async prepareRepeat(database: Prisma.TransactionClient, projectId: string, id: string) {
@@ -464,7 +479,7 @@ export class Experiments {
           followsId,
           ...rest
         } = experiment;
-        const plan = this.readPlan(experiment.plan);
+        const plan = this.effectivePlan(experiment);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
             ? null
@@ -579,7 +594,9 @@ export class Experiments {
       this.database,
       id,
       filters,
-      experiment.state === 'completed' ? planSchema.parse(experiment.plan) : undefined,
+      ['completed', 'cancelled'].includes(experiment.state)
+        ? planSchema.parse(experiment.plan)
+        : undefined,
     );
   }
 

@@ -51,7 +51,7 @@ async function checkDefaults(
       const reason = problem(error);
       const field = /harness/i.test(reason)
         ? 'harnessBuildId'
-        : /modelEntryId|Model entry/i.test(reason)
+        : /modelEntryId|Model entry|Model —/i.test(reason)
           ? 'modelEntryId'
           : 'settings';
       problems.push({ field, reason });
