@@ -93,6 +93,10 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'GET /api/projects/:projectId/dashboard': {
+    permission: 'experiment.view',
+    at: inProject(() => 'dashboard'),
+  },
   'GET /api/projects/:projectId/trials/:trialId/files': {
     permission: 'experiment.view',
     at: inProject((p) => 'trials/' + p.trialId + '/files'),
