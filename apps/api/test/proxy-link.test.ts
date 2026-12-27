@@ -309,7 +309,6 @@ test('the assigned default drafts from public pages only, keeps verified sources
 
 import { capabilityTestSchema } from '../src/models/models.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
-import { sampleProject } from './platform.js';
 
 test('capability probes charge the selected project and change only the settings approved by a person', async () => {
   await admin.call('PUT', '/api/proxy-link', { address, key });

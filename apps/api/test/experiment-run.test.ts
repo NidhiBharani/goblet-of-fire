@@ -1173,6 +1173,7 @@ test('agent calls reach the project budget during a run and the stream follows a
     try {
       const paused = (await follow(address)).at(-1);
       expect(paused?.pause?.reason).toBe('project_budget');
+      await waitForCounts(address, ({ running }) => running === 0);
       expect(paused?.lock?.trials.waiting).toBe(1);
       const now = await read();
       expect(now.leftUsd).toBe(0);
