@@ -319,7 +319,7 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   expect(
     (
       await page.request.put('/api/model-assignments/judge', {
-        data: { modelEntryId: model.modelEntryId },
+        data: { modelEntryId: model.modelEntryId, reason: 'Calibrate the canned judge' },
       })
     ).ok(),
   ).toBe(true);
