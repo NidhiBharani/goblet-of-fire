@@ -62,8 +62,10 @@ export async function followUp(
   const plan = planSchema.parse(first.plan);
   const baselinePassRate = comparison.main_tasks.baseline_pass_rate;
   const gap = gapPoints / 100;
-  const expectedPassRate =
-    baselinePassRate + gap <= 1 ? baselinePassRate + gap : baselinePassRate - gap;
+  // The gap is looked for on the side where it was observed, when the pass rate has room for it.
+  const [up, down] = [baselinePassRate + gap, baselinePassRate - gap];
+  const fell = comparison.main_tasks.config_pass_rate < baselinePassRate;
+  const expectedPassRate = (fell && down >= 0) || up > 1 ? down : up;
   const mainTasks = plan.tasks.filter((t) => t.main).length;
   const comparedConfigs = plannedComparisons(plan);
   if (
