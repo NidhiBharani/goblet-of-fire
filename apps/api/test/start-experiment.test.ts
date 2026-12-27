@@ -189,6 +189,22 @@ test('a design larger than the grading service takes has no statistical calibrat
   expect(await read()).toEqual({ status: 200, body: { state: 'too_large' } });
 });
 
+test('the settings applied wait for the last trial, and a draft has nothing to check', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const read = async () => engineer.call('GET', `${address}/validity`);
+
+  expect(await read()).toMatchObject({
+    status: 409,
+    body: { message: 'The plan is not locked, so nothing has run.' },
+  });
+  await engineer.call('POST', `${address}/start`);
+  const { plan } = await readExperiment(engineer, address);
+  expect(await read()).toMatchObject({
+    status: 200,
+    body: { settings: null, judge: null, tasks: { total: plan.tasks.length } },
+  });
+});
+
 async function readTrials(address: string) {
   const { status, body } = await engineer.call('GET', `${address}/trials`);
   expect(status).toBe(200);

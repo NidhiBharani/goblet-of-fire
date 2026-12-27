@@ -37,6 +37,7 @@ import {
   type SpendReport,
 } from './results.schema.js';
 import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
+import type { Validity } from './validity.schema.js';
 import { spendingCapSchema, type SpendingCap } from './plan.js';
 import type { RunEvent } from './run-event.schema.js';
 
@@ -291,5 +292,15 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<StatisticalCalibrationAnswer> {
     return this.experiments.readStatisticalCalibration(projectId, id);
+  }
+
+  /** The settings its trials really had, and its judge. Refused for a draft, which has run nothing. */
+  @Get(':experimentId/validity')
+  @Needs('experiment.view', projectInAddress)
+  async validity(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<Validity> {
+    return this.experiments.readValidity(projectId, id);
   }
 }

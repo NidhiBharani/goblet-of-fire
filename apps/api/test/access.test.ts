@@ -1043,6 +1043,11 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}/statistical-calibration`),
     refusedWith: 409,
   },
+  'GET /api/projects/:projectId/experiments/:experimentId/validity': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/validity`),
+    refusedWith: 409,
+  },
   'GET /api/projects/:projectId/sample-size': {
     permission: 'experiment.run',
     at: inProject(() => {

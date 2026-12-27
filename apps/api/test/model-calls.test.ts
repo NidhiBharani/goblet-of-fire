@@ -3,6 +3,7 @@ import { modelSchema } from '../src/models/models.schema.js';
 import { configVersionSchema } from '../src/configs/config.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import { validitySchema } from '../src/experiments/validity.schema.js';
 import { parseTraceEvent } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
@@ -314,4 +315,25 @@ test('a call issued with a different output limit is recorded, excluded from sco
     finished: 1,
     notScored: 1,
   });
+  const { settings } = validitySchema.parse(
+    (await platform.admin.call('GET', draft + '/validity')).body,
+  );
+  expect(settings).toMatchObject({ scored: 1, matching: 1, withoutEvidence: 0 });
+  expect(settings?.configs[0]?.settings).toContainEqual({
+    setting: 'max_output_tokens',
+    requested: null,
+    applied: [{ value: 333, trials: 1, matches: false }],
+  });
+  expect(settings?.configs.map(({ differing }) => differing)).toEqual([
+    [
+      {
+        trialId: trial?.id,
+        taskName: 'Order total',
+        index: 1,
+        scored: false,
+        settings: ['max_output_tokens'],
+      },
+    ],
+    [],
+  ]);
 });

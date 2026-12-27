@@ -80,4 +80,98 @@ test('an engineer follows the statistical calibration of a locked experiment on 
     /^([789]|1[0-3])% of runs$/,
     'Often inconclusive',
   ]);
+
+  // Every trial of both configs leaves its evidence, and no task here has a rubric.
+  const applied = region('Settings applied');
+  const setting = (name: string) =>
+    applied.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+  await expect(applied).toContainText('24 of 24 scored trials match across 2 configs', {
+    timeout: 200_000,
+  });
+  await expect(applied.getByLabel('Config')).toHaveValue(/.+/);
+  await expect(applied.getByRole('option', { selected: true })).toHaveText('Second model');
+  await expect(setting('Memory').getByRole('cell')).toHaveText([
+    'On',
+    'Loaded, empty at start',
+    'Match',
+  ]);
+  await expect(setting('Temperature').getByRole('cell')).toHaveText([
+    'Model default',
+    'Not sent',
+    'Match',
+  ]);
+  await expect(setting('Step budget').getByRole('cell')).toHaveText([
+    '30',
+    /^Not reached, \d+ at most$/,
+    'Within budget',
+  ]);
+  await expect(setting('Model served').getByRole('cell')).toHaveText([
+    'qwen4-max',
+    'qwen4-max',
+    'Match',
+  ]);
+  await applied.getByLabel('Config').selectOption('Baseline');
+  await expect(setting('Model served')).toContainText('deepseek-v4-pro');
+  const judge = region('Judge reliability');
+  await expect(judge).toContainText('None used');
+  await expect(judge).toContainText(/Tasks reviewed\s*\d+ of 12/);
+
+  // A trial whose settings did not arrive and a judged plan need runs of their own, which the API
+  // tests have. Here the page gets their answer.
+  const configVersionId = await applied.getByLabel('Config').inputValue();
+  await page.route('**/api/**/validity', (route) =>
+    route.fulfill({
+      json: {
+        settings: {
+          scored: 23,
+          matching: 23,
+          withoutEvidence: 0,
+          configs: [
+            {
+              configVersionId,
+              settings: [
+                {
+                  setting: 'max_output_tokens',
+                  requested: null,
+                  applied: [
+                    { value: null, trials: 11, matches: true },
+                    { value: 333, trials: 1, matches: false },
+                  ],
+                },
+                { setting: 'temperature', requested: null, applied: [] },
+              ],
+              mostSteps: 1,
+              fewerStepsInTasks: false,
+              differing: [
+                {
+                  trialId: configVersionId,
+                  taskName: 'Recall 01',
+                  index: 1,
+                  scored: false,
+                  settings: ['max_output_tokens'],
+                },
+              ],
+            },
+          ],
+        },
+        judge: {
+          name: 'qwen4-max',
+          realModel: 'qwen4-max',
+          agreement: { percent: 87, total: 150 },
+        },
+        tasks: { reviewed: 11, total: 12 },
+      },
+    }),
+  );
+  await page.reload();
+  await expect(setting('Max output tokens')).toContainText('333 (1 trial)');
+  await expect(setting('Max output tokens')).toContainText('Differs in 1 trial');
+  await expect(setting('Temperature')).toContainText('No evidence');
+  await expect(applied.getByRole('link', { name: 'Recall 01, trial 1' })).toBeVisible();
+  await expect(applied).toContainText('Not scored');
+  await expect(judge).toContainText('87% of 150 marks');
+  await expect(judge.getByRole('link', { name: 'view calibration' })).toHaveAttribute(
+    'href',
+    '/judge-calibration',
+  );
 });

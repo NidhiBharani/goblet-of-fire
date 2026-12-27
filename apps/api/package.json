@@ -47,7 +47,8 @@
     "./trail": "./src/trail/trail.schema.ts",
     "./cross-check": "./src/trials/cross-check.schema.ts",
     "./failures": "./src/trials/failures.schema.ts",
-    "./trial": "./src/trials/trial.schema.ts"
+    "./trial": "./src/trials/trial.schema.ts",
+    "./validity": "./src/experiments/validity.schema.ts"
   },
   "scripts": {
     "record:demo": "RECORD_DEMO=1 vitest run --project trials test/record-demo.test.ts",

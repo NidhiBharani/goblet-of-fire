@@ -8,8 +8,10 @@ import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ExperimentHead from './ExperimentHead.vue';
+import JudgeReliabilityCard from './JudgeReliabilityCard.vue';
 import RepeatPreview from './RepeatPreview.vue';
 import ScoreVersions from './ScoreVersions.vue';
+import SettingsAppliedCard from './SettingsAppliedCard.vue';
 import StatisticalCalibrationCard from './StatisticalCalibrationCard.vue';
 
 const session = useSession();
@@ -27,12 +29,17 @@ const { data: experiment, failure } = useAnswer(
     <ExperimentHead :project-id="projectId" :experiment="experiment" />
     <AppNote v-if="!experiment.lock">The run has not started.</AppNote>
     <template v-else>
-      <div class="columns even">
-        <StatisticalCalibrationCard
-          v-if="!experiment.demo"
-          :project-id="projectId"
-          :experiment-id="experimentId"
+      <div v-if="!experiment.demo" class="columns even">
+        <StatisticalCalibrationCard :project-id="projectId" :experiment-id="experimentId" />
+        <SettingsAppliedCard
+          :key="experimentId"
+          :project-id
+          :experiment-id
+          :plan="experiment.plan"
         />
+      </div>
+      <div class="columns even">
+        <JudgeReliabilityCard v-if="!experiment.demo" :project-id :experiment-id />
         <AppCard title="Reproduce run">
           <template v-if="experiment.repeatChanges.length && experiment.repeatedFrom">
             <h3>Changes from {{ experiment.repeatedFrom.name }}</h3>

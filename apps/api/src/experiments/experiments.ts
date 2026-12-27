@@ -72,6 +72,8 @@ import type {
   Results,
   TaskResults,
 } from './results.schema.js';
+import { readValidity } from './validity.js';
+import type { Validity } from './validity.schema.js';
 import { variableOf } from './presets.js';
 import { labels, unfinished, planReviews } from '../reviews/labels.js';
 import { previewRepeat } from './preview-repeat.js';
@@ -739,6 +741,11 @@ export class Experiments {
       throw new ConflictException('The plan is not locked, so its design can still change.');
     }
     return readStoredCalibration(experiment.statisticalCalibration);
+  }
+
+  async readValidity(projectId: string, id: string): Promise<Validity> {
+    const experiment = await this.findExperiment(projectId, id);
+    return readValidity(this.database, experiment, this.readPlan(experiment.plan));
   }
 
   /** What the ids of a plan stand for. A new limit never touches a locked one. */
