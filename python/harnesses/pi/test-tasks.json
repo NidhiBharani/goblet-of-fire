@@ -33,6 +33,17 @@
     ]
   },
   {
+    "name": "Short wait",
+    "question": "Say how much memory you have, then wait for 20 seconds. [canned-model: pi-short-wait]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I waited."
+      }
+    ]
+  },
+  {
     "name": "Full memory",
     "question": "Fill the memory. [canned-model: pi-fill-memory]",
     "checks": [

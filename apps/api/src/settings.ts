@@ -1,12 +1,16 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { z } from 'zod';
 import { networkPolicySchema } from './tasks/task.schema.js';
+import { trialTermsSchema } from './trials/trial.schema.js';
 
 /** Compose passes a setting left out of .env as empty text. */
 export function optional<T extends z.ZodType>(setting: T) {
   return z.preprocess((value) => (value === '' ? undefined : value), setting);
 }
 
+const terms = trialTermsSchema.shape;
+
+/** The defaults are those on the Settings sheet. */
 const environment = z
   .object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
@@ -22,6 +26,11 @@ const environment = z
     SIGN_IN_PAUSE_MINUTES: optional(z.coerce.number().positive().default(15)),
     SESSION_DAYS: optional(z.coerce.number().positive().default(7)),
     WIDEST_NETWORK_POLICY: optional(networkPolicySchema.default('no_internet')),
+    TRIAL_TIME_LIMIT_MINUTES: optional(z.coerce.number().pipe(terms.timeLimitMinutes).default(10)),
+    TRIAL_PROCESSORS: optional(z.coerce.number().pipe(terms.processors).default(2)),
+    TRIAL_MEMORY_GB: optional(z.coerce.number().pipe(terms.memoryGb).default(4)),
+    TRIAL_DISK_GB: optional(z.coerce.number().pipe(terms.diskGb).default(10)),
+    PLATFORM_FAULT_RETRIES: optional(z.coerce.number().pipe(terms.platformFaultRetries).default(3)),
     HARNESSES_FOLDER: optional(z.string().default('harnesses')),
     TEST_ACCOUNTS_PASSWORD: optional(z.string().optional()),
     TEST_TASKS: optional(z.enum(['0', '1']).default('0')),
@@ -41,6 +50,14 @@ const environment = z
     sessionDays: env.SESSION_DAYS,
     /** A trial of a task version that asks for more is refused. */
     widestNetworkPolicy: env.WIDEST_NETWORK_POLICY,
+    /** The terms of a trial that is not part of an experiment. */
+    defaultTrialTerms: {
+      timeLimitMinutes: env.TRIAL_TIME_LIMIT_MINUTES,
+      processors: env.TRIAL_PROCESSORS,
+      memoryGb: env.TRIAL_MEMORY_GB,
+      diskGb: env.TRIAL_DISK_GB,
+      platformFaultRetries: env.PLATFORM_FAULT_RETRIES,
+    },
     /** Holds one folder for each harness, with its manifest. Only setup reads it. */
     harnessesFolder: env.HARNESSES_FOLDER,
     /** Off unless set: setup then makes accounts for tests. */

@@ -3,11 +3,13 @@ import { configSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { Prisma } from '../generated/prisma/client.js';
+import { SETTINGS, type Settings } from '../settings.js';
 import { readTaskParts } from '../tasks/task-content.js';
 import { awaitsGrading } from '../trials/awaits-grading.js';
 import { TrialStates } from '../trials/trial-states.js';
+import { trialTermsSchema, type TrialTerms } from '../trials/trial.schema.js';
+import { limitsUnder } from './attempt-limits.js';
 import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
-import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { TrialContainers } from './trial-containers.js';
 import { TrialGrader } from './trial-grader.js';
 
@@ -30,7 +32,7 @@ export class TrialRunner {
     @Inject(AttemptRunner) private readonly attempts: AttemptRunner,
     @Inject(TrialGrader) private readonly grader: TrialGrader,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
-    @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
+    @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
 
   /**
@@ -79,14 +81,20 @@ export class TrialRunner {
         include: withVersions,
       });
       if (!trial) return;
+      const terms = this.termsOf(trial);
       const last = trial.attempts.at(-1);
-      if (last && awaitsGrading(last)) return this.grader.grade(last, trial.taskVersion);
+      if (last && awaitsGrading(last)) return this.grader.grade(last, trial.taskVersion, terms);
       if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial);
-      const ended = await this.attempts.run(describeAttempt(trial, attempt.id));
-      await this.save(trial.id, attempt, ended);
+      const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
+      await this.save(trial.id, terms, attempt, ended);
       await this.cleanUp(attempt.id);
     }
+  }
+
+  /** A trial made before terms were kept has none, and runs under the platform defaults. */
+  private termsOf({ terms }: TrialToRun): TrialTerms {
+    return trialTermsSchema.nullable().parse(terms) ?? this.settings.defaultTrialTerms;
   }
 
   /** The attempt that was left running, or else a new one. */
@@ -113,12 +121,13 @@ export class TrialRunner {
   /** Saves how an attempt ended, and with it whether the trial is over or waits for another. */
   private async save(
     trialId: string,
+    { platformFaultRetries }: TrialTerms,
     { id, number }: { id: string; number: number },
     { ending, output, networkUse }: Ended,
   ): Promise<void> {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
-    const next = notScored && number <= this.settings.platformFaultRetries ? 'queued' : state;
+    const next = notScored && number <= platformFaultRetries ? 'queued' : state;
     await this.database.$transaction([
       this.database.attempt.update({
         where: { id },
@@ -145,7 +154,7 @@ export class TrialRunner {
   }
 }
 
-function describeAttempt(trial: TrialToRun, id: string): AttemptToRun {
+function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): AttemptToRun {
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
   return {
@@ -156,7 +165,8 @@ function describeAttempt(trial: TrialToRun, id: string): AttemptToRun {
       networkPolicy: taskVersion.networkPolicy,
       allowedDomains: taskVersion.allowedDomains,
     },
-    terms: {
+    limits: limitsUnder(terms),
+    spec: {
       question: taskVersion.question,
       starting_files: readTaskParts(taskVersion).startingFiles,
       settings: {
