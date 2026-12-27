@@ -1923,3 +1923,23 @@ test('deleting an unused profile removes every version and an author cannot dele
   expect((await admin.call('DELETE', remove)).status).toBe(204);
   expect((await admin.call('GET', path)).status).toBe(404);
 });
+
+test('model and adapter usage only names configs in projects with config.view', async () => {
+  const path =
+    '/api/projects/' + otherProject.id + '/people/' + (await sessionOf(secondEngineer)).account.id;
+  expect((await admin.call('PUT', path, { roles: ['reviewer'] })).status).toBe(204);
+  try {
+    const use = z.object({ projectId: z.string() });
+    const adapters = z.array(z.object({ builds: z.array(z.object({ usedBy: use.array() })) }));
+    const model = z.object({ configs: use.array() });
+    const detail = model.parse(
+      (await secondEngineer.call('GET', '/api/model-entries/' + engineersProject.modelEntryId))
+        .body,
+    );
+    const sections = adapters.parse((await secondEngineer.call('GET', '/api/adapters')).body);
+    for (const rows of [detail.configs, sections.flatMap((s) => s.builds.flatMap((b) => b.usedBy))])
+      expect(new Set(rows.map((r) => r.projectId))).toEqual(new Set([engineersProject.id]));
+  } finally {
+    await admin.call('PUT', path, { roles: [] });
+  }
+});
