@@ -11,6 +11,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
+import EmailChoices from './EmailChoices.vue';
 import { account, roles, signup } from './answers';
 import { readSession, useSession } from './session';
 
@@ -74,6 +75,8 @@ function changePassword() {
   <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
   <LoadingState v-else-if="!profile" />
   <div v-if="profile" class="columns even">
+    <EmailChoices />
+    <div class="column">
     <AppCard title="Personal details">
       <form class="stack" @submit.prevent="saveName">
         <FormField v-slot="{ field }" label="Name">
@@ -128,6 +131,7 @@ function changePassword() {
         <button class="button" :disabled="securing.busy.value">Change password</button>
       </form>
     </AppCard>
+    </div>
   </div>
 </template>
 
