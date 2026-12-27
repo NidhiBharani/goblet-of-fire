@@ -158,6 +158,26 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}/start`),
     refusedWith: 409,
   },
+  // The draft has not started, so there is nothing to control. control-experiment.test.ts tries them on
+  // one that has.
+  ...Object.fromEntries(
+    ['POST pause', 'POST resume', 'POST cancel', 'PUT concurrent-trials'].map((control) => {
+      const [method = '', name = ''] = control.split(' ');
+      return [
+        `${method} /api/projects/:projectId/experiments/:experimentId/${name}`,
+        {
+          permission: 'experiment.control',
+          at: inProject(({ experimentId }) => `experiments/${experimentId}/${name}`),
+          body: () => ({ concurrentTrials: 2 }),
+          refusedWith: 409,
+        },
+      ];
+    }),
+  ),
+  'GET /api/projects/:projectId/experiments/:experimentId/run-events': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/run-events`),
+  },
   'GET /api/projects/:projectId/experiments/:experimentId/trials': {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),

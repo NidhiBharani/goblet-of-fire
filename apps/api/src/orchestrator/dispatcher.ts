@@ -19,6 +19,8 @@ export class Dispatcher {
   private readonly logger = new Logger(Dispatcher.name);
   private looking = false;
   private lookAgain = false;
+  /** The trials that have just left the queue. */
+  private readonly left = new Set<string>();
 
   constructor(
     @Inject(Database) private readonly database: Database,
@@ -34,10 +36,16 @@ export class Dispatcher {
   }
 
   /**
-   * Fills the places there are. To call when a trial is over, so that no place stays empty until the
-   * next look. It never throws: what fails is tried again at the next look.
+   * To call when a trial has left the queue, so that its place does not stay empty until the next
+   * look. It is over, unless its experiment was paused before it started: then it waits again.
    */
-  async look(): Promise<void> {
+  async freePlace(trialId: string): Promise<void> {
+    this.left.add(trialId);
+    await this.look();
+  }
+
+  /** Fills the places there are. It never throws: what fails is tried again at the next look. */
+  private async look(): Promise<void> {
     this.lookAgain = true;
     // Two at once would each give the same places away.
     if (this.looking) return;
@@ -45,6 +53,7 @@ export class Dispatcher {
     try {
       while (this.lookAgain) {
         this.lookAgain = false;
+        await this.takeBack();
         await this.completeExperiments();
         await this.fillPlaces();
       }
@@ -52,6 +61,14 @@ export class Dispatcher {
       this.logger.warn(`Cannot start waiting trials, and tries again soon: ${String(error)}`);
     } finally {
       this.looking = false;
+    }
+  }
+
+  /** Only now, as the queue takes a trial that is still on it for the same one, and passes it over. */
+  private async takeBack(): Promise<void> {
+    for (const id of this.left) {
+      await this.states.move(id, 'queued', 'planned');
+      this.left.delete(id);
     }
   }
 
@@ -65,20 +82,25 @@ export class Dispatcher {
   private async fillPlaces(): Promise<void> {
     const running = await this.database.experiment.findMany({
       where: { state: 'running' },
-      select: { id: true },
+      select: { id: true, concurrentTrials: true },
       orderBy: [{ lockedAt: 'asc' }, { id: 'asc' }],
     });
     if (running.length === 0) return;
     // A trial started from a task's page takes a place too.
     const taken = await this.database.trial.count({ where: handedOver });
     let free = this.orchestrator.concurrentTrials - taken;
-    for (const { id: experimentId } of running) {
+    for (const { id: experimentId, concurrentTrials } of running) {
       if (free <= 0) return;
+      const going = await this.database.trial.count({
+        where: { AND: [handedOver, { run: { experimentId } }] },
+      });
+      const most = Math.min(free, (concurrentTrials ?? free) - going);
+      if (most <= 0) continue;
       const next = await this.database.trial.findMany({
         where: { state: 'planned', run: { experimentId } },
         select: { id: true },
         orderBy: { place: 'asc' },
-        take: free,
+        take: most,
       });
       for (const { id } of next) {
         // In this order: one that is on the queue and still planned is only handed over again.

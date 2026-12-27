@@ -7,7 +7,6 @@ import {
   type GradeResult,
   type StartingFile,
 } from '@goblet/contracts';
-import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import type { Attempt, TaskVersion, TrialResult } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
@@ -26,7 +25,6 @@ export class TrialGrader {
   private readonly logger = new Logger(TrialGrader.name);
 
   constructor(
-    @Inject(Database) private readonly database: Database,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
@@ -34,7 +32,8 @@ export class TrialGrader {
   /**
    * Grades an attempt that `awaitsGrading`, and saves the check results, the ending and the state
    * together. When the grading service gives no grade, in as many retries as the terms allow, the
-   * trial ends without one. It throws only when the database fails, and can then be called again.
+   * trial ends without one. One that was cancelled meanwhile stays so. It throws only when the
+   * database fails, and can then be called again.
    */
   async grade(
     attempt: Attempt,
@@ -46,21 +45,19 @@ export class TrialGrader {
     const grade = await this.askAgain(request, platformFaultRetries);
     const { ending, reason } = decideResult(attempt, grade);
     const { trialId } = attempt;
-    await this.database.$transaction([
-      this.database.checkResult.createMany({
+    await this.states.moveWith(trialId, 'graded', async (transaction) => {
+      await transaction.checkResult.createMany({
         data: checksOf(grade).map((result, index) => ({
           trialId,
           position: index + 1,
           result: toJson(result),
         })),
-      }),
-      this.database.attempt.update({
+      });
+      await transaction.attempt.update({
         where: { id: attempt.id },
         data: { state: 'graded', ending, reason },
-      }),
-      this.database.trial.update({ where: { id: trialId }, data: { state: 'graded' } }),
-    ]);
-    await this.states.publish(trialId, 'graded');
+      });
+    });
   }
 
   /** The grade, or the fault of the last try when none gave one. */

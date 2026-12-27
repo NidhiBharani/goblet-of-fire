@@ -208,13 +208,14 @@ export class Trials {
   }
 }
 
-/** The trial's result, or null until it is over. */
+/** The trial's result. It is null until the trial is over, and for one that was cancelled. */
 function resultOf(
   state: TrialState,
   last: Pick<Attempt, 'state' | 'ending'> | undefined,
 ): TrialResult | null {
   // A trial that waits for another attempt has no result yet, whatever its last one ended with.
-  const ended = state !== 'planned' && state !== 'queued' && state !== 'running';
+  const ended =
+    state !== 'planned' && state !== 'queued' && state !== 'running' && state !== 'cancelled';
   return ended && last && !awaitsGrading(last) ? last.ending : null;
 }
 

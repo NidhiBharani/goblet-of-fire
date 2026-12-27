@@ -1,15 +1,52 @@
 <script setup lang="ts">
-import { experimentSchema } from '@goblet/api/experiment';
-import { computed } from 'vue';
+import { experimentSchema, runEventsSchema } from '@goblet/api/experiment';
+import { computed, ref } from 'vue';
 import ErrorNote from '../access/ErrorNote.vue';
+import { holds, useSession } from '../access/session';
+import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import ConcurrentTrialsCard from './ConcurrentTrialsCard.vue';
 import ExperimentHead from './ExperimentHead.vue';
+import RunControls from './RunControls.vue';
+import RunEventLog from './RunEventLog.vue';
+import { showMoment } from './show-moment';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
-const { data: experiment, failure } = useAnswer(
-  () => `/projects/${props.projectId}/experiments/${props.experimentId}`,
-  experimentSchema,
-);
+const session = useSession();
+const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
+const { data: experiment, failure, readAgain } = useAnswer(address, experimentSchema);
+const {
+  data: events,
+  failure: noEvents,
+  readAgain: readEventsAgain,
+} = useAnswer(() => `${address()}/run-events`, runEventsSchema);
+
+const mayControl = computed(() => {
+  const { state, owner } = experiment.value ?? {};
+  return (
+    (state === 'running' || state === 'paused') &&
+    holds(session.value, 'experiment.control', props.projectId, owner?.id)
+  );
+});
+
+const busy = ref(false);
+const refusal = ref<string>();
+/** Cancelling an experiment of many trials takes a while. */
+const CONTROL_LIMIT_MS = 60_000;
+
+async function control(method: 'POST' | 'PUT', name: string, body?: object): Promise<void> {
+  busy.value = true;
+  refusal.value = undefined;
+  try {
+    const path = `${address()}/${name}`;
+    await callApi(method, path, { body, answer: experimentSchema, limitMs: CONTROL_LIMIT_MS });
+  } catch (error) {
+    refusal.value = reasonOf(error);
+  }
+  // Also when it was refused: the page may show a state that is no longer so.
+  await Promise.all([readAgain(), readEventsAgain()]);
+  busy.value = false;
+}
 
 const counts = computed(() => {
   const trials = experiment.value?.lock?.trials;
@@ -19,16 +56,30 @@ const counts = computed(() => {
     { name: 'Running', kind: 'running', count: trials.running },
     { name: 'Waiting', kind: 'waiting', count: trials.waiting },
     { name: 'Not scored', kind: 'not-scored', count: trials.notScored },
+    ...(trials.cancelled > 0
+      ? [{ name: 'Cancelled', kind: 'cancelled', count: trials.cancelled }]
+      : []),
   ];
 });
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="refusal ?? failure ?? noEvents">{{ refusal ?? failure ?? noEvents }}</ErrorNote>
   <template v-if="experiment">
-    <ExperimentHead :project-id="projectId" :experiment="experiment" />
+    <ExperimentHead :project-id="projectId" :experiment="experiment">
+      <template v-if="mayControl" #actions>
+        <RunControls :state="experiment.state" :busy="busy" @control="control('POST', $event)" />
+      </template>
+    </ExperimentHead>
     <p v-if="!experiment.lock" class="card">The run has not started.</p>
     <template v-else>
+      <p v-if="experiment.pause" class="card">
+        Paused by {{ experiment.pause.by ?? 'the platform' }},
+        {{ showMoment(experiment.pause.at) }}. No new trial starts. Trials that are going finish.
+      </p>
+      <p v-if="experiment.state === 'cancelled'" class="card">
+        The run was cancelled. Finished trials can still be read. There is no verdict.
+      </p>
       <section class="card trials" aria-labelledby="trials">
         <h2 id="trials">Trials</h2>
         <dl>
@@ -43,9 +94,16 @@ const counts = computed(() => {
           </template>
         </div>
       </section>
-      <p v-if="experiment.state === 'running'" class="card muted">
+      <p v-if="experiment.state === 'running' || experiment.pause" class="card muted">
         Pass rates are hidden until all trials finish.
       </p>
+      <ConcurrentTrialsCard
+        v-if="mayControl && experiment.concurrentTrials !== null"
+        :concurrent-trials="experiment.concurrentTrials"
+        :busy="busy"
+        @change="control('PUT', 'concurrent-trials', { concurrentTrials: $event })"
+      />
+      <RunEventLog v-if="events" :events="events" />
     </template>
   </template>
 </template>
@@ -61,7 +119,8 @@ h2 {
 
 dl {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   margin: 0;
   border-bottom: 1px solid var(--border);
 }
@@ -114,6 +173,12 @@ dd {
   background: var(--warn-solid);
 }
 
+/* Outlined, as it stands beside those that wait. */
+.cancelled {
+  border: 1px solid var(--muted);
+  background: var(--surface);
+}
+
 .waiting {
   background: var(--border-strong);
 }
@@ -124,10 +189,11 @@ dd {
 
 @media (max-width: 860px) {
   dl {
+    grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  dl > div:nth-child(3) {
+  dl > div:nth-child(odd) {
     border-left: 0;
   }
 }

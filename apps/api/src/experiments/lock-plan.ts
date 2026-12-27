@@ -3,6 +3,9 @@ import type { TrialTerms } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
 
+/** The default of the Settings sheet. */
+const CONCURRENT_TRIALS = 4;
+
 interface Lock {
   projectId: string;
   experimentId: string;
@@ -64,6 +67,7 @@ export async function lockPlan(
       lockedAt: new Date(),
       plannedComparisons: compared.length,
       seed,
+      concurrentTrials: CONCURRENT_TRIALS,
     },
   });
 }

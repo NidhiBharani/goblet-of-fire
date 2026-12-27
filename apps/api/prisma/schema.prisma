@@ -32,6 +32,7 @@ model Account {
   trials          Trial[]
   savedLimits     ExperimentLimitsVersion[]
   experiments     Experiment[]
+  runEvents       RunEvent[]
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -229,7 +230,9 @@ model TaskVersion {
 enum ExperimentState {
   draft
   running
+  paused
   completed
+  cancelled
 }
 
 model Experiment {
@@ -244,15 +247,41 @@ model Experiment {
   /// `planSchema` in src/experiments/plan.ts (ADR-0013). It never changes once it is locked.
   plan               Json
   createdAt          DateTime        @default(now()) @db.Timestamptz(3)
-  /// When the run started, which locked the plan. This and the two below are empty in a draft.
+  /// When the run started, which locked the plan. This and the three below are empty in a draft.
   lockedAt           DateTime?       @db.Timestamptz(3)
   /// How many comparisons were planned when the plan was locked.
   plannedComparisons Int?
   /// Where the random numbers of the run order start.
   seed               Int?
+  /// The most of its trials that run at once. It can change while the experiment runs.
+  concurrentTrials   Int?
   runs               Run[]
+  runEvents          RunEvent[]
 
   @@index([projectId])
+}
+
+enum RunEventType {
+  paused
+  resumed
+  cancelled
+  concurrent_trials_changed
+}
+
+/// Something that happened to an experiment while it ran.
+model RunEvent {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  experimentId String       @db.Uuid
+  experiment   Experiment   @relation(fields: [experimentId], references: [id])
+  type         RunEventType
+  /// More about it, in plain words.
+  detail       String?
+  /// Who did it. Empty when the platform did.
+  byId         String?      @db.Uuid
+  by           Account?     @relation(fields: [byId], references: [id])
+  at           DateTime     @default(now()) @db.Timestamptz(3)
+
+  @@index([experimentId])
 }
 
 /// One config version in one experiment. Locking the plan makes it.
@@ -273,7 +302,8 @@ model Run {
 }
 
 /// `completed` is a container that ended by itself, whatever the result. `fault` is a harness,
-/// provider or container fault. The last attempt says which.
+/// provider or container fault. The last attempt says which. `cancelled` is a trial that had no trial
+/// result when its experiment was cancelled, and never gets one.
 enum TrialState {
   planned
   queued
@@ -282,6 +312,7 @@ enum TrialState {
   timed_out
   fault
   graded
+  cancelled
 }
 
 model Trial {
@@ -327,6 +358,7 @@ enum AttemptState {
   timed_out
   fault
   graded
+  cancelled
 }
 
 /// The trial results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds.
@@ -369,12 +401,12 @@ model Attempt {
 }
 
 model TraceEvent {
-  attemptId String  @db.Uuid
-  attempt   Attempt @relation(fields: [attemptId], references: [id])
+  attemptId String     @db.Uuid
+  attempt   Attempt    @relation(fields: [attemptId], references: [id])
   /// Its place in the trace.
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
-  event     Json    @db.Json
+  event     Json       @db.Json
   modelCall ModelCall?
 
   @@id([attemptId, position])

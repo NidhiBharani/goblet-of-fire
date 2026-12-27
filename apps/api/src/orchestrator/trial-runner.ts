@@ -37,7 +37,8 @@ export class TrialRunner {
 
   /**
    * Runs a trial until it is over. It goes on from what the database and Docker hold, so it can be
-   * called again for a trial that was left at any point, and does nothing for one that is over.
+   * called again for a trial that was left at any point, and does nothing for one that is over. A
+   * trial of an experiment that is not Running any more is not started, and stays `queued`.
    *
    * It throws when the database fails. A trial that has run is then only graded by the next call,
    * never run again.
@@ -81,11 +82,13 @@ export class TrialRunner {
         include: withVersions,
       });
       if (!trial) return;
+      if (trial.state === 'cancelled') return;
       const terms = this.termsOf(trial);
       const last = trial.attempts.at(-1);
       if (last && awaitsGrading(last)) return this.grader.grade(last, trial.taskVersion, terms);
       if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial);
+      if (!attempt) return;
       const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
       await this.save(trial.id, terms, attempt, ended);
       await this.cleanUp(attempt.id);
@@ -97,28 +100,34 @@ export class TrialRunner {
     return trialTermsSchema.nullable().parse(terms) ?? this.settings.defaultTrialTerms;
   }
 
-  /** The attempt that was left running, or else a new one. */
-  private async currentAttempt(trial: TrialToRun): Promise<{ id: string; number: number }> {
+  /** The attempt that was left running, or else a new one. Nothing when the trial may not start. */
+  private async currentAttempt(
+    trial: TrialToRun,
+  ): Promise<{ id: string; number: number } | undefined> {
     const last = trial.attempts.at(-1);
     if (last?.state === 'running') return last;
-    const [attempt] = await this.database.$transaction([
-      this.database.attempt.create({
-        data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
-      }),
-      this.database.trial.update({
-        where: { id: trial.id },
-        data: {
-          state: 'running',
-          networkPolicy: trial.taskVersion.networkPolicy,
-          allowedDomains: trial.taskVersion.allowedDomains,
-        },
-      }),
-    ]);
-    await this.states.publish(trial.id, 'running');
-    return attempt;
+    const { networkPolicy, allowedDomains } = trial.taskVersion;
+    return this.states.moveWith(
+      trial.id,
+      'running',
+      async (transaction) => {
+        await transaction.trial.update({
+          where: { id: trial.id },
+          data: { networkPolicy, allowedDomains },
+        });
+        return transaction.attempt.create({
+          data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
+        });
+      },
+      // A trial that is going may still be tried again.
+      { starts: !last },
+    );
   }
 
-  /** Saves how an attempt ended, and with it whether the trial is over or waits for another. */
+  /**
+   * Saves how an attempt ended, and with it whether the trial is over or waits for another. The
+   * attempt of a cancelled trial has no ending.
+   */
   private async save(
     trialId: string,
     { platformFaultRetries }: TrialTerms,
@@ -128,8 +137,8 @@ export class TrialRunner {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
     const next = notScored && number <= platformFaultRetries ? 'queued' : state;
-    await this.database.$transaction([
-      this.database.attempt.update({
+    await this.states.moveWith(trialId, next, async (transaction) => {
+      await transaction.attempt.update({
         where: { id },
         data: {
           state,
@@ -138,10 +147,8 @@ export class TrialRunner {
           output: output ? toJson(output) : Prisma.DbNull,
           networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
         },
-      }),
-      this.database.trial.update({ where: { id: trialId }, data: { state: next } }),
-    ]);
-    await this.states.publish(trialId, next);
+      });
+    });
   }
 
   /** What stays behind when this fails is removed before the next trial starts. */

@@ -1,0 +1,121 @@
+import { expect, test } from '@playwright/test';
+import { compose } from '../compose.js';
+import { signIn } from '../sign-in.js';
+
+/** Real trials, one at a time. */
+test.setTimeout(240_000);
+
+test('an engineer pauses a run, resumes it and cancels it, and nobody else is offered to', async ({
+  page,
+}) => {
+  const main = page.getByRole('main');
+  const region = (name: string) => page.getByRole('region', { name, exact: true });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const badge = (state: string) => main.getByText(state, { exact: true }).first();
+  const count = async (name: string) => {
+    const one = region('Trials').locator('dl > div').filter({ hasText: name });
+    return Number(await one.getByRole('definition').textContent());
+  };
+  /** The Run tab does not follow the trials by itself yet. */
+  const reloadUntil = async (check: () => Promise<void>) => {
+    await expect(async () => {
+      await page.reload();
+      await expect(region('Trials')).toBeVisible({ timeout: 2_000 });
+      await check();
+    }).toPass({ timeout: 90_000, intervals: [500] });
+  };
+
+  await signIn(page, 'engineer');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await page.getByLabel('Name').fill('Controlled run');
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  const configs = region('Configs');
+  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByRole('button', { name: 'Add config' }).click();
+  await configs.getByLabel('Config version').selectOption('Second model, version 1');
+  await configs.getByLabel('Label').fill('Second model');
+  await page.getByLabel('Expected outcome').fill('Both wait.');
+  await region('Agents').getByLabel('Platform tester').check();
+  const tasks = region('Tasks');
+  await tasks.getByRole('checkbox', { name: 'Use all shown', exact: true }).uncheck();
+  const task = 'Short wait';
+  await tasks.getByRole('checkbox', { name: `Use ${task}`, exact: true }).check();
+  await tasks.getByRole('checkbox', { name: `Main ${task}`, exact: true }).check();
+  await tasks.getByLabel('Trials per main task').fill('2');
+  await button('Save draft').click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+
+  // 2 configs x 1 task x 2 trials of about 20 seconds. None starts before one at a time is set.
+  compose('pause', 'orchestrator');
+  try {
+    await button('Lock plan and run').click();
+    await expect(page).toHaveURL(/\/run$/);
+    const concurrent = region('Concurrent trials');
+    await expect(concurrent.getByLabel('Trials at once')).toHaveValue('4');
+    await expect(concurrent).toContainText(/Maximum \d/);
+    await concurrent.getByLabel('Trials at once').fill('1');
+    await concurrent.getByRole('button', { name: 'Update' }).click();
+    await expect(region('Event log').getByRole('row').nth(1)).toContainText('From 4 to 1');
+  } finally {
+    compose('unpause', 'orchestrator');
+  }
+
+  await reloadUntil(async () => {
+    expect(await count('Running')).toBe(1);
+  });
+  await button('Pause').click();
+  await expect(badge('Paused')).toBeVisible();
+  await expect(main.getByText(/Paused by Engineer, /)).toBeVisible();
+  await expect(button('Pause')).toBeHidden();
+  await reloadUntil(async () => {
+    expect(await count('Running')).toBe(0);
+  });
+  expect(await count('Finished')).toBe(1);
+  expect(await count('Waiting')).toBe(3);
+  const address = page.url();
+
+  await button('Sign out').click();
+  await signIn(page, 'second engineer');
+  await expect(page.getByRole('heading', { level: 1, name: 'Configs' })).toBeVisible();
+  await page.goto(address);
+  await expect(badge('Paused')).toBeVisible();
+  await expect(region('Event log')).toContainText('Paused');
+  for (const name of ['Pause', 'Resume', 'Cancel run', 'Update']) {
+    await expect(button(name)).toBeHidden();
+  }
+  await button('Sign out').click();
+  await signIn(page, 'engineer');
+  await expect(page.getByRole('heading', { level: 1, name: 'Configs' })).toBeVisible();
+  await page.goto(address);
+  // Nothing went on meanwhile.
+  await expect(badge('Paused')).toBeVisible();
+  expect(await count('Finished')).toBe(1);
+
+  await button('Resume').click();
+  await expect(badge('Running')).toBeVisible();
+  await reloadUntil(async () => {
+    expect(await count('Running')).toBe(1);
+  });
+
+  // Cancelling is for good, so it is asked twice.
+  await button('Cancel run').click();
+  const dialog = page.getByRole('dialog', { name: 'Cancel run' });
+  await dialog.getByRole('button', { name: 'Go back' }).click();
+  await expect(badge('Running')).toBeVisible();
+  await button('Cancel run').click();
+  await dialog.getByRole('button', { name: 'Cancel for good' }).click();
+  await expect(badge('Cancelled')).toBeVisible();
+  await expect(main.getByText(/There is no verdict/)).toBeVisible();
+  expect(await count('Finished')).toBe(1);
+  expect(await count('Cancelled')).toBe(3);
+  for (const name of ['Pause', 'Resume', 'Cancel run', 'Update']) {
+    await expect(button(name)).toBeHidden();
+  }
+  await expect(region('Event log').getByRole('row')).toHaveText([
+    /^Time/,
+    /Cancelled/,
+    /Resumed/,
+    /Paused/,
+    /Concurrent trials changed/,
+  ]);
+});

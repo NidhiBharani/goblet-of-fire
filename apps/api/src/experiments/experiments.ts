@@ -4,7 +4,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
-  NotFoundException,
+  type NotFoundException,
 } from '@nestjs/common';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
@@ -22,12 +22,14 @@ import {
   type ExperimentSummary,
   type ExperimentTrial,
   type NewExperiment,
+  type RunEvent,
   type Start,
 } from './experiment.schema.js';
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
+import { noSuchExperiment } from './no-such-experiment.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
@@ -83,14 +85,21 @@ export class Experiments {
             lockedAt: true,
             plannedComparisons: true,
             seed: true,
+            concurrentTrials: true,
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
             },
+            runEvents: {
+              where: { type: 'paused' },
+              select: { at: true, by: { select: { name: true } } },
+              orderBy: [{ at: 'desc' }, { id: 'desc' }],
+              take: 1,
+            },
           },
         });
         if (!experiment) throw noSuchExperiment();
-        const { lockedAt, plannedComparisons, seed, runs, ...rest } = experiment;
+        const { lockedAt, plannedComparisons, seed, runs, runEvents, ...rest } = experiment;
         const plan = planSchema.parse(experiment.plan);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
@@ -102,13 +111,37 @@ export class Experiments {
                 runs,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        const [lastPause] = runEvents;
+        const pause =
+          lastPause && rest.state === 'paused'
+            ? { at: lastPause.at.toISOString(), by: lastPause.by?.name ?? null }
+            : null;
+        return { ...rest, plan, review: await this.review(transaction, plan), lock, pause };
       },
       { isolationLevel: 'RepeatableRead' },
     );
   }
 
   async readTrials(projectId: string, id: string): Promise<ExperimentTrial[]> {
+    await this.checkExists(projectId, id);
+    return readRunOrder(this.database, id);
+  }
+
+  async readRunEvents(projectId: string, id: string): Promise<RunEvent[]> {
+    await this.checkExists(projectId, id);
+    const events = await this.database.runEvent.findMany({
+      where: { experimentId: id },
+      select: { id: true, at: true, type: true, detail: true, by: { select: { name: true } } },
+      orderBy: [{ at: 'asc' }, { id: 'asc' }],
+    });
+    return events.map(({ at, by, ...event }) => ({
+      ...event,
+      at: at.toISOString(),
+      by: by?.name ?? null,
+    }));
+  }
+
+  private async checkExists(projectId: string, id: string): Promise<void> {
     const experiment = isId(id)
       ? await this.database.experiment.findUnique({
           where: { id, projectId },
@@ -116,7 +149,6 @@ export class Experiments {
         })
       : null;
     if (!experiment) throw noSuchExperiment();
-    return readRunOrder(this.database, id);
   }
 
   private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
@@ -252,10 +284,6 @@ export class Experiments {
       readiness,
     });
   }
-}
-
-function noSuchExperiment(): NotFoundException {
-  return new NotFoundException('This project has no such experiment.');
 }
 
 /** The plan with each config version that a new one was made from replaced by it. */

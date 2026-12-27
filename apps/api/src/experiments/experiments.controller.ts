@@ -4,17 +4,21 @@ import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
+  concurrentTrialsSchema,
   draftSchema,
   newExperimentSchema,
   startSchema,
+  type ConcurrentTrials,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
   type ExperimentTrial,
   type MadeExperiment,
   type NewExperiment,
+  type RunEvent,
   type Start,
 } from './experiment.schema.js';
+import { ExperimentControls } from './experiment-controls.js';
 import { Experiments } from './experiments.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
@@ -34,7 +38,10 @@ const experimentInAddress: FindTarget = async (params, database) => {
 
 @Controller('projects/:projectId/experiments')
 export class ExperimentsController {
-  constructor(@Inject(Experiments) private readonly experiments: Experiments) {}
+  constructor(
+    @Inject(Experiments) private readonly experiments: Experiments,
+    @Inject(ExperimentControls) private readonly controls: ExperimentControls,
+  ) {}
 
   @Get()
   @Needs('experiment.view', projectInAddress)
@@ -85,6 +92,68 @@ export class ExperimentsController {
     @CurrentCaller() caller: Caller,
   ): Promise<ExperimentAnswer> {
     return this.experiments.start(projectId, id, start, caller.id);
+  }
+
+  /** Starts no new trial, and lets those that are going end. */
+  @Post(':experimentId/pause')
+  @Needs('experiment.control', experimentInAddress)
+  @HttpCode(200)
+  async pause(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.pause({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** Goes on with the trials that have no result. */
+  @Post(':experimentId/resume')
+  @Needs('experiment.control', experimentInAddress)
+  @HttpCode(200)
+  async resume(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.resume({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** Stops the experiment for good, with the trials that are going. */
+  @Post(':experimentId/cancel')
+  @Needs('experiment.control', experimentInAddress)
+  @HttpCode(200)
+  async cancel(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.cancel({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  @Put(':experimentId/concurrent-trials')
+  @Needs('experiment.control', experimentInAddress)
+  async changeConcurrentTrials(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @Body({ schema: concurrentTrialsSchema }) { concurrentTrials }: ConcurrentTrials,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    const control = { projectId, experimentId, accountId };
+    await this.controls.changeConcurrentTrials(control, concurrentTrials);
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** What happened while it ran, oldest first. */
+  @Get(':experimentId/run-events')
+  @Needs('experiment.view', projectInAddress)
+  async runEvents(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<RunEvent[]> {
+    return this.experiments.readRunEvents(projectId, id);
   }
 
   /** In the run order. Empty for a draft. */
