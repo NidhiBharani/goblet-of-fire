@@ -67,6 +67,7 @@ export class ResultsWorker implements OnApplicationBootstrap {
     await this.database.experimentResults.create({
       data: {
         experimentId,
+        request: toJson({ ...request, awaiting_diagnosis: 'count_as_failures' }),
         awaitingDiagnosis,
         countedAsFailures: toJson(countedAsFailures),
         leftOut: toJson(leftOut),
