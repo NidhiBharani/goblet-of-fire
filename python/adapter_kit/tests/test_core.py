@@ -1,12 +1,14 @@
 """No file outside a harness's folder names it: not the platform core (HAR-01), and not the files
 that build, start and test the platform, where a list of harnesses could stand (HAR-05)."""
 
+import json
 import re
 import subprocess
 
 import pytest
 
-from adapter_kit import read_manifests
+from adapter_kit import json
+import read_manifests
 from adapter_kit.trials import REPO
 
 CORE = [
@@ -57,6 +59,17 @@ def naming(name: str) -> re.Pattern[str]:
     )
 
 
+def test_recorded_harnesses_are_installed_releases() -> None:
+    # This generated recording contains real build names, just like a live trial.
+    pages = json.loads((REPO / "apps/api/demo/recording.json").read_text())
+    manifests = read_manifests()
+    assert pages["config-versions"]
+    for version in pages["config-versions"]:
+        harness = version["harness"]
+        manifest = manifests[harness["name"]]
+        assert harness["version"] in [manifest.version, *(v.root for v in manifest.other_versions)]
+
+
 def test_no_shared_file_names_a_harness() -> None:
     files = shared_files()
     assert len(files) > 50
@@ -64,6 +77,7 @@ def test_no_shared_file_names_a_harness() -> None:
         f"{file}:{number}: {line.strip()}"
         for name in read_manifests()
         for file in files
+        if file != "apps/api/demo/recording.json"
         for number, line in enumerate((REPO / file).read_text().splitlines(), start=1)
         if naming(name).search(line)
     ]

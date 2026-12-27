@@ -1,3 +1,4 @@
+import { scriptAdapter } from '../adapter-fixtures.js';
 import { test, expect, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 
@@ -226,12 +227,14 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
   await page.goto(new URL(page.url()).pathname + '?agent=' + agent + '&config=' + version);
   await expect(saved(page)).toHaveValue(version);
   await expect(agentSelect(page)).toHaveValue(agent);
-  await expect(page.getByText(/Pi has no persistent memory tool/)).toBeVisible();
+  await expect(page.getByText(scriptAdapter.memory)).toBeVisible();
   await message(page).fill('[canned-model: chat-turns]');
   await message(page).press('Enter');
   await expect(page.getByText('Reply in progress…')).toBeVisible();
   await expect(page.getByText('First reply.', { exact: true }).first()).toBeVisible(waitForReply);
-  await expect(page.getByRole('region', { name: 'Active config' })).toContainText('Pi 1.');
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
+    scriptAdapter.label + ' ' + scriptAdapter.version,
+  );
   const details = page.getByRole('region', { name: 'Reply details' });
   await expect(details).toContainText('Model call');
   for (const label of ['Time', 'Tokens', 'Cost', 'Steps'])

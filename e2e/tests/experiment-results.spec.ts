@@ -289,7 +289,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
     for (const text of words) await expect(verdict, example).toContainText(text);
   }
 
-  shown = readExample('worse, and inconclusive', { 'opencode-v2': comparedId });
+  shown = readExample('worse, and inconclusive', { 'candidate-v2': comparedId });
   await page.reload();
   await page.getByRole('group', { name: 'Compared config' }).getByRole('button').last().click();
   await expect(verdict).toContainText('Inconclusive');

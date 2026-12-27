@@ -75,6 +75,7 @@ class Conversation:
         self.spec = spec
         self._memory: dict[str, str | None] = {}
         self._reported: set[str] = set()
+        self._completed: dict[str, tuple[str, str, str]] = {}
         self._started: dict[str, float] = {}
         home = Path.home() / ".hermes"
         toolsets = (
@@ -128,7 +129,7 @@ class Conversation:
         )
 
     def _complete(self, call_id: str, name: str, arguments: dict[str, Any], result: str) -> None:
-        self._reported.add(call_id)
+        self._completed[call_id] = (name, json.dumps(arguments, sort_keys=True), result)
         elapsed = time.monotonic() - self._started.pop(call_id)
         failed, _ = import_module("agent.display")._detect_tool_failure(name, result)
         emit(
@@ -191,10 +192,20 @@ class Conversation:
                 continue
             call = calls[call_id]
             name = call["name"] or "unknown"
+            args = call["arguments"]
+            with suppress(TypeError, ValueError):
+                args = json.loads(args)
+            # Some providers require rewritten ids. Match each callback to at most
+            # one history entry, including repeated calls with identical arguments.
+            signature = (name, json.dumps(args, sort_keys=True), item["content"])
+            original = call_id if call_id in self._completed else next(
+                (key for key, value in self._completed.items() if value == signature), None
+            )
+            if original is not None:
+                del self._completed[original]
+                self._reported.update((original, call_id))
+                continue
             if call_id not in self._started:
-                args = call["arguments"]
-                with suppress(TypeError, ValueError):
-                    args = json.loads(args)
                 self._start(call_id, name, args)
             self._reported.add(call_id)
             emit(

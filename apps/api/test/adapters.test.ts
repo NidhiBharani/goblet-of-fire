@@ -1,3 +1,4 @@
+import { readFirstHarness } from '../src/setup/harness-folder.js';
 import {
   copyFileSync,
   globSync,
@@ -48,6 +49,8 @@ test('setup registers every release once, and all the shipped builds can be chos
     return [version, ...(other_versions ?? [])].map((release) => `${name} ${release}`);
   });
   const before = await choices();
+  const current = readFirstHarness(harnessesFolder).manifest;
+  expect(before.filter((b) => b.name === current.name).at(-1)?.version).toBe(current.version);
   expect(before.map(({ name, version }) => `${name} ${version}`).sort()).toEqual(wanted.sort());
   await platform.setUp();
   expect(await choices()).toEqual(before);
@@ -157,4 +160,48 @@ test('an unused release stays removed after setup and can be installed again', a
     body: { installed: true },
   });
   expect((await builds()).find(({ id }) => id === build.id)).toEqual(build);
+});
+
+test('adding a release imports its map once and keeps earlier releases on their own map', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'added-release-'));
+  try {
+    const { manifest, capabilities } = readFirstHarness(harnessesFolder);
+    const dir = join(folder, manifest.name);
+    mkdirSync(dir);
+    const version = '9.10.0';
+    writeFileSync(
+      join(dir, 'manifest.json'),
+      JSON.stringify({
+        ...manifest,
+        version,
+        other_versions: [manifest.version, ...(manifest.other_versions ?? [])],
+      }),
+    );
+    writeFileSync(
+      join(dir, 'capabilities.json'),
+      JSON.stringify({
+        ...capabilities,
+        label: 'Updated adapter',
+        harness_versions: [version, ...capabilities.harness_versions],
+      }),
+    );
+    const setup = () => platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    await setup();
+    await setup();
+    const versions = await admin.call(
+      'GET',
+      '/api/capability-entries/adapter/' + manifest.name + '/versions',
+    );
+    expect(versions.body).toMatchObject([
+      { number: 2, harnessVersions: [version], entry: { label: 'Updated adapter' } },
+      {
+        number: 1,
+        harnessVersions: capabilities.harness_versions,
+        entry: { label: capabilities.label },
+      },
+    ]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    await platform.setUp();
+  }
 });

@@ -17,7 +17,7 @@ export async function adapterEntry(
     where: { kind: 'adapter', name: build.name },
     orderBy: { number: 'desc' },
   });
-  return adapters.find((row) => row.harnessVersions.includes(build.version)) ?? adapters[0];
+  return adapters.find((row) => row.harnessVersions.includes(build.version));
 }
 
 export async function configOptions(

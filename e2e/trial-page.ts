@@ -23,7 +23,7 @@ export function valueOf(page: Page, name: string): Locator {
     .locator('+ dd');
 }
 
-/** Reads the whole page of a trial of the seeded task that passed in the default harness, Hermes. */
+/** Reads the whole page of a trial of the seeded task that passed in the default harness. */
 export async function readPassedOrderTotal(page: Page): Promise<void> {
   await waitForEnd(page, 'Passed');
 

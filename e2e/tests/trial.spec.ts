@@ -1,3 +1,4 @@
+import { scriptAdapter } from '../adapter-fixtures.js';
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -50,7 +51,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
-  await expect(page.getByText(/Pi has no persistent memory tool/)).toContainText(/memory off/);
+  await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
