@@ -4,6 +4,7 @@ import OverridesCard from './OverridesCard.vue';
 import PlanConfigs from './PlanConfigs.vue';
 import PlanTasks from './PlanTasks.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
+import SampleSizeCard from './SampleSizeCard.vue';
 
 defineProps<{ projectId: string; experimentId: string }>();
 </script>
@@ -39,7 +40,16 @@ defineProps<{ projectId: string; experimentId: string }>();
         :review="review"
       />
     </template>
-    <template #after="{ review }">
+    <!-- Outside the draft's form, as an unfinished question to the planner stops no saving. -->
+    <template #after="{ draft, review, mayChange, busy }">
+      <SampleSizeCard
+        :key="experimentId"
+        v-model:plan="draft.plan"
+        :project-id="projectId"
+        :main-task-count="review.mainTaskCount"
+        :may-change="mayChange"
+        :busy="busy"
+      />
       <ReadinessChecks :items="review.readiness" />
       <OverridesCard :overrides="review.overrides" />
     </template>
