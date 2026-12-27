@@ -41,11 +41,15 @@ export const limitNames: Record<LimitName, string> = {
 const doneSchema = z.object({ by: z.string().nullable(), at: z.iso.datetime() });
 export type Done = z.infer<typeof doneSchema>;
 
-/** What `GET` and `POST /api/experiment-limits` answer: the version in force. */
-export const limitsInForceSchema = z.object({
+export const limitsVersionSchema = z.object({
   number: z.number(),
   saved: doneSchema,
   limits: experimentLimitsSchema,
+});
+export type LimitsVersion = z.infer<typeof limitsVersionSchema>;
+
+/** What `GET` and `POST /api/experiment-limits` answer: the version in force. */
+export const limitsInForceSchema = limitsVersionSchema.extend({
   /** For each limit, the save that gave it the value it has now. */
   lastSet: z.record(experimentLimitsSchema.keyof(), doneSchema),
   /** Under No internet the list of addresses must be empty. */

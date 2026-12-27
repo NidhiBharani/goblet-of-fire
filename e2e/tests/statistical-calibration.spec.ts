@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { compose } from '../compose.js';
+import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
 
 /** Real trials, and simulated runs that take a while on a busy machine. */
@@ -49,6 +50,7 @@ test('an engineer follows the statistical calibration of a locked experiment on 
   compose('start', 'grading');
   await expect(card).toContainText('Being worked out', { timeout: 60_000 });
   await expect(card.getByRole('row')).toHaveCount(5, { timeout: 200_000 });
+  await expectExperimentScreen(page, 'Calibrated');
   await expect(card).toContainText(
     'Method: a paired permutation test on per-task pass rates, with the Holm correction for 1 comparison. Intervals come from 10,000 bootstrap resamples of tasks and trials.',
   );
