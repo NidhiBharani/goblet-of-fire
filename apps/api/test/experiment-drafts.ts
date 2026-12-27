@@ -1,3 +1,4 @@
+import type { SpendingCap } from '../src/experiments/plan.js';
 import { z } from 'zod';
 import { type ExperimentAnswer, experimentSchema } from '../src/experiments/experiment.schema.js';
 import type { Visitor } from './platform.js';
@@ -11,6 +12,7 @@ export interface NamedPlan {
   trialsPerTask?: { main: number; other: number };
   /** The platform's default when it is left out. */
   concurrentTrials?: number;
+  spendingCap?: SpendingCap;
 }
 
 const configs = z.array(z.object({ versionId: z.string(), name: z.string() }));
@@ -33,6 +35,7 @@ async function planOf(
     other = [],
     trialsPerTask = { main: 1, other: 1 },
     concurrentTrials,
+    spendingCap = { unit: 'tokens', amount: 1_000_000 },
   }: NamedPlan,
 ) {
   const read = async (kind: string) =>
@@ -53,7 +56,7 @@ async function planOf(
       main: main.includes(name),
     })),
     trialsPerTask,
-    execution: { concurrentTrials },
+    execution: { concurrentTrials, spendingCap },
   };
 }
 

@@ -114,6 +114,9 @@ _Avoid_: execution, batch
 The order in which the **Trials** of an **Experiment** start, fixed by a seed when its **Plan** is locked. It goes in **Rounds**, shuffled.
 _Avoid_: queue, schedule
 
+**Spending cap**:
+The most an **Experiment** may spend before it pauses, in dollars or tokens. **Trials** already going may finish. Raising the cap lets the rest start.
+
 **Run event**:
 Something that happened to an **Experiment** while it ran, such as a rate limit, a retry or a pause, with its time and, when a person did it, who. It never tells whether a **Trial** passed.
 _Avoid_: log entry, alert, notification
