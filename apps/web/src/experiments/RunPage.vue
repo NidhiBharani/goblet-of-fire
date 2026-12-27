@@ -1,22 +1,25 @@
 <script setup lang="ts">
 import { experimentSchema, experimentTrialsSchema } from '@goblet/api/experiment';
-import { experimentProgressSchema } from '@goblet/api/experiment-options';
+import { experimentProgressSchema, type ExperimentProgress } from '@goblet/api/experiment-options';
 import { runEventsSchema } from '@goblet/api/run-event';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import { useChanges } from '../api/use-changes';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FigureStrip from '../ui/FigureStrip.vue';
 import LoadingState from '../ui/LoadingState.vue';
+import { counted } from '../ui/words';
 import PartsBar from '../ui/charts/PartsBar.vue';
 import BudgetCard from './BudgetCard.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import RunControls from './RunControls.vue';
 import RunEventLog from './RunEventLog.vue';
 import RunProgress from './RunProgress.vue';
+import { sayMinutes } from './estimate-words';
 import { sayPauseReason } from './pause-words';
 import { showMoment } from './show-moment';
 import { showPercent } from './verdict-words';
@@ -25,42 +28,51 @@ const props = defineProps<{ projectId: string; experimentId: string }>();
 const session = useSession();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
 
-/** While trials can still end, the page follows them by itself. */
-const FOLLOW_EVERY_MS = 4_000;
 const isGoing = (state: string | undefined) => state === 'running' || state === 'paused';
-const {
-  data: experiment,
-  failure,
-  readAgain,
-} = useAnswer(address, experimentSchema, (answer) =>
-  isGoing(answer?.state) ? FOLLOW_EVERY_MS : false,
-);
-const follow = () => (isGoing(experiment.value?.state) ? FOLLOW_EVERY_MS : false);
+const { data: experiment, failure, refused, readAgain } = useAnswer(address, experimentSchema);
 const {
   data: events,
   failure: noEvents,
   readAgain: readEventsAgain,
-} = useAnswer(() => `${address()}/run-events`, runEventsSchema, follow);
+} = useAnswer(() => `${address()}/run-events`, runEventsSchema);
 const {
   data: trials,
   failure: noTrials,
   readAgain: readTrialsAgain,
-} = useAnswer(() => `${address()}/trials`, experimentTrialsSchema, follow);
-const {
-  data: progress,
-  failure: noProgress,
-  readAgain: readProgressAgain,
-} = useAnswer(
-  () => address() + '/progress',
-  experimentProgressSchema,
-  (p) => (isGoing(p?.state) ? 1000 : false),
+} = useAnswer(() => `${address()}/trials`, experimentTrialsSchema);
+const readDetailsAgain = () => Promise.all([readEventsAgain(), readTrialsAgain()]);
+
+/** While trials can still end, the stream says how the run stands. The rest is read when that changes. */
+const progress = ref<ExperimentProgress>();
+watch(address, () => (progress.value = undefined));
+useChanges(
+  () =>
+    isGoing(experiment.value?.state) && !refused.value ? `${address()}/progress/stream` : undefined,
+  readAgain,
+  (data) => {
+    progress.value = experimentProgressSchema.parse(data);
+    return false;
+  },
 );
-const readDetailsAgain = () =>
-  Promise.all([readEventsAgain(), readTrialsAgain(), readProgressAgain()]);
 watch(
   () => progress.value?.state,
   (state) => {
     if (state && state !== experiment.value?.state) void readAgain();
+  },
+);
+watch(
+  () => JSON.stringify(progress.value?.counts),
+  (counts) => {
+    if (counts) void readTrialsAgain();
+  },
+);
+watch(
+  () => {
+    const { state, counts, spendTokens, cap } = progress.value ?? {};
+    return state && JSON.stringify([state, counts, spendTokens, cap]);
+  },
+  (now) => {
+    if (now) void readEventsAgain();
   },
 );
 const live = computed(() =>
@@ -129,9 +141,17 @@ const figures = computed(() =>
     colour,
   })),
 );
-const problem = computed(
-  () => refusal.value ?? failure.value ?? noEvents.value ?? noTrials.value ?? noProgress.value,
-);
+/** How far the run is, beside its state. */
+const standing = computed(() => {
+  const now = live.value;
+  if (!now) return undefined;
+  const { total, waiting, running } = now.counts;
+  const ended = `${(total - waiting - running).toLocaleString('en')} of ${counted(total, 'trial')} ended`;
+  return now.state === 'running' && now.remainingMs
+    ? `${ended}. About ${sayMinutes(now.remainingMs)} remaining`
+    : ended;
+});
+const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value ?? noTrials.value);
 </script>
 
 <template>
@@ -139,6 +159,7 @@ const problem = computed(
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
+      <span v-if="standing" class="muted">{{ standing }}</span>
       <template v-if="mayControl" #actions>
         <RunControls
           :at-cap="
@@ -179,12 +200,7 @@ const problem = computed(
         The run was cancelled. Finished trials can still be read. There is no verdict.
       </AppNote>
       <FigureStrip :figures="figures" aria-label="Trials"><PartsBar :parts="parts" /></FigureStrip>
-      <RunProgress
-        v-if="trials?.length"
-        :plan="experiment.plan"
-        :trials="trials"
-        :progress="live"
-      />
+      <RunProgress v-if="trials?.length" :plan="experiment.plan" :trials="trials" />
       <AppNote v-if="experiment.state === 'running' || experiment.pause" locked>
         Pass rates are hidden until all trials finish.
       </AppNote>

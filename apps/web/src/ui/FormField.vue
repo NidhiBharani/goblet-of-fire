@@ -5,7 +5,8 @@ import { computed, useId, useSlots } from 'vue';
 /**
  * A label above one control, with a hint and what is wrong below it. Bind the slot's `field` to the
  * control: `<input v-bind="field" v-model="name" />`. `locked` is why the control cannot be used; it
- * takes the place of the hint, and the control in the slot is disabled.
+ * takes the place of the hint, and the control in the slot is disabled. `action` is the button that
+ * sends this one control, beside it.
  */
 const props = defineProps<{
   label: string;
@@ -28,7 +29,8 @@ const field = computed(() => ({
 <template>
   <div class="field">
     <label :for="id">{{ label }}</label>
-    <slot :field="field" />
+    <div v-if="$slots.action" class="line"><slot :field="field" /><slot name="action" /></div>
+    <slot v-else :field="field" />
     <p v-if="error" :id="id + '-error'" class="error">
       <CircleX :size="13" aria-hidden="true" /> <span>{{ error }}</span>
     </p>
@@ -42,6 +44,17 @@ const field = computed(() => ({
 </template>
 
 <style scoped>
+.line {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.line > :slotted(:is(input, select)) {
+  flex: 1;
+  min-width: 0;
+}
+
 .error,
 .locked {
   display: flex;
