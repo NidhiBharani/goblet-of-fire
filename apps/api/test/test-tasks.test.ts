@@ -87,6 +87,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Rate limit': '"rate_limited_for_seconds": 20',
     'Slow check': 'The total is 41.',
     'Long wait': 'sleep 3600',
+    'Short wait': 'sleep 20',
     'Full memory': '/dev/zero | tail',
     'Full disk': '/dev/zero > filler',
     'Planted file and memory': 'planted in the memory',
