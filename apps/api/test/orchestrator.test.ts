@@ -124,10 +124,12 @@ describe('with the default limits', () => {
     const changes = () => listeningStream.events.filter(({ type }) => type === 'message');
     await expect.poll(() => changes()[0]?.data).toEqual({ ...running, traceEvents });
     await stopListeners();
-    await expect.poll(() => changes()[1]?.data, { timeout: 10_000 }).toEqual({
-      ...running,
-      traceEvents: traceEvents + 1,
-    });
+    await expect
+      .poll(() => changes()[1]?.data, { timeout: 10_000 })
+      .toEqual({
+        ...running,
+        traceEvents: traceEvents + 1,
+      });
     expect(gaps(changes())[0]).toBeLessThan(4_000);
     await platform.compose('unpause', 'canned-model');
     await listeningStream.ended;
