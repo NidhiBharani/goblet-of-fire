@@ -69,6 +69,7 @@ async function readTrials(address: string): Promise<TrialAnswer[]> {
 const KEPT: Record<string, (address: string) => Promise<unknown>> = {
   'the experiment with its locked plan': read,
   'the run order': async (address) => read(`${address}/trials`),
+  'the run events': async (address) => read(`${address}/run-events`),
   // Each whole, as the API answers it: its attempts with their traces, model calls and changed
   // files, and its check results.
   'the trials': async (address) => {
@@ -98,7 +99,7 @@ async function untilHalfWay(address: string): Promise<void> {
   const deadline = Date.now() + 90_000;
   for (;;) {
     const trials = await readTrials(address);
-    if (trials.filter(isOver).length >= 2 && trials.filter(isWaitingLong).length >= 2) return;
+    if (trials.filter(isOver).length >= 2 && trials.filter(isWaitingLong).length === 3) return;
     if (Date.now() > deadline) throw new Error(`Not half way: ${await explain(trials)}`);
     await setTimeout(200);
   }
@@ -143,11 +144,18 @@ function expectOneResultEach(experiment: ExperimentAnswer, trials: TrialAnswer[]
   }
 }
 
-/** The trials that had a result before have the same one after, with the same attempts. */
+/** Each trial keeps its place and evidence. A finished trial never changes again. */
 function expectKept(before: TrialAnswer[], after: TrialAnswer[]): void {
-  const finished = before.filter(isOver);
-  expect(finished.length).toBeGreaterThanOrEqual(2);
-  expect(after.filter(({ id }) => finished.some((trial) => trial.id === id))).toEqual(finished);
+  expect(before.filter(isOver).length).toBeGreaterThanOrEqual(2);
+  expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id));
+  before.forEach((trial, index) => {
+    if (isOver(trial)) expect(after[index]).toEqual(trial);
+    for (const { number, startedAt, trace } of trial.attempts) {
+      const kept = after[index]?.attempts[number - 1];
+      expect(kept).toMatchObject({ number, startedAt });
+      expect(kept?.trace.slice(0, trace.length)).toEqual(trace);
+    }
+  });
 }
 
 test('an experiment whose orchestrator is killed carries on, and no trial is lost or counted twice', async () => {
@@ -166,10 +174,51 @@ test('an experiment whose orchestrator is killed carries on, and no trial is los
   const after = await readTrials(address);
   expectOneResultEach(experiment, after);
   expectKept(before, after);
-  expect(going.length).toBeGreaterThanOrEqual(2);
+  expect(going).toHaveLength(3);
   // Only the trial that lost its container was run again.
   const attempts = after.map((trial) => trial.attempts.length).sort();
   expect(attempts).toEqual([...Array<number>(TRIALS - 1).fill(1), 2]);
+  const retried = after.find((trial) => trial.attempts.length === 2);
+  expect(retried?.attempts).toMatchObject([
+    { number: 1, ending: 'not_scored_container_fault', reason: 'The container is gone.' },
+    { number: 2, ending: 'passed' },
+  ]);
+  expect(before.filter(isWaitingLong).map(({ id }) => id)).toContain(retried?.id);
+  await platform.waitUntilClean();
+});
+
+test('a pause survives an orchestrator restart and no trial starts until resume', async () => {
+  const small = { main: ['Recall 11, both models'] };
+  const { admin, project } = platform;
+  const address = await makeDraft(admin, project, small);
+  await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+  // Pause before the dispatcher can hand over any of the trials.
+  try {
+    expect((await admin.call('POST', `${address}/start`)).status).toBe(202);
+    expect(await admin.call('POST', `${address}/pause`)).toMatchObject({
+      status: 200,
+      body: { state: 'paused', pause: { by: 'Mara' } },
+    });
+  } finally {
+    await platform.compose('start', 'orchestrator');
+  }
+
+  // A second experiment proves the dispatcher is serving waiting trials again.
+  const other = await makeDraft(admin, project, small);
+  expect((await admin.call('POST', `${other}/start`)).status).toBe(202);
+  await untilCompleted(other);
+  expect(await read(address)).toMatchObject({
+    state: 'paused',
+    pause: { by: 'Mara' },
+    lock: { trials: { finished: 0, running: 0, waiting: 2 } },
+  });
+  const waiting = { state: 'planned', result: null, attempts: [] };
+  expect(await readTrials(address)).toMatchObject([waiting, waiting]);
+
+  expect((await admin.call('POST', `${address}/resume`)).status).toBe(200);
+  await untilCompleted(address);
+  const passed = { result: 'passed', attempts: [{ number: 1, ending: 'passed' }] };
+  expect(await readTrials(address)).toMatchObject([passed, passed]);
   await platform.waitUntilClean();
 });
 
@@ -196,6 +245,7 @@ describe('with a completed experiment', () => {
     await untilCompleted(completed);
     expectEvidence(await readTrials(completed));
     kept = await readKept(completed);
+    expect(kept['the run events']).toMatchObject([{ type: 'started' }, { type: 'completed' }]);
   });
 
   test('stopping and starting the stack loses nothing, and what was running carries on', async () => {
