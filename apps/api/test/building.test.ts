@@ -350,6 +350,10 @@ test('a config locks each agent’s current profile and supplies all Settings de
     },
   });
   expect(await read(path + '/' + configId)).toEqual(created);
+  // A form shows the same versions before the save.
+  expect(await read(sample + '/config-coverage')).toMatchObject({
+    ownProfiles: { mode: 'each_agents_own', versions },
+  });
   const profileVersionId = profiles[0]?.versionId;
   const settings = {
     temperature: 0.6,

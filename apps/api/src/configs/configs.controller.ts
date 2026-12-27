@@ -2,6 +2,7 @@ import { RecordedPages } from '../platform/demo.js';
 import { requireBuild } from '../adapters/builds.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { AdapterSettings } from './adapter-settings.js';
+import { lockProfiles } from './lock-profiles.js';
 import { compareConfigs } from './config-difference.js';
 import { saveConfigChanges } from './save-config-changes.js';
 import {
@@ -58,38 +59,41 @@ export class ConfigsController {
     const visible =
       platformGrants(caller)['experiment.view'] === 'yes' ||
       projectGrants(caller, projectId)['experiment.view'] === 'yes';
-    const [{ entries, awaitingDiagnosis }, profiles, authors, tested] = await Promise.all([
-      configHistory(this.database, projectId, visible, query),
-      this.database.behaviourProfileVersion.findMany({
-        where: { profile: { projectId, archivedAt: null } },
-        select: {
-          id: true,
-          number: true,
-          profileId: true,
-          seedMemoryVersionId: true,
-          profile: { select: { name: true } },
-        },
-        orderBy: { number: 'desc' },
-      }),
-      this.database.configVersion.findMany({
-        where: { config: { projectId } },
-        select: {
-          id: true,
-          savedBy: { select: { name: true } },
-          modelEntry: { select: { state: true } },
-        },
-      }),
-      visible
-        ? this.database.trial.groupBy({
-            by: ['configVersionId'],
-            where: { projectId, NOT: [unfinished, { state: 'cancelled' }] },
-          })
-        : [],
-    ]);
+    const [{ entries, awaitingDiagnosis }, ownProfiles, profiles, authors, tested] =
+      await Promise.all([
+        configHistory(this.database, projectId, visible, query),
+        lockProfiles(this.database, projectId, { mode: 'each_agents_own', versions: [] }),
+        this.database.behaviourProfileVersion.findMany({
+          where: { profile: { projectId, archivedAt: null } },
+          select: {
+            id: true,
+            number: true,
+            profileId: true,
+            seedMemoryVersionId: true,
+            profile: { select: { name: true } },
+          },
+          orderBy: { number: 'desc' },
+        }),
+        this.database.configVersion.findMany({
+          where: { config: { projectId } },
+          select: {
+            id: true,
+            savedBy: { select: { name: true } },
+            modelEntry: { select: { state: true } },
+          },
+        }),
+        visible
+          ? this.database.trial.groupBy({
+              by: ['configVersionId'],
+              where: { projectId, NOT: [unfinished, { state: 'cancelled' }] },
+            })
+          : [],
+      ]);
     const details = new Map(authors.map((row) => [row.id, row]));
     const tried = new Set(tested.map((row) => row.configVersionId));
     return {
       awaitingDiagnosis,
+      ownProfiles,
       profiles: profiles.map((p) => ({
         id: p.id,
         profileId: p.profileId,
