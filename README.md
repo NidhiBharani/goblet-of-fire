@@ -12,7 +12,7 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
-- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Nothing starts one yet.
+- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. Nothing starts one yet.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:
