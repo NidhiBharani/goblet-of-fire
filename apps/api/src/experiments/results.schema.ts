@@ -1,3 +1,4 @@
+import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { z } from 'zod';
 import { trialResultSchema } from '../trials/trial.schema.js';
@@ -28,6 +29,12 @@ export const resultsSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('being worked out') }),
   z.strictObject({
     state: z.literal('worked out'),
+    scoreVersion: z.number().optional(),
+    excluded: excludedSchema.optional(),
+    changes: changesSchema.optional(),
+    limitations: z.array(z.string()).optional(),
+    judgeModelEntryId: z.string().nullable().optional(),
+    realModel: z.string().nullable().optional(),
     taskSetVersionId: z.string().nullable(),
     taskSetName: z.string().nullable(),
     taskSetNumber: z.number().nullable(),
@@ -97,7 +104,8 @@ export function costAndLatency(results: ResultsWorkedOut, form: 'countedAsFailur
 
 export const spendReportSchema = z.object({
   estimate: estimateSchema.nullable(),
-  agentCostOnly: z.literal(true),
+  agentCostOnly: z.boolean(),
+  judge: z.object({ actualUsd: z.number().nullable() }),
   agents: z.object({ estimatedUsd: z.number().nullable(), actualUsd: z.number().nullable() }),
   retries: z.object({ estimated: z.literal('Not estimated'), actualUsd: z.number().nullable() }),
   none: z.array(z.string()),

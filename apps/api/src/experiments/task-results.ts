@@ -1,3 +1,4 @@
+import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from './plan.js';
 import type { TaskResults } from './results.schema.js';
@@ -8,6 +9,9 @@ export async function readTaskResults(
   experimentId: string,
   plan: Plan,
 ): Promise<TaskResults> {
+  const scoring = await officialScore(database, experimentId);
+  const selected =
+    scoring && scoring.number > 1 ? await scoringTasks(database, plan, scoring) : null;
   const trials = await database.trial.findMany({
     where: { run: { experimentId } },
     select: {
@@ -17,6 +21,7 @@ export async function readTaskResults(
       configVersionId: true,
       taskVersionId: true,
       taskVersion: { select: { task: { select: { name: true } } } },
+      scores: { where: { number: scoring?.number ?? 1 }, select: { ending: true } },
       attempts: {
         select: { number: true, ending: true, reason: true },
         orderBy: { number: 'asc' },
@@ -25,26 +30,28 @@ export async function readTaskResults(
     orderBy: { place: 'asc' },
   });
   const byTask = Map.groupBy(trials, (trial) => trial.taskVersionId);
-  return plan.tasks.map(({ taskVersionId }) => {
-    const ofTask = byTask.get(taskVersionId);
-    const first = ofTask?.[0];
-    if (!ofTask || !first) throw new Error('A completed task has no trials');
-    const byConfig = Map.groupBy(ofTask, (trial) => trial.configVersionId);
-    const configs = Array.from(byConfig, ([configVersionId, rows]) => {
-      const trials = rows.map(({ id, index, place, attempts }) => {
-        const result = attempts.at(-1)?.ending;
-        if (!result || place === null)
-          throw new Error('An experiment trial has no result or place');
-        return { id, index, place, result, attempts };
+  return plan.tasks
+    .filter((t) => !selected || selected.has(t.taskVersionId))
+    .map(({ taskVersionId }) => {
+      const ofTask = byTask.get(taskVersionId);
+      const first = ofTask?.[0];
+      if (!ofTask || !first) throw new Error('A completed task has no trials');
+      const byConfig = Map.groupBy(ofTask, (trial) => trial.configVersionId);
+      const configs = Array.from(byConfig, ([configVersionId, rows]) => {
+        const trials = rows.map(({ id, index, place, attempts, scores }) => {
+          const result = scores[0]?.ending ?? attempts.at(-1)?.ending;
+          if (!result || place === null)
+            throw new Error('An experiment trial has no result or place');
+          return { id, index, place, result, attempts };
+        });
+        return {
+          configVersionId,
+          notScored: trials.filter(({ result }) => result.startsWith('not_scored_')).length,
+          awaitingDiagnosis: trials.filter(({ result }) => result === 'failed_awaiting_diagnosis')
+            .length,
+          trials,
+        };
       });
-      return {
-        configVersionId,
-        notScored: trials.filter(({ result }) => result.startsWith('not_scored_')).length,
-        awaitingDiagnosis: trials.filter(({ result }) => result === 'failed_awaiting_diagnosis')
-          .length,
-        trials,
-      };
+      return { taskVersionId, name: first.taskVersion.task.name, configs };
     });
-    return { taskVersionId, name: first.taskVersion.task.name, configs };
-  });
 }

@@ -102,12 +102,6 @@
       "remove": "passed",
       "fault": "passed"
     },
-    "no check results": {
-      "change": {
-        "checks": []
-      },
-      "fault": "checks"
-    },
     "a check result with no name": {
       "change": {
         "checks": [
@@ -206,6 +200,15 @@
         ]
       },
       "fault": "outcome"
+    },
+    "rubric without marks": {
+      "change": {
+        "checks": [],
+        "rubric_result": {
+          "score": 0
+        }
+      },
+      "fault": "rubric_result"
     }
   }
 }

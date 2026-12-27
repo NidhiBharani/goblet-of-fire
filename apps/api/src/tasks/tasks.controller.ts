@@ -339,7 +339,13 @@ export class TasksController {
     if (!v) return null;
     const result = validationSchema.parse(v);
     if (hidden(caller, p.projectId)) for (const check of result.checks) check.grade = null;
-    return { ...result, answersHidden: hidden(caller, p.projectId) };
+    return {
+      ...result,
+      ...(result.checks.some((c) => c.judgeCalibrated !== undefined)
+        ? { judgeCalibrated: result.checks.every((c) => c.judgeCalibrated !== false) }
+        : {}),
+      answersHidden: hidden(caller, p.projectId),
+    };
   }
   @Post('task-versions/:versionId/validation')
   @Needs('task.edit', projectInAddress)

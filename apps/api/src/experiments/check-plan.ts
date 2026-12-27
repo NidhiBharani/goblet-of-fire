@@ -1,3 +1,4 @@
+import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Database } from '../database/database.js';
 import type { Plan } from './plan.js';
@@ -5,6 +6,8 @@ import { eligibleAgents } from './review-plan.js';
 
 /** Throws the reason a plan cannot be saved in a project. What it only lacks is no reason. */
 export async function checkPlan(database: Database, projectId: string, plan: Plan): Promise<void> {
+  if (plan.analysis.judgeModelEntryId)
+    requireJudge(await judgeChoice(database, plan.analysis.judgeModelEntryId));
   const { baselineId, compared, agentIds, tasks } = plan;
   const configVersionIds = [
     ...(baselineId === null ? [] : [baselineId]),

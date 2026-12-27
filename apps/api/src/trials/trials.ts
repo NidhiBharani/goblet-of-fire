@@ -1,3 +1,5 @@
+import { officialScore } from '../judge/score-versions.js';
+import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
@@ -74,12 +76,14 @@ export class Trials {
       }),
       this.database.taskVersion.findUnique({
         where: { id: taskVersionId, task: { projectId } },
-        select: { networkPolicy: true, limits: true, sessions: true, state: true },
+        select: { criteria: true, networkPolicy: true, limits: true, sessions: true, state: true },
       }),
     ]);
     if (!config) throw new NotFoundException('This project has no such config version.');
     if (!task) throw new NotFoundException('This project has no such task version.');
 
+    if (Array.isArray(task.criteria) && task.criteria.length)
+      requireJudge(await judgeChoice(this.database));
     if (Array.isArray(task.sessions) && task.sessions.length > 1)
       throw new ConflictException('Running several sessions needs TSK-03.');
     if (!['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
@@ -130,27 +134,53 @@ export class Trials {
 
   async read(projectId: string, id: string, answers = false): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
-    const { trial, totals } = await this.atOneMoment(async (transaction) => ({
-      trial: await transaction.trial.findUnique({
-        where: { id, projectId },
-        include: {
-          modelEntryVersion: { include: withSaver },
-          run: { include: { experiment: { select: { id: true, name: true } } } },
-          configVersion: { include: { config: true } },
-          taskVersion: { include: { task: true } },
-          attempts: {
-            include: { trace: { orderBy: { position: 'asc' } } },
-            orderBy: { number: 'asc' },
+    const { trial, totals, score, gradedVersion, judgeCalls } = await this.atOneMoment(
+      async (transaction) => {
+        const trial = await transaction.trial.findUnique({
+          where: { id, projectId },
+          include: {
+            modelEntryVersion: { include: withSaver },
+            run: { include: { experiment: { select: { id: true, name: true } } } },
+            configVersion: { include: { config: true } },
+            taskVersion: { include: { task: true } },
+            attempts: {
+              include: { trace: { orderBy: { position: 'asc' } } },
+              orderBy: { number: 'asc' },
+            },
           },
-          scores: { where: { number: 1 } },
-        },
-      }),
-      totals: await readCallTotals(transaction, id),
-    }));
+        });
+        const official = trial?.run
+          ? await officialScore(transaction, trial.run.experiment.id)
+          : null;
+        const number = official?.number ?? 1;
+        const score = await transaction.trialScore.findUnique({
+          where: { trialId_number: { trialId: id, number } },
+        });
+        const gradedVersion =
+          score && score.taskVersionId !== trial?.taskVersionId
+            ? await transaction.taskVersion.findUniqueOrThrow({
+                where: { id: score.taskVersionId },
+              })
+            : trial?.taskVersion;
+        const judgeCalls = score?.judgeModelEntryId
+          ? await transaction.platformModelCall.findMany({
+              where: { trialId: id, workId: score.scoreVersionId, purpose: 'judge' },
+              select: { costUsd: true },
+            })
+          : [];
+        return {
+          trial,
+          score,
+          gradedVersion,
+          judgeCalls,
+          totals: await readCallTotals(transaction, id),
+        };
+      },
+    );
     if (!trial) throw noSuchTrial();
-    const { index, state, run, place, configVersion, taskVersion, attempts, scores } = trial;
-    const checks = readChecks(taskVersion.checks);
-    const stored: unknown = scores[0]?.grade;
+    const { index, state, run, place, configVersion, taskVersion, attempts } = trial;
+    const checks = readChecks(gradedVersion?.checks ?? taskVersion.checks);
+    const stored: unknown = score?.grade;
     const results = stored ? z.object({ checks: z.array(z.unknown()) }).parse(stored).checks : [];
     const checkResults = results.flatMap((r, i) => {
       const check = checks[i];
@@ -178,7 +208,10 @@ export class Trials {
       run: run && { number: run.number, place, experiment: run.experiment },
       index,
       state,
-      result: resultOf(state, attempts.at(-1)),
+      result: score?.ending ?? resultOf(state, attempts.at(-1)),
+      ...(score && score.number > 1
+        ? { scoreVersion: score.number, scoredTaskVersionId: score.taskVersionId }
+        : {}),
       terms: trialTermsSchema.nullable().parse(trial.terms),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
@@ -206,6 +239,16 @@ export class Trials {
         trace: attempt.trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
       checkResults,
+      ...(score?.judgeModelEntryId
+        ? {
+            judgeCalls: judgeCalls.length,
+            judgeCostUsd: judgeCalls.some((c) => c.costUsd === null)
+              ? null
+              : judgeCalls.reduce((s, c) => s + (c.costUsd?.toNumber() ?? 0), 0),
+            judgeModelEntryId: score.judgeModelEntryId,
+            realModel: score.realModel,
+          }
+        : {}),
       ...(grade ? { grade } : {}),
     };
   }
