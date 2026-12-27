@@ -124,3 +124,24 @@ test('invalid skill folders explain what to fix', async () => {
     expect(JSON.stringify(answer.body)).toMatch(problem);
   }
 });
+test('seed memory is versioned with its reason and keeps earlier text', async () => {
+  const path = sample + '/seed-memories';
+  const first = await make(path, { name: 'Shop', text: 'Open on Sunday', reason });
+  const { id, versionId } = saved.parse(first);
+  const next = await make(path + '/' + id + '/versions', {
+    text: 'Closed on Sunday',
+    reason: 'Winter hours',
+  });
+  expect(next).toMatchObject({
+    id,
+    name: 'Shop',
+    number: 2,
+    text: 'Closed on Sunday',
+    startedFromId: versionId,
+    note: 'Winter hours',
+  });
+  expect(await read(path)).toContainEqual(next);
+  expect(await read(path + '/' + id)).toMatchObject({
+    versions: [next, { text: 'Open on Sunday', number: 1 }],
+  });
+});

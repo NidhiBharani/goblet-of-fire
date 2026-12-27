@@ -25,3 +25,15 @@ export const skillSchema = versionSchema.extend({ description: z.string(), files
 export type SkillAnswer = z.infer<typeof skillSchema>;
 export const skillListSchema = skillSchema.array();
 export const skillDetailSchema = skillSchema.extend({ versions: skillListSchema });
+const name = typedText.pipe(z.string().min(1));
+export const seedMemoryChangeSchema = z.strictObject({
+  text: typedText.pipe(z.string().min(1)),
+  reason: reasonSchema,
+});
+export const newSeedMemorySchema = seedMemoryChangeSchema.extend({ name });
+export type SeedMemoryChange = z.infer<typeof seedMemoryChangeSchema>;
+export type NewSeedMemory = z.infer<typeof newSeedMemorySchema>;
+export const seedMemorySchema = versionSchema.extend({ text: z.string() });
+export type SeedMemoryAnswer = z.infer<typeof seedMemorySchema>;
+export const seedMemoryListSchema = seedMemorySchema.array();
+export const seedMemoryDetailSchema = seedMemorySchema.extend({ versions: seedMemoryListSchema });
