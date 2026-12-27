@@ -17,7 +17,7 @@ const { data, failure } = useAnswer(
   <AppCard v-else-if="data?.length" title="Low-signal tasks">
     <p class="muted">
       Every config had the same result on all scored trials{{
-        address.endsWith(projectId) ? ' in each task’s latest completed experiment' : ''
+        address === '/projects/' + projectId ? ' in each task’s latest completed experiment' : ''
       }}.
     </p>
     <DataTable :max-rows="6"
@@ -32,11 +32,10 @@ const { data, failure } = useAnswer(
         <tr v-for="t in data" :key="t.taskVersionId">
           <td>
             <RouterLink
-              v-if="holds(session, 'task.view', projectId)"
+              v-if="address !== '/projects/' + projectId && holds(session, 'task.view', projectId)"
               class="name"
               :to="{ name: 'task', params: { projectId, versionId: t.taskVersionId } }"
-              >{{ t.name }}</RouterLink
-            ><template v-else>{{ t.name }}</template>
+              >{{ t.name }}</RouterLink><template v-else>{{ t.name }}</template>
           </td>
           <td>Always {{ t.always }}</td>
           <td class="number">{{ t.scoredTrials }}</td>

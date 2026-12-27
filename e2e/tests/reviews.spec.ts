@@ -159,6 +159,12 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     const task = await create('REVIEW-BOTH', 'ai_and_human');
     const first = await send(task, 'review-problem');
     const human = await send(await create('REVIEW-RETURN', 'human_only'), '');
+    await admin.goto(base + '/dashboard');
+    await expect(
+      admin
+        .getByRole('region', { name: 'Pending actions' })
+        .getByRole('link', { name: /REVIEW-RETURN/ }),
+    ).toHaveAttribute('href', human.url);
     await signIn(page, 'reviewer');
     await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await page.goto(base + '/tasks');

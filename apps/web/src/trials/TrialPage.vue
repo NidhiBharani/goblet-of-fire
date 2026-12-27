@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialSuggestions from './TrialSuggestions.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { categoryNames } from './categories';
 import FailureCategory from './FailureCategory.vue';
@@ -194,8 +195,20 @@ const figures = computed(() => {
             @saved="readAgain"
           />
         </section>
+        <TrialSuggestions
+          v-if="!selection && trial.result?.startsWith('failed_') && !trial.diagnoses.length"
+          :key="trialId"
+          :project-id
+          :trial-id
+          @saved="readAgain"
+        />
         <DiagnosisCard
-          v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
+          v-if="
+            trial.result?.startsWith('failed_') ||
+            trial.category ||
+            trial.diagnoses.length ||
+            trial.crossChecks.length
+          "
           :snapshot="!!selection"
           :key="trialId"
           :trial="trial"
