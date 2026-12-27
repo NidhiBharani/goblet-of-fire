@@ -82,7 +82,7 @@ export class Experiments {
   /** Says what a copy would hold and what has changed since, and makes nothing. */
   async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
     const { name, plan: stored } = await this.findExperiment(projectId, id);
-    const plan = planSchema.parse(stored);
+    const plan = planOfCopy(stored);
     const [parts, limits] = await Promise.all([
       readParts(this.database, projectId),
       this.limits.read(),
@@ -101,11 +101,7 @@ export class Experiments {
     ownerId: string,
   ): Promise<{ id: string }> {
     const source = await this.findExperiment(projectId, id);
-    const plan = await takeNewerTasks(
-      this.database,
-      { ...planSchema.parse(source.plan), hypothesis: '' },
-      newerTaskVersionIds,
-    );
+    const plan = await takeNewerTasks(this.database, planOfCopy(source.plan), newerTaskVersionIds);
     return this.database.experiment.create({
       data: {
         projectId,
@@ -305,6 +301,11 @@ async function readParts(database: Prisma.TransactionClient, projectId: string) 
 
 function noSuchExperiment(): NotFoundException {
   return new NotFoundException('This project has no such experiment.');
+}
+
+/** The preview and the copy carry the same setup, without the source's hypothesis. */
+function planOfCopy(stored: Experiment['plan']): Plan {
+  return { ...planSchema.parse(stored), hypothesis: '' };
 }
 
 /** The end of a name that would be too long is left out, whole characters at a time. */

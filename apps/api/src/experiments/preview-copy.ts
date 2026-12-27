@@ -31,6 +31,7 @@ export function previewCopy(
     ...plan.compared,
   ];
   return {
+    plan,
     variable: variableOf(plan.presets),
     configs: planned.flatMap(({ configVersionId, label }) => {
       const version = configVersions.find(({ versionId }) => versionId === configVersionId);
