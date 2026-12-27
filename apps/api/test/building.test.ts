@@ -74,3 +74,53 @@ test('archive hides a project until restored, keeping its name reserved', async 
   expect(restored).toMatchObject({ id, archivedAt: null, archivedById: null });
   expect(await read(projects)).toContainEqual(restored);
 });
+const reason = 'For the returns team';
+const folder = (description: string) => [
+  {
+    path: 'SKILL.md',
+    content: '---\nname: returns\ndescription: ' + description + '\n---\nAsk for a receipt.',
+  },
+  { path: 'notes/policy.md', content: 'Within 30 days.' },
+];
+const saved = named.extend({ versionId: z.string(), number: z.number() });
+test('a skill upload reads the front matter and saves each folder as a new version', async () => {
+  const skills = sample + '/skills';
+  const first = await make(skills, { files: folder('Accept returns'), reason });
+  const { id, versionId } = saved.parse(first);
+  expect(first).toMatchObject({
+    name: 'returns',
+    description: 'Accept returns',
+    number: 1,
+    files: folder('Accept returns'),
+    note: reason,
+  });
+  const next = await make(skills + '/' + id + '/versions', {
+    files: folder('Check returns'),
+    reason: 'Policy changed',
+  });
+  expect(next).toMatchObject({
+    id,
+    number: 2,
+    description: 'Check returns',
+    startedFromId: versionId,
+  });
+  expect(await read(skills)).toContainEqual(next);
+  expect(await read(skills + '/' + id)).toMatchObject({ versions: [next, first] });
+});
+test('invalid skill folders explain what to fix', async () => {
+  const file = (content: unknown, path = 'SKILL.md') => ({ path, content });
+  for (const [files, problem] of [
+    [[], /SKILL.md/],
+    [[file('---\ndescription: Returns\n---')], /name/i],
+    [[file('---\nname: returns\n---')], /description/i],
+    [[file('---\nname: [\n---')], /front matter/i],
+    [[...folder('Returns'), file('bad\0', 'example')], /text/i],
+    [[...folder('Returns'), file(12, 'other')], /text/i],
+    [[...folder('Returns'), file('outside', '../other')], /outside|inside/i],
+    [[...folder('Returns'), file('outside', '..\\other')], /outside|inside/i],
+  ] as const) {
+    const answer = await admin.call('POST', sample + '/skills', { files, reason });
+    expect(answer.status).toBe(400);
+    expect(JSON.stringify(answer.body)).toMatch(problem);
+  }
+});
