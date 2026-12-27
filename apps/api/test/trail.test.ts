@@ -10,6 +10,7 @@ let platform: Platform,
   app: NestExpressApplication,
   admin: Visitor,
   engineer: Visitor,
+  reviewer: Visitor,
   root: string;
 beforeAll(async () => {
   const password = newPassword();
@@ -24,6 +25,8 @@ beforeAll(async () => {
   app = started.app;
   admin = new Visitor(started.origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
+  reviewer = new Visitor(started.origin);
+  await reviewer.signIn('reviewer@test.example', password);
   engineer = new Visitor(started.origin);
   await engineer.signIn('engineer@test.example', password);
   root = '/api/projects/' + (await sampleProject(engineer)) + '/';
@@ -44,6 +47,8 @@ async function entries(kind: string) {
   return z.object({ entries: entry.array() }).parse(await get('trail?kind=' + kind)).entries;
 }
 test('only visible sources appear, including usage and empty filters', async () => {
+  for (const kind of ['config', 'profile', 'skill', 'seed_memory', 'model_entry', 'harness_build'])
+    expect(await get('trail?kind=' + kind, reviewer)).toMatchObject({ total: 0, entries: [] });
   for (const kind of [
     'config',
     'model_entry',
@@ -119,7 +124,15 @@ test('the five parts track their last change and redact only protected values', 
     reasoning: 'Calculate it',
     answer: { finalAnswer: 'private answer' },
     criteria: [{ id: 'a', text: 'Right', passExample: 'private example' }],
-    checks: [{ name: 'total', type: 'final_answer_matches', pattern: 'public rule' }],
+    checks: [
+      { name: 'total', type: 'final_answer_matches', pattern: 'public rule' },
+      {
+        name: 'tests',
+        type: 'unit_tests',
+        test_files: [{ path: 'test.py', content: 'private test' }],
+        command: 'python test.py',
+      },
+    ],
   };
   await admin.call('PUT', root + path + '/draft', next);
   const save = await admin.call('POST', root + path + '/versions', {
@@ -152,9 +165,142 @@ test('the five parts track their last change and redact only protected values', 
     ],
   });
   for (const answer of [versions, compare, trail]) {
+    expect(JSON.stringify(answer)).not.toContain('private test');
     expect(JSON.stringify(answer)).not.toContain('private answer');
     expect(JSON.stringify(answer)).not.toContain('private example');
     expect(JSON.stringify(answer)).toContain('public rule');
   }
   expect(JSON.stringify(await get(filter))).toContain('private example');
+});
+
+async function start(kind: string, fromVersionId: string, who = admin) {
+  const response = await who.call('POST', root + 'drafts', { kind, fromVersionId });
+  return z.object({ id: z.string(), content: draftBody }).parse(response.body);
+}
+test('only the editor sees a draft, including through save, and a delayed save needs the latest version', async () => {
+  const [first] = await entries('seed_memory');
+  if (!first) throw new Error('No seed memory');
+  const { versionId } = first;
+  const draft = await start('seed_memory', versionId, engineer);
+  const path = 'drafts/' + draft.id;
+  expect(JSON.stringify(await get('drafts', engineer))).toContain(draft.id);
+  expect(JSON.stringify(await get('drafts'))).not.toContain(draft.id);
+  for (const [method, suffix] of [
+    ['GET', ''],
+    ['PUT', ''],
+    ['GET', '/review'],
+    ['POST', '/save'],
+    ['DELETE', ''],
+  ] as const) {
+    expect(
+      (
+        await admin.call(
+          method,
+          root + path + suffix,
+          method === 'GET' ? undefined : { reason: 'Attempt', seenVersionId: versionId },
+        )
+      ).status,
+    ).toBe(404);
+  }
+  expect((await engineer.call('PUT', root + path, { text: 'New instructions' })).status).toBe(200);
+  const save = (reason: string, seenVersionId: string) =>
+    engineer.call('POST', root + path + '/save', { reason, seenVersionId });
+  for (const reason of ['  ', 'two\nlines'])
+    expect((await save(reason, versionId)).status).toBe(400);
+  const another = await start('seed_memory', versionId);
+  await admin.call('PUT', root + 'drafts/' + another.id, { text: 'Other instructions' });
+  const saved = await admin.call('POST', root + 'drafts/' + another.id + '/save', {
+    reason: 'Other change',
+    seenVersionId: versionId,
+  });
+  const second = z.object({ versionId: z.string() }).parse(saved.body);
+  expect((await save('Too soon', versionId)).status).toBe(409);
+  expect(await get(path + '/review', engineer)).toMatchObject({
+    effect: { kind: 'none' },
+    newer: {
+      version: { versionId: second.versionId },
+      differences: [{ after: 'Other instructions' }],
+    },
+  });
+  const third = await save('Seen', second.versionId);
+  expect(third.body).toMatchObject({
+    number: 3,
+    startedFromId: versionId,
+    text: 'New instructions',
+  });
+  const latest = z.object({ versionId: z.string() }).parse(third.body);
+  const restore = await start('seed_memory', versionId, engineer);
+  expect(
+    (
+      await engineer.call('POST', root + 'drafts/' + restore.id + '/save', {
+        reason: 'Restore',
+        seenVersionId: latest.versionId,
+      })
+    ).body,
+  ).toMatchObject({ number: 4, startedFromId: versionId, text: draft.content.text });
+  expect(await get('trail?kind=seed_memory&itemId=' + first.itemId)).toMatchObject({ total: 4 });
+});
+test('the same task draft previews the widest effect and shows both check rules', async () => {
+  const [first] = await entries('task');
+  if (!first) throw new Error('No task');
+  const fromVersionId = first.versionId;
+  expect(
+    (await engineer.call('POST', root + 'drafts', { kind: 'task', fromVersionId })).status,
+  ).toBe(403);
+  const draft = await start('task', fromVersionId);
+  const path = 'drafts/' + draft.id;
+  expect(await get('tasks/' + first.itemId + '/draft')).toMatchObject({ id: draft.id });
+  const checks = [{ type: 'final_answer_matches', name: 'new', pattern: 'updated rule' }];
+  for (const change of [
+    { reasoning: 'Why' },
+    { answer: { finalAnswer: 'Answer' } },
+    { criteria: [{ id: 'new', text: 'Required' }] },
+    { checks },
+    { checks, sessions: [{ prompt: 'Different question' }] },
+  ]) {
+    await admin.call('PUT', root + path, { ...draft.content, ...change });
+    const review = await get(path + '/review');
+    expect(review).toMatchObject({
+      effect: {
+        kind: 'sessions' in change ? 'rerun_task' : 'rescore',
+        free: 'checks' in change && !('sessions' in change),
+      },
+    });
+    if ('checks' in change && !('sessions' in change)) {
+      const diff = z
+        .object({ differences: z.array(z.object({ before: z.string(), after: z.string() })) })
+        .parse(review).differences;
+      expect(diff).toHaveLength(1);
+      expect(diff[0]?.before).toContain('pattern');
+      expect(diff[0]?.after).toContain('updated rule');
+    }
+  }
+  expect((await admin.call('DELETE', root + path)).status).toBe(200);
+  expect((await admin.call('GET', root + 'tasks/' + first.itemId + '/draft')).status).toBe(404);
+});
+test('a config needs new runs and compares one or several settings', async () => {
+  const configs = z
+    .array(z.object({ name: z.string(), versionId: z.string() }))
+    .parse(await get('configs'));
+  const house = configs.find((c) => c.name === 'House config');
+  if (!house) throw new Error('Missing config');
+  let latest = house.versionId;
+  for (const stepBudget of [21, 22]) {
+    const draft = await start('config', latest, engineer);
+    const path = 'drafts/' + draft.id;
+    const settings = draftBody.parse(draft.content.settings);
+    await engineer.call('PUT', root + path, {
+      ...draft.content,
+      settings: { ...settings, stepBudget, ...(stepBudget === 22 ? { tokenBudget: 120000 } : {}) },
+    });
+    expect(await get(path + '/review', engineer)).toMatchObject({ effect: { kind: 'new_runs' } });
+    const saved = await engineer.call('POST', root + path + '/save', {
+      reason: 'Reduce limits',
+      seenVersionId: latest,
+    });
+    latest = z.object({ versionId: z.string() }).parse(saved.body).versionId;
+    expect(
+      await get('versions/compare?kind=config&a=' + house.versionId + '&b=' + latest),
+    ).toMatchObject({ oneThingChanged: stepBudget === 21 });
+  }
 });

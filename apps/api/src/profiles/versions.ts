@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { contentHash } from '../content-hash.js';
 import { isId } from '../is-id.js';
 
@@ -12,17 +12,24 @@ interface Version {
   createdAt: Date;
 }
 
+export interface DraftOrigin {
+  seenVersionId: string;
+  basedOnVersionId: string;
+}
 export function versionFields(
   content: object,
   note: string,
   savedById: string | null,
   previous?: Version,
+  origin?: DraftOrigin,
 ) {
+  if (origin && previous?.id !== origin.seenVersionId)
+    throw new ConflictException('A newer version was saved.');
   return {
     number: (previous?.number ?? 0) + 1,
     note,
     savedById,
-    startedFromId: previous?.id ?? null,
+    startedFromId: origin?.basedOnVersionId ?? previous?.id ?? null,
     contentHash: contentHash(content),
   };
 }

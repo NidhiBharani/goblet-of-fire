@@ -91,6 +91,46 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'POST /api/projects/:projectId/drafts/:draftId/save': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId/save'),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/drafts/:draftId/review': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId/review'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'DELETE /api/projects/:projectId/drafts/:draftId': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'PUT /api/projects/:projectId/drafts/:draftId': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/drafts/:draftId': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts/:draftId'),
+    refusedWith: 404,
+    body: () => ({}),
+  },
+  'POST /api/projects/:projectId/drafts': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts'),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/drafts': {
+    permission: 'project.view',
+    at: inProject(() => 'drafts'),
+  },
   'GET /api/projects/:projectId/trail': {
     permission: 'project.view',
     at: inProject(() => 'trail'),

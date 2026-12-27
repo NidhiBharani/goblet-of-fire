@@ -330,44 +330,7 @@ export class TasksController {
     @Body({ schema: saveSchema }) input: z.infer<typeof saveSchema>,
   ) {
     const draft = await this.draft(p, caller);
-    const problems: Problem[] = [];
-    const c = await inspect(draft.content, this.settings.gradingUrl, problems);
-    if (!c || problems.length) refuse(problems);
-    return this.db.$transaction(async (tx) => {
-      await lockTask(tx, p.taskId);
-      const t = await this.task(p, tx);
-      const latest = t.versions[0];
-      if ((latest?.id ?? null) !== input.basedOnVersionId)
-        throw new ConflictException({
-          message: 'A newer version was saved.',
-          versionId: latest?.id ?? null,
-        });
-      const { count } = await tx.taskDraft.deleteMany({
-        where: {
-          id: draft.id,
-          basedOnVersionId: draft.basedOnVersionId,
-          taskId: t.id,
-          accountId: caller.id,
-          content: { equals: draft.content ?? {} },
-        },
-      });
-      if (!count) throw new ConflictException('The draft changed.');
-      const v = await tx.taskVersion.create({
-        data: {
-          taskId: t.id,
-          authorId: caller.id,
-          savedById: caller.id,
-          startedFromId: draft.basedOnVersionId ?? latest?.id ?? null,
-          number: (latest?.number ?? 0) + 1,
-          source: draft.source,
-          note: input.note,
-          ...snapshot(c),
-          state: { create: {} },
-        },
-        include: { state: true },
-      });
-      return show(t, v, caller, false);
-    });
+    return saveTaskDraft(this.db, this.settings.gradingUrl, p, caller, input, draft);
   }
   @Get('task-versions/:versionId/validation')
   @Needs('task.view', projectInAddress)
@@ -414,4 +377,54 @@ export class TasksController {
       return tx.taskVersionState.update({ where: { versionId }, data: { state: 'not_reviewed' } });
     });
   }
+}
+
+export async function saveTaskDraft(
+  db: Database,
+  gradingUrl: string,
+  p: Address,
+  caller: Caller,
+  input: z.infer<typeof saveSchema>,
+  draft: import('../generated/prisma/client.js').TaskDraft,
+) {
+  const problems: Problem[] = [];
+  const c = await inspect(draft.content, gradingUrl, problems);
+  if (!c || problems.length) refuse(problems);
+  return db.$transaction(async (tx) => {
+    await lockTask(tx, p.taskId);
+    const t =
+      (await tx.task.findUnique({ where: { id: p.taskId, projectId: p.projectId }, include })) ??
+      missing();
+    const latest = t.versions[0];
+    if ((latest?.id ?? null) !== input.basedOnVersionId)
+      throw new ConflictException({
+        message: 'A newer version was saved.',
+        versionId: latest?.id ?? null,
+      });
+    const { count } = await tx.taskDraft.deleteMany({
+      where: {
+        id: draft.id,
+        basedOnVersionId: draft.basedOnVersionId,
+        taskId: t.id,
+        accountId: caller.id,
+        content: { equals: draft.content ?? {} },
+      },
+    });
+    if (!count) throw new ConflictException('The draft changed.');
+    const v = await tx.taskVersion.create({
+      data: {
+        taskId: t.id,
+        authorId: caller.id,
+        savedById: caller.id,
+        startedFromId: draft.basedOnVersionId ?? latest?.id ?? null,
+        number: (latest?.number ?? 0) + 1,
+        source: draft.source,
+        note: input.note,
+        ...snapshot(c),
+        state: { create: {} },
+      },
+      include: { state: true },
+    });
+    return show(t, v, caller, false);
+  });
 }

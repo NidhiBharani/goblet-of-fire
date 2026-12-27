@@ -122,6 +122,23 @@ test('sync matches families, applies reported prices, retires missing names and 
     state: 'retired',
     match: 'retired',
   });
+  const project = '/api/projects/' + (await sampleProject(admin)) + '/';
+  const house = z
+    .array(z.object({ versionId: z.string() }))
+    .parse((await admin.call('GET', project + 'configs')).body)[0];
+  const position = catalogue.models.findIndex((m) => m.model_name === 'deepseek-v4-pro');
+  const removed = catalogue.models.splice(position, 1);
+  try {
+    await sync();
+    const draft = await admin.call('POST', project + 'drafts', {
+      kind: 'config',
+      fromVersionId: house?.versionId,
+    });
+    expect(JSON.stringify(draft.body)).toContain('retired');
+  } finally {
+    catalogue.models.splice(position, 0, ...removed);
+    await sync();
+  }
   const unknown = list.find((m) => m.name === 'acme-large-2');
   expect(unknown).toMatchObject({ state: 'discovered', family: null, match: 'needs_registration' });
   const index = catalogue.models.findIndex((m) => m.model_name === 'acme-large-2');

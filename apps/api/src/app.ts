@@ -1,3 +1,4 @@
+import { DraftsController } from './trail/drafts.controller.js';
 import { TrailController } from './trail/trail.controller.js';
 import { ApiController } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
@@ -60,6 +61,7 @@ class AppModule {
       controllers: [
         HealthController,
         TrailController,
+        DraftsController,
         ApiController,
         ChatController,
         LiveController,
