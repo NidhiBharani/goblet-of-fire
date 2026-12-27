@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LowSignalTasks from '../experiments/LowSignalTasks.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import AppCard from '../ui/AppCard.vue';
 import { holds, useSession } from '../access/session';
@@ -141,6 +142,11 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
       </tbody>
     </DataTable>
   </AppCard>
+  <LowSignalTasks
+    v-if="!rubrics && holds(session, 'experiment.view', projectId)"
+    :project-id
+    :address="base"
+  />
 </template>
 
 <style scoped>

@@ -445,4 +445,24 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await expect(page.getByText('Score 100 of 100 · Pass mark 90% · Passed')).toBeVisible();
   await nav.getByRole('link', { name: 'Judge calibration' }).click();
   await expect(page.getByText(/The real model changed/)).toBeVisible();
+  await button('Add replies').click();
+  await button('Add reply').click();
+  const extra = page.getByRole('region', { name: 'Additional labelled replies' });
+  await expect(button('Finish marking')).toBeDisabled();
+  await extra
+    .getByLabel(/^Mark /)
+    .first()
+    .selectOption({ label: 'Met' });
+  await extra
+    .getByLabel(/^Human note /)
+    .first()
+    .fill('Gives the sum');
+  await button('Save marks').click();
+  await expect(extra).toContainText('Marks saved.');
+  await page.reload();
+  await expect(extra.getByLabel(/^Human note /).first()).toHaveValue('Gives the sum');
+  await expect(extra).not.toContainText('Checked total');
+  await button('Finish marking').click();
+  await expect(extra).toContainText('Checked total');
+  await expect(button('Save marks')).toHaveCount(0);
 });
