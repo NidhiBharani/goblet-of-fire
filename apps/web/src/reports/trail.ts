@@ -1,17 +1,22 @@
+import { profilesSchema, settingNames, type ConfigSettings } from '@goblet/api/config';
 import { kindSchema, partSchema, type Trail } from '@goblet/api/trail';
 import { z } from 'zod';
+import { shown } from '../configs/coverage';
 import { harnessName, inWords } from '../ui/words';
 const value = z.union([z.string(), z.object({ hidden: z.literal(true) })]).nullable();
 export const differences = z.array(
   z.object({ part: partSchema, name: z.string(), before: value, after: value }),
 );
 type Differences = z.infer<typeof differences>;
+type Profiles = ConfigSettings['profiles'];
 /** A change in words: an old value and a new one, or one sentence where the values say nothing. */
 export interface SaidChange {
   name: string;
   before?: string | null;
   after?: string | null;
   words?: string;
+  /** The behaviour profiles of a config, which are known by the names of their versions. */
+  profiles?: { before: Profiles | null; after: Profiles | null };
 }
 
 const LONGEST = 180;
@@ -98,11 +103,59 @@ function sayDifferences(from: unknown, to: unknown, place: string[]): SaidChange
   ];
 }
 
+const settingKeys = new Map<string, string>(
+  Object.entries(settingNames).map(([key, name]) => [name, key]),
+);
+
+/** What a harness build supports, from the catalogue entry it was registered with. */
+const catalogue = z.object({
+  settings: z.record(z.string(), z.looseObject({ support: z.string() })),
+});
+function saySupport(from: unknown, to: unknown): SaidChange[] {
+  const [old, now] = [catalogue.safeParse(from).data, catalogue.safeParse(to).data];
+  const nameOf = (key: string) => {
+    const camel = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
+    return Object.entries(settingNames).find(([k]) => k === camel)?.[1] ?? inWords(key);
+  };
+  const supported = (entry: typeof old) =>
+    Object.keys(entry?.settings ?? {}).filter((key) => entry?.settings[key]?.support === 'yes');
+  const list = (keys: string[]) => keys.map(nameOf).join(', ');
+  const name = 'Supported settings';
+  if (!now) return [{ name, words: 'Not recorded' }];
+  if (!old) return [{ name, before: null, after: list(supported(now)) || 'None' }];
+  const [had, has] = [supported(old), supported(now)];
+  const added = has.filter((key) => !had.includes(key));
+  const removed = had.filter((key) => !has.includes(key));
+  const changed = has.filter(
+    (key) =>
+      had.includes(key) && JSON.stringify(old.settings[key]) !== JSON.stringify(now.settings[key]),
+  );
+  const words = [
+    ...(added.length ? [`Added: ${list(added)}`] : []),
+    ...(removed.length ? [`Removed: ${list(removed)}`] : []),
+    ...(changed.length ? [`Details changed: ${list(changed)}`] : []),
+  ];
+  return words.length ? [{ name, words: words.join('. ') }] : [];
+}
+
 function sayChange({ part, name, before, after }: Differences[number]): SaidChange[] {
   const label = names[name] ?? inWords(name);
   if ((before && typeof before === 'object') || (after && typeof after === 'object'))
     return [{ name: label, words: 'Changed. The values are hidden.' }];
   const [from, to] = [structure(before), structure(after)];
+  // A build is known by its version. Its image is only where the platform keeps it.
+  if (part === 'harness' && name === 'image') return [];
+  if (part === 'harness' && name === 'settings') return saySupport(from, to);
+  if (name === settingNames.profiles)
+    return [
+      {
+        name,
+        profiles: {
+          before: from === null ? null : profilesSchema.parse(from),
+          after: to === null ? null : profilesSchema.parse(to),
+        },
+      },
+    ];
   const [some, others] = [ids.safeParse(from).data, ids.safeParse(to).data];
   if (some ?? others) {
     const added = others?.filter((one) => !some?.includes(one)).length ?? 0;
@@ -136,11 +189,26 @@ function sayChange({ part, name, before, after }: Differences[number]): SaidChan
   return sayDifferences(from, to, [label]);
 }
 
-/** The changes between two versions as people read them: only what differs, and no stored code. */
-export function sayChanges(changes: Differences): SaidChange[] {
+/**
+ * The changes between two versions as people read them: only what differs, and no stored code. The
+ * parts of a first version had no value before. Later, a part without one says so.
+ */
+export function sayChanges(changes: Differences, first: boolean): SaidChange[] {
   return changes
     .filter(({ before, after }) => before !== null || after !== null)
-    .flatMap(sayChange);
+    .flatMap((change) => {
+      const setting = change.part === 'settings' ? settingKeys.get(change.name) : undefined;
+      const nothing = setting && shown(setting, null, []);
+      return sayChange(change).map((said) =>
+        first || said.words || said.profiles
+          ? said
+          : {
+              ...said,
+              before: said.before ?? nothing ?? 'Not recorded',
+              after: said.after ?? nothing ?? null,
+            },
+      );
+    });
 }
 const named = z.object({ id: z.string(), name: z.string() });
 export const trail = z.object({
