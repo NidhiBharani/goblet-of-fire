@@ -8,7 +8,7 @@ import type { ExploratoryPair } from './results.schema.js';
 const cancelled = (state: string) => state === 'cancelled';
 
 /** Only these experiments have finished with their trials, including cancellation (#33). */
-export const endedStates = Object.values(ExperimentState).filter(
+export const endedStates: ExperimentState[] = Object.values(ExperimentState).filter(
   (state) => state === 'completed' || cancelled(state),
 );
 

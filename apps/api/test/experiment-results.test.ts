@@ -399,7 +399,10 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
         verdict: 'no_verdict',
         main_tasks: null,
         stopped_by: [
-          { rule: 'cancelled', fix: expect.stringContaining('Run the experiment again') },
+          {
+            rule: 'cancelled',
+            fix: 'Run the experiment again: a cancelled one never gets a verdict.',
+          },
         ],
       });
     }
