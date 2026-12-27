@@ -127,3 +127,21 @@ def test_agreement_at_threshold(bad_passed: bool) -> None:
     assert result["disagreements"][0] == dict(
         number=1, id="0", human=True, judge=False, note="quantity"
     )
+
+
+def test_extra_labelled_reply_has_its_own_criteria() -> None:
+    replies = [
+        dict(
+            number=i + 1,
+            known_bad=i == 30,
+            passed=True,
+            marks=[
+                dict(id=str(j), human=True, judge=True, note="met")
+                for j in range(5 if i < 30 else 1)
+            ],
+        )
+        for i in range(31)
+    ]
+    result = TestClient(app).post("/judge-agreement", json={"replies": replies}).json()
+    assert result["total"] == result["agreed"] == 151
+    assert not result["eligible"]
