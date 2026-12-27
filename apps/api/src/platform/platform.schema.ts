@@ -13,5 +13,5 @@ export type RoleAnswer=z.infer<typeof roleAnswer>;
 export const activityAction=z.enum(['signed_in','invited','role_given','role_removed','role_saved','role_deleted','account_deactivated','items_transferred','task_accepted','model_approved','setting_changed','config_made_live','experiment_started','item_archived','item_restored','item_deleted']);
 const date=z.union([z.iso.date(),z.iso.datetime({offset:true})]);
 export const activityQuery=z.object({person:z.guid().optional(),action:activityAction.optional(),from:date.optional(),to:date.optional(),before:z.guid().optional()});
-export const activityPage=z.object({entries:z.array(z.object({id:z.guid(),at:z.iso.datetime(),accountId:z.guid(),personName:z.string(),action:activityAction,targetKind:z.string(),targetId:z.guid(),targetName:z.string(),projectId:z.guid().nullable(),detail:z.string()})),before:z.guid().nullable()});
+export const activityPage=z.object({entries:z.array(z.object({id:z.guid(),at:z.iso.datetime(),accountId:z.guid(),personName:z.string(),action:activityAction,targetKind:z.string(),targetId:z.guid().nullable(),targetName:z.string(),projectId:z.guid().nullable(),detail:z.string()})),before:z.guid().nullable()});
 export type ActivityPage=z.infer<typeof activityPage>;

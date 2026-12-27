@@ -84,6 +84,7 @@ model SignInTries {
 }
 
 model Project {
+  demo Boolean @default(false)
   startingMode String @default("ai_and_human")
   incompleteReview String @default("block")
   id            String              @id @default(uuid(7)) @db.Uuid
@@ -1288,10 +1289,16 @@ model ActivityEntry {
   personName String
   action String
   targetKind String
-  targetId String @db.Uuid
+  targetId String? @db.Uuid
   targetName String
   projectId String? @db.Uuid
   detail String @default("")
 
   @@index([at,id])
+}
+
+model EmailOptOut {
+  accountId String @db.Uuid
+  kind String
+  @@id([accountId,kind])
 }

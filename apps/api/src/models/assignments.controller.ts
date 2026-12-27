@@ -1,3 +1,5 @@
+import {recordActivity} from '../platform/activity.js';
+import {resultsAffected} from '../email/emails.js';
 import { BadRequestException, Body, Controller, Get, Inject, Param, Put } from '@nestjs/common';
 import type { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -85,6 +87,11 @@ export class AssignmentsController {
     await this.database.$transaction(async (tx) => {
       const model = await lockedModel(tx, modelEntryId);
       if (model.state !== 'approved') throw new BadRequestException('Choose an approved model.');
+if(job==='judge'){
+ const old=await assignment(tx,job);
+ if(old&&old.modelEntryId!==modelEntryId)await resultsAffected(tx,{runs:{some:{trials:{some:{scores:{some:{judgeModelEntryId:old.modelEntryId}}}}}}},'The assigned judge has changed.');
+}
+await recordActivity(tx,{accountId:caller.id,action:'setting_changed',targetKind:'assignment',targetId:model.id,targetName:job});
       await tx.modelAssignment.create({
         data: { job, modelEntryId, savedById: caller.id, reason: reason ?? null },
       });

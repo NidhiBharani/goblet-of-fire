@@ -115,13 +115,15 @@ export class SharesController {
       if (!to) throw new UnprocessableEntityException('Choose a person who can open this page.');
       const path = '/projects/' + projectId + '/' + pages[input.type].path(input.id);
       const link = new URL(path, this.settings.publicUrl);
-      return Emails.queue(tx, {
+      const queued=await Emails.queue(tx, {
         kind: 'shared_page',
         projectId,
         senderId: caller.id,
         to: to.email,
         text: `${caller.name} shared a ${input.type} with you.\n${input.message}\n${link.href}`,
       });
+ if(!queued.id)throw new UnprocessableEntityException();
+ return {id:queued.id};
     });
   }
 

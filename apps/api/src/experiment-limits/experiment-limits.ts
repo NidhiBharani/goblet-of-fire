@@ -1,3 +1,4 @@
+import {recordActivity} from '../platform/activity.js';
 import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -98,7 +99,8 @@ export class ExperimentLimitsStore {
       });
       const number = (last.number ?? 0) + 1;
       await transaction.experimentLimitsVersion.create({ data: { ...limits, number, savedById } });
-      return this.read(transaction);
+      await recordActivity(transaction,{accountId:savedById,action:'setting_changed',targetKind:'settings',targetId:null,targetName:'Experiment limits',detail:String(number)});
+return this.read(transaction);
     });
   }
 }

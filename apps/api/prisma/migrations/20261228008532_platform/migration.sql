@@ -4,7 +4,7 @@ CREATE TABLE "CustomRole" (id uuid PRIMARY KEY, name text NOT NULL UNIQUE, grant
 CREATE TABLE "ActivityEntry" (
  id uuid PRIMARY KEY, at timestamptz(3) DEFAULT clock_timestamp() NOT NULL,
  "accountId" uuid NOT NULL, "personName" text NOT NULL, action text NOT NULL,
- "targetKind" text NOT NULL, "targetId" uuid NOT NULL, "targetName" text NOT NULL,
+ "targetKind" text NOT NULL, "targetId" uuid, "targetName" text NOT NULL,
  "projectId" uuid, detail text NOT NULL DEFAULT ''
 );
 CREATE INDEX "ActivityEntry_at_id_idx" ON "ActivityEntry"(at,id);

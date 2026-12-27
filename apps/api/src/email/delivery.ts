@@ -1,3 +1,4 @@
+import {optedOut} from './emails.js';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import { Database } from '../database/database.js';
@@ -110,6 +111,10 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
           data: { nextAt },
         });
         if (!count) continue;
+if(isEmailKind(row.kind)&&await optedOut(this.db,row.to,row.kind)){
+ await this.db.email.deleteMany({where:{id:row.id,state:'waiting'}});
+ continue;
+ }
         const tries = row.tries + 1;
         const result =
           row.expiresAt && row.expiresAt <= new Date()
