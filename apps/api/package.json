@@ -10,6 +10,7 @@
   "exports": {
     "./account": "./src/accounts/account.schema.ts",
     "./agent": "./src/agents/agent.schema.ts",
+    "./allowed-options": "./src/capabilities/allowed-options.ts",
     "./models": "./src/models/models.schema.ts",
     "./capabilities": "./src/capabilities/capabilities.schema.ts",
     "./config": "./src/configs/config.schema.ts",
