@@ -14,10 +14,15 @@ import PageHead from '../ui/PageHead.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { counted } from '../ui/words';
+import { reviewState } from '../tasks/states';
+import StateTag from '../tasks/StateTag.vue';
+import { showMoment } from '../experiments/show-moment';
 import ReviewTask from './ReviewTask.vue';
 import ReviewChecklist from './ReviewChecklist.vue';
 import ReturnedChanges from './ReturnedChanges.vue';
-import { requested, titles, type Edit } from './review';
+import { reasonFor, requested, titles, type Edit } from './review';
 const props = defineProps<{ projectId: string; reviewId: string }>();
 const session = useSession();
 const base = computed(() => '/projects/' + props.projectId);
@@ -52,6 +57,9 @@ const others = computed(() =>
   queue.value?.filter((row) => row.mine && row.id !== props.reviewId && row.state === 'open'),
 );
 const changeCount = computed(() => (r.value ? requested(r.value).length : 0));
+const revising = computed(
+  () => manage.value && r.value?.mode === 'ai_only' && r.value.outcome === 'changes_requested',
+);
 const declining = ref(false);
 const reason = ref('');
 const message = ref('');
@@ -82,36 +90,37 @@ function edit({ path: part, method, body, success }: Edit) {
   <LoadingState v-else-if="!r" />
   <template v-else>
     <PageHead :title="r.name">
-      <template #breadcrumb
-        ><RouterLink :to="base + '/tasks/' + r.versionId">{{ r.key }}</RouterLink> /
-        Review</template
-      >
-      <StateBadge
-        :tone="
-          r.outcome === 'accepted' ? 'good' : r.outcome === 'changes_requested' ? 'warn' : 'neutral'
-        "
-        ><template v-if="returned"
-          >{{ changeCount }} {{ changeCount === 1 ? 'change' : 'changes' }} requested</template
+      <template #breadcrumb>
+        <template v-if="r.mine"
+          ><RouterLink :to="base + '/reviews'">Reviews</RouterLink> /
+          <RouterLink :to="base + '/tasks/' + r.versionId">{{ r.key }}</RouterLink>, version
+          {{ r.number }}</template
         >
-        <template v-else-if="r.mode === 'ai_only' && r.state === 'finished' && !r.answersHidden"
-          >{{ r.findings.length }}
-          {{ r.findings.length === 1 ? 'issue' : 'issues' }} found</template
+        <template v-else
+          ><RouterLink :to="base + '/tasks'">Tasks</RouterLink> /
+          <RouterLink :to="base + '/tasks/' + r.versionId">{{ r.key }}</RouterLink>, version
+          {{ r.number }} / Review</template
         >
-        <template v-else>{{ (r.outcome ?? r.state).replaceAll('_', ' ') }}</template></StateBadge
-      >
+      </template>
+      <template #state>
+        <StateBadge v-if="returned" tone="warn"
+          >{{ counted(changeCount, 'change') }} requested</StateBadge
+        >
+        <StateBadge
+          v-else-if="r.mode === 'ai_only' && r.state === 'finished' && !r.answersHidden"
+          :tone="r.outcome === 'accepted' ? 'good' : 'warn'"
+          >{{ counted(r.findings.length, 'issue') }} found</StateBadge
+        >
+        <StateTag v-else :state="reviewState(r)" />
+      </template>
       <span v-if="returned" class="muted"
         >Version {{ r.number }}, reviewed by {{ r.reviewer }}</span
       >
-      <span v-else class="muted">
-        <template v-if="r.previousId"
-          >Changes in version {{ r.number }}, submitted by {{ r.author }}
-          {{ new Date(r.createdAt).toLocaleString() }} · {{ modes[r.mode] }}</template
-        >
-        <template v-else
-          >Version {{ r.number }} · {{ modes[r.mode] }} · Submitted by {{ r.author }}
-          {{ new Date(r.createdAt).toLocaleString() }}</template
-        >
-      </span>
+      <span v-else class="muted"
+        >{{ r.previousId ? 'Changes submitted' : 'Submitted' }} by {{ r.author }} on
+        {{ showMoment(r.createdAt) }}. Review mode:
+        {{ modes[r.mode].replace('Human', 'human') }}.</span
+      >
       <template #actions>
         <div class="page-actions">
           <RouterLink
@@ -120,7 +129,7 @@ function edit({ path: part, method, body, success }: Edit) {
               r.state === 'finished' &&
               holds(session, 'task.edit', projectId)
             "
-            class="link"
+            class="button"
             :to="base + '/tasks/' + r.taskId + '/edit#review-mode'"
             >Change review mode</RouterLink
           >
@@ -149,16 +158,18 @@ function edit({ path: part, method, body, success }: Edit) {
     <AppNote v-if="r.state === 'withdrawn'" announce tone="warn"
       >The author withdrew this review. No decision is needed.</AppNote
     >
-    <AppNote v-if="r.state === 'declined'"
-      >Declined · {{ r.declineReason }}. Choose another reviewer on the task.</AppNote
+    <AppNote v-if="r.state === 'declined'" tone="warn"
+      ><b>Declined.</b> {{ r.declineReason }} Choose another reviewer on the task.</AppNote
     >
     <AppNote v-if="r.state === 'ai_failed'" tone="bad"
       >AI review failed. This version has not been accepted.</AppNote
     >
     <AppNote v-if="r.state === 'ai_running'">AI review in progress.</AppNote>
     <AppNote v-if="r.outcome === 'accepted'" tone="good"
-      >Version {{ r.number }} accepted · {{ r.review.label }}
-      <p v-for="(d, i) in r.review.dismissed" :key="i">{{ d.finding }} · {{ d.reason }}</p></AppNote
+      ><b>Version {{ r.number }} accepted,</b> {{ r.review.label }}.
+      <p v-for="(d, i) in r.review.dismissed" :key="i">
+        Dismissed. {{ d.finding }}: {{ d.reason }}
+      </p></AppNote
     >
     <AppCard v-if="canReview && declining" title="Decline review"
       ><FormField v-slot="{ field }" label="Reason for declining">
@@ -174,7 +185,7 @@ function edit({ path: part, method, body, success }: Edit) {
     >
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <AppNote v-if="r.answersHidden">The reference solution and review details are hidden.</AppNote>
-    <div v-else :key="reviewId" class="columns even">
+    <div v-else :key="reviewId" class="columns" :class="{ even: !returned }">
       <div class="column">
         <ReturnedChanges v-if="returned" :review="r" :base="base" :pending="busy" @edit="edit" />
         <ReviewTask v-else :review="r" :base="base" />
@@ -183,9 +194,9 @@ function edit({ path: part, method, body, success }: Edit) {
           <DataTable v-else-if="others?.length">
             <thead>
               <tr>
-                <th>Task</th>
-                <th>Review mode</th>
-                <th>Assigned</th>
+                <th scope="col">Task</th>
+                <th scope="col">Review mode</th>
+                <th scope="col">Assigned</th>
               </tr>
             </thead>
             <tbody>
@@ -196,7 +207,7 @@ function edit({ path: part, method, body, success }: Edit) {
                   >
                 </th>
                 <td>{{ modes[row.mode] }}</td>
-                <td>{{ new Date(row.assignedAt).toLocaleString() }}</td>
+                <td>{{ showMoment(row.assignedAt) }}</td>
               </tr>
             </tbody>
           </DataTable>
@@ -205,34 +216,36 @@ function edit({ path: part, method, body, success }: Edit) {
       </div>
       <div class="column">
         <AppCard v-if="returned" title="Accepted">
-          <p v-for="a in r.answers.filter((a) => a.decision === 'keep')" :key="a.check">
-            {{ titles[a.check] }} · {{ r.ai?.answers?.[a.check] ?? 'Approved by ' + r.reviewer }}
-          </p>
-          <p v-for="f in r.findings.filter((f) => f.decision === 'keep')" :key="f.id">
-            {{ f.reason }} · Keep as is
-          </p>
+          <StateLine
+            v-for="a in r.answers.filter((a) => a.decision === 'keep')"
+            :key="a.check"
+            tone="good"
+            >{{ titles[a.check] }}{{ r.ai?.answers ? ': ' + r.ai.answers[a.check] : '' }}</StateLine
+          >
+          <StateLine
+            v-for="f in r.findings.filter((f) => f.decision === 'keep')"
+            :key="f.id"
+            tone="neutral"
+            >Kept as is: {{ reasonFor(f, r) }}</StateLine
+          >
         </AppCard>
         <ReviewChecklist
           v-else-if="!['ai_running', 'withdrawn'].includes(r.state)"
           :review="r"
           :can-review="canReview"
           :busy="busy"
+          :revising="revising"
           @edit="edit"
         />
-        <ReturnedChanges
-          v-if="manage && r.mode === 'ai_only' && r.outcome === 'changes_requested'"
-          :review="r"
-          :base="base"
-          :pending="busy"
-          @edit="edit"
-        />
+        <ReturnedChanges v-if="revising" :review="r" :base="base" :pending="busy" @edit="edit" />
         <AppCard
           v-if="r.reviewer && (author || r.mine) && r.state !== 'withdrawn'"
           title="Discussion"
         >
-          <p v-for="(m, i) in r.messages" :key="i">
-            <b>{{ m.name }}</b> · {{ new Date(m.at).toLocaleString() }}<br />{{ m.message }}
-          </p>
+          <div v-for="(m, i) in r.messages" :key="i">
+            <b>{{ m.name }}</b> <span class="muted">{{ showMoment(m.at) }}</span>
+            <p>{{ m.message }}</p>
+          </div>
           <FormField v-slot="{ field }" :label="'Reply to ' + (author ? r.reviewer : r.author)">
             <textarea v-model="message" v-bind="field" />
           </FormField>

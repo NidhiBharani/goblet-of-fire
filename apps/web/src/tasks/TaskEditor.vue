@@ -1,13 +1,5 @@
 <script setup lang="ts">
-import ActionNote from '../ui/ActionNote.vue';
-import FormField from '../ui/FormField.vue';
-import AppNote from '../ui/AppNote.vue';
-import AppCard from '../ui/AppCard.vue';
-import VersionActions from './VersionActions.vue';
-import { computed, nextTick, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
-import { z } from 'zod';
-import { isRubricResult, type RubricResult } from '@goblet/contracts';
+import { agentListSchema } from '@goblet/api/agent';
 import {
   measureNames,
   networkPolicyNames,
@@ -17,22 +9,34 @@ import {
   type TaskSummary,
   type TaskVersionAnswer,
 } from '@goblet/api/task';
-import { agentListSchema } from '@goblet/api/agent';
+import { isRubricResult, type RubricResult } from '@goblet/contracts';
+import { computed, nextTick, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { z } from 'zod';
+import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
-import { callApi, Refusal } from '../api/call-api';
+import ActionNote from '../ui/ActionNote.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import ChoiceButtons from '../ui/ChoiceButtons.vue';
+import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import PageTabs from '../ui/PageTabs.vue';
-import LoadingState from '../ui/LoadingState.vue';
-import DataTable from '../ui/DataTable.vue';
-import FileFields from './FileFields.vue';
+import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { inWords } from '../ui/words';
 import CheckFields from './CheckFields.vue';
+import { editorSchema, lines, type Editor } from './draft';
+import FileFields from './FileFields.vue';
+import { explanation, modeChoices } from './modes';
+import { describe, parts } from './parts';
 import RubricFields from './RubricFields.vue';
 import RubricMarks from './RubricMarks.vue';
-import { editorSchema, lines, type Editor } from './draft';
-import { modes, explanation } from './modes';
-import { parts, describe } from './parts';
+import VersionActions from './VersionActions.vue';
 
 const props = defineProps<{ projectId: string; taskId: string; rubric?: boolean }>();
 const router = useRouter();
@@ -99,7 +103,7 @@ watch(
       draft.value = editorSchema.parse(saved.content);
       if (router.currentRoute.value.hash === '#review-mode') {
         await nextTick();
-        document.querySelector<HTMLInputElement>('#review-mode input:checked')?.focus();
+        document.querySelector<HTMLButtonElement>('#review-mode [aria-pressed="true"]')?.focus();
       }
     }),
   { immediate: true },
@@ -141,7 +145,12 @@ function save(version: boolean) {
     try {
       await persist();
       if (!version) return 'Draft saved.';
-      if (!note.value.trim()) return 'Give a reason for this version.';
+      if (!note.value.trim())
+        throw new Refusal(
+          422,
+          'The draft is saved. Give a reason to save it as a version.',
+          undefined,
+        );
       const saved = await callApi('POST', path.value + '/versions', {
         answer: taskVersionSchema,
         body: { note: note.value, basedOnVersionId: newer.value?.versionId ?? basedOn.value },
@@ -174,6 +183,7 @@ function tryReply() {
     });
   });
 }
+const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' };
 </script>
 <template>
   <ErrorNote v-if="agentError">{{ agentError }}</ErrorNote>
@@ -184,151 +194,165 @@ function tryReply() {
       ><template #breadcrumb
         ><RouterLink :to="base + '/tasks'">Tasks</RouterLink> / {{ task.key }}</template
       >
-      <span class="muted">Private draft</span>
+      <template #state
+        ><StateBadge tone="neutral" sign="waiting">Private draft</StateBadge></template
+      >
+      <span class="muted">{{
+        !latest
+          ? 'Not saved as a version yet'
+          : basedOn === latest.versionId
+            ? `Based on version ${latest.number}`
+            : `Based on a version before ${latest.number}`
+      }}</span>
       <template #actions
         ><div class="page-actions">
           <button class="button" :disabled="busy" @click="save(false)">Save draft</button>
-          <input
-            v-model="note"
-            class="input"
-            aria-label="Reason for version"
-            placeholder="Reason for version"
-          />
+          <input v-model="note" aria-label="Reason for version" placeholder="Reason for version" />
           <button class="button primary" :disabled="busy" @click="save(true)">
             {{ newer ? 'Save over newer version' : 'Save version' }}
           </button>
-          <ActionNote :failure :notice /></div
-      ></template>
+        </div></template
+      >
     </PageHead>
-    <AppNote>Effect on results · {{ impact }}</AppNote>
-    <ErrorNote v-if="problems"
-      ><p v-for="(problem, i) in problems" :key="i">
-        {{ problem.field }} · {{ problem.message }}
-      </p></ErrorNote
-    >
-    <AppCard v-if="newer" title="Version differences"
-      ><AppNote tone="warn" announce
-        >A newer version was saved. Review the differences before saving again.</AppNote
-      >
-      <DataTable fixed
-        ><thead>
-          <tr>
-            <th>Part</th>
-            <th>Version {{ newer.number }}</th>
-            <th>My draft</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="part in parts" :key="part">
-            <th>{{ part }}</th>
-            <td class="quoted">{{ describe(newer, part) }}</td>
-            <td class="quoted">
-              {{
-                describe(newer, part) === describe(draft, part)
-                  ? 'Unchanged'
-                  : describe(draft, part)
-              }}
-            </td>
-          </tr>
-        </tbody></DataTable
-      >
-    </AppCard>
     <PageTabs label="Task"
       ><RouterLink :to="path + '/edit'">Definition</RouterLink
       ><RouterLink :to="path + '/rubric'">Rubric</RouterLink
       ><RouterLink v-if="task.versionId" :to="path + '/versions'">Versions</RouterLink></PageTabs
     >
-    <div class="columns">
-      <div class="column">
-        <RubricFields v-if="rubric" v-model="draft" />
-        <template v-else>
-          <AppCard title="Prompt"
-            ><template #aside>
-              <button class="button" @click="draft.sessions.push({ prompt: '' })">
-                Add session
-              </button>
-            </template>
-            <div v-for="(s, i) in draft.sessions" :key="i" class="field">
-              <label>Session {{ i + 1 }}<textarea v-model="s.prompt" rows="4" /></label>
-              <button
-                v-if="draft.sessions.length > 1"
-                class="button"
-                @click="draft.sessions.splice(i, 1)"
+    <ActionNote :failure :notice />
+    <template v-if="problems">
+      <ErrorNote>
+        <b>The version was not saved.</b>
+        <p v-for="(problem, i) in problems" :key="i">
+          <span class="mono">{{ problem.field }}</span> {{ problem.message }}
+        </p>
+      </ErrorNote>
+    </template>
+    <AppCard v-if="newer" title="Version differences"
+      ><AppNote tone="warn" announce
+        >A newer version was saved. Review the differences before saving again.</AppNote
+      >
+      <DataTable fixed :min-width="620"
+        ><thead>
+          <tr>
+            <th scope="col" class="part">Part</th>
+            <th scope="col">Version {{ newer.number }}</th>
+            <th scope="col">My draft</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="part in parts" :key="part">
+            <th scope="row">{{ inWords(part) }}</th>
+            <td>
+              <div class="text">{{ describe(newer, part) }}</div>
+            </td>
+            <td>
+              <span v-if="describe(newer, part) === describe(draft, part)" class="muted"
+                >Unchanged</span
               >
-                Remove session
-              </button>
-            </div>
-            <FileFields v-model="draft.startingFiles" label="Starting files" />
-          </AppCard>
-          <AppCard title="Reference solution">
-            <FormField v-slot="{ field }" label="Final answer">
-              <textarea v-bind="field" v-model="draft.answer.finalAnswer" />
+              <div v-else class="quoted new">{{ describe(draft, part) }}</div>
+            </td>
+          </tr>
+        </tbody></DataTable
+      >
+    </AppCard>
+    <AppNote v-if="latest || newer"><b>Effect on results.</b> {{ impact }}</AppNote>
+
+    <RubricFields v-if="rubric" v-model="draft" />
+    <div class="columns" :class="{ even: rubric }">
+      <div v-if="!rubric" class="column">
+        <AppCard title="Prompt"
+          ><template #aside>
+            <button class="button" @click="draft.sessions.push({ prompt: '' })">Add session</button>
+          </template>
+          <div v-for="(s, i) in draft.sessions" :key="i">
+            <FormField v-slot="{ field }" :label="'Session ' + (i + 1)">
+              <textarea v-bind="field" v-model="s.prompt" rows="4" />
             </FormField>
-            <FileFields v-model="draft.answer.files" label="Solution files" />
-            <FormField v-slot="{ field }" label="Removed files, one per line">
-              <textarea
-                v-bind="field"
-                :value="draft.answer.removedFiles.join('\n')"
-                @change="draft.answer.removedFiles = lines($event)"
-              />
-            </FormField>
-          </AppCard>
-          <AppCard title="Limits and tags">
-            <div class="page-actions">
-              <label
-                v-for="(label, key) in {
-                  steps: 'Steps',
-                  minutes: 'Minutes',
-                  memoryGb: 'Memory (GB)',
-                }"
-                :key="key"
-                class="field"
-                >{{ label
-                }}<input
-                  v-model.number="draft.limits[key]"
-                  type="number"
-                  step="any"
-                  placeholder="Inherit"
-              /></label>
-            </div>
-            <label
-              >Network policy
-              <select v-model="draft.networkPolicy" class="input">
-                <option v-for="(label, id) in networkPolicyNames" :key="id" :value="id">
-                  {{ label }}
-                </option>
-              </select></label
+            <button
+              v-if="draft.sessions.length > 1"
+              class="link remove"
+              @click="draft.sessions.splice(i, 1)"
             >
-            <label v-if="draft.networkPolicy === 'limited'" class="field"
-              >Allowed domains, one per line<textarea
-                :value="draft.allowedDomains.join('\n')"
-                @change="draft.allowedDomains = lines($event)"
-              />
-            </label>
-            <FormField v-slot="{ field }" label="Name"
-              ><input v-bind="field" v-model="task.name"
-            /></FormField>
-            <label
-              >Agent
-              <select v-model="task.agent.id" class="input">
+              Remove session
+            </button>
+          </div>
+          <p v-if="draft.sessions.length > 1" class="muted">Files are reset between sessions.</p>
+          <FileFields v-model="draft.startingFiles" label="Starting files" />
+        </AppCard>
+        <AppCard title="Reference solution">
+          <FormField v-slot="{ field }" label="Final answer">
+            <textarea v-bind="field" v-model="draft.answer.finalAnswer" />
+          </FormField>
+          <FileFields v-model="draft.answer.files" label="Solution files" />
+          <FormField v-slot="{ field }" label="Removed files, one per line">
+            <textarea
+              v-bind="field"
+              class="mono"
+              rows="2"
+              :value="draft.answer.removedFiles.join('\n')"
+              @change="draft.answer.removedFiles = lines($event)"
+            />
+          </FormField>
+          <p class="muted">Hidden from agents and Engineers.</p>
+        </AppCard>
+        <AppCard title="Limits and tags">
+          <FormField v-slot="{ field }" label="Name"
+            ><input v-bind="field" v-model="task.name"
+          /></FormField>
+          <div class="fields">
+            <FormField v-slot="{ field }" label="Agent"
+              ><select v-bind="field" v-model="task.agent.id">
                 <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
-              </select></label
+              </select></FormField
             >
             <FormField v-slot="{ field }" label="Focus"
               ><input v-bind="field" v-model="task.tags.focus"
             /></FormField>
-            <label
-              >Measures
-              <select v-model="task.tags.measures" class="input">
+            <FormField v-slot="{ field }" label="Measures"
+              ><select v-bind="field" v-model="task.tags.measures">
                 <option v-for="(label, id) in measureNames" :key="id" :value="id">
                   {{ label }}
                 </option>
-              </select></label
+              </select></FormField
             >
-          </AppCard></template
-        >
+            <FormField
+              v-for="(label, key) in limitNames"
+              :key="key"
+              v-slot="{ field }"
+              :label="label"
+              ><input
+                v-bind="field"
+                v-model.number="draft.limits[key]"
+                type="number"
+                step="any"
+                placeholder="From the experiment"
+            /></FormField>
+            <FormField v-slot="{ field }" label="Network policy"
+              ><select v-bind="field" v-model="draft.networkPolicy">
+                <option v-for="(label, id) in networkPolicyNames" :key="id" :value="id">
+                  {{ label }}
+                </option>
+              </select></FormField
+            >
+          </div>
+          <FormField
+            v-if="draft.networkPolicy === 'limited'"
+            v-slot="{ field }"
+            label="Allowed domains, one per line"
+          >
+            <textarea
+              v-bind="field"
+              class="mono"
+              :value="draft.allowedDomains.join('\n')"
+              @change="draft.allowedDomains = lines($event)"
+            />
+          </FormField>
+        </AppCard>
       </div>
       <div class="column">
+        <!-- Kept while the rubric is open, so that a value it could not read still stops a save. -->
+        <CheckFields v-show="!rubric" v-model="draft" @invalid="invalid = $event" />
         <AppCard v-if="rubric" title="Test result">
           <FormField v-slot="{ field }" label="Reply">
             <textarea v-bind="field" v-model="reply" rows="4" />
@@ -336,7 +360,9 @@ function tryReply() {
           <button class="button" :disabled="busy || !reply" @click="tryReply">
             Save draft and try reply
           </button>
-          <p v-if="result && !result.judgeCalibrated">Judge not calibrated</p>
+          <StateLine v-if="result && !result.judgeCalibrated" tone="warn"
+            >The judge is not calibrated.</StateLine
+          >
           <RubricMarks
             v-if="result?.rubric"
             :result="result.rubric"
@@ -345,19 +371,13 @@ function tryReply() {
           />
           <ErrorNote v-else-if="result">The judge gave no usable marks.</ErrorNote>
         </AppCard>
-        <VersionActions
-          v-if="rubric && task.versionId"
-          :key="task.versionId"
-          :project-id
-          :version-id="task.versionId"
-        />
-        <CheckFields v-show="!rubric" v-model="draft" @invalid="invalid = $event" />
         <AppCard id="review-mode" title="Review mode">
-          <div class="page-actions">
-            <label v-for="(label, id) in modes" :key="id"
-              ><input v-model="task.reviewMode" type="radio" :value="id" />{{ label }}</label
-            >
-          </div>
+          <ChoiceButtons
+            label="Review mode"
+            :choices="modeChoices"
+            :chosen="task.reviewMode"
+            @choose="task.reviewMode = $event"
+          />
           <p>{{ explanation[task.reviewMode] }}</p>
           <p class="muted">Save a version to validate it and prepare it for use.</p>
           <RouterLink v-if="task.versionId" class="link" :to="base + '/tasks/' + task.versionId"
@@ -365,6 +385,32 @@ function tryReply() {
           >
         </AppCard>
       </div>
+      <div v-if="rubric && task.versionId" class="column">
+        <VersionActions :key="task.versionId" :project-id :version-id="task.versionId" />
+      </div>
     </div>
   </template>
 </template>
+
+<style scoped>
+.part {
+  width: 110px;
+}
+
+td {
+  vertical-align: top;
+}
+
+.remove {
+  margin-top: 4px;
+}
+
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.page-actions input {
+  width: 160px;
+}
+</style>

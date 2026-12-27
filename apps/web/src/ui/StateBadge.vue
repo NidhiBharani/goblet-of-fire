@@ -52,6 +52,7 @@ const signs = {
   display: inline-flex;
   align-items: flex-start;
   gap: 5px;
+  width: fit-content;
   max-width: 100%;
   padding: 1px 8px 1px 6px;
   border-radius: 5px;

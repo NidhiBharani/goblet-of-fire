@@ -332,6 +332,12 @@ button.link {
   white-space: pre-wrap;
 }
 
+/* The new text, beside the one it takes the place of. */
+.quoted.new {
+  border-color: var(--good-line);
+  background: var(--good-surface);
+}
+
 .mono {
   font-family: var(--font-mono);
 }

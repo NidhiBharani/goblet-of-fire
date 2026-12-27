@@ -1,3 +1,5 @@
+import { reviewModeSchema } from '@goblet/api/reviews';
+
 export const modes = {
   ai_and_human: 'AI + human',
   ai_only: 'AI only',
@@ -10,3 +12,8 @@ export const explanation = {
   human_only: 'A person checks the prompt and graders without AI input.',
   none: 'Used without review. Results are labelled “not reviewed”.',
 };
+
+export const modeChoices = reviewModeSchema.options.map((value) => ({
+  value,
+  name: modes[value],
+}));

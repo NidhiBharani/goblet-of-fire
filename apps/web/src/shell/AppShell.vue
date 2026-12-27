@@ -39,7 +39,7 @@ const groups = computed(() =>
         )
         .map(({ to, inProject, covers, ...item }) => ({
           ...item,
-          covers: covers && `/projects/${project.value?.id ?? ''}${covers}`,
+          covers: covers && inProject ? `/projects/${project.value?.id ?? ''}${covers}` : covers,
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
