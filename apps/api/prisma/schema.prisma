@@ -11,6 +11,7 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
+  assignments     ModelAssignment[]
   id              String                    @id @default(uuid(7)) @db.Uuid
   /// Always lower case.
   email           String                    @unique
@@ -119,6 +120,7 @@ enum ModelState {
 
 /// A stable proxy name. Config versions reference this, trials its exact version.
 model ModelEntry {
+  assignments      ModelAssignment[]
   id               String              @id @default(uuid(7)) @db.Uuid
   name             String              @unique
   state            ModelState          @default(discovered)
@@ -526,4 +528,22 @@ model ProxyLink {
 model ModelSync {
   id           Int      @id @default(1)
   lastSyncedAt DateTime @db.Timestamptz(3)
+}
+
+enum ModelJob {
+  judge
+  ai_reviewer
+  default_model
+}
+
+model ModelAssignment {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  job          ModelJob
+  modelEntryId String     @db.Uuid
+  modelEntry   ModelEntry @relation(fields: [modelEntryId], references: [id])
+  savedById    String     @db.Uuid
+  savedBy      Account    @relation(fields: [savedById], references: [id])
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([job, createdAt])
 }

@@ -158,3 +158,30 @@ export async function prepareModels(tx: Tx) {
     await addVersion(tx, model, initialContent(entries, model.name), 'Matched by setup');
   }
 }
+
+/** A call or a sync can be first to see a change. Recheck the name under its row lock. */
+export async function observeRealModel(
+  tx: Tx,
+  id: string,
+  realModel: string,
+  report?: ModelContent,
+) {
+  const model = await lockedModel(tx, id);
+  const previous = describeVersion(model.currentVersion).content;
+  if (previous.realModel === realModel) return;
+  const changed = previous.realModel !== null;
+  const content = changed
+    ? (report ?? {
+        ...previous,
+        realModel,
+        priceDate: null,
+        inputPricePerMillion: null,
+        outputPricePerMillion: null,
+      })
+    : { ...previous, realModel };
+  const note = changed
+    ? 'The proxy link changed from ' + String(previous.realModel) + ' to ' + realModel + '.'
+    : 'The proxy link reported ' + realModel + '.';
+  await addVersion(tx, model, content, note);
+  if (changed) await tx.modelEntry.update({ where: { id }, data: { warning: note } });
+}
