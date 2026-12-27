@@ -1,0 +1,18 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        { "name": "write_file", "arguments": { "path": "one.txt", "content": "one\n" } }
+      ],
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
+    },
+    { "text": "First reply.", "usage": { "prompt_tokens": 1100, "completion_tokens": 10 } },
+    {
+      "tool_calls": [
+        { "name": "write_file", "arguments": { "path": "two.txt", "content": "two\n" } }
+      ],
+      "usage": { "prompt_tokens": 1200, "completion_tokens": 30 }
+    },
+    { "text": "Second reply.", "usage": { "prompt_tokens": 1300, "completion_tokens": 10 } }
+  ]
+}
