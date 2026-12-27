@@ -1,3 +1,4 @@
+import { AssignmentsController } from './models/assignments.controller.js';
 import { ProxyLinkController } from './models/proxy-link.js';
 import { ModelsController } from './models/models.controller.js';
 import 'reflect-metadata';
@@ -45,6 +46,7 @@ class AppModule {
         ProjectsController,
         AgentsController,
         ModelsController,
+        AssignmentsController,
         ProxyLinkController,
         CapabilitiesController,
         ConfigsController,

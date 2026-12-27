@@ -24,7 +24,7 @@ import {
 
 const override = proxyChange.omit({ confirmed: true }).partial();
 type Override = z.infer<typeof override>;
-const reported = z.object({
+export const reported = z.object({
   name: z.string(),
   realModel: z.string().nullable(),
   contextWindow: limit,

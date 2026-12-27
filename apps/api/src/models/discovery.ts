@@ -3,7 +3,7 @@ import type { Family } from '../capabilities/capabilities.schema.js';
 import type { Database } from '../database/database.js';
 import type { Settings } from '../settings.js';
 import { discover, type Reported } from './proxy-link.js';
-import { addVersion, families, initialContent } from './versions.js';
+import { observeRealModel, addVersion, families, initialContent } from './versions.js';
 
 export function fromReport(entries: Family[], report: Reported, date: Date) {
   const {
@@ -64,6 +64,7 @@ export async function syncModels(database: Database, settings: Settings) {
         });
         if (!model.currentVersionId)
           await addVersion(tx, model, content, 'Discovered on the proxy link');
+        else if (report.realModel) await observeRealModel(tx, model.id, report.realModel, content);
       }
       await tx.modelSync.upsert({
         where: { id: 1 },
@@ -73,4 +74,30 @@ export async function syncModels(database: Database, settings: Settings) {
     },
     { timeout: 30000 },
   );
+}
+
+export function templateFor(report: Reported, date: Date) {
+  const template = fromReport([], report, date);
+  const { settings } = template.capabilities;
+  const source = 'https://docs.litellm.ai/docs/proxy/model_info';
+  if (report.toolCalls !== null)
+    settings.tool_calls = report.toolCalls
+      ? { support: 'yes', type: 'boolean', source }
+      : { support: 'no', reason: 'The proxy reports no tool calls.', source };
+  if (report.contextWindow)
+    settings.context_window = {
+      support: 'yes',
+      type: 'integer',
+      max: report.contextWindow,
+      source,
+    };
+  if (report.maxOutputTokens)
+    settings.max_output_tokens = {
+      support: 'yes',
+      type: 'integer',
+      min: 1,
+      max: report.maxOutputTokens,
+      source,
+    };
+  return template;
 }

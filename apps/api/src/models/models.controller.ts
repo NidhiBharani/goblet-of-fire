@@ -1,4 +1,7 @@
-import { syncModels } from './discovery.js';
+import { reported } from './proxy-link.js';
+import { initialContent } from './versions.js';
+import { ConflictException } from '@nestjs/common';
+import { templateFor, syncModels } from './discovery.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import type { z } from 'zod';
@@ -67,6 +70,29 @@ export class ModelsController {
     return entry;
   }
 
+  @Get(':id/template')
+  @Needs('model.manage')
+  async template(@Param('id') id: string) {
+    if (!isId(id)) throw new NotFoundException();
+    const model = await this.database.modelEntry.findUnique({ where: { id } });
+    if (!model) throw new NotFoundException();
+    return model.reported
+      ? templateFor(reported.parse(model.reported), model.lastSeenAt ?? new Date())
+      : initialContent([], model.name);
+  }
+
+  @Post(':id/approve')
+  @Needs('model.manage')
+  async approve(@Param('id') id: string) {
+    await this.database.$transaction(async (tx) => {
+      const model = await lockedModel(tx, id);
+      if (model.state === 'retired')
+        throw new ConflictException('A retired model cannot be approved.');
+      await tx.modelEntry.update({ where: { id }, data: { state: 'approved', warning: null } });
+    });
+    return this.read(id);
+  }
+
   @Get(':id/versions')
   @Needs('model.view')
   async history(@Param('id') id: string) {
@@ -90,6 +116,8 @@ export class ModelsController {
     const content = checkedContent(edit.content);
     return this.database.$transaction(async (tx) => {
       const model = await lockedModel(tx, id, edit.baseVersionId);
+      if (model.state === 'discovered')
+        await tx.modelEntry.update({ where: { id }, data: { state: 'draft' } });
       return addVersion(tx, model, content, edit.reason, caller.id);
     });
   }

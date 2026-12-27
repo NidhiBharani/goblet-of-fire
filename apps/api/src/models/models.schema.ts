@@ -74,3 +74,18 @@ export const proxyTestAnswer = z.object({
   modelCount: z.number(),
 });
 export type ProxyTestAnswer = z.infer<typeof proxyTestAnswer>;
+
+export const jobSchema = z.enum(['judge', 'ai_reviewer', 'default_model']);
+export type ModelJob = z.infer<typeof jobSchema>;
+export const assignSchema = z.strictObject({ modelEntryId: z.guid() });
+export const assignmentSchema = z.object({
+  job: jobSchema,
+  modelEntryId: z.string(),
+  name: z.string(),
+  state: modelSchema.shape.state,
+  family: z.string().nullable(),
+  savedById: z.string(),
+  createdAt: z.string(),
+});
+export const assignmentsSchema = z.record(jobSchema, assignmentSchema.nullable());
+export type Assignments = z.infer<typeof assignmentsSchema>;

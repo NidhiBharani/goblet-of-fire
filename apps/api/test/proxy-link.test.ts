@@ -128,3 +128,52 @@ test('sync matches families, applies reported prices, retires missing names and 
   expect(await models()).toEqual(restored);
   await admin.call('PUT', '/api/proxy-link', { address, key });
 });
+
+test('registration uses the proxy template, requires approval for every assignment, and flags a changed real model', async () => {
+  await admin.call('PUT', '/api/proxy-link', { address, key });
+  await sync();
+  const model = (await models()).find((m) => m.name === 'acme-large-2');
+  if (!model) throw new Error('Missing model');
+  const path = '/api/model-entries/' + model.id;
+  const assign = (job: string) =>
+    admin.call('PUT', '/api/model-assignments/' + job, { modelEntryId: model.id });
+  const template = await admin.call('GET', path + '/template');
+  expect(template.body).toMatchObject({
+    contextWindow: 8192,
+    realModel: 'acme-large-2',
+    capabilities: {
+      settings: {
+        context_window: { max: 8192 },
+        tool_calls: { support: 'yes' },
+        temperature: { support: 'unknown' },
+      },
+    },
+  });
+  const version = await admin.call('POST', path + '/versions', {
+    content: template.body,
+    baseVersionId: model.currentVersion.id,
+    reason: 'Use reported limits',
+  });
+  expect(version.status).toBe(201);
+  for (const job of ['judge', 'ai_reviewer', 'default_model'])
+    expect((await assign(job)).status).toBe(400);
+  const approve = () => admin.call('POST', path + '/approve', {});
+  expect((await approve()).status).toBe(201);
+  for (const job of ['judge', 'ai_reviewer', 'default_model'])
+    expect((await assign(job)).status).toBe(200);
+  expect((await admin.call('GET', '/api/model-assignments')).body).toMatchObject({
+    judge: { modelEntryId: model.id },
+    ai_reviewer: { modelEntryId: model.id },
+    default_model: { modelEntryId: model.id },
+  });
+  const item = catalogue.models.find((m) => m.model_name === model.name);
+  if (!item) throw new Error('Missing proxy model');
+  item.litellm_params.model = 'acme-large-3';
+  await sync();
+  expect((await admin.call('GET', path)).body).toMatchObject({
+    warning: expect.stringContaining('acme-large-3'),
+    currentVersion: { savedById: null, number: 3, content: { realModel: 'acme-large-3' } },
+  });
+  await approve();
+  expect((await admin.call('GET', path)).body).toMatchObject({ warning: null });
+});
