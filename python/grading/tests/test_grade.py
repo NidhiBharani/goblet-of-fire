@@ -17,7 +17,7 @@ def grade(
     request = {"checks": checks, "final_answer": final_answer, "files": files}
     response = TestClient(app).post("/grade", json=request)
     assert response.status_code == 200, response.text
-    return response.json()
+    return {k: response.json()[k] for k in ("passed", "checks")}
 
 
 def test_file_exists_passes_when_the_file_is_there() -> None:
@@ -371,7 +371,7 @@ def refuse(**change: object) -> list[dict[str, Any]]:
 
 
 def test_a_check_type_that_does_not_exist_is_refused() -> None:
-    faults = refuse(checks=[ANSWER_EQUALS, {**ANSWER_EQUALS, "type": "unit_tests"}])
+    faults = refuse(checks=[ANSWER_EQUALS, {**ANSWER_EQUALS, "type": "unknown"}])
 
     assert [fault["loc"] for fault in faults] == [["body", "checks", 1, "type"]]
 
@@ -418,3 +418,65 @@ def test_a_request_that_is_not_json_is_refused() -> None:
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"][0] == "body"
+
+
+def test_weighted_workspace_and_required_check() -> None:
+    checks = [
+        {
+            "type": "file_json_equals",
+            "name": "total",
+            "path": "a",
+            "pointer": "/a~1b/0/~0",
+            "expected": 2,
+            "weight": 3,
+        },
+        {"type": "only_changed", "name": "scope", "paths": ["a"]},
+        {"type": "file_absent", "name": "gone", "path": "old"},
+    ]
+    request = {
+        "checks": checks,
+        "starting_files": [{"path": "old", "content": "x"}],
+        "files": [{"path": "a", "content": '{"a/b":[{"~":2}]}'}],
+        "final_answer": None,
+        "scoring": {"rule": "weighted", "passMark": 80, "rubricWeight": 0},
+    }
+    client = TestClient(app)
+    result = client.post("/grade", json=request).json()
+    assert result["score"] == result["pass_mark"] == 80
+    assert result["passed"]
+    assert [p["earned"] for p in result["parts"]] == [3, 0, 1]
+    assert not client.post("/grade", json={**request, "scoring": {"rule": "all_must_pass"}}).json()[
+        "passed"
+    ]
+    checks[1]["required"] = True
+    assert not client.post("/grade", json=request).json()["passed"]
+
+
+@pytest.mark.parametrize(
+    ("code", "outcome"), [(0, "passed"), (1, "failed"), (None, "could_not_run")]
+)
+def test_unit_run(code: int | None, outcome: str) -> None:
+    request = {
+        "checks": [
+            {
+                "type": "unit_tests",
+                "name": "suite",
+                "test_files": [{"path": "test.py", "content": "assert True"}],
+                "command": "python test.py",
+            }
+        ],
+        "files": [],
+        "final_answer": None,
+        "test_runs": [
+            {
+                "name": "suite",
+                "exit_code": code,
+                "output": "detail",
+                "passed": int(code == 0),
+                "failed": int(code == 1),
+            }
+        ],
+    }
+    grade_result = TestClient(app).post("/grade", json=request).json()
+    assert grade_result["checks"][0]["outcome"] == outcome
+    assert grade_result["test_runs"] == request["test_runs"]

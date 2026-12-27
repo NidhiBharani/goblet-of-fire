@@ -35,7 +35,39 @@
           "outcome": "could_not_run",
           "message": "The pattern is not valid."
         }
-      ]
+      ],
+      "score": 25,
+      "pass_mark": 100,
+      "parts": [
+        {
+          "name": "Total",
+          "weight": 1,
+          "required": false,
+          "earned": 0
+        },
+        {
+          "name": "Invoice written",
+          "weight": 1,
+          "required": false,
+          "earned": 1
+        },
+        {
+          "name": "Answer",
+          "weight": 1,
+          "required": false,
+          "earned": 0
+        },
+        {
+          "name": "Due date",
+          "weight": 1,
+          "required": false,
+          "earned": 0
+        }
+      ],
+      "scoring": {
+        "rule": "all_must_pass"
+      },
+      "test_runs": []
     },
     "every check passed": {
       "passed": true,
@@ -48,7 +80,21 @@
           "outcome": "passed",
           "message": "The file is there."
         }
-      ]
+      ],
+      "score": 100,
+      "pass_mark": 100,
+      "parts": [
+        {
+          "name": "Invoice written",
+          "weight": 1,
+          "required": false,
+          "earned": 1
+        }
+      ],
+      "scoring": {
+        "rule": "all_must_pass"
+      },
+      "test_runs": []
     }
   },
   "invalid": {
