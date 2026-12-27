@@ -137,6 +137,23 @@ test('one folder reports the unknown agent, invalid limits, network, duplicates 
     const admin = new Visitor(origin);
     await usePasswordLink(admin, await platform.setUp(), newPassword());
     const path = '/api/projects/' + (await sampleProject(admin)) + '/task-imports';
+    const malformed = new FormData();
+    const invalid =
+      manifest.split('network:')[0] +
+      `network: internet
+limits: 2
+checks: Total
+criteria:
+  - { id: sum, text: The total is correct }
+`;
+    malformed.append('files', new Blob([invalid]), 'SUM-01/task.yaml');
+    malformed.append('files', new Blob(['Add.']), 'SUM-01/prompt.md');
+    const rejected = await admin.upload(path, malformed);
+    expect(rejected.status).toBe(422);
+    const errors = z
+      .object({ problems: z.array(z.object({ field: z.string() })) })
+      .parse(rejected.body);
+    expect(errors.problems.map((p) => p.field).sort()).toEqual(['checks', 'limits', 'network']);
     const bad = new FormData();
     const yaml =
       manifest
