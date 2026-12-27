@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseHarnessManifest, type HarnessManifest } from '@goblet/contracts';
 
+import type { Prisma } from '../generated/prisma/client.js';
+
 /** What setup reads of a harness's own folder. */
 export interface HarnessFolder {
   manifest: HarnessManifest;
@@ -39,4 +41,19 @@ function optionalJson(path: string): unknown {
 
 function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+/** Every release has its own image. Keep an older row that uses the original image alias. */
+export async function registerBuilds(database: Prisma.TransactionClient, root: string) {
+  for (const { manifest } of readHarnesses(root)) {
+    const { name } = manifest;
+    for (const version of [manifest.version, ...(manifest.other_versions ?? [])]) {
+      const image = `${manifest.image}-${version.replaceAll(/[^a-z0-9.]/g, '-')}`;
+      await database.harnessBuild.upsert({
+        where: { name_version: { name, version } },
+        create: { name, version, image },
+        update: {},
+      });
+    }
+  }
 }
