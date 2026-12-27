@@ -71,3 +71,18 @@ export const followUpAnswerSchema = z.object({
   trialsPerMainTask: z.number(),
 });
 export type FollowUpAnswer = z.infer<typeof followUpAnswerSchema>;
+import { typedText } from '../typed-text.js';
+import { planSchema } from './plan.js';
+export const newSetupSchema = z.strictObject({
+  name: typedText.pipe(z.string().min(1).max(120)),
+  experimentId: id,
+});
+export type NewSetup = z.infer<typeof newSetupSchema>;
+export const setupSchema = z.object({
+  id,
+  name: z.string(),
+  ownerId: id,
+  plan: planSchema.omit({ hypothesis: true }),
+});
+export type Setup = z.infer<typeof setupSchema>;
+export const setupsSchema = z.array(setupSchema);
