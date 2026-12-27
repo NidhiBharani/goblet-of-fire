@@ -5,6 +5,7 @@ import { platformGrants, projectGrants, type Caller } from '../access/caller.js'
 import type { Permission } from '../access/permissions.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import { planSchema } from '../experiments/plan.js';
 import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import { readContent } from '../tasks/versions.js';
@@ -135,14 +136,32 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
             ...v,
             number: i + 1,
             startedFromId: choices[i - 1]?.id ?? null,
-            note: 'Selected ' + v.modelEntry.name,
+            note: v.reason,
           },
           { modelEntryId: v.modelEntryId, model: v.modelEntry.name },
         ),
       );
     }
-    case 'diagnosis':
-      return [];
+    case 'diagnosis': {
+      const diagnoses = await db.diagnosis.findMany({
+        where: { trial: { projectId } },
+        include: {
+          trial: { select: { taskVersion: { select: { task: { select: { name: true } } } } } },
+        },
+        orderBy: [{ trialId: 'asc' }, { number: 'asc' }],
+      });
+      const previous = new Map<string, string>();
+      return diagnoses.map((d) => {
+        const before = previous.get(d.trialId) ?? null;
+        previous.set(d.trialId, d.id);
+        return row(
+          kind,
+          { id: d.trialId, name: d.trial.taskVersion.task.name },
+          { ...d, savedById: d.byId, startedFromId: before, createdAt: d.at },
+          { cause: d.cause },
+        );
+      });
+    }
   }
 }
 export function find(rows: SourceVersion[], id: string) {
@@ -165,6 +184,51 @@ export async function replies(db: Db, projectId: string) {
  JOIN LATERAL (SELECT "endedAt", output IS NOT NULL AS saved FROM "Attempt"
  WHERE "trialId"=t.id ORDER BY number DESC LIMIT 1) a ON true
  WHERE t."projectId"=${projectId}::uuid AND a.saved AND a."endedAt" IS NOT NULL`;
+}
+/** The saved replies a judge marks: those of tasks with a rubric. */
+export async function rubricReplies(
+  db: Db,
+  projectId: string,
+  saved: Awaited<ReturnType<typeof replies>>,
+) {
+  const versions = await db.taskVersion.findMany({
+    where: { task: { projectId } },
+    select: { id: true, criteria: true },
+  });
+  const rubrics = new Set(
+    versions.filter((v) => Array.isArray(v.criteria) && v.criteria.length).map((v) => v.id),
+  );
+  return saved.filter((s) => rubrics.has(s.taskVersionId));
+}
+
+/**
+ * The experiments scored by each choice of judge, by its version. A plan and a score version name
+ * the model, so the version is the one in force when the plan was locked.
+ */
+export async function judgeUse(db: Db, projectId: string, judges: SourceVersion[]) {
+  const experiments = await db.experiment.findMany({
+    where: { projectId, lockedAt: { not: null } },
+    select: { id: true, plan: true, lockedAt: true },
+  });
+  const rescored = await db.scoreVersion.findMany({
+    where: { experimentId: { in: experiments.map((e) => e.id) }, judgeModelEntryId: { not: null } },
+    select: { experimentId: true, judgeModelEntryId: true },
+  });
+  const oldestFirst = judges.toSorted((a, b) => (a.number ?? 0) - (b.number ?? 0));
+  const use = new Map(judges.map((v) => [v.versionId, new Set<string>()]));
+  for (const { id, plan, lockedAt } of experiments) {
+    const models = new Set([
+      planSchema.parse(plan).analysis.judgeModelEntryId,
+      ...rescored.filter((s) => s.experimentId === id).map((s) => s.judgeModelEntryId),
+    ]);
+    for (const model of models) {
+      const choices = oldestFirst.filter((v) => v.content.modelEntryId === model);
+      const locked = lockedAt?.toISOString() ?? '';
+      const inForce = choices.findLast((v) => v.at <= locked) ?? choices[0];
+      if (inForce) use.get(inForce.versionId)?.add(id);
+    }
+  }
+  return use;
 }
 export function replyCount(
   rows: SourceVersion[],

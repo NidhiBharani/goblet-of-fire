@@ -1,7 +1,9 @@
+import { effectiveResult, resultFields } from '../trials/effective-result.js';
+import type { TrialResult } from '../trials/trial.schema.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { ScoreVersion } from '../generated/prisma/client.js';
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
-import { ExperimentState, type Prisma, type TrialResult } from '../generated/prisma/client.js';
+import { ExperimentState, type Prisma } from '../generated/prisma/client.js';
 import { planSchema, type Plan } from './plan.js';
 import { attemptFigures } from './spend.js';
 import { agentGroup, taskGroups } from './task-groups.js';
@@ -26,6 +28,7 @@ export async function readComparisonRequest(
   experimentId: string,
   pair?: ExploratoryPair,
   version?: ScoreVersion,
+  recorded: boolean | Date = false,
 ): Promise<Omit<ComparisonRequest, 'awaiting_diagnosis'>> {
   const {
     plan: stored,
@@ -60,7 +63,7 @@ export async function readComparisonRequest(
     },
     select: { id: true },
   });
-  const trials = await readTrials(database, experimentId, scoring?.number ?? 1, pair);
+  const trials = await readTrials(database, experimentId, scoring?.number ?? 1, recorded, pair);
   const trialsOf = (configVersionId: string, taskVersionId: string) =>
     trials.get(keyOf({ configVersionId, taskVersionId })) ?? [];
 
@@ -106,6 +109,7 @@ async function readTrials(
   database: Prisma.TransactionClient,
   experimentId: string,
   number: number,
+  recorded: boolean | Date,
   pair?: ExploratoryPair,
 ): Promise<Map<string, ComparedTrial[]>> {
   const where = {
@@ -120,7 +124,7 @@ async function readTrials(
       configVersionId: true,
       taskVersionId: true,
       state: true,
-      scores: { where: { number }, select: { ending: true } },
+      ...resultFields(number, recorded),
     },
     orderBy: { place: 'asc' },
   });
@@ -148,7 +152,9 @@ async function readTrials(
     byConfigAndTask.set(key, [
       ...(byConfigAndTask.get(key) ?? []),
       {
-        result: countsAs(trial.scores[0]?.ending ?? last.ending),
+        result: countsAs(
+          effectiveResult(last.ending, trial.scores[0], trial.diagnoses[0]) ?? last.ending,
+        ),
         cost_usd: usd,
         duration_ms: (modelMs.get(last.id) ?? 0) + (toolMs.get(last.id) ?? 0),
         tokens,
@@ -164,11 +170,14 @@ function countsAs(result: TrialResult): ComparedTrial['result'] {
       return 'passed';
     case 'failed_awaiting_diagnosis':
       return 'awaiting_diagnosis';
+    case 'not_scored_task_fault':
+    case 'not_scored_platform_fault':
     case 'not_scored_provider_fault':
     case 'not_scored_container_fault':
     case 'not_scored_judge_fault':
     case 'not_scored_settings_mismatch':
       return 'not_scored';
+    case 'failed_diagnosed':
     case 'failed_wrong_result':
     case 'failed_out_of_budget':
     case 'failed_harness_crash':

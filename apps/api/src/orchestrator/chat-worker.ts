@@ -8,15 +8,23 @@ import { snapshot } from '../chat/config.js';
 import { redact } from '../chat/chats.js';
 import { limits, reached } from '../chat/limits.js';
 import { Database } from '../database/database.js';
-import type { Chat, ChatReply } from '../generated/prisma/client.js';
+import { Prisma, type Chat, type ChatReply } from '../generated/prisma/client.js';
 import { filesSchema } from '../profiles/profile.schema.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { limitsUnder } from './attempt-limits.js';
 import { describeCall, inOrder, readEvent } from './attempt-trace.js';
+import { PlatformFault } from './internal-call.js';
 import { ModelGateway } from './model-gateway.js';
 import { GATEWAY_ADDRESS, TrialContainers } from './trial-containers.js';
 
 type Config = z.infer<typeof snapshot>;
+// An ended chat still owns its gateway record until the worker accounts for its last reply.
+export const unfinishedChat = {
+  OR: [
+    { state: { not: 'ended' } },
+    { sessions: { some: { replies: { some: { seconds: null, failed: false } } } } },
+  ],
+};
 const ended = { state: 'ended', reason: 'Reply failed' };
 @Injectable()
 export class ChatWorker implements OnApplicationBootstrap {
@@ -29,43 +37,48 @@ export class ChatWorker implements OnApplicationBootstrap {
     @Inject(ModelGateway) private readonly gateway: ModelGateway,
   ) {}
   async onApplicationBootstrap() {
-    const interrupted = await this.db.chat.findMany({ where: { state: { not: 'ended' } } });
-    for (const chat of interrupted) {
-      const reply = await this.pending(chat.id);
-      if (reply) {
-        const record = await this.gateway.revoke(chat.id).catch(() => null);
-        if (record) await this.store(chat, reply, record.calls, null, 0, '');
-      }
-      await this.db.chat.update({
-        where: { id: chat.id },
-        data: { state: 'ended', reason: 'Orchestrator restarted' },
-      });
-      void this.cleanup(chat.id);
-    }
+    const interrupted = await this.db.chat.updateManyAndReturn({
+      where: { state: { not: 'ended' } },
+      data: { state: 'ended', reason: 'Orchestrator restarted' },
+    });
+    for (const chat of interrupted) this.dispatch(chat);
     void this.watch();
   }
   private async watch() {
     for (;;) {
       try {
-        const chats = await this.db.chat.findMany({ where: { state: { not: 'ended' } } });
-        for (const chat of chats) {
-          if (this.active.has(chat.id)) continue;
-          this.active.add(chat.id);
-          void this.run(chat)
-            .catch(() => {
-              this.logger.warn('Chat stopped.');
-            })
-            .finally(() => this.active.delete(chat.id));
-        }
+        const chats = await this.db.chat.findMany({ where: unfinishedChat });
+        for (const chat of chats) this.dispatch(chat);
       } catch {
         this.logger.warn('Chat queue unavailable.');
       }
       await setTimeout(300);
     }
   }
+  private dispatch(chat: Chat) {
+    if (this.active.has(chat.id)) return;
+    this.active.add(chat.id);
+    void this.run(chat)
+      .catch((error: unknown) => {
+        this.report(chat.id, 'closing chat', error);
+      })
+      .finally(() => this.active.delete(chat.id));
+  }
+  private report(id: string, action: string, error: unknown) {
+    // Error messages and stacks can include request bodies and credentials.
+    const cause =
+      error instanceof Prisma.PrismaClientKnownRequestError && /^P[0-9]{4}$/.test(error.code)
+        ? error.code
+        : error instanceof PlatformFault
+          ? 'platform fault'
+          : error instanceof z.ZodError
+            ? 'invalid data'
+            : 'unexpected error';
+    this.logger.error(`Chat ${id} failed while ${action} (${cause}).`);
+  }
   private pending(id: string) {
     return this.db.chatReply.findFirst({
-      where: { session: { chatId: id }, seconds: null },
+      where: { session: { chatId: id }, seconds: null, failed: false },
       orderBy: [{ session: { number: 'asc' } }, { number: 'asc' }],
     });
   }
@@ -83,9 +96,13 @@ export class ChatWorker implements OnApplicationBootstrap {
   }
   private async run(chat: Chat) {
     const { id } = chat;
+    let action = 'reading config';
     try {
+      if (chat.state === 'ended') return;
       const config = snapshot.parse(chat.config);
+      action = 'creating network';
       const network = await this.containers.createNetwork(id, { egress: false });
+      action = 'starting container';
       await this.containers.start(
         id,
         config.image,
@@ -97,6 +114,7 @@ export class ChatWorker implements OnApplicationBootstrap {
       let lines = 0;
       let replaying = false;
       for (;;) {
+        action = 'reading chat and pending reply';
         const current = await this.db.chat.findUniqueOrThrow({ where: { id } });
         if (current.state === 'ended') break;
         if (current.state !== 'replying') {
@@ -127,20 +145,46 @@ export class ChatWorker implements OnApplicationBootstrap {
           });
           break;
         }
-        lines = await this.reply(chat, config, network, reply, lines);
+        action = 'preparing reply';
+        const result = await this.reply(chat, config, network, reply, lines);
+        lines = result.lines;
+        action = 'collecting gateway record';
+        const record = await this.gateway.revoke(id);
+        action = 'saving reply';
+        await this.store(
+          chat,
+          reply,
+          inOrder(result.events, record.calls),
+          record.over_budget || record.provider_fault ? null : result.output,
+          (Date.now() - result.started) / 1000,
+          result.token,
+        );
+        action = 'removing gateway record';
+        await this.gateway.forget(id);
         replaying = true;
       }
-    } catch {
+    } catch (error) {
+      this.report(id, action, error);
       await this.db.chat.updateMany({ where: { id, state: { not: 'ended' } }, data: ended });
     } finally {
-      // Nothing answers these any more.
-      await this.db.chatReply
-        .updateMany({ where: { session: { chatId: id }, seconds: null }, data: { failed: true } })
-        .catch(() => {
-          this.logger.warn('Unanswered replies were not marked as failed.');
-        });
-      await this.cleanup(id);
+      await this.finish(chat);
     }
+  }
+  private async finish(chat: Chat) {
+    const { id } = chat;
+    const reply = await this.pending(id);
+    if (reply) {
+      // Leave the record and pending reply for the next poll if recovery itself fails.
+      const record = await this.gateway.recoverChat(id);
+      // A crash between store and forget can leave the previous reply's record.
+      if (record && (!record.replyId || record.replyId === reply.id))
+        await this.store(chat, reply, record.calls, null, 0, '');
+      await this.db.chatReply.updateMany({
+        where: { session: { chatId: id }, seconds: null, failed: false },
+        data: { failed: true },
+      });
+    }
+    await this.cleanup(id);
   }
   private async prepare(config: Config) {
     const { profileVersionId, settings } = config;
@@ -199,6 +243,7 @@ export class ChatWorker implements OnApplicationBootstrap {
     const { settings, step_budget, token_budget } = parts;
     const token = await this.gateway.issue({
       attempt: id,
+      replyId: reply.id,
       network,
       settings,
       step_budget,
@@ -241,23 +286,14 @@ export class ChatWorker implements OnApplicationBootstrap {
           break;
         }
       }
-    } catch {
+    } catch (error) {
+      this.report(id, 'running harness', error);
       output = null;
     } finally {
       stop.abort();
       await monitor;
     }
-    const record = await this.gateway.revoke(id);
-    await this.gateway.forget(id);
-    await this.store(
-      chat,
-      reply,
-      inOrder(events, record.calls),
-      record.over_budget || record.provider_fault ? null : output,
-      (Date.now() - started) / 1000,
-      token,
-    );
-    return lines;
+    return { lines, events, output, started, token };
   }
   private async monitor(id: string, stop: AbortController, deadline: number, disk: number) {
     try {
@@ -298,10 +334,15 @@ export class ChatWorker implements OnApplicationBootstrap {
           ),
         );
     const answer = output?.final_answer;
-    const failed = answer == null;
     const replyId = reply.id;
     const purpose = chat.keyId ? 'api' : 'chat';
     await this.db.$transaction(async (tx) => {
+      // Serialize completion with End and key revocation. A late answer still has spend.
+      const open = await tx.chat.updateMany({
+        where: { id: chat.id, state: 'replying' },
+        data: { state: 'replying' },
+      });
+      const failed = answer == null || !open.count;
       await tx.chatTraceEvent.createMany({
         data: events.map((event, i) => ({ replyId, position: i + 1, event: safe(event) })),
       });
@@ -318,7 +359,7 @@ export class ChatWorker implements OnApplicationBootstrap {
           seconds,
           failed,
           answer: failed ? null : clean(answer),
-          files: output?.changed_files.map((f) => safe(f)) ?? [],
+          files: failed ? [] : (output?.changed_files.map((f) => safe(f)) ?? []),
         },
       });
       const more = await tx.chatReply.count({

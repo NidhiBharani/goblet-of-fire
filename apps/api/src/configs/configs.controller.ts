@@ -19,11 +19,15 @@ import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { describeVersion, readConfigVersions, versionParts } from './config-versions.js';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { configHistory } from '../trail/config-history.js';
+import { runQuery } from '../trail/trail.schema.js';
+import type { z } from 'zod';
+import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import { createConfig } from './create-config.js';
 import {
+  configSettingsSchema,
   configChangeSchema,
   type ConfigChange,
   newConfigSchema,
@@ -39,6 +43,91 @@ export class ConfigsController {
     @Inject(AdapterSettings) private readonly adapters: AdapterSettings,
     @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
   ) {}
+
+  /** A verdict belongs to a comparison. Show the latest completed comparison for each version. */
+  @Get('config-coverage')
+  @Needs('config.view', projectInAddress)
+  async coverage(
+    @Param('projectId') projectId: string,
+    @CurrentCaller() caller: Caller,
+    @Query({ schema: runQuery }) query: z.infer<typeof runQuery>,
+  ) {
+    const visible =
+      platformGrants(caller)['experiment.view'] === 'yes' ||
+      projectGrants(caller, projectId)['experiment.view'] === 'yes';
+    const [{ entries, awaitingDiagnosis }, profiles, authors, tested] = await Promise.all([
+      configHistory(this.database, projectId, visible, query),
+      this.database.behaviourProfileVersion.findMany({
+        where: { profile: { projectId } },
+        select: {
+          id: true,
+          number: true,
+          profileId: true,
+          seedMemoryVersionId: true,
+          profile: { select: { name: true } },
+        },
+        orderBy: { number: 'desc' },
+      }),
+      this.database.configVersion.findMany({
+        where: { config: { projectId } },
+        select: {
+          id: true,
+          savedBy: { select: { name: true } },
+          modelEntry: { select: { state: true } },
+        },
+      }),
+      visible
+        ? this.database.trial.groupBy({
+            by: ['configVersionId'],
+            where: { projectId, result: { not: null } },
+          })
+        : [],
+    ]);
+    const details = new Map(authors.map((row) => [row.id, row]));
+    const tried = new Set(tested.map((row) => row.configVersionId));
+    return {
+      awaitingDiagnosis,
+      profiles: profiles.map((p) => ({
+        id: p.id,
+        profileId: p.profileId,
+        name: p.profile.name,
+        number: p.number,
+        seeded: !!p.seedMemoryVersionId,
+      })),
+      versions: entries.map(({ version: v, changes, runs }) => {
+        const latest = runs.find((run) => run.verdict !== null);
+        // The list compares an initial version to defaults, since it has no predecessor.
+        const differences =
+          changes ??
+          compareConfigs(
+            {
+              ...v,
+              settings: configSettingsSchema.parse({
+                temperature: null,
+                maxOutputTokens: null,
+                thinkingEffort: null,
+                stepBudget: 30,
+                tokenBudget: 200000,
+                profiles:
+                  v.settings.profiles.mode === 'each_agents_own' ? v.settings.profiles : undefined,
+              }),
+            },
+            v,
+          ).differences;
+        const row = details.get(v.versionId);
+        return {
+          ...v,
+          author: row?.savedBy?.name ?? null,
+          modelState: row?.modelEntry.state ?? 'unknown',
+          tested: visible ? tried.has(v.versionId) : null,
+          differences,
+          verdict: latest?.verdict ?? null,
+          experiment: latest?.experiment.name ?? null,
+          scoreVersion: latest ? (latest.scoreVersion ?? 1) : null,
+        };
+      }),
+    };
+  }
 
   @Get('configs')
   @Needs('config.view', projectInAddress)
