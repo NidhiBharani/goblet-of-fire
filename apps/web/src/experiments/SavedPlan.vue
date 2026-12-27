@@ -29,6 +29,16 @@ const { data, failure } = useAnswer(
             {{ data.review.settings[key].source }}
           </dd>
         </template>
+        <dt>Rubric pass mark</dt>
+        <dd>
+          {{
+            data.plan.analysis.rubricPassMark === null
+              ? 'Each task’s own'
+              : data.plan.analysis.rubricPassMark + '%'
+          }}
+        </dd>
+        <dt>Judge</dt>
+        <dd>{{ data.plan.analysis.judgeModelEntryId ?? 'Platform default' }}</dd>
         <dt>Confidence level</dt>
         <dd>{{ data.plan.analysis.confidenceLevel }}%</dd>
         <dt>Time limit</dt>

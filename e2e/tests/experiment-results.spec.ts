@@ -253,6 +253,19 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(row).toContainText('Left out · 2 awaiting diagnosis');
   await row.getByRole('link').click();
   await expect(figure(page, 'Qwen')).toHaveText('100%');
+  await tabs.getByRole('link', { name: 'Validity' }).click();
+  const versions = region(page, 'Score versions');
+  await versions.getByLabel('Rescoring reason').fill('Remove a timing dependency');
+  await versions.getByLabel('Leave out Slow check', { exact: true }).check();
+  await versions.getByLabel('Reason to leave out Slow check').fill('Check did not finish');
+  await versions.getByRole('button', { name: 'Estimate rescoring cost' }).click();
+  await expect(versions).toContainText('0 calls');
+  await versions.getByRole('button', { name: 'Rescore saved replies' }).click();
+  await versions.getByRole('button', { name: 'Make version 2 official' }).click({ timeout: 90000 });
+  await expect(versions).toContainText('Version 2 · Official');
+  await tabs.getByRole('link', { name: 'Results' }).click();
+  await expect(page.getByText('Official score version 2')).toBeVisible();
+  await expect(page.getByText('Left out · Slow check · Check did not finish')).toBeVisible();
 });
 
 /** What the contract's examples of a comparison result hold, as far as it is read here. */

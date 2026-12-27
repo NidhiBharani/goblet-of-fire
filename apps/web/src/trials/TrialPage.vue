@@ -144,7 +144,7 @@ const figures = computed(() => {
         </section>
       </div>
       <div class="column">
-        <CheckResults :trial="trial" />
+        <CheckResults :project-id :trial="trial" />
         <section v-if="trial.category" class="card stack" aria-label="Failure category">
           <h2>Failure category</h2>
           <FailureCategory
