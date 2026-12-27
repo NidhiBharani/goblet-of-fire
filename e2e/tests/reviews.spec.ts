@@ -233,6 +233,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await button(page, 'Save issue').click();
     await button(page, 'Return with 2 changes').click();
     await expect(page.getByText('Changes requested', { exact: true })).toBeVisible();
+    await expect(page.getByText('Approved by Reviewer.')).toHaveCount(2);
     await admin.goto(human.url);
     await expect(admin.getByText('2 changes requested')).toBeVisible();
     await expect(admin.getByText('Version 1, reviewed by Reviewer')).toBeVisible();
@@ -255,9 +256,12 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await admin.getByLabel('Suggested text for version 2').last().fill('Check the total in USD');
 
     await button(admin, 'Submit version 2').click();
-    const submitted = admin.getByRole('region', { name: 'Changes', exact: true });
+    // Nothing was accepted yet, so the whole task is reviewed, with what changed beside it.
+    const submitted = admin.getByRole('region', { name: 'Changes since version 1', exact: true });
     await expect(submitted).toContainText('Give 42 USD', { timeout: 90000 });
     await expect(submitted).toContainText('Check the total in USD');
+    await expect(submitted.locator('ins')).toHaveText(['USD', 'in USD']);
+    await expect(admin.getByRole('heading', { name: 'Prompt', exact: true })).toBeVisible();
     await expect(admin.getByText(/Review mode: human only\./)).toBeVisible();
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
@@ -278,8 +282,21 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(page.getByText('Marked both ways', { exact: true })).toBeVisible();
     await expect(page.getByText('Unlinked criterion')).toBeVisible();
     await expect(page.getByText(/No grader scores “show the date”/)).toBeVisible();
+    const unscored = page.getByRole('group', { name: /No grader scores “show the date”/ });
+    await button(page, 'Add link').first().click();
+    await page.getByLabel('Words that ask for it').fill('Return the sum');
+    await button(page, 'Save link').click();
+    await expect(page.getByText(/These words are not in the prompt/)).toBeVisible();
+    await page.getByLabel('Words that ask for it').fill('Give 42');
+    await button(page, 'Save link').click();
+    await expect(page.getByText('Unlinked criterion')).toHaveCount(0);
+    await expect(rubricTable.getByText('Prompt: “Give 42”')).toBeVisible();
+    await unscored.getByRole('button', { name: 'Add link' }).click();
+    await expect(page.getByLabel('Words that ask for it')).toHaveValue('show the date');
+    await button(page, 'Save link').click();
+    await expect(unscored).toHaveCount(0);
     await admin.goto(base + '/tasks/' + flagged.versionId);
-    await expect(admin.getByRole('link', { name: 'review not finished' })).toHaveAttribute(
+    await expect(admin.getByRole('link', { name: 'Open review' })).toHaveAttribute(
       'href',
       flagged.url,
     );
@@ -304,8 +321,8 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   const { send, create, base } = await setup(page);
   await page.goto(base + '/settings');
   const card = page.getByRole('region', { name: 'Review', exact: true });
-  const mode = card.getByLabel('Starting mode');
-  const policy = card.getByLabel('Incomplete review');
+  const mode = card.getByRole('combobox', { name: 'Starting mode' });
+  const policy = card.getByRole('combobox', { name: 'Incomplete review' });
   await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
     'href',
     '/models#assignments',
@@ -327,6 +344,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   }
   const failed = await send(await create('REVIEW-RETRY', 'ai_only'), 'review-retry');
   await page.goto(failed.url);
+  await expect(page.getByText(/did not answer in the form a review needs/)).toBeVisible();
   await button(page, 'Retry AI review').click();
   await expect(page.getByText(/Version 1 accepted, checked by AI/)).toBeVisible();
   const fix = await send(await create('REVIEW-APPLY', 'ai_only'), 'review-problem');
@@ -339,16 +357,21 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await page.getByRole('link', { name: 'Change review mode' }).click();
   await expect(page.getByRole('button', { name: 'AI only', exact: true })).toBeFocused();
   await page.goBack();
-  await expect(page.getByText(/qwen4-max, .+, \$0\.010/)).toBeVisible();
-  await button(page, 'Apply change').click();
+  await expect(page.getByText(/qwen4-max, .+, \$0\.01$/)).toBeVisible();
+  await expect(page.getByText('Specify units')).toHaveCount(1);
+  await page
+    .getByRole('group', { name: 'Specify units' })
+    .getByRole('button', { name: 'Apply change' })
+    .click();
   await expect(page.getByText('Applied to the private draft.')).toBeVisible();
   await page.reload();
   await expect(button(page, 'Apply change')).toHaveCount(0);
 
   await button(page, 'Submit version 2').click();
-  await expect(page.getByText('Give 42 dollars [canned-model: review-problem]')).toBeVisible({
-    timeout: 90000,
-  });
+  await expect(page.getByRole('region', { name: 'Prompt', exact: true })).toContainText(
+    'Give 42 dollars [canned-model: review-problem]',
+    { timeout: 90000 },
+  );
   await expect(page.getByText(/Review mode: AI only\./)).toBeVisible();
   const manual = await send(await create('REVIEW-MANUAL', 'ai_only'), 'review-clear');
   await page.goto(manual.url);
@@ -384,4 +407,65 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(page.getByRole('heading', { name: /Trial \d+/ })).toBeVisible();
   await expect(page.getByRole('link', { name: label })).toBeVisible();
   await expect(page.getByText('Specify units: No currency requested')).toBeVisible();
+});
+
+test('two changes to the same words stay apart, and an engineer sees how each check ended', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180000);
+  const baseURL = process.env['PLATFORM_URL'] ?? '';
+  const admin = await browser.newPage({ baseURL });
+  const engineer = await browser.newPage({ baseURL });
+  try {
+    const { send, create } = await setup(admin);
+    const { url } = await send(await create('REVIEW-SAME-WORDS', 'human_only'), '');
+    await signIn(page, 'reviewer');
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await page.goto(url);
+    for (const currency of ['dollars', 'euros']) {
+      await button(page, 'Add issue').click();
+      await page.getByLabel('Requested change').fill('Say ' + currency);
+      await page.getByLabel('Original text').fill('Give 42');
+      await page.getByLabel('Suggested text').fill('Give 42 ' + currency);
+      await button(page, 'Save issue').click();
+      await expect(button(page, 'Add issue')).toBeVisible();
+    }
+    await approve(page);
+    await button(page, 'Return with 2 changes').click();
+    await expect(page.getByText('Changes requested', { exact: true })).toBeVisible();
+    await admin.goto(url);
+    const cards = admin.getByRole('region', { name: /^\d\. / });
+    const accepted = admin.getByRole('region', { name: 'Accepted' });
+    await expect(accepted).toContainText('Scoring precision');
+    await expect(accepted).not.toContainText('Prompt clarity');
+    await cards.first().getByRole('button', { name: 'Apply change' }).click();
+    await expect(cards.first()).toContainText('Applied to the private draft.');
+    for (const reload of [false, true]) {
+      if (reload) await admin.reload();
+      await expect(cards.last()).toContainText('Change 1 already put “Give 42 dollars”');
+      await expect(cards.last().getByRole('textbox')).toHaveValue('Give 42 euros');
+    }
+    await cards.last().getByRole('button', { name: 'Apply change' }).click();
+    await expect(cards.last()).toContainText('Applied to the private draft.');
+    await expect(cards.first()).toContainText('Change 2 already put “Give 42 euros”');
+    await signIn(engineer, 'engineer');
+    const tasks = engineer
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Tasks', exact: true });
+    await expect(tasks).toBeVisible();
+    await engineer.goto(url);
+    await expect(engineer.getByText(/Answers are hidden from your role/)).toBeVisible();
+    const checklist = engineer.getByRole('region', { name: 'Review checklist' });
+    await expect(checklist.getByRole('listitem')).toHaveText([
+      /Prompt clarity.*Change requested/,
+      /Scoring precision.*Approved/,
+      /alignment.*Approved/,
+    ]);
+    await expect(checklist).toContainText('Reviewer');
+    await expect(tasks).toHaveAttribute('aria-current', 'page');
+  } finally {
+    await admin.close();
+    await engineer.close();
+  }
 });

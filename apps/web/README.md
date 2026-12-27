@@ -20,11 +20,11 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. On a phone the row scrolls to the open page, and an arrow stands where it goes on. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
 | `DataTable` | A table that scrolls inside its card, and says so where it is wider than that. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
-| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. `#action` is a button beside the control that sends it alone. |
+| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. `#action` is what sends the control alone, beside it. |
 | `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
 | `CheckField` | A checkbox with its label and a line about it. `v-model` takes a yes or no, or a list with `value`. |
-| `ChoiceButtons` | One of a few short choices, all in view. `label` names the choice where nothing around it does. |
+| `ChoiceButtons` | One of a few short choices, all in view. `label` names the choice where nothing around it does. `decision` for one that is still to be made: each choice is a button of its own. |
 | `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. Each option can say itself that it is `pressed`. |
 | `CheckOption` | Several of a few things, side by side: each a bordered checkbox with a name and a short note. `CheckField` is for one yes or no in a form. |
 | `FileButton` | A button that opens the file chooser. |
@@ -45,6 +45,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ConfigName` | A config of an experiment with its chart colour. Place 0 is the baseline. |
 | `ValueChange` | An old value and the new one. |
 | `MarkedText` | A text with the `words` that something here is about marked in it. |
+| `ChangedWords` | A text with the words that another version of it (`other`) does not have marked. `old` for the earlier of the two. |
 | `CodeBlock` | Code, a command or a file as it is. `marked` are the lines that differ from another. |
 | `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. The last row is always full. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
@@ -81,4 +82,4 @@ A page prints without the sidebar, tabs and `page-actions`, and its tables are w
 
 ## Navigation
 
-`src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project. `covers` names the addresses whose pages belong to a screen without being below it. In `src/router.ts` a screen is loaded through `page()`, which asks again when its code gets lost on the way.
+`src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project. `covers` names the addresses whose pages belong to a screen without being below it, for a person who has no screen at that address. In `src/router.ts` a screen is loaded through `page()`, which asks again when its code gets lost on the way.

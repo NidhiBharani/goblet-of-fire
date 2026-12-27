@@ -28,7 +28,7 @@ const finding = z.object({
 });
 export type Finding = z.infer<typeof finding>;
 const quote = z.object({ file: text.nullable().default(null), words: text });
-const link = quote.extend({ kind: z.enum(['criterion', 'check']), id: text });
+export const link = quote.extend({ kind: z.enum(['criterion', 'check']), id: text });
 export const evidence = z.object({ links: z.array(link), requests: z.array(quote) });
 export type Evidence = z.infer<typeof evidence>;
 export const aiResult = evidence.extend({
@@ -42,6 +42,14 @@ export const send = z.object({ reviewerId: z.guid().nullish(), evidence: evidenc
 export const reasonSchema = z.object({ reason: text });
 export const messageSchema = z.object({ message: text });
 export const answerSchema = decision.and(z.object({ evidence: evidence.optional() }));
+/** Changes the author put into the private draft, the latest last. Two can be about the same words. */
+const applied = z.object({
+  path: text,
+  part: z.enum(taskParts),
+  old: z.string(),
+  new: z.string(),
+});
+export type AppliedChange = z.infer<typeof applied>;
 const answer = z
   .object({
     check: checkSchema,
@@ -57,6 +65,7 @@ export const recordSchema = z.object({
   originalEvidence: evidence.optional(),
   links: z.array(link).default([]),
   requests: z.array(quote).default([]),
+  applied: z.array(applied).default([]),
   declineReason: text.nullable().default(null),
   messages: z
     .array(z.object({ authorId: z.guid(), name: text, message: text, at: z.string() }))
@@ -70,6 +79,8 @@ export const recordSchema = z.object({
       durationMs: z.number(),
       costUsd: z.number().nullable(),
       answers: z.object({ prompt: text, scoring: text, alignment: text }).nullable(),
+      /** Why the review failed, for the author to know whether trying again can help. */
+      failure: text.nullable().default(null),
     })
     .nullable()
     .default(null),
@@ -97,6 +108,15 @@ export const summarySchema = z.object({
   mine: z.boolean(),
 });
 export type ReviewSummary = z.infer<typeof summarySchema>;
+const checkOutcome = z.enum([
+  'approved',
+  'change_requested',
+  'no_issue',
+  'issue_found',
+  'issue_dismissed',
+  'not_finished',
+]);
+export type CheckOutcome = z.infer<typeof checkOutcome>;
 export const reviewDetailSchema = summarySchema.extend(recordSchema.shape).extend({
   review: labelSchema,
   aiCalls: z.int(),
@@ -106,6 +126,8 @@ export const reviewDetailSchema = summarySchema.extend(recordSchema.shape).exten
   previousNumber: z.int().nullable(),
   changes: z.array(z.object({ part: z.enum(taskParts), old: z.unknown(), new: z.unknown() })),
   undecided: z.array(z.string()),
+  /** How each check ended. It says nothing of the answers, so everyone who sees the review sees it. */
+  outcomes: z.array(z.object({ check: checkSchema, outcome: checkOutcome })),
 });
 export type ReviewDetail = z.infer<typeof reviewDetailSchema>;
 export * from './label.schema.js';

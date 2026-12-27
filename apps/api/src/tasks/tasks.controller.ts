@@ -29,8 +29,10 @@ import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import {
+  checkTypeSchema,
   draftSchema,
   editTaskSchema,
+  networkPolicySchema,
   newTaskSchema,
   saveSchema,
   taskVersionSchema,
@@ -48,9 +50,22 @@ const include = {
   versions: { include: { state: true }, orderBy: { number: 'desc' } },
 } satisfies Prisma.TaskInclude;
 type Row = Prisma.TaskGetPayload<{ include: typeof include }>;
-function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boolean): TaskSummary {
-  const c = v && readContent(v);
-  const checkTypes = c?.checks.map((x) => x.type) ?? [];
+/** What a task list says of a draft, which may be unfinished in any part. */
+const draftOutline = z.object({
+  sessions: z.array(z.unknown()).catch([]),
+  checks: z.array(z.object({ type: checkTypeSchema })).catch([]),
+  criteria: z.array(z.unknown()).catch([]),
+  networkPolicy: networkPolicySchema.catch('no_internet'),
+});
+/** A task that was never saved as a version is described by the caller's own `draft`. */
+function summary(
+  t: Row,
+  v: Row['versions'][number] | undefined,
+  hasMyDraft: boolean,
+  draft?: Prisma.JsonValue,
+): TaskSummary {
+  const c = v ? readContent(v) : draftOutline.parse(draft ?? {});
+  const checkTypes = c.checks.map((x) => x.type);
   return taskListSchema.element.parse({
     taskId: t.id,
     ownerId: t.ownerId,
@@ -65,10 +80,10 @@ function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boo
     versionId: v?.id ?? '',
     number: v?.number ?? 0,
     state: v?.state?.state ?? 'draft',
-    sessionCount: c?.sessions.length ?? 0,
+    sessionCount: c.sessions.length,
     checkTypes,
-    graderTypes: [...new Set([...checkTypes, ...(c?.criteria.length ? ['rubric'] : [])])],
-    networkPolicy: v?.networkPolicy ?? 'no_internet',
+    graderTypes: [...new Set([...checkTypes, ...(c.criteria.length ? ['rubric'] : [])])],
+    networkPolicy: c.networkPolicy,
     allowedDomains: v?.allowedDomains ?? [],
     inUseVersionId:
       t.versions.find((x) => ['accepted', 'not_reviewed'].includes(x.state?.state ?? ''))?.id ??
@@ -189,13 +204,15 @@ export class TasksController {
       where: { projectId, archivedAt: null },
       include: {
         ...include,
-        drafts: { where: { accountId: caller.id }, select: { taskId: true } },
+        drafts: { where: { accountId: caller.id }, select: { content: true } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return tasks.flatMap((t) => {
       const v = ids ? t.versions.find((x) => ids.includes(x.id)) : t.versions[0];
-      return !v && (ids || !t.drafts.length) ? [] : [summary(t, v, !!t.drafts.length)];
+      return !v && (ids || !t.drafts.length)
+        ? []
+        : [summary(t, v, !!t.drafts.length, t.drafts[0]?.content)];
     });
   }
   @Get('task-versions/:versionId')
