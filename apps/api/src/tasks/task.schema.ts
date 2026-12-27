@@ -72,6 +72,7 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
   note: z.string(),
   contentHash: z.string(),
   question: z.string(),
+  laterSessions: z.array(z.string()),
   startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
   checks: z.array(
     z.object({

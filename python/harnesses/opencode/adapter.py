@@ -29,6 +29,7 @@ from runner.adapter import (
 from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
 from runner.trial import as_time, now
+from runner.workspace import install_skills
 
 _COMMAND = ["opencode", "run", "--format", "json", "--thinking", "--title", "Trial"]
 
@@ -185,6 +186,33 @@ class Adapter(HarnessAdapter):
         self._database = home / "opencode.db"
         instructions = workspace / "AGENTS.md"
         self._instructions = instructions.read_text() if instructions.is_file() else ""
+        paths = [str(instructions)] if self._instructions else []
+        if spec.instructions:
+            profile = home / "instructions.md"
+            profile.write_text(spec.instructions)
+            paths.append(str(profile))
+            self._instructions = "\n\n".join(filter(None, [self._instructions, spec.instructions]))
+        folder = home / "skills"
+        versions = install_skills(folder, spec)
+        skill_paths = [str(folder)] if versions else []
+        permissions: dict[str, str | dict[str, str]] = {
+            "*": "allow",
+            "webfetch": "deny",
+            "websearch": "deny",
+            "task": "deny",
+        }
+        if spec.skills.mode == "own_and_profile":
+            skill_paths.append(str(workspace / ".opencode/skills"))
+        elif spec.skills.mode == "off" or not versions:
+            permissions["skill"] = "deny"
+        else:
+            permissions["skill"] = {"*": "deny", **dict.fromkeys(versions, "allow")}
+        if spec.tools is not None:
+            if "terminal" not in spec.tools:
+                permissions["bash"] = "deny"
+            if "files" not in spec.tools:
+                for tool in ("read", "edit", "write", "apply_patch", "glob", "grep", "list", "lsp"):
+                    permissions[tool] = "deny"
         self._token = home / "gateway-key"
         self._token.write_text(spec.trial_token)
         model = spec.settings.model
@@ -200,13 +228,13 @@ class Adapter(HarnessAdapter):
             "model": f"gateway/{model}",
             "enabled_providers": ["gateway"],
             "provider": {"gateway": provider},
-            "instructions": [str(instructions)] if self._instructions else [],
-            "skills": {"paths": [str(workspace / ".opencode/skills")]},
+            "instructions": paths,
+            "skills": {"paths": skill_paths},
             "share": "disabled",
             "snapshot": False,
             "lsp": False,
             "formatter": False,
-            "permission": {"*": "allow", "webfetch": "deny", "websearch": "deny", "task": "deny"},
+            "permission": permissions,
         }
         self._env = {
             **os.environ,
@@ -239,7 +267,10 @@ class Adapter(HarnessAdapter):
             listing.seek(0)
             available = TypeAdapter(list[_Skill]).validate_json(listing.read())
         self._skills = [
-            Skill(name=s.name, version=None) for s in available if s.description is not None
+            Skill(name=s.name, version=versions.get(s.name))
+            for s in available
+            if s.description is not None
+            and (spec.skills.mode == "own_and_profile" or s.name in versions)
         ]
         return version.stdout.strip()
 
@@ -270,7 +301,12 @@ class Adapter(HarnessAdapter):
                         and (name := tool.state.metadata.name)
                     ):
                         yield SkillUsed(
-                            type="skill_used", time=now(), skill=Skill(name=name, version=None)
+                            type="skill_used",
+                            time=now(),
+                            skill=next(
+                                (s for s in self._skills if s.name == name),
+                                Skill(name=name, version=None),
+                            ),
                         )
                 case "reasoning":
                     reasoning += _Text.model_validate(value["part"]).text

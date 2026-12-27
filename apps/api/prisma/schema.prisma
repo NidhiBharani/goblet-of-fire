@@ -261,6 +261,7 @@ model TaskVersion {
   /// Why it was made.
   note           String
   question       String
+  laterSessions  String[]      @default([])
   /// `StartingFile[]` in the contracts.
   startingFiles  Json
   /// `Check[]` in the contracts.

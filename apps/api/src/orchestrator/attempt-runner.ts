@@ -15,7 +15,16 @@ import { GATEWAY_ADDRESS, TrialContainers, type ContainerState } from './trial-c
 /** The part of the trial spec that is the same for every attempt of a trial. */
 export type CommonSpec = Pick<
   TrialSpec,
-  'question' | 'starting_files' | 'settings' | 'step_budget' | 'token_budget'
+  | 'question'
+  | 'later_sessions'
+  | 'instructions'
+  | 'memory'
+  | 'skills'
+  | 'tools'
+  | 'starting_files'
+  | 'settings'
+  | 'step_budget'
+  | 'token_budget'
 >;
 
 export interface AttemptToRun {

@@ -12,7 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from pydantic.alias_generators import to_camel
 
-from contracts import MessageEvent, ToolCall, ToolResult, TrialSpec
+from contracts import MessageEvent, Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
 from runner.adapter import (
     BudgetReached,
     Capability,
@@ -27,6 +27,7 @@ from runner.adapter import (
 from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
 from runner.trial import as_time, now
+from runner.workspace import install_skills
 
 _PROVIDER = "gateway"
 _COMMAND = ["pi", "--mode", "json", "--offline", "--no-session", "--no-approve"]
@@ -45,7 +46,6 @@ _BAD_REQUEST = re.compile(r"4(?!08|29)\d\d\b")
 
 _BY_GATEWAY = Capability(True, "gateway", "Set on every model call, the same for every harness.")
 _NO_MEMORY = "Pi has no memory of its own that lasts from one session to the next."
-_NOT_YET = "Pi has {}, but this adapter cannot choose them yet. It runs with Pi's own defaults."
 
 
 class _Pi(BaseModel):
@@ -138,8 +138,8 @@ class Adapter(HarnessAdapter):
     def capabilities(self) -> Mapping[SettingName, Capability]:
         return {
             "memory_mode": Capability(False, None, _NO_MEMORY),
-            "skills": Capability(False, None, _NOT_YET.format("skills")),
-            "tools": Capability(False, None, _NOT_YET.format("a choice of tools")),
+            "skills": Capability(True, "adapter", "Explicit skill paths and discovery switch."),
+            "tools": Capability(True, "adapter", "CLI tool allowlist."),
             "step_budget": _BY_GATEWAY,
             "temperature": _BY_GATEWAY,
             "thinking_effort": _BY_GATEWAY,
@@ -150,6 +150,24 @@ class Adapter(HarnessAdapter):
         self._workspace = workspace
         folder = home / ".pi" / "agent"
         folder.mkdir(parents=True)
+        self._command = _COMMAND.copy()
+        if spec.instructions:
+            instructions = folder / "profile.md"
+            instructions.write_text(spec.instructions)
+            self._command.extend(["--append-system-prompt", str(instructions)])
+        if spec.tools is not None:
+            tools = [
+                tool for tool in ("read", "edit", "write", "bash") if _PURPOSES[tool] in spec.tools
+            ]
+            self._command.extend(["--tools", ",".join(tools)] if tools else ["--no-tools"])
+        root = home / "profile-skills"
+        self._versions = install_skills(root, spec)
+        self._locations: dict[Path, Skill] = {}
+        self._opening: dict[str, Skill] = {}
+        if spec.skills.mode != "own_and_profile":
+            self._command.append("--no-skills")
+        if self._versions:
+            self._command.extend(["--skill", str(root)])
         self._models = folder / "models.json"
         model: dict[str, Any] = {"id": spec.settings.model}
         if spec.settings.max_output_tokens:
@@ -177,7 +195,9 @@ class Adapter(HarnessAdapter):
         return version.stdout.strip()
 
     def run_session(self, question: str) -> Iterator[SessionEvent]:
-        lines = self._process.lines(_COMMAND, env=os.environ, cwd=self._workspace, stdin=question)
+        lines = self._process.lines(
+            self._command, env=os.environ, cwd=self._workspace, stdin=question
+        )
         for value in read_json_lines(lines):
             if value.get("type") in _READ:
                 event = _EVENT.validate_python(value)
@@ -206,6 +226,14 @@ class Adapter(HarnessAdapter):
                     self._count(message)
                 yield from self._translate_message(message)
             case _ToolStart():
+                if event.tool_name == "read" and isinstance(event.args, dict):
+                    path = TypeAdapter(dict[str, Any]).validate_python(event.args).get("path")
+                    if isinstance(path, str):
+                        skill = self._locations.get(
+                            (self._workspace / Path(path).expanduser()).resolve()
+                        )
+                        if skill:
+                            self._opening[event.tool_call_id] = skill
                 self._tools_running += 1
                 yield ToolCall(
                     type="tool_call",
@@ -216,6 +244,9 @@ class Adapter(HarnessAdapter):
                     arguments=event.args,
                 )
             case _ToolEnd():
+                skill = self._opening.pop(event.tool_call_id, None)
+                if skill and not event.is_error:
+                    yield SkillUsed(type="skill_used", time=now(), skill=skill)
                 self._tools_running -= 1
                 result = ToolResult(
                     type="tool_result",
@@ -253,7 +284,19 @@ class Adapter(HarnessAdapter):
         text = _text(message.content)
         if message.role == "system":
             parts = [text, *message.sections.values()]
-            yield _message("system", "\n\n".join(part for part in parts if part))
+            prompt = "\n\n".join(part for part in parts if part)
+            yield _message("system", prompt)
+            for block in re.findall(r"<skill>(.*?)</skill>", prompt, re.S):
+                name = re.search(r"<name>(.*?)</name>", block)
+                path = re.search(r"<location>(.*?)</location>", block)
+                if name and path:
+                    title = name[1].strip()
+                    self._locations[Path(path[1].strip()).expanduser().resolve()] = Skill(
+                        name=title, version=self._versions.get(title)
+                    )
+            yield SkillOffered(
+                type="skill_offered", time=now(), skills=list(self._locations.values())
+            )
         elif message.role == "user":
             yield _message("user", text)
         elif message.role == "assistant":

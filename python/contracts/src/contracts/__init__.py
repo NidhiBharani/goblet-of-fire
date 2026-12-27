@@ -13,6 +13,10 @@ class WorkspacePath(RootModel[str]):
     """
 
 
+class LaterSession(RootModel[str]):
+    root: Annotated[str, Field(min_length=1)]
+
+
 class StartingFile(Contract):
     model_config = ConfigDict(
         extra="forbid",
@@ -298,6 +302,7 @@ class MemoryLoaded(Contract):
     """
     The exact text loaded.
     """
+    session: Annotated[int, Field(ge=1)] = 1
 
 
 class MemoryWritten(Contract):
@@ -330,6 +335,7 @@ class MemoryWritten(Contract):
     """
     Null when it was removed.
     """
+    session: Annotated[int, Field(ge=1)] = 1
 
 
 class SkillOffered(Contract):
@@ -351,6 +357,7 @@ class SkillOffered(Contract):
     When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
     """
     skills: list[Skill]
+    session: Annotated[int, Field(ge=1)] = 1
 
 
 class SkillUsed(Contract):
@@ -372,6 +379,7 @@ class SkillUsed(Contract):
     When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
     """
     skill: Skill
+    session: Annotated[int, Field(ge=1)] = 1
 
 
 class LimitReached(Contract):
@@ -1238,6 +1246,7 @@ class TrialOutput(Contract):
     """
     Starting files that are gone.
     """
+    memory_files: list[StartingFile] | None = None
 
 
 class GatewayError(Contract):
@@ -1294,6 +1303,39 @@ class HarnessManifest(Contract):
     """
 
 
+class TrialMemory(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    on: bool
+    files: list[StartingFile]
+
+
+class ProfileSkill(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    name: Annotated[str, Field(min_length=1, pattern="^[^/\\\\]+$")]
+    version: Annotated[int, Field(ge=1)]
+    files: list[StartingFile]
+
+
+class TrialSkills(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    mode: Literal["own_and_profile", "profile_only", "off"]
+    profile: list[ProfileSkill]
+
+
+class SharedMemory(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rule: Literal["shared_memory"]
+    fix: str
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -1328,6 +1370,11 @@ class TrialSpec(Contract):
     """
     The key for the model gateway. It works for this trial only.
     """
+    later_sessions: list[LaterSession]
+    instructions: str
+    memory: TrialMemory
+    skills: TrialSkills
+    tools: list[Literal["files", "terminal", "web_search", "code_execution"]] | None
 
 
 class TraceEvent(
@@ -1653,7 +1700,8 @@ class CalibratedEffect(Contract):
             | TooManyUnscored
             | FlipsIfMissingFailed
             | ExperimentCancelled
-            | GroupNotPlanned,
+            | GroupNotPlanned
+            | SharedMemory,
             Field(discriminator="rule"),
         ]
     ]
@@ -1828,6 +1876,7 @@ class ComparisonRequest(Contract):
     """
     Where the random numbers start. The same request with the same seed gives the same result.
     """
+    shared_memory: list[str] = []
 
 
 class GroupOutcome(Contract):
@@ -1856,7 +1905,8 @@ class GroupOutcome(Contract):
             | TooManyUnscored
             | FlipsIfMissingFailed
             | ExperimentCancelled
-            | GroupNotPlanned,
+            | GroupNotPlanned
+            | SharedMemory,
             Field(discriminator="rule"),
         ]
     ]
@@ -1925,7 +1975,8 @@ class ComparisonOutcome(Contract):
             | TooManyUnscored
             | FlipsIfMissingFailed
             | ExperimentCancelled
-            | GroupNotPlanned,
+            | GroupNotPlanned
+            | SharedMemory,
             Field(discriminator="rule"),
         ]
     ]

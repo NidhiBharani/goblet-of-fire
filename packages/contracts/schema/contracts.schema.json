@@ -64,7 +64,12 @@
         "token_budget",
         "time_limit_seconds",
         "gateway_address",
-        "trial_token"
+        "trial_token",
+        "later_sessions",
+        "instructions",
+        "memory",
+        "skills",
+        "tools"
       ],
       "properties": {
         "question": {
@@ -105,6 +110,29 @@
           "description": "The key for the model gateway. It works for this trial only.",
           "type": "string",
           "minLength": 1
+        },
+        "later_sessions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "memory": {
+          "$ref": "#/$defs/TrialMemory"
+        },
+        "skills": {
+          "$ref": "#/$defs/TrialSkills"
+        },
+        "tools": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "enum": ["files", "terminal", "web_search", "code_execution"]
+          }
         }
       }
     },
@@ -463,6 +491,11 @@
         "text": {
           "description": "The exact text loaded.",
           "type": "string"
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
         }
       }
     },
@@ -491,6 +524,11 @@
         "after": {
           "description": "Null when it was removed.",
           "type": ["string", "null"]
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
         }
       }
     },
@@ -512,6 +550,11 @@
           "items": {
             "$ref": "#/$defs/Skill"
           }
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
         }
       }
     },
@@ -530,6 +573,11 @@
         },
         "skill": {
           "$ref": "#/$defs/Skill"
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
         }
       }
     },
@@ -926,6 +974,13 @@
           "description": "Where the random numbers start. The same request with the same seed gives the same result.",
           "type": "integer",
           "minimum": 0
+        },
+        "shared_memory": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
         }
       }
     },
@@ -1239,6 +1294,9 @@
         },
         {
           "$ref": "#/$defs/GroupNotPlanned"
+        },
+        {
+          "$ref": "#/$defs/SharedMemory"
         }
       ]
     },
@@ -2529,6 +2587,13 @@
           "items": {
             "$ref": "#/$defs/WorkspacePath"
           }
+        },
+        "memory_files": {
+          "type": ["array", "null"],
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "default": null
         }
       }
     },
@@ -2587,12 +2652,84 @@
           "default": [],
           "type": "array",
           "uniqueItems": true,
-          "items": { "type": "string", "minLength": 1 }
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
         "image": {
           "description": "Its runner image, without a tag.",
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9._/-]*$"
+        }
+      }
+    },
+    "TrialMemory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["on", "files"],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        }
+      }
+    },
+    "ProfileSkill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "files"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[^/\\\\]+$",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        }
+      }
+    },
+    "TrialSkills": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "profile"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["own_and_profile", "profile_only", "off"]
+        },
+        "profile": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProfileSkill"
+          }
+        }
+      }
+    },
+    "SharedMemory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "shared_memory"
+        },
+        "fix": {
+          "type": "string"
         }
       }
     }

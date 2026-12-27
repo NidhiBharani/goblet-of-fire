@@ -185,6 +185,25 @@ const callArguments = computed(() => {
         </dl>
       </template>
 
+      <template v-else-if="event.type === 'memory_loaded' || event.type === 'memory_written'">
+        <b>{{ event.source }}</b>
+        <LongText v-if="event.type === 'memory_loaded'" :text="event.text || 'Empty'" />
+        <dl v-else class="values">
+          <dt>Before</dt>
+          <dd><LongText :text="event.before ?? 'Empty'" /></dd>
+          <dt>After</dt>
+          <dd><LongText :text="event.after ?? 'Empty'" /></dd>
+        </dl>
+      </template>
+      <template v-else-if="event.type === 'skill_offered' || event.type === 'skill_used'">
+        <span v-if="event.type === 'skill_offered' && !event.skills.length">None</span>
+        <div
+          v-for="skill in event.type === 'skill_used' ? [event.skill] : event.skills"
+          :key="skill.name"
+        >
+          {{ skill.name }} <span v-if="skill.version">v{{ skill.version }}</span>
+        </div>
+      </template>
       <template v-else-if="event.type === 'session_ended'">
         {{ sessionEndings[event.reason] }}
       </template>

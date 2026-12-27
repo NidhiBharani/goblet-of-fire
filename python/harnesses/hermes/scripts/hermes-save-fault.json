@@ -1,0 +1,27 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "memory",
+          "arguments": {
+            "target": "memory",
+            "operations": [
+              {
+                "action": "add",
+                "content": "Attempt only."
+              }
+            ]
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 900,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "fault": "unreachable"
+    }
+  ]
+}

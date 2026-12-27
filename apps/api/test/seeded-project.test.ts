@@ -97,7 +97,7 @@ test('the first start seeds one project with one config, on the harness its mani
       maxOutputTokens: null,
       stepBudget: 30,
       tokenBudget: 200_000,
-      memoryMode: 'off',
+      memoryMode: 'on',
       tools: null,
       skills: 'own_and_profile',
       profiles: {
@@ -144,6 +144,7 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
     tags: { focus: 'File analysis', measures: 'control' },
     note: 'Made by setup',
     contentHash: hash,
+    laterSessions: [],
     question: 'orders.csv lists the orders of one day. Reply with the total of its amount column.',
     startingFiles: [{ path: 'orders.csv', content: 'order,amount\n2201,12\n2202,9\n2203,21\n' }],
     checks: [
