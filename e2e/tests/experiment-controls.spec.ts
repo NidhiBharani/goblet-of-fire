@@ -16,10 +16,9 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     const one = region('Trials').locator('dl > div').filter({ hasText: name });
     return Number(await one.getByRole('definition').textContent());
   };
-  /** The Run tab does not follow the trials by itself yet. */
-  const reloadUntil = async (check: () => Promise<void>) => {
+
+  const waitUntil = async (check: () => Promise<void>) => {
     await expect(async () => {
-      await page.reload();
       await expect(region('Trials')).toBeVisible({ timeout: 2_000 });
       await check();
     }).toPass({ timeout: 90_000, intervals: [500] });
@@ -61,18 +60,23 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     compose('unpause', 'orchestrator');
   }
 
-  await reloadUntil(async () => {
+  await waitUntil(async () => {
     expect(await count('Running')).toBe(1);
   });
+  await expect(region('Progress')).toContainText('Second model');
+  await expect(main).toContainText('Pass rates are hidden until all trials finish.');
+  await expect(main).not.toContainText(/passed|failed trials/i);
   await button('Pause').click();
   await expect(badge('Paused')).toBeVisible();
   await expect(main.getByText(/Paused by Engineer, /)).toBeVisible();
   await expect(button('Pause')).toBeHidden();
-  await reloadUntil(async () => {
+  await waitUntil(async () => {
     expect(await count('Running')).toBe(0);
   });
   expect(await count('Finished')).toBe(1);
-  expect(await count('Waiting')).toBe(3);
+  expect(await count('Queued')).toBe(3);
+  await expect(region('Progress')).toContainText('1 of 2');
+  await expect(region('Budget')).toContainText('tokens');
   const address = page.url();
 
   await button('Sign out').click();
@@ -94,7 +98,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
 
   await button('Resume').click();
   await expect(badge('Running')).toBeVisible();
-  await reloadUntil(async () => {
+  await waitUntil(async () => {
     expect(await count('Running')).toBe(1);
   });
 
