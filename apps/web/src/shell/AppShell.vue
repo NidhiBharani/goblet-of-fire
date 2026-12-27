@@ -45,7 +45,9 @@ const groups = computed(() =>
             item.permission === 'limits.configure' && !holds(session.value, 'limits.configure')
               ? 'Archive and cleanup'
               : item.label,
-          covers: covers && inProject ? `/projects/${project.value?.id ?? ''}${covers}` : covers,
+          covers: (covers ?? []).map((path) =>
+            inProject ? `/projects/${project.value?.id ?? ''}${path}` : path,
+          ),
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
@@ -61,7 +63,7 @@ function isOpen(to: string): boolean {
 const current = computed(() => {
   const items = groups.value.flatMap((group) => group.items);
   return (
-    items.find(({ to }) => to && isOpen(to)) ?? items.find(({ covers }) => covers && isOpen(covers))
+    items.find(({ to }) => to && isOpen(to)) ?? items.find(({ covers }) => covers.some(isOpen))
   )?.label;
 });
 
@@ -404,6 +406,12 @@ main {
     width: 100%;
     gap: 4px;
     overflow-x: auto;
+  }
+
+  /* A long project name is cut before the account loses its place beside it. */
+  .brand {
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .item {

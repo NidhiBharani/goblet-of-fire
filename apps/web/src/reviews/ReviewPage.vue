@@ -12,6 +12,7 @@ import AppNote from '../ui/AppNote.vue';
 import FormField from '../ui/FormField.vue';
 import PageHead from '../ui/PageHead.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
@@ -31,6 +32,7 @@ const path = () => base.value + '/reviews/' + props.reviewId;
 const {
   data: r,
   failure: readError,
+  retry,
   readAgain,
 } = useAnswer(path, reviewDetailSchema, (row) =>
   row?.state === 'ai_running'
@@ -93,7 +95,11 @@ function edit({ path: part, method, body, success }: Edit) {
 }
 </script>
 <template>
-  <ErrorNote v-if="readError">{{ readError }}</ErrorNote>
+  <PageFailure v-if="readError && !r" title="Review" :retry
+    ><template #breadcrumb><RouterLink :to="base + '/tasks'">Tasks</RouterLink></template
+    >{{ readError }}</PageFailure
+  >
+  <ErrorNote v-else-if="readError" :retry>{{ readError }}</ErrorNote>
   <LoadingState v-else-if="!r" />
   <template v-else>
     <PageHead :title="r.name">

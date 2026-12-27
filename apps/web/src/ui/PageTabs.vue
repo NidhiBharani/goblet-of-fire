@@ -1,5 +1,26 @@
 <script setup lang="ts">
+import { ChevronLeft, ChevronRight } from '@lucide/vue';
+import { nextTick, useTemplateRef, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { useSideways } from './use-sideways';
+
 defineProps<{ label: string }>();
+
+const row = useTemplateRef<HTMLElement>('row');
+const { left, right } = useSideways(row);
+const route = useRoute();
+// On a phone the row scrolls, so the open tab is brought into it.
+watch(
+  () => route.path,
+  async () => {
+    await nextTick();
+    row.value
+      ?.querySelector('[aria-current]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  },
+  { immediate: true },
+);
+
 // These tabs change pages. Keep native link activation and skip unavailable pages.
 function move(event: KeyboardEvent): void {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -18,17 +39,51 @@ function move(event: KeyboardEvent): void {
 }
 </script>
 <template>
-  <nav :aria-label="label" @keydown="move"><slot /></nav>
+  <div class="tabs">
+    <nav ref="row" :aria-label="label" @keydown="move">
+      <div class="row"><slot /></div>
+    </nav>
+    <ChevronLeft v-if="left" class="more left" :size="16" aria-hidden="true" />
+    <ChevronRight v-if="right" class="more right" :size="16" aria-hidden="true" />
+  </div>
 </template>
 <style scoped>
+.tabs {
+  position: relative;
+  min-width: 0;
+}
+
 nav {
-  display: flex;
-  gap: 2px;
   overflow-x: auto;
   border-bottom: 1px solid var(--border);
 }
 
-nav > :deep(*) {
+.row {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+}
+
+/* The row goes on past this edge. */
+.more {
+  position: absolute;
+  top: 0;
+  width: 20px;
+  height: calc(100% - 1px);
+  color: var(--muted);
+  background: var(--bg);
+  pointer-events: none;
+}
+
+.left {
+  left: 0;
+}
+
+.right {
+  right: 0;
+}
+
+.row > :deep(*) {
   padding: 7px 10px 8px;
   border-bottom: 2px solid transparent;
   color: var(--muted);
@@ -56,13 +111,13 @@ nav > :deep(*) {
 }
 
 @media print {
-  nav {
+  .tabs {
     display: none;
   }
 }
 
 @media (max-width: 860px) {
-  nav > :deep(*) {
+  .row > :deep(*) {
     padding: 13px 10px;
   }
 }

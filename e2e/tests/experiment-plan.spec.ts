@@ -41,9 +41,9 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   ]);
 
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Fewer steps, version 1');
+  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
   await configs.getByLabel('Label').fill('20 steps');
   await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toHaveText('Step budget');
 
@@ -105,10 +105,10 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
 
   await page.reload();
   await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
-    'House config, version 1',
+    'House config v1',
   );
   await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
-    'Fewer steps, version 1',
+    'Fewer steps v1',
   );
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
   await expect(estimate.getByLabel('Input')).toHaveValue('2');

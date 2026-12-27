@@ -8,7 +8,7 @@ import { useAnswer } from '../api/use-answer';
 import { showMoment } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import PageTabs from '../ui/PageTabs.vue';
@@ -21,7 +21,11 @@ import VersionResult from './VersionResult.vue';
 
 /** One saved version of a config. It never changes, so there is nothing to fill in. */
 const props = defineProps<{ projectId: string; versionId: string }>();
-const { data: config, failure } = useAnswer(
+const {
+  data: config,
+  failure,
+  retry,
+} = useAnswer(
   () => `/projects/${props.projectId}/config-versions/${props.versionId}`,
   configVersionSchema,
 );
@@ -35,7 +39,11 @@ const base = computed(() =>
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure" title="Config" :retry
+    ><template #breadcrumb
+      ><RouterLink :to="`/projects/${projectId}/configs`">Configs</RouterLink></template
+    >{{ failure }}</PageFailure
+  >
   <LoadingState v-else-if="!config" />
   <template v-else>
     <PageHead :title="config.name">

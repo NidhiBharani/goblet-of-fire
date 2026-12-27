@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 
 test('the sidebar offers each role its screens', async ({ page }) => {
@@ -96,12 +96,10 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
       },
     }),
   );
-  for (const list of ['tasks', 'task-sets']) {
-    await page.route('**/api/projects/review/' + list, (route) => route.fulfill({ json: [] }));
+  // The API knows no such session. An answer of its own would send the person to sign in.
+  for (const read of ['projects/review/tasks', 'projects/review/task-sets', 'access-contacts']) {
+    await page.route('**/api/' + read, (route) => route.fulfill({ json: [] }));
   }
-  await page.route('**/api/access-contacts', (route) =>
-    route.fulfill({ json: [{ name: 'Mara' }] }),
-  );
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
@@ -198,3 +196,90 @@ test('first use offers a next step and any installed demo after a dashboard retr
     await page.request.post('/api' + root + '/archive');
   }
 });
+
+test('the code of a page is asked for again, and a page that stays lost says so', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav).toBeVisible();
+  // Only the first request is lost, as when the network changes for a moment.
+  await page.route('**/assets/ModelsPage-*.js', (route) => route.abort(), { times: 1 });
+  await nav.getByRole('link', { name: 'Models', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Models', exact: true })).toBeVisible();
+
+  const root = await projectPath(page);
+  // An upgrade took the file away: nothing brings it back but the new version of the app.
+  const file = '**/assets/ProfilesPage-*.js';
+  await page.route(file, (route) => route.fulfill({ status: 404 }));
+  await nav.getByRole('link', { name: 'Agent profiles' }).click();
+  await expect(page.getByRole('heading', { name: 'Page not available' })).toBeVisible();
+  await page.goto(root + '/profiles');
+  await expect(page.getByRole('heading', { name: 'Page not available' })).toBeVisible();
+  await page.unroute(file);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('heading', { name: 'Agent profiles', exact: true })).toBeVisible();
+});
+
+test('a phone keeps the open tab, the account and what a failed read is about in view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await signIn(page, 'admin');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav).toBeVisible();
+  const root = await projectPath(page);
+  const header = page.getByRole('complementary');
+  const height = async () => (await header.boundingBox())?.height;
+  await page.goto(root + '/api');
+  await expect(nav.getByRole('link', { name: 'Chat and API' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(nav.getByRole('link', { name: 'Chat and API' })).toBeInViewport({ ratio: 1 });
+  const before = await height();
+
+  await page.route('**/api/session', async (route) => {
+    const response = await route.fetch();
+    const session: unknown = await response.json();
+    if (session && typeof session === 'object' && 'projects' in session) {
+      const { projects } = session;
+      if (Array.isArray(projects))
+        for (const project of projects)
+          Object.assign(project, { name: 'Customer support quality and refunds, Northern region' });
+    }
+    await route.fulfill({ response, json: session });
+  });
+  const experiment = '/experiments/00000000-0000-4000-8000-000000000000';
+  let answers = 500;
+  await page.route('**/api' + root + experiment, (route) =>
+    route.fulfill({ status: answers, json: { message: 'This project has no such experiment.' } }),
+  );
+  await page.goto(root + experiment + '/validity');
+  await expect(page.getByRole('heading', { name: 'Experiment', exact: true })).toBeVisible();
+  const tab = page
+    .getByRole('navigation', { name: 'Experiment', exact: true })
+    .getByRole('link', { name: 'Validity' });
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(tab).toBeInViewport({ ratio: 1 });
+  expect(await height()).toBe(before);
+  await expect(page.getByRole('alert')).toContainText('Experiment could not be loaded.', {
+    timeout: 20_000,
+  });
+
+  // A no is final, so nothing offers to ask again.
+  answers = 404;
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('alert')).toContainText('no such experiment');
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Experiments', exact: true }).last().click();
+  await expect(page).toHaveURL(root + '/experiments');
+});
+
+/** The address of the project the sidebar is in. */
+async function projectPath(page: Page): Promise<string> {
+  const link = page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Agent profiles' });
+  return ((await link.getAttribute('href')) ?? '').replace('/profiles', '');
+}

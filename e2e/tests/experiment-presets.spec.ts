@@ -34,7 +34,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   };
   await preset('Model comparison').click();
   await expect(preset('Model comparison')).toHaveAttribute('aria-pressed', 'true');
-  await planned('House config, version 1', 'Second model, version 1');
+  await planned('House config v1', 'Second model v1');
   await expect(card).toContainText('24 main tasks decide the verdict. No other tasks.');
   // 2 configs x 24 tasks x 5 trials.
   await expect(region(page, 'Tasks')).toContainText('= 240 trials');
@@ -45,7 +45,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await expect(card).toContainText('No installed harness has memory.');
   await expect(card).toContainText('12 main tasks would decide the verdict. 12 other tasks.');
   await expect(preset('Memory impact')).toHaveAttribute('aria-pressed', 'false');
-  await planned('House config, version 1', 'Second model, version 1');
+  await planned('House config v1', 'Second model v1');
   await expect(region(page, 'Tasks')).toContainText('= 240 trials');
   await preset('Memory impact').click();
   await expect(card).not.toContainText('Not filled in');
@@ -58,7 +58,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
 
   // An upgrade cannot be combined, so it takes the place of the model comparison.
   await preset('Harness upgrade').click();
-  await planned('House config, version 1', 'Second build, version 1');
+  await planned('House config v1', 'Second build v1');
   await expect(preset('Model comparison')).toHaveAttribute('aria-pressed', 'false');
 
   // The main tasks can still be changed by hand.
@@ -71,7 +71,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await expect(page.getByRole('status')).toHaveText('Saved');
   await page.reload();
   await expect(preset('Harness upgrade')).toHaveAttribute('aria-pressed', 'true');
-  await planned('House config, version 1', 'Second build, version 1');
+  await planned('House config v1', 'Second build v1');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await page.getByLabel('Search').fill('HARNESS VERSION');
   await expect(page.getByRole('row').filter({ hasText: 'From a preset' })).toContainText(

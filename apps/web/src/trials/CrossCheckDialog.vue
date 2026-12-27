@@ -18,7 +18,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import { harnessName } from '../ui/words';
+import { configVersionName, harnessName } from '../ui/words';
 import { showCost, showCount, showDuration } from './trace-figures';
 
 const props = defineProps<{ projectId: string; trialId: string; original: string }>();
@@ -82,7 +82,7 @@ function submit() {
             :key="c.versionId"
             v-model="configVersionIds"
             :value="c.versionId"
-            :name="`${c.name}, version ${c.number}`"
+            :name="configVersionName(c)"
             :note="`${harnessName(c.harness.name)}, ${c.model}`"
             stacked
           />
