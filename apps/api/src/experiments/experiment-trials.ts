@@ -34,7 +34,7 @@ export async function countTrials(
       ],
     },
     select: {
-      ...resultFields(official?.number ?? 1, recorded),
+      ...resultFields(official?.number ?? 1),
       attempts: { orderBy: { number: 'desc' }, take: 1, select: { ending: true } },
     },
   });
