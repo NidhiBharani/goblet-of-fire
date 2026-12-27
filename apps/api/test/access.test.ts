@@ -970,6 +970,7 @@ const routes: Record<string, Access> = {
  'PUT /api/roles/:roleId':{permission:'role.edit',body:()=>({}),refusedWith:400},
  'DELETE /api/roles/:roleId':{permission:'role.edit',refusedWith:409},
   'GET /api/account/emails':'any account','PUT /api/account/emails':'any account',
+ 'GET /api/setup':{permission:'status.view'},
  'GET /api/activity':{permission:'activity.view'},
   'GET /api/status': { permission: 'status.view' },
 };

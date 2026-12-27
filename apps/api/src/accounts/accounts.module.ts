@@ -25,6 +25,7 @@ import { SignInLimit } from './sign-in-limit.js';
     MailController,
     AccountsController,
   ],
+  exports:[DeliveryWorker],
   providers: [
     Invitations,
     Policy,

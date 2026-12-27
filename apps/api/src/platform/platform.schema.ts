@@ -15,3 +15,8 @@ const date=z.union([z.iso.date(),z.iso.datetime({offset:true})]);
 export const activityQuery=z.object({person:z.guid().optional(),action:activityAction.optional(),from:date.optional(),to:date.optional(),before:z.guid().optional()});
 export const activityPage=z.object({entries:z.array(z.object({id:z.guid(),at:z.iso.datetime(),accountId:z.guid(),personName:z.string(),action:activityAction,targetKind:z.string(),targetId:z.guid().nullable(),targetName:z.string(),projectId:z.guid().nullable(),detail:z.string()})),before:z.guid().nullable()});
 export type ActivityPage=z.infer<typeof activityPage>;
+
+export const setupItem=z.object({key:z.enum(['proxy_link','model_assignments','harness_adapters','email','people','task_review','workers','containers','storage','database','queue','grading_service','last_restart']),state:z.enum(['ready','action_needed','default','unknown']),detail:z.string(),fixAt:z.string().nullable()});
+export const setupAnswer=z.object({checklist:z.array(setupItem),services:z.array(setupItem)});
+export type SetupItem=z.infer<typeof setupItem>;
+export type SetupAnswer=z.infer<typeof setupAnswer>;
