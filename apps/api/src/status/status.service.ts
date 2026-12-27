@@ -44,7 +44,12 @@ export class StatusService {
   private async readProxyLink(): Promise<Status['proxyLink']> {
     const answer = await this.answerOf('model-gateway', async () => {
       const response = await this.ask('/status', this.settings.gatewayControlUrl);
-      return gatewayStatus.parse(await response.json());
+      const status = gatewayStatus.parse(await response.json());
+      const saved = await this.database.proxyLink.findUnique({
+        where: { id: 1 },
+        select: { id: true },
+      });
+      return saved ? { proxy_link: 'set' as const } : status;
     });
     return answer?.proxy_link ?? null;
   }

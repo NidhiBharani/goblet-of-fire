@@ -75,6 +75,7 @@ test('a saved proxy link wins over the environment, even after restart, and neve
   await gateway.close();
   gateway = await startGateway(gatewaySettings, { chat: 0, control });
   expect((await admin.call('GET', path)).body).toEqual(saved.body);
+  expect((await admin.call('GET', '/api/status')).body).toMatchObject({ proxyLink: 'set' });
   expect(await probe({})).toMatchObject({ result: 'ok', modelCount: 4 });
   const withoutKey = await platform.startApi({ env: { SECRETS_KEY: '' } });
   try {
