@@ -146,6 +146,7 @@ function setFilter(key: string, event: Event) {
       :key="$route.fullPath"
       :project-id
       :runs
+      :left-out-tasks="data.leftOutTasks"
       :scoring
       :selectable="list"
       :unplanned="'a' in data && !data.planned"

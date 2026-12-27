@@ -8,9 +8,10 @@ import VerdictBadge from '../experiments/VerdictBadge.vue';
 import { experimentStateNames } from '@goblet/api/experiment';
 import { showMoment } from '../experiments/show-moment';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
-import { measuresInOrder, splits, type Run } from './runs';
+import { measuresInOrder, splits, type Run, type Detail } from './runs';
 const props = defineProps<{
   runs: Run[];
+  leftOutTasks: Detail['leftOutTasks'];
   projectId: string;
   selectable: boolean;
   scoring: string;
@@ -18,7 +19,7 @@ const props = defineProps<{
 }>();
 const { query } = useAwaitingDiagnosis();
 const selected = ref<string[]>([]);
-const groups = computed(() => splits(props.runs));
+const groups = computed(() => splits(props.runs, props.leftOutTasks));
 const split = ref(0);
 const measure = computed(() => measuresInOrder[split.value]);
 </script>
@@ -116,7 +117,10 @@ const measure = computed(() => measuresInOrder[split.value]);
             <th v-for="r in runs" :key="r.id" class="number">Run {{ r.number }}</th>
           </tr>
           <tr v-for="item in g.rows" :key="item.id">
-            <th scope="row">{{ item.name }}</th>
+            <th scope="row">
+              {{ item.name }}
+              <p v-if="item.reason" class="muted">Left out of totals. {{ item.reason }}</p>
+            </th>
             <td v-for="(value, i) in item.values" :key="i" class="number">
               <RunFigure
                 v-if="measure"

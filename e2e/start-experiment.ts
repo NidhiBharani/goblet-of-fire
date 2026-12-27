@@ -1,0 +1,91 @@
+import { expect, type Page } from '@playwright/test';
+/** An entry of the API's lists of configs and of tasks, as far as it is read here. */
+interface Named {
+  versionId: string;
+  name: string;
+  agent?: { id: string };
+}
+
+function isNamedList(answer: unknown): answer is Named[] {
+  return (
+    Array.isArray(answer) && answer.every((one: object) => 'versionId' in one && 'name' in one)
+  );
+}
+
+function hasId(answer: unknown): answer is { id: string } {
+  return typeof answer === 'object' && answer !== null && 'id' in answer;
+}
+
+/** Plans an experiment of the House config and the Second model through the API, and starts it. */
+export async function startExperiment(
+  page: Page,
+  name: string,
+  {
+    main,
+    other = [],
+    draft = false,
+    secondBuild = false,
+    scripts = false,
+    addresses = [],
+    ...settings
+  }: {
+    main: string[];
+    other?: string[];
+    draft?: boolean;
+    secondBuild?: boolean;
+    scripts?: boolean;
+    addresses?: string[];
+    trialsPerTask?: object;
+    analysis?: object;
+    inspection?: object;
+  },
+): Promise<{ address: string; baselineId: string; comparedId: string }> {
+  const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
+  const call = async (method: string, path: string, data?: object): Promise<unknown> => {
+    const answer = await page.request.fetch(`/api${project}/${path}`, {
+      method,
+      ...(data ? { data } : {}),
+    });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return answer.json();
+  };
+  const find = async (kind: 'configs' | 'tasks', names: string[]): Promise<Named[]> => {
+    const all = await call('GET', kind);
+    if (!isNamedList(all)) throw new Error(`The API answered no list of ${kind}`);
+    const found = all.filter((one) => names.includes(one.name));
+    expect(found).toHaveLength(names.length);
+    return found;
+  };
+  const tasks = await find('tasks', [...main, ...other]);
+  const [baselineId = '', comparedId = ''] = [
+    ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
+    ...(await find('configs', [scripts ? 'Script comparison' : 'Second model'])),
+  ].map(({ versionId }) => versionId);
+  const compared = [{ configVersionId: comparedId, label: 'Qwen' }];
+  if (secondBuild) {
+    const [build] = await find('configs', ['Second build']);
+    if (!build) throw new Error('Missing build');
+    compared.push({ configVersionId: build.versionId, label: 'New build' });
+  }
+  const made = await call('POST', 'experiments', { name });
+  if (!hasId(made)) throw new Error('The API made no experiment');
+  const { id } = made;
+  await call('PUT', `experiments/${id}`, {
+    name,
+    plan: {
+      baselineId,
+      compared,
+      hypothesis: 'The second model passes more often.',
+      agentIds: [...new Set(tasks.map(({ agent }) => agent?.id))],
+      tasks: tasks.map(({ versionId, name }) => ({
+        taskVersionId: versionId,
+        main: main.includes(name),
+      })),
+      trialsPerTask: { main: 5, other: 5 },
+      execution: { addresses, spendingCap: { unit: 'tokens', amount: 1_000_000 } },
+      ...settings,
+    },
+  });
+  if (!draft) await call('POST', `experiments/${id}/start`, {});
+  return { address: `${project}/experiments/${id}`, baselineId, comparedId };
+}

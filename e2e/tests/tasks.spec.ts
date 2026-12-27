@@ -1,3 +1,4 @@
+import { startExperiment } from '../start-experiment.js';
 import { resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
@@ -76,7 +77,7 @@ test('an author writes, validates and publishes a task and starts a new version 
   page,
   browser,
 }) => {
-  test.setTimeout(300000);
+  test.setTimeout(420000);
   const admin = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
   await signIn(admin, 'admin');
   await expect(admin.getByRole('navigation', { name: 'Main' })).toBeVisible();
@@ -165,6 +166,49 @@ test('an author writes, validates and publishes a task and starts a new version 
     await field('Publication reason').fill('First release');
     await button('Publish version 1').click();
     await expect(page.getByText(/Set version 1 is in use/)).toBeVisible();
+    // Run the first published question in this isolated project before editing it.
+    await admin
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Configs' })
+      .click();
+    await admin.getByLabel('Project', { exact: true }).selectOption({ label: 'Sample project' });
+    await expect(admin.getByRole('link', { name: 'House config', exact: true })).toBeVisible();
+    const source = new URL(admin.url()).pathname.split('/configs')[0];
+    const configs: unknown = await (
+      await admin.request.get('/api' + (source ?? '') + '/config-versions')
+    ).json();
+    if (!Array.isArray(configs)) throw new Error('Missing config versions');
+    for (const name of ['House config', 'Second model']) {
+      const config: unknown = configs.find(
+        (c: unknown) => c && typeof c === 'object' && 'name' in c && c.name === name,
+      );
+      if (
+        !config ||
+        typeof config !== 'object' ||
+        !('harnessBuildId' in config) ||
+        !('modelEntryId' in config)
+      )
+        throw new Error('Missing ' + name);
+      const made = await admin.request.post('/api' + base + '/configs', {
+        data: {
+          name,
+          harnessBuildId: config.harnessBuildId,
+          modelEntryId: config.modelEntryId,
+          reason: 'Compare the original task',
+        },
+      });
+      expect(made.ok()).toBe(true);
+    }
+    await admin.goto(base + '/experiments');
+    const { address } = await startExperiment(admin, 'Original question', {
+      main: ['Calculate total'],
+      addresses: ['example.org'],
+      trialsPerTask: { main: 1, other: 1 },
+    });
+    await admin.goto(address + '/run');
+    await expect(admin.getByRole('region', { name: 'Event log' })).toContainText('Completed', {
+      timeout: 120000,
+    });
     await page.getByRole('link', { name: 'Calculate total' }).click();
     await page.getByRole('link', { name: 'Edit task' }).click();
     await field('Expected value').fill('Forty-two');
@@ -210,6 +254,20 @@ test('an author writes, validates and publishes a task and starts a new version 
     await field('From').selectOption({ label: 'Version 1' });
     await expect(page.getByRole('row', { name: /^Checks/ })).toContainText('Unchanged');
     await expect(page.getByRole('row', { name: /Judge consistency/ })).toContainText('No judge');
+    await button('Draft from version 3').click();
+    await field('Session 1').fill('Add 41 and 1.');
+    await expect(page.getByText(/Effect on results · Rerun this task/)).toBeVisible();
+    await field('Reason for version').fill('Change the operands');
+    await button('Save version').click();
+    await expect(page.getByText(/Version 4.*Change the operands/)).toBeVisible();
+    await admin.goto(base + '/runs');
+    const row = admin.getByRole('rowheader').filter({ hasText: 'Calculate total' });
+    await expect(row).toContainText('Left out of totals. The question changed.');
+    await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('0 shared tasks');
+    await admin.getByRole('button', { name: 'Original scoring' }).click();
+    await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('1 shared tasks');
+    await expect(row).toHaveText('Calculate total');
+
     await page.goto(base + '/tasks');
     await page.getByText('Import tasks', { exact: true }).click();
     await field('Choose folder').setInputFiles(
