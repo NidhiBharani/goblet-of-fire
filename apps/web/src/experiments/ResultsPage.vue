@@ -74,6 +74,9 @@ const fromConfig = computed(
 const toConfig = computed(
   () => second.value ?? experiment.value?.plan.compared[1]?.configVersionId,
 );
+function selectedConfig(event: Event) {
+  return event.target instanceof HTMLSelectElement ? event.target.value : undefined;
+}
 function explore() {
   void router.push({
     query: {
@@ -169,12 +172,7 @@ function nameOf(config: string): string {
         <h2>Compare other configs</h2>
         <label
           >Baseline
-          <select
-            :value="fromConfig"
-            @change="
-              first = $event.target instanceof HTMLSelectElement ? $event.target.value : undefined
-            "
-          >
+          <select :value="fromConfig" @change="first = selectedConfig($event)">
             <option
               v-for="c in experiment.plan.compared"
               :key="c.configVersionId"
@@ -186,12 +184,7 @@ function nameOf(config: string): string {
         >
         <label
           >Compared config
-          <select
-            :value="toConfig"
-            @change="
-              second = $event.target instanceof HTMLSelectElement ? $event.target.value : undefined
-            "
-          >
+          <select :value="toConfig" @change="second = selectedConfig($event)">
             <option
               v-for="c in experiment.plan.compared"
               :key="c.configVersionId"
