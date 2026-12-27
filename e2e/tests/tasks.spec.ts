@@ -295,7 +295,13 @@ test('an author writes, validates and publishes a task and starts a new version 
     await field('From').selectOption({ label: 'Version 1' });
     await expect(page.getByRole('row', { name: /^Checks/ })).toContainText('Unchanged');
     await expect(page.getByRole('row', { name: /Judge consistency/ })).toContainText('No judge');
+    // The rubric editor opened a private draft, which this one would replace.
+    const question = page.waitForEvent('dialog').then(async (dialog) => {
+      await dialog.accept();
+      return dialog.message();
+    });
     await button('Draft from version 3').click();
+    expect(await question).toBe('Replace your private draft with this version?');
     await field('Session 1').fill('Add 41 and 1.');
     await expect(page.getByText(/Effect on results\. Rerun this task/)).toBeVisible();
     await field('Reason for version').fill('Change the operands');
@@ -415,7 +421,8 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await expect(judge.locator('option')).not.toContainText(['deepseek-v4-pro']);
   await expect(page.getByText(/The judge is a model under comparison/).first()).toBeVisible();
   await button('Save draft').click();
-  await expect(page.getByRole('status')).toHaveText('Saved');
+  // A part of the page that is loading is a status too.
+  await expect(page.getByRole('status').filter({ hasText: /^Saved$/ })).toBeVisible();
   await page.reload();
   await expect(passMark).toHaveValue('85');
   await expect(judge).toHaveValue(model.modelEntryId);
