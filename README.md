@@ -22,7 +22,7 @@ It does not do these yet:
 - run Hermes or OpenCode, find models, or create a config (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);
-- add people, send email, or offer chat and an API for configs (milestone 6). Only the first admin can sign in.
+- offer chat and an API for configs (milestone 6).
 
 ## Start
 
@@ -253,3 +253,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | Caddy        |      | 2.11.9    |                                                |
 | Mailpit      |      | 1.35.1    |                                                |
 | socket-proxy |      | 1.14.0    | `wollomatic/socket-proxy`, pinned by digest    |
+
+### Email
+
+Open [the local Mailpit inbox](http://127.0.0.1:8025) on the host to read confirmations, invitations, resets and notifications. Change `INBOX_PORT` in `.env` to move it. Anyone on the host can read the links. Set a mail server before inviting real users. To save its password, set `SECRETS_KEY` to the output of `openssl rand -hex 32` and keep the key private and stable across restarts.

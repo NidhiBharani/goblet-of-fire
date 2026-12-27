@@ -1,3 +1,5 @@
+import { DeliveryWorker } from '../email/delivery.js';
+import { MailController } from '../email/mail.controller.js';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AccessGuard } from '../access/access.guard.js';
@@ -7,7 +9,13 @@ import { Sessions } from './sessions.js';
 import { SignInLimit } from './sign-in-limit.js';
 
 @Module({
-  controllers: [AccountsController],
-  providers: [Accounts, Sessions, SignInLimit, { provide: APP_GUARD, useClass: AccessGuard }],
+  controllers: [MailController, AccountsController],
+  providers: [
+    DeliveryWorker,
+    Accounts,
+    Sessions,
+    SignInLimit,
+    { provide: APP_GUARD, useClass: AccessGuard },
+  ],
 })
 export class AccountsModule {}

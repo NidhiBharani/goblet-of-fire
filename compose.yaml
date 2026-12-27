@@ -42,7 +42,7 @@ x-health: &health
 services:
   web:
     build: { context: ., target: web }
-    # The only published port.
+    # The public interface.
     ports: ['${WEB_PORT:-8080}:8080']
     networks: [control]
     restart: unless-stopped
@@ -52,8 +52,20 @@ services:
       <<: *health
       test: [CMD, wget, --quiet, --spider, http://127.0.0.1:8080/]
 
+  mailpit:
+    image: axllent/mailpit:v1.27.4@sha256:df6c2541907e1be6fac21f509927cf6ed771617a1f4b361ef66d97bd05593d2d
+    ports: ['127.0.0.1:${INBOX_PORT:-8025}:8025']
+    networks: [control]
+    restart: unless-stopped
+
   api:
     <<: *api
+    environment:
+      <<: *api-settings
+      SECRETS_KEY: ${SECRETS_KEY:-}
+      CONFIRM_LINK_HOURS: ${CONFIRM_LINK_HOURS:-}
+      RESET_LINK_HOURS: ${RESET_LINK_HOURS:-}
+      INVITATION_LINK_DAYS: ${INVITATION_LINK_DAYS:-}
     healthcheck:
       <<: *health
       test:
