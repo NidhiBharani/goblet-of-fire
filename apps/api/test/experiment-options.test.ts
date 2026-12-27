@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
@@ -102,7 +103,7 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   plan.execution.spendingCap = { unit: 'usd', amount: 10 };
   expect((await set(8)).body).toMatchObject({ leftUsd: 8, alertAtUsd: 6.4 });
   expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
-    entries: expect.arrayContaining([expect.objectContaining({ targetName: 'Project budget' })]),
+    entries: containsRow({ targetName: 'Project budget' }),
   });
   expect((await engineer.call('PUT', draft, { name, plan })).status).toBe(409);
   await set(10);
@@ -182,7 +183,7 @@ test('project values become reset targets, task review starts there and a disabl
   expect((await engineer.call('PUT', url, input)).status).toBe(403);
   expect((await admin.call('PUT', url, input)).body).toMatchObject({ problems: [] });
   expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
-    entries: expect.arrayContaining([expect.objectContaining({ targetName: 'Project defaults' })]),
+    entries: containsRow({ targetName: 'Project defaults' }),
   });
   expect((await admin.call('GET', path() + '/review-policy')).body).toMatchObject({
     startingMode: 'human_only',

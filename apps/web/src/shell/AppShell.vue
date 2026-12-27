@@ -13,14 +13,18 @@ const route = useRoute();
 const router = useRouter();
 const signOutFailed = ref<string>();
 
-const roles = {
+const roles: Record<string, string> = {
   admin: 'Admin',
   engineer: 'Engineer',
   author: 'Author',
   reviewer: 'Reviewer',
   decision_maker: 'Decision maker',
 };
-const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
+const role = computed(() =>
+  session.value?.roles
+    .map((name) => roles[name] ?? session.value?.customRoleNames?.[name] ?? 'Custom role')
+    .join(', '),
+);
 
 /** A screen the person may not open is not offered. */
 const groups = computed(() =>

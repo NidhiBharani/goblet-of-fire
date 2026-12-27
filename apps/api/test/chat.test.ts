@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -201,7 +202,7 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
   });
   await live(saved);
   expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
-    entries: expect.arrayContaining([expect.objectContaining({ action: 'config_made_live' })]),
+    entries: containsRow({ action: 'config_made_live' }),
   });
   expect((await admin.call('GET', controls + '/live-config')).body).toMatchObject([
     { state: 'live', changedById: stringValue, createdAt: stringValue },

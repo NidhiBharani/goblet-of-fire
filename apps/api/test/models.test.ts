@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { versionsToRun } from './platform.js';
@@ -273,7 +274,7 @@ test('trials keep their prices and map versions, and disabling the model names a
   });
   await admin.call('POST', '/api/' + path + '/approve', {});
   expect((await admin.call('GET', '/api/activity?action=model_approved')).body).toMatchObject({
-    entries: expect.arrayContaining([expect.objectContaining({ action: 'model_approved' })]),
+    entries: containsRow({ action: 'model_approved' }),
   });
 });
 
