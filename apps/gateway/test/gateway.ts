@@ -64,10 +64,13 @@ export class TestGateway {
   }
 
   /** Calls the issuing and recording interface, as the orchestrator does. */
-  async control(method: string, path: string, body?: unknown): Promise<Answer> {
+  async control(method: string, path: string, body?: unknown, ticket?: string): Promise<Answer> {
     const response = await fetch(`http://127.0.0.1:${String(this.gateway.controlPort)}${path}`, {
       method,
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(ticket ? { authorization: 'Bearer ' + ticket } : {}),
+      },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
     const text = await response.text();
