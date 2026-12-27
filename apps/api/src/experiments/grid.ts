@@ -8,6 +8,7 @@ import { toJson } from '../database/to-json.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { currentJudge } from '../judge/judge-choice.js';
 import { estimatePlan } from './estimate.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import type { Composition, Grid, GridAnswer } from './options.schema.js';
@@ -158,7 +159,17 @@ export async function buildGrid(
         });
       }
     }
-  const estimate = estimatePlan(plan, versions, await readTrialAverages(db, projectId));
+  const tasks = await db.taskVersion.findMany({
+    where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
+    select: { id: true, criteria: true },
+  });
+  const estimate = estimatePlan(plan, versions, await readTrialAverages(db, projectId), {
+    tasks: tasks.map((t) => ({
+      versionId: t.id,
+      hasRubric: Array.isArray(t.criteria) && !!t.criteria.length,
+    })),
+    defaultJudgeId: (await currentJudge(db))?.modelEntryId,
+  });
   if (ownerId)
     await db.experiment.update({
       where: { id },

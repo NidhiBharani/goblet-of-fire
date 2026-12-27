@@ -166,6 +166,7 @@ const parts = computed(() =>
         modelEntries: modelEntries.value,
         agents: agents.value,
         tasks: tasks.value,
+        defaultJudgeId: experiment.value.defaultJudgeId,
         limits: limits.value,
         executionDefaults: experiment.value.executionDefaults,
         projectDefaults: experiment.value.projectDefaults ?? null,
@@ -187,7 +188,7 @@ const estimate = computed(() => {
   const earlier = Object.fromEntries(
     Object.entries(saved.trialAverages ?? {}).filter(([id]) => !changedIds.has(id)),
   );
-  return draftEstimate(draft.value.plan, changedVersions.value, earlier);
+  return draftEstimate(draft.value.plan, changedVersions.value, earlier, parts.value);
 });
 const review = computed(() =>
   draft.value && parts.value

@@ -135,6 +135,7 @@ test('an experiment of two configs runs to Completed in its run order, within th
   // Nothing in an answer about a running experiment is about results, but for what is not scored.
   expect(Object.keys(readings[0]?.lock ?? {}).sort()).toEqual([
     'at',
+    'groups',
     'plannedComparisons',
     'runs',
     'seed',
@@ -428,8 +429,25 @@ test('a comparison runs the same task in the exact releases selected by its conf
   const original = await platform.runTrial(task);
   expect(original.result).toBe('passed');
 
-  const baseline = 'Fewer steps';
-  const compared = 'Second model';
+  const baseline = 'Earlier release';
+  const compared = 'Latest release';
+  const source = configVersionListSchema
+    .parse((await admin.call('GET', '/api/projects/' + project + '/config-versions')).body)
+    .find((v) => v.name === 'House config');
+  if (!source) throw new Error('Missing house version');
+  for (const config of [baseline, compared]) {
+    expect(
+      (
+        await admin.call('POST', '/api/projects/' + project + '/configs', {
+          name: config,
+          modelEntryId: source.modelEntryId,
+          harnessBuildId: source.harnessBuildId,
+          settings: { ...source.settings, stepBudget: 28 },
+          reason: 'Independent release comparison',
+        })
+      ).status,
+    ).toBe(201);
+  }
   const address = await makeDraft(
     admin,
     project,
@@ -481,7 +499,8 @@ test("trials run under the experiment's terms, and one that breaks its container
   const address = await start({
     main: ['Full memory'],
     other: ['Long wait'],
-    compared: ['Second build'],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
     execution,
   });
   expect((await follow(address)).at(-1)).toMatchObject({
@@ -983,8 +1002,9 @@ test('a token cap counts calls of all attempts, even when their cost is unknown'
   // Stop from inside uses 1000 input and 30 output on each of four attempts.
   const address = await start({
     main: ['Stop from inside'],
+    baseline: 'Script tools',
     execution: { concurrentTrials: 1, spendingCap: { unit: 'tokens', amount: 4120 } },
-    compared: ['Second build'],
+    compared: ['Script comparison'],
   });
   expect((await follow(address)).at(-1)).toMatchObject({
     state: 'paused',

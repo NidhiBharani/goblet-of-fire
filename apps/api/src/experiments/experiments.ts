@@ -1,4 +1,5 @@
-import { startingPlan, storedDefaults } from './defaults.js';
+import { currentJudge } from '../judge/judge-choice.js';
+import { registryPrices, startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
 import { setupSchema } from './options.schema.js';
 import { NotFoundException as MissingSetup } from '@nestjs/common';
@@ -545,7 +546,7 @@ export class Experiments {
         }
         const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
         const estimate = trialAverages
-          ? draftEstimate(plan, parts.configVersions, trialAverages)
+          ? draftEstimate(plan, parts.configVersions, trialAverages, parts)
           : estimateSchema.nullable().parse(original);
         return {
           ...rest,
@@ -556,6 +557,7 @@ export class Experiments {
           executionDefaults: parts.executionDefaults,
           projectDefaults: parts.projectDefaults ?? null,
           review,
+          defaultJudgeId: parts.defaultJudgeId ?? null,
           estimate,
           trialAverages,
           budget,
@@ -783,6 +785,7 @@ export class Experiments {
       executionDefaults: defaults?.execution ?? this.executionDefaults,
       projectDefaults: defaults,
       ...parts,
+      defaultJudgeId: isDraft ? ((await currentJudge(database))?.modelEntryId ?? null) : null,
       tasks: tasksToPlan(
         plan,
         taskVersions.filter((v) => set?.taskVersionIds.includes(v.versionId)),
@@ -806,6 +809,7 @@ export class Experiments {
       : null;
     if (!stored) throw noSuchExperiment();
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
+    plan.prices = { ...(await registryPrices(this.database)), ...plan.prices };
     plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
     await checkCap(this.database, projectId, plan.execution.spendingCap);
@@ -917,7 +921,7 @@ export class Experiments {
           experimentId: id,
           plan,
           seed,
-          estimate: estimatePlan(plan, parts.configVersions, averages),
+          estimate: estimatePlan(plan, parts.configVersions, averages, parts),
           startedById,
         });
       },

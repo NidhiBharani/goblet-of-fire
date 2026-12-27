@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
-import type { Plan } from './plan.js';
+import type { Plan, Price } from './plan.js';
 
 /** The storyboard's 60k tokens per trial and 640 trials in 190 minutes at four at once. */
 export const DEFAULT_TRIAL_AVERAGES = {
@@ -22,7 +22,41 @@ const figures = {
   seconds: z.number(),
 };
 
+export interface EstimateBasis {
+  tasks: { versionId: string; hasRubric?: boolean }[];
+  defaultJudgeId?: string | null | undefined;
+  workerLimit?: number | undefined;
+}
+export function judgeAllowance(calls: number, price?: Price) {
+  const inputTokens = 1000 * calls,
+    outputTokens = 500 * calls;
+  const costUsd = !calls
+    ? 0
+    : price
+      ? (inputTokens * price.inputUsdPerMillion + outputTokens * price.outputUsdPerMillion) /
+        1_000_000
+      : null;
+  return { calls, inputTokens, outputTokens, costUsd };
+}
+export function rubricCalls(plan: Plan, basis: EstimateBasis) {
+  const rubricIds = new Set(basis.tasks.filter((t) => t.hasRubric).map((t) => t.versionId));
+  const perConfig = plan.tasks.reduce(
+    (n, t) =>
+      n + (rubricIds.has(t.taskVersionId) ? plan.trialsPerTask[t.main ? 'main' : 'other'] : 0),
+    0,
+  );
+  return perConfig * (plan.compared.length + Number(!!plan.baselineId));
+}
 export const estimateSchema = z.object({
+  judge: z
+    .object({
+      calls: z.number(),
+      inputTokens: z.number(),
+      outputTokens: z.number(),
+      costUsd: z.number().nullable(),
+      modelEntryId: z.string().nullable(),
+    })
+    .optional(),
   configs: z.array(
     z.object({
       configVersionId: z.string(),
@@ -53,6 +87,7 @@ export function estimatePlan(
   plan: Plan,
   versions: Pick<ConfigVersionAnswer, 'versionId' | 'modelEntryId'>[],
   earlier: Record<string, TrialAverages> = {},
+  basis: EstimateBasis = { tasks: [] },
 ): Estimate {
   const { main, other } = plan.trialsPerTask;
   const mains = plan.tasks.filter((task) => task.main).length;
@@ -91,21 +126,32 @@ export function estimatePlan(
       seconds: trials * seconds,
     });
   }
+  const calls = rubricCalls(plan, basis);
+  const modelEntryId = plan.analysis.judgeModelEntryId ?? basis.defaultJudgeId ?? null;
+  const judge = {
+    ...judgeAllowance(calls, modelEntryId ? plan.prices[modelEntryId] : undefined),
+    modelEntryId,
+  };
+  const lines = calls ? [...configs, judge] : configs;
   const { concurrentTrials } = plan.execution;
   const time = configs
     .map(({ averages }) => `${String(trials)} × ${String(averages.seconds)}`)
     .join(' + ');
   return {
     configs,
-    costFormula: configs
+    ...(calls ? { judge } : {}),
+    costFormula: lines
       .map(({ costUsd }) => (costUsd === null ? 'unknown' : '$' + String(costUsd)))
       .join(' + '),
     timeFormula: `(${time || '0'}) / ${String(concurrentTrials)}`,
-    costUsd: configs.reduce<number | null>(
+    costUsd: lines.reduce<number | null>(
       (sum, { costUsd }) => (sum === null || costUsd === null ? null : sum + costUsd),
       0,
     ),
-    tokens: configs.reduce((sum, config) => sum + config.tokens, 0),
+    tokens: configs.reduce(
+      (sum, config) => sum + config.tokens,
+      judge.inputTokens + judge.outputTokens,
+    ),
     seconds: configs.reduce((sum, config) => sum + config.seconds, 0) / concurrentTrials,
   };
 }

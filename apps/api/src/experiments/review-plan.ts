@@ -1,3 +1,4 @@
+import { rubricCalls } from './estimate.js';
 import { z } from 'zod';
 import { configParts, differencesBetween, findingFor } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
@@ -66,6 +67,7 @@ export type PlanReview = z.infer<typeof planReviewSchema>;
 
 /** What a plan's ids stand for, and all else in the project that a preset can pick. */
 export interface PlanParts extends PresetParts, SettingsBasis {
+  defaultJudgeId?: string | null | undefined;
   configProblems?: Record<string, string[]>;
   agents: { id: string; name: string }[];
   /** Each at the version the plan names, or else at its newest. */
@@ -175,6 +177,9 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   const unknown = parts.configVersions
     .filter((version) => selected.has(version.versionId) && !plan.prices[version.modelEntryId])
     .map((version) => version.model);
+  const judgeId = plan.analysis.judgeModelEntryId ?? parts.defaultJudgeId;
+  if (judgeId && rubricCalls(plan, parts) && !plan.prices[judgeId])
+    unknown.push(parts.modelEntries.find((m) => m.id === judgeId)?.name ?? 'the judge');
   const models = new Intl.ListFormat('en').format([...new Set(unknown)].sort());
   return [
     item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),

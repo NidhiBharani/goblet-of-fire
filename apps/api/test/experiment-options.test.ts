@@ -279,3 +279,48 @@ test('project values become reset targets, task review starts there and a disabl
     await admin.call('POST', model + '/approve');
   }
 });
+
+test('an ordinary draft uses the dated model entry prices and keeps explicit prices', async () => {
+  const base = (await versions())[0];
+  if (!base) throw new Error('Missing baseline');
+  const model = '/api/model-entries/' + base.modelEntryId;
+  const version = async () =>
+    z
+      .object({
+        currentVersion: z.object({ id: z.string(), content: z.record(z.string(), z.unknown()) }),
+      })
+      .parse((await admin.call('GET', model)).body).currentVersion;
+  const original = await version();
+  const set = async (content: unknown) =>
+    expect(
+      (
+        await admin.call('POST', model + '/versions', {
+          baseVersionId: (await version()).id,
+          content,
+          reason: 'Plan prices',
+        })
+      ).status,
+    ).toBe(201);
+  try {
+    await set({
+      ...original.content,
+      inputPricePerMillion: 0.3,
+      outputPricePerMillion: 1.2,
+      priceDate: '2026-12-01',
+    });
+    const address = await makeDraft(engineer, project, small);
+    const { plan, estimate, name } = await readExperiment(engineer, address);
+    expect(plan.prices[base.modelEntryId]).toEqual({
+      inputUsdPerMillion: 0.3,
+      outputUsdPerMillion: 1.2,
+    });
+    expect(estimate?.configs[0]?.costUsd).toBeCloseTo(0.027);
+    plan.prices[base.modelEntryId] = { inputUsdPerMillion: 2, outputUsdPerMillion: 3 };
+    expect((await engineer.call('PUT', address, { plan, name })).status).toBe(200);
+    expect((await readExperiment(engineer, address)).estimate?.configs[0]?.costUsd).toBeCloseTo(
+      0.13,
+    );
+  } finally {
+    await set(original.content);
+  }
+});
