@@ -357,7 +357,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await page.getByRole('link', { name: 'Change review mode' }).click();
   await expect(page.getByRole('button', { name: 'AI only', exact: true })).toBeFocused();
   await page.goBack();
-  await expect(page.getByText(/qwen4-max, .+, \$0\.010/)).toBeVisible();
+  await expect(page.getByText(/qwen4-max, .+, \$0\.01$/)).toBeVisible();
   await expect(page.getByText('Specify units')).toHaveCount(1);
   await page
     .getByRole('group', { name: 'Specify units' })
