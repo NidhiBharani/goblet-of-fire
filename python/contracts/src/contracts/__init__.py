@@ -1472,6 +1472,7 @@ class TrialSpec(Contract):
     """
     The key for the model gateway. It works for this trial only.
     """
+    chat_turn: Annotated[int, Field(ge=0)] = 0
     later_sessions: list[LaterSession]
     instructions: str
     memory: TrialMemory

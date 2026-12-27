@@ -132,7 +132,7 @@ export class TrialContainers {
   async start(
     attemptId: string,
     image: string,
-    spec: TrialSpec,
+    spec: TrialSpec | null,
     { processors, memoryBytes, diskBytes }: AttemptLimits,
     { egress }: { egress: boolean },
   ): Promise<void> {
@@ -140,7 +140,7 @@ export class TrialContainers {
     const name = this.nameOf(attemptId);
     await this.expect('POST', `/containers/create?name=${name}`, {
       Image: `${image}:${runnerImageTag}`,
-      Env: egress ? PROXY_SETTINGS : [],
+      Env: egress ? PROXY_SETTINGS : spec ? [] : ['CHAT=1'],
       Labels: this.labels(attemptId),
       HostConfig: {
         NetworkMode: name,
@@ -164,12 +164,16 @@ export class TrialContainers {
         LogConfig: { Type: 'json-file', Config: {} },
       },
     });
+    if (spec) await this.nextMessage(attemptId, spec);
+    await this.expect('POST', `/containers/${name}/start`);
+  }
+
+  async nextMessage(id: string, spec: TrialSpec) {
     await this.expect(
       'PUT',
-      `/containers/${name}/archive?path=${HOME}`,
+      `/containers/${this.nameOf(id)}/archive?path=${HOME}`,
       await packFile(SPEC_FILE, JSON.stringify(spec)),
     );
-    await this.expect('POST', `/containers/${name}/start`);
   }
 
   /** Nothing when the attempt has no container, or one that was never started. */

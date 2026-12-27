@@ -149,8 +149,11 @@ class Adapter(HarnessAdapter):
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace
         folder = home / ".pi" / "agent"
-        folder.mkdir(parents=True)
+        folder.mkdir(parents=True, exist_ok=True)
         self._command = _COMMAND.copy()
+        if spec.chat_turn:
+            self._command.remove("--no-session")
+            self._command.extend(["--session", str(home / "chat.jsonl")])
         if spec.instructions:
             instructions = folder / "profile.md"
             instructions.write_text(spec.instructions)

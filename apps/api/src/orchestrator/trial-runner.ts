@@ -81,7 +81,11 @@ export class TrialRunner {
         },
         select: { id: true },
       });
-      const keep = new Set(inUse.map(({ id }) => id));
+      const chats = await this.database.chat.findMany({
+        where: { id: { in: left }, state: { not: 'ended' } },
+        select: { id: true },
+      });
+      const keep = new Set([...inUse, ...chats].map(({ id }) => id));
       for (const id of left.filter((id) => !keep.has(id))) await this.cleanUp(id);
     } catch (error) {
       this.logger.warn(`Cannot look for what earlier trials left: ${String(error)}`);

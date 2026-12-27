@@ -111,6 +111,7 @@
           "type": "string",
           "minLength": 1
         },
+        "chat_turn": { "type": "integer", "minimum": 0, "default": 0 },
         "later_sessions": {
           "type": "array",
           "items": {
