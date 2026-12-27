@@ -1,3 +1,4 @@
+import { coverageSchema } from '../src/configs/config.schema.js';
 import { test, expect } from 'vitest';
 import { Platform, newPassword, Visitor, usePasswordLink } from './platform.js';
 import { projectListSchema } from '../src/projects/project.schema.js';
@@ -25,6 +26,10 @@ test('first start without keys serves one read-only recorded verdict and trace a
     const [experiment] = experimentListSchema.parse(await get('/experiments'));
     if (!experiment) throw new Error('Missing demo experiment.');
     expect(experiment.demo).toBe(true);
+    expect(experiment.variable).toBe('Model');
+    expect(coverageSchema.parse(await get('/config-coverage')).ownProfiles.mode).toBe(
+      'each_agents_own',
+    );
     const path = '/experiments/' + experiment.id;
     const results = resultsSchema.parse(await get(path + '/results'));
     if (results.state !== 'worked out') throw new Error(results.state);
