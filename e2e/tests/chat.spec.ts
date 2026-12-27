@@ -122,6 +122,18 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   await expect(agent.getByRole('cell', { name: '2', exact: true })).toBeVisible();
   await agent.locator('summary').click();
   await expect(agent).toContainText('Step budget');
+  // The lists of configs and of versions say what is live too.
+  const live = page.url();
+  await link(page, 'Configs').click();
+  const evaluated = page.getByRole('region', { name: 'Evaluated configs' });
+  const config = (name: string) => evaluated.getByRole('row').filter({ hasText: name });
+  await expect(config('Script tools')).toContainText('Live for Shop assistant');
+  await expect(config('House config')).not.toContainText('Shop assistant');
+  await page.goto(root + '/configs/' + script + '/versions');
+  await expect(page.getByRole('row', { name: /Version 1/ })).toContainText(
+    'Live for Shop assistant',
+  );
+  await page.goto(live);
   // Exercise a retirement without changing a model used by other browser flows.
   await page.route('**/agents/*/live-config', async (route) => {
     const response = await route.fetch();
