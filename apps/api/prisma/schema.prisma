@@ -87,6 +87,7 @@ model SignInTries {
 }
 
 model Project {
+  calibrations JudgeCalibration[]
   startingMode String @default("ai_and_human")
   experimentDefaults Json?
   budgets ProjectBudget[]
@@ -1192,6 +1193,8 @@ model CalibrationLabel {
 }
 
 model JudgeCalibration {
+  projectId String? @db.Uuid
+  project Project? @relation(fields:[projectId],references:[id],onDelete:Restrict)
   id String @id @default(uuid(7)) @db.Uuid
   modelEntryId String @db.Uuid
   realModel String?

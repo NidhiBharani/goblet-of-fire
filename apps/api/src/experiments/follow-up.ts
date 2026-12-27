@@ -1,3 +1,4 @@
+import { officialFigures } from '../judge/score-versions.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { parseComparisonResult } from '@goblet/contracts';
 import { toJson } from '../database/to-json.js';
@@ -7,6 +8,15 @@ import { noSuchExperiment } from './no-such-experiment.js';
 import type { FollowUpAnswer } from './options.schema.js';
 import { plannedComparisons, planSchema } from './plan.js';
 import type { SampleSizePlanner } from './sample-size-planner.js';
+
+async function verdicts(
+  db: Prisma.TransactionClient,
+  experiment: { id: string; results: { countedAsFailures: unknown } | null },
+) {
+  const official = (await officialFigures(db, [experiment.id])).get(experiment.id);
+  const results = official?.results ?? experiment.results;
+  return results ? parseComparisonResult(results.countedAsFailures).comparisons : [];
+}
 
 /** Immediate predecessor first. Use the recorded verdicts, also for the report. */
 export async function earlierExperiments(
@@ -23,9 +33,7 @@ export async function earlierExperiments(
       include: { results: true },
     });
     const plan = planSchema.parse(attempt.plan);
-    const comparisons = attempt.results
-      ? parseComparisonResult(attempt.results.countedAsFailures).comparisons
-      : [];
+    const comparisons = await verdicts(db, attempt);
     history.push({
       id: attempt.id,
       name: attempt.name,
@@ -56,9 +64,7 @@ export async function followUp(
   if (!first) throw noSuchExperiment();
   const comparison =
     first.state === 'completed' && first.results
-      ? parseComparisonResult(first.results.countedAsFailures).comparisons.find(
-          (c) => c.verdict === 'inconclusive',
-        )
+      ? (await verdicts(db, first)).find((c) => c.verdict === 'inconclusive')
       : null;
   if (!comparison?.main_tasks)
     throw new ConflictException(

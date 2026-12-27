@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import {
   parseJudgeResult,
   parseTraceEvent,
@@ -14,7 +15,7 @@ import type { VersionContent } from '../tasks/task.schema.js';
 import type { Judge } from './judge-choice.js';
 
 interface Context {
-  projectId: string | null;
+  projectId: string;
   purpose: 'judge' | 'rubric_test' | 'calibration';
   workId?: string;
   trialId?: string;
@@ -43,6 +44,7 @@ export async function mark(
   const gateway = (path: string) =>
     new URL('/platform-calls/' + path, settings.gatewayControlUrl).href;
   const empty = !reply.trim() && !files.some((f) => f.content.trim());
+  if (!empty) await admitSpend(db, context.projectId);
   let token: string | undefined;
   try {
     if (!empty) {
@@ -95,6 +97,7 @@ export async function mark(
       await db.platformModelCall.create({
         data: {
           ...context,
+          createdAt: new Date(call.time),
           modelEntryId,
           modelAskedFor: model,
           realModel: real,

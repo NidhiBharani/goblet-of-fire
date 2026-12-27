@@ -11,6 +11,9 @@ const purposes = [
   'agent',
   'retries',
   'judge',
+  'calibration',
+  'rubric_test',
+  'ai_review',
   'pilot_run',
   'model_test',
   'web_draft',
@@ -48,7 +51,14 @@ export async function budget(db: Db, projectId: string): Promise<Budget> {
  LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
  WHERE t."projectId"=${projectId}::uuid AND COALESCE((trace.event->>'time')::timestamptz,a."startedAt")>=${from} AND COALESCE((trace.event->>'time')::timestamptz,a."startedAt")<${until} AND m.ending<>'refused_over_budget'
  UNION ALL
- SELECT purpose::text,"costUsd" FROM "PlatformModelCall" WHERE "projectId"=${projectId}::uuid AND "createdAt">=${from} AND "createdAt"<${until} AND ending<>'refused_over_budget'
+ SELECT CASE WHEN m.purpose='pilot' THEN 'pilot_run' ELSE m.purpose::text END,
+ COALESCE(m."costUsd",(
+ m."inputTokens" * (e.plan->'prices'->(m."modelEntryId"::text)->>'inputUsdPerMillion')::numeric+
+ m."outputTokens" * (e.plan->'prices'->(m."modelEntryId"::text)->>'outputUsdPerMillion')::numeric
+ )/1000000)
+ FROM "PlatformModelCall" m LEFT JOIN "ScoreVersion" s ON m.purpose='judge' AND s.id=m."workId"
+ LEFT JOIN "Experiment" e ON e.id=s."experimentId"
+ WHERE m."projectId"=${projectId}::uuid AND m."createdAt">=${from} AND m."createdAt"<${until} AND m.ending<>'refused_over_budget'
  UNION ALL
  SELECT CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,m."costUsd"
  FROM "ChatModelCall" m JOIN "ChatTraceEvent" trace USING ("replyId",position) JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
