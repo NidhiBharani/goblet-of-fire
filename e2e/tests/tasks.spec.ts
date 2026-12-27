@@ -299,7 +299,7 @@ authorTest(
     await expect(field('Reason for version')).toBeFocused();
     await field('Reason for version').fill('Check arithmetic');
     await button('Save version').click();
-    await expect(page.getByRole('alert')).toContainText('checks.name');
+    await expect(page.getByRole('alert')).toContainText('Graders, name');
     await field('Check name').nth(1).fill('File');
     await button('Save version').click();
     await button('Run validation').click();
@@ -403,11 +403,14 @@ authorTest(
       await expect(page.getByText(/Version 4.*Change the operands/)).toBeVisible();
       // Current scoring follows the most recent ready version. A draft leaves
       // the previous question in use until this one passes validation.
+      await admin.goto(base + '/runs');
+      const row = admin.getByRole('rowheader').filter({ hasText: 'Calculate total' });
+      await expect(row).toHaveText('Calculate total');
+      await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('1 shared task');
       await button('Run validation').click();
       await button('Mark as ready').click({ timeout: 90000 });
       await expect(page.getByText('Not reviewed', { exact: true }).first()).toBeVisible();
-      await admin.goto(base + '/runs');
-      const row = admin.getByRole('rowheader').filter({ hasText: 'Calculate total' });
+      await admin.reload();
       await expect(row).toContainText('Left out of totals. The question changed.');
       await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('0 shared tasks');
       await admin.getByRole('button', { name: 'Original scoring' }).click();

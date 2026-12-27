@@ -59,8 +59,10 @@ button {
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
+  max-width: 100%;
   font-weight: 500;
-  white-space: nowrap;
+  text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 
@@ -80,6 +82,7 @@ button[aria-pressed='true'] {
 }
 
 .count {
+  flex: none;
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;

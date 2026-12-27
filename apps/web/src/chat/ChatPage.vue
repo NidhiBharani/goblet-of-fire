@@ -41,7 +41,7 @@ watch(
     <PageHead title="Chat" />
     <ChatTabs :project-id :agent-id="agent" />
   </template>
-  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Chat" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!data.agents.length" title="No agents yet"
     >Add an agent to start a chat.</EmptyState

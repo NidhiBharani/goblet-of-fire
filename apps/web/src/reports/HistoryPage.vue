@@ -176,7 +176,9 @@ const isFirst = (e: TrailEntry) =>
               </details>
               <ChangeList v-else-if="e.differences.length" :changes="e.differences" :project-id />
               <p v-else>No recorded differences</p>
-              <p class="muted reason">Reason: {{ e.reason ?? 'not recorded' }}</p>
+              <p v-if="e.reason !== 'First version'" class="muted reason">
+                Reason: {{ e.reason ?? 'not recorded' }}
+              </p>
             </td>
             <td>
               <StateLine :tone="effects[e.effect.kind].tone">{{
@@ -244,7 +246,7 @@ const isFirst = (e: TrailEntry) =>
 }
 
 .effect {
-  width: 170px;
+  width: 195px;
 }
 
 .trail tr > * {
