@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { experimentStateNames, type ExperimentState } from '@goblet/api/experiment';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 
 defineProps<{ state: ExperimentState }>();
 

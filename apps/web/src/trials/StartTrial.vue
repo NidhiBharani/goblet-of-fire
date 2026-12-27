@@ -3,12 +3,12 @@ import { configListSchema } from '@goblet/api/config';
 import { startedTrialSchema } from '@goblet/api/trial';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 
-/** The head of a task's page, with the action that starts a trial of it. */
+/** Starts a trial from a task's page. */
 const props = defineProps<{ projectId: string; taskVersionId: string }>();
 const session = useSession();
 const router = useRouter();
@@ -45,8 +45,7 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <header class="page-head">
-    <div><slot /></div>
+  <div>
     <form v-if="mayStart" class="page-actions" @submit.prevent="start">
       <label for="config" class="muted">Config</label>
       <select id="config" v-model="configVersionId">
@@ -58,6 +57,7 @@ async function start(): Promise<void> {
         Start trial
       </button>
     </form>
-  </header>
-  <ErrorNote v-if="refusal ?? noConfigs">{{ refusal ?? noConfigs }}</ErrorNote>
+
+    <ErrorNote v-if="refusal ?? noConfigs">{{ refusal ?? noConfigs }}</ErrorNote>
+  </div>
 </template>

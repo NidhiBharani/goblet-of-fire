@@ -1,8 +1,12 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
+import EmptyState from '../ui/EmptyState.vue';
+import PageHead from '../ui/PageHead.vue';
+import DataTable from '../ui/DataTable.vue';
 import { measureNames, networkPolicyNames, taskListSchema } from '@goblet/api/task';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import AgentFilter from './AgentFilter.vue';
 import { checkTypeNames } from './check-types';
@@ -22,17 +26,18 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
 </script>
 
 <template>
-  <header class="page-title">
-    <h1>Tasks</h1>
+  <PageHead title="Tasks">
     <span v-if="tasks && shown" class="muted">
       <template v-if="shown.length < tasks.length">{{ shown.length }} of </template
       >{{ tasks.length }} {{ tasks.length === 1 ? 'task' : 'tasks' }}
     </span>
-  </header>
+  </PageHead>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <LoadingState v-else-if="!tasks" />
   <AgentFilter v-if="tasks" :tasks="tasks" :agent-id="agentId" />
-  <section v-if="shown" class="card scroll">
-    <table>
+  <EmptyState v-if="shown?.length === 0" title="No tasks yet" />
+  <section v-else-if="shown" class="card">
+    <DataTable :min-width="820">
       <thead>
         <tr>
           <th scope="col">Task</th>
@@ -64,15 +69,11 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
           <td>{{ networkPolicyNames[task.networkPolicy] }}</td>
         </tr>
       </tbody>
-    </table>
+    </DataTable>
   </section>
 </template>
 
 <style scoped>
-table {
-  min-width: 820px;
-}
-
 .name {
   white-space: nowrap;
 }
