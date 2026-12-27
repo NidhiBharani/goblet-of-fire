@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import FormField from '../ui/FormField.vue';
+import { X } from '@lucide/vue';
 import AppCard from '../ui/AppCard.vue';
-import type { Editor } from './draft';
+import CheckField from '../ui/CheckField.vue';
 import DataTable from '../ui/DataTable.vue';
+import FormField from '../ui/FormField.vue';
+import StateLine from '../ui/StateLine.vue';
+import type { Editor } from './draft';
+
+/** What the judge is told, the criteria it marks, and the replies that prove the rubric works. */
 const draft = defineModel<Editor>({ required: true });
 function add() {
   draft.value.criteria.push({
@@ -24,74 +29,153 @@ function remove(index: number) {
 </script>
 <template>
   <AppCard title="Judge context">
-    <p v-for="(s, i) in draft.sessions" :key="i" class="quoted">{{ s.prompt }}</p>
-    <FormField v-slot="{ field }" label="Reasoning, why an answer is right">
-      <textarea v-bind="field" v-model="draft.reasoning" />
-    </FormField>
-    <FormField v-slot="{ field }" label="Answer, an example that passes">
-      <textarea v-bind="field" v-model="draft.answer.finalAnswer" />
-    </FormField>
+    <div class="fields context">
+      <div class="field">
+        <span class="label">Question, from the task</span>
+        <p v-for="(s, i) in draft.sessions" :key="i" class="quoted">{{ s.prompt }}</p>
+      </div>
+      <FormField v-slot="{ field }" label="Reasoning, why an answer is right">
+        <textarea v-bind="field" v-model="draft.reasoning" rows="4" />
+      </FormField>
+      <FormField v-slot="{ field }" label="Answer, an example that passes">
+        <textarea v-bind="field" v-model="draft.answer.finalAnswer" rows="4" />
+      </FormField>
+    </div>
   </AppCard>
   <AppCard title="Criteria">
-    <DataTable :min-width="570">
+    <DataTable v-if="draft.criteria.length" fixed :min-width="760">
       <thead>
         <tr>
-          <th>Criterion</th>
-          <th>Weight</th>
-          <th>Pass example</th>
-          <th>Fail example</th>
-          <th />
+          <th scope="col">Criterion</th>
+          <th scope="col" class="weight">Weight</th>
+          <th scope="col">Pass example</th>
+          <th scope="col">Fail example</th>
+          <th scope="col" class="action"><span class="hidden-text">Remove</span></th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="(c, i) in draft.criteria" :key="c.id">
           <td>
-            <label class="field"
-              >{{ i + 1 }}<textarea v-model="c.text" aria-label="Criterion" />
-            </label>
+            <div class="criterion">
+              <b>{{ i + 1 }}.</b>
+              <textarea v-model="c.text" aria-label="Criterion" rows="3" />
+            </div>
           </td>
           <td>
-            <input
-              v-model.number="c.weight"
-              class="input"
-              style="width: 74px"
-              aria-label="Criterion weight"
-              type="number"
-              step="any"
-            /><label><input v-model="c.required" type="checkbox" />Required</label>
+            <div class="stack">
+              <input
+                v-model.number="c.weight"
+                aria-label="Criterion weight"
+                type="number"
+                step="any"
+              />
+              <CheckField v-model="c.required" label="Required" />
+            </div>
           </td>
-          <td v-for="field in ['passExample', 'failExample'] as const" :key="field">
-            <FormField
-              v-slot="{ field: control }"
-              :label="field === 'passExample' ? 'Pass example' : 'Fail example'"
-              :error="c[field].trim() ? undefined : 'Example missing'"
+          <td v-for="example in ['passExample', 'failExample'] as const" :key="example">
+            <textarea
+              v-model="c[example]"
+              :aria-label="example === 'passExample' ? 'Pass example' : 'Fail example'"
+              rows="3"
+            />
+            <StateLine v-if="!c[example].trim()" class="missing" tone="warn"
+              >Example missing</StateLine
             >
-              <textarea v-bind="control" v-model="c[field]" />
-            </FormField>
           </td>
-          <td><button class="button" @click="remove(i)">Remove</button></td>
-        </tr>
-      </tbody></DataTable
-    >
-    <div class="page-head">
+          <td class="action">
+            <button
+              class="button"
+              :aria-label="'Remove criterion ' + (i + 1)"
+              title="Remove criterion"
+              @click="remove(i)"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </td>
+        </tr></tbody
+    ></DataTable>
+    <p v-else class="muted">No criteria yet. A judge marks a reply against each one.</p>
+    <div class="toolbar">
       <button class="button" @click="add">Add criterion</button>
-      <label
-        >Pass mark (%)
-        <input v-model.number="draft.passMark" type="number" min="1" max="100" class="input"
-      /></label>
+      <FormField v-slot="{ field }" label="Pass mark (%)"
+        ><input
+          v-bind="field"
+          v-model.number="draft.passMark"
+          class="mark"
+          type="number"
+          min="1"
+          max="100"
+      /></FormField>
+      <span class="muted">of the total weight</span>
     </div>
   </AppCard>
   <AppCard title="Validation replies">
-    <div v-for="key in ['goodReplies', 'badReplies'] as const" :key="key" class="stack">
-      <div v-for="(_, i) in draft.answer[key]" :key="i" class="field">
-        <label
-          >{{ key === 'goodReplies' ? 'Good' : 'Bad' }} reply {{ i + 1
-          }}<textarea v-model="draft.answer[key][i]" /></label
-        ><button class="button" @click="draft.answer[key].splice(i, 1)">Remove reply</button>
+    <p class="muted">Every good reply must pass the rubric, and every bad one must fail it.</p>
+    <div class="columns even">
+      <div v-for="key in ['goodReplies', 'badReplies'] as const" :key="key" class="stack">
+        <div v-for="(_, i) in draft.answer[key]" :key="i">
+          <FormField
+            v-slot="{ field }"
+            :label="(key === 'goodReplies' ? 'Good' : 'Bad') + ' reply ' + (i + 1)"
+          >
+            <textarea v-bind="field" v-model="draft.answer[key][i]" rows="3" />
+          </FormField>
+          <button class="link remove" @click="draft.answer[key].splice(i, 1)">Remove reply</button>
+        </div>
+        <button class="button" @click="draft.answer[key].push('')">
+          Add {{ key === 'goodReplies' ? 'good' : 'bad' }} reply
+        </button>
       </div>
-      <button class="button" @click="draft.answer[key].push('')">
-        Add {{ key === 'goodReplies' ? 'good' : 'bad' }} reply
-      </button>
     </div>
   </AppCard>
 </template>
+
+<style scoped>
+.context {
+  --field-width: 260px;
+}
+
+.quoted + .quoted {
+  margin-top: 6px;
+}
+
+td {
+  vertical-align: top;
+}
+
+td :is(textarea, input[type='number']) {
+  width: 100%;
+}
+
+.weight {
+  width: 116px;
+}
+
+.action {
+  width: 44px;
+  text-align: right;
+}
+
+.action .button {
+  padding: 0 8px;
+}
+
+.criterion {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+}
+
+.criterion b {
+  padding-top: 6px;
+}
+
+.remove,
+.missing {
+  margin-top: 4px;
+}
+
+.toolbar .mark {
+  width: 74px;
+}
+</style>

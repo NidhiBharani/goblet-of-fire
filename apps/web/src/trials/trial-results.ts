@@ -2,15 +2,18 @@ import type { TrialAnswer, TrialResult, TrialState } from '@goblet/api/trial';
 
 type Tone = 'good' | 'bad' | 'warn';
 
-export const trialStates: Record<TrialState, { tone: 'neutral' | 'bad'; label: string }> = {
-  planned: { tone: 'neutral', label: 'Planned' },
-  queued: { tone: 'neutral', label: 'Queued' },
-  running: { tone: 'neutral', label: 'Running' },
+export const trialStates: Record<
+  TrialState,
+  { tone: 'neutral' | 'warn' | 'bad'; label: string; sign?: 'waiting' | 'live' | 'over' }
+> = {
+  planned: { tone: 'neutral', sign: 'waiting', label: 'Planned' },
+  queued: { tone: 'neutral', sign: 'waiting', label: 'Queued' },
+  running: { tone: 'warn', sign: 'live', label: 'Running' },
   completed: { tone: 'neutral', label: 'Completed' },
   timed_out: { tone: 'bad', label: 'Timed out' },
   fault: { tone: 'bad', label: 'Fault' },
   graded: { tone: 'neutral', label: 'Graded' },
-  cancelled: { tone: 'neutral', label: 'Cancelled' },
+  cancelled: { tone: 'neutral', sign: 'over', label: 'Cancelled' },
 };
 
 /** The trial results as docs/prd/rules.md and ADR-0011 name them. */

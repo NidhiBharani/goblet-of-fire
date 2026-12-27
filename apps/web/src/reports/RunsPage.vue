@@ -5,16 +5,15 @@ import { useAnswer } from '../api/use-answer';
 import PageHead from '../ui/PageHead.vue';
 import AppCard from '../ui/AppCard.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
-import ValueChange from '../ui/ValueChange.vue';
+import FormField from '../ui/FormField.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
-import PlanSelection from '../configs/PlanSelection.vue';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
-import VerdictBadge from '../experiments/VerdictBadge.vue';
-import { showPercent, showPoints } from '../experiments/verdict-words';
-import { visible } from './trail';
+import { showDayOf } from '../experiments/show-moment';
+import { counted } from '../ui/words';
+import RunComparison from './RunComparison.vue';
 import { runsAnswer, type Run } from './runs';
 import RunMatrix from './RunMatrix.vue';
 import RunVersions from './RunVersions.vue';
@@ -49,7 +48,8 @@ const runs = computed(() =>
   !data.value
     ? []
     : 'runs' in data.value
-      ? data.value.runs
+      ? // As time went, so that the chart of pass rates reads forward.
+        data.value.runs.toSorted((a, b) => a.number - b.number)
       : 'a' in data.value
         ? [data.value.a, data.value.b]
         : [data.value],
@@ -94,6 +94,24 @@ const fields = computed(() => {
     },
   ];
 });
+const filtered = computed(() => filters.some((key) => route.query[key]));
+const title = computed(() => {
+  if (props.runId)
+    return data.value && 'id' in data.value ? 'Run ' + String(data.value.number) : 'Run';
+  return data.value && 'a' in data.value
+    ? `Runs ${String(data.value.a.number)} and ${String(data.value.b.number)}`
+    : 'Runs';
+});
+/** How many runs there are and over which days. */
+const period = computed(() => {
+  if (!list.value || !runs.value.length) return undefined;
+  const days = runs.value.flatMap((r) => r.endedAt ?? []).sort();
+  const [first, last] = [days[0], days.at(-1)].map((at) => at && showDayOf(at));
+  const when = !first ? '' : first === last ? ', ' + first : `, ${first} to ${last ?? ''}`;
+  return counted(runs.value.length, 'run') + when;
+});
+/** Only what a rescoring could bring back into the totals. */
+const rescorable = computed(() => data.value?.leftOutTasks.some((t) => t.rescore));
 function change(key: string, value: string) {
   void router.replace({ query: { ...route.query, [key]: value || undefined } });
 }
@@ -102,45 +120,69 @@ function setFilter(key: string, event: Event) {
 }
 </script>
 <template>
-  <PageHead :title="runId && data && 'id' in data ? 'Run ' + data.number : 'Runs'">
+  <PageHead :title="title">
+    <template v-if="!list" #breadcrumb
+      ><RouterLink :to="{ name: 'runs', params: { projectId }, query: { ...query, scoring } }"
+        >Runs</RouterLink
+      >
+      / {{ title }}</template
+    >
+    <span v-if="period" class="muted">{{ period }}</span>
     <template #actions
-      ><RouterLink class="button" :to="root + '/history'">View change history</RouterLink></template
+      ><div class="page-actions">
+        <RouterLink class="button" :to="root + '/history'">View change history</RouterLink>
+      </div></template
     ></PageHead
   >
   <EvaluationTabs :project-id />
   <AppCard>
     <div v-if="list" class="fields">
-      <label class="field" v-for="f in fields" :key="f.key"
-        >{{ f.label }}
-        <select class="input" :value="route.query[f.key] ?? ''" @change="setFilter(f.key, $event)">
+      <FormField v-for="f in fields" :key="f.key" v-slot="{ field }" :label="f.label">
+        <select v-bind="field" :value="route.query[f.key] ?? ''" @change="setFilter(f.key, $event)">
           <option value="">All</option>
           <option v-for="[id, name] in f.options" :key="id" :value="id">{{ name }}</option>
-        </select></label
-      >
+        </select>
+      </FormField>
     </div>
     <div class="toolbar">
-      <ChoiceButtons
-        :chosen="scoring"
-        :choices="[
-          { name: 'Current scoring', value: 'current' },
-          { name: 'Original scoring', value: 'original' },
-        ]"
-        @choose="change('scoring', $event)"
-      />
+      <div role="group" aria-label="Scoring in use">
+        <ChoiceButtons
+          :chosen="scoring"
+          :choices="[
+            { name: 'Current scoring', value: 'current' },
+            { name: 'Original scoring', value: 'original' },
+          ]"
+          @choose="change('scoring', $event)"
+        />
+      </div>
       <AwaitingDiagnosisFilter />
       <RouterLink
-        v-if="!list || filters.some((k) => route.query[k])"
+        v-if="!list || filtered"
         class="link"
         :to="{ name: 'runs', params: { projectId }, query: { ...query, scoring } }"
-        >All runs</RouterLink
+        >{{ list ? 'Clear filters' : 'All runs' }}</RouterLink
       >
     </div>
   </AppCard>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState v-else-if="!data" />
-  <EmptyState v-else-if="!runs.length" title="No matching runs"
-    >Clear the filters or start an experiment.</EmptyState
-  >
+  <EmptyState v-else-if="!runs.length" :title="filtered ? 'No matching runs' : 'No runs yet'">
+    {{
+      filtered
+        ? 'No run has this config, model, harness and agent.'
+        : 'Each config of an experiment is a run, from the moment it starts.'
+    }}
+    <template #actions>
+      <RouterLink
+        v-if="filtered"
+        class="button"
+        :to="{ name: 'runs', params: { projectId }, query: { ...query, scoring } }"
+        >Clear filters</RouterLink
+      >
+      <RouterLink v-else class="button" :to="root + '/experiments'">Experiments</RouterLink>
+    </template>
+  </EmptyState>
   <template v-else>
+    <RunComparison v-if="'a' in data" :pair="data" :project-id />
     <RunVersions v-if="'id' in data" :run="data" :project-id />
     <RunMatrix
       :key="$route.fullPath"
@@ -152,74 +194,38 @@ function setFilter(key: string, event: Event) {
       :unplanned="'a' in data && !data.planned"
     />
     <AppCard v-if="data.leftOutTasks.length || 'runs' in data" title="Scoring">
-      <template v-if="'runs' in data"
-        ><p>
-          {{ data.sharedTasks.length }} shared tasks in totals. Recorded verdicts stay as given.
+      <template v-if="'runs' in data">
+        <p>
+          Totals cover {{ counted(data.sharedTasks.length, 'shared task') }}. Recorded verdicts stay
+          as given.
         </p>
-        <p v-for="t in data.sharedTasks.filter((t) => t.rescored)" :key="t.name">
-          {{ t.name }} · Rescored with current checks
-        </p></template
-      >
-      <p v-for="t in data.leftOutTasks" :key="t.taskId">
-        <strong>{{ t.name }}</strong> · Left out of totals. {{ t.why }}
-      </p>
-      <div v-if="data.leftOutTasks.some((t) => t.rescore)" class="page-actions">
+        <p v-if="data.sharedTasks.some((t) => t.rescored)">
+          Rescored with their current checks:
+          {{
+            data.sharedTasks
+              .filter((t) => t.rescored)
+              .map((t) => t.name)
+              .join('; ')
+          }}.
+        </p>
+      </template>
+      <details v-if="data.leftOutTasks.length">
+        <summary>{{ counted(data.leftOutTasks.length, 'task') }} left out of totals</summary>
+        <ul class="rows">
+          <li v-for="t in data.leftOutTasks" :key="t.taskId">
+            {{ t.name }} <span class="muted">{{ t.why }}</span>
+          </li>
+        </ul>
+      </details>
+      <div v-if="rescorable" class="toolbar">
+        <span class="muted">Rescore saved replies in</span>
         <RouterLink
           v-for="[id, name] in experiments"
           :key="id"
           class="link"
           :to="{ name: 'experiment-validity', params: { projectId, experimentId: id }, query }"
-          >Rescore saved replies · {{ name }}</RouterLink
+          >{{ name }}</RouterLink
         >
-      </div>
-    </AppCard>
-    <AppCard v-if="'a' in data" :title="'Run ' + data.a.number + ' and run ' + data.b.number">
-      <template #aside
-        ><VerdictBadge
-          v-if="!data.planned || data.verdict"
-          :verdict="data.verdict ?? 'no_verdict'"
-        /><span v-else>Pending</span></template
-      >
-      <template v-if="data.planned"
-        ><p>
-          Planned comparison against run
-          {{ data.a.role === 'baseline' ? data.a.number : data.b.number }}.
-        </p>
-        <RouterLink
-          class="link"
-          :to="{
-            name: 'experiment-report',
-            params: { projectId, experimentId: data.a.experiment.id },
-            query,
-          }"
-          >Experiment report</RouterLink
-        ></template
-      >
-      <template v-else
-        ><p>This comparison was not planned. Only planned comparisons receive a verdict.</p>
-        <PlanSelection
-          v-if="data.a.configVersion.versionId !== data.b.configVersion.versionId"
-          :project-id
-          :versions="[data.a.configVersion, data.b.configVersion]"
-        />
-        <p v-else>The same config version ran twice.</p></template
-      >
-      <div class="columns even">
-        <div class="stack">
-          <h2>Config changes</h2>
-          <p v-if="!data.differences.length">No changes</p>
-          <p v-for="(d, i) in data.differences" :key="i">
-            {{ d.name }} <ValueChange :before="visible(d.before)" :after="visible(d.after)" />
-          </p>
-        </div>
-        <div class="stack">
-          <h2>Largest task changes</h2>
-          <p v-if="!data.taskChanges.some((t) => t.change)">No movement on shared tasks.</p>
-          <p v-for="t in data.taskChanges.filter((t) => t.change).slice(0, 4)" :key="t.taskId">
-            {{ t.name }} · {{ showPercent(t.before) }} → {{ showPercent(t.after) }} ·
-            {{ showPoints(t.change * 100) }} points
-          </p>
-        </div>
       </div>
     </AppCard>
   </template>

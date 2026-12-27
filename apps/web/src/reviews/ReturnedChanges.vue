@@ -10,6 +10,8 @@ import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
+import StateLine from '../ui/StateLine.vue';
+import { inWords } from '../ui/words';
 import { requested, titles, type Edit } from './review';
 const props = defineProps<{ review: ReviewDetail; base: string; pending: boolean }>();
 const emit = defineEmits<{ edit: [edit: Edit] }>();
@@ -132,9 +134,13 @@ function submit() {
       :title="i + 1 + '. ' + titles[change.check]"
     >
       <p>{{ change.reason }}</p>
-      <template v-if="change.suggestion">
-        <b>Version {{ review.number }} · {{ change.suggestion.part }}</b>
-        <p class="quoted">{{ change.suggestion.old || 'None' }}</p>
+      <div v-if="change.suggestion" class="fields">
+        <div class="field">
+          <span class="label"
+            >Version {{ review.number }}, {{ inWords(change.suggestion.part).toLowerCase() }}</span
+          >
+          <p class="quoted">{{ change.suggestion.old || 'None' }}</p>
+        </div>
         <FormField v-slot="{ field }" :label="'Suggested text for version ' + (review.number + 1)">
           <textarea
             v-bind="field"
@@ -143,8 +149,10 @@ function submit() {
             @input="editText(change.path, $event)"
           />
         </FormField>
-      </template>
-      <AppNote v-if="applied.has(change.path)" tone="good">Applied to the private draft.</AppNote>
+      </div>
+      <StateLine v-if="applied.has(change.path)" tone="good"
+        >Applied to the private draft.</StateLine
+      >
       <div v-else class="page-actions">
         <button
           v-if="change.suggestion && !different"
@@ -191,7 +199,9 @@ function submit() {
       <AppNote v-if="different" tone="warn"
         >The private draft is based on a different version.</AppNote
       >
-      <AppNote v-else-if="matching">Private draft based on version {{ review.number }}.</AppNote>
+      <StateLine v-else-if="matching" tone="good"
+        >The private draft is based on version {{ review.number }}.</StateLine
+      >
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <div class="page-actions">
         <RouterLink class="link" :to="base + '/tasks/' + review.taskId + '/edit'"
@@ -215,3 +225,9 @@ function submit() {
     </AppCard></template
   >
 </template>
+
+<style scoped>
+.fields {
+  --field-width: 200px;
+}
+</style>

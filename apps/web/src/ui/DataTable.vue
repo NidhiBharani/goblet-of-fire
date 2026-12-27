@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  minWidth?: number;
+  minWidth?: number | undefined;
   fixed?: boolean;
   /** Longer than this it scrolls under its own heading, in a box that shows where it ends. */
   maxRows?: number;

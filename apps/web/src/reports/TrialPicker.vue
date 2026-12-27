@@ -1,69 +1,125 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
 import { taskResultsSchema } from '@goblet/api/results';
+import { computed, ref } from 'vue';
 import { useAnswer } from '../api/use-answer';
+import type { PlanLabels } from '../experiments/plan-labels';
 import { trialResults } from '../trials/trial-results';
-import { type Report, configName } from './report';
 import AppCard from '../ui/AppCard.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
-import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
-const props = defineProps<{ report: Report; address: string }>();
+import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import StateBadge from '../ui/StateBadge.vue';
+
+/** The trials a reader is sent to first. */
+const props = defineProps<{ labels: PlanLabels; address: string }>();
+const MOST = 3;
 const selected = defineModel<string[]>({ required: true });
 const next = ref('');
 const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
-const choices = computed(
-  () =>
-    data.value?.flatMap((t) =>
-      t.configs.flatMap((c) =>
-        c.trials.map((trial) => ({
-          id: trial.id,
-          label:
-            t.name +
-            ' · ' +
-            configName(props.report, c.configVersionId) +
-            ' · Trial ' +
-            String(trial.index) +
-            ' · ' +
-            trialResults[trial.result].label,
-        })),
-      ),
-    ) ?? [],
+const tasks = computed(() =>
+  (data.value ?? []).map((t) => ({
+    id: t.taskVersionId,
+    name: t.name,
+    trials: t.configs.flatMap((c) =>
+      c.trials.map((trial) => ({
+        id: trial.id,
+        task: t.name,
+        words: `${props.labels.name(c.configVersionId)}, trial ${String(trial.index)}`,
+        result: trialResults[trial.result],
+      })),
+    ),
+  })),
+);
+const chosen = computed(() =>
+  selected.value.map((id) => ({
+    id,
+    trial: tasks.value.flatMap((t) => t.trials).find((t) => t.id === id),
+  })),
+);
+/** What can still be added, by task: a list of every trial in one row is too long to read. */
+const offered = computed(() =>
+  tasks.value
+    .map((t) => ({ ...t, trials: t.trials.filter(({ id }) => !selected.value.includes(id)) }))
+    .filter((t) => t.trials.length > 0),
 );
 function add() {
-  if (next.value && selected.value.length < 3 && !selected.value.includes(next.value)) {
+  if (next.value && selected.value.length < MOST && !selected.value.includes(next.value)) {
     selected.value = [...selected.value, next.value];
     next.value = '';
   }
 }
 </script>
+
 <template>
-  <AppCard title="Selected trials">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState v-else-if="!data" />
-    <EmptyState v-else-if="!choices.length" title="No trials available" />
+  <EmptyState v-if="data && !offered.length && !chosen.length" title="No trials available" />
+  <AppCard v-else title="Selected trials">
+    <template #aside>Two or three, or all if there are fewer</template>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <LoadingState v-else-if="!data" />
     <template v-else>
-      <p>Choose two or three trials, or all if fewer.</p>
-      <div v-for="id in selected" :key="id" class="split">
-        <RouterLink class="link" :to="{ name: 'trial', params: { trialId: id } }">{{
-          choices.find((c) => c.id === id)?.label ?? id
-        }}</RouterLink>
-        <button class="link" @click="selected = selected.filter((s) => s !== id)">Remove</button>
-      </div>
-      <label v-if="selected.length < 3" class="field"
-        >Trial to add<select class="input" v-model="next">
-          <option value="">Choose trial</option>
-          <option
-            v-for="c in choices.filter((c) => !selected.includes(c.id))"
-            :key="c.id"
-            :value="c.id"
+      <ul v-if="chosen.length" class="rows">
+        <li v-for="{ id, trial } in chosen" :key="id" class="split">
+          <span
+            ><RouterLink class="link" :to="{ name: 'trial', params: { trialId: id } }">{{
+              trial?.task ?? 'Trial'
+            }}</RouterLink>
+            <span class="muted words">{{ trial?.words }}</span></span
           >
-            {{ c.label }}
-          </option>
-        </select></label
-      >
-      <button v-if="selected.length < 3" class="button" :disabled="!next" @click="add">
-        Add trial
-      </button>
+          <span class="end">
+            <StateBadge v-if="trial" :tone="trial.result.tone">{{ trial.result.label }}</StateBadge>
+            <button
+              class="link"
+              type="button"
+              :aria-label="`Remove ${trial?.task ?? 'trial'}, ${trial?.words ?? ''}`"
+              @click="selected = selected.filter((s) => s !== id)"
+            >
+              Remove
+            </button>
+          </span>
+        </li>
+      </ul>
+      <form v-if="selected.length < MOST && offered.length" class="add" @submit.prevent="add">
+        <FormField v-slot="{ field }" label="Trial to add">
+          <select v-bind="field" v-model="next">
+            <option value="">Choose a trial</option>
+            <optgroup v-for="t in offered" :key="t.id" :label="t.name">
+              <option v-for="trial in t.trials" :key="trial.id" :value="trial.id">
+                {{ trial.words }} · {{ trial.result.label }}
+              </option>
+            </optgroup>
+          </select>
+        </FormField>
+        <button class="button" type="submit" :disabled="!next">Add trial</button>
+      </form>
     </template>
   </AppCard>
 </template>
+
+<style scoped>
+.rows > :first-child {
+  padding-top: 0;
+}
+
+.words {
+  display: block;
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.add > .field {
+  flex: 1 1 220px;
+}
+</style>
