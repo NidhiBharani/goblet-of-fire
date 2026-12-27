@@ -1,12 +1,13 @@
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
   experimentTrialsSchema,
   type ExperimentAnswer,
 } from '../src/experiments/experiment.schema.js';
+import { runEventsSchema, type RunEvent } from '../src/experiments/run-event.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
-import { fourAttempts, outcome } from './trial-answers.js';
+import { fourAttempts, oneAttempt, outcome } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
 
 /** Fewer than a round of these experiments holds trials, so that some always have to wait. */
@@ -70,6 +71,17 @@ async function readTrials(address: string): Promise<TrialAnswer[]> {
   for (const { id } of experimentTrialsSchema.parse(body))
     trials.push(await platform.readTrial(id));
   return trials;
+}
+
+async function readEvents(address: string): Promise<RunEvent[]> {
+  return runEventsSchema.parse((await platform.admin.call('GET', `${address}/events`)).body);
+}
+
+/** When the first attempt of each trial started, the earliest first. */
+function startsOf(trials: TrialAnswer[]): number[] {
+  return trials
+    .map(({ attempts }) => Date.parse(attempts[0]?.startedAt ?? ''))
+    .sort((a, b) => a - b);
 }
 
 test('an experiment of two configs runs to Completed in its run order, within the places there are', async () => {
@@ -160,6 +172,27 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     state: 'completed',
     lock: { trials: { finished: 2, running: 0, waiting: 0, notScored: 2 } },
   });
+
+  // A failure is no event: it would tell a result before every trial has one.
+  const events = await readEvents(address);
+  expect(events.at(0)).toMatchObject({ type: 'started', at: readings[0]?.lock?.at });
+  expect(events.at(-1)).toMatchObject({ type: 'completed' });
+  const ats = events.map(({ at }) => at);
+  expect(ats).toEqual([...ats].sort());
+  const reason = 'The model could not be reached, for a reason that is not in the request.';
+  for (const configName of ['House config', 'Second build']) {
+    const ofConfig = events.filter(
+      (event) => 'trial' in event && event.trial.configName === configName,
+    );
+    const trial = { taskName: 'Provider outage', configName };
+    expect(ofConfig).toMatchObject([
+      { type: 'retried', reason, trial },
+      { type: 'retried', reason, trial },
+      { type: 'retried', reason, trial },
+      { type: 'not_scored', reason, trial },
+    ]);
+  }
+  expect(events).toHaveLength(10);
   const trials = await readTrials(address);
   const of = (name: string) => trials.filter(({ task }) => task.name === name).map(outcome);
   const faulty = fourAttempts('not_scored_provider_fault');
@@ -173,4 +206,121 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     expect(starts).not.toContain(NaN);
   }
+});
+
+test('experiments that run at once take turns, so a later one does not wait for an earlier one', async () => {
+  const plan = { main: ['Recall 11, both models'], trialsPerTask: { main: 4, other: 1 } };
+  // Each has 2 configs x 1 task x 4 trials = 8 trials, for 3 places.
+  const first = await start(plan);
+  await expect
+    .poll(async () => (await readExperiment(platform.admin, first)).lock?.trials.running)
+    .toBeGreaterThan(0);
+  const second = await start(plan);
+  await follow(first);
+  await follow(second);
+
+  const firsts = startsOf(await readTrials(first));
+  const seconds = startsOf(await readTrials(second));
+  const from = seconds[0] ?? NaN;
+  const until = Math.min(firsts.at(-1) ?? NaN, seconds.at(-1) ?? NaN);
+  expect(from).toBeLessThan(until);
+  const turns = [
+    ...firsts.map((at) => ({ at, step: 1 })),
+    ...seconds.map((at) => ({ at, step: -1 })),
+  ]
+    .filter(({ at }) => at >= from && at <= until)
+    .sort((a, b) => a.at - b.at);
+  expect(turns.length).toBeGreaterThan(6);
+  // They are given places in turn. Those given out at the same moment can start in another order,
+  // so one can be ahead by 2 for a moment, and never by more.
+  let ahead = 0;
+  for (const { step } of turns) {
+    ahead += step;
+    expect(Math.abs(ahead)).toBeLessThanOrEqual(2);
+  }
+});
+
+test('an experiment keeps to its own concurrent trials, and all together to the places there are', async () => {
+  const main = ['Recall 11, both models'];
+  const narrow = await start({ main, trialsPerTask: { main: 3, other: 1 }, concurrentTrials: 1 });
+  const wide = await start({ main, trialsPerTask: { main: 5, other: 1 }, concurrentTrials: 2 });
+  let containers = 0;
+  let wideAtOnce = 0;
+  const readings = await follow(narrow, async () => {
+    containers = Math.max(containers, (await platform.trialContainers()).length);
+    const { lock } = await readExperiment(platform.admin, wide);
+    wideAtOnce = Math.max(wideAtOnce, lock?.trials.running ?? 0);
+  });
+  await follow(wide);
+
+  expect(Math.max(...readings.map(({ lock }) => lock?.trials.running ?? 0))).toBe(1);
+  expect(wideAtOnce).toBe(2);
+  expect(containers).toBe(PLACES);
+});
+
+describe('with a time limit shorter than the rate limit', () => {
+  beforeAll(async () => {
+    // 18 seconds. The canned model's limits last 20.
+    await platform.restartApi({ TRIAL_TIME_LIMIT_MINUTES: '0.3' });
+  });
+
+  test('trials that wait on a rate limit pass all the same, and the waits at one time are one event', async () => {
+    const address = await start({ main: ['Rate limit'], compared: ['Second build'] });
+    const readings = await follow(address);
+
+    expect(readings.at(-1)?.lock?.trials).toMatchObject({ finished: 2, notScored: 0 });
+    const trials = await readTrials(address);
+    expect(trials.map(outcome)).toEqual([
+      oneAttempt('graded', 'passed'),
+      oneAttempt('graded', 'passed'),
+    ]);
+    const events = await readEvents(address);
+    expect(events).toMatchObject([
+      { type: 'started' },
+      { type: 'rate_limited', model: 'deepseek-v4-pro', trials: 2 },
+      { type: 'completed' },
+    ]);
+    const [, limited] = events;
+    const waited = limited?.type === 'rate_limited' ? limited.waitedMs : 0;
+    expect(waited).toBeGreaterThan(19_000);
+    expect(waited).toBeLessThan(40_000);
+  });
+
+  test('no trial starts on a rate-limited model until the wait has passed, and others go on', async () => {
+    const task = await platform.addTask({
+      question: 'Reply with the total of 12, 9 and 21. [canned-model: second-model-rate-limit]',
+      checks: [{ type: 'final_answer_matches', name: 'Total stated', pattern: '42' }],
+    });
+    // This seed gives the order second, first, first, second model. The first trial waits, so the
+    // third starts in the place of the second, and then it is the turn of the fourth.
+    const plan = { main: [task], trialsPerTask: { main: 2, other: 1 }, concurrentTrials: 2 };
+    const address = await start(plan, 3);
+    await follow(address);
+
+    const trials = await readTrials(address);
+    expect(trials.map(({ config }) => config.name)).toEqual([
+      'Second model',
+      'House config',
+      'House config',
+      'Second model',
+    ]);
+    expect(trials.map(outcome)).toEqual(trials.map(() => oneAttempt('graded', 'passed')));
+    const events = await readEvents(address);
+    expect(events).toMatchObject([
+      { type: 'started' },
+      { type: 'rate_limited', model: 'qwen4-max', trials: 1 },
+      { type: 'rate_limited', model: 'qwen4-max', trials: 1 },
+      { type: 'completed' },
+    ]);
+    const [, limited] = events;
+    if (limited?.type !== 'rate_limited') throw new Error('No rate limit');
+    const from = Date.parse(limited.at);
+    const until = from + limited.waitedMs;
+    const [, , third = NaN, fourth = NaN] = trials.map(({ attempts }) =>
+      Date.parse(attempts[0]?.startedAt ?? ''),
+    );
+    expect(third).toBeGreaterThan(from);
+    expect(third).toBeLessThan(until);
+    expect(fourth).toBeGreaterThanOrEqual(until);
+  });
 });

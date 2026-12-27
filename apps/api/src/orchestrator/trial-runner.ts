@@ -14,6 +14,7 @@ import { TrialContainers } from './trial-containers.js';
 import { TrialGrader } from './trial-grader.js';
 
 const withVersions = {
+  run: { select: { experimentId: true } },
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
@@ -87,7 +88,7 @@ export class TrialRunner {
       if (trial.state !== 'queued' && trial.state !== 'running') return;
       const attempt = await this.currentAttempt(trial);
       const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
-      await this.save(trial.id, terms, attempt, ended);
+      await this.save(trial, terms, attempt, ended);
       await this.cleanUp(attempt.id);
     }
   }
@@ -120,7 +121,7 @@ export class TrialRunner {
 
   /** Saves how an attempt ended, and with it whether the trial is over or waits for another. */
   private async save(
-    trialId: string,
+    { id: trialId, run }: TrialToRun,
     { platformFaultRetries }: TrialTerms,
     { id, number }: { id: string; number: number },
     { ending, output, networkUse }: Ended,
@@ -128,6 +129,7 @@ export class TrialRunner {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
     const next = notScored && number <= platformFaultRetries ? 'queued' : state;
+    const type = next === 'queued' ? 'retried' : 'not_scored';
     await this.database.$transaction([
       this.database.attempt.update({
         where: { id },
@@ -140,6 +142,9 @@ export class TrialRunner {
         },
       }),
       this.database.trial.update({ where: { id: trialId }, data: { state: next } }),
+      this.database.runEvent.createMany({
+        data: run && notScored ? [{ ...run, trialId, type, reason }] : [],
+      }),
     ]);
     await this.states.publish(trialId, next);
   }
