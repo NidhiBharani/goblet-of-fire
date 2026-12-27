@@ -22,6 +22,7 @@ let queue: Queue;
 beforeAll(async () => {
   platform = await Platform.start({
     TEST_TASKS: '1',
+    SECRETS_KEY: newPassword(),
     TEST_ACCOUNTS_PASSWORD: testPassword,
   });
   const started = await platform.startApi();
@@ -374,4 +375,20 @@ test('a saved version is never changed or removed, not even in the database', as
   await expect(database.configVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.taskVersion.deleteMany()).rejects.toThrow(refusal);
   await database.$disconnect();
+});
+
+test('a proxy change while a trial runs requires confirmation, and only an admin can confirm', async () => {
+  const id = await startedId();
+  // Stand in for the existing orchestrator state transition, as in the retry test above.
+  const database = new Database(platform.settings());
+  await database.trial.update({ where: { id }, data: { state: 'running' } });
+  await database.$disconnect();
+  const address = 'http://127.0.0.1:1/v1';
+  const key = newPassword();
+  const path = '/api/proxy-link';
+  expect((await engineer.call('PUT', path, { address, key, confirmed: true })).status).toBe(403);
+  expect((await admin.call('PUT', path, { address, key })).status).toBe(409);
+  expect((await admin.call('GET', path)).body).toMatchObject({ source: 'env' });
+  expect((await admin.call('PUT', path, { address, key, confirmed: true })).status).toBe(200);
+  expect((await admin.call('GET', path)).body).toMatchObject({ source: 'saved', keySet: true });
 });
