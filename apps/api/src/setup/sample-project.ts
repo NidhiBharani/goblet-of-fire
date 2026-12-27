@@ -47,6 +47,7 @@ export async function createProjectToRun(
     // The defaults on the Settings sheet.
     settings: {
       temperature: null,
+      memoryMode: 'on',
       thinkingEffort: null,
       maxOutputTokens: null,
       stepBudget: 30,

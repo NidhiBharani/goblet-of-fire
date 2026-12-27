@@ -14,6 +14,7 @@ const message = z.object({
 export const chatRequest = z.object({
   model: z.string(),
   messages: z.array(message).nonempty(),
+  tools: z.array(z.object({ function: z.object({ name: z.string() }) })).nullish(),
   stream: z.boolean().nullish(),
   stream_options: z.object({ include_usage: z.boolean().nullish() }).nullish(),
 });
@@ -41,7 +42,7 @@ export function readConversation(messages: Message[]): { script: string; replies
   return { script, repliesGiven };
 }
 
-function textOf(content: Message['content']): string {
+export function textOf(content: Message['content']): string {
   if (!content) return '';
   if (typeof content === 'string') return content;
   return content.map((part) => ('text' in part ? part.text : '')).join('\n');

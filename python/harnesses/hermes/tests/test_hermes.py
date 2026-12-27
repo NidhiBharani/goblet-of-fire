@@ -14,6 +14,7 @@ RELEASES = [Harness(build) for build in builds(read_manifests()["hermes"])]
 def test_remembers_each_change(release: Harness, model: str, trials: Trials) -> None:
     spec = trials.spec(release.script("remember"))
     spec.settings.model = model
+    spec.memory.on = True
     run = trials.run(release.manifest, spec)
     events = check(run, release.manifest, Finished())
 
