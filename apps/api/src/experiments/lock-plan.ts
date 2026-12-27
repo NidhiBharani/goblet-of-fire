@@ -1,0 +1,69 @@
+import type { Prisma } from '../generated/prisma/client.js';
+import type { TrialTerms } from '../trials/trial.schema.js';
+import type { Plan } from './plan.js';
+import { orderTrials } from './run-order.js';
+
+interface Lock {
+  projectId: string;
+  experimentId: string;
+  /** A plan that is ready. */
+  plan: Plan;
+  seed: number;
+  /** What every trial may use. */
+  terms: TrialTerms;
+  startedById: string;
+}
+
+/**
+ * Writes what a plan names as rows: a run for each config version and every trial with its place in
+ * the run order. With that the experiment is Running, and the orchestrator finds its trials there.
+ * The transaction must hold the experiment's row, and see it as a draft.
+ */
+export async function lockPlan(
+  transaction: Prisma.TransactionClient,
+  { projectId, experimentId, plan, seed, terms, startedById }: Lock,
+): Promise<void> {
+  const { baselineId, compared, tasks } = plan;
+  // Starts in the same project take turns, so no two runs get the same number.
+  await transaction.$executeRaw`
+    SELECT 1 FROM "Project" WHERE "id" = ${projectId}::uuid FOR NO KEY UPDATE`;
+  const { _max: last } = await transaction.run.aggregate({
+    where: { projectId },
+    _max: { number: true },
+  });
+  const configVersionIds = [
+    baselineId ?? [],
+    compared.map(({ configVersionId }) => configVersionId),
+  ].flat();
+  const runs = await transaction.run.createManyAndReturn({
+    data: configVersionIds.map((configVersionId, before) => ({
+      projectId,
+      experimentId,
+      configVersionId,
+      number: (last.number ?? 0) + before + 1,
+    })),
+  });
+  const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
+
+  const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
+    const configVersionId = configVersionIds[config];
+    const runId = runOf.get(configVersionId ?? '');
+    const taskVersionId = tasks[task]?.taskVersionId;
+    if (configVersionId === undefined || runId === undefined || taskVersionId === undefined) {
+      throw new Error('The run order names a config or a task that the plan does not have');
+    }
+    const place = before + 1;
+    const versions = { configVersionId, taskVersionId };
+    return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
+  });
+  await transaction.trial.createMany({ data: trials });
+  await transaction.experiment.update({
+    where: { id: experimentId },
+    data: {
+      state: 'running',
+      lockedAt: new Date(),
+      plannedComparisons: compared.length,
+      seed,
+    },
+  });
+}

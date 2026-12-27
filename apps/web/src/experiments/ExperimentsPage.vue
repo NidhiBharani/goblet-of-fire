@@ -1,16 +1,12 @@
 <script setup lang="ts">
-import {
-  experimentListSchema,
-  experimentStateNames,
-  madeExperimentSchema,
-} from '@goblet/api/experiment';
+import { experimentListSchema, madeExperimentSchema } from '@goblet/api/experiment';
 import { computed, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
-import StateBadge from '../StateBadge.vue';
+import ExperimentStateBadge from './ExperimentStateBadge.vue';
 
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
@@ -78,13 +74,16 @@ async function create(): Promise<void> {
           <th scope="row">
             <RouterLink
               class="link"
-              :to="{ name: 'experiment-plan', params: { projectId, experimentId: experiment.id } }"
+              :to="{
+                name: experiment.state === 'draft' ? 'experiment-plan' : 'experiment-run',
+                params: { projectId, experimentId: experiment.id },
+              }"
             >
               {{ experiment.name }}
             </RouterLink>
           </th>
           <td>
-            <StateBadge tone="neutral">{{ experimentStateNames[experiment.state] }}</StateBadge>
+            <ExperimentStateBadge :state="experiment.state" />
           </td>
           <td>{{ experiment.owner.name }}</td>
         </tr>

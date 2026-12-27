@@ -50,7 +50,7 @@ const environment = z
     sessionDays: env.SESSION_DAYS,
     /** A trial of a task version that asks for more is refused. */
     widestNetworkPolicy: env.WIDEST_NETWORK_POLICY,
-    /** The terms of a trial that is not part of an experiment. */
+    /** The terms of a trial, in an experiment or not. */
     defaultTrialTerms: {
       timeLimitMinutes: env.TRIAL_TIME_LIMIT_MINUTES,
       processors: env.TRIAL_PROCESSORS,
