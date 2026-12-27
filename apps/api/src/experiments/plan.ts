@@ -56,6 +56,8 @@ export const planSchema = z.strictObject({
   compared: z.array(
     z.strictObject({
       configVersionId: versionId,
+      /** Each asks for one more comparison with the baseline on this agent's tasks alone. */
+      verdictAgentIds: z.array(versionId).optional(),
       label: typedText.pipe(z.string().min(1, 'Give every compared config a label').max(80)),
     }),
   ),
@@ -75,6 +77,10 @@ export const planSchema = z.strictObject({
   sampleSize: chosenSampleSizeSchema.nullable().default(null),
 });
 export type Plan = z.infer<typeof planSchema>;
+
+export function plannedComparisons({ compared }: Plan): number {
+  return compared.reduce((count, one) => count + 1 + (one.verdictAgentIds?.length ?? 0), 0);
+}
 
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {

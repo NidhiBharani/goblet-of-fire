@@ -1,0 +1,261 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { parseComparisonResult, type ComparisonResult } from '@goblet/contracts';
+import { expect, test, type Page } from '@playwright/test';
+import { compose } from '../compose.js';
+import { signIn } from '../sign-in.js';
+
+/** Each experiment here is up to 22 real trials. */
+test.setTimeout(300_000);
+
+const region = (page: Page, name: string) => page.getByRole('region', { name });
+/** The value beside a name on the verdict card. */
+const figure = (page: Page, name: string) =>
+  region(page, 'Verdict')
+    .locator('dl > div')
+    .filter({ has: page.getByRole('term').filter({ hasText: name }) })
+    .getByRole('definition');
+const filter = (page: Page) => page.getByRole('group', { name: 'Awaiting diagnosis' });
+
+/** An entry of the API's lists of configs and of tasks, as far as it is read here. */
+interface Named {
+  versionId: string;
+  name: string;
+  agent?: { id: string };
+}
+
+function isNamedList(answer: unknown): answer is Named[] {
+  return (
+    Array.isArray(answer) && answer.every((one: object) => 'versionId' in one && 'name' in one)
+  );
+}
+
+function hasId(answer: unknown): answer is { id: string } {
+  return typeof answer === 'object' && answer !== null && 'id' in answer;
+}
+
+/** Plans an experiment of the House config and the Second model through the API, and starts it. */
+async function startExperiment(
+  page: Page,
+  name: string,
+  { main, ...settings }: { main: string[]; trialsPerTask?: object; analysis?: object },
+): Promise<{ address: string; baselineId: string; comparedId: string }> {
+  const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
+  const call = async (method: string, path: string, data?: object): Promise<unknown> => {
+    const answer = await page.request.fetch(`/api${project}/${path}`, {
+      method,
+      ...(data ? { data } : {}),
+    });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return answer.json();
+  };
+  const find = async (kind: 'configs' | 'tasks', names: string[]): Promise<Named[]> => {
+    const all = await call('GET', kind);
+    if (!isNamedList(all)) throw new Error(`The API answered no list of ${kind}`);
+    const found = all.filter((one) => names.includes(one.name));
+    expect(found).toHaveLength(names.length);
+    return found;
+  };
+  const tasks = await find('tasks', main);
+  const [baselineId = '', comparedId = ''] = [
+    ...(await find('configs', ['House config'])),
+    ...(await find('configs', ['Second model'])),
+  ].map(({ versionId }) => versionId);
+  const made = await call('POST', 'experiments', { name });
+  if (!hasId(made)) throw new Error('The API made no experiment');
+  const { id } = made;
+  await call('PUT', `experiments/${id}`, {
+    name,
+    plan: {
+      baselineId,
+      compared: [{ configVersionId: comparedId, label: 'Qwen' }],
+      hypothesis: 'The second model passes more often.',
+      agentIds: [...new Set(tasks.map(({ agent }) => agent?.id))],
+      tasks: tasks.map(({ versionId }) => ({ taskVersionId: versionId, main: true })),
+      trialsPerTask: { main: 5, other: 5 },
+      ...settings,
+    },
+  });
+  await call('POST', `experiments/${id}/start`, {});
+  return { address: `${project}/experiments/${id}`, baselineId, comparedId };
+}
+
+async function openExperiments(page: Page): Promise<void> {
+  await signIn(page, 'engineer');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
+}
+
+async function waitForVerdict(page: Page): Promise<void> {
+  await expect(async () => {
+    await page.reload();
+    await expect(region(page, 'Verdict')).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 280_000 });
+}
+
+test('an engineer opens the verdict of a completed experiment, and leaves out the trials awaiting diagnosis', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  // Nothing takes the trials yet.
+  compose('pause', 'orchestrator');
+  let address: string;
+  try {
+    ({ address } = await startExperiment(page, 'Verdict', {
+      // The second model passes the ten, and Slow check awaits a diagnosis on both.
+      main: [
+        ...Array.from(
+          { length: 10 },
+          (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
+        ),
+        'Slow check',
+      ],
+      trialsPerTask: { main: 1, other: 5 },
+      analysis: { confidenceLevel: 90, maximumUnscored: 10 },
+    }));
+    await page.goto(address);
+    await page
+      .getByRole('navigation', { name: 'Experiment' })
+      .getByRole('link', { name: 'Results' })
+      .click();
+    await expect(page.getByText('Results are shown once every trial has ended.')).toBeVisible();
+    await expect(region(page, 'Verdict')).toBeHidden();
+    await expect(page.getByText(/pass rate/i)).toBeHidden();
+  } finally {
+    compose('unpause', 'orchestrator');
+  }
+  await waitForVerdict(page);
+
+  const comparison = page.getByRole('group', { name: 'Compared config' }).getByRole('button');
+  await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
+  const verdict = region(page, 'Verdict');
+  await expect(verdict).toContainText('Better');
+  // Ten differences of +1 and one of 0: p = 4 / 2^11, and one comparison corrects nothing.
+  await expect(figure(page, 'Change')).toHaveText('+90.9 points');
+  await expect(figure(page, '90% interval')).toHaveText(/^\+\d+(\.\d)? to \+100 points$/);
+  await expect(figure(page, 'Raw p-value')).toHaveText('0.00195');
+  await expect(figure(page, 'Corrected p-value')).toHaveText('0.00195');
+  await expect(figure(page, 'Failed trials')).toContainText('11 of 11 → 1 of 11');
+  await expect(figure(page, 'Failed trials')).toContainText('11 times fewer');
+  await expect(figure(page, 'Baseline')).toHaveText('0%');
+  await expect(figure(page, 'Qwen')).toHaveText('90.9%');
+  await expect(verdict).toContainText(
+    'Paired permutation test on 11 main tasks, Holm-corrected for 1 planned comparison. Interval from 10,000 resamples of tasks and trials.',
+  );
+
+  const conditions = region(page, 'Analysis conditions');
+  await expect(conditions.getByRole('listitem')).toHaveText([
+    /^The confidence level is 90%, lower than the default of 95%/,
+    /^Up to 10% of the trials of a config may be unscored, more than the default of 5%/,
+  ]);
+  await expect(conditions).toContainText('90%, default 95%');
+  await expect(conditions).toContainText('10%, default 5%');
+  await expect(conditions).toContainText('1, default 5');
+
+  await expect(filter(page)).toContainText('Awaiting diagnosis: 2');
+  const counted = filter(page).getByRole('button', { name: 'Counted as failures' });
+  const leftOut = filter(page).getByRole('button', { name: 'Left out' });
+  await expect(counted).toHaveAttribute('aria-pressed', 'true');
+  await leftOut.click();
+  await expect(leftOut).toHaveAttribute('aria-pressed', 'true');
+  await expect(counted).toHaveAttribute('aria-pressed', 'false');
+  await expect(figure(page, 'Qwen')).toHaveText('100%');
+  await expect(figure(page, 'Failed trials')).toContainText('10 of 10 → 0 of 10');
+  await expect(verdict).toContainText(
+    '2 trials awaiting diagnosis are left out. The recorded verdict counts them as failures: Better.',
+  );
+
+  // The address keeps the choice, through a reload and the other tabs.
+  await page.reload();
+  await expect(leftOut).toHaveAttribute('aria-pressed', 'true');
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await tabs.getByRole('link', { name: 'Run' }).click();
+  await expect(page).toHaveURL(/\/run\?/);
+  await tabs.getByRole('link', { name: 'Results' }).click();
+  await expect(figure(page, 'Qwen')).toHaveText('100%');
+  await counted.click();
+  await expect(figure(page, 'Qwen')).toHaveText('90.9%');
+  await expect(page).toHaveURL(new RegExp(`${address}/results$`));
+});
+
+/** What the contract's examples of a comparison result hold, as far as it is read here. */
+function isExamples(content: unknown): content is { valid: Record<string, unknown> } {
+  return typeof content === 'object' && content !== null && 'valid' in content;
+}
+
+/** An example of the contract, with these ids in place of its own. */
+function readExample(name: string, ids: Record<string, string>): ComparisonResult {
+  const folder = resolve(import.meta.dirname, '../../packages/contracts/examples');
+  const content: unknown = JSON.parse(
+    readFileSync(resolve(folder, 'ComparisonResult.json'), 'utf8'),
+  );
+  if (!isExamples(content)) throw new Error('The contract has no examples');
+  let text = JSON.stringify(content.valid[name]);
+  for (const [theirs, own] of Object.entries(ids)) text = text.replaceAll(theirs, own);
+  return parseComparisonResult(JSON.parse(text));
+}
+
+test('No verdict names its rule and the fix, and every verdict and rule has its words', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  // Everything at its default, with the one task of its agent.
+  const { address, baselineId, comparedId } = await startExperiment(page, 'Defaults', {
+    main: ['Order total'],
+  });
+  await page.goto(`${address}/results`);
+  await waitForVerdict(page);
+
+  const verdict = region(page, 'Verdict');
+  await expect(verdict).toContainText('No verdict');
+  await expect(verdict).toContainText('Only 1 main task was compared, and a verdict needs 10.');
+  await expect(verdict).toContainText('Compare at least 10 main tasks.');
+  await expect(region(page, 'Analysis conditions')).toContainText(
+    'This experiment ran on the defaults.',
+  );
+  await expect(filter(page)).toHaveText('Awaiting diagnosis: none');
+  await expect(filter(page).getByRole('button')).toHaveCount(0);
+
+  // The cases that would take many more trials, or cannot happen yet, are the contract's examples.
+  let shown: ComparisonResult;
+  await page.route('**/api/projects/*/experiments/*/results', async (route) => {
+    const json = { state: 'worked out', awaitingDiagnosis: 0, countedAsFailures: shown };
+    await route.fulfill({ json: { ...json, leftOut: shown } });
+  });
+  const cases: [example: string, words: string[]][] = [
+    ['three comparisons, corrected', ['Better', '0.00195', '0.00586', '98.3% interval']],
+    ['worse, and inconclusive', ['Worse', '−100 points', '0 of 20 → 20 of 20']],
+    ['same', ['Same', 'The whole interval lies inside the minimum difference']],
+    [
+      'too many trials not scored',
+      [
+        'No verdict',
+        '6% of the trials of Qwen have no score (6 of 100), over the maximum of 5%.',
+        'Run the trials that were not scored again.',
+      ],
+    ],
+    [
+      'a verdict that would flip',
+      [
+        'No verdict',
+        'The verdict would change from Better to Inconclusive if the missing trials were failures.',
+        'Run the trials that were not scored again.',
+      ],
+    ],
+    [
+      'cancelled, with no main task left',
+      ['No verdict', 'The experiment was cancelled.', 'Run the experiment again'],
+    ],
+  ];
+  for (const [example, words] of cases) {
+    shown = readExample(example, { 'house-v4': baselineId, 'memory-off-v1': comparedId });
+    await page.reload();
+    for (const text of words) await expect(verdict, example).toContainText(text);
+  }
+
+  shown = readExample('worse, and inconclusive', { 'opencode-v2': comparedId });
+  await page.reload();
+  await page.getByRole('group', { name: 'Compared config' }).getByRole('button').last().click();
+  await expect(verdict).toContainText('Inconclusive');
+  await expect(verdict).toContainText('A difference of up to 20 points could still be hidden.');
+});

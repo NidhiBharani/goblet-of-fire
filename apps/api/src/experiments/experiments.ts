@@ -1,11 +1,14 @@
 import { randomInt } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
+  ServiceUnavailableException,
   HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { parseComparisonResult } from '@goblet/contracts';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
@@ -29,7 +32,21 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
-import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import {
+  readStoredCalibration,
+  type StatisticalCalibrationAnswer,
+} from './statistical-calibration.schema.js';
+import { endedStates, readComparisonRequest } from './comparison-request.js';
+import { workOutResults } from './work-out-results.js';
+import { taskGroups } from './task-groups.js';
+import { readTaskResults } from './task-results.js';
+import type {
+  ExploratoryPair,
+  ExploratoryResults,
+  Results,
+  TaskResults,
+} from './results.schema.js';
+import { describeComparison, reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -100,6 +117,7 @@ export class Experiments {
                 plannedComparisons,
                 seed,
                 runs,
+                groups: (await taskGroups(transaction, plan)).counts,
                 trials: await countTrials(transaction, id),
               };
         return { ...rest, plan, review: await this.review(transaction, plan), lock };
@@ -117,6 +135,99 @@ export class Experiments {
       : null;
     if (!experiment) throw noSuchExperiment();
     return readRunOrder(this.database, id);
+  }
+
+  /** The stored results of an experiment. The orchestrator has them worked out once it is completed. */
+  async readResults(projectId: string, id: string): Promise<Results> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { state: true, results: { omit: { experimentId: true } } },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    const { state, results } = experiment;
+    if (!endedStates.includes(state)) return { state: 'trials not ended' };
+    if (!results) return { state: 'being worked out' };
+    return {
+      state: 'worked out',
+      awaitingDiagnosis: results.awaitingDiagnosis,
+      countedAsFailures: parseComparisonResult(results.countedAsFailures),
+      leftOut: parseComparisonResult(results.leftOut),
+    };
+  }
+
+  private async completedPlan(projectId: string, id: string): Promise<Plan> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { state: true, plan: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    if (experiment.state !== 'completed') {
+      throw new ConflictException('These results are available once the experiment is completed.');
+    }
+    return planSchema.parse(experiment.plan);
+  }
+
+  async taskResults(projectId: string, id: string): Promise<TaskResults> {
+    const plan = await this.completedPlan(projectId, id);
+    return readTaskResults(this.database, id, plan);
+  }
+
+  async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
+    const plan = await this.completedPlan(projectId, id);
+    // Every pair involving the original baseline was already planned, in either order.
+    const ids = plan.compared.map((one) => one.configVersionId);
+    const { baselineId, configVersionId } = pair;
+    if (
+      baselineId === configVersionId ||
+      !ids.includes(baselineId) ||
+      !ids.includes(configVersionId)
+    ) {
+      throw new BadRequestException(
+        'Choose two different configs compared with the baseline in this experiment.',
+      );
+    }
+    const versions = await readConfigVersions(this.database, {
+      id: { in: [baselineId, configVersionId] },
+    });
+    const baseline = versions.find((one) => one.versionId === baselineId);
+    const version = versions.find((one) => one.versionId === configVersionId);
+    if (!baseline || !version) throw noSuchExperiment();
+    const request = await readComparisonRequest(this.database, id, pair);
+    try {
+      const results = await workOutResults(this.settings.gradingUrl, request);
+      return {
+        exploratory: true,
+        baselineId,
+        comparison: describeComparison(baseline, version),
+        ...results,
+      };
+    } catch {
+      throw new ServiceUnavailableException(
+        'The grading service could not compare this pair. Try again later.',
+      );
+    }
+  }
+
+  /** How far the statistical calibration of an experiment's design is, and what it says once it is there. */
+  async readStatisticalCalibration(
+    projectId: string,
+    id: string,
+  ): Promise<StatisticalCalibrationAnswer> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { statisticalCalibration: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    if (!experiment.statisticalCalibration) {
+      throw new ConflictException('The plan is not locked, so its design can still change.');
+    }
+    return readStoredCalibration(experiment.statisticalCalibration);
   }
 
   private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {

@@ -233,26 +233,65 @@ enum ExperimentState {
 }
 
 model Experiment {
-  id                 String          @id @default(uuid(7)) @db.Uuid
-  projectId          String          @db.Uuid
-  project            Project         @relation(fields: [projectId], references: [id])
+  id                     String                  @id @default(uuid(7)) @db.Uuid
+  projectId              String                  @db.Uuid
+  project                Project                 @relation(fields: [projectId], references: [id])
   /// Who made it.
-  ownerId            String          @db.Uuid
-  owner              Account         @relation(fields: [ownerId], references: [id])
-  name               String
-  state              ExperimentState @default(draft)
+  ownerId                String                  @db.Uuid
+  owner                  Account                 @relation(fields: [ownerId], references: [id])
+  name                   String
+  state                  ExperimentState         @default(draft)
   /// `planSchema` in src/experiments/plan.ts (ADR-0013). It never changes once it is locked.
-  plan               Json
-  createdAt          DateTime        @default(now()) @db.Timestamptz(3)
+  plan                   Json
+  createdAt              DateTime                @default(now()) @db.Timestamptz(3)
   /// When the run started, which locked the plan. This and the two below are empty in a draft.
-  lockedAt           DateTime?       @db.Timestamptz(3)
+  lockedAt               DateTime?               @db.Timestamptz(3)
   /// How many comparisons were planned when the plan was locked.
-  plannedComparisons Int?
-  /// Where the random numbers of the run order start.
-  seed               Int?
-  runs               Run[]
+  plannedComparisons     Int?
+  /// Where the random numbers of the run order start, and those of its results.
+  seed                   Int?
+  runs                   Run[]
+  results                ExperimentResults?
+  /// Of its design. Made when the plan is locked, so a draft has none.
+  statisticalCalibration StatisticalCalibration?
 
   @@index([projectId])
+}
+
+/// What the grading service made of a completed experiment, worked out once. Each is a
+/// `ComparisonResult` in the contracts, with its method and its seed.
+model ExperimentResults {
+  experimentId      String     @id @db.Uuid
+  experiment        Experiment @relation(fields: [experimentId], references: [id])
+  /// How many trials were Failed: awaiting diagnosis (ADR-0011).
+  awaitingDiagnosis Int
+  /// With those trials counted as failures. It holds the recorded verdicts.
+  countedAsFailures Json
+  /// With those trials left out.
+  leftOut           Json
+}
+
+enum StatisticalCalibrationState {
+  waiting
+  /// The grading service gave no answer. It is asked again.
+  not_reachable
+  /// The grading service takes no design of this size, so it is never asked.
+  too_large
+  worked_out
+}
+
+/// How often the comparison is right on an experiment's design, on simulated results.
+model StatisticalCalibration {
+  experimentId String                      @id @db.Uuid
+  experiment   Experiment                  @relation(fields: [experimentId], references: [id])
+  state        StatisticalCalibrationState
+  /// `StatisticalCalibrationRequest` of the contracts, with its seed.
+  request      Json
+  /// `StatisticalCalibrationResult` of the contracts. It never changes once it is there.
+  result       Json?
+  workedOutAt  DateTime?                   @db.Timestamptz(3)
+
+  @@index([state])
 }
 
 /// One config version in one experiment. Locking the plan makes it.
@@ -369,12 +408,12 @@ model Attempt {
 }
 
 model TraceEvent {
-  attemptId String  @db.Uuid
-  attempt   Attempt @relation(fields: [attemptId], references: [id])
+  attemptId String     @db.Uuid
+  attempt   Attempt    @relation(fields: [attemptId], references: [id])
   /// Its place in the trace.
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
-  event     Json    @db.Json
+  event     Json       @db.Json
   modelCall ModelCall?
 
   @@id([attemptId, position])

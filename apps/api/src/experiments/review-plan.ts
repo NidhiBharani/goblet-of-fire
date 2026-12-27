@@ -7,12 +7,14 @@ import { reviewSettings, settingsReviewSchema, type PlannableTask } from './sett
 /** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
 const MAIN_TASKS_FOR_A_VERDICT = 10;
 
-const comparisonSchema = z.object({
+export const comparisonSchema = z.object({
   configVersionId: z.string(),
   /** Only one difference lets a result be put down to its cause. */
   finding: z.enum(['matches', 'one difference', 'several differences']),
   /** What the config changes from the baseline. */
   differences: z.array(z.enum(configParts)),
+  heldConstant: z.array(z.enum(configParts)),
+  warning: z.string().nullable(),
 });
 export type PlannedComparison = z.infer<typeof comparisonSchema>;
 
@@ -27,6 +29,8 @@ export const planReviewSchema = settingsReviewSchema.extend({
   /** The baseline and the compared configs. */
   configCount: z.number(),
   mainTaskCount: z.number(),
+  /** Only these agents have enough main tasks to plan their own verdict. */
+  eligibleAgentIds: z.array(z.string()),
   otherTaskCount: z.number(),
   /** Tasks x configs x trials, with main and other tasks each at their own number of trials. */
   trialCount: z.number(),
@@ -59,6 +63,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     ...reviewSettings(plan, parts.tasks),
     configCount,
     mainTaskCount,
+    eligibleAgentIds: eligibleAgents(plan, parts.tasks),
     otherTaskCount,
     trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
     comparisons: comparePlanned(plan, parts.configVersions),
@@ -67,22 +72,50 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   };
 }
 
+export function eligibleAgents(plan: Plan, tasks: PlannableTask[]): string[] {
+  const main = new Set(plan.tasks.filter((task) => task.main).map((task) => task.taskVersionId));
+  const counts = new Map<string, number>();
+  for (const { versionId, agent } of tasks) {
+    if (main.has(versionId)) counts.set(agent.id, (counts.get(agent.id) ?? 0) + 1);
+  }
+  return plan.agentIds.filter((id) => (counts.get(id) ?? 0) >= MAIN_TASKS_FOR_A_VERDICT);
+}
+
 function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedComparison[] {
   const byId = new Map(versions.map((version) => [version.versionId, version]));
   const baseline = byId.get(plan.baselineId ?? '');
   if (!baseline) return [];
   return plan.compared.flatMap(({ configVersionId }) => {
     const version = byId.get(configVersionId);
-    if (!version) return [];
-    const differences = differencesBetween(baseline, version);
-    const finding =
-      differences.length === 0
-        ? 'matches'
-        : differences.length === 1
-          ? 'one difference'
-          : 'several differences';
-    return [{ configVersionId, finding, differences }];
+    return version ? [describeComparison(baseline, version)] : [];
   });
+}
+
+export function describeComparison(
+  baseline: ConfigVersionAnswer,
+  version: ConfigVersionAnswer,
+): PlannedComparison {
+  const differences = differencesBetween(baseline, version);
+  // Builds of different harnesses cannot have been held constant.
+  const heldConstant = configParts.filter(
+    (part) =>
+      !differences.includes(part) &&
+      !(part === 'harnessVersion' && differences.includes('harness')),
+  );
+  const finding =
+    differences.length === 0
+      ? 'matches'
+      : differences.length === 1
+        ? 'one difference'
+        : 'several differences';
+  return {
+    configVersionId: version.versionId,
+    finding,
+    differences,
+    heldConstant,
+    warning:
+      differences.length > 1 ? 'Several things changed, so the cause cannot be isolated.' : null,
+  };
 }
 
 function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): ReadinessItem[] {
