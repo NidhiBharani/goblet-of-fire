@@ -49,7 +49,13 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'experiment.view',
       },
-      { label: 'Change history', icon: History, permission: 'project.view', inProject: true },
+      {
+        label: 'Change history',
+        icon: History,
+        to: '/history',
+        permission: 'project.view',
+        inProject: true,
+      },
     ],
   },
   {
