@@ -1,3 +1,5 @@
+import { syncModels } from './discovery.js';
+import { SETTINGS, type Settings } from '../settings.js';
 import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import type { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -16,11 +18,15 @@ import {
 
 @Controller('model-entries')
 export class ModelsController {
-  constructor(@Inject(Database) private readonly database: Database) {}
+  constructor(
+    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(Database) private readonly database: Database,
+  ) {}
 
   @Get()
   @Needs('model.view')
   async list(): Promise<ModelAnswer[]> {
+    const sync = await this.database.modelSync.findUnique({ where: { id: 1 } });
     const models = await this.database.modelEntry.findMany({
       include: withVersion,
       orderBy: { name: 'asc' },
@@ -39,11 +45,18 @@ export class ModelsController {
             warning,
             currentVersion: describeVersion(currentVersion),
             lastSeenAt: lastSeenAt?.toISOString() ?? null,
-            lastSyncedAt: null,
+            lastSyncedAt: sync?.lastSyncedAt.toISOString() ?? null,
           },
         ];
       },
     );
+  }
+
+  @Post('sync')
+  @Needs('model.manage')
+  async sync() {
+    await syncModels(this.database, this.settings);
+    return this.list();
   }
 
   @Get(':id')
