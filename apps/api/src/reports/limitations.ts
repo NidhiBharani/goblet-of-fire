@@ -1,4 +1,4 @@
-import { parseComparisonResult } from '@goblet/contracts';
+import { parseComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { officialFigures } from '../judge/score-versions.js';
 import { describeEarlier } from '../experiments/follow-up.js';
 import { differencesBetween } from '../configs/config-difference.js';
@@ -13,6 +13,27 @@ import type { Limitation } from './report.schema.js';
 const counted = (count: number) =>
   count === 1 ? '1 earlier experiment' : `${String(count)} earlier experiments`;
 
+export function fewTasks(plan: Plan, comparison: ComparisonResult | null): Limitation {
+  const required = plan.sampleSize?.result.simulated.tasks_required;
+  const planned = plan.tasks.filter((t) => t.main).length;
+  const counts =
+    comparison?.comparisons.map(
+      (c) =>
+        c.stopped_by.find((r) => r.rule === 'too_few_main_tasks')?.main_tasks ??
+        c.main_tasks?.tasks ??
+        0,
+    ) ?? [];
+  const count = Math.min(planned, ...counts);
+  const limits =
+    required === 'too_many' || count < Math.max(10, typeof required === 'number' ? required : 10);
+  const words = !comparison
+    ? String(planned) + ' main tasks planned.'
+    : counts.some((n) => n !== count)
+      ? 'Main tasks compared by comparison, in order: ' + counts.join(', ') + '.'
+      : String(count) + ' of ' + String(planned) + ' planned main tasks compared.';
+  return { code: 'few_tasks', count, limits, words };
+}
+
 export async function limitations(
   db: Db,
   projectId: string,
@@ -25,16 +46,7 @@ export async function limitations(
   function add(code: Limitation['code'], count: number, words: string, limits = count > 0) {
     out.push({ code, count, words, limits });
   }
-  const required = plan.sampleSize?.result.simulated.tasks_required;
-  const few =
-    required === 'too_many' ||
-    review.mainTaskCount < (typeof required === 'number' ? required : 10);
-  add(
-    'few_tasks',
-    review.mainTaskCount,
-    `${String(review.mainTaskCount)} main tasks decide the verdict.`,
-    few,
-  );
+  out.push(fewTasks(plan, results.state === 'worked out' ? results.countedAsFailures : null));
   const { taskReviews } = await db.experiment.findUniqueOrThrow({
     where: { id },
     select: { taskReviews: true },

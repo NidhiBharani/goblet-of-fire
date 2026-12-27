@@ -6,7 +6,7 @@ import { readComparisonRequest } from '../experiments/comparison-request.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
 import type { Experiments } from '../experiments/experiments.js';
 import type { Db } from '../trail/sources.js';
-import { limitations } from './limitations.js';
+import { fewTasks, limitations } from './limitations.js';
 import { snapshotSchema, type ReportSnapshot, type ReportText } from './report.schema.js';
 import { figures } from './runs.js';
 
@@ -145,6 +145,7 @@ export function present(
   const results = r.results.state === 'worked out' ? r.results : null;
   const comparison: ComparisonResult | null = results?.[form] ?? null;
   const limitations = r.limitations.map((l) => {
+    if (l.code === 'few_tasks') return fewTasks(r.setup, comparison);
     if (!leftOut || l.code !== 'trials_not_scored' || !results?.awaitingDiagnosis) return l;
     const count = l.count + results.awaitingDiagnosis;
     return {
