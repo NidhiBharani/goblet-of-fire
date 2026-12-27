@@ -1,3 +1,5 @@
+import type { Judge, Estimate } from './judge.schema.js';
+export type { Judge } from './judge.schema.js';
 import { ConflictException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { assignment } from '../models/assignments.controller.js';
@@ -38,7 +40,6 @@ export async function judgeChoice(db: Db, selected?: string | null) {
   };
 }
 
-export type Judge = NonNullable<Awaited<ReturnType<typeof judgeChoice>>>;
 export function requireJudge(choice: Judge | null, trial = true) {
   if (!choice || (trial && !choice.eligible))
     throw new ConflictException(
@@ -47,7 +48,7 @@ export function requireJudge(choice: Judge | null, trial = true) {
   return choice;
 }
 
-export function judgingCost(judge: Judge | null, calls: number) {
+export function judgingCost(judge: Judge | null, calls: number): Estimate {
   const inputTokens = 1000 * calls,
     outputTokens = 500 * calls;
   const costUsd = !calls

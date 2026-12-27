@@ -2,7 +2,6 @@ import {
   parseJudgeResult,
   parseTraceEvent,
   type JudgeRequest,
-  type RubricResult,
   type StartingFile,
 } from '@goblet/contracts';
 import { z } from 'zod';
@@ -20,13 +19,7 @@ interface Context {
   workId?: string;
   trialId?: string;
 }
-export interface Marking {
-  rubric: RubricResult | null;
-  judgeModelEntryId: string;
-  realModel: string | null;
-  judgeCalibrated: boolean;
-}
-
+import type { Marking } from './judge.schema.js';
 /** The grading service gets only a short-lived ticket for this model on gateway control. */
 export async function mark(
   db: Database,
@@ -83,46 +76,45 @@ export async function mark(
     ).rubric_result;
   } catch {
     result.rubric = null;
-  } finally {
-    if (token) {
-      const response = await fetch(gateway('records'), {
-        method: 'POST',
-        headers: { authorization: 'Bearer ' + token },
-        redirect: 'error',
-        signal: AbortSignal.timeout(10000),
+  }
+  if (token) {
+    const response = await fetch(gateway('records'), {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token },
+      redirect: 'error',
+      signal: AbortSignal.timeout(10000),
+    });
+    const calls = z
+      .array(z.unknown())
+      .parse(await response.json())
+      .map(parseTraceEvent);
+    if (!calls.length) result.rubric = null;
+    for (const call of calls) {
+      if (call.type !== 'model_call') throw new Error('Missing judge record.');
+      const real = call.real_model;
+      await db.platformModelCall.create({
+        data: {
+          ...context,
+          modelEntryId,
+          modelAskedFor: model,
+          realModel: real,
+          inputTokens: call.input_tokens,
+          outputTokens: call.output_tokens,
+          costUsd: call.cost_usd,
+          durationMs: call.duration_ms,
+          rateLimitWaitMs: call.rate_limit_wait_ms,
+          retries: call.retries,
+          ending: call.ending,
+        },
       });
-      const calls = z
-        .array(z.unknown())
-        .parse(await response.json())
-        .map(parseTraceEvent);
-      if (!calls.length) result.rubric = null;
-      for (const call of calls) {
-        if (call.type !== 'model_call') throw new Error('Missing judge record.');
-        const real = call.real_model;
-        await db.platformModelCall.create({
-          data: {
-            ...context,
-            modelEntryId,
-            modelAskedFor: model,
-            realModel: real,
-            inputTokens: call.input_tokens,
-            outputTokens: call.output_tokens,
-            costUsd: call.cost_usd,
-            durationMs: call.duration_ms,
-            rateLimitWaitMs: call.rate_limit_wait_ms,
-            retries: call.retries,
-            ending: call.ending,
-          },
-        });
-        if (real && !sameRealModel(result.realModel, real)) {
-          await db.$transaction((tx) => observeRealModel(tx, modelEntryId, real));
-          result.judgeCalibrated = false;
-        }
-        result.realModel = real;
+      if (real && !sameRealModel(result.realModel, real)) {
+        await db.$transaction((tx) => observeRealModel(tx, modelEntryId, real));
+        result.judgeCalibrated = false;
       }
-      if (!result.realModel || (context.purpose === 'judge' && !result.judgeCalibrated))
-        result.rubric = null;
+      result.realModel = real;
     }
+    if (!result.realModel || (context.purpose === 'judge' && !result.judgeCalibrated))
+      result.rubric = null;
   }
   return result;
 }
