@@ -150,6 +150,8 @@ export class SetsController {
   ) {
     if (!isId(p.setId)) throw new NotFoundException();
     return this.db.$transaction(async (tx) => {
+      // Deletion checks published membership under the same project lock.
+      await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${p.projectId}::uuid FOR UPDATE`;
       await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.setId}::uuid FOR UPDATE`;
       const { diff, number } = await changes(tx, p);
       const { taskVersionIds, incompleteReviewIds, blocked } = diff;
