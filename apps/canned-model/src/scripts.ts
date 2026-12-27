@@ -58,6 +58,8 @@ const replies = z.strictObject({
 });
 
 const script = replies.extend({
+  when_system_contains: z.object({ text: z.string(), then: replies }).optional(),
+  forbidden_tools: z.array(z.string()).optional(),
   /** What the models named here say instead. Every other model gets the replies above. */
   by_model: z
     .record(z.string().min(1), replies)

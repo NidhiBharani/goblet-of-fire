@@ -13,6 +13,7 @@ const startingFilesSchema = z.array(
 export const taskContentSchema = z
   .strictObject({
     question: z.string().min(1),
+    laterSessions: z.array(z.string().min(1)).default([]),
     startingFiles: startingFilesSchema.default([]),
     checks: z.array(z.unknown()),
     networkPolicy: networkPolicySchema.default('no_internet'),
@@ -66,7 +67,7 @@ export async function createTask(
           note,
           ...snapshot(
             versionContent.parse({
-              sessions: [{ prompt: rest.question }],
+              sessions: [rest.question, ...rest.laterSessions].map((prompt) => ({ prompt })),
               startingFiles,
               checks,
               networkPolicy: rest.networkPolicy,

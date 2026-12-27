@@ -308,7 +308,7 @@ export class WholePlatform {
   }
 
   /** Starts a trial of a task through the API and returns its id. */
-  async startTrial(taskName: string, configName?: string): Promise<string> {
+  async startTrial(taskName: string, configName = 'Script tools'): Promise<string> {
     const versions = await versionsToRun(this.admin, this.project, taskName, configName);
     const address = `/api/projects/${this.project}/trials`;
     const { status, body } = await this.admin.call('POST', address, versions);

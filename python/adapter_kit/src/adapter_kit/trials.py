@@ -13,7 +13,15 @@ from pathlib import Path
 from uuid import uuid4
 
 from adapter_kit.contract import Run
-from contracts import HarnessManifest, Settings, StartingFile, TrialOutput, TrialSpec
+from contracts import (
+    HarnessManifest,
+    Settings,
+    StartingFile,
+    TrialMemory,
+    TrialOutput,
+    TrialSkills,
+    TrialSpec,
+)
 from runner import OUTPUT_FILE, SPEC_FILE
 
 REPO = Path(__file__).parents[4]
@@ -120,6 +128,11 @@ class Trials:
     def spec(self, question: str, starting_files: dict[str, str] | None = None) -> TrialSpec:
         files = (starting_files or {}).items()
         return TrialSpec(
+            later_sessions=[],
+            instructions="",
+            memory=TrialMemory(on=False, files=[]),
+            skills=TrialSkills(mode="own_and_profile", profile=[]),
+            tools=None,
             question=question,
             starting_files=[StartingFile(path=path, content=text) for path, text in files],
             settings=Settings(

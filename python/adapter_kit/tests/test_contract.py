@@ -7,10 +7,15 @@ from typing import Any
 import pytest
 
 from adapter_kit import Budget, Cancelled, ContractBreachError, Ending, Fault, Finished, Run, check
-from contracts import HarnessManifest, Settings, TrialOutput, TrialSpec
+from contracts import HarnessManifest, Settings, TrialMemory, TrialOutput, TrialSkills, TrialSpec
 
 MANIFEST = HarnessManifest(name="some-harness", version="1.2.3", image="some-image")
 SPEC = TrialSpec(
+    later_sessions=[],
+    instructions="",
+    memory=TrialMemory(on=False, files=[]),
+    skills=TrialSkills(mode="own_and_profile", profile=[]),
+    tools=None,
     question="What is the total?",
     starting_files=[],
     settings=Settings(model="m", temperature=None, thinking_effort=None, max_output_tokens=None),

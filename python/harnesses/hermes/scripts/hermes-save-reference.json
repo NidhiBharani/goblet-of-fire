@@ -1,0 +1,31 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "memory",
+          "arguments": {
+            "target": "memory",
+            "operations": [
+              {
+                "action": "add",
+                "content": "Reference is blue."
+              }
+            ]
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 900,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "Saved.",
+      "usage": {
+        "prompt_tokens": 900,
+        "completion_tokens": 12
+      }
+    }
+  ]
+}

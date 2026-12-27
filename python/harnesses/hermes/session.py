@@ -24,6 +24,7 @@ from contracts import (
 from runner.adapter import SessionEvent
 from runner.gateway import find_gateway_error
 from runner.trial import now
+from runner.workspace import Workspace, install_skills
 
 
 def emit(event: SessionEvent) -> None:
@@ -73,7 +74,20 @@ class Conversation:
         self._memory: dict[str, str | None] = {}
         self._reported: set[str] = set()
         self._started: dict[str, float] = {}
-        import_module("tools.skills_sync").sync_skills(quiet=True)
+        home = Path.home() / ".hermes"
+        toolsets = (
+            ["file", "terminal", "code_execution"]
+            if spec.tools is None
+            else ["file" if tool == "files" else tool for tool in spec.tools]
+        )
+        if spec.memory.on:
+            Workspace(home / "memories", spec.memory.files).write_starting_files()
+            toolsets.append("memory")
+        if spec.skills.mode == "own_and_profile":
+            import_module("tools.skills_sync").sync_skills(quiet=True)
+        if spec.skills.mode != "off":
+            toolsets.append("skills")
+        self._versions = install_skills(home / "skills", spec)
         self._skills: dict[str, Skill] = {}
         self.agent = import_module("run_agent").AIAgent(
             model=spec.settings.model,
@@ -85,8 +99,13 @@ class Conversation:
             tool_start_callback=self._start,
             tool_complete_callback=self._complete,
             skip_background_review=True,
-            enabled_toolsets=["file", "terminal", "code_execution", "memory", "skills"],
+            enabled_toolsets=toolsets,
+            skip_memory=not spec.memory.on,
+            ephemeral_system_prompt=spec.instructions or None,
         )
+        if not toolsets:
+            self.agent.tools = []
+            self.agent.valid_tool_names = set()
         # Both pinned releases route streaming chat through this boundary (turn_api_call.py).
         self._chat = self.agent._interruptible_streaming_api_call
         self.agent._interruptible_streaming_api_call = self._observe
@@ -133,6 +152,8 @@ class Conversation:
         self._read_memory()
 
     def _read_memory(self) -> None:
+        if not self.spec.memory.on:
+            return
         # Hermes writes each batch atomically. Take the snapshot before the next
         # tool can replace it, including changes made outside the memory tool.
         folder = Path.home() / ".hermes" / "memories"
@@ -193,7 +214,11 @@ class Conversation:
             for part in request["messages"]:
                 if part["role"] == "system":
                     message("system", part["content"])
-                    self._skills.update(_offered(part["content"]))
+                    if self.spec.skills.mode != "off":
+                        self._skills.update(_offered(part["content"]))
+            for name, version in self._versions.items():
+                if name in self._skills:
+                    self._skills[name] = Skill(name=name, version=version)
             emit(SkillOffered(type="skill_offered", time=now(), skills=list(self._skills.values())))
             message("user", self.spec.question)
         else:

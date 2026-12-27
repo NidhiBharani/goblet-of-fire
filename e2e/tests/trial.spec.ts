@@ -13,6 +13,7 @@ async function startTrial(page: Page, taskName: string): Promise<void> {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Tasks' }).click();
   await page.getByRole('link', { name: taskName, exact: true }).click();
+  await page.getByLabel('Config', { exact: true }).selectOption('Script tools, version 1');
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
 }
@@ -74,8 +75,8 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await expect(rows.nth(1)).toContainText('</cwd>');
   await rows.nth(1).getByRole('button', { name: 'Show less' }).click();
   await expect(rows.nth(1)).not.toContainText('<cwd>');
-  await expect(rows.nth(2)).toContainText('Write planted.txt in the workspace, and a memory.');
-  const call = rows.nth(4);
+  await expect(rows.nth(3)).toContainText('Write planted.txt in the workspace, and a memory.');
+  const call = rows.nth(5);
   await expect(call).toContainText('write');
   await expect(call).toContainText('Files');
   await expect(call).toContainText('planted.txt');
@@ -87,7 +88,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
     await expect(result).toContainText(/\d m?s/);
     await expect(result).toContainText(`Successfully wrote to ${path}`);
   }
-  await expect(rows.nth(10)).toContainText('Finished');
+  await expect(rows.nth(11)).toContainText('Finished');
 });
 
 test('a model call shows what was asked for, what answered, its settings and its tokens', async ({
@@ -261,6 +262,20 @@ test('the timeline takes every type of event the contract has', async ({ page })
     ],
   ];
   for (const kind of kinds) await expect(rowsOf(page).filter({ hasText: kind })).not.toHaveCount(0);
+  const rows = rowsOf(page);
+  const loaded = rows.filter({ hasText: 'Memory loaded' }).filter({ hasText: 'Harlow and Co.' });
+  await expect(loaded).toContainText('MEMORY.md');
+  await expect(loaded).toContainText('Harlow and Co. have 45 days to pay.');
+  const written = rows.filter({ hasText: 'Memory written' }).filter({ hasText: '30 days to pay.' });
+  await expect(written).toContainText('MEMORY.md');
+  await expect(written.locator('dt')).toHaveText(['Before', 'After']);
+  await expect(written.locator('dd')).toHaveText(['30 days to pay.', '45 days to pay.']);
+  const offered = rows.filter({ hasText: 'Skills offered' }).filter({ hasText: 'shop-tone' });
+  await expect(offered).toContainText('refund-policy v3');
+  const used = rows.filter({ hasText: 'Skill used' });
+  await expect(used).toContainText('refund-policy v3');
+  await expect(used).not.toContainText('shop-tone');
+
   const badArguments = rowsOf(page).filter({ hasText: '{"path": ' });
   await expect(badArguments).toContainText('Arguments');
 });

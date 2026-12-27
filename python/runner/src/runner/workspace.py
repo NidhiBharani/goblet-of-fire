@@ -4,7 +4,7 @@ import os
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-from contracts import OutputFile, StartingFile
+from contracts import OutputFile, StartingFile, TrialSpec
 
 _LARGEST_FILE = 5_000_000
 """In bytes. The output carries no content for a larger file, only its name."""
@@ -72,3 +72,15 @@ def _as_text(content: bytes | None) -> str | None:
 def _as_name(path: str) -> str:
     """The path as text. A name on disk may hold bytes that are none."""
     return os.fsencode(path).decode(errors="replace")
+
+
+def install_skills(root: Path, spec: TrialSpec) -> dict[str, str]:
+    """Install the locked profile outside the workspace, including supporting files."""
+    versions: dict[str, str] = {}
+    if spec.skills.mode != "off":
+        for skill in spec.skills.profile:
+            if skill.name in {".", ".."}:
+                raise ValueError("A skill name cannot be a path")
+            Workspace(root / skill.name, skill.files).write_starting_files()
+            versions[skill.name] = str(skill.version)
+    return versions

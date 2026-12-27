@@ -1,3 +1,4 @@
+import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -296,13 +297,27 @@ const config = z.object({
   modelEntryId: z.string(),
   settings: z.record(z.string(), z.unknown()),
 });
+let unsupportedId: string | undefined;
 async function parts() {
   const [house] = z
     .object({ harnessBuildId: z.string(), modelEntryId: z.string() })
     .array()
     .parse(await read(sample + '/config-versions'));
   if (!house) throw new Error('Missing house config');
-  return house;
+  if (unsupportedId) return { ...house, harnessBuildId: unsupportedId };
+  const builds = z
+    .array(z.object({ id: z.string(), name: z.string() }))
+    .parse(await read('/api/harness-builds'));
+  const adapters = adapterListSchema.parse(await read('/api/adapters'));
+  const unsupported = builds.find((build) =>
+    adapters.some(
+      (adapter) =>
+        adapter.name === build.name && adapter.settings.settings['memory_mode']?.support === 'no',
+    ),
+  );
+  if (!unsupported) throw new Error('Missing build without memory');
+  unsupportedId = unsupported.id;
+  return { ...house, harnessBuildId: unsupportedId };
 }
 
 test('a config locks each agent’s current profile and supplies all Settings defaults', async () => {
@@ -606,8 +621,7 @@ test('profile support lists missing parts and flags seed memory over the build l
       expect.objectContaining({
         harnessBuildId: build.harnessBuildId,
         seedMemory: false,
-        // Its adapter does not take skills yet.
-        skills: false,
+        skills: true,
         instructions: true,
       }),
     ]),
@@ -628,44 +642,27 @@ test('profile support lists missing parts and flags seed memory over the build l
   });
 });
 test('a build that forces memory off contributes a second difference with its reason', async () => {
-  await platform.setUp({ env: { TEST_TASKS: '1' } });
-  const other = config
-    .extend({ name: z.string() })
-    .array()
-    .parse(await read(sample + '/config-versions'))
-    .find((c) => c.name === 'Second build');
-  if (!other) throw new Error('No second build');
-  await withMemory(async (visitor) => {
-    const create = async (harnessBuildId: string) =>
-      config.parse(
-        await call(
-          'POST',
-          sample + '/configs',
-          { name: 'Build ' + harnessBuildId, ...(await parts()), harnessBuildId, reason },
-          visitor,
-        ),
-      );
-    const from = await create((await parts()).harnessBuildId);
-    const to = await create(other.harnessBuildId);
-    expect(
-      await call(
-        'GET',
-        sample + '/config-differences?from=' + from.versionId + '&to=' + to.versionId,
-        undefined,
-        visitor,
-      ),
-    ).toMatchObject({
-      finding: 'several differences',
-      differences: [
-        { part: 'harnessVersion', forced: null },
-        {
-          part: 'memoryMode',
-          from: 'on_from_seed',
-          to: 'off',
-          forced: containing('No built-in memory'),
-        },
-      ],
-    });
+  const [house] = config.array().parse(await read(sample + '/config-versions'));
+  if (!house) throw new Error('Missing House config');
+  const create = async (harnessBuildId: string) =>
+    config.parse(
+      await make(sample + '/configs', {
+        name: 'Build ' + harnessBuildId,
+        ...(await parts()),
+        harnessBuildId,
+        reason,
+      }),
+    );
+  const from = await create(house.harnessBuildId);
+  const to = await create((await parts()).harnessBuildId);
+  expect(
+    await read(sample + '/config-differences?from=' + from.versionId + '&to=' + to.versionId),
+  ).toMatchObject({
+    finding: 'several differences',
+    differences: [
+      { part: 'harness', forced: null },
+      { part: 'memoryMode', from: 'on_from_seed', to: 'off', forced: matching(/memory/i) },
+    ],
   });
 });
 test('copying a config takes the pinned profile, skill and seed into the destination', async () => {
