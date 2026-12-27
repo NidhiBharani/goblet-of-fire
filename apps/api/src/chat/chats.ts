@@ -49,15 +49,12 @@ export function available(state: string) {
   if (state === 'ended') fail(409, 'chat_ended', 'This chat has ended.');
   if (state === 'replying') fail(409, 'reply_going', 'A reply is already in progress.');
 }
+/** Removes what can only be a key. Other text is left alone: people chat about code and passwords. */
 export function redact(text: string) {
   return text
     .replaceAll('\0', '')
     .toWellFormed()
-    .replace(/\b(?:gof_[a-f0-9]{64}|sk-[\w-]{10,})\b/gi, '[removed]')
-    .replace(
-      /(bearer\s+|(?:password|api[_-]?key|token|secret)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi,
-      '$1[removed]',
-    );
+    .replace(/\b(?:gof_[a-f0-9]{64}|sk-[\w-]{20,})\b/gi, '[removed]');
 }
 type AppCall = { keyId: string; session?: string | undefined; message: string };
 @Injectable()

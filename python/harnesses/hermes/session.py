@@ -253,6 +253,8 @@ class Conversation:
         previous: list[dict[str, object]] = []
         if self.spec.chat_turn > 1:
             previous = TypeAdapter(list[dict[str, object]]).validate_json(history.read_bytes())
+            # Earlier replies reported their own tool calls. Repeated, they look rejected.
+            self._reported.update(str(m["tool_call_id"]) for m in previous if m["role"] == "tool")
         result = self.agent.run_conversation(self.spec.question, conversation_history=previous)
         if self.spec.chat_turn:
             history.write_text(json.dumps(result["messages"]))
