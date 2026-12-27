@@ -49,7 +49,7 @@
       "applied_by": "gateway",
       "how": "The gateway counts model calls.",
       "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/agents.mdx",
-      "reason": "OpenCode steps asks for a summary on the last step. Only the gateway enforces the limit."
+      "reason": "OpenCode asks for a summary on the last step. Only the gateway enforces the limit."
     },
     "temperature": {
       "support": "yes",

@@ -80,3 +80,22 @@ SIGTERM. The runner also kills and reaps any descendants that outlive it.
   come from global and project `AGENTS.md`. With project config disabled, use an
   explicit local path in `instructions` (`session/instruction.ts`). A saved conversation
   can be resumed, but a fresh session has no built-in memory carried from the previous one.
+
+## Checks against the canned model
+
+The real CLI returned text and visible reasoning as separate parts of the same
+reply. An unknown tool completed as `invalid` even though the requested tool
+failed. A nonzero shell exit also completed, with the exit code in
+`state.metadata.exit`. The two budget responses carried the gateway's error body
+in `error.data.responseBody`. A filtered completion produced `ContentFilterError`.
+An unreachable gateway produced `APIError` after OpenCode's own backoff.
+
+[debug skill](https://github.com/anomalyco/opencode/blob/v1.19.6/packages/opencode/src/cli/cmd/debug/skill.ts)
+listed both the built-in and the supplied skill. Capture this command in a file.
+In a pipe the CLI sometimes exited with only the first 16 KiB of its JSON written.
+Only the loaded skill appeared in the session stream.
+
+The kit's terminal command killed its OpenCode parent. The unfinished call was still
+in the harness's own `part` table. During a separate stop test, waiting for
+`tool_use` allowed a delayed file write to happen. Reading the running part while
+the CLI was quiet let the runner stop the command before the write.
