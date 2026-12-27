@@ -1016,15 +1016,30 @@
       }
     },
     "ComparedTrial": {
-      "description": "What a comparison needs to know of one trial.",
+      "description": "What a comparison needs to know of one trial. Only its result can change a verdict.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["result"],
+      "required": ["result", "cost_usd", "duration_ms", "tokens"],
       "properties": {
         "result": {
           "description": "How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.",
           "type": "string",
           "enum": ["passed", "failed", "awaiting_diagnosis", "not_scored"]
+        },
+        "cost_usd": {
+          "description": "What the agent's model calls cost, without the judge's. Null when it is not known, never zero.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "duration_ms": {
+          "description": "Its model and tool time, already without waiting in the queue or on a rate limit.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "description": "The input and output tokens of the agent's model calls. Null when they are not known, never zero.",
+          "type": ["integer", "null"],
+          "minimum": 0
         }
       }
     },
@@ -1032,7 +1047,7 @@
       "description": "The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["comparisons", "variations", "method"],
+      "required": ["comparisons", "configs", "variations", "method"],
       "properties": {
         "comparisons": {
           "description": "One for each planned comparison, in the order of the request.",
@@ -1040,6 +1055,14 @@
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/ComparisonOutcome"
+          }
+        },
+        "configs": {
+          "description": "The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/ConfigFigures"
           }
         },
         "variations": {
@@ -1608,6 +1631,158 @@
           "description": "All its trials.",
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "ConfigFigures": {
+      "description": "What one config's trials cost and took, over all the tasks and over each group of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config", "figures", "groups"],
+      "properties": {
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        },
+        "groups": {
+          "description": "The same figures for each group of tasks, in the order the request first names them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupFigures"
+          }
+        }
+      }
+    },
+    "GroupFigures": {
+      "description": "What one config's trials on one group of tasks cost and took.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "group", "figures"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        }
+      }
+    },
+    "SecondaryFigures": {
+      "description": "Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trials",
+        "cost_per_trial_usd",
+        "cost_per_passed_task_usd",
+        "median_duration_ms",
+        "tokens_per_trial"
+      ],
+      "properties": {
+        "trials": {
+          "description": "The scored trials the figures are about.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_per_trial_usd": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "cost_per_passed_task_usd": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "median_duration_ms": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "tokens_per_trial": {
+          "$ref": "#/$defs/SecondaryFigure"
+        }
+      }
+    },
+    "SecondaryFigure": {
+      "description": "A figure with its interval, or why there is none.",
+      "type": "object",
+      "required": ["state"],
+      "discriminator": {
+        "propertyName": "state"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KnownFigure"
+        },
+        {
+          "$ref": "#/$defs/MissingFigure"
+        }
+      ]
+    },
+    "KnownFigure": {
+      "description": "A figure that could be worked out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value", "interval"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "known"
+        },
+        "value": {
+          "description": "The figure, in the unit its name says.",
+          "type": "number",
+          "minimum": 0
+        },
+        "interval": {
+          "$ref": "#/$defs/FigureInterval"
+        }
+      }
+    },
+    "FigureInterval": {
+      "description": "The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level asked for. No correction applies, because these figures decide nothing.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": 0
+        },
+        "high": {
+          "description": "The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "MissingFigure": {
+      "description": "A figure that cannot be given. It is not zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "missing"
+        },
+        "reason": {
+          "description": "Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.",
+          "type": "string",
+          "enum": ["unknown", "no_scored_trial", "no_passed_trial"]
         }
       }
     },
