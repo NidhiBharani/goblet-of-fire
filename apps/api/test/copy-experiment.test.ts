@@ -9,6 +9,7 @@ import {
   madeExperimentSchema,
 } from '../src/experiments/experiment.schema.js';
 import { Database } from '../src/database/database.js';
+import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
@@ -23,7 +24,11 @@ let secondEngineer: Visitor;
 let project: string;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
+  platform = await Platform.start({
+    TEST_ACCOUNTS_PASSWORD: testPassword,
+    TEST_TASKS: '1',
+    WIDEST_NETWORK_POLICY: 'limited',
+  });
   const started = await platform.startApi();
   ({ app } = started);
   admin = new Visitor(started.origin);
@@ -247,4 +252,45 @@ test('a version to take that is not newer than one in the plan is refused, and n
     expect(answer).toMatchObject({ status: 400, body: { message } });
   }
   expect(await count()).toBe(before);
+});
+
+/** Puts other limits in force beside those there are, as the admin. */
+async function setLimits(changes: { tokensPerTrial?: number; addresses?: string[] }) {
+  const { limits } = limitsInForceSchema.parse(
+    (await admin.call('GET', '/api/experiment-limits')).body,
+  );
+  const answer = await admin.call('POST', '/api/experiment-limits', { ...limits, ...changes });
+  expect(answer.status).toBeLessThan(300);
+}
+
+async function missingIn(address: string): Promise<string[]> {
+  const { review } = await readExperiment(engineer, address);
+  return review.readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
+}
+
+test('the readiness list of a copy names what is above a limit now, and it does not start', async () => {
+  const source = await makeDraft(engineer, project, { main: ['Recall 05, second model only'] });
+  await engineer.call('POST', `${source}/start`);
+  const before = await readExperiment(engineer, source);
+
+  // Every config of setup has a budget of 200,000 tokens.
+  await setLimits({ tokensPerTrial: 150_000 });
+  try {
+    const copied = await copy(engineer, source);
+    const { plan: planned } = await readExperiment(engineer, copied);
+    const body = { name: 'Again', plan: { ...planned, hypothesis: 'It still holds.' } };
+    expect((await engineer.call('PUT', copied, body)).status).toBe(200);
+
+    const over = (config: string) =>
+      `${config}, version 1, is over a limit. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
+    expect(await missingIn(copied)).toEqual([over('House config'), over('Second model')]);
+    expect(await engineer.call('POST', `${copied}/start`)).toMatchObject({
+      status: 409,
+      body: { message: expect.stringContaining(`${over('House config')}.`) as unknown },
+    });
+    // What was locked before is not measured by a later limit.
+    expect(await readExperiment(engineer, source)).toEqual(before);
+  } finally {
+    await setLimits({ tokensPerTrial: 500_000 });
+  }
 });

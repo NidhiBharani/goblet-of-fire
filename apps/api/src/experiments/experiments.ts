@@ -14,6 +14,7 @@ import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js
 import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
+import { readTaskVersions } from '../tasks/task-versions.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import {
   LARGEST_SEED,
@@ -31,7 +32,8 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
-import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import { reviewPlan, type PlanReview } from './review-plan.js';
+import { tasksToPlan } from './settings.js';
 import { takeNewerTasks } from './take-newer-tasks.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
@@ -142,7 +144,8 @@ export class Experiments {
                 runs,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        const review = await this.review(transaction, plan, { isLocked: lock !== null });
+        return { ...rest, plan, review, lock };
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -153,39 +156,28 @@ export class Experiments {
     return readRunOrder(this.database, id);
   }
 
-  private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
-    return reviewPlan(plan, await this.readParts(database, plan));
-  }
-
-  private async readParts(
+  private async review(
     database: Prisma.TransactionClient,
-    { baselineId, compared, agentIds, tasks }: Plan,
-  ): Promise<PlanParts> {
+    plan: Plan,
+    { isLocked }: { isLocked: boolean },
+  ): Promise<PlanReview> {
+    const { baselineId, compared, agentIds } = plan;
     const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, storedTasks] = await Promise.all([
+    const [configVersions, agents, taskVersions, limits] = await Promise.all([
       readConfigVersions(database, { id: { in: configVersionIds } }),
       database.agent.findMany({
         where: { id: { in: agentIds } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
-      database.task.findMany({
-        where: { agentId: { in: agentIds } },
-        select: {
-          agentId: true,
-          versions: { select: { id: true }, orderBy: { number: 'desc' } },
-        },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
+      readTaskVersions(database, { task: { agentId: { in: agentIds } } }),
+      isLocked ? null : this.limits.read(database),
     ]);
-    const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
-    return {
+    return reviewPlan(plan, {
       configVersions,
       agents,
-      tasks: storedTasks.flatMap(({ agentId, versions }) => {
-        const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
-        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
-      }),
-    };
+      tasks: tasksToPlan(plan, taskVersions),
+      limits,
+    });
   }
 
   /**
@@ -260,7 +252,9 @@ export class Experiments {
   }
 
   private async checkReady(database: Prisma.TransactionClient, plan: Plan): Promise<void> {
-    const { ready, readiness, trialCount } = await this.review(database, plan);
+    const { ready, readiness, trialCount } = await this.review(database, plan, {
+      isLocked: false,
+    });
     const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
     const taskVersions = await database.taskVersion.findMany({
       where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
