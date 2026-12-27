@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VersionActions from './VersionActions.vue';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
@@ -311,6 +312,12 @@ function tryReply() {
           />
           <ErrorNote v-else-if="result">The judge gave no usable marks.</ErrorNote>
         </section>
+        <VersionActions
+          v-if="rubric && task.versionId"
+          :key="task.versionId"
+          :project-id
+          :version-id="task.versionId"
+        />
         <CheckFields v-show="!rubric" v-model="draft" @invalid="invalid = $event" />
         <section class="card stack">
           <h2>Review mode</h2>

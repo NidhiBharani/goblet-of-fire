@@ -56,7 +56,8 @@ test('an author writes, validates and publishes a task and starts a new version 
   page,
   browser,
 }) => {
-  const admin = await browser.newPage();
+  test.setTimeout(300000);
+  const admin = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
   await signIn(admin, 'admin');
   await expect(admin.getByRole('navigation', { name: 'Main' })).toBeVisible();
   const project: unknown = await (
@@ -74,7 +75,7 @@ test('an author writes, validates and publishes a task and starts a new version 
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const field = (name: string) => page.getByLabel(name, { exact: true });
   try {
-    for (const role of ['author', 'engineer']) {
+    for (const role of ['author', 'engineer', 'reviewer']) {
       expect(
         (
           await admin.request.post('/api/invitations', {
@@ -162,12 +163,30 @@ test('an author writes, validates and publishes a task and starts a new version 
     await button('Close').click();
     await button('Draft from version 1').click();
     await expect(field('Expected value')).toHaveValue('42');
+    await field('Human only').check();
     await field('Reason for version').fill('Restore digits');
     await button('Save version').click();
     await expect(page.getByText(/A newer version was saved/)).toBeVisible();
     await expect(page.getByRole('table').first()).toContainText('Forty-two');
     await button('Save over newer version').click();
     await expect(page.getByText(/Version 3.*Restore digits/)).toBeVisible();
+    await expect(button('Mark as ready')).toHaveCount(0);
+    await button('Run validation').click();
+    await expect(validation).toContainText('Validation · passed', { timeout: 90000 });
+    await page.getByRole('link', { name: 'Rubric', exact: true }).click();
+    await field('Reviewer').selectOption({ label: 'Reviewer' });
+    await expect(field('Reviewer').getByRole('option', { name: 'Author' })).toHaveCount(0);
+    await button('Send for review').click();
+    await expect(page.getByText('open · Reviewer')).toBeVisible();
+    await field('Reviewer').selectOption({ index: 1 });
+    await button('Change reviewer').click();
+    await expect(page.getByText('Reviewer changed.')).toBeVisible();
+    await button('Withdraw').click();
+    await expect(page.getByText('Review withdrawn.')).toBeVisible();
+    await page.getByRole('link', { name: 'Versions' }).click();
+    await field('From').selectOption({ label: 'Version 1' });
+    await expect(page.getByRole('row', { name: /^Checks/ })).toContainText('Unchanged');
+    await expect(page.getByRole('row', { name: /Judge consistency/ })).toContainText('No judge');
     await page.goto(base + '/tasks');
     await page.getByText('Import tasks', { exact: true }).click();
     await field('Choose folder').setInputFiles(
@@ -290,6 +309,32 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await button('Run validation').click();
   await button('Mark as ready').click({ timeout: 90000 });
   await expect(page.getByText(/Test the sum · not reviewed/)).toBeVisible();
+  const upload = field('Upload replies, one text file each');
+  await upload.setInputFiles(
+    ['42', 'Total 42', 'Equals 42', '42 41'].map((text, i) => ({
+      name: String(i) + '.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from(text),
+    })),
+  );
+  await expect(page.getByText(/4 collected/)).toBeVisible();
+  await expect(page.getByText('Add bad replies.')).toBeVisible();
+  await field('Upload as').selectOption({ label: 'Bad' });
+  await upload.setInputFiles({
+    name: 'bad.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('41'),
+  });
+  await button('Estimate rubric test cost').click();
+  await expect(page.getByText(/15 calls/)).toBeVisible();
+  await button('Test rubric').click();
+  await expect(page.getByText(/Marked both ways · Gives 42/)).toBeVisible({ timeout: 90000 });
+  await field('Pilot config').selectOption({ index: 1 });
+  await button('Estimate pilot cost').click();
+  await expect(page.getByText(/Estimated for 1/)).toBeVisible();
+  await button('Start pilot run').click();
+  await button('Use as good').click({ timeout: 90000 });
+  await expect(page.getByText(/6 collected/)).toBeVisible();
   await nav.getByRole('link', { name: 'Rubrics' }).click();
   await expect(page.getByRole('link', { name: 'Order total' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Mark the sum' }).click();
@@ -297,5 +342,20 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await expect(page.getByText('Checked total')).toBeVisible({ timeout: 90000 });
   await expect(page.getByText('“42”')).toBeVisible();
   await expect(page.getByText('Judge · qwen4-max')).toBeVisible();
+  await page.route('**/api/judges', async (route) => {
+    const response = await route.fetch();
+    const entries: unknown = await response.json();
+    if (!Array.isArray(entries)) throw new Error('Expected judge list');
+    await route.fulfill({
+      response,
+      json: entries.map((entry: unknown) =>
+        entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max'
+          ? { ...entry, eligible: false, realModel: 'changed-model' }
+          : entry,
+      ),
+    });
+  });
   await expect(page.getByText('Score 100 of 100 · Pass mark 90% · Passed')).toBeVisible();
+  await nav.getByRole('link', { name: 'Judge calibration' }).click();
+  await expect(page.getByText(/The real model changed/)).toBeVisible();
 });
