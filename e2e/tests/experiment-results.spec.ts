@@ -266,6 +266,26 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await tabs.getByRole('link', { name: 'Results' }).click();
   await expect(page.getByText('Official score version 2')).toBeVisible();
   await expect(page.getByText('Left out · Slow check · Check did not finish')).toBeVisible();
+  const revisions = region(page, 'Revised results');
+  await expect(revisions).toContainText('Recorded verdict · Score version 1');
+  await expect(revisions).toContainText('Revised · Score version 2');
+  await revisions.getByRole('link', { name: /Recorded trials/ }).click();
+  await expect(page).toHaveURL(/scoring=recorded/);
+  const evidence = region(page, 'Trials');
+  await expect(evidence).toContainText('Score version 1');
+  const slow = evidence.getByRole('row').filter({ hasText: 'Slow check' });
+  await expect(slow).toHaveCount(2);
+  await slow.first().getByRole('link').click();
+  await expect(page.getByText('Recorded result · Score version 1')).toBeVisible();
+  await expect(region(page, 'Outcome')).toContainText('Failed: awaiting diagnosis');
+  await page.getByRole('link', { name: 'Verdict results' }).click();
+  await revisions.getByRole('link', { name: /Revised trials/ }).click();
+  await expect(page).toHaveURL(/scoreVersion=2/);
+  await expect(evidence).toContainText('Score version 2');
+  await expect(slow).toHaveCount(0);
+  await evidence.getByRole('link', { name: 'Trial 1', exact: true }).first().click();
+  await expect(page.getByText('Trial result · Score version 2')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Task used for scoring' })).toBeVisible();
 });
 
 /** What the contract's examples of a comparison result hold, as far as it is read here. */
@@ -562,7 +582,8 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     await page.reload();
     const revision = region(page, 'Revised results');
     await expect(revision).toContainText('The check was too narrow', { timeout: 2000 });
-    await expect(revision).toContainText('Recorded verdict');
+    await expect(revision).toContainText('Recorded verdict · Score version 1');
+    await expect(revision).toContainText('Revised · Score version 1');
   }).toPass({ timeout: 60000 });
 });
 

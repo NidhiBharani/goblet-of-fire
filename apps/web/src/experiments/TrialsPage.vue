@@ -16,6 +16,11 @@ import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const route = useRoute();
 const { choice, query } = useAwaitingDiagnosis();
+const scoring = computed(() => ({
+  ...query.value,
+  scoring: route.query.scoring,
+  scoreVersion: route.query.scoreVersion,
+}));
 const path = () => '/projects/' + props.projectId + '/experiments/' + props.experimentId;
 const { data: experiment, failure } = useAnswer(path, experimentSchema);
 const parameters = computed(() => {
@@ -52,12 +57,13 @@ const rows = computed(() =>
       <div class="page-actions">
         <h2>Trials · {{ rows.length }}</h2>
         <b v-if="route.query.scoring === 'recorded'">Recorded results</b>
-        <RouterLink class="link" :to="{ query }">All trials</RouterLink>
+        <span v-if="data?.[0]?.scoreVersion">Score version {{ data[0].scoreVersion }}</span>
+        <RouterLink class="link" :to="{ query: scoring }">All trials</RouterLink>
         <RouterLink
           v-for="kind in ['passed', 'failed', 'not-scored']"
           :key="kind"
           class="link"
-          :to="{ query: { ...query, 'counts-as': kind } }"
+          :to="{ query: { ...scoring, 'counts-as': kind } }"
           >{{ kind.replace('-', ' ') }}</RouterLink
         >
       </div>
@@ -84,7 +90,7 @@ const rows = computed(() =>
                 :to="{
                   name: 'trial',
                   params: { projectId, trialId: trial.id },
-                  query: { ...query, task: trial.taskVersionId, config: trial.configVersionId },
+                  query: { ...scoring, task: trial.taskVersionId, config: trial.configVersionId },
                 }"
                 >Trial {{ trial.index }}</RouterLink
               >

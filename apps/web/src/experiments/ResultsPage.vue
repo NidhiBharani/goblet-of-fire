@@ -5,7 +5,7 @@ import ListDetail from '../ui/ListDetail.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
-import { computed, ref } from 'vue';
+import { computed, ref, provide } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ComparisonAxis from './ComparisonAxis.vue';
 import ExploratoryComparison from './ExploratoryComparison.vue';
@@ -55,9 +55,19 @@ const outcome = computed(
     shown.value?.comparisons.find(({ config }) => config === route.query.config) ??
     shown.value?.comparisons[0],
 );
-const original = computed(() =>
-  workedOut.value?.countedAsFailures.comparisons.find((c) => c.config === outcome.value?.config),
-);
+const recorded = computed(() => {
+  const result = workedOut.value;
+  if (!result) return [];
+  const versions = [{ number: 1, forms: result }];
+  if (result.recordedAtScore && result.scoreVersion)
+    versions.push({ number: result.scoreVersion, forms: { ...result, ...result.recordedAtScore } });
+  return versions.flatMap(({ number, forms }) => {
+    const comparison = forms.countedAsFailures.comparisons.find(
+      (c) => c.config === outcome.value?.config,
+    );
+    return comparison ? [{ number, comparison }] : [];
+  });
+});
 const leftOut = computed(() => {
   const recorded = current.value?.countedAsFailures.comparisons.find(
     ({ config }) => config === outcome.value?.config,
@@ -77,6 +87,10 @@ const pair = computed(() => {
   });
   return parsed.success ? parsed.data : undefined;
 });
+provide(
+  'comparisonScore',
+  computed(() => (pair.value ? undefined : String(workedOut.value?.scoreVersion ?? 1))),
+);
 const first = ref<string>();
 const second = ref<string>();
 const fromConfig = computed(
@@ -127,41 +141,49 @@ function nameOf(config: string): string {
     />
     <template v-else-if="workedOut && shown && outcome">
       <AwaitingDiagnosisFilter :count="current?.awaitingDiagnosis ?? 0" link-trials />
-      <section class="card stack" aria-label="Revised results" v-if="workedOut.revised && original">
-        <h2>Revised results</h2>
+      <section v-if="workedOut.revised" class="card stack" aria-label="Revised results">
+        <h2>Revised results · {{ nameOf(outcome.config) }}</h2>
         <p>
           {{ workedOut.revised.why }} ·
           {{ workedOut.revised.at ? showMoment(workedOut.revised.at) : 'Time not recorded' }}
         </p>
         <div class="page-actions">
-          <b>Recorded verdict</b><VerdictBadge :verdict="original.verdict" />
-          <TrialsLink
-            :filters="{
-              scoring: 'recorded',
-              pair: [experiment.plan.baselineId, original.config].join(','),
-              main: 'true',
-              'awaiting-diagnosis': undefined,
-            }"
-            >{{
-              original.main_tasks
-                ? showPoints(original.main_tasks.points) + ' points'
-                : 'Recorded trials'
-            }}</TrialsLink
-          >
-          <b>Revised · {{ nameOf(outcome.config) }}</b
-          ><VerdictBadge :verdict="outcome.verdict" />
-          <TrialsLink
-            :filters="{
-              pair: [experiment.plan.baselineId, outcome.config].join(','),
-              main: 'true',
-            }"
-            >{{
-              outcome.main_tasks
-                ? showPoints(outcome.main_tasks.points) + ' points'
-                : 'Revised trials'
-            }}</TrialsLink
-          >
+          <div v-for="{ number, comparison } in recorded" :key="number" class="stack">
+            <b>Recorded verdict · Score version {{ number }}</b>
+            <VerdictBadge :verdict="comparison.verdict" />
+            <TrialsLink
+              :filters="{
+                scoring: 'recorded',
+                scoreVersion: String(number),
+                pair: [experiment.plan.baselineId, comparison.config].join(','),
+                main: 'true',
+                'awaiting-diagnosis': undefined,
+              }"
+            >
+              {{
+                comparison.main_tasks
+                  ? showPoints(comparison.main_tasks.points) + ' points · '
+                  : ''
+              }}Recorded trials
+            </TrialsLink>
+          </div>
+          <div class="stack">
+            <b>Revised · Score version {{ workedOut.scoreVersion ?? 1 }}</b>
+            <VerdictBadge :verdict="outcome.verdict" />
+            <TrialsLink
+              :filters="{
+                scoring: 'current',
+                pair: [experiment.plan.baselineId, outcome.config].join(','),
+                main: 'true',
+              }"
+            >
+              {{
+                outcome.main_tasks ? showPoints(outcome.main_tasks.points) + ' points · ' : ''
+              }}Revised trials
+            </TrialsLink>
+          </div>
         </div>
+        <p class="muted">Recorded verdicts count trials awaiting diagnosis as failures.</p>
       </section>
       <section class="card stack">
         <strong>Official score version {{ workedOut.scoreVersion ?? 1 }}</strong>
