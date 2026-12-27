@@ -1,0 +1,1 @@
+Write day.csv with header start,end,event using HH:MM and LF after every row. Schedule briefing at 09:00 for 45 minutes and review at 11:00 for one hour. Between them fit travel (50 minutes) then break (25 minutes). Use the lowercase event names given and chronological order.

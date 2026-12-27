@@ -12,6 +12,7 @@ export async function prepareSampleProject(
   database: Prisma.TransactionClient,
   adminId: string,
   harnessesFolder: string,
+  singleTask = true,
 ): Promise<{ id: string }> {
   // Nothing makes a config before setup does, so the first one is the sample project's.
   const first = await database.config.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
@@ -20,15 +21,16 @@ export async function prepareSampleProject(
     for (const project of previous) await addStarters(database, project.id, adminId);
     return { id: first.projectId };
   }
-  return createProjectToRun(database, 'Sample project', adminId, harnessesFolder);
+  return createProjectToRun(database, 'Sample project', adminId, harnessesFolder, singleTask);
 }
 
-/** Makes a project that holds one config, and one agent with one task, so there is something to run. */
+/** The single-task fixture keeps earlier tests independent of the sample catalogue. */
 export async function createProjectToRun(
   database: Prisma.TransactionClient,
   name: string,
   adminId: string,
   harnessesFolder: string,
+  singleTask = true,
 ): Promise<{ id: string }> {
   const { name: harness, version } = readFirstHarness(harnessesFolder).manifest;
   const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
@@ -54,6 +56,7 @@ export async function createProjectToRun(
       tokenBudget: 200_000,
     },
   });
+  if (!singleTask) return project;
   const agent = await database.agent.findFirstOrThrow({
     where: { projectId: project.id, name: 'File analyst' },
   });

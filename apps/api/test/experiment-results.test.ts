@@ -1,6 +1,8 @@
+import { configVersionSchema } from '../src/configs/config.schema.js';
 import { failuresSchema } from '../src/trials/failures.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { setTimeout } from 'node:timers/promises';
+import { replayExport } from './replay-export.js';
 import type { ComparisonOutcome } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -102,6 +104,17 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     analysis: { minimumDifference: 30 },
   });
   expect(await listed(address)).toMatchObject({ state: 'running', verdicts: [], endedAt: null });
+  const runs = '/api/projects/' + platform.project + '/runs';
+  const get = async (path: string) => (await platform.admin.call('GET', path)).body;
+  expect(await get(runs)).toMatchObject({
+    runs: Array.from({ length: 3 }, () => ({
+      state: 'running',
+      passRate: null,
+      verdict: null,
+      byTask: [],
+    })),
+  });
+  expect((await platform.admin.call('POST', address + '/report/publish')).status).toBe(409);
   // Nothing about results is given while it runs.
   expect((await platform.admin.call('GET', `${address}/results`)).body).toEqual({
     state: 'trials not ended',
@@ -109,6 +122,129 @@ test('a completed experiment has a verdict for each planned comparison, with awa
 
   const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
   const { plan, state } = await readExperiment(platform.admin, address);
+  const file = await replayExport(await get(address + '/export?format=json'));
+  expect(file.countedAsFailures).toEqual(countedAsFailures);
+  expect(file.leftOut).toEqual(leftOut);
+  expect(file.trials).toHaveLength(33);
+  expect(file.configs).toHaveLength(3);
+  expect(file.trials.every((t) => t.scores.length === 1)).toBe(true);
+  const report = address + '/report';
+  expect(await get(report)).toMatchObject({
+    state: 'draft',
+    n: { mainTasks: 11, trials: 33 },
+    comparison: countedAsFailures,
+    setup: plan,
+    hypothesis: plan.hypothesis,
+  });
+  expect((await platform.engineer.call('GET', report)).status).toBe(404);
+  const chosenTrialIds = experimentTrialsSchema
+    .parse(await get(address + '/trials'))
+    .slice(0, 2)
+    .map((t) => t.id);
+  const text = {
+    recommendation: 'Use the second model',
+    conclusion: 'More tasks passed.',
+    notes: 'Check diagnosis.',
+    chosenTrialIds,
+  };
+  expect((await platform.engineer.call('PUT', report, text)).status).toBe(403);
+  expect((await platform.admin.call('PUT', report, { ...text, limitations: [] })).status).toBe(400);
+  expect((await platform.admin.call('POST', report + '/publish')).status).toBe(409);
+  expect((await platform.admin.call('PUT', report, text)).status).toBe(200);
+  const first = (await platform.admin.call('POST', report + '/publish')).body;
+  expect(first).toMatchObject({
+    ...text,
+    number: 1,
+    state: 'published',
+    comparison: countedAsFailures,
+  });
+  expect((await platform.engineer.call('GET', report)).body).toEqual(first);
+  const parsed = z
+    .object({
+      resultsByAgent: z.array(z.unknown()),
+      chosenTrials: z.array(z.unknown()),
+      limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
+    })
+    .parse(first);
+  expect(parsed.resultsByAgent).toHaveLength(3);
+  expect(parsed.chosenTrials).toHaveLength(2);
+  expect(parsed.limitations.slice(0, 6)).toEqual(
+    [
+      'few_tasks',
+      'tasks_not_reviewed',
+      'trials_not_scored',
+      'earlier_attempts',
+      'tasks_used_before',
+      'judge_family_under_test',
+    ].map((code) => ({ code, limits: code === 'tasks_not_reviewed' })),
+  );
+  expect(await get(report + '/versions/1?awaiting-diagnosis=left-out')).toMatchObject({
+    comparison: leftOut,
+  });
+  await platform.admin.call('PUT', report, { ...text, notes: 'Updated' });
+  expect((await platform.admin.call('POST', report + '/publish')).body).toMatchObject({
+    number: 2,
+    notes: 'Updated',
+  });
+  expect(await get(report + '/versions/1')).toEqual(first);
+  const row = z.object({
+    id: z.string(),
+    number: z.number(),
+    configVersion: z.object({
+      versionId: z.string(),
+      configId: z.string(),
+      modelEntryId: z.string(),
+      harnessBuildId: z.string(),
+    }),
+    taskVersions: z.array(z.object({ taskId: z.string() })),
+  });
+  const history = z.object({ runs: z.array(row) }).parse(await get(runs));
+  const [a, b, c] = history.runs.reverse();
+  if (!a || !b || !c) throw new Error('Missing runs');
+  expect([a.number, b.number, c.number]).toEqual([1, 2, 3]);
+  for (const [key, value] of Object.entries({
+    config: a.configVersion.configId,
+    'config-version': a.configVersion.versionId,
+    model: a.configVersion.modelEntryId,
+    harness: a.configVersion.harnessBuildId,
+  })) {
+    const found = z.object({ runs: z.array(row) }).parse(await get(runs + '?' + key + '=' + value));
+    expect(found.runs).toContainEqual(a);
+  }
+  expect(await get(runs + '/' + b.id)).toMatchObject({
+    verdict: 'better',
+    passRate: { value: 10 / 11 },
+    taskSetVersionId: plan.taskSetVersionId,
+    harnessBuild: { id: b.configVersion.harnessBuildId },
+  });
+  const comparison = runs + '/compare?a=' + a.id + '&b=' + b.id;
+  expect(await get(comparison)).toMatchObject({
+    planned: true,
+    verdict: 'better',
+    oneThingChanged: true,
+  });
+  expect(await get(comparison + '&awaiting-diagnosis=left-out')).toMatchObject({
+    verdict: 'no_verdict',
+  });
+  const movement = z
+    .object({ taskChanges: z.array(z.object({ change: z.number() })) })
+    .parse(await get(comparison));
+  expect(movement.taskChanges.map((t) => t.change)).toEqual([...Array<number>(10).fill(1), 0]);
+  expect(await get(runs + '/compare?a=' + b.id + '&b=' + c.id)).toMatchObject({
+    planned: false,
+    verdict: 'no_verdict',
+    oneThingChanged: false,
+  });
+  const root = '/api/projects/' + platform.project;
+  for (const [path, count] of [
+    ['tasks/' + (a.taskVersions[0]?.taskId ?? ''), 3],
+    ['configs/' + a.configVersion.configId, 1],
+  ] as const) {
+    const versions = z
+      .array(z.object({ runs: z.array(z.object({ runId: z.string() })) }))
+      .parse(await get(root + '/' + path + '/versions'));
+    expect(versions.flatMap((v) => v.runs)).toHaveLength(count);
+  }
   expect(state).toBe('completed');
   expect(await listed(address)).toMatchObject({
     leftOut: false,
@@ -264,6 +400,17 @@ test('a config that passes less is worse, and one that passes the same is inconc
     verdict: 'inconclusive',
     main_tasks: { interval: { level: 0.9, low: -0.3, high: 0.3 }, largest_hidden_gap: 0.3 },
   });
+  const draft = z
+    .object({
+      findings: z.array(z.object({ words: z.string() })),
+      overrides: z.array(z.object({ setting: z.string(), default: z.string() })),
+      limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
+    })
+    .parse((await platform.admin.call('GET', address + '/report')).body);
+  expect(draft.findings[1]?.words).toContain('more independent main tasks');
+  expect(draft.overrides).toContainEqual({ setting: 'confidenceLevel', default: '95%' });
+  for (const code of ['earlier_attempts', 'tasks_used_before', 'looser_analysis'])
+    expect(draft.limitations).toContainEqual({ code, limits: true });
   // No trial awaits a diagnosis, so there is nothing to leave out.
   expect(awaitingDiagnosis).toBe(0);
   expect(leftOut).toEqual(countedAsFailures);
@@ -450,11 +597,25 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
     let address: string;
     try {
       address = await start({ main: ['Recall 01, second model only'] });
+      await platform.admin.call('POST', address + '/pause');
+      const runs = '/api/projects/' + platform.project + '/runs';
+      expect(
+        z
+          .object({ runs: z.array(z.unknown()) })
+          .parse((await platform.admin.call('GET', runs)).body).runs[0],
+      ).toMatchObject({ state: 'paused', passRate: null, verdict: null });
       expect((await platform.admin.call('POST', `${address}/cancel`)).status).toBe(200);
     } finally {
       await platform.compose('unpause', 'orchestrator');
     }
     const { countedAsFailures, leftOut } = await waitForResults(address);
+    expect(
+      z
+        .object({ runs: z.array(z.unknown()) })
+        .parse(
+          (await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body,
+        ).runs[0],
+    ).toMatchObject({ verdict: 'no_verdict' });
     expect(await listed(address)).toMatchObject({ state: 'cancelled', verdicts: [] });
     for (const form of [countedAsFailures, leftOut]) {
       expect(form.comparisons[0]).toMatchObject({
@@ -555,6 +716,25 @@ test('missing rates, no passed trial and an incomplete spend have distinct answe
   });
   const unknown = await start({ main: ['Missing price'] });
   await waitForResults(unknown);
+  const runs = z
+    .object({ runs: z.array(z.object({ id: z.string() })) })
+    .parse((await platform.admin.call('GET', '/api/projects/' + platform.project + '/runs')).body);
+  expect(
+    (
+      await platform.admin.call(
+        'GET',
+        '/api/projects/' + platform.project + '/runs/' + (runs.runs[0]?.id ?? ''),
+      )
+    ).body,
+  ).toMatchObject({ costPerTrial: null });
+  const report = z
+    .object({
+      findings: z.array(z.object({ words: z.string() })),
+      limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })),
+    })
+    .parse((await platform.admin.call('GET', unknown + '/report')).body);
+  expect(report.findings[0]?.words).toContain('No verdict');
+  expect(report.limitations).toContainEqual({ code: 'few_tasks', limits: true });
   expect(await listed(unknown)).toMatchObject({ costUsd: null });
   const row = costAndLatency(await waitForResults(unknown), 'countedAsFailures')[0];
   for (const figure of [row?.cost_per_trial_usd, row?.cost_per_passed_task_usd])
@@ -582,11 +762,24 @@ test('a repeat of a completed experiment reaches the same verdicts with a fresh 
 });
 
 test('review counts saved replies and saving leaves trial scores, results and recorded verdicts intact', async () => {
-  const address = await start({ main: ['Order total'] });
+  const address = await makeDraft(
+    platform.admin,
+    platform.project,
+    { main: ['Order total'] },
+    '=Sum, "total"\nsecond line',
+  );
+  expect((await platform.admin.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
   const results = await waitForResults(address);
   const root = '/api/projects/' + platform.project + '/';
   const read = async (path: string) => (await platform.admin.call('GET', path)).body;
+  const csv = z.string().parse(await read(address + '/export?format=csv'));
+  expect(csv.split(`"'=Sum, ""total""\nsecond line",`)).toHaveLength(3);
+  expect(csv).not.toContain('"=Sum');
   const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+  for (const trial of trials) expect(csv).toContain(trial.id);
+  expect(csv).toContain('configVersionId');
+  expect(csv).toContain('judgeCostUsd');
+  expect(csv).toContain('scores');
   const evidence = () => Promise.all(trials.map(({ id }) => platform.readTrial(id)));
   const before = await evidence();
   const { plan } = await readExperiment(platform.admin, address);
@@ -630,6 +823,27 @@ test('review counts saved replies and saving leaves trial scores, results and re
       trail.entries.some((e) => e.usedBy.runs.some((r) => address.endsWith(r.experimentId))),
     ).toBe(true);
   }
+  const history = z
+    .object({
+      runs: z.array(z.object({ id: z.string(), experiment: z.object({ id: z.string() }) })),
+    })
+    .parse(await read(root + 'runs?config-version=' + compared));
+  const run = history.runs.find((r) => address.endsWith(r.experiment.id));
+  if (!run) throw new Error('No run');
+  const detail = root + 'runs/' + run.id;
+  const original = await read(detail);
+  const version = configVersionSchema.parse(await read(root + 'config-versions/' + compared));
+  expect(
+    (
+      await platform.admin.call('POST', root + 'configs/' + config.configId + '/versions', {
+        configVersionId: compared,
+        harnessBuildId: version.harnessBuildId,
+        modelEntryId: version.modelEntryId,
+        settings: { ...version.settings, stepBudget: version.settings.stepBudget + 1 },
+        reason: 'More steps',
+      })
+    ).status,
+  ).toBe(201);
   const draft = z
     .object({ id: z.string(), content: z.record(z.string(), z.json()) })
     .parse(
@@ -638,7 +852,7 @@ test('review counts saved replies and saving leaves trial scores, results and re
   const path = root + 'drafts/' + draft.id;
   await platform.admin.call('PUT', path, {
     ...draft.content,
-    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^42$' }],
+    checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^impossible total$' }],
   });
   expect(await read(path + '/review')).toMatchObject({
     effect: { kind: 'rescore', savedReplies: trials.length, free: true },
@@ -651,6 +865,9 @@ test('review counts saved replies and saving leaves trial scores, results and re
       })
     ).status,
   ).toBe(201);
+  expect(original).toMatchObject({ passRate: { value: 1 } });
+  expect(await read(detail + '?scoring=current')).toMatchObject({ passRate: { value: 0 } });
+  expect(await read(detail + '?scoring=original')).toEqual(original);
   expect(await evidence()).toEqual(before);
   expect(await readResults(address)).toEqual(results);
 });
@@ -713,6 +930,37 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   });
   expect(current.countedAsFailures).toEqual(original.countedAsFailures);
   expect(current.revised?.awaitingDiagnosis).toBe(1);
+  const exported = (await admin.call('GET', address + '/export?format=json')).body;
+  const snapshot = z
+    .object({
+      scoreVersion: z.literal(1),
+      trials: z.array(z.object({ id: z.string(), result: z.string(), compared: z.unknown() })),
+    })
+    .parse(exported);
+  expect(snapshot.trials.find((t) => t.id === trial.id)).toMatchObject({
+    result: 'not_scored_task_fault',
+    compared: { result: 'not_scored' },
+  });
+  expect(exported).toMatchObject({
+    recorded: { countedAsFailures: original.countedAsFailures },
+    countedAsFailures: current.revised?.countedAsFailures,
+    leftOut: current.revised?.leftOut,
+  });
+  await replayExport(exported);
+  const run = z
+    .object({ runs: z.array(z.object({ number: z.number(), id: z.string() })) })
+    .parse((await admin.call('GET', root + '/runs?config-version=' + trial.configVersionId)).body)
+    .runs.find((r) => r.number === trial.runNumber);
+  if (!run) throw new Error('Missing diagnosed run');
+  const detail = root + '/runs/' + run.id;
+  for (const scoring of ['current', 'original']) {
+    const row = z
+      .object({ byTask: z.array(z.object({ taskId: z.string(), passRate: z.unknown() })) })
+      .parse((await admin.call('GET', detail + '?scoring=' + scoring)).body);
+    const rate = row.byTask.find((t) => t.taskId === trial.taskId)?.passRate;
+    if (scoring === 'original') expect(rate).toMatchObject({ value: 0 });
+    else expect(rate).toBeNull();
+  }
   expect(current.revised?.countedAsFailures.method.seed).toBe(7);
   expect(await list('counts-as=not-scored')).toHaveLength(1);
   expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(0);
@@ -905,6 +1153,12 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     ).status,
   ).toBe(201);
   expect((await platform.readTrial(first.id)).result).toBe('not_scored_task_fault');
+  await waitFor('diagnosis on score version 1', async () => {
+    const r = await readResults(address);
+    return r.state === 'worked out' && r.revised?.why === 'Check needs correction'
+      ? true
+      : undefined;
+  });
   const task = root + '/tasks/' + first.taskId;
   const draft = z.object({ content: z.record(z.string(), z.json()) }).parse(
     (
@@ -943,6 +1197,12 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     return data[1]?.state === 'completed' ? true : undefined;
   });
   expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  const exported = (await admin.call('GET', address + '/export?format=json')).body;
+  expect(exported).toMatchObject({
+    scoreVersion: 2,
+    trials: rows.map(() => ({ result: 'passed', compared: { result: 'passed' } })),
+  });
+  await replayExport(exported);
   for (const [i, row] of rows.entries()) {
     const changed = await platform.readTrial(row.id);
     expect(changed.result).toBe('passed');

@@ -60,6 +60,8 @@ const replies = z.strictObject({
 });
 
 const script = replies.extend({
+  /** Select a script without putting a test marker in a shipped question. */
+  when_user_contains: z.array(z.string().min(1)).nonempty().optional(),
   when_system_contains: z.object({ text: z.string(), then: replies }).optional(),
   forbidden_tools: z.array(z.string()).optional(),
   /** What the models named here say instead. Every other model gets the replies above. */
