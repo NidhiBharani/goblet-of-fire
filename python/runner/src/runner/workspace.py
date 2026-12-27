@@ -29,12 +29,17 @@ class Workspace:
         """Files that are new or differ from the starting files."""
         changed: list[OutputFile] = []
         room = _LARGEST_OUTPUT
-        for path, content in self._read():
+        for path, content, size in self._read():
             if content is not None and content == self._starting.get(path):
                 continue
             carried = content if content is not None and len(content) <= room else None
             room -= len(carried or b"")
-            changed.append(OutputFile(path=_as_name(path), content=_as_text(carried)))
+            text = _as_text(carried)
+            file = OutputFile(path=_as_name(path), content=text)
+            if text is None:
+                file.size = size
+                file.omitted = "too_large" if carried is None else "not_text"
+            changed.append(file)
         return changed
 
     def removed_files(self) -> list[str]:
@@ -42,14 +47,14 @@ class Workspace:
         left = set(self._paths())
         return [path for path in self._starting if path not in left]
 
-    def _read(self) -> Iterator[tuple[str, bytes | None]]:
+    def _read(self) -> Iterator[tuple[str, bytes | None, int | None]]:
         for path in self._paths():
             file = self._root / path
             try:
-                too_large = file.stat().st_size > _LARGEST_FILE
-                yield path, None if too_large else file.read_bytes()
+                size = file.stat().st_size
+                yield path, None if size > _LARGEST_FILE else file.read_bytes(), size
             except OSError:
-                yield path, None
+                yield path, None, None
 
     def _paths(self) -> list[str]:
         """Every regular file, links to one inside the workspace included."""

@@ -1,3 +1,4 @@
+import { InspectionController } from './inspection.controller.js';
 import { CrossCheckController } from './cross-check.controller.js';
 import { FailuresController } from './failures.controller.js';
 import { RubricController } from '../reviews/rubric.controller.js';
@@ -13,6 +14,7 @@ import { Trials } from './trials.js';
 @Module({
   controllers: [
     TrialsController,
+    InspectionController,
     FailuresController,
     CrossCheckController,
     RubricController,

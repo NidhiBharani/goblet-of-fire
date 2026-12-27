@@ -693,8 +693,18 @@ describe('with small limits', () => {
     const { output } = lastAttempt(trial);
     expect(output).toMatchObject({ finalAnswer: null, removedFiles: [] });
     // Each part is 10 MB, too large to carry, so it is only named.
-    expect(output?.changedFiles).toContainEqual({ path: 'part-1', content: null });
-    expect(output?.changedFiles).toContainEqual({ path: 'part-2', content: null });
+    expect(output?.changedFiles).toContainEqual({
+      path: 'part-1',
+      content: null,
+      size: 10000000,
+      omitted: 'too_large',
+    });
+    expect(output?.changedFiles).toContainEqual({
+      path: 'part-2',
+      content: null,
+      size: 10000000,
+      omitted: 'too_large',
+    });
     await platform.waitUntilClean();
   });
 
@@ -708,13 +718,50 @@ describe('with small limits', () => {
     expect(lastAttempt(trial).output).toEqual({
       finalAnswer: 'I will change the files first.',
       changedFiles: [
-        { path: 'binary.dat', content: null },
+        { path: 'binary.dat', content: null, size: 1, omitted: 'not_text' },
         { path: 'changed.txt', content: 'after\n' },
         { path: 'folder/new.txt', content: 'new\n' },
         { path: 'hard-link.txt', content: 'new\n' },
         { path: 'link.txt', content: 'after\n' },
       ],
       removedFiles: ['removed.txt'],
+    });
+    const files = await platform.admin.call(
+      'GET',
+      '/api/projects/' + platform.project + '/trials/' + trial.id + '/files',
+    );
+    const expectedFiles: unknown = expect.arrayContaining([
+      expect.objectContaining({
+        path: 'binary.dat',
+        change: 'changed',
+        before: 'plain text',
+        sizeBefore: 10,
+        sizeAfter: 1,
+        after: null,
+        omitted: 'not_text',
+      }),
+      expect.objectContaining({
+        path: 'changed.txt',
+        change: 'changed',
+        before: 'before\n',
+        after: 'after\n',
+      }),
+      expect.objectContaining({
+        path: 'folder/new.txt',
+        change: 'created',
+        before: null,
+        after: 'new\n',
+      }),
+      expect.objectContaining({
+        path: 'removed.txt',
+        change: 'deleted',
+        before: 'removed\n',
+        after: null,
+      }),
+    ]);
+    expect(files.body).toMatchObject({
+      leftOutBy: null,
+      files: expectedFiles,
     });
     // It is still graded, on the workspace as it was left.
     expect(trial.checkResults).toMatchObject([
