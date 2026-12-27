@@ -23,7 +23,7 @@ The owner set a 24-hour limit for milestones 2 to 8. It changes steps 3 to 5 for
 ## Milestones
 
 1. One trial end to end.
-2. Experiments: plan, queue, trials, limits, retries, verdict.
+2. Experiments. Drafts, presets, config versions, sample size and cost estimates lead to a locked plan. The queue rotates between experiments, records shuffled trials and events, respects limits, retries faults and resumes after interruptions. Results show planned verdicts in both awaiting-diagnosis forms, exploratory pairs, groups, task changes, trials, traces and spend. Validity shows statistical calibration and repeat previews. The list supports search and duplication. See the [feature and browser coverage for #52](milestone-2.md).
 3. Models, adapters, capability map, both real harnesses, creating and editing configs.
 4. Tasks, the unit-test check, rubrics, judge calibration, task review.
 5. Versions, trail, run history, reports, export, failure analysis.
@@ -42,6 +42,8 @@ Tests of behaviour live only at these four seams.
 
 Recorded exceptions, for what no seam can show yet:
 
+- The config change flow in `e2e/tests/experiment-settings.spec.ts` presents a model entry as retired on a later read so the browser can show an unavailable selection without retiring a model shared by the other journeys.
+
 - "a saved version is never changed or removed, not even in the database" (`apps/api/test/trials.test.ts`) tries the change on PostgreSQL itself. No route changes or removes a version, so no request can show that the database refuses it.
 - "trials queued together each run and end under their own terms" (`apps/api/test/orchestrator.test.ts`) empties the terms of one trial on PostgreSQL itself, to make a trial from before trials had terms. Every route that makes a trial gives it terms, so no request can make one. What the trial then does is read through the API.
 - "a trial read while it is graded shows its state and its result of one moment" (`apps/api/test/orchestrator.test.ts`) takes locks on PostgreSQL itself, on the trial's row and on the table of attempts, so that the grade is saved after a read has found the trial and before it comes to the attempts. No request can hold another one open, and without the locks only luck would bring the two together. The test writes nothing: the orchestrator saves the grade, and what the read shows comes through the API. It counts on the orchestrator writing the attempt before the trial, and on the read coming to the trial before its attempts. When either order changes, the test fails.
@@ -59,7 +61,7 @@ Checks that are not tests of behaviour are allowed beside the seams, and each ki
 - Contract checks hold the generated types to the schema's examples: `packages/contracts/test/contracts.test.ts` and `python/contracts/tests/test_contracts.py`.
 - Test equipment is tested where a fault in it would hide a fault in the product: `python/adapter_kit/tests/test_contract.py` (the kit's own `check()`) and `apps/canned-model/test/smoke.test.ts`.
 - Platform checks run against the whole platform but open no browser, because what they show is outside every interface: `e2e/tests/runner-images.spec.ts`, `e2e/tests/left-behind.spec.ts` and "the trials left nothing behind" in `e2e/clean-clone/first-start.spec.ts`.
-- Platform checks of what an interruption keeps read everything through the API, but kill, stop and rebuild the platform, which no interface does: `apps/api/test/interrupted.test.ts`. An experiment carries on after its orchestrator is killed; the stack is stopped and started with its volumes kept; its images are rebuilt and the migrations run again. What must read the same afterwards is one list there, `KEPT`. A ticket that stores something more for an experiment adds it to that list.
+- Platform checks of what an interruption keeps read everything through the API, but kill, stop and rebuild the platform, which no interface does: `apps/api/test/interrupted.test.ts`. An experiment carries on after its orchestrator is killed; the stack is stopped and started with its volumes kept; its images are rebuilt and the migrations run again. What must read the same afterwards is one list there, `KEPT`. It includes both stored verdict forms with their method and seed, statistical calibration, run order, events and every version of the experiment limits. A ticket that stores something more for an experiment adds it to that list.
 
 ## Spending
 
