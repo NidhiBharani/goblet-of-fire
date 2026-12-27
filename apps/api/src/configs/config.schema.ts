@@ -12,6 +12,14 @@ export const configSettingsSchema = z.strictObject({
 });
 export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 
+export const settingNames: Record<keyof ConfigSettings, string> = {
+  temperature: 'Temperature',
+  thinkingEffort: 'Thinking effort',
+  maxOutputTokens: 'Max output tokens',
+  stepBudget: 'Step budget',
+  tokenBudget: 'Token budget',
+};
+
 const configSummarySchema = z.object({
   versionId: z.string(),
   name: z.string(),
@@ -32,3 +40,6 @@ export const configVersionSchema = configSummarySchema.extend({
   settings: configSettingsSchema,
 });
 export type ConfigVersionAnswer = z.infer<typeof configVersionSchema>;
+
+/** What `GET /api/projects/:projectId/config-versions` answers: every version, newest first. */
+export const configVersionListSchema = z.array(configVersionSchema);

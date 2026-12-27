@@ -1,0 +1,93 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { readConfigVersions } from '../configs/config-versions.js';
+import { Database } from '../database/database.js';
+import { isId } from '../is-id.js';
+import type {
+  Draft,
+  ExperimentAnswer,
+  ExperimentSummary,
+  NewExperiment,
+} from './experiment.schema.js';
+import { checkPlan } from './check-plan.js';
+import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { reviewPlan, type PlanParts } from './review-plan.js';
+
+const summary = {
+  id: true,
+  name: true,
+  state: true,
+  owner: { select: { id: true, name: true } },
+} as const;
+
+@Injectable()
+export class Experiments {
+  constructor(@Inject(Database) private readonly database: Database) {}
+
+  async list(projectId: string): Promise<ExperimentSummary[]> {
+    return this.database.experiment.findMany({
+      where: { projectId },
+      select: summary,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+  }
+
+  /** Makes a draft, which costs nothing. */
+  async create(
+    projectId: string,
+    { name }: NewExperiment,
+    ownerId: string,
+  ): Promise<{ id: string }> {
+    return this.database.experiment.create({
+      data: { projectId, name, ownerId, plan: emptyPlan },
+      select: { id: true },
+    });
+  }
+
+  async read(projectId: string, id: string): Promise<ExperimentAnswer> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { ...summary, plan: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    const plan = planSchema.parse(experiment.plan);
+    return { ...experiment, plan, review: reviewPlan(plan, await this.readParts(plan)) };
+  }
+
+  private async readParts({ baselineId, compared, agentIds, tasks }: Plan): Promise<PlanParts> {
+    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
+    const [configVersions, agents, taskVersions] = await Promise.all([
+      readConfigVersions(this.database, { id: { in: configVersionIds } }),
+      this.database.agent.findMany({
+        where: { id: { in: agentIds } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+      this.database.taskVersion.findMany({
+        where: { id: { in: tasks.map(({ taskVersionId }) => taskVersionId) } },
+        select: { id: true, task: { select: { agentId: true } } },
+      }),
+    ]);
+    return {
+      configVersions,
+      agents,
+      tasks: taskVersions.map(({ id, task }) => ({ versionId: id, agent: { id: task.agentId } })),
+    };
+  }
+
+  /** Puts a new name and plan in place of a draft's own. */
+  async save(projectId: string, id: string, { name, plan }: Draft): Promise<ExperimentAnswer> {
+    if (!isId(id)) throw noSuchExperiment();
+    await checkPlan(this.database, projectId, plan);
+    const { count } = await this.database.experiment.updateMany({
+      where: { id, projectId, state: 'draft' },
+      data: { name, plan },
+    });
+    if (count === 0) throw noSuchExperiment();
+    return this.read(projectId, id);
+  }
+}
+
+function noSuchExperiment(): NotFoundException {
+  return new NotFoundException('This project has no such experiment.');
+}
