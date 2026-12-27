@@ -17,6 +17,7 @@
     "./permissions": "./src/access/permissions.ts",
     "./plan": "./src/experiments/plan.ts",
     "./plan-review": "./src/experiments/review-plan.ts",
+    "./plan-settings": "./src/experiments/settings.ts",
     "./status": "./src/status/status.schema.ts",
     "./task": "./src/tasks/task.schema.ts",
     "./trial": "./src/trials/trial.schema.ts"

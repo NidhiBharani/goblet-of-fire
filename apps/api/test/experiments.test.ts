@@ -445,3 +445,156 @@ test('every version of every config can be read at once, to choose from', async 
     expect((await engineer.call('GET', address)).body).toEqual(version);
   }
 });
+
+const settingsAnswer = z.object({
+  settings: z.record(z.string(), z.unknown()),
+  overrides: z.array(z.unknown()),
+  limitations: z.array(z.string()),
+});
+
+/** The settings of an experiment as its own answer gives them. */
+async function settingsOf(draft: string) {
+  const { body } = await engineer.call('GET', draft);
+  return settingsAnswer.parse(z.object({ review: z.unknown() }).parse(body).review);
+}
+
+const platformDefault = <T>(value: T) => ({
+  value,
+  source: 'platform default',
+  reset: { value, source: 'platform default' },
+});
+
+/** The defaults of the Settings sheet (docs/prd/settings.md), before any agent is chosen. */
+const defaults = {
+  tasksUsed: platformDefault([]),
+  trialsPerMainTask: platformDefault(5),
+  trialsPerOtherTask: platformDefault(5),
+  confidenceLevel: platformDefault(95),
+  minimumDifference: platformDefault(null),
+  maximumUnscored: platformDefault(5),
+  groupBy: platformDefault('agent'),
+};
+
+test('each setting of a new experiment is the platform default, and says so', async () => {
+  const draft = await newDraft(engineer, 'Untouched');
+
+  expect(await settingsOf(draft)).toEqual({ settings: defaults, overrides: [], limitations: [] });
+});
+
+const ownValue = <T>(value: T, reset: T) => ({
+  value,
+  source: 'this experiment',
+  reset: { value: reset, source: 'platform default' },
+});
+
+/** The storyboard's defaults, each changed. */
+const tuned = {
+  trialsPerTask: { main: 8, other: 2 },
+  analysis: { confidenceLevel: 90, minimumDifference: 3, maximumUnscored: 10, groupBy: 'measure' },
+};
+
+test('a setting that is changed is changed for its experiment only', async () => {
+  const other = await newDraft(engineer, 'Other');
+  const draft = await newDraft(engineer, 'Tuned');
+  await engineer.call('PUT', draft, { name: 'Tuned', plan: planWith(tuned) });
+
+  const { settings } = await settingsOf(draft);
+  expect(settings).toEqual({
+    tasksUsed: ownValue([task('Order total'), task('Wrong answer')], [...tasks.values()]),
+    trialsPerMainTask: ownValue(8, 5),
+    trialsPerOtherTask: ownValue(2, 5),
+    confidenceLevel: ownValue(90, 95),
+    minimumDifference: ownValue(3, null),
+    maximumUnscored: ownValue(10, 5),
+    groupBy: ownValue('measure', 'agent'),
+  });
+  expect((await settingsOf(other)).settings).toEqual(defaults);
+  const later = await newDraft(engineer, 'Later');
+  expect((await settingsOf(later)).settings).toEqual(defaults);
+});
+
+test('a setting put back to the value of its reset has the source of the level above', async () => {
+  const draft = await newDraft(engineer, 'Reset');
+  const allTasks = [...tasks.values()].map((taskVersionId) => ({ taskVersionId, main: false }));
+  const save = async (changes: object) => {
+    const { status } = await engineer.call('PUT', draft, {
+      name: 'Reset',
+      plan: planWith({ ...tuned, tasks: allTasks, ...changes }),
+    });
+    expect(status).toBe(200);
+    return (await settingsOf(draft)).settings;
+  };
+
+  expect(await save({ analysis: { ...tuned.analysis, confidenceLevel: 95 } })).toMatchObject({
+    confidenceLevel: platformDefault(95),
+    minimumDifference: ownValue(3, null),
+    tasksUsed: platformDefault([...tasks.values()]),
+  });
+  const { analysis } = z
+    .object({ plan: z.object({ analysis: z.unknown() }) })
+    .parse((await engineer.call('GET', await newDraft(engineer, 'New'))).body).plan;
+  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 } })).toEqual({
+    ...defaults,
+    tasksUsed: platformDefault([...tasks.values()]),
+  });
+});
+
+test('every value that differs from its default is listed, with the default beside it', async () => {
+  const draft = await newDraft(engineer, 'Overrides');
+  await engineer.call('PUT', draft, { name: 'Overrides', plan: planWith(tuned) });
+
+  expect((await settingsOf(draft)).overrides).toEqual([
+    {
+      setting: 'Tasks used',
+      value: `2 of ${String(tasks.size)}`,
+      default: `All ${String(tasks.size)}`,
+    },
+    { setting: 'Trials per main task', value: '8', default: '5' },
+    { setting: 'Trials per other task', value: '2', default: '5' },
+    { setting: 'Confidence level', value: '90%', default: '95%' },
+    { setting: 'Minimum difference', value: '3 points', default: 'None' },
+    { setting: 'Maximum unscored trials', value: '10%', default: '5%' },
+    { setting: 'Group results by', value: 'What a task measures', default: 'Agent' },
+  ]);
+});
+
+test('an analysis that is looser than the default is a limitation, in words, and a stricter one is not', async () => {
+  const limitationsWith = async (analysis: object) => {
+    const draft = await newDraft(engineer, 'Limitations');
+    const { status } = await engineer.call('PUT', draft, {
+      name: 'Limitations',
+      plan: planWith({ analysis }),
+    });
+    expect(status).toBe(200);
+    return (await settingsOf(draft)).limitations;
+  };
+
+  expect(await limitationsWith({ confidenceLevel: 90, maximumUnscored: 10 })).toEqual([
+    'The confidence level is 90%, lower than the default of 95%, so luck is more likely to look like a result.',
+    'Up to 10% of the trials of a config may be unscored, more than the default of 5%, and the missing trials may not be random.',
+  ]);
+  expect(await limitationsWith({ maximumUnscored: 5.5 })).toHaveLength(1);
+  expect(await limitationsWith({ confidenceLevel: 99, maximumUnscored: 0 })).toEqual([]);
+  expect(await limitationsWith({})).toEqual([]);
+});
+
+test('an analysis setting outside its options is refused with the options', async () => {
+  const refusals: [object, string][] = [
+    [{ confidenceLevel: 80 }, 'The confidence level is 90, 95 or 99%'],
+    [{ confidenceLevel: '95' }, 'The confidence level is 90, 95 or 99%'],
+    [{ maximumUnscored: -1 }, 'The maximum of unscored trials is from 0 to 100%'],
+    [{ maximumUnscored: 100.5 }, 'The maximum of unscored trials is from 0 to 100%'],
+    [{ maximumUnscored: '' }, 'The maximum of unscored trials is from 0 to 100%'],
+    [{ minimumDifference: 0 }, 'The minimum difference is none, or more than 0 and at most 100'],
+    [{ minimumDifference: 101 }, 'The minimum difference is none, or more than 0 and at most 100'],
+    [{ groupBy: 'model' }, 'Results are grouped by agent, grader or measure'],
+    // Not a setting until milestone 4.
+    [{ rubricPassMark: 80 }, 'rubricPassMark'],
+  ];
+  for (const [analysis, message] of refusals) {
+    expect(await refusalOf({ analysis }), JSON.stringify(analysis)).toContain(message);
+  }
+  for (const analysis of [{ maximumUnscored: 0 }, { maximumUnscored: 100 }]) {
+    await reviewOf({ analysis });
+  }
+});
