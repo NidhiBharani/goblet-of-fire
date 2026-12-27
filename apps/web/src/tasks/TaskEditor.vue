@@ -49,6 +49,18 @@ const task = ref<TaskSummary>(),
 const basedOn = ref<string | null>(null),
   newer = ref<TaskVersionAnswer>(),
   problems = ref<Refusal['problems']>();
+const latest = ref<TaskVersionAnswer>();
+const impact = computed(() => {
+  const previous = newer.value ?? latest.value;
+  const current = draft.value;
+  if (!previous || !current) return 'No earlier results.';
+  const changed = parts.filter((part) => describe(previous, part) !== describe(current, part));
+  if (changed.includes('question')) return 'Rerun this task. The question changed.';
+  if (!changed.length) return 'No change to earlier results.';
+  return changed.every((part) => part === 'checks')
+    ? 'Rescore saved replies for free.'
+    : 'Rescore saved replies.';
+});
 const reply = ref('');
 const tryResult = z.object({
   rubric: z.custom<RubricResult>(isRubricResult).nullable(),
@@ -75,6 +87,11 @@ watch(
         answer: privateDraftSchema,
         body: t.hasMyDraft ? undefined : { fromVersionId: t.versionId },
       });
+      latest.value = t.versionId
+        ? await callApi('GET', base.value + '/task-versions/' + t.versionId, {
+            answer: taskVersionSchema,
+          })
+        : undefined;
       basedOn.value = saved.basedOnVersionId;
       task.value = t;
       originalMode = t.reviewMode;
@@ -177,6 +194,7 @@ function tryReply() {
         </div></template
       >
     </PageHead>
+    <AppNote>Effect on results · {{ impact }}</AppNote>
     <p v-if="notice" role="status">{{ notice }}</p>
     <ErrorNote v-if="problems"
       ><p v-for="(problem, i) in problems" :key="i">

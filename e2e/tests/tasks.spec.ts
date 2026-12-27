@@ -168,6 +168,9 @@ test('an author writes, validates and publishes a task and starts a new version 
     await page.getByRole('link', { name: 'Calculate total' }).click();
     await page.getByRole('link', { name: 'Edit task' }).click();
     await field('Expected value').fill('Forty-two');
+    await expect(
+      page.getByText(/Effect on results · Rescore saved replies for free/),
+    ).toBeVisible();
     await field('Reason for version').fill('Accept words');
     await button('Save version').click();
     await page.getByRole('link', { name: 'Versions' }).click();
