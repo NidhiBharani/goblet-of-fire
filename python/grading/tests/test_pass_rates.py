@@ -264,3 +264,32 @@ def test_cost_time_and_tokens_have_their_change_from_the_baseline_in_each_group(
     # Over both: the median of 60, 70 and 90 s is 10 s more.
     assert change_of(config, "median_duration_ms") == pytest.approx(10_000)
     assert [group["changes"] for group in baseline["groups"]] == [None, None]
+
+
+def test_run_figures_over_shared_tasks() -> None:
+    # One task always passes, one always fails. Drawing two gives 0, 1/2, 1
+    # with probabilities 1/4, 1/2, 1/4 even with unequal trial counts.
+    first = trials("ppp")
+    first[0]["cost_usd"] = None
+    response = TestClient(app).post(
+        "/run-figures",
+        json={
+            "tasks": [
+                {"task": "a", "agent": "shop", "trials": first},
+                {"task": "b", "agent": "shop", "trials": trials("f")},
+            ],
+            "seed": 32,
+            "level": 0.95,
+            "awaiting_diagnosis": "count_as_failures",
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["overall"]["pass_rate"] == {
+        "state": "known",
+        "value": 0.5,
+        "interval": {"level": 0.95, "low": 0, "high": 1},
+    }
+    assert data["by_agent"][0]["pass_rate"] == data["overall"]["pass_rate"]
+    assert [t["pass_rate"]["value"] for t in data["by_task"]] == [1, 0]
+    assert data["overall"]["figures"]["cost_per_trial_usd"]["state"] == "missing"

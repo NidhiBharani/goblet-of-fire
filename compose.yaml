@@ -108,6 +108,7 @@ services:
   # Brings the database up to date and makes the first admin account, then exits. Its output is the
   # setup log, the only place the link to set the admin's password appears.
   migrate:
+    volumes: [./tasks:/tasks:ro]
     <<: *api
     command: [sh, -c, node_modules/.bin/prisma migrate deploy && exec node dist/setup.js]
     restart: 'no'
