@@ -1,0 +1,551 @@
+import { setTimeout } from 'node:timers/promises';
+import { beforeAll, afterAll, expect, test } from 'vitest';
+import { z } from 'zod';
+import { makeDraft } from './experiment-drafts.js';
+import { WholePlatform } from './whole-platform.js';
+import type { Visitor } from './platform.js';
+let platform: WholePlatform, admin: Visitor, base: string, agentId: string;
+const id = z.object({ id: z.string() });
+beforeAll(async () => {
+  platform = await WholePlatform.start();
+  admin = platform.admin;
+  base = '/api/projects/' + platform.project;
+  agentId =
+    z.array(z.object({ agent: id })).parse((await admin.call('GET', base + '/tasks')).body)[0]
+      ?.agent.id ?? '';
+});
+afterAll(async () => {
+  await platform.stop();
+});
+async function wait(path: string, state: string) {
+  for (let i = 0; i < 180; i++) {
+    const { body } = await admin.call('GET', path);
+    if (z.object({ state: z.literal(state) }).safeParse(body).success) return body;
+    await setTimeout(500);
+  }
+  throw new Error(path + ' did not reach ' + state);
+}
+const content = {
+  sessions: [{ prompt: 'Give 42' }],
+  answer: { finalAnswer: '42' },
+  checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
+};
+async function save(task: string, input: object, basedOnVersionId: string | null = null) {
+  await admin.call('PUT', task + '/draft', input);
+  const saved = await admin.call('POST', task + '/versions', { note: 'Review', basedOnVersionId });
+  const { versionId } = z.object({ versionId: z.string() }).parse(saved.body);
+  return { versionId, version: base + '/task-versions/' + versionId };
+}
+async function create(key: string, reviewMode?: string, input: object = content) {
+  const { taskId } = z.object({ taskId: z.string() }).parse(
+    (
+      await admin.call('POST', base + '/tasks', {
+        key,
+        name: key,
+        agentId,
+        tags: { focus: 'Totals', measures: 'control' },
+        reviewMode,
+      })
+    ).body,
+  );
+  const task = base + '/tasks/' + taskId;
+  return { task, taskId, ...(await save(task, input)) };
+}
+async function validate(version: string) {
+  await admin.call('POST', version + '/validation');
+  await wait(version + '/validation', 'passed');
+}
+async function policy(incompleteReview: string) {
+  expect(
+    (
+      await admin.call('PUT', base + '/review-policy', {
+        startingMode: 'human_only',
+        incompleteReview,
+      })
+    ).status,
+  ).toBe(200);
+}
+async function reviewerFor(task: string) {
+  return z
+    .object({ reviewers: z.array(id) })
+    .parse((await admin.call('GET', task + '/reviewers')).body).reviewers[0]?.id;
+}
+test('project defaults, mode changes and lock-time policy stay visible after a policy change', async () => {
+  expect((await admin.call('GET', base + '/review-policy')).body).toEqual({
+    startingMode: 'ai_and_human',
+    incompleteReview: 'block',
+  });
+  await policy('record');
+  const { task, version, versionId } = await create('POLICY');
+  expect((await admin.call('GET', version)).body).toMatchObject({ reviewMode: 'human_only' });
+  for (const reviewMode of ['none', 'human_only'])
+    expect((await admin.call('PATCH', task, { reviewMode })).status).toBe(200);
+  await validate(version);
+  expect(
+    (await admin.call('POST', version + '/reviews', { reviewerId: await reviewerFor(task) }))
+      .status,
+  ).toBe(201);
+  expect((await admin.call('PATCH', task, { reviewMode: 'none' })).status).toBe(409);
+  expect(
+    (
+      await admin.call('POST', base + '/task-sets/' + platform.project + '/versions', {
+        note: 'Publish unfinished',
+      })
+    ).status,
+  ).toBe(201);
+  for (const mode of ['record', 'warn']) {
+    const path = await makeDraft(admin, platform.project, { main: ['POLICY', 'Order total'] });
+    await policy('block');
+    expect((await admin.call('POST', path + '/start', {})).status).toBe(409);
+    await policy(mode);
+    expect((await admin.call('POST', path + '/start', {})).status).toBe(202);
+    await policy('block');
+    const result = await wait(path + '/results', 'worked out');
+    expect(result).toMatchObject({ incompleteReviewIds: [versionId] });
+    const parsed = z
+      .object({
+        limitations: z.array(z.string()),
+        reviews: z.array(
+          z.object({ taskVersionId: z.string(), review: z.object({ label: z.string() }) }),
+        ),
+      })
+      .parse(result);
+    expect(parsed.reviews.find((t) => t.taskVersionId === versionId)?.review.label).toBe(
+      'review not finished',
+    );
+    expect(parsed.limitations.some((s) => s.includes('review not finished'))).toBe(mode === 'warn');
+  }
+});
+async function send(version: string, reviewerId?: string) {
+  const response = await admin.call('POST', version + '/reviews', { reviewerId });
+  expect(response.status).toBe(201);
+  return base + '/reviews/' + id.parse(response.body).id;
+}
+const keep = { decision: 'keep' };
+const change = {
+  decision: 'change',
+  reason: 'Specify units',
+  suggestion: { part: 'question', old: 'Give 42', new: 'Give 42 dollars' },
+};
+async function approve(person: Visitor, path: string) {
+  for (const check of ['prompt', 'scoring', 'alignment'])
+    expect((await person.call('PUT', path + '/answers/' + check, keep)).status).toBe(200);
+  return person.call('POST', path + '/finish');
+}
+test('human review excludes the saver, requires answers, carries only unaffected checks and never calls AI', async () => {
+  const { task, version, versionId } = await create('HUMAN', 'human_only');
+  const reviewerId = await reviewerFor(task);
+  await admin.call('PUT', base + '/people/' + (reviewerId ?? ''), { roles: [] });
+  expect((await admin.call('GET', task + '/reviewers')).body).toMatchObject({
+    reviewers: [],
+    message: 'Ask an admin to add another reviewer.',
+  });
+  await admin.call('PUT', base + '/people/' + (reviewerId ?? ''), { roles: ['reviewer'] });
+  expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
+  await validate(version);
+  const { authorId } = z
+    .object({ authorId: z.string() })
+    .parse((await admin.call('GET', version)).body);
+  expect((await admin.call('POST', version + '/reviews', { reviewerId: authorId })).status).toBe(
+    409,
+  );
+  const reviewer = await platform.reviewer();
+  const path = await send(version, reviewerId);
+  const mine = z.array(id).parse((await reviewer.call('GET', base + '/reviews')).body);
+  expect(mine.some((r) => path.endsWith(r.id))).toBe(true);
+  expect((await reviewer.call('GET', path)).body).toMatchObject({
+    state: 'open',
+    ai: null,
+    aiCalls: 0,
+    links: [{ words: 'Give 42' }],
+    findings: [],
+    task: { answer: { finalAnswer: '42' } },
+  });
+  expect((await platform.engineer.call('GET', path)).body).not.toHaveProperty('task');
+  expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
+    undecided: ['prompt', 'scoring', 'alignment'],
+  });
+  expect(
+    (await reviewer.call('PUT', path + '/answers/prompt', { decision: 'change' })).status,
+  ).toBe(400);
+  expect(
+    (await reviewer.call('POST', base + '/rubric-tries', { versionId, reply: '42' })).status,
+  ).toBe(403);
+  expect((await approve(reviewer, path)).body).toMatchObject({
+    outcome: 'accepted',
+    review: { label: 'approved by Reviewer' },
+  });
+  await policy('record');
+  expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
+  expect(
+    (
+      await admin.call('POST', base + '/task-sets/' + platform.project + '/versions', {
+        note: 'Published once',
+      })
+    ).status,
+  ).toBe(201);
+  for (let i = 0; i < 2; i++) {
+    const experiment = await makeDraft(admin, platform.project, { main: ['HUMAN', 'Order total'] });
+    expect((await admin.call('POST', experiment + '/start', {})).status).toBe(202);
+    await wait(experiment + '/results', 'worked out');
+    const tasks = z
+      .array(z.object({ taskVersionId: z.string(), review: z.object({ label: z.string() }) }))
+      .parse((await admin.call('GET', experiment + '/results/tasks')).body);
+    expect(tasks.find((t) => t.taskVersionId === versionId)?.review.label).toBe(
+      'approved by Reviewer',
+    );
+  }
+  const next = await save(task, { ...content, reasoning: 'Use dollars' }, versionId);
+  await validate(next.version);
+  const second = await send(next.version, reviewerId);
+  expect((await reviewer.call('GET', second)).body).toMatchObject({
+    changes: [{ part: 'reasoning', old: '', new: 'Use dollars' }],
+    answers: [
+      { check: 'prompt', fromVersion: 1 },
+      { check: 'alignment', fromVersion: 1 },
+    ],
+    undecided: ['scoring'],
+  });
+  expect((await admin.call('GET', next.version)).body).toMatchObject({ inUseVersionId: versionId });
+  await reviewer.call('PUT', second + '/answers/scoring', keep);
+  expect((await reviewer.call('POST', second + '/finish')).body).toMatchObject({
+    outcome: 'accepted',
+  });
+  expect((await admin.call('GET', version)).body).toMatchObject({
+    state: 'replaced',
+    review: { label: 'approved by Reviewer' },
+    inUseVersionId: next.versionId,
+  });
+});
+test('withdrawal, decline, reassignment, email and a requested change with discussion', async () => {
+  const reviewer = await platform.reviewer();
+  const { task, version } = await create('REASSIGN', 'human_only');
+  await validate(version);
+  const reviewerId = await reviewerFor(task);
+  const first = await send(version, reviewerId);
+  await admin.call('POST', first + '/withdraw');
+  expect(
+    JSON.stringify((await reviewer.call('PUT', first + '/answers/prompt', keep)).body),
+  ).toContain('withdrawn');
+  const path = await send(version, reviewerId);
+  await reviewer.call('PUT', path + '/answers/prompt', keep);
+  expect((await reviewer.call('POST', path + '/decline', { reason: ' ' })).status).toBe(400);
+  expect((await reviewer.call('POST', path + '/decline', { reason: 'Away' })).body).toMatchObject({
+    state: 'declined',
+  });
+  const accounts = z
+    .array(id.extend({ email: z.string() }))
+    .parse((await admin.call('GET', '/api/accounts')).body);
+  const other = accounts.find((p) => p.email === 'engineer@test.example')?.id ?? '';
+  await admin.call('PUT', base + '/people/' + other, { roles: ['engineer', 'reviewer'] });
+  expect((await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body).toMatchObject({
+    answers: [],
+    state: 'open',
+  });
+  expect((await reviewer.call('POST', path + '/finish')).status).toBe(403);
+  expect(
+    (await platform.engineer.call('POST', path + '/findings', { ...change, check: 'prompt' }))
+      .status,
+  ).toBe(201);
+  expect((await approve(platform.engineer, path)).body).toMatchObject({
+    outcome: 'changes_requested',
+    findings: [{ ...change, source: 'reviewer' }],
+  });
+  expect(
+    (await admin.call('POST', path + '/messages', { message: 'Which currency?' })).body,
+  ).toMatchObject({ messages: [{ message: 'Which currency?' }] });
+  const mail = z
+    .array(z.object({ kind: z.string(), to: z.string() }))
+    .parse((await admin.call('GET', '/api/emails')).body);
+  expect(
+    mail.filter((m) => m.kind === 'review_request' && m.to === 'reviewer@test.example').length,
+  ).toBeGreaterThanOrEqual(3);
+  expect(mail.some((m) => m.kind === 'review_request' && m.to === 'engineer@test.example')).toBe(
+    true,
+  );
+  expect(mail.some((m) => m.kind === 'review_outcome')).toBe(true);
+  await admin.call('PUT', base + '/people/' + other, { roles: ['engineer'] });
+});
+test('checks that never fail and unverifiable file links are findings alongside unscored requests', async () => {
+  const { task, version } = await create('LINKS', 'human_only', {
+    ...content,
+    sessions: [{ prompt: 'Use policy.md and provide a date' }],
+    startingFiles: [{ path: 'policy.md', content: 'Give 42' }],
+    checks: [...content.checks, { name: 'Policy exists', type: 'file_exists', path: 'policy.md' }],
+  });
+  await validate(version);
+  const result = await admin.call('POST', version + '/reviews', {
+    reviewerId: await reviewerFor(task),
+    evidence: {
+      links: [
+        { id: 'Give 42', kind: 'check', file: 'policy.md', words: 'Give 42' },
+        { id: 'Policy exists', kind: 'check', file: 'policy.md', words: 'Invented' },
+      ],
+      requests: [{ words: 'provide a date' }],
+    },
+  });
+  expect(result.body).toMatchObject({
+    links: [{ file: 'policy.md', words: 'Give 42' }],
+    findings: [
+      { check: 'scoring', reason: 'Policy exists has never failed in validation or a trial.' },
+      { check: 'alignment' },
+      { check: 'alignment', reason: 'No grader scores “provide a date”.' },
+    ],
+  });
+});
+async function assignModel() {
+  const judges = z
+    .array(z.object({ modelEntryId: z.string(), name: z.string() }))
+    .parse((await admin.call('GET', '/api/judges')).body);
+  const modelEntryId = judges.find((j) => j.name === 'qwen4-max')?.modelEntryId;
+  expect(
+    (
+      await admin.call('PUT', '/api/model-assignments/judge', {
+        modelEntryId,
+        reason: 'Review tasks',
+      })
+    ).status,
+  ).toBe(200);
+}
+async function scripted(key: string, script: string, mode = 'ai_only') {
+  const created = await create(key, mode, {
+    ...content,
+    sessions: [{ prompt: 'Give 42 [canned-model: review-' + script + ']' }],
+  });
+  await validate(created.version);
+  return created;
+}
+test('AI accepts a clean version, a failed review accepts nothing and can restart', async () => {
+  await assignModel();
+  const clean = await scripted('CLEAN', 'clear');
+  expect(await wait(await send(clean.version), 'finished')).toMatchObject({
+    outcome: 'accepted',
+    review: { label: 'checked by AI' },
+    ai: { model: 'qwen4-max', costUsd: 0.01, judgeCalibrated: false },
+  });
+  const retry = await scripted('RETRY', 'retry');
+  expect(await wait(await send(retry.version), 'ai_failed')).toMatchObject({ outcome: null });
+  expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
+  expect(await wait(await send(retry.version), 'finished')).toMatchObject({ outcome: 'accepted' });
+});
+const firstFinding = (body: unknown) =>
+  z.object({ findings: z.array(id) }).parse(body).findings[0]?.id ?? '';
+test('AI suggestions edit only a private draft and dismissal reasons follow accepted versions into trials', async () => {
+  await assignModel();
+  const { version, task } = await scripted('DISMISS', 'problem');
+  const path = await send(version);
+  const review = await wait(path, 'finished');
+  expect(review).toMatchObject({
+    outcome: 'changes_requested',
+    findings: [
+      { source: 'ai', check: 'prompt', reason: change.reason, suggestion: change.suggestion },
+    ],
+  });
+  const finding = path + '/findings/' + firstFinding(review);
+  expect((await admin.call('POST', finding + '/apply')).status).toBe(201);
+  expect(JSON.stringify((await admin.call('GET', task + '/draft')).body)).toContain(
+    'Give 42 dollars',
+  );
+  expect(JSON.stringify((await admin.call('GET', version)).body)).not.toContain('Give 42 dollars');
+  expect((await admin.call('POST', finding + '/dismiss', { reason: ' ' })).status).toBe(400);
+  const reason = 'No currency requested';
+  expect((await admin.call('POST', finding + '/dismiss', { reason })).body).toMatchObject({
+    outcome: 'accepted',
+  });
+  const expected = {
+    label: 'checked by AI, 1 issue dismissed by the author',
+    dismissed: [{ reason, finding: 'Specify units' }],
+  };
+  expect((await admin.call('GET', version)).body).toMatchObject({ review: expected });
+  expect((await platform.runTrial('DISMISS', 'House config')).review).toMatchObject(expected);
+});
+test('AI plus human leaves each finding for the reviewer', async () => {
+  await assignModel();
+  const { version, task } = await scripted('BOTH', 'problem', 'ai_and_human');
+  const path = await send(version, await reviewerFor(task));
+  const review = await wait(path, 'open');
+  const reviewer = await platform.reviewer();
+  const finding = firstFinding(review);
+  const blocked = await approve(reviewer, path);
+  expect(blocked.status).toBe(409);
+  expect(JSON.stringify(blocked.body)).toContain(finding);
+  await reviewer.call('PUT', path + '/findings/' + finding, keep);
+  expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
+    review: { label: 'checked by AI, approved by Reviewer' },
+  });
+});
+test('author tries a rubric, estimates and tests uploaded and pilot replies, and sends the findings for review', async () => {
+  await assignModel();
+  const rubric = {
+    sessions: [{ prompt: 'Give 42 [canned-model: judge-total]' }],
+    answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
+    reasoning: '40 plus two',
+    criteria: [
+      {
+        id: 'sum',
+        text: 'Give 42',
+        weight: 2,
+        required: true,
+        passExample: '42',
+        failExample: '41',
+      },
+    ],
+  };
+  const { version, versionId, task } = await create('RUBRIC', 'human_only', rubric);
+  expect((await admin.call('GET', version)).body).toMatchObject(rubric);
+  expect(
+    (await admin.call('POST', base + '/rubric-tries', { versionId, reply: '42' })).body,
+  ).toMatchObject({ rubric: { passed: true, marks: [{ met: true, quote: '42' }] } });
+  await validate(version);
+  const replies = task + '/test-replies',
+    tests = version + '/rubric-tests',
+    pilots = version + '/pilot-trials';
+  const add = async (items: object[]) =>
+    (await admin.call('POST', replies, { replies: items })).body;
+  const estimate = () => admin.call('POST', tests + '/estimate', {});
+  await add(['42', '42 is right', '42 or 41', '42.0'].map((reply) => ({ reply, good: true })));
+  expect((await estimate()).status).toBe(400);
+  const configs = z
+    .array(z.object({ name: z.string(), versionId: z.string() }))
+    .parse((await admin.call('GET', base + '/configs')).body);
+  const configVersionId = configs.find((c) => c.name === 'House config')?.versionId;
+  const preview = z.object({ estimateId: z.string(), costUsd: z.number().nullable() });
+  const pilot = preview.parse(
+    (await admin.call('POST', pilots + '/estimate', { configVersionId })).body,
+  );
+  const started = z
+    .array(id.extend({ pilot: z.literal(true) }))
+    .parse(
+      (await admin.call('POST', pilots, { configVersionId, estimateId: pilot.estimateId })).body,
+    );
+  const trialId = started[0]?.id ?? '';
+  expect(await platform.waitForEnd(trialId)).toMatchObject({
+    pilot: true,
+    run: null,
+    attempts: [{ output: { finalAnswer: 'The total is 42.' } }],
+  });
+  const saved = z.object({ replies: z.array(id) }).parse(await add([{ trialId, good: true }]));
+  expect(JSON.stringify((await estimate()).body)).toContain('bad replies');
+  const all = z.object({ replies: z.array(id) }).parse(await add([{ reply: '41', good: false }]));
+  const replyIds = [...saved.replies.slice(1), ...all.replies.slice(-1)].map((r) => r.id);
+  const cost = (await admin.call('POST', tests + '/estimate', { replyIds })).body;
+  expect(cost).toMatchObject({ calls: 15, judgeCalibrated: false });
+  expect((await admin.call('POST', tests, { replyIds, estimateId: 'stale' })).status).toBe(409);
+  expect(
+    (await admin.call('POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId }))
+      .status,
+  ).toBe(201);
+  await expect
+    .poll(
+      async () =>
+        z.array(z.object({ state: z.string() })).parse((await admin.call('GET', tests)).body)[0]
+          ?.state,
+      { timeout: 90000 },
+    )
+    .toBe('completed');
+  const [done] = z
+    .array(
+      z.object({
+        results: z.array(z.object({ replyId: z.string() })),
+        consistency: z.object({ label: z.string(), inconsistent: z.array(z.string()) }),
+      }),
+    )
+    .parse((await admin.call('GET', tests)).body);
+  for (const replyId of replyIds)
+    expect(done?.results.filter((m) => m.replyId === replyId)).toHaveLength(3);
+  expect(done?.consistency).toEqual({ label: '0 of 1 criteria', inconsistent: ['sum'] });
+  expect((await admin.call('GET', version)).body).toMatchObject({
+    consistency: { inconsistent: ['sum'] },
+  });
+  const path = await send(version, await reviewerFor(task));
+  expect((await admin.call('GET', path)).body).toMatchObject({
+    findings: [
+      {
+        check: 'scoring',
+        source: 'platform',
+        reason: 'sum was marked both ways on the same reply.',
+      },
+    ],
+  });
+  const missing = { ...rubric, criteria: [{ id: 'sum', text: 'Give 42' }] };
+  const second = await save(task, missing, versionId);
+  expect(
+    (await admin.call('POST', base + '/rubric-tries', { versionId: second.versionId, reply: '42' }))
+      .body,
+  ).toMatchObject({ warnings: ['sum has no example.'] });
+  await validate(second.version);
+  const other = await send(second.version, await reviewerFor(task));
+  expect((await admin.call('GET', other)).body).toMatchObject({
+    findings: [{ source: 'platform', reason: 'sum has no example.' }],
+  });
+  await admin.call('PUT', task + '/draft', { ...missing, passMark: 0 });
+  expect(
+    (
+      await admin.call('POST', task + '/versions', {
+        note: 'Impossible to fail',
+        basedOnVersionId: second.versionId,
+      })
+    ).status,
+  ).toBe(422);
+});
+
+test('an admin who wrote an inherited part is excluded until all five parts are replaced, including after a restore', async () => {
+  const author = await platform.author();
+  const first = await create('INHERITED', 'human_only', {
+    ...content,
+    reasoning: 'Original reason',
+    passMark: 90,
+  });
+  const { task } = first;
+  const adminId = z
+    .object({ authorId: z.string() })
+    .parse((await admin.call('GET', first.version)).body).authorId;
+  async function revise(fromVersionId: string, basedOnVersionId: string, edit?: object) {
+    expect((await author.call('POST', task + '/draft', { fromVersionId })).status).toBe(201);
+    if (edit) await author.call('PUT', task + '/draft', edit);
+    const saved = await author.call('POST', task + '/versions', {
+      note: 'Revision',
+      basedOnVersionId,
+    });
+    const { versionId } = z.object({ versionId: z.string() }).parse(saved.body);
+    return { versionId, version: base + '/task-versions/' + versionId };
+  }
+  async function candidates() {
+    const { reviewers } = z
+      .object({ reviewers: z.array(id) })
+      .parse((await author.call('GET', task + '/reviewers')).body);
+    return reviewers.map((r) => r.id);
+  }
+  const second = await revise(first.versionId, first.versionId, {
+    ...content,
+    reasoning: 'Original reason',
+    passMark: 90,
+    sessions: [{ prompt: 'Please give 42' }],
+  });
+  await validate(second.version);
+  const available = await candidates();
+  expect(available).not.toContain(adminId);
+  const sendTo = (reviewerId: string | undefined) =>
+    author.call('POST', second.version + '/reviews', { reviewerId });
+  expect((await sendTo(adminId)).status).toBe(409);
+  const path = base + '/reviews/' + id.parse((await sendTo(available[0])).body).id;
+  expect((await author.call('PUT', path + '/reviewer', { reviewerId: adminId })).status).toBe(409);
+  expect((await admin.call('PUT', path + '/answers/prompt', keep)).status).toBe(403);
+  await author.call('POST', path + '/withdraw');
+  const third = await revise(second.versionId, second.versionId, {
+    sessions: [{ prompt: 'Give 43' }],
+    reasoning: 'New total',
+    passMark: 85,
+    answer: { finalAnswer: '43' },
+    checks: [{ name: 'Give 43', type: 'final_answer_equals', expected: '43' }],
+  });
+  expect(await candidates()).toContain(adminId);
+  await validate(third.version);
+  const allowed = await author.call('POST', third.version + '/reviews', { reviewerId: adminId });
+  expect(allowed.status).toBe(201);
+  expect((await approve(admin, base + '/reviews/' + id.parse(allowed.body).id)).body).toMatchObject(
+    { outcome: 'accepted' },
+  );
+  await revise(first.versionId, third.versionId);
+  expect(await candidates()).not.toContain(adminId);
+});
