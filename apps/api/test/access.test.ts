@@ -151,6 +151,11 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
+  // It also needs `experiment.run`, which the same roles hold.
+  'POST /api/projects/:projectId/experiments/:experimentId/copies': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
+  },
   // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
   // nobody can start it.
   'POST /api/projects/:projectId/experiments/:experimentId/start': {

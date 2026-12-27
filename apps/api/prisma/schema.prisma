@@ -251,6 +251,10 @@ model Experiment {
   /// Where the random numbers of the run order start.
   seed               Int?
   runs               Run[]
+  /// The experiment its plan was copied from. Empty when it was made from nothing.
+  copiedFromId       String?         @db.Uuid
+  copiedFrom         Experiment?     @relation("copies", fields: [copiedFromId], references: [id], onDelete: Restrict)
+  copies             Experiment[]    @relation("copies")
 
   @@index([projectId])
 }

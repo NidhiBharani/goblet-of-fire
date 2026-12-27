@@ -74,6 +74,18 @@ export class ExperimentsController {
   ): Promise<ExperimentAnswer> {
     return this.experiments.save(projectId, id, draft);
   }
+
+  /** Makes a draft of the caller's own with the plan of an experiment in any state. */
+  @Post(':experimentId/copies')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async copy(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @CurrentCaller() caller: Caller,
+  ): Promise<MadeExperiment> {
+    return this.experiments.copy(projectId, id, caller.id);
+  }
+
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
   @Post(':experimentId/start')
   @Needs(['experiment.run', 'experiment.control'], experimentInAddress)

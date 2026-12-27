@@ -11,12 +11,13 @@ import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import {
   LARGEST_SEED,
+  LONGEST_NAME,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -70,6 +71,33 @@ export class Experiments {
     });
   }
 
+  /**
+   * Makes a draft with the whole plan of an experiment, so that every part a plan gains is copied
+   * too. Only the hypothesis stays behind: a new experiment asks its own question.
+   */
+  async copy(projectId: string, id: string, ownerId: string): Promise<{ id: string }> {
+    const source = await this.findExperiment(projectId, id);
+    const plan: Plan = { ...planSchema.parse(source.plan), hypothesis: '' };
+    return this.database.experiment.create({
+      data: {
+        projectId,
+        name: nameOfCopy(source.name),
+        ownerId,
+        plan: toJson(plan),
+        copiedFromId: source.id,
+      },
+      select: { id: true },
+    });
+  }
+
+  private async findExperiment(projectId: string, id: string): Promise<Experiment> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({ where: { id, projectId } })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    return experiment;
+  }
+
   async read(projectId: string, id: string): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     // The state and the counts are several queries, and must be of one moment.
@@ -83,6 +111,7 @@ export class Experiments {
             lockedAt: true,
             plannedComparisons: true,
             seed: true,
+            copiedFrom: { select: { id: true, name: true } },
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
@@ -109,13 +138,7 @@ export class Experiments {
   }
 
   async readTrials(projectId: string, id: string): Promise<ExperimentTrial[]> {
-    const experiment = isId(id)
-      ? await this.database.experiment.findUnique({
-          where: { id, projectId },
-          select: { id: true },
-        })
-      : null;
-    if (!experiment) throw noSuchExperiment();
+    await this.findExperiment(projectId, id);
     return readRunOrder(this.database, id);
   }
 
@@ -256,6 +279,13 @@ export class Experiments {
 
 function noSuchExperiment(): NotFoundException {
   return new NotFoundException('This project has no such experiment.');
+}
+
+/** The end of a name that would be too long is left out, whole characters at a time. */
+function nameOfCopy(name: string): string {
+  const characters = Array.from(`Copy of ${name}`);
+  while (characters.join('').length > LONGEST_NAME) characters.pop();
+  return characters.join('').trim();
 }
 
 /** The plan with each config version that a new one was made from replaced by it. */
