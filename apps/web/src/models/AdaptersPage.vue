@@ -9,18 +9,21 @@ import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { z } from 'zod';
 import { holds, useProject, useSession } from '../access/session';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { callApi } from '../api/call-api';
+import AllowedMark from '../ui/AllowedMark.vue';
+import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import LockedOption from '../ui/LockedOption.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { useAction } from './use-action';
-import { label, values } from './setting';
+import { inWords, plainWords } from '../ui/words';
+import { values } from './setting';
 
 const session = useSession();
 const project = useProject();
@@ -31,7 +34,7 @@ const {
   failure: mapFailure,
   readAgain: refreshMap,
 } = useAnswer(() => '/capability-entries', capabilityVersionSchema.array());
-const { pending, error, run } = useAction();
+const { busy: pending, failure: error, run } = useAction();
 const columns = computed(
   () =>
     adapters.value?.map((adapter) => {
@@ -60,15 +63,23 @@ const reason = ref('');
 function passed(kit: Kit) {
   return kit.total > 0 && kit.passed === kit.total && !kit.failures.length;
 }
+function openInstall() {
+  buildId.value = available.value[0]?.id ?? '';
+  install.value = true;
+}
 function close() {
   editing.value = undefined;
   install.value = false;
-  error.value = '';
+  error.value = undefined;
 }
 function edit(version: CapabilityVersion) {
   editing.value = version;
   json.value = JSON.stringify(version.entry, null, 2);
   reason.value = '';
+}
+/** Typing starts at the end of a filled field, which would open the JSON at its last line. */
+function toStart(event: FocusEvent) {
+  if (event.target instanceof HTMLTextAreaElement) event.target.setSelectionRange(0, 0);
 }
 function save() {
   const base = editing.value;
@@ -102,18 +113,11 @@ function change(id: string, action: 'install' | 'remove') {
 <template>
   <PageHead title="Harness adapters">
     <span v-if="adapters" class="muted"
-      >{{ adapters.length }} harnesses, {{ installed.length }} installed versions</span
+      >{{ adapters.length }} {{ adapters.length === 1 ? 'harness' : 'harnesses' }},
+      {{ installed.length }} installed {{ installed.length === 1 ? 'version' : 'versions' }}</span
     >
     <template v-if="manage" #actions>
-      <button
-        class="button"
-        @click="
-          buildId = available[0]?.id ?? '';
-          install = true;
-        "
-      >
-        Install version
-      </button>
+      <button class="button" @click="openInstall">Install version</button>
     </template>
   </PageHead>
   <ErrorNote v-if="failure || mapFailure">{{ failure || mapFailure }}</ErrorNote>
@@ -121,74 +125,85 @@ function change(id: string, action: 'install' | 'remove') {
   <LoadingState v-if="(!entries || !adapters) && !failure && !mapFailure" />
   <EmptyState v-else-if="adapters && !adapters.length" title="No adapters installed" />
   <template v-else-if="entries && adapters">
-    <section class="card stack">
-      <h2>Capability map</h2>
+    <AppCard title="Capability map">
       <DataTable fixed :min-width="Math.max(640, 200 * (columns.length + 1))">
         <thead>
           <tr>
-            <th>Setting</th>
-            <th v-for="{ entry, current } in columns" :key="entry.name">
-              {{ entry.label }} <span v-if="current" class="muted">· v{{ current.number }}</span>
-              <button v-if="manage && current" class="link" @click="edit(current)">
-                Edit JSON
-              </button>
+            <th scope="col">Setting</th>
+            <th v-for="{ entry, current } in columns" :key="entry.name" scope="col">
+              <span class="page-actions">
+                {{ entry.label }}
+                <template v-if="current"
+                  >v{{ current.number }}
+                  <button v-if="manage" class="link" @click="edit(current)">Edit JSON</button>
+                </template>
+              </span>
             </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="name in settings" :key="name">
-            <th>{{ label(name) }}</th>
+            <th scope="row">{{ inWords(name) }}</th>
             <td v-for="{ entry } in columns" :key="entry.name">
               <template v-for="(setting, index) in [entry.settings[name]]" :key="index">
-                <LockedOption
+                <template
                   v-if="!setting || setting.support === 'no' || setting.support === 'unknown'"
-                  :reason="setting?.reason ?? 'Support has not been declared.'"
-                  ><button class="button" disabled>Not available</button></LockedOption
                 >
-                <template v-else
-                  >{{ values(setting)
+                  <StateBadge tone="neutral" sign="locked">Not available</StateBadge>
+                  <p class="muted">{{ setting?.reason ?? 'Support has not been declared.' }}</p>
+                </template>
+                <AllowedMark v-else allowed
+                  >{{ values(setting, name)
                   }}<span v-if="setting.support === 'conditional'" class="muted">
                     · Conditional</span
-                  ></template
+                  ></AllowedMark
                 >
               </template>
             </td>
           </tr>
         </tbody>
       </DataTable>
-    </section>
-    <section class="card stack">
-      <h2>Installed versions</h2>
-      <DataTable :min-width="640">
+    </AppCard>
+    <AppCard title="Installed versions">
+      <DataTable v-if="installed.length" :min-width="680">
         <thead>
           <tr>
-            <th>Harness</th>
-            <th>Version</th>
-            <th>Test kit</th>
-            <th>Used by</th>
-            <th v-if="manage">Action</th>
+            <th scope="col">Harness</th>
+            <th scope="col">Version</th>
+            <th scope="col">Test kit</th>
+            <th scope="col">Used by</th>
+            <th v-if="manage" scope="col"><span class="hidden-text">Action</span></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="build in installed" :key="build.id">
-            <th>{{ build.label }}</th>
+            <th scope="row">{{ build.label }}</th>
             <td class="mono">{{ build.version }}</td>
             <td>
-              <StateBadge :tone="passed(build.kit) ? 'good' : 'bad'"
+              <StateBadge v-if="!build.kit.total" tone="warn">No result</StateBadge>
+              <StateBadge v-else :tone="passed(build.kit) ? 'good' : 'bad'"
                 >{{ build.kit.passed }} of {{ build.kit.total }} checks</StateBadge
               >
-              <p v-if="!passed(build.kit)">
-                Unavailable · {{ build.kit.failures.join(', ') || 'Incomplete test kit' }}
+              <p v-if="!passed(build.kit)" class="muted">
+                Unavailable:
+                {{
+                  build.kit.total
+                    ? build.kit.failures.map(plainWords).join(', ') || 'incomplete test kit'
+                    : 'the test kit has not been run'
+                }}
               </p>
             </td>
             <td>
               <span v-if="!build.usedBy.length" class="muted">Not in use</span>
               <p v-for="use in build.usedBy" :key="use.configId + String(use.number)">
-                {{ use.name }} v{{ use.number }}
-                <span v-for="r in use.runs" :key="r.id"> · Run {{ r.number }}</span>
+                {{ use.name }} v{{ use.number
+                }}<span v-if="use.runs.length" class="muted"
+                  >, {{ use.runs.length === 1 ? 'run' : 'runs' }}
+                  {{ use.runs.map((r) => r.number).join(', ') }}</span
+                >
               </p>
             </td>
-            <td v-if="manage">
+            <td v-if="manage" class="number">
               <button
                 class="button"
                 :disabled="pending || !!build.usedBy.length"
@@ -200,10 +215,12 @@ function change(id: string, action: 'install' | 'remove') {
           </tr>
         </tbody>
       </DataTable>
-      <p v-if="!installed.length" class="muted">No installed versions</p>
-    </section>
-    <section class="card stack">
-      <h2>Default container size and internet access</h2>
+      <p v-else class="muted">No installed versions</p>
+      <p v-if="manage && installed.some((b) => b.usedBy.length)" class="muted">
+        A version that a config uses cannot be removed.
+      </p>
+    </AppCard>
+    <AppCard title="Default container size and internet access">
       <p>
         Experiment limits control CPUs, memory, disk and permitted addresses.
         <RouterLink
@@ -213,58 +230,63 @@ function change(id: string, action: 'install' | 'remove') {
           >Experiment limits</RouterLink
         >
       </p>
-    </section>
+    </AppCard>
   </template>
-  <ModalDialog v-if="editing || install" labelled-by="heading" @close="close">
-    <form v-if="editing" class="stack" @submit.prevent="save">
-      <h2 id="heading">Capability map · {{ editing.name }} · v{{ editing.number }}</h2>
-      <div class="field">
-        <label for="capabilities">Capability JSON</label
-        ><textarea id="capabilities" v-model="json" class="mono" rows="18" spellcheck="false" />
-      </div>
-      <div class="field">
-        <label for="reason">Reason</label
-        ><input id="reason" v-model.trim="reason" required maxlength="500" />
-      </div>
+  <ModalDialog
+    v-if="editing"
+    v-slot="{ close: dismiss }"
+    :title="'Capability map, ' + editing.name + ' v' + String(editing.number)"
+    @close="close"
+  >
+    <form class="stack" @submit.prevent="save">
+      <FormField v-slot="{ field }" label="Capability JSON">
+        <textarea
+          v-bind="field"
+          v-model="json"
+          class="mono"
+          rows="18"
+          spellcheck="false"
+          @focus.once="toStart"
+        />
+      </FormField>
+      <FormField v-slot="{ field }" label="Reason"
+        ><input v-bind="field" v-model.trim="reason" required maxlength="500"
+      /></FormField>
       <ErrorNote v-if="error">{{ error }}</ErrorNote>
       <div class="page-actions">
         <button class="button primary" :disabled="pending || !reason">Save version</button
-        ><button class="button" type="button" @click="close">Cancel</button>
+        ><button class="button" type="button" @click="dismiss">Cancel</button>
       </div>
     </form>
-    <div v-else class="stack">
-      <h2 id="heading">Install version</h2>
-      <p>
-        To add a harness or a version that is missing here, add it to its harness folder and restart
-        the platform.
-      </p>
-      <template v-if="available.length">
-        <label for="release">Harness version</label>
-        <select id="release" v-model="buildId">
-          <option v-for="b in available" :key="b.id" :value="b.id">
-            {{ b.label }} · {{ b.version }}
-          </option>
-        </select>
-        <button
-          class="button primary"
-          :disabled="pending || !buildId"
-          @click="change(buildId, 'install')"
-        >
-          Install
-        </button>
-      </template>
-      <p v-else>All versions are installed.</p>
-      <ErrorNote v-if="error">{{ error }}</ErrorNote>
-      <button class="button" @click="close">Close</button>
-    </div>
+  </ModalDialog>
+  <ModalDialog v-if="install" title="Install version" @close="close">
+    <FormField v-if="available.length" v-slot="{ field }" label="Harness version">
+      <select v-bind="field" v-model="buildId">
+        <option v-for="b in available" :key="b.id" :value="b.id">
+          {{ b.label }} {{ b.version }}
+        </option>
+      </select>
+    </FormField>
+    <p v-else>All versions are installed.</p>
+    <p class="muted">
+      To add a harness or a version that is missing here, add it to its harness folder and restart
+      the platform.
+    </p>
+    <ErrorNote v-if="error">{{ error }}</ErrorNote>
+    <template #actions="{ close: dismiss }">
+      <button
+        v-if="available.length"
+        class="button primary"
+        :disabled="pending || !buildId"
+        @click="change(buildId, 'install')"
+      >
+        Install
+      </button>
+      <button class="button" @click="dismiss">Close</button>
+    </template>
   </ModalDialog>
 </template>
 <style scoped>
-button.link {
-  background: none;
-  border: none;
-  cursor: pointer;
-}
 td,
 th {
   overflow-wrap: anywhere;

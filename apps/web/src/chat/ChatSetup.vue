@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { configSettingsSchema, settingNames, thinkingEfforts } from '@goblet/api/config';
 import { computed } from 'vue';
-import LockedOption from '../ui/LockedOption.vue';
+import FormField from '../ui/FormField.vue';
+import LockedChoices from '../ui/LockedChoices.vue';
+import { inWords, plainWords } from '../ui/words';
 import type { Choices } from './answers';
 import { selection, pairFor, profileNames, type Selection } from './setup';
 
@@ -11,7 +13,13 @@ const agent = defineModel<string>('agent', { required: true });
 const settings = computed(() => setup.value.settings);
 const capabilities = computed(() => pairFor(props.options, setup.value)?.options);
 const numeric = ['temperature', 'maxOutputTokens', 'stepBudget', 'tokenBudget'] as const;
+const memoryModes = configSettingsSchema.shape.memoryMode.unwrap().options;
+const skills = configSettingsSchema.shape.skills.unwrap().options;
 const tools = configSettingsSchema.shape.tools.unwrap().unwrap().element.options;
+function nameOf(key: string) {
+  const setting = configSettingsSchema.keyof().safeParse(key).data;
+  return setting ? settingNames[setting].toLowerCase() : plainWords(key);
+}
 function locked(name: string) {
   const opt = capabilities.value?.[name];
   if (!opt?.allowed) return opt?.reason ?? 'Support is unknown.';
@@ -20,7 +28,7 @@ function locked(name: string) {
       Object.entries(settings.value).find(([k]) => k === key)?.[1] ??
       capabilities.value?.[key]?.default;
     if (!values.some((v) => v === value))
-      return opt.reason ?? 'Requires ' + key + ' set to ' + values.join(' or ') + '.';
+      return opt.reason ?? 'Requires ' + nameOf(key) + ' set to ' + values.join(' or ') + '.';
   }
   return '';
 }
@@ -35,6 +43,32 @@ function modelReason(id: string) {
     (p) => p.harnessBuildId === setup.value.harnessBuildId && p.modelEntryId === id,
   );
   return pair ? pair.reason : 'No matching harness build.';
+}
+/** Every choice the selects have disabled. The reasons are listed below them. */
+const lockedChoices = computed(() => {
+  const { configs, harnessBuilds, models } = props.options;
+  const all: { name: string; reason: string | null }[] = [
+    ...configs.map((c) => ({ name: c.name + ' v' + String(c.version), reason: c.reason })),
+    ...harnessBuilds.map((b) => ({ name: b.name + ' ' + b.version, reason: b.reason })),
+    ...models.map((m) => ({ name: m.name, reason: modelReason(m.id) })),
+    ...(locked('memoryMode')
+      ? []
+      : memoryModes.map((mode) => ({
+          name: 'Memory ' + plainWords(mode),
+          reason: mode === 'off' ? null : unsupported('memoryMode', mode),
+        }))),
+  ];
+  return all.flatMap(({ name, reason }) => (reason ? [{ name, reason }] : []));
+});
+/** The reasons why some of a setting's values are not offered, once each. */
+function gaps(name: string, values: readonly string[]) {
+  const without = values.filter((value) => unsupported(name, value)).map(plainWords);
+  return without.length ? 'Not supported here: ' + without.join(', ') + '.' : undefined;
+}
+function limits(key: (typeof numeric)[number]) {
+  const { min, max } = capabilities.value?.[key] ?? {};
+  if (max == null) return undefined;
+  return (min == null ? 'Up to ' : String(min) + ' to ') + max.toLocaleString('en');
 }
 function choose(event: Event) {
   if (!(event.target instanceof HTMLSelectElement)) return;
@@ -75,13 +109,13 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
 <template>
   <fieldset class="card stack" :disabled="disabled" aria-label="Chat config">
     <div class="fields">
-      <label
-        >Agent<select v-model="agent">
+      <FormField v-slot="{ field }" label="Agent">
+        <select v-bind="field" v-model="agent">
           <option v-for="a in props.options.agents" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select></label
-      >
-      <label
-        >Saved config<select :value="setup.configVersionId" @change="choose">
+        </select>
+      </FormField>
+      <FormField v-slot="{ field }" label="Saved config">
+        <select v-bind="field" :value="setup.configVersionId" @change="choose">
           <option value="">Custom settings</option>
           <option
             v-for="c in props.options.configs"
@@ -89,13 +123,13 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
             :value="c.configVersionId"
             :disabled="!!c.reason"
           >
-            {{ c.name }} v{{ c.version }}{{ live === c.configVersionId ? ' · Live' : ''
-            }}{{ c.reason ? ' · Locked — ' + c.reason : '' }}
+            {{ c.name }} v{{ c.version }}{{ live === c.configVersionId ? ' · Live' : '' }}
           </option>
-        </select></label
-      >
-      <label
-        >Harness<select
+        </select>
+      </FormField>
+      <FormField v-slot="{ field }" label="Harness">
+        <select
+          v-bind="field"
           :value="setup.harnessBuildId"
           @change="changePair($event, 'harnessBuildId')"
         >
@@ -105,112 +139,115 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
             :value="b.id"
             :disabled="!!b.reason"
           >
-            {{ b.name }} {{ b.version }}{{ b.reason ? ' · Locked — ' + b.reason : '' }}
+            {{ b.name }} {{ b.version }}
           </option>
-        </select></label
-      >
-      <label
-        >Model<select :value="setup.modelEntryId" @change="changePair($event, 'modelEntryId')">
+        </select>
+      </FormField>
+      <FormField v-slot="{ field }" label="Model">
+        <select
+          v-bind="field"
+          :value="setup.modelEntryId"
+          @change="changePair($event, 'modelEntryId')"
+        >
           <option
             v-for="m in props.options.models"
             :key="m.id"
             :value="m.id"
             :disabled="!!modelReason(m.id)"
           >
-            {{ m.name }}{{ modelReason(m.id) ? ' · Locked — ' + modelReason(m.id) : '' }}
+            {{ m.name }}
           </option>
-        </select></label
+        </select>
+      </FormField>
+      <FormField
+        v-slot="{ field }"
+        label="Memory"
+        :locked="locked('memoryMode') || undefined"
+        @change="setup.configVersionId = ''"
       >
-      <div @change="setup.configVersionId = ''">
-        <LockedOption v-if="locked('memoryMode')" :reason="locked('memoryMode')"
-          ><label
-            >Memory<select>
-              <option>Off</option>
-            </select></label
-          ></LockedOption
-        >
-        <label v-else
-          >Memory<select v-model="settings.memoryMode">
-            <option
-              v-for="mode in configSettingsSchema.shape.memoryMode.unwrap().options"
-              :key="mode"
-              :value="mode"
-              :disabled="mode !== 'off' && !!unsupported('memoryMode', mode)"
-            >
-              {{ mode.replaceAll('_', ' ')
-              }}{{
-                mode !== 'off' && unsupported('memoryMode', mode)
-                  ? ' · ' + unsupported('memoryMode', mode)
-                  : ''
-              }}
-            </option>
-          </select></label
-        >
-      </div>
+        <input v-if="locked('memoryMode')" v-bind="field" disabled value="Not available" />
+        <select v-else v-bind="field" v-model="settings.memoryMode">
+          <option
+            v-for="mode in memoryModes"
+            :key="mode"
+            :value="mode"
+            :disabled="mode !== 'off' && !!unsupported('memoryMode', mode)"
+          >
+            {{ inWords(mode) }}
+          </option>
+        </select>
+      </FormField>
     </div>
+    <slot name="summary" />
     <details @input="setup.configVersionId = ''" @change="setup.configVersionId = ''">
       <summary>More settings</summary>
       <div class="fields">
-        <div v-for="key in numeric" :key="key">
-          <LockedOption v-if="locked(key)" :reason="locked(key)"
-            ><label
-              >{{ settingNames[key] }}<input class="input" placeholder="Model default" /></label
-          ></LockedOption>
-          <label v-else
-            >{{ settingNames[key]
-            }}<input
-              class="input"
-              type="number"
-              :value="settings[key]"
-              :min="capabilities?.[key]?.min ?? (key === 'temperature' ? 0 : 1)"
-              :max="capabilities?.[key]?.max ?? undefined"
-              :step="key === 'temperature' ? 'any' : 1"
-              placeholder="Model default"
-              @input="numberInput($event, key)"
-          /></label>
-        </div>
-        <LockedOption v-if="locked('thinkingEffort')" :reason="locked('thinkingEffort')"
-          ><label
-            >Thinking effort<select>
-              <option>Model default</option>
-            </select></label
-          ></LockedOption
+        <FormField
+          v-for="key in numeric"
+          :key="key"
+          v-slot="{ field }"
+          :label="settingNames[key]"
+          :locked="locked(key) || undefined"
+          :hint="limits(key)"
         >
-        <label v-else
-          >Thinking effort<select v-model="settings.thinkingEffort">
+          <input v-if="locked(key)" v-bind="field" disabled value="Not available" />
+          <input
+            v-else
+            v-bind="field"
+            type="number"
+            :value="settings[key]"
+            :min="capabilities?.[key]?.min ?? (key === 'temperature' ? 0 : 1)"
+            :max="capabilities?.[key]?.max ?? undefined"
+            :step="key === 'temperature' ? 'any' : 1"
+            placeholder="Model default"
+            @input="numberInput($event, key)"
+          />
+        </FormField>
+        <FormField
+          v-slot="{ field }"
+          label="Thinking effort"
+          :locked="locked('thinkingEffort') || undefined"
+        >
+          <input v-if="locked('thinkingEffort')" v-bind="field" disabled value="Not available" />
+          <select v-else v-bind="field" v-model="settings.thinkingEffort">
             <option :value="null">Model default</option>
             <option
               v-for="level in capabilities?.['thinkingEffort']?.values ?? thinkingEfforts"
               :key="level"
               :value="level"
             >
-              {{ level }}
+              {{ inWords(level) }}
             </option>
-          </select></label
-        >
-        <label
-          >Behaviour profile<select v-model="profile">
+          </select>
+        </FormField>
+        <FormField v-slot="{ field }" label="Behaviour profile">
+          <select v-bind="field" v-model="profile">
             <option value="">Each agent’s own</option>
             <option v-for="p in profileNames(props.options)" :key="p.id" :value="p.id">
               {{ p.name }}
             </option>
-          </select></label
+          </select>
+        </FormField>
+        <FormField
+          v-slot="{ field }"
+          label="Skills"
+          :locked="locked('skills') || undefined"
+          :hint="gaps('skills', skills)"
         >
-        <label
-          >Skills<select v-model="settings.skills" :disabled="!!locked('skills')">
+          <select v-bind="field" v-model="settings.skills" :disabled="!!locked('skills')">
             <option
-              v-for="skill in configSettingsSchema.shape.skills.unwrap().options"
+              v-for="skill in skills"
               :key="skill"
               :value="skill"
               :disabled="!!unsupported('skills', skill)"
             >
-              {{ skill.replaceAll('_', ' ') }} {{ unsupported('skills', skill) }}
-            </option></select
-          >{{ locked('skills') }}</label
-        >
+              {{ inWords(skill) }}
+            </option>
+          </select>
+        </FormField>
       </div>
-      <div class="page-actions">
-        <b>Tools</b>
+      <div class="tools" role="group" aria-label="Tools">
+        <span class="muted">Tools</span>
         <label
           ><input
             type="checkbox"
@@ -220,8 +257,7 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
           />
           Harness defaults without web</label
         >
-        <span v-if="locked('tools')">{{ locked('tools') }}</span>
-        <template v-else-if="settings.tools">
+        <template v-if="!locked('tools') && settings.tools">
           <label v-for="tool in tools" :key="tool"
             ><input
               v-model="settings.tools"
@@ -229,12 +265,16 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
               :value="tool"
               :disabled="!!unsupported('tools', tool)"
             />
-            {{ tool.replaceAll('_', ' ') }} {{ unsupported('tools', tool) }}</label
+            {{ inWords(tool) }}</label
           >
         </template>
+        <span v-if="locked('tools') || (settings.tools && gaps('tools', tools))" class="muted">{{
+          locked('tools') || gaps('tools', tools)
+        }}</span>
       </div>
       <p class="muted">Changing harness or model resets custom settings to their defaults.</p>
     </details>
+    <LockedChoices :choices="lockedChoices" />
     <slot />
   </fieldset>
 </template>
@@ -244,26 +284,24 @@ fieldset {
   margin: 0;
 }
 .fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-  gap: 10px 14px;
+  --field-width: 160px;
 }
-label {
-  color: var(--muted);
-  min-width: 0;
+.tools,
+.tools label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
 }
-select,
-.input {
-  display: block;
-  width: 100%;
-  margin-top: 4px;
-  color: var(--text);
-}
-summary {
-  cursor: pointer;
-  font-weight: 500;
+.tools label {
+  gap: 6px;
 }
 details[open] > * + * {
   margin-top: 10px;
+}
+@media (max-width: 860px) {
+  .tools label {
+    min-height: 44px;
+  }
 }
 </style>
