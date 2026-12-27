@@ -1,3 +1,4 @@
+import { recordActivity } from '../platform/activity.js';
 import { PlatformCalls } from './platform-calls.js';
 import { draftFromPages } from './web-draft.js';
 import { webDraftSchema, newModelSchema, type ModelDetail } from './models.schema.js';
@@ -177,11 +178,18 @@ export class ModelsController {
 
   @Post(':id/approve')
   @Needs('model.manage')
-  async approve(@Param('id') id: string) {
+  async approve(@CurrentCaller() caller: Caller, @Param('id') id: string) {
     await this.database.$transaction(async (tx) => {
       const model = await lockedModel(tx, id);
       if (model.state === 'retired')
         throw new ConflictException('A retired model cannot be approved.');
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'model_approved',
+        targetKind: 'model',
+        targetId: id,
+        targetName: model.name,
+      });
       await tx.modelEntry.update({ where: { id }, data: { state: 'approved', warning: null } });
     });
     return this.read(id);

@@ -1,7 +1,7 @@
 import { policyFields, projectRoleSchema, handOverSchema } from '@goblet/api/account';
 import { z } from 'zod';
 
-export const roles = {
+export const roles: Record<keyof typeof roleHints, string> & Record<string, string> = {
   admin: 'Admin',
   engineer: 'Engineer',
   author: 'Author',
