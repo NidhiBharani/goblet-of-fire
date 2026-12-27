@@ -30,6 +30,7 @@ export interface Terms {
   /** The subnet of the attempt's own network. */
   network: string;
   settings: Settings;
+  thinking_param: string;
   step_budget: number;
   token_budget: number;
 }
