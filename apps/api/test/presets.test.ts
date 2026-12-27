@@ -1,5 +1,5 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { z } from 'zod';
 import { createConfig } from '../src/configs/create-config.js';
 import { Database } from '../src/database/database.js';
@@ -14,14 +14,12 @@ let tasks: Task[];
 let agents: Map<string, string>;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_TASKS: '1' });
+  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: newPassword() });
   const started = await platform.startApi();
   ({ app } = started);
   admin = new Visitor(started.origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
-  const { body } = await admin.call('GET', '/api/session');
-  const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
-  project = `/api/projects/${projects[0]?.id ?? ''}`;
+  project = await projectNamed('Sample project');
   await readProject();
 });
 
@@ -29,6 +27,14 @@ afterAll(async () => {
   await app.close();
   await platform.stop();
 });
+
+async function projectNamed(name: string): Promise<string> {
+  const { body } = await admin.call('GET', '/api/session');
+  const { projects } = z
+    .object({ projects: z.array(z.object({ id: z.string(), name: z.string() })) })
+    .parse(body);
+  return `/api/projects/${projects.find((found) => found.name === name)?.id ?? ''}`;
+}
 
 const taskSchema = z.object({
   versionId: z.string(),
@@ -61,23 +67,42 @@ function idOf(found: Map<string, string>, name: string): string {
 }
 const config = (name: string) => idOf(configs, name);
 
-/** The plan of a new experiment on the two agents of test-experiments.ts, 12 tasks each. */
+/** The plan of a new experiment, with what a test changes. */
 function planWith(changes: object = {}) {
   return {
     baselineId: null,
     compared: [],
     hypothesis: '',
-    agentIds: [idOf(agents, 'Shop assistant'), idOf(agents, 'Code helper')],
+    agentIds: [],
     tasks: [],
     trialsPerTask: { main: 5, other: 5 },
     ...changes,
   };
 }
 
+const offerSchema = z.object({
+  preset: z.string(),
+  chosen: z.boolean(),
+  mainTaskCount: z.number(),
+  verdictPossible: z.boolean(),
+  presets: z.array(z.string()),
+  agentIds: z.array(z.string()),
+  tasks: z.array(z.object({ taskVersionId: z.string(), main: z.boolean() })),
+  configs: z
+    .object({
+      baselineId: z.string().nullable(),
+      compared: z.array(z.object({ configVersionId: z.string(), label: z.string() })),
+    })
+    .nullable(),
+  missing: z.array(z.string()),
+  statement: z.string().nullable(),
+});
+
 const answerSchema = z.object({
   variable: z.string().nullable(),
   plan: z.looseObject({ presets: z.array(z.string()) }),
   review: z.object({
+    presets: z.array(offerSchema),
     trialCount: z.number(),
     configCount: z.number(),
     readiness: z.array(z.object({ state: z.string(), text: z.string() })),
@@ -98,6 +123,60 @@ async function saved(plan: object) {
   return { address, body, ...answerSchema.parse(body) };
 }
 
+/** What choosing or leaving out a preset does to a plan. */
+async function offerOf(preset: string, plan: object) {
+  const { review } = await saved(plan);
+  const offer = review.presets.find((one) => one.preset === preset);
+  if (!offer) throw new Error(`${preset} is not offered`);
+  return offer;
+}
+
+test('all five presets are offered, and one that cannot be filled in says what to set up first', async () => {
+  // The project as setup makes it: one config, one task, one model entry and one harness build.
+  const { review } = await saved(planWith());
+
+  expect(
+    review.presets.map(({ preset, mainTaskCount, missing }) => [preset, mainTaskCount, missing]),
+  ).toEqual([
+    [
+      'model comparison',
+      1,
+      ['Add a second model entry, then make a config that differs from another only in the model.'],
+    ],
+    [
+      'harness comparison',
+      1,
+      [
+        'Install a second harness, then make a config that differs from another only in the harness.',
+      ],
+    ],
+    [
+      'harness upgrade',
+      1,
+      [
+        'Install a second build of the same harness, then make a config that differs from another only in the harness version.',
+      ],
+    ],
+    [
+      'skill impact',
+      0,
+      [
+        'No config has a skill. Make two configs that differ only in one skill.',
+        'Tag a task of the chosen agents as a skill task.',
+      ],
+    ],
+    [
+      'memory impact',
+      0,
+      [
+        'No installed harness has memory. Install one that has it, then make two configs that differ only in memory.',
+        'Tag a task of the chosen agents as a memory task.',
+      ],
+    ],
+  ]);
+  expect(review.presets.map(({ configs }) => configs)).toEqual([null, null, null, null, null]);
+});
+
 test('the presets are stored in the plan and are the variable of the experiment', async () => {
   const none = await saved(planWith());
   expect(none).toMatchObject({ variable: null, plan: { presets: [] } });
@@ -111,7 +190,10 @@ test('the presets are stored in the plan and are the variable of the experiment'
   const { body: list } = await admin.call('GET', `${project}/experiments`);
   expect(list).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ id: upgrade.address.split('/').at(-1), variable: 'Harness version' }),
+      expect.objectContaining({
+        id: upgrade.address.split('/').at(-1),
+        variable: 'Harness version',
+      }),
     ]),
   );
 });
@@ -129,4 +211,39 @@ test('only the memory, harness and model presets can be combined, each once', as
       'Only memory impact, harness comparison and model comparison can be combined, each once',
     );
   }
+});
+
+describe('with two models and two builds of one harness', () => {
+  let agentIds: string[];
+
+  beforeAll(async () => {
+    await platform.setUp({ env: { TEST_TASKS: '1' } });
+    await readProject();
+    // 12 tasks each, as test-experiments.ts says: 12 memory tasks, and 4 skill tasks of the other 12.
+    agentIds = [idOf(agents, 'Shop assistant'), idOf(agents, 'Code helper')];
+  });
+
+  /** Every task of the two agents, with these as the main tasks. */
+  const tasksWithMain = (isMain: (task: Task) => boolean) =>
+    tasks
+      .filter(({ agent }) => ['Shop assistant', 'Code helper'].includes(agent.name))
+      .map((task) => ({ taskVersionId: task.versionId, main: isMain(task) }));
+
+  test('model comparison fills in two configs that differ only in the model, and every task as a main task', async () => {
+    const offer = await offerOf('model comparison', planWith({ agentIds }));
+
+    expect(offer).toMatchObject({
+      chosen: false,
+      mainTaskCount: 24,
+      verdictPossible: true,
+      presets: ['model comparison'],
+      agentIds,
+      configs: {
+        baselineId: config('House config'),
+        compared: [{ configVersionId: config('Second model'), label: 'Second model v1' }],
+      },
+      missing: [],
+    });
+    expect(offer.tasks).toEqual(tasksWithMain(() => true));
+  });
 });

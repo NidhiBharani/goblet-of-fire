@@ -1,11 +1,9 @@
 import { z } from 'zod';
 import { configParts, differencesBetween } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
-import type { Plan } from './plan.js';
-import { reviewSettings, settingsReviewSchema, type PlannableTask } from './settings.js';
-
-/** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
-const MAIN_TASKS_FOR_A_VERDICT = 10;
+import { MAIN_TASKS_FOR_A_VERDICT, type Plan } from './plan.js';
+import { offerPresets, presetOfferSchema, type PresetParts } from './presets.js';
+import { reviewSettings, settingsReviewSchema } from './settings.js';
 
 const comparisonSchema = z.object({
   configVersionId: z.string(),
@@ -24,6 +22,8 @@ const readinessSchema = z.object({
 export type ReadinessItem = z.infer<typeof readinessSchema>;
 
 export const planReviewSchema = settingsReviewSchema.extend({
+  /** Every preset, with what pressing it would do. */
+  presets: z.array(presetOfferSchema),
   /** The baseline and the compared configs. */
   configCount: z.number(),
   mainTaskCount: z.number(),
@@ -37,11 +37,9 @@ export const planReviewSchema = settingsReviewSchema.extend({
 });
 export type PlanReview = z.infer<typeof planReviewSchema>;
 
-/** What a plan's ids stand for. It may hold more than the plan names. */
-export interface PlanParts {
-  configVersions: ConfigVersionAnswer[];
+/** What a plan's ids stand for, and all else in the project that a preset can pick. */
+export interface PlanParts extends PresetParts {
   agents: { id: string; name: string }[];
-  tasks: PlannableTask[];
 }
 
 /**
@@ -57,6 +55,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   const readiness = checkReadiness(plan, parts, mainTaskCount);
   return {
     ...reviewSettings(plan, parts.tasks),
+    presets: offerPresets(plan, parts),
     configCount,
     mainTaskCount,
     otherTaskCount,
