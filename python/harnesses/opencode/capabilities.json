@@ -1,0 +1,76 @@
+{
+  "kind": "adapter",
+  "name": "opencode",
+  "label": "OpenCode",
+  "version": 1,
+  "origin": "prebuilt",
+  "status": "approved",
+  "checked_on": "2026-12-27",
+  "harness_versions": [
+    "1.19.6"
+  ],
+  "settings": {
+    "memory_mode": {
+      "support": "no",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/rules.mdx",
+      "reason": "OpenCode has no built-in memory across fresh sessions."
+    },
+    "skills": {
+      "support": "yes",
+      "type": "enum",
+      "values": [
+        "own_and_profile",
+        "profile_only",
+        "off"
+      ],
+      "default": "own_and_profile",
+      "applied_by": "adapter",
+      "how": "SKILL.md folders in skills.paths and the skill permission",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/skills.mdx",
+      "reason": "OpenCode lists the available skills and loads each one on request."
+    },
+    "tools": {
+      "support": "yes",
+      "type": "list",
+      "applied_by": "adapter",
+      "how": "permissions",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/permissions.mdx",
+      "values": [
+        "files",
+        "terminal"
+      ],
+      "reason": "The file and terminal tools run locally. Web search requires an external service."
+    },
+    "step_budget": {
+      "support": "yes",
+      "type": "integer",
+      "min": 1,
+      "default": 30,
+      "applied_by": "gateway",
+      "how": "The gateway counts model calls.",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/agents.mdx",
+      "reason": "OpenCode asks for a summary on the last step. Only the gateway enforces the limit."
+    },
+    "temperature": {
+      "support": "yes",
+      "applied_by": "gateway",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/agents.mdx",
+      "reason": "The gateway sets temperature on every model call."
+    },
+    "thinking_effort": {
+      "support": "yes",
+      "applied_by": "gateway",
+      "source": "https://github.com/anomalyco/opencode/blob/v1.19.6/packages/web/src/content/docs/agents.mdx",
+      "reason": "Set on the call, so every harness is treated the same."
+    },
+    "max_output_tokens": {
+      "support": "yes",
+      "type": "integer",
+      "min": 1,
+      "applied_by": "gateway",
+      "source": "https://docs.litellm.ai/docs/completion/input",
+      "reason": "Set on the call, so every harness is treated the same. The model's own maximum still applies."
+    }
+  },
+  "note": "Checked against OpenCode 1.19.6 with the canned model."
+}

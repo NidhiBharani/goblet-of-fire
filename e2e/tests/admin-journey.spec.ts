@@ -50,7 +50,9 @@ test('the admin sets a password from the setup log, signs in, and runs and reads
   await page.goto('/');
   await page.getByRole('link', { name: 'Configs' }).click();
   await page.getByRole('link', { name: 'House config' }).click();
-  await expect(valueOf(page, 'Harness')).toHaveText(manifests()[0].name);
+  await expect(valueOf(page, 'Harness')).toHaveText(
+    manifests().find((manifest) => manifest.default)?.name ?? '',
+  );
   await page.getByRole('link', { name: 'Tasks' }).click();
   await page.getByRole('link', { name: 'Order total' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();
