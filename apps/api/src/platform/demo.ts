@@ -10,6 +10,7 @@ import {
 import type { Request } from 'express';
 import { of } from 'rxjs';
 import { z } from 'zod';
+import { Prisma } from '../generated/prisma/client.js';
 import { Database } from '../database/database.js';
 import type { Tx } from '../accounts/people.js';
 import { experimentListSchema, experimentTrialsSchema } from '../experiments/experiment.schema.js';
@@ -19,7 +20,7 @@ import { demoId, demoLabel } from './demo-id.js';
 
 export const recordingPath = new URL('../../demo/recording.json', import.meta.url);
 const page = z.union([z.record(z.string(), z.json()), z.array(z.record(z.string(), z.json()))]);
-export const recording = z.record(z.string(), page).superRefine((pages, ctx) => {
+export const recording = z.record(z.string(), page.nullable()).superRefine((pages, ctx) => {
   const [e] = experimentListSchema.parse(pages['experiments']);
   if (!e || e.mainTasks < 10) throw new Error('The demo needs ten main tasks.');
   const path = 'experiments/' + e.id;
@@ -43,7 +44,7 @@ export const recording = z.record(z.string(), page).superRefine((pages, ctx) => 
 });
 
 // Pages are insert-only. A new recording has its own ids, so install it as a unit.
-const edition = '2/';
+const edition = '3/';
 
 // Store the public, answer-redacted snapshots separately. They never create work,
 // change a project's totals or require the original model entries to exist.
@@ -59,7 +60,10 @@ export async function installDemo(tx: Tx, createdById: string) {
     skipDuplicates: true,
   });
   await tx.demoPage.createMany({
-    data: Object.entries(pages).map(([path, answer]) => ({ path: edition + path, answer })),
+    data: Object.entries(pages).map(([path, answer]) => ({
+      path: edition + path,
+      answer: answer ?? Prisma.JsonNull,
+    })),
   });
 }
 function mark(value: unknown): unknown {

@@ -53,6 +53,10 @@ test('first start without keys serves one read-only recorded verdict and trace a
     const trial = trialSchema.parse(await get('/trials/' + failed.id));
     expect(await get('/config-versions/' + trial.config.versionId)).toMatchObject(trial.config);
     expect(await get('/task-versions/' + trial.task.versionId)).toMatchObject(trial.task);
+    expect(
+      (await admin.call('GET', root + '/task-versions/' + trial.task.versionId + '/validation'))
+        .status,
+    ).toBe(200);
     expect(trial.demoSource).toContain('canned model');
     expect(trial.attempts[0]?.trace.length).toBeGreaterThan(0);
     expect((await admin.call('POST', root + '/experiments', { name: 'New' })).status).toBe(403);
