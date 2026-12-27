@@ -9,6 +9,7 @@ import {
   statisticalCalibrationSchema,
   type StatisticalCalibrationAnswer,
 } from '../src/experiments/statistical-calibration.schema.js';
+import { taskResultsSchema } from '../src/experiments/results.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import { fourAttempts, outcome } from './trial-answers.js';
@@ -173,6 +174,33 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     { result: 'failed_harness_crash', attempts: [{ number: 1 }] },
     { result: 'failed_harness_crash', attempts: [{ number: 1 }] },
   ]);
+  // From the comparison down to each trial, retries are still one Not scored result.
+  const { body } = await platform.admin.call('GET', `${address}/results/tasks`);
+  const tasks = taskResultsSchema.parse(body);
+  expect(tasks).toHaveLength(2);
+  const outage = tasks.find((task) => task.name === 'Provider outage');
+  expect(outage?.configs).toHaveLength(2);
+  for (const config of outage?.configs ?? []) {
+    expect(config.notScored).toBe(1);
+    expect(config.trials).toHaveLength(1);
+    const [trial] = config.trials;
+    expect(trial).toMatchObject({
+      result: 'not_scored_provider_fault',
+      attempts: [1, 2, 3, 4].map((number) => ({
+        number,
+        ending: 'not_scored_provider_fault',
+        reason: expect.any(String),
+      })),
+    });
+    if (!trial) throw new Error('No trial');
+    const evidence = await platform.readTrial(trial.id);
+    expect(evidence).toMatchObject({
+      task: { versionId: outage?.taskVersionId },
+      config: { versionId: config.configVersionId },
+      run: { place: trial.place, experiment: { id: address.split('/').at(-1) } },
+      result: trial.result,
+    });
+  }
   for (const { attempts } of trials) {
     const starts = attempts.map(({ startedAt }) => Date.parse(startedAt ?? ''));
     expect(starts).toEqual([...starts].sort((a, b) => a - b));

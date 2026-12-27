@@ -1,5 +1,6 @@
 import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { z } from 'zod';
+import { trialResultSchema } from '../trials/trial.schema.js';
 import { comparisonSchema } from './review-plan.js';
 
 const comparisonResultSchema = z.custom<ComparisonResult>(
@@ -47,3 +48,35 @@ export const exploratoryResultsSchema = z.strictObject({
   comparison: comparisonSchema,
 });
 export type ExploratoryResults = z.infer<typeof exploratoryResultsSchema>;
+
+/** The evidence for a task, shared by the two forms and by exploratory pairs. The rates,
+ * changes and scored counts are in the chosen comparison, keyed by task version. */
+export const taskResultsSchema = z.array(
+  z.object({
+    taskVersionId: z.string(),
+    name: z.string(),
+    configs: z.array(
+      z.object({
+        configVersionId: z.string(),
+        notScored: z.number(),
+        awaitingDiagnosis: z.number(),
+        trials: z.array(
+          z.object({
+            id: z.string(),
+            index: z.number(),
+            place: z.number(),
+            result: trialResultSchema,
+            attempts: z.array(
+              z.object({
+                number: z.number(),
+                ending: trialResultSchema.nullable(),
+                reason: z.string().nullable(),
+              }),
+            ),
+          }),
+        ),
+      }),
+    ),
+  }),
+);
+export type TaskResults = z.infer<typeof taskResultsSchema>;

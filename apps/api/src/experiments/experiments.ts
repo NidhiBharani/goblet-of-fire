@@ -38,7 +38,13 @@ import {
 } from './statistical-calibration.schema.js';
 import { readComparisonRequest } from './comparison-request.js';
 import { workOutResults } from './work-out-results.js';
-import type { ExploratoryPair, ExploratoryResults, Results } from './results.schema.js';
+import { readTaskResults } from './task-results.js';
+import type {
+  ExploratoryPair,
+  ExploratoryResults,
+  Results,
+  TaskResults,
+} from './results.schema.js';
 import { describeComparison, reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
@@ -149,7 +155,7 @@ export class Experiments {
     };
   }
 
-  async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
+  private async completedPlan(projectId: string, id: string): Promise<Plan> {
     const experiment = isId(id)
       ? await this.database.experiment.findUnique({
           where: { id, projectId },
@@ -158,10 +164,20 @@ export class Experiments {
       : null;
     if (!experiment) throw noSuchExperiment();
     if (experiment.state !== 'completed') {
-      throw new ConflictException('Compare other configs once the experiment is completed.');
+      throw new ConflictException('These results are available once the experiment is completed.');
     }
+    return planSchema.parse(experiment.plan);
+  }
+
+  async taskResults(projectId: string, id: string): Promise<TaskResults> {
+    const plan = await this.completedPlan(projectId, id);
+    return readTaskResults(this.database, id, plan);
+  }
+
+  async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
+    const plan = await this.completedPlan(projectId, id);
     // Every pair involving the original baseline was already planned, in either order.
-    const ids = planSchema.parse(experiment.plan).compared.map((one) => one.configVersionId);
+    const ids = plan.compared.map((one) => one.configVersionId);
     const { baselineId, configVersionId } = pair;
     if (
       baselineId === configVersionId ||
