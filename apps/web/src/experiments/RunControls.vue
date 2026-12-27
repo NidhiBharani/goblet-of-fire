@@ -4,7 +4,7 @@ import type { ExperimentState } from '@goblet/api/experiment';
 import { ref } from 'vue';
 
 /** Pauses, resumes and cancels a run. For someone who may, while the experiment is not over. */
-defineProps<{ state: ExperimentState; busy: boolean }>();
+defineProps<{ state: ExperimentState; busy: boolean; atCap: boolean }>();
 const emit = defineEmits<{ control: [name: 'pause' | 'resume' | 'cancel'] }>();
 const confirming = ref(false);
 </script>
@@ -24,7 +24,7 @@ const confirming = ref(false);
       Pause
     </button>
     <button
-      v-else
+      v-else-if="!atCap"
       class="button primary"
       type="button"
       :disabled="busy"
