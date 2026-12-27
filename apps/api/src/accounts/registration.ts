@@ -56,11 +56,17 @@ export class Registration {
     const passwordHash = await hashPassword(password);
     await this.db.$transaction(async (tx) => {
       await removeExpired(tx);
-      const { count } = await tx.account.createMany({
+      const { count: created } = await tx.account.createMany({
         data: [{ email, name, passwordHash, emailConfirmedAt: null }],
         skipDuplicates: true,
       });
-      if (!count) {
+      // Nobody has proved they own an unconfirmed address, so the latest sign-up replaces the earlier
+      // one. Otherwise its password would still open the account after the owner confirms.
+      const { count: replaced } = await tx.account.updateMany({
+        where: { email, emailConfirmedAt: null, deactivatedAt: null },
+        data: { name, passwordHash },
+      });
+      if (!created && !replaced) {
         await Emails.queue(tx, {
           kind: 'email_confirmation',
           to: email,
