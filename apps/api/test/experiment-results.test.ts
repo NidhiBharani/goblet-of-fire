@@ -217,3 +217,73 @@ test('what a trial cost and took comes from its last attempt, without its wait o
   expect(figures.median_duration_ms.value).toBeGreaterThan(0);
   expect(figures.median_duration_ms.value).toBeLessThan(Math.max(...waited) / 2);
 });
+
+test('the twelve main tasks of one agent have a planned verdict beside the grid of both agents', async () => {
+  const address = await makeDraft(platform.admin, platform.project, {
+    main: [...recall, 'Recall 11, both models', 'Recall 12, both models'],
+    other: ['Report 12, neither model'],
+  });
+  const { plan, name } = await readExperiment(platform.admin, address);
+  const [shop, code] = plan.agentIds;
+  const compared = plan.compared.map((one) => ({ ...one, verdictAgentIds: [shop] }));
+  expect(
+    (await platform.admin.call('PUT', address, { name, plan: { ...plan, compared } })).status,
+  ).toBe(200);
+  expect((await platform.admin.call('POST', `${address}/start`, { seed: 7 })).status).toBe(202);
+
+  const { countedAsFailures: results } = await waitForResults(address);
+  // Ten +1s and two ties, both overall and on Shop. Holm counts the two tests.
+  expect(results.method.comparisons).toBe(2);
+  expect(results.comparisons[0]).toMatchObject({
+    verdict: 'better',
+    main_tasks: { corrected_p_value: 4 / 1024 },
+    groups: [
+      {
+        grouping: 'agent',
+        group: shop,
+        verdict: 'better',
+        main_tasks: { tasks: 12, corrected_p_value: 4 / 1024 },
+      },
+      {
+        grouping: 'agent',
+        group: code,
+        verdict: 'no_verdict',
+        stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 0 }, { rule: 'not_planned' }],
+      },
+    ],
+  });
+  const [baseline, config] = results.configs;
+  expect(baseline?.groups).toMatchObject([
+    { group: shop, pass_rate: { value: 2 / 12 }, changes: null },
+    { group: code, pass_rate: { value: 0 }, changes: null },
+  ]);
+  expect(config).toMatchObject({
+    pass_rate: { value: 12 / 13, interval: { level: 0.95 } },
+    groups: [
+      {
+        group: shop,
+        pass_rate: { value: 1, interval: { level: 0.95 } },
+        main_pass_rate: { value: 1 },
+        other_pass_rate: { state: 'missing' },
+        changes: { pass_rate: 1 - 2 / 12, main_pass_rate: 1 - 2 / 12, other_pass_rate: null },
+        figures: { median_duration_ms: { state: 'known' }, tokens_per_trial: { state: 'known' } },
+      },
+      {
+        group: code,
+        pass_rate: { value: 0 },
+        other_pass_rate: { value: 0 },
+        changes: { pass_rate: 0 },
+      },
+    ],
+  });
+  expect(results.variations).toEqual([
+    {
+      grouping: 'agent',
+      config: compared[0]?.configVersionId,
+      highest: { group: shop, pass_rate: 1 },
+      lowest: { group: code, pass_rate: 0 },
+      difference: 1,
+    },
+  ]);
+});
+

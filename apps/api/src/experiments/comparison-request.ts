@@ -19,6 +19,18 @@ export async function readComparisonRequest(
   });
   const { baselineId, compared, tasks, analysis } = planSchema.parse(stored);
   if (baselineId === null || seed === null) throw new Error('The plan is not locked');
+  const versions = await database.taskVersion.findMany({
+    where: { id: { in: tasks.map(({ taskVersionId }) => taskVersionId) } },
+    select: { id: true, task: { select: { agentId: true } } },
+  });
+  const planned = new Set(compared.flatMap(({ verdictAgentIds }) => verdictAgentIds ?? []));
+  const agent = (group: string) => ({ grouping: 'agent', group });
+  const groups = new Map(
+    versions.map(({ id, task }) => [
+      id,
+      analysis.groupBy === 'agent' || planned.has(task.agentId) ? [agent(task.agentId)] : [],
+    ]),
+  );
   const trials = await readTrials(database, experimentId);
   const trialsOf = (configVersionId: string, taskVersionId: string) =>
     trials.get(keyOf({ configVersionId, taskVersionId })) ?? [];
@@ -26,14 +38,14 @@ export async function readComparisonRequest(
   return {
     baseline: baselineId,
     exploratory: false,
-    comparisons: compared.map(({ configVersionId }) => ({
+    comparisons: compared.map(({ configVersionId, verdictAgentIds = [] }) => ({
       config: configVersionId,
-      planned_groups: [],
+      planned_groups: verdictAgentIds.map(agent),
     })),
     tasks: tasks.map(({ taskVersionId, main }) => ({
       task: taskVersionId,
       main,
-      groups: [],
+      groups: groups.get(taskVersionId) ?? [],
       baseline: trialsOf(baselineId, taskVersionId),
       configs: compared.map(({ configVersionId }) => ({
         config: configVersionId,
