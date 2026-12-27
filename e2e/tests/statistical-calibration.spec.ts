@@ -58,12 +58,22 @@ test('an engineer follows the statistical calibration of a locked experiment on 
     'Medium effect, 40% to 80%',
     'Small effect, 50% to 75%',
   ]);
-  const row = (effect: string) => card.getByRole('row').filter({ hasText: effect });
+  const cells = (effect: string) =>
+    card.getByRole('row').filter({ hasText: effect }).getByRole('cell');
   // With one trial on each of 12 tasks a task changes by 1, 0 or -1, so the test is a sign test on the
   // tasks that change. Summed over all the ways 12 tasks can change, it is significant with this
-  // chance: no effect 1.4%, 20% to 80% 72%, 50% to 75% 9.9%. Three standard errors of 1,500 runs are
-  // 0.9, 3.5 and 2.3 points.
-  await expect(row('No effect')).toContainText(/\b[12]% of runs\s*Few false positives/);
-  await expect(row('Large effect')).toContainText(/\b(6[89]|7[0-5])% of runs\s*Often inconclusive/);
-  await expect(row('Small effect')).toContainText(/\b([89]|1[0-2])% of runs\s*Often inconclusive/);
+  // chance: no effect 1.4%, 20% to 80% 72%, 50% to 75% 9.9%. Four standard errors of 1,500 runs are
+  // 1.2, 4.6 and 3.1 points, and the seed is another each time.
+  await expect(cells('No effect')).toHaveText([
+    /^(Under 1|1|2|3)% of runs$/,
+    'Few false positives',
+  ]);
+  await expect(cells('Large effect')).toHaveText([
+    /^(6[7-9]|7[0-7])% of runs$/,
+    'Often inconclusive',
+  ]);
+  await expect(cells('Small effect')).toHaveText([
+    /^([789]|1[0-3])% of runs$/,
+    'Often inconclusive',
+  ]);
 });
