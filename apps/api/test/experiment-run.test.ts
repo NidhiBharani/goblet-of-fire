@@ -1127,9 +1127,7 @@ test('linked sessions grade the last answer and share only the last completed me
         comparisons: [
           {
             verdict: 'no_verdict',
-            stopped_by: expect.arrayContaining([
-              expect.objectContaining({ rule: 'shared_memory' }),
-            ]),
+            stopped_by: [{ rule: 'shared_memory' }, { rule: 'too_few_main_tasks' }],
           },
         ],
       },

@@ -87,7 +87,7 @@ class _ToolStart(_Pi):
     type: Literal["tool_execution_start"]
     tool_call_id: str
     tool_name: str
-    args: Any = None
+    args: dict[str, Any] | None = None
 
 
 class _ToolOutput(_Pi):
@@ -226,8 +226,8 @@ class Adapter(HarnessAdapter):
                     self._count(message)
                 yield from self._translate_message(message)
             case _ToolStart():
-                if event.tool_name == "read" and isinstance(event.args, dict):
-                    path = TypeAdapter(dict[str, Any]).validate_python(event.args).get("path")
+                if event.tool_name == "read" and event.args is not None:
+                    path = event.args.get("path")
                     if isinstance(path, str):
                         skill = self._locations.get(
                             (self._workspace / Path(path).expanduser()).resolve()
