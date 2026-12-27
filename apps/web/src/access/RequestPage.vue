@@ -80,7 +80,11 @@ function submit() {
       <form v-else-if="needsPassword" class="stack" @submit.prevent="run(confirmEmail)">
         <p>Enter the password you chose at sign-up. If you didn’t sign up, close this page.</p>
         <label class="field"
-          >Password<input v-model="password" type="password" required autocomplete="current-password"
+          >Password<input
+            v-model="password"
+            type="password"
+            required
+            autocomplete="current-password"
         /></label>
         <button class="button primary" :disabled="busy">Confirm email</button>
       </form>
