@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { readHarnessBuilds, readModelEntries } from '../configs/config-parts.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
@@ -61,21 +62,23 @@ export class Experiments {
       : null;
     if (!experiment) throw noSuchExperiment();
     const plan = planSchema.parse(experiment.plan);
-    return { ...experiment, plan, review: reviewPlan(plan, await this.readParts(plan)) };
+    return { ...experiment, plan, review: reviewPlan(plan, await this.readParts(projectId, plan)) };
   }
 
-  private async readParts({ baselineId, compared, agentIds, tasks }: Plan): Promise<PlanParts> {
-    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, storedTasks] = await Promise.all([
-      readConfigVersions(this.database, { id: { in: configVersionIds } }),
+  private async readParts(projectId: string, { tasks }: Plan): Promise<PlanParts> {
+    const [configVersions, harnessBuilds, modelEntries, agents, storedTasks] = await Promise.all([
+      readConfigVersions(this.database, { config: { projectId } }),
+      readHarnessBuilds(this.database),
+      readModelEntries(this.database),
       this.database.agent.findMany({
-        where: { id: { in: agentIds } },
+        where: { projectId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
       this.database.task.findMany({
-        where: { agentId: { in: agentIds } },
+        where: { projectId },
         select: {
           agentId: true,
+          measures: true,
           versions: { select: { id: true }, orderBy: { number: 'desc' } },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -84,10 +87,14 @@ export class Experiments {
     const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
     return {
       configVersions,
+      harnessBuilds,
+      modelEntries,
       agents,
-      tasks: storedTasks.flatMap(({ agentId, versions }) => {
+      tasks: storedTasks.flatMap(({ agentId, measures, versions }) => {
         const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
-        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
+        return version
+          ? [{ versionId: version.id, agent: { id: agentId }, tags: { measures } }]
+          : [];
       }),
     };
   }

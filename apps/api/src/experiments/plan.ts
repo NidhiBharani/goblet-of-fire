@@ -46,6 +46,9 @@ const analysisSchema = z.strictObject({
     .default('agent'),
 });
 
+/** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
+export const MAIN_TASKS_FOR_A_VERDICT = 10;
+
 export const presetSchema = z.enum([
   'model comparison',
   'harness comparison',
@@ -100,6 +103,16 @@ export const planSchema = z.strictObject({
   sampleSize: chosenSampleSizeSchema.nullable().default(null),
 });
 export type Plan = z.infer<typeof planSchema>;
+
+/** A config version as one of the compared, under a label the person can change. */
+export function comparedAs(version: {
+  versionId: string;
+  name: string;
+  number: number;
+}): Plan['compared'][number] {
+  const { versionId, name, number } = version;
+  return { configVersionId: versionId, label: `${name} v${String(number)}`.slice(0, 80) };
+}
 
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
