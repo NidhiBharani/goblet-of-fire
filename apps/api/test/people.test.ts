@@ -267,3 +267,21 @@ test('sharing checks both parties and sends only a message and a sign-in protect
   expect((await visitor().call('GET', root + '/trials/' + trial.id)).status).toBe(401);
   expect((await reviewer.call('GET', root + '/trials/' + trial.id)).status).toBe(403);
 });
+
+test('a copy of Engineer can be invited and changes take effect on the same session',async()=>{
+ const list=z.array(z.object({id:z.string(),grants:z.record(z.string(),z.string())}));
+ const engineer=list.parse((await admin.call('GET','/api/roles')).body).find(r=>r.id==='engineer');
+ if(!engineer)throw new Error('Missing built-in role');
+ const name='Project operator';
+ const {id:role}=idSchema.parse((await admin.call('POST','/api/roles',{name,grants:engineer.grants})).body);
+ const email='operator@shop.example';
+ const {link}=z.object({link:z.string()}).parse((await admin.call('POST','/api/invitations',{email,projectId,role})).body);
+ expect((await admin.call('DELETE','/api/roles/'+role)).status).toBe(409);
+ const person=visitor();
+ expect((await person.call('POST','/api/invitation/use',{name:'Operator',token:tokenIn(link,'invitation'),password})).status).toBe(204);
+ const path='/api/projects/'+projectId+'/experiments';
+ expect((await person.call('GET',path)).status).toBe(200);
+ expect((await admin.call('PUT','/api/roles/'+role,{name,grants:{}})).status).toBe(200);
+ expect((await person.call('GET',path)).status).toBe(403);
+ expect((await person.call('GET','/api/projects/'+projectId)).status).toBe(200);
+});
