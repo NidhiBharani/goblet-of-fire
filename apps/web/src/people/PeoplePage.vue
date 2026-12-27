@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { builtInProjectRole, type Person, type ProjectRoleName } from '@goblet/api/account';
+import {roleAnswer} from '@goblet/api/platform';
+import RolesCard from './RolesCard.vue';
+import { type Person, type ProjectRoleName } from '@goblet/api/account';
 import { computed, ref } from 'vue';
 import { z } from 'zod';
 import { people, roleHints, roles } from '../access/answers';
@@ -27,6 +29,11 @@ import PolicyCard from './PolicyCard.vue';
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
 const manage = computed(() => holds(session.value, 'user.manage'));
+const roleEditor=ref<InstanceType<typeof RolesCard>>();
+const {data:available,failure:roleError,readAgain:refreshRoles}=useAnswer(()=>'/roles',roleAnswer.array());
+const projectRoles=computed(()=>available.value?.filter(r=>r.id!=='admin')??[]);
+const names=computed<Record<string,string>>(()=>({...roles,...Object.fromEntries(projectRoles.value.map(r=>[r.id,r.name]))}));
+const hints:Record<string,string>=roleHints;
 const path = '/projects/' + props.projectId + '/people';
 const {
   data: accounts,
@@ -61,7 +68,7 @@ function here(person: Person) {
 }
 function describe(person: Person) {
   return (
-    [...(person.admin ? ['Admin'] : []), ...here(person).map((key) => roles[key])].join(', ') ||
+    [...(person.admin ? ['Admin'] : []), ...here(person).map((key) => names.value[key] ?? 'Custom role')].join(', ') ||
     (person.roles.length ? 'None in this project' : 'None')
   );
 }
@@ -108,18 +115,19 @@ function change(person: Person, action: 'activate' | 'decline') {
 </script>
 <template>
   <PageHead title="People">
+<template v-if="holds(session,'role.edit')" #actions><button class="button primary" :disabled="!available" @click="roleEditor?.create()">Create role</button></template>
     <span v-if="accounts" class="muted">{{ count }}</span>
   </PageHead>
   <div :class="manage ? 'columns' : 'column'">
     <div class="column">
-      <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+      <ErrorNote v-if="roleError">{{roleError}}</ErrorNote><ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
       <ActionNote v-if="!editing" :failure="failure" :notice="notice" />
       <ul v-if="manage && waiting.length" class="requests" aria-label="Access requests">
         <li v-for="person in waiting" :key="person.id">
           <AppNote tone="warn">
             <b>{{ person.name }}</b>, {{ person.email }}, is waiting for a role.
             <template #actions>
-              <button class="button" :disabled="busy" @click="edit(person)">Assign role</button>
+              <button class="button" :disabled="busy || !available" @click="edit(person)">Assign role</button>
               <button class="button" :disabled="busy" @click="change(person, 'decline')">
                 Decline
               </button>
@@ -151,7 +159,7 @@ function change(person: Person, action: 'activate' | 'decline') {
               </td>
               <td v-if="manage">
                 <div v-if="person.state !== 'unconfirmed'" class="page-actions">
-                  <button class="link" :disabled="busy" @click="edit(person)">Edit roles</button>
+                  <button class="link" :disabled="busy || !available" @click="edit(person)">Edit roles</button>
                   <button
                     v-if="person.state === 'deactivated'"
                     class="link"
@@ -168,12 +176,13 @@ function change(person: Person, action: 'activate' | 'decline') {
               </td>
             </tr>
           </tbody>
-          <OpenInvitations v-if="manage" @sent="invited = $event" />
+          <OpenInvitations v-if="manage" :names="names" @sent="invited = $event" />
         </DataTable>
       </AppCard>
+<RolesCard v-if="available && holds(session,'role.edit')" ref="roleEditor" :roles="available" @changed="refreshRoles()"/>
     </div>
     <div v-if="manage" class="column">
-      <InviteCard :project-id="projectId" @sent="invited = $event" @added="readAgain()" />
+      <InviteCard :roles="projectRoles" :project-id="projectId" @sent="invited = $event" @added="readAgain()" />
       <PolicyCard v-if="holds(session, 'signup.configure')" />
     </div>
   </div>
@@ -190,12 +199,12 @@ function change(person: Person, action: 'activate' | 'decline') {
   >
     <form id="roles" class="rows" @submit.prevent="save(editing)">
       <CheckField
-        v-for="key in builtInProjectRole.options"
+        v-for="{id:key,name} in projectRoles"
         :key="key"
         v-model="chosen"
         :value="key"
-        :label="roles[key]"
-        :hint="roleHints[key]"
+        :label="name"
+        :hint="hints[key] ?? 'Custom role'"
       />
       <CheckField
         v-model="admin"

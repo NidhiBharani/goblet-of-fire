@@ -1,3 +1,4 @@
+import {deleteConflict,roleAnswer} from '@goblet/api/platform';
 import { z } from 'zod';
 
 const ANSWER_LIMIT_MS = 10_000;
@@ -5,6 +6,8 @@ const settingRefusals = z.array(
   z.object({ setting: z.string(), reason: z.string(), instead: z.string() }),
 );
 const refusalSchema = z.object({
+  inUseBy: roleAnswer.shape.inUseBy,
+  dependents: deleteConflict.shape.dependents.optional(),
   refusals: settingRefusals.optional().catch(undefined),
   problems: z
     .array(z.object({ file: z.string(), field: z.string(), message: z.string() }))
@@ -34,6 +37,8 @@ export class Refusal extends Error {
     readonly refusals: z.infer<typeof settingRefusals> = [],
     readonly problems?: { file: string; field: string; message: string }[],
     readonly versionId?: string,
+    readonly inUseBy?: z.infer<typeof refusalSchema>['inUseBy'],
+    readonly dependents?: z.infer<typeof refusalSchema>['dependents'],
   ) {
     super(message);
   }
@@ -59,7 +64,7 @@ export async function callApi<T extends z.ZodType>(
   });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => ({}));
-    const { message, notReachable, code, omitted, retryAfter, refusals, problems, versionId } =
+    const { message, notReachable, code, omitted, retryAfter, refusals, problems, versionId, inUseBy, dependents } =
       refusalSchema.catch({}).parse(answer);
     // A fault inside the platform has no message for the person.
     const words =
@@ -76,7 +81,7 @@ export async function callApi<T extends z.ZodType>(
       code === 'profile_left_out' ? omitted : undefined,
       refusals,
       problems,
-      versionId,
+      versionId,inUseBy,dependents,
     );
   }
   const content = await response.text();

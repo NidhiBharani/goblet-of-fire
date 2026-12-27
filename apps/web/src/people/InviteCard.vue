@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { builtInProjectRole } from '@goblet/api/account';
+import type {RoleAnswer} from '@goblet/api/platform';
 import { ref } from 'vue';
 import { z } from 'zod';
-import { invitation, issuedInvitation, roleHints, roles } from '../access/answers';
+import { invitation, issuedInvitation, roleHints } from '../access/answers';
 import { useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
@@ -11,12 +11,13 @@ import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
 
-const props = defineProps<{ projectId: string }>();
+const props = defineProps<{ projectId: string; roles:RoleAnswer[] }>();
 /** An invitation with its link, or a role given to someone who already has an account. */
 const emit = defineEmits<{ sent: [invitation: { email: string; link: string }]; added: [] }>();
 const session = useSession();
 const project = ref(props.projectId);
-const role = ref<keyof typeof roleHints>('author');
+const hints:Record<string,string>=roleHints;
+const role = ref<string>('author');
 const email = ref('');
 const { readAgain } = useAnswer(() => '/invitations', invitation.array());
 const { run, busy, notice, failure } = useAction();
@@ -47,10 +48,10 @@ function send() {
       <FormField v-slot="{ field }" label="Email">
         <input v-bind="field" v-model="email" type="email" required />
       </FormField>
-      <FormField v-slot="{ field }" label="Role" :hint="roleHints[role]">
+      <FormField v-slot="{ field }" label="Role" :hint="hints[role]">
         <select v-bind="field" v-model="role">
-          <option v-for="key in builtInProjectRole.options" :key="key" :value="key">
-            {{ roles[key] }}
+          <option v-for="{id:key,name} in roles" :key="key" :value="key">
+            {{ name }}
           </option>
           <option value="admin">Admin, everywhere</option>
         </select>
@@ -61,7 +62,7 @@ function send() {
         label="Invitation project"
       >
         <select v-bind="field" v-model="project" required>
-          <option v-for="entry in session.projects" :key="entry.id" :value="entry.id">
+          <option v-for="entry in session.projects.filter(p=>!p.demo)" :key="entry.id" :value="entry.id">
             {{ entry.name }}
           </option>
         </select>

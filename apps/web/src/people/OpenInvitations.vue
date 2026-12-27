@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { z } from 'zod';
-import { invitation, issuedInvitation, roles } from '../access/answers';
+import { invitation, issuedInvitation } from '../access/answers';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
@@ -11,6 +11,7 @@ import PersonName from '../ui/PersonName.vue';
 import StateBadge from '../ui/StateBadge.vue';
 
 /** Rows for people who were invited and have no account yet, for the table of members. */
+defineProps<{names:Record<string,string>}>();
 const emit = defineEmits<{ sent: [invitation: { email: string; link: string }] }>();
 const { data, failure: loadError, readAgain } = useAnswer(() => '/invitations', invitation.array());
 const { run, busy, notice, failure } = useAction();
@@ -41,7 +42,7 @@ function cancel(id: string) {
     <tr v-for="entry in open" :key="entry.id">
       <th scope="row"><PersonName :name="entry.email" /></th>
       <td>
-        {{ roles[entry.role] }}
+        {{ names[entry.role] ?? 'Custom role' }}
         <p v-if="entry.project" class="muted">{{ entry.project }}</p>
       </td>
       <td>
