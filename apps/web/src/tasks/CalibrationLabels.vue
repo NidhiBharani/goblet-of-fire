@@ -51,6 +51,10 @@ function save() {
     return 'Reply ' + String(number) + ' saved.';
   });
 }
+function choose(event: Event) {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+  selected.value = Number(event.target.value);
+}
 </script>
 <template>
   <section class="card stack">
@@ -59,14 +63,7 @@ function save() {
     <form v-if="current" class="stack" @submit.prevent="save">
       <label
         >Reply
-        <select
-          class="input"
-          :value="current.number"
-          :disabled="busy"
-          @change="
-            $event.target instanceof HTMLSelectElement && (selected = Number($event.target.value))
-          "
-        >
+        <select class="input" :value="current.number" :disabled="busy" @change="choose($event)">
           <option v-for="r in data" :key="r.number" :value="r.number">
             {{ r.number }} · {{ r.labels ? 'Labelled' : 'To label' }}
             {{ r.knownBad ? '· Known bad' : '' }}

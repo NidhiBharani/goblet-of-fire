@@ -61,6 +61,11 @@ function start(versionId: string) {
     await router.push(path.value + '/edit');
   });
 }
+function choose(event: Event, index: number) {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+  if (index) second.value = event.target.value;
+  else first.value = event.target.value;
+}
 </script>
 <template>
   <ErrorNote v-if="failure || problem">{{ failure || problem }}</ErrorNote>
@@ -76,10 +81,7 @@ function start(versionId: string) {
             <select
               class="input"
               :value="i ? right.versionId : left.versionId"
-              @change="
-                $event.target instanceof HTMLSelectElement &&
-                (i ? (second = $event.target.value) : (first = $event.target.value))
-              "
+              @change="choose($event, i)"
             >
               <option v-for="v in versions" :key="v.versionId" :value="v.versionId">
                 Version {{ v.number }}
