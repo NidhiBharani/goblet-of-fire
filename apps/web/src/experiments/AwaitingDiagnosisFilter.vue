@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import { useId } from 'vue';
 import { useAwaitingDiagnosis, type AwaitingDiagnosis } from './awaiting-diagnosis';
 import ChoiceButtons from './ChoiceButtons.vue';
@@ -7,6 +8,7 @@ import ChoiceButtons from './ChoiceButtons.vue';
 defineProps<{
   /** How many trials are Failed: awaiting diagnosis. */
   count?: number;
+  linkTrials?: boolean;
 }>();
 
 const { choice, choose } = useAwaitingDiagnosis();
@@ -22,7 +24,12 @@ const choices: { value: AwaitingDiagnosis; name: string }[] = [
     <span class="muted">
       <span :id="label">Awaiting diagnosis</span
       ><template v-if="count !== undefined"
-        >: {{ count === 0 ? 'none' : count.toLocaleString('en') }}</template
+        >:
+        <TrialsLink v-if="linkTrials && count" :filters="{ only: 'awaiting' }">{{
+          count.toLocaleString('en')
+        }}</TrialsLink><template v-else>{{
+          count === 0 ? 'none' : count.toLocaleString('en')
+        }}</template></template
       >
     </span>
     <ChoiceButtons v-if="count !== 0" :choices="choices" :chosen="choice" @choose="choose" />

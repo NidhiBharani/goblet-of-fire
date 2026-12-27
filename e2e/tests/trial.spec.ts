@@ -60,6 +60,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   const kinds = [
     'Session 1 started',
     'Message\\s*From the harness',
+    'Skills offered',
     'Message\\s*From the task',
     'Model call',
     'Tool call 1',
@@ -342,6 +343,8 @@ for (const width of [1280, 768, 390]) {
     // Beside each other where there is room, and below each other where there is not.
     const timeline = await page.getByRole('region', { name: 'Timeline' }).boundingBox();
     const checks = await page.getByRole('region', { name: 'Check results' }).boundingBox();
-    expect((checks?.y ?? 0) > (timeline?.y ?? 0)).toBe(width < 860);
+    expect(
+      (checks?.x ?? 0) === (timeline?.x ?? 0) || (checks?.x ?? 0) - (timeline?.x ?? 0) < 32,
+    ).toBe(width < 860);
   });
 }

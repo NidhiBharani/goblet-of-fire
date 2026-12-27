@@ -296,6 +296,8 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await page.route('**/api/projects/*/experiments/*/results', async (route) => {
     const json = {
       state: 'worked out',
+      revised: null,
+      reviews: [],
       taskSetVersionId: null,
       taskSetName: null,
       taskSetNumber: null,
@@ -444,10 +446,21 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await waitForVerdict(page);
   const tab = (name: string) =>
     page.getByRole('navigation', { name: 'Experiment' }).getByRole('link', { name, exact: true });
+  await region(page, 'Verdict')
+    .getByRole('definition')
+    .filter({ hasText: '0%' })
+    .first()
+    .getByRole('link')
+    .click();
+  await expect(page).toHaveURL(/counts-as=scored/);
+  await expect(region(page, 'Trials').getByRole('row')).toHaveCount(3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await tab('Failures').click();
   await filter(page).getByRole('button', { name: 'Left out' }).click();
   const pending = region(page, 'Needs classification');
   await expect(pending.getByRole('article')).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await pending.getByRole('button', { name: 'Classify' }).click();
   await pending.getByRole('combobox').selectOption('loop');
   await pending.getByRole('button', { name: 'Save category' }).click();

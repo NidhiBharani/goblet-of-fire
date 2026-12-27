@@ -122,20 +122,20 @@ function refresh() {
       </section>
     </div>
   </template>
-  <style scoped>
-    i {
-      display: block;
-      height: 8px;
-      background: var(--accent);
-      margin-top: 4px;
-    }
-    td:first-of-type i {
-      background: var(--muted);
-    }
-    article {
-      border-top: 1px solid var(--border);
-      padding-top: 10px;
-      overflow-wrap: anywhere;
-    }
-  </style>
 </template>
+<style scoped>
+i {
+  display: block;
+  height: 8px;
+  background: var(--accent);
+  margin-top: 4px;
+}
+td:first-of-type i {
+  background: var(--muted);
+}
+article {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  overflow-wrap: anywhere;
+}
+</style>

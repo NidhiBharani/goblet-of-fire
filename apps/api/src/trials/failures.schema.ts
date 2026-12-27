@@ -46,6 +46,7 @@ export const leftOutSchema = z.array(
   }),
 );
 export const filtersSchema = z.object({
+  scoring: z.enum(['recorded', 'current']).optional(),
   config: z.guid().optional(),
   task: z.guid().optional(),
   agent: z.guid().optional(),
