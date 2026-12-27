@@ -1,3 +1,4 @@
+import { SETTINGS, type Settings } from '../settings.js';
 import { RecordedPages } from '../platform/demo.js';
 import {
   Controller,
@@ -33,7 +34,10 @@ import type { ExperimentProgress } from './options.schema.js';
 @Controller('projects/:projectId/experiments/:experimentId/progress')
 export class ProgressController implements OnModuleDestroy {
   private readonly stopped = new Subject<void>();
-  constructor(@Inject(Database) private readonly db: Database) {}
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
   onModuleDestroy() {
     this.stopped.next();
   }
@@ -82,9 +86,15 @@ export class ProgressController implements OnModuleDestroy {
         const cap = spendingCapSchema.nullable().parse(experiment.spendingCap);
         const { costUsd, tokens } = (await readSpend(tx, id)).budget(cap);
         const estimate = estimateSchema.nullable().parse(experiment.estimate);
+        // The lock keeps the original estimate. Only the remaining time follows changes of pace.
+        const places = Math.min(
+          experiment.concurrentTrials ?? plan.execution.concurrentTrials,
+          this.settings.workerLimit,
+        );
+        const work = estimate?.configs.reduce((seconds, config) => seconds + config.seconds, 0);
         const remainingMs =
-          estimate && total
-            ? Math.round((1000 * estimate.seconds * (counts.waiting + counts.running)) / total)
+          work !== undefined && total
+            ? Math.round((1000 * work * (counts.waiting + counts.running)) / (total * places))
             : null;
         return {
           state,
