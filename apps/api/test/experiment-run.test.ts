@@ -1,3 +1,5 @@
+import { readMail } from './inbox.js';
+import { adminEmail } from './platform.js';
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -136,6 +138,10 @@ test('an experiment of two configs runs to Completed in its run order, within th
     lock: { trials: { finished: 16, running: 0, waiting: 0, notScored: 0 } },
   });
   expect(await stateInList(address)).toBe('completed');
+  const inbox = 'http://' + (await platform.address('mailpit', 8025));
+  expect(await readMail(inbox, adminEmail, 'Experiment status')).toContain(
+    address.replace('/api/', '/') + '/run',
+  );
 
   // The pattern of test-experiments.ts: the first model fails Recall 01 and the second passes it,
   // both pass Recall 11 and neither passes Report 12.

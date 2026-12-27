@@ -51,6 +51,12 @@ export function holds(
   return grants.includes('yes') || (grants.includes('own') && ownerId === session?.account.id);
 }
 
+export function projectHome(session: SessionAnswer, id: string): string {
+  if (holds(session, 'config.view', id)) return `/projects/${id}/configs`;
+  if (holds(session, 'task.view', id)) return `/projects/${id}/tasks`;
+  return '/permission-required';
+}
+
 /** The project the open page is about, or the person's first one. */
 export function useProject(): ComputedRef<SessionAnswer['projects'][number] | undefined> {
   const route = useRoute();

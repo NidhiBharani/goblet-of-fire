@@ -22,6 +22,13 @@ export async function prepareTestAccounts(
   const accounts = [
     { email: 'engineer@test.example', name: 'Engineer', role: 'engineer' as const },
     { email: 'second-engineer@test.example', name: 'Second engineer', role: 'engineer' as const },
+    { email: 'author@test.example', name: 'Author', role: 'author' as const },
+    { email: 'reviewer@test.example', name: 'Reviewer', role: 'reviewer' as const },
+    {
+      email: 'decision-maker@test.example',
+      name: 'Decision maker',
+      role: 'decision_maker' as const,
+    },
     { email: 'no-role@test.example', name: 'No role', role: null },
   ];
   const stored = await database.account.findMany({

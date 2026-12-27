@@ -5,7 +5,7 @@ import type { Permission, PlatformPermission, ProjectPermission } from './permis
 /** What a request is about. */
 export interface Target {
   projectId: string;
-  /** Who created it. Left out, a permission marked Own refuses. */
+  /** Who owns it. Left out, a permission marked Own refuses. */
   ownerId?: string;
 }
 

@@ -199,6 +199,7 @@ test('a project has no experiments until someone makes one, and then lists it wi
       variable: null,
       owner: { id: anyId, name: 'Engineer' },
       overLimits: [],
+      createdBy: { id: anyId, name: 'Engineer' },
     },
   ]);
 });

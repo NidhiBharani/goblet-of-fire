@@ -36,7 +36,7 @@ interface NavigationGroup {
 export const navigation: NavigationGroup[] = [
   {
     items: [
-      { label: 'Dashboard', icon: LayoutDashboard, permission: 'project.view', inProject: true },
+      { label: 'Dashboard', icon: LayoutDashboard, permission: 'experiment.view', inProject: true },
     ],
   },
   {
@@ -49,7 +49,7 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'experiment.view',
       },
-      { label: 'Change history', icon: History, permission: 'experiment.view', inProject: true },
+      { label: 'Change history', icon: History, permission: 'project.view', inProject: true },
     ],
   },
   {
@@ -77,7 +77,7 @@ export const navigation: NavigationGroup[] = [
         permission: 'task.view',
       },
       { label: 'Rubrics', icon: ClipboardList, permission: 'rubric.view', inProject: true },
-      { label: 'Reviews', icon: ClipboardCheck, permission: 'review.assign', inProject: true },
+      { label: 'Reviews', icon: ClipboardCheck, permission: 'task.review', inProject: true },
     ],
   },
   {
