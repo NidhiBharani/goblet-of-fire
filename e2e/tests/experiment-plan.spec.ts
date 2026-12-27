@@ -10,7 +10,6 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await expect(heading(page, 'Experiments')).toBeVisible();
-  await expect(page.getByText('No experiments yet')).toBeVisible();
 
   await page.getByLabel('Name').fill('Step budget');
   await page.getByRole('button', { name: 'New experiment' }).click();
@@ -69,9 +68,24 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await used('Wrong answer').check();
   await main('Order total').check();
   await tasks.getByLabel('Trials per main task').fill('4');
+  const estimate = region(page, 'Cost estimate');
+  await expect(estimate).toContainText('Cost unknown');
+  await expect(estimate).toContainText('(1 × 4 + 1 × 5)');
+  await estimate.getByLabel('Cap unit').selectOption('usd');
+  await estimate.getByLabel('Spending cap in dollars').fill('15');
+  await estimate.getByLabel('Input').fill('2');
+  await expect(region(page, 'Readiness checks')).toContainText('or accept a cap in tokens');
+  await estimate.getByLabel('Output').fill('5');
+  await expect(estimate).not.toContainText('Cost unknown');
+  await expect(estimate).toContainText('of $15.00 cap');
+  await expect(estimate).toContainText('× $5) / 1000000');
+  await expect(estimate).toContainText(') / 4 =');
+  await estimate.getByLabel('Cap unit').selectOption('tokens');
+  await expect(region(page, 'Readiness checks')).toContainText('Set a spending cap');
   await page.getByLabel('Spending cap in tokens').fill('1000000');
   await tasks.getByLabel('Trials per other task').fill('3');
 
+  await expect(estimate).toContainText('(1 × 4 + 1 × 3)');
   // 2 configs x (1 main task x 4 trials + 1 other task x 3 trials) = 14.
   await expect(tasks).toContainText('= 14 trials');
   await expect(readiness.filter({ hasText: 'Missing' })).toHaveCount(0);
@@ -96,6 +110,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
     'Fewer steps, version 1',
   );
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
+  await expect(estimate.getByLabel('Input')).toHaveValue('2');
+  await expect(estimate.getByLabel('Output')).toHaveValue('5');
   await expect(page.getByLabel('Expected outcome')).toHaveValue('Twenty steps are enough.');
   await expect(agents.getByLabel('Platform tester')).toBeChecked();
   await expect(used('Order total')).toBeChecked();
@@ -107,7 +123,30 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
 
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Step budget' });
-  await expect(row.getByRole('cell')).toHaveText(['Draft', 'Engineer', 'Duplicate']);
+  await expect(row.getByRole('cell')).toHaveText([
+    '—',
+    'Draft',
+    '—',
+    'Engineer',
+    '$0.00',
+    '—',
+    'Duplicate',
+  ]);
+  await page.getByLabel('Search').fill('STEP');
+  await page.getByLabel('Owner').selectOption({ label: 'Engineer' });
+  await page.getByLabel('Status').selectOption('draft');
+  await expect(row).toBeVisible();
+  await page.getByLabel('Status').selectOption('completed');
+  await expect(page.getByText('No matching experiments')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Search')).toHaveValue('STEP');
+  await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Engineer');
+  await expect(page.getByText(/^0 of \d+ experiments/)).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByLabel('Search')).toHaveValue('');
+  await expect(page.getByLabel('Owner')).toHaveValue('');
+  await expect(page.getByLabel('Status')).toHaveValue('');
+  await expect(row).toBeVisible();
 });
 
 test("an engineer reads another person's draft and cannot change it", async ({ page }) => {
