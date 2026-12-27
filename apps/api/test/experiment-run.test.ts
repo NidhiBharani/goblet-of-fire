@@ -209,7 +209,11 @@ test('a locked experiment gets the statistical calibration of its own design, as
     { length: 10 },
     (_, at) => `Recall ${String(at + 1).padStart(2, '0')}, second model only`,
   );
-  const plan: NamedPlan = { main, other: ['Report 12, neither model'], analysis: { confidenceLevel: 90 } };
+  const plan: NamedPlan = {
+    main,
+    other: ['Report 12, neither model'],
+    analysis: { confidenceLevel: 90 },
+  };
   const address = await start(plan, 2026);
   expect(await readCalibration(address)).toEqual({ state: 'waiting' });
 
