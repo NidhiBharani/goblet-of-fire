@@ -162,12 +162,13 @@ export class Experiments {
     projectId: string,
     id: string,
     { name, plan, configChanges }: Draft,
+    savedById: string,
   ): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     await checkPlan(this.database, projectId, plan);
     await checkConfigChanges(this.database, plan, configChanges, await this.limits.read());
     await this.database.$transaction(async (transaction) => {
-      const madeFrom = await saveConfigChanges(transaction, configChanges);
+      const madeFrom = await saveConfigChanges(transaction, configChanges, savedById);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
         data: { name, plan: toJson(withVersions(plan, madeFrom)) },

@@ -21,6 +21,9 @@ export async function readConfigVersions(
   return versions.map((version) => ({
     ...describeVersion(version),
     note: version.note,
+    startedFromId: version.startedFromId,
+    savedById: version.savedById,
+    createdAt: version.createdAt.toISOString(),
     contentHash: version.contentHash,
     harnessBuildId: version.harnessBuildId,
     modelEntryId: version.modelEntryId,

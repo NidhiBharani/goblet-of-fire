@@ -1,3 +1,4 @@
+import { saveConfigChanges } from './save-config-changes.js';
 import {
   Body,
   BadRequestException,
@@ -17,6 +18,8 @@ import { CurrentCaller, type Caller } from '../access/caller.js';
 import { ExperimentLimitsStore, reasonOverLimit } from '../experiment-limits/experiment-limits.js';
 import { createConfig } from './create-config.js';
 import {
+  configChangeSchema,
+  type ConfigChange,
   newConfigSchema,
   type NewConfig,
   type ConfigSummary,
@@ -64,6 +67,7 @@ export class ConfigsController {
       createConfig(tx, {
         projectId,
         createdById: caller.id,
+        savedById: caller.id,
         name,
         harnessBuild,
         modelEntry,
@@ -72,6 +76,34 @@ export class ConfigsController {
       }),
     );
     return this.latest(projectId, config.id);
+  }
+
+  @Post('configs/:configId/versions')
+  @Needs('config.edit', projectInAddress)
+  async save(
+    @Param('projectId') projectId: string,
+    @Param('configId') configId: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: configChangeSchema }) change: ConfigChange,
+  ): Promise<ConfigVersionAnswer> {
+    const { configVersionId } = change;
+    const from =
+      isId(configId) &&
+      (await this.database.configVersion.findUnique({
+        where: { id: configVersionId, configId, config: { projectId } },
+        select: { id: true },
+      }));
+    if (!from) throw new NotFoundException('This config has no such version.');
+    const over = reasonOverLimit(
+      await this.limits.read(),
+      'tokensPerTrial',
+      change.settings.tokenBudget,
+    );
+    if (over) throw new BadRequestException(over);
+    const saved = await this.database.$transaction((tx) =>
+      saveConfigChanges(tx, [change], caller.id),
+    );
+    return this.read(projectId, saved.get(configVersionId) ?? configVersionId);
   }
 
   @Get('configs/:configId')

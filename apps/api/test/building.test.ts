@@ -344,3 +344,45 @@ test('a config locks each agent’s current profile and supplies all Settings de
   };
   expect(await make(path, { ...input, name: 'Custom', settings })).toMatchObject({ settings });
 });
+test('a config change needs a reason and records its author and starting version', async () => {
+  const path = sample + '/configs';
+  const input = { ...(await parts()), name: 'Set limits', reason };
+  const first = config.parse(await make(path, input));
+  const address = path + '/' + first.configId;
+  const change = {
+    ...(await parts()),
+    configVersionId: first.versionId,
+    settings: { ...first.settings, stepBudget: 15 },
+  };
+  expect((await admin.call('POST', address + '/versions', change)).status).toBe(400);
+  expect((await admin.call('POST', address + '/versions', { ...change, reason: ' ' })).status).toBe(
+    400,
+  );
+  const { account } = z
+    .object({ account: named })
+    .parse(await call('GET', '/api/session', undefined, engineer));
+  const next = await call('POST', address + '/versions', { ...change, reason: 'Faster' }, engineer);
+  expect(next).toMatchObject({
+    number: 2,
+    startedFromId: first.versionId,
+    note: 'Faster',
+    savedById: account.id,
+    settings: { stepBudget: 15 },
+  });
+  expect(await read(address)).toEqual(next);
+  expect(await read(sample + '/config-versions/' + first.versionId)).toMatchObject({
+    number: 1,
+    startedFromId: null,
+    settings: { stepBudget: 30 },
+  });
+  const outside = projects + '/' + named.parse(await make(projects, { name: 'New org' })).id;
+  expect((await admin.call('GET', outside + '/configs/' + first.configId)).status).toBe(404);
+  expect(
+    (
+      await admin.call('POST', outside + '/configs/' + first.configId + '/versions', {
+        ...change,
+        reason,
+      })
+    ).status,
+  ).toBe(404);
+});

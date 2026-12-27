@@ -77,6 +77,9 @@ test('the first start seeds one project with one config, on the harness its mani
   expect(await read(`config-versions/${configs[0]?.versionId ?? ''}`)).toEqual({
     ...configs[0],
     note: 'Made by setup',
+    startedFromId: null,
+    savedById: null,
+    createdAt: expect.any(String),
     contentHash: hash,
     harnessBuildId: anyId,
     modelEntryId: anyId,

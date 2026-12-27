@@ -15,13 +15,14 @@ interface NewVersion {
 interface NewConfig extends NewVersion {
   projectId: string;
   createdById: string;
+  savedById?: string;
   name: string;
 }
 
 /** Makes a config with its first version. */
 export async function createConfig(
   database: Prisma.TransactionClient,
-  { projectId, createdById, name, ...version }: NewConfig,
+  { projectId, createdById, savedById = null, name, ...version }: NewConfig,
 ) {
   const settings = configSettingsSchema.parse(version.settings);
   settings.profiles = await lockProfiles(database, projectId, settings.profiles);
@@ -30,7 +31,7 @@ export async function createConfig(
       projectId,
       createdById,
       name,
-      versions: { create: { number: 1, ...versionContent({ ...version, settings }) } },
+      versions: { create: { number: 1, savedById, ...versionContent({ ...version, settings }) } },
     },
     select: { id: true },
   });

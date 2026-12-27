@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+import { lockProfiles } from './lock-profiles.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { differencesBetween } from './config-difference.js';
 import { versionParts } from './config-versions.js';
@@ -12,6 +14,7 @@ import { versionContent } from './create-config.js';
 export async function saveConfigChanges(
   database: Prisma.TransactionClient,
   changes: ConfigChange[],
+  savedById: string,
 ): Promise<Map<string, string>> {
   const madeFrom = new Map<string, string>();
   if (changes.length === 0) return madeFrom;
@@ -22,15 +25,27 @@ export async function saveConfigChanges(
     WHERE "id" IN (SELECT "configId" FROM "ConfigVersion" WHERE "id" = ANY(${ids}::uuid[]))
     ORDER BY "id" FOR UPDATE`;
 
-  for (const { configVersionId, harnessBuildId, modelEntryId, settings, reason } of changes) {
+  for (const {
+    configVersionId,
+    harnessBuildId,
+    modelEntryId,
+    settings: requested,
+    reason,
+  } of changes) {
     const from = await database.configVersion.findUniqueOrThrow({
       where: { id: configVersionId },
       include: versionParts,
     });
-    const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
+    const harnessBuild = await database.harnessBuild.findUnique({
       where: { id: harnessBuildId },
     });
-    const modelEntry = await database.modelEntry.findUniqueOrThrow({ where: { id: modelEntryId } });
+    const modelEntry = await database.modelEntry.findUnique({ where: { id: modelEntryId } });
+    if (!harnessBuild || !modelEntry)
+      throw new BadRequestException(
+        'Choose an installed harness build and an existing model entry.',
+      );
+    const profiles = await lockProfiles(database, from.config.projectId, requested.profiles);
+    const settings = { ...requested, profiles };
     const differences = differencesBetween(
       {
         harness: from.harnessBuild,
@@ -48,6 +63,8 @@ export async function saveConfigChanges(
     const made = await database.configVersion.create({
       data: {
         configId: from.configId,
+        startedFromId: from.id,
+        savedById,
         number: (last.number ?? 0) + 1,
         ...versionContent({ note: reason, harnessBuild, modelEntry, settings }),
       },

@@ -11,6 +11,7 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
+  savedConfigVersions           ConfigVersion[]
   savedBehaviourProfileVersions BehaviourProfileVersion[]
   savedSeedMemoryVersions       SeedMemoryVersion[]
   savedSkillVersions            SkillVersion[]
@@ -140,21 +141,26 @@ model Config {
 
 /// Insert-only: a trigger refuses any change.
 model ConfigVersion {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  configId       String       @db.Uuid
-  config         Config       @relation(fields: [configId], references: [id])
+  savedById      String?         @db.Uuid
+  savedBy        Account?        @relation(fields: [savedById], references: [id])
+  startedFromId  String?         @db.Uuid
+  startedFrom    ConfigVersion?  @relation("ConfigStart", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes        ConfigVersion[] @relation("ConfigStart")
+  id             String          @id @default(uuid(7)) @db.Uuid
+  configId       String          @db.Uuid
+  config         Config          @relation(fields: [configId], references: [id])
   number         Int
   /// Why it was made.
   note           String
-  harnessBuildId String       @db.Uuid
-  harnessBuild   HarnessBuild @relation(fields: [harnessBuildId], references: [id])
-  modelEntryId   String       @db.Uuid
-  modelEntry     ModelEntry   @relation(fields: [modelEntryId], references: [id])
+  harnessBuildId String          @db.Uuid
+  harnessBuild   HarnessBuild    @relation(fields: [harnessBuildId], references: [id])
+  modelEntryId   String          @db.Uuid
+  modelEntry     ModelEntry      @relation(fields: [modelEntryId], references: [id])
   /// `configSettingsSchema` in src/configs/config.schema.ts.
   settings       Json
   /// SHA-256 of what the version holds. Equal hashes mean equal content.
   contentHash    String
-  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   trials         Trial[]
   runs           Run[]
 
