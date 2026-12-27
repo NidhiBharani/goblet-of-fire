@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { activityAction, activityPage } from '@goblet/api/platform';
 import { computed, reactive, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import { people } from '../access/answers';
 import { useAnswer } from '../api/use-answer';
 import { showMoment } from '../experiments/show-moment';
@@ -11,14 +12,16 @@ import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import { inWords } from '../ui/words';
+import { detailOf } from './activity-words';
 
-const props = defineProps<{ recent?: boolean }>();
+defineProps<{ projectId: string }>();
 const filters = reactive({ person: '', action: '', from: '', to: '' });
-const pages = ref<string[]>([]);
+/** The last entry of each page before the open one, so that Newer can go back. */
+const cursors = ref<string[]>([]);
 watch(
   filters,
   () => {
-    pages.value = [];
+    cursors.value = [];
   },
   { flush: 'sync' },
 );
@@ -26,22 +29,23 @@ const { data: accounts } = useAnswer(() => '/accounts', people);
 const path = computed(() => {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
-  const cursor = pages.value.at(-1);
+  const cursor = cursors.value.at(-1);
   if (cursor) params.set('before', cursor);
   return '/activity' + (params.size ? '?' + params.toString() : '');
 });
 const { data, failure } = useAnswer(() => path.value, activityPage);
-const entries = computed(() =>
-  props.recent ? data.value?.entries.slice(0, 5) : data.value?.entries,
-);
 </script>
+
 <template>
-  <PageHead v-if="!recent" title="Activity log" />
-  <AppCard :title="recent ? 'Recent activity' : 'Activity'">
-    <template v-if="recent" #aside
-      ><RouterLink class="link" to="/people/activity">View all</RouterLink></template
+  <PageHead title="Activity log">
+    <template #breadcrumb
+      ><RouterLink :to="`/projects/${projectId}/people`">People</RouterLink> / Activity
+      log</template
     >
-    <div v-if="!recent" class="toolbar">
+    <span class="muted">Every project. Entries cannot be changed or removed.</span>
+  </PageHead>
+  <AppCard title="Activity">
+    <div class="fields filters">
       <FormField v-slot="{ field }" label="Person"
         ><select v-model="filters.person" v-bind="field">
           <option value="">Everyone</option>
@@ -66,32 +70,55 @@ const entries = computed(() =>
       /></FormField>
     </div>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <LoadingState v-else-if="!entries" />
-    <p v-else-if="!entries.length" class="muted">No matching activity.</p>
-    <DataTable v-else :min-width="480">
+    <LoadingState v-else-if="!data" />
+    <p v-else-if="!data.entries.length" class="muted">No matching activity</p>
+    <DataTable v-else :min-width="620" fixed>
       <thead>
         <tr>
-          <th>Time</th>
-          <th>Person</th>
-          <th>Action</th>
-          <th>Target</th>
+          <th scope="col" class="time">Time</th>
+          <th scope="col">Person</th>
+          <th scope="col">Action</th>
+          <th scope="col">Target</th>
+          <th scope="col">Detail</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="entry in entries" :key="entry.id">
-          <td>{{ showMoment(entry.at) }}</td>
+        <tr v-for="entry in data.entries" :key="entry.id">
+          <td>
+            <time :datetime="entry.at">{{ showMoment(entry.at) }}</time>
+          </td>
           <td>{{ entry.personName }}</td>
           <td>{{ inWords(entry.action) }}</td>
-          <td>
-            {{ entry.targetName }}
-            <p v-if="entry.detail" class="muted">{{ entry.detail }}</p>
+          <td class="target">
+            {{ entry.targetKind === 'assignment' ? inWords(entry.targetName) : entry.targetName }}
           </td>
+          <td>{{ detailOf(entry) }}</td>
         </tr>
       </tbody></DataTable
     >
-    <div v-if="!recent" class="page-actions">
-      <button v-if="pages.length" class="button" @click="pages.pop()">Newer</button>
-      <button v-if="data?.before" class="button" @click="pages.push(data.before)">Older</button>
+    <div v-if="cursors.length || data?.before" class="page-actions">
+      <button class="button" :disabled="!cursors.length" @click="cursors.pop()">Newer</button>
+      <button
+        class="button"
+        :disabled="!data?.before"
+        @click="data?.before && cursors.push(data.before)"
+      >
+        Older
+      </button>
     </div>
   </AppCard>
 </template>
+
+<style scoped>
+.filters {
+  --field-width: 130px;
+}
+
+.time {
+  width: 150px;
+}
+
+.target {
+  overflow-wrap: anywhere;
+}
+</style>

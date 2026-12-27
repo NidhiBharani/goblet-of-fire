@@ -79,7 +79,7 @@ export class ConfigsController {
       visible
         ? this.database.trial.groupBy({
             by: ['configVersionId'],
-            where: { projectId, result: { not: null } },
+            where: { projectId, state: 'graded' },
           })
         : [],
     ]);

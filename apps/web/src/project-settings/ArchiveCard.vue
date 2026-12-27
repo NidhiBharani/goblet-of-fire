@@ -11,7 +11,7 @@ import { inWords } from '../ui/words';
 import ItemActions from './ItemActions.vue';
 
 const props = defineProps<{ projectId: string }>();
-const show = ref('archived');
+const show = ref<'archived' | 'unused'>('archived');
 const { data, failure } = useAnswer(
   () => '/projects/' + props.projectId + '/items?show=' + show.value,
   itemAnswer.array(),
@@ -28,22 +28,39 @@ const { data, failure } = useAnswer(
         ]"
         @choose="show = $event"
     /></template>
+    <p class="muted">
+      {{
+        show === 'archived'
+          ? 'Hidden from lists and new work. Their results stay.'
+          : 'No result, chat or other work depends on these.'
+      }}
+    </p>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
-    <p v-else-if="!data.length" class="muted">No {{ show }} items.</p>
+    <p v-else-if="!data.length">No {{ show }} items</p>
     <DataTable v-else :min-width="490" :max-rows="8">
       <thead>
         <tr>
-          <th>Item</th>
-          <th>Type</th>
-          <th>Actions</th>
+          <th scope="col">Item</th>
+          <th scope="col">Type</th>
+          <th scope="col"><span class="hidden-text">Actions</span></th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="item in data" :key="item.kind + item.id">
           <th scope="row">{{ item.name }}</th>
           <td>{{ inWords(item.kind) }}</td>
-          <td><ItemActions v-bind="item" list /></td>
+          <td>
+            <ItemActions
+              :id="item.id"
+              :project-id="projectId"
+              :kind="item.kind"
+              :name="item.name"
+              :owner-id="item.ownerId"
+              :archived-at="item.archivedAt"
+              list
+            />
+          </td>
         </tr>
       </tbody>
     </DataTable>

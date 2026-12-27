@@ -43,8 +43,9 @@ export const router = createRouter({
       component: () => import('./access/AccountPage.vue'),
     },
     {
-      path: '/people/activity',
-      component: () => import('./people/ActivityLog.vue'),
+      path: '/projects/:projectId/people/activity',
+      component: () => import('./people/ActivityPage.vue'),
+      props: true,
       meta: { opensTo: { permission: 'activity.view' } },
     },
     {

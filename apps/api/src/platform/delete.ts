@@ -40,9 +40,14 @@ async function removeExperiment(tx: Tx, experimentId: string) {
   await tx.experiment.delete({ where: { id: experimentId } });
 }
 
-export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer) {
+export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, callerId: string) {
   const dependents = deleteConflict.shape.dependents.parse(
-    await tx.$queryRaw`SELECT DISTINCT d.*, '/projects/' || ${projectId}::text || '/' ||
+    await tx.$queryRaw`SELECT DISTINCT d.kind, d.id,
+    CASE WHEN trial.id IS NOT NULL THEN task.name || ', trial ' || trial.index || ' · ' || config.name
+    WHEN d.kind='chat' THEN coalesce(person.name, 'API key') || ', ' || to_char(chat."createdAt" AT TIME ZONE 'UTC', 'FMDD Mon YYYY')
+    ELSE d.name END AS name,
+    -- A chat opens only for the person who had it.
+    CASE WHEN d.kind='chat' AND chat."accountId" IS DISTINCT FROM ${callerId}::uuid THEN NULL ELSE '/projects/' || ${projectId}::text || '/' ||
     CASE d.kind
     WHEN 'experiment' THEN 'experiments/' || d.id
     WHEN 'report' THEN 'experiments/' || d.id || '/report?version=' || substring(d.name from '[0-9]+$')
@@ -54,10 +59,18 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer) {
     WHEN 'task' THEN 'tasks/' || d.id || '/versions'
     WHEN 'calibration_reply' THEN 'trials/' || reply."trialId"
     ELSE 'trials/' || d.id
-    END AS "openAt"
+    END END AS "openAt"
     FROM item_dependents(${kind},${id}::uuid) d
     LEFT JOIN "ReportDecision" decision ON d.kind='report_decision' AND decision.id=d.id
-    LEFT JOIN "AddedReply" reply ON d.kind='calibration_reply' AND reply.id=d.id`,
+    LEFT JOIN "AddedReply" reply ON d.kind='calibration_reply' AND reply.id=d.id
+    LEFT JOIN "Trial" trial ON d.kind IN ('trial','suggestion_response') AND trial.id=d.id
+    LEFT JOIN "TaskVersion" tv ON tv.id=trial."taskVersionId"
+    LEFT JOIN "Task" task ON task.id=tv."taskId"
+    LEFT JOIN "ConfigVersion" cv ON cv.id=trial."configVersionId"
+    LEFT JOIN "Config" config ON config.id=cv."configId"
+    LEFT JOIN "Chat" chat ON d.kind='chat' AND chat.id=d.id
+    LEFT JOIN "Account" person ON person.id=chat."accountId"
+    ORDER BY kind, name`,
   );
   if (dependents.length)
     throw new ConflictException({ message: 'Other work still depends on this item.', dependents });

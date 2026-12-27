@@ -3,6 +3,7 @@ import ItemActions from '../project-settings/ItemActions.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import CodeBlock from '../ui/CodeBlock.vue';
 import AppNote from '../ui/AppNote.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import AppCard from '../ui/AppCard.vue';
 import VersionActions from './VersionActions.vue';
 import TaskValidation from './TaskValidation.vue';
@@ -43,24 +44,29 @@ const {
         <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> / {{ task.key }}
       </template>
 
+      <template v-if="task.archivedAt" #state
+        ><StateBadge tone="neutral" sign="over">Archived</StateBadge></template
+      >
       <span class="muted"
         >Version {{ task.number }}. {{ task.note }} · {{ task.state.replaceAll('_', ' ') }}</span
       >
 
-      <ItemActions
-        :project-id
-        kind="task"
-        :id="task.taskId"
-        :name="task.name"
-        :owner-id="task.ownerId"
-        :archived-at="task.archivedAt" />
-      <template v-if="!task.archivedAt" #actions
+      <template #actions
         ><div class="page-actions">
-          <RouterLink
+          <ItemActions
+            :id="task.taskId"
+            :project-id="projectId"
+            kind="task"
+            :name="task.name"
+            :owner-id="task.ownerId"
+            :archived-at="task.archivedAt"
+          /><RouterLink
             v-if="!task.archivedAt && holds(session, 'task.edit', projectId)"
             class="button"
             :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/edit'"
-            >{{ task.hasMyDraft ? 'My draft' : 'Edit task' }}</RouterLink><ShareDialog
+            >{{ task.hasMyDraft ? 'My draft' : 'Edit task' }}</RouterLink
+          ><ShareDialog
+            v-if="!task.archivedAt"
             :key="versionId"
             :project-id="projectId"
             :id="versionId"

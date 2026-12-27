@@ -53,6 +53,8 @@ export const activityQuery = z.object({
   from: date.optional(),
   to: date.optional(),
   before: z.guid().optional(),
+  /** Leaves out who signed in, to show only what changed. */
+  signIns: z.literal('no').optional(),
 });
 export const activityPage = z.object({
   entries: z.array(
@@ -118,7 +120,8 @@ export const deleteConflict = z.object({
       kind: z.string(),
       id: z.guid(),
       name: z.string(),
-      openAt: z.string().startsWith('/projects/'),
+      /** Empty for what this person may not open, such as someone else's chat. */
+      openAt: z.string().startsWith('/projects/').nullable(),
     }),
   ),
 });

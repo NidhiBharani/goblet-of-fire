@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useProject } from '../access/session';
-const project = useProject();
 import { sayCap } from '@goblet/api/plan-settings';
 import { runEventNames, type RunEvent } from '@goblet/api/run-event';
 import { computed, ref } from 'vue';
@@ -10,6 +9,8 @@ import DataTable from '../ui/DataTable.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { sayPauseReason } from './pause-words';
 import { showDayAndTime, showMoment } from './show-moment';
+
+const project = useProject();
 
 /** What happened to an experiment while it ran, the newest first. */
 const props = defineProps<{ projectId: string; events: RunEvent[] }>();

@@ -15,6 +15,7 @@ export class ActivityController {
     const rows = await this.db.activityEntry.findMany({
       where: {
         ...(q.person ? { accountId: q.person } : {}),
+        ...(q.signIns ? { action: { not: 'signed_in' } } : {}),
         ...(q.action ? { action: q.action } : {}),
         at: {
           ...(q.from ? { gte: new Date(q.from) } : {}),

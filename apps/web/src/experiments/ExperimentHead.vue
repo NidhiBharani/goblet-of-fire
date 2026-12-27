@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import ItemActions from '../project-settings/ItemActions.vue';
 import PageHead from '../ui/PageHead.vue';
 import type { ExperimentAnswer } from '@goblet/api/experiment';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
+import ItemActions from '../project-settings/ItemActions.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
 import ExperimentTabs from './ExperimentTabs.vue';
 import { showMoment } from './show-moment';
@@ -24,7 +25,14 @@ const lockedAt = computed(() => {
       {{ experiment.name }}
     </template>
 
-    <template #state><ExperimentStateBadge :state="experiment.state" /></template>
+    <template #state
+      ><ExperimentStateBadge :state="experiment.state" /><StateBadge
+        v-if="experiment.archivedAt"
+        tone="neutral"
+        sign="over"
+        >Archived</StateBadge
+      ></template
+    >
     <span v-if="lockedAt" class="muted">Plan locked {{ lockedAt }}</span>
     <span v-if="experiment.follows" class="muted"
       >Follow-up to
@@ -61,15 +69,15 @@ const lockedAt = computed(() => {
 
     <template #actions
       ><div class="page-actions">
-        <slot v-if="!experiment.archivedAt" name="actions" /><ItemActions
-          :project-id
-          kind="experiment"
+        <ItemActions
           :id="experiment.id"
+          :project-id="projectId"
+          kind="experiment"
           :name="experiment.name"
           :owner-id="experiment.owner.id"
           :archived-at="experiment.archivedAt"
           :running="['running', 'paused'].includes(experiment.state)"
-        /></div
+        /><slot v-if="!experiment.archivedAt" name="actions" /></div
     ></template>
   </PageHead>
   <ExperimentTabs

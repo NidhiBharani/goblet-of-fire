@@ -5,10 +5,10 @@ import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
-import FormRow from '../ui/FormRow.vue';
-import StateBadge from '../ui/StateBadge.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
 
-const labels = {
+const labels: Record<EmailChoice['kind'], string> = {
   email_confirmation: 'Email confirmation',
   password_reset: 'Password reset',
   invitation: 'Invitations',
@@ -27,36 +27,52 @@ const path = '/account/emails';
 const answer = emailChoice.array();
 const { data, failure: loadError, readAgain } = useAnswer(() => path, answer);
 const { run, busy, failure } = useAction();
-function toggle({ kind, on }: EmailChoice) {
-  return run(async () => {
+async function choose({ kind, on }: EmailChoice, event: Event) {
+  const box = event.target;
+  await run(async () => {
     await callApi('PUT', path, { body: [{ kind, on: !on }], answer });
     await readAgain();
   });
+  // The box shows what is saved, also after a refusal.
+  if (box instanceof HTMLInputElement)
+    box.checked = data.value?.find((choice) => choice.kind === kind)?.on ?? on;
 }
 </script>
+
 <template>
   <AppCard title="Email notifications">
-    <div>
-      <FormRow
-        v-for="choice in data"
-        :key="choice.kind"
-        v-slot="{ labelledBy }"
-        :label="labels[choice.kind]"
-      >
-        <StateBadge v-if="choice.required" tone="neutral" sign="locked">Required</StateBadge>
-        <button
-          v-else
-          class="button"
-          role="switch"
-          :aria-labelledby="labelledBy"
-          :aria-checked="choice.on"
-          :disabled="busy"
-          @click="toggle(choice)"
-        >
-          {{ choice.on ? 'On' : 'Off' }}
-        </button>
-      </FormRow>
-    </div>
-    <ActionNote :failure="failure || loadError" />
+    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <LoadingState v-else-if="!data" />
+    <ul v-else class="rows" :aria-busy="busy">
+      <li v-for="choice in data" :key="choice.kind">
+        <label class="split">
+          {{ labels[choice.kind] }}
+          <span class="choice">
+            <span v-if="choice.required" class="muted">Required</span>
+            <input
+              type="checkbox"
+              :checked="choice.on"
+              :disabled="choice.required"
+              @change="choose(choice, $event)"
+            />
+          </span>
+        </label>
+      </li>
+    </ul>
+    <ActionNote :failure="failure" />
   </AppCard>
 </template>
+
+<style scoped>
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  label {
+    min-height: 28px;
+  }
+}
+</style>

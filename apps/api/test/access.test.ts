@@ -7,6 +7,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
+import { activityPage } from '../src/platform/platform.schema.js';
 import {
   newPassword,
   Platform,
@@ -1730,6 +1731,11 @@ test('a custom role grants every permitted row, including only own and never sel
   expect(entries).toMatchObject({
     entries: [{ accountId: adminId, targetId: id, action: 'role_deleted', targetName: name }],
   });
+  const changes = activityPage.parse(
+    (await admin.call('GET', '/api/activity?signIns=no&person=' + adminId)).body,
+  );
+  expect(changes.entries.map((entry) => entry.action)).toContain('role_deleted');
+  expect(changes.entries.map((entry) => entry.action)).not.toContain('signed_in');
 });
 
 test('archive is reversible for each item and a dependent trial protects its versions', async () => {
@@ -1782,6 +1788,7 @@ test('archive is reversible for each item and a dependent trial protects its ver
       dependents: containsRow({
         kind: 'trial',
         id: p.trialId,
+        name: expect.stringMatching(/, trial \d+ · /) as unknown,
         openAt: base.slice(4) + 'trials/' + p.trialId,
       }),
     },

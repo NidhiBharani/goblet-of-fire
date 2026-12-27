@@ -1,24 +1,41 @@
 <script setup lang="ts">
+import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
-import PageHead from '../ui/PageHead.vue';
 import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
 import { conversation } from './answers';
+
+/** One earlier chat to read, reached from an item it depends on. */
 const props = defineProps<{ projectId: string; chatId: string }>();
 const { data, failure } = useAnswer(
   () => '/projects/' + props.projectId + '/chats/' + props.chatId,
   conversation,
 );
 </script>
+
 <template>
-  <PageHead title="Chat"
-    ><span v-if="data" class="muted">{{ data.config.name }}</span></PageHead
-  >
+  <PageHead title="Chat record">
+    <template #breadcrumb
+      ><RouterLink :to="`/projects/${projectId}/chat`">Chat</RouterLink> / Chat record</template
+    >
+    <span v-if="data" class="muted">{{ data.config.name }}</span>
+  </PageHead>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <LoadingState v-else-if="!data" />
   <AppCard v-for="group in data?.sessions" :key="group.id" :title="'Session ' + group.number">
-    <div v-for="reply in group.replies" :key="reply.id">
-      <p class="quoted">{{ reply.text }}</p>
-      <p>{{ reply.reply ?? (reply.failed ? 'Failed' : 'Waiting') }}</p>
-    </div>
+    <p v-if="!group.replies.length" class="muted">No messages</p>
+    <dl v-for="reply in group.replies" :key="reply.id" class="values">
+      <dt>Message</dt>
+      <dd class="quoted">{{ reply.text }}</dd>
+      <dt>Reply</dt>
+      <dd>
+        <AppNote v-if="reply.failed" tone="bad">The agent could not finish this reply.</AppNote>
+        <span v-else-if="reply.reply === null" class="muted">Reply in progress</span>
+        <p v-else class="quoted">{{ reply.reply || 'Empty reply' }}</p>
+      </dd>
+    </dl>
   </AppCard>
 </template>

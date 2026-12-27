@@ -16,11 +16,11 @@ test('an engineer keeps optional email choices and has no admin controls', async
   await expect(button(page, 'Delete')).toHaveCount(0);
   await page.getByRole('link', { name: /^Account of/ }).click();
   await expect(page.getByText('Required', { exact: true })).toHaveCount(4);
-  const shared = page.getByRole('switch', { name: 'Shared pages' });
+  const shared = page.getByRole('checkbox', { name: 'Shared pages' });
   await shared.click();
   await expect(shared).not.toBeChecked();
   await page.reload();
-  await expect(shared).toHaveAttribute('aria-checked', 'false');
+  await expect(shared).not.toBeChecked();
   await shared.click();
   await expect(shared).toBeChecked();
 });
@@ -36,12 +36,13 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   const engineer = roles.getByRole('row').filter({ hasText: 'Engineer' });
   await expect(engineer).toContainText('Fixed');
   await engineer.getByRole('button', { name: 'Copy' }).click();
-  await expect(page.getByLabel('Set up, tune and start experiments')).toHaveValue('yes');
+  await expect(page.getByLabel('Set up, tune and start experiments')).toBeChecked();
+  await expect(page.getByLabel('Applies to: Rescore saved replies')).toHaveValue('own');
   await expect(page.getByLabel('Create custom roles')).toHaveCount(0);
   await button(page, 'Cancel').click();
   await button(page, 'Create role').click();
   await page.getByLabel('Role name').fill(role);
-  await page.getByLabel(/See experiments, verdicts/).selectOption('yes');
+  await page.getByLabel(/See experiments, verdicts/).check();
   await button(page, 'Save role').click();
   await expect(custom).toBeVisible();
   await expect(page.getByLabel('Role', { exact: true }).getByText(role)).toHaveCount(1);
@@ -51,7 +52,7 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(member).toContainText(role);
   await custom.getByRole('button', { name: 'Delete role' }).click();
   await expect(roles.getByRole('alert')).toContainText('This role is in use.');
-  await expect(roles.getByRole('alert')).toContainText('Engineer');
+  await expect(roles.getByRole('alert')).toContainText('Held by Engineer');
   await member.getByRole('button', { name: 'Edit roles' }).click();
   await page.getByLabel(role).uncheck();
   await button(page, 'Save roles').click();
@@ -59,6 +60,9 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await custom.getByRole('button', { name: 'Delete role' }).click();
   await expect(custom).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Recent activity' })).toContainText(role);
+  await expect(page.getByRole('region', { name: 'Recent activity' })).not.toContainText(
+    'signed in',
+  );
   const draft = 'Cleanup example';
   await link(page, 'Experiments').click();
   await button(page, 'New experiment').click();
@@ -82,14 +86,17 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   const agent = row('File analyst');
   await agent.getByRole('button', { name: 'Delete' }).click();
   await button(page, 'Confirm deletion').click();
-  const dependency = page.getByRole('dialog').getByRole('link', { name: 'Task · Order total' });
+  const dependency = page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Order total', exact: true });
   await expect(dependency).toHaveAttribute('href', /\/tasks\/[^/]+\/versions$/);
-  await button(page, 'Cancel').click();
+  await button(page, 'Close').click();
   await link(page, 'People').click();
   await link(page, 'View all').click();
   for (const action of ['Item archived', 'Item restored', 'Item deleted']) {
     await expect(row(action).filter({ hasText: draft })).toBeVisible();
   }
+  await expect(row('Signed in').first()).toBeVisible();
   await expect(row('Role saved').filter({ hasText: role })).toBeVisible();
   await expect(row('Role given').filter({ hasText: role })).toContainText('Engineer');
   await page.getByLabel('Person', { exact: true }).selectOption({ label: 'Mara' });

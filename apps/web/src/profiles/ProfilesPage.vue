@@ -78,7 +78,7 @@ function add() {
             <th scope="col">Behaviour profile</th>
             <th scope="col" class="number">Tasks</th>
             <th scope="col">Verdict of its own</th>
-            <th scope="col">Actions</th>
+            <th scope="col"><span class="hidden-text">Actions</span></th>
           </tr>
         </thead>
         <tbody>

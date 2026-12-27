@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
@@ -293,6 +294,9 @@ test('a copy of Engineer can be invited and changes take effect on the same sess
     .object({ link: z.string() })
     .parse((await admin.call('POST', '/api/invitations', { email, projectId, role })).body);
   expect((await read(link)).body).toMatchObject({ roleName: name });
+  expect((await admin.call('GET', '/api/activity?action=invited')).body).toMatchObject({
+    entries: containsRow({ targetName: email, detail: name }),
+  });
   expect((await admin.call('DELETE', '/api/roles/' + role)).status).toBe(409);
   const person = visitor();
   expect(
