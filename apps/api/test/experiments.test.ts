@@ -1059,7 +1059,7 @@ test('a plan refuses every unsupported setting together, including temperature w
   ]);
   expect(message).toContain('Temperature');
   expect(message).toContain('thinkingEffort to none');
-  expect(message).toContain('393216');
+  expect(message).toContain('Use at most 393,216.');
 });
 
 test('a new thinking effort in the capability map is usable when saving a config version', async () => {
