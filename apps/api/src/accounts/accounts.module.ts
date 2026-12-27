@@ -1,3 +1,4 @@
+import { ChoicesController } from '../email/choices.controller.js';
 import { SharesController } from '../email/shares.controller.js';
 import { PeopleController } from './people.controller.js';
 import { Invitations } from './invitations.js';
@@ -18,12 +19,14 @@ import { SignInLimit } from './sign-in-limit.js';
 @Module({
   controllers: [
     SharesController,
+    ChoicesController,
     PeopleController,
     InvitationsController,
     ProfileController,
     MailController,
     AccountsController,
   ],
+  exports: [DeliveryWorker],
   providers: [
     Invitations,
     Policy,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { projectRoleSchema } from '@goblet/api/account';
+import { builtInProjectRole } from '@goblet/api/account';
 import { ref } from 'vue';
 import { z } from 'zod';
 import { invitation, issuedInvitation, roleHints, roles } from '../access/answers';
@@ -16,7 +16,7 @@ const props = defineProps<{ projectId: string }>();
 const emit = defineEmits<{ sent: [invitation: { email: string; link: string }]; added: [] }>();
 const session = useSession();
 const project = ref(props.projectId);
-const role = ref<keyof typeof roles>('author');
+const role = ref<keyof typeof roleHints>('author');
 const email = ref('');
 const { readAgain } = useAnswer(() => '/invitations', invitation.array());
 const { run, busy, notice, failure } = useAction();
@@ -49,7 +49,7 @@ function send() {
       </FormField>
       <FormField v-slot="{ field }" label="Role" :hint="roleHints[role]">
         <select v-bind="field" v-model="role">
-          <option v-for="key in projectRoleSchema.options" :key="key" :value="key">
+          <option v-for="key in builtInProjectRole.options" :key="key" :value="key">
             {{ roles[key] }}
           </option>
           <option value="admin">Admin, everywhere</option>
