@@ -1,3 +1,4 @@
+import { isId } from '../is-id.js';
 import {
   Body,
   Controller,
@@ -72,7 +73,7 @@ export class ReportController {
   @Needs('experiment.view', experimentInAddress)
   async version(@Param() p: Address & { number: string }, @Query({ schema: runQuery }) q: Choice) {
     const number = z.coerce.number().int().positive().safeParse(p.number);
-    if (!number.success) throw new NotFoundException();
+    if (!number.success || !isId(p.experimentId)) throw new NotFoundException();
     const e = await this.db.experiment.findFirst({
       where: { id: p.experimentId, projectId: p.projectId },
       select: { id: true },

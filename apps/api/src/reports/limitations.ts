@@ -7,7 +7,7 @@ import type { Db } from '../trail/sources.js';
 import type { Limitation } from './report.schema.js';
 
 // b4-review supplies the decision for this exact version (#68).
-function reviewed(_versionId: string): boolean {
+function reviewed(): boolean {
   return false;
 }
 
@@ -33,7 +33,7 @@ export async function limitations(
     `${String(review.mainTaskCount)} main tasks decide the verdict.`,
     few,
   );
-  const missing = plan.tasks.filter((t) => !reviewed(t.taskVersionId)).length;
+  const missing = plan.tasks.filter(() => !reviewed()).length;
   add(
     'tasks_not_reviewed',
     missing,
