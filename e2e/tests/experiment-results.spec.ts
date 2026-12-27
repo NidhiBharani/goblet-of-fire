@@ -294,6 +294,11 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await page.getByRole('group', { name: 'Compared config' }).getByRole('button').last().click();
   await expect(verdict).toContainText('Inconclusive');
   await expect(verdict).toContainText('A difference of up to 20 points could still be hidden.');
+  // The sample size planner itself answers, for the pass rates shown and the size of this experiment.
+  await expect(region(page, 'Follow-up experiment')).toContainText(
+    /Detecting the observed gap of [\d.]+ points requires [\d,]+ main tasks, at 5 trials per main task\. This experiment has 1\./,
+    { timeout: 60_000 },
+  );
 });
 
 test('the plan locks a separate agent comparison and the grid keeps its measure and rows', async ({
@@ -861,6 +866,7 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await tabs.getByRole('link', { name: 'Results' }).click();
   await waitForVerdict(page);
   await expect(region(page, 'Verdict')).toContainText('Inconclusive');
+  await expect(region(page, 'Follow-up experiment')).toContainText('No gap was observed');
   await page.getByLabel('Gap to detect, points').fill('5');
   await button('Plan follow-up').click();
   await expect(page.getByLabel('Expected outcome')).toHaveValue('More steps have no effect.', {
