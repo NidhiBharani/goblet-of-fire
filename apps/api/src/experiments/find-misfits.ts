@@ -3,8 +3,9 @@ import type { LimitsInForce } from '../experiment-limits/experiment-limits.schem
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import { tidyAddress } from '../experiment-limits/tidy-address.js';
 import type { TaskVersionSummary } from '../tasks/task.schema.js';
+import { reasonTooWide } from '../tasks/widest-policy.js';
 
-/** A part of a plan that the admin's limits do not allow. */
+/** A part of a plan that the admin's limits or the platform's widest network policy do not allow. */
 export interface Misfit {
   /** The config version or the task version. */
   versionId: string;
@@ -28,13 +29,15 @@ export function findMisfits(
         { versionId, text: `${name}, version ${String(number)}, is over a limit. ${reason}` },
       ];
     }),
-    ...tasks.flatMap(({ versionId, name, allowedDomains }) =>
-      allowedDomains
+    ...tasks.flatMap(({ versionId, name, networkPolicy, allowedDomains }) => {
+      const tooWide = reasonTooWide(networkPolicy, limits.widestNetworkPolicy);
+      if (tooWide !== undefined) return [{ versionId, text: `${name} ${tooWide}` }];
+      return allowedDomains
         .filter((domain) => !allowed.has(tidyAddress(domain)))
         .map((domain) => ({
           versionId,
           text: `${name} needs ${domain}, which is not on the admin's list of outside addresses`,
-        })),
-    ),
+        }));
+    }),
   ];
 }
