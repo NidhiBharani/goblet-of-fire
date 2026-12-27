@@ -2386,6 +2386,18 @@
           "type": "string",
           "minLength": 1
         },
+        "default": {
+          "description": "Use this harness for the sample config.",
+          "default": false,
+          "type": "boolean"
+        },
+        "other_versions": {
+          "description": "Older releases installed beside the newest.",
+          "default": [],
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        },
         "image": {
           "description": "Its runner image, without a tag.",
           "type": "string",
