@@ -1,3 +1,8 @@
+import { backfill, timeline } from './classify.js';
+import { effectiveResult, resultFields } from './effective-result.js';
+import { categorySchema, diagnosisSchema, labelSchema, leftOutSchema } from './failures.schema.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
+import { readContent } from '../tasks/versions.js';
 import { officialScore } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
@@ -50,7 +55,9 @@ export class Trials {
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
   async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
     const terms = await this.checkVersions(projectId, versions);
-    const { id } = await this.plan(projectId, versions, startedById, terms);
+    const { id } = await this.database.$transaction((tx) =>
+      this.planOutsideRun(tx, projectId, versions, startedById, terms),
+    );
     try {
       await this.queue.add(id);
     } catch (error) {
@@ -95,40 +102,41 @@ export class Trials {
     return taskTerms(this.settings.defaultTrialTerms, task.limits);
   }
 
-  private async plan(
+  async planOutsideRun(
+    transaction: Prisma.TransactionClient,
     projectId: string,
     { configVersionId, taskVersionId }: NewTrial,
     createdById: string,
-    terms: Settings['defaultTrialTerms'],
+    terms: TrialAnswer['terms'],
+    crossCheckId: string | null = null,
   ): Promise<{ id: string }> {
-    return this.database.$transaction(async (transaction) => {
-      // Starts of the same task version take turns, so no two get the same index.
-      await transaction.$queryRaw`
+    // Starts of the same task version take turns, so no two get the same index.
+    await transaction.$queryRaw`
         SELECT "id" FROM "TaskVersion" WHERE "id" = ${taskVersionId}::uuid FOR NO KEY UPDATE`;
-      const { _max: last } = await transaction.trial.aggregate({
-        where: { configVersionId, taskVersionId, runId: null },
-        _max: { index: true },
-      });
-      const index = (last.index ?? 0) + 1;
-      const profileFor = await trialProfiles(
-        transaction,
+    const { _max: last } = await transaction.trial.aggregate({
+      where: { configVersionId, taskVersionId, runId: null },
+      _max: { index: true },
+    });
+    const index = (last.index ?? 0) + 1;
+    const profileFor = await trialProfiles(
+      transaction,
+      projectId,
+      [configVersionId],
+      [taskVersionId],
+    );
+    return transaction.trial.create({
+      data: {
+        ...(await trialVersions(transaction, configVersionId)),
         projectId,
-        [configVersionId],
-        [taskVersionId],
-      );
-      return transaction.trial.create({
-        data: {
-          ...(await trialVersions(transaction, configVersionId)),
-          projectId,
-          configVersionId,
-          taskVersionId,
-          index,
-          terms,
-          profileVersionId: profileFor(configVersionId, taskVersionId),
-          createdById,
-        },
-        select: { id: true },
-      });
+        configVersionId,
+        taskVersionId,
+        index,
+        crossCheckId,
+        terms: terms ?? this.settings.defaultTrialTerms,
+        profileVersionId: profileFor(configVersionId, taskVersionId),
+        createdById,
+      },
+      select: { id: true },
     });
   }
 
@@ -139,6 +147,9 @@ export class Trials {
         const trial = await transaction.trial.findUnique({
           where: { id, projectId },
           include: {
+            labels: { orderBy: [{ at: 'desc' }, { id: 'desc' }] },
+            diagnoses: { orderBy: { number: 'desc' } },
+            crossChecks: { orderBy: { at: 'desc' } },
             modelEntryVersion: { include: withSaver },
             run: { include: { experiment: { select: { id: true, name: true } } } },
             configVersion: { include: { config: true } },
@@ -156,6 +167,14 @@ export class Trials {
         const score = await transaction.trialScore.findUnique({
           where: { trialId_number: { trialId: id, number } },
         });
+        if (
+          trial &&
+          !trial.labels.length &&
+          resultOf(trial.state, trial.attempts.at(-1))?.startsWith('failed_')
+        ) {
+          await backfill(transaction, id);
+          trial.labels = await transaction.failureLabel.findMany({ where: { trialId: id } });
+        }
         const gradedVersion =
           score && score.taskVersionId !== trial?.taskVersionId
             ? await transaction.taskVersion.findUniqueOrThrow({
@@ -197,7 +216,53 @@ export class Trials {
           test_runs: stored.test_runs.map((run) => (answers ? run : { ...run, output: '' })),
         }
       : undefined;
+    const last = attempts.at(-1);
+    const result = effectiveResult(resultOf(state, last), score, trial.diagnoses[0]);
+    const labels = trial.labels.map((l) => labelSchema.parse({ ...l, at: l.at.toISOString() }));
+    const category =
+      labels.find((l) => l.source === 'person') ?? labels.find((l) => l.source === 'rule');
+    const content = readContent(gradedVersion ?? taskVersion);
     return {
+      effectiveResult: result,
+      settings: configSettingsSchema.parse(configVersion.settings),
+      category: result?.startsWith('failed_')
+        ? categorySchema.parse(category?.category ?? 'unknown')
+        : null,
+      labels,
+      suggestion: labels.find((l) => l.source === 'suggestion') ?? null,
+      diagnoses: trial.diagnoses.map((d) =>
+        diagnosisSchema.parse({ ...d, at: d.at.toISOString() }),
+      ),
+      crossChecks: trial.crossChecks.map(({ id, hypothesis, startedById, at }) => ({
+        id,
+        hypothesis,
+        startedById,
+        at: at.toISOString(),
+      })),
+      crossCheckId: trial.crossCheckId,
+      leftOut: leftOutSchema.parse(trial.leftOut),
+      grading: {
+        checks: checkResults,
+        criteria: content.criteria.map(
+          ({ id, text, weight, required, passExample, failExample }) => ({
+            id,
+            text,
+            weight,
+            required,
+            ...(answers ? { passExample, failExample } : {}),
+            ...grade?.rubric_result?.marks.find((m) => m.id === id),
+          }),
+        ),
+        ...(answers ? { answer: content.answer } : {}),
+        rule: grade?.scoring ?? content.scoring,
+        score: grade?.score ?? null,
+        passMark: grade?.pass_mark ?? null,
+        fault:
+          result?.startsWith('not_scored') || result === 'failed_awaiting_diagnosis'
+            ? (trial.diagnoses[0]?.note ?? score?.reason ?? last?.reason ?? null)
+            : null,
+        attempts: attempts.map(({ number, ending, reason }) => ({ number, ending, reason })),
+      },
       id,
       modelEntryVersionId: trial.modelEntryVersionId,
       adapterEntryId: trial.adapterEntryId,
@@ -208,7 +273,7 @@ export class Trials {
       run: run && { number: run.number, place, experiment: run.experiment },
       index,
       state,
-      result: score?.ending ?? resultOf(state, attempts.at(-1)),
+      result,
       ...(score && score.number > 1
         ? { scoreVersion: score.number, scoredTaskVersionId: score.taskVersionId }
         : {}),
@@ -236,6 +301,10 @@ export class Trials {
         output: attempt.output === null ? null : describeOutput(attempt.output),
         networkUse: networkUseSchema.nullable().parse(attempt.networkUse),
         totals: totals.ofAttempt(attempt.id),
+        ...timeline(
+          attempt.trace.map((t) => parseTraceEvent(t.event)),
+          attempt.state !== 'running',
+        ),
         trace: attempt.trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
       checkResults,
@@ -256,10 +325,16 @@ export class Trials {
   /** Where a trial is, without what it holds. */
   async readProgress(projectId: string, id: string): Promise<Progress> {
     if (!isId(id)) throw noSuchTrial();
-    const trial = await this.atOneMoment((transaction) =>
-      transaction.trial.findUnique({
+    const trial = await this.atOneMoment(async (transaction) => {
+      const run = await transaction.run.findFirst({
+        where: { trials: { some: { id, projectId } } },
+        select: { experimentId: true },
+      });
+      const version = run ? await officialScore(transaction, run.experimentId) : null;
+      return transaction.trial.findUnique({
         where: { id, projectId },
         select: {
+          ...resultFields(version?.number ?? 1),
           state: true,
           attempts: {
             include: { _count: { select: { trace: true } } },
@@ -268,13 +343,13 @@ export class Trials {
             take: 1,
           },
         },
-      }),
-    );
+      });
+    });
     if (!trial) throw noSuchTrial();
     const [last] = trial.attempts;
     return {
       state: trial.state,
-      result: resultOf(trial.state, last),
+      result: effectiveResult(resultOf(trial.state, last), trial.scores[0], trial.diagnoses[0]),
       attempt: last?.number ?? null,
       traceEvents: last?._count.trace ?? 0,
     };
