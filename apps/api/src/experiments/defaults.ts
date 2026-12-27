@@ -1,3 +1,4 @@
+import { registryPrices } from './registry-prices.js';
 import { NotFoundException } from '@nestjs/common';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -94,25 +95,6 @@ export async function readDefaults(
     });
   const problems = defaults ? (await checkDefaults(db, projectId, values, limits)).problems : [];
   return defaultsSchema.parse({ ...values, reviewMode, problems });
-}
-
-export async function registryPrices(db: Prisma.TransactionClient): Promise<Plan['prices']> {
-  const models = await db.modelEntry.findMany({
-    where: { state: 'approved' },
-    select: {
-      id: true,
-      currentVersion: { select: { inputPricePerMillion: true, outputPricePerMillion: true } },
-    },
-  });
-  const prices: Plan['prices'] = {};
-  for (const { id, currentVersion: v } of models) {
-    if (v?.inputPricePerMillion && v.outputPricePerMillion)
-      prices[id] = {
-        inputUsdPerMillion: v.inputPricePerMillion.toNumber(),
-        outputUsdPerMillion: v.outputPricePerMillion.toNumber(),
-      };
-  }
-  return prices;
 }
 
 export async function startingPlan(
