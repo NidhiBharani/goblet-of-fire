@@ -627,7 +627,7 @@ class TaskGroup(Contract):
 
 class ComparedTrial(Contract):
     """
-    What a comparison needs to know of one trial.
+    What a comparison needs to know of one trial. Only its result can change a verdict.
     """
 
     model_config = ConfigDict(
@@ -636,6 +636,18 @@ class ComparedTrial(Contract):
     result: Literal["passed", "failed", "awaiting_diagnosis", "not_scored"]
     """
     How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
+    """
+    cost_usd: Annotated[float | None, Field(ge=0.0)]
+    """
+    What the agent's model calls cost, without the judge's. Null when it is not known, never zero.
+    """
+    duration_ms: Annotated[int, Field(ge=0)]
+    """
+    Its model and tool time, already without waiting in the queue or on a rate limit.
+    """
+    tokens: Annotated[int | None, Field(ge=0)]
+    """
+    The input and output tokens of the agent's model calls. Null when they are not known, never zero.
     """
 
 
@@ -853,6 +865,43 @@ class ScoredCount(Contract):
     trials: Annotated[int, Field(ge=0)]
     """
     All its trials.
+    """
+
+
+class FigureInterval(Contract):
+    """
+    The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    level: Annotated[float, Field(gt=0.0, lt=1.0)]
+    """
+    The confidence level asked for. No correction applies, because these figures decide nothing.
+    """
+    low: Annotated[float, Field(ge=0.0)]
+    """
+    The lower limit.
+    """
+    high: Annotated[float | None, Field(ge=0.0)]
+    """
+    The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.
+    """
+
+
+class MissingFigure(Contract):
+    """
+    A figure that cannot be given. It is not zero.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    state: Literal["missing"]
+    reason: Literal["unknown", "no_scored_trial", "no_passed_trial"]
+    """
+    Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.
     """
 
 
@@ -1314,6 +1363,22 @@ class TaskLeftOut(Contract):
     config: ScoredCount
 
 
+class KnownFigure(Contract):
+    """
+    A figure that could be worked out.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    state: Literal["known"]
+    value: Annotated[float, Field(ge=0.0)]
+    """
+    The figure, in the unit its name says.
+    """
+    interval: FigureInterval
+
+
 class GroupVariation(Contract):
     """
     The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
@@ -1548,6 +1613,36 @@ class GroupOutcome(Contract):
     """
 
 
+class SecondaryFigures(Contract):
+    """
+    Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    trials: Annotated[int, Field(ge=0)]
+    """
+    The scored trials the figures are about.
+    """
+    cost_per_trial_usd: Annotated[KnownFigure | MissingFigure, Field(discriminator="state")]
+    """
+    A figure with its interval, or why there is none.
+    """
+    cost_per_passed_task_usd: Annotated[KnownFigure | MissingFigure, Field(discriminator="state")]
+    """
+    A figure with its interval, or why there is none.
+    """
+    median_duration_ms: Annotated[KnownFigure | MissingFigure, Field(discriminator="state")]
+    """
+    A figure with its interval, or why there is none.
+    """
+    tokens_per_trial: Annotated[KnownFigure | MissingFigure, Field(discriminator="state")]
+    """
+    A figure with its interval, or why there is none.
+    """
+
+
 class ComparisonOutcome(Contract):
     """
     What one config shows against the baseline.
@@ -1599,6 +1694,44 @@ class ComparisonOutcome(Contract):
     """
 
 
+class GroupFigures(Contract):
+    """
+    What one config's trials on one group of tasks cost and took.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    grouping: Annotated[str, Field(min_length=1)]
+    """
+    What the tasks are grouped by.
+    """
+    group: Annotated[str, Field(min_length=1)]
+    """
+    The group's id.
+    """
+    figures: SecondaryFigures
+
+
+class ConfigFigures(Contract):
+    """
+    What one config's trials cost and took, over all the tasks and over each group of them.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    config: Annotated[str, Field(min_length=1)]
+    """
+    The config's id, which can be the baseline's.
+    """
+    figures: SecondaryFigures
+    groups: list[GroupFigures]
+    """
+    The same figures for each group of tasks, in the order the request first names them.
+    """
+
+
 class ComparisonResult(Contract):
     """
     The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.
@@ -1610,6 +1743,10 @@ class ComparisonResult(Contract):
     comparisons: Annotated[list[ComparisonOutcome], Field(min_length=1)]
     """
     One for each planned comparison, in the order of the request.
+    """
+    configs: Annotated[list[ConfigFigures], Field(min_length=2)]
+    """
+    The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.
     """
     variations: list[GroupVariation]
     """
