@@ -250,6 +250,7 @@ ul {
 li {
   display: grid;
   grid-template-columns: 100px minmax(0, 1fr);
+  align-items: start;
   justify-items: start;
   gap: 10px;
 }
