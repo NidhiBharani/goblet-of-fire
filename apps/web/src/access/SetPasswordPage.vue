@@ -15,7 +15,7 @@ import { invitation, roles } from './answers';
 
 const props = defineProps<{ token: string; reset?: boolean; invited?: boolean }>();
 const name = ref('');
-const details = invitation.extend({ passwordMinLength: z.number() });
+const details = invitation.extend({ roleName:z.string().optional(), passwordMinLength: z.number() });
 const invite = ref<z.infer<typeof details>>();
 const router = useRouter();
 const link = ref<PasswordLinkOwner>();
@@ -69,7 +69,7 @@ async function submit(): Promise<void> {
         <h1 v-else-if="reset">Reset password</h1>
         <h1 v-else>Set the admin password</h1>
         <p v-if="invite" class="muted">
-          {{ invite.invitedBy }} invited you as {{ roles[invite.role] }} in
+          {{ invite.invitedBy }} invited you as {{ roles[invite.role] ?? invite.roleName }} in
           {{ invite.project ?? 'every project' }}.
         </p>
         <p v-else-if="!reset && !invited" class="muted">This account was created during setup.</p>
