@@ -44,6 +44,17 @@ async function startExperiment(): Promise<string> {
   return address;
 }
 
+test('a locked experiment has zero spend before its first model call', async () => {
+  const address = await startExperiment();
+  const report = await engineer.call('GET', `${address}/results/spend`);
+  expect(report.status).toBe(200);
+  expect(report.body).toMatchObject({
+    agents: { actualUsd: 0 },
+    retries: { actualUsd: 0 },
+    total: { actualUsd: 0, incomplete: false },
+  });
+});
+
 test('the owner pauses an experiment, and it says who paused it and when', async () => {
   const address = await startExperiment();
   const before = Date.now();
@@ -54,6 +65,12 @@ test('the owner pauses an experiment, and it says who paused it and when', async
   });
   const { state, pause } = await readExperiment(secondEngineer, address);
   expect(state).toBe('paused');
+  const list = await secondEngineer.call(
+    'GET',
+    `/api/projects/${project}/experiments?status=paused`,
+  );
+  expect(list.body).toMatchObject([{ state: 'paused', verdicts: [], endedAt: null }]);
+  expect(list.body).not.toHaveProperty('[0].passRate');
   expect(Date.parse(pause?.at ?? '')).toBeGreaterThanOrEqual(before);
 });
 

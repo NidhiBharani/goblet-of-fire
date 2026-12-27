@@ -31,15 +31,17 @@ import {
   type Draft,
   type ExperimentAnswer,
   type ExperimentList,
+  type ExperimentFilters,
   type ExperimentTrial,
   type NewExperiment,
+  type Repeat,
   type Start,
 } from './experiment.schema.js';
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { readTrialAverages } from './trial-averages.js';
 import { estimatePlan, estimateSchema } from './estimate.js';
-import { readSpend } from './spend.js';
+import { experimentCosts, readSpend, spendReport } from './spend.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
@@ -60,6 +62,7 @@ import type {
   TaskResults,
 } from './results.schema.js';
 import { variableOf } from './presets.js';
+import { previewRepeat } from './preview-repeat.js';
 import { previewCopy } from './preview-copy.js';
 import { describeComparison, isObstacle, reviewPlan, type PlanParts } from './review-plan.js';
 import { tasksToPlan } from './settings.js';
@@ -99,24 +102,80 @@ export class Experiments {
     return planSchema.parse({ execution, ...z.record(z.string(), z.unknown()).parse(stored) });
   }
 
-  async list(projectId: string): Promise<ExperimentList> {
+  async list(projectId: string, filters: ExperimentFilters): Promise<ExperimentList> {
+    const { search, status, ownerId, awaitingDiagnosis = 'countedAsFailures' } = filters;
+    // A literal substring, including when someone searches for a LIKE wildcard.
+    const match = {
+      contains: search?.replace(/[\\%_]/g, '\\$&') ?? '',
+      mode: 'insensitive' as const,
+    };
     const experiments = await this.database.experiment.findMany({
-      where: { projectId },
-      select: { ...summary, plan: true },
+      where: {
+        projectId,
+        ...(status && { state: status }),
+        ...(ownerId && { ownerId }),
+        ...(search && { OR: [{ name: match }, { variable: match }] }),
+      },
+      select: {
+        ...summary,
+        plan: true,
+        runEvents: {
+          where: { type: { in: ['cancelled', 'completed'] } },
+          orderBy: { at: 'desc' },
+          take: 1,
+          select: { at: true },
+        },
+        results: {
+          select: {
+            awaitingDiagnosis: true,
+            countedAsFailures: awaitingDiagnosis === 'countedAsFailures',
+            leftOut: awaitingDiagnosis === 'leftOut',
+          },
+        },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+    if (!experiments.length) return [];
     const listed = experiments.map(({ plan, ...experiment }) => ({
       experiment,
-      draft: experiment.state === 'draft' ? this.readPlan(plan) : null,
+      plan: this.readPlan(plan),
     }));
-    const drafts = listed.flatMap(({ draft }) => draft ?? []);
-    const [limits, configs] = await Promise.all([
+    const drafts = listed.flatMap(({ experiment, plan }) =>
+      experiment.state === 'draft' ? [plan] : [],
+    );
+    const [limits, configs, costs] = await Promise.all([
       this.limits.read(),
       readPlannedConfigs(this.database, ...drafts),
+      experimentCosts(
+        this.database,
+        experiments.map(({ id }) => id),
+      ),
     ]);
-    return listed.map(({ experiment, draft }) => {
-      const overLimits = draft ? findOverLimits(draft, configs, limits) : [];
-      return { ...experiment, overLimits: overLimits.map(({ text }) => text) };
+    return listed.map(({ experiment: { results, runEvents, ...experiment }, plan }) => {
+      const overLimits = experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
+      const comparisons =
+        experiment.state === 'completed' && results
+          ? parseComparisonResult(results[awaitingDiagnosis]).comparisons
+          : [];
+      const usd = costs.get(experiment.id);
+      return {
+        ...experiment,
+        overLimits: overLimits.map(({ text }) => text),
+        costUsd: usd === undefined ? 0 : usd,
+        endedAt: runEvents[0]?.at.toISOString() ?? null,
+        mainTasks: plan.tasks.filter(({ main }) => main).length,
+        awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
+        leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
+        verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
+          configVersionId: config,
+          label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
+          verdict,
+          mainTasks:
+            stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??
+            main_tasks?.tasks ??
+            null,
+        })),
+      };
     });
   }
 
@@ -193,7 +252,7 @@ export class Experiments {
     return this.database.experiment.create({
       data: {
         projectId,
-        name: nameOfCopy(source.name),
+        name: derivedName('Copy', source.name),
         ownerId,
         createdById: ownerId,
         plan: toJson(plan),
@@ -202,6 +261,76 @@ export class Experiments {
       },
       select: { id: true },
     });
+  }
+
+  private async prepareRepeat(database: Prisma.TransactionClient, projectId: string, id: string) {
+    const source = isId(id)
+      ? await database.experiment.findUnique({ where: { id, projectId } })
+      : null;
+    if (!source) throw noSuchExperiment();
+    if (source.seed === null || !source.lockedAt)
+      throw new ConflictException('A draft cannot be repeated.');
+    const plan = this.readPlan(source.plan);
+    const parts = await this.planParts(database, projectId, plan, { isDraft: true });
+    return { originalSeed: source.seed, ...(await previewRepeat(database, source, plan, parts)) };
+  }
+
+  async previewRepeat(projectId: string, id: string) {
+    return (await this.prepareRepeat(this.database, projectId, id)).preview;
+  }
+
+  /** Recheck the proposed changes, create the repeat and lock it in one transaction. */
+  async repeat(projectId: string, id: string, { acceptedChanges }: Repeat, ownerId: string) {
+    return this.database.$transaction(
+      async (transaction) => {
+        await transaction.$executeRaw`LOCK TABLE "ExperimentLimitsVersion" IN SHARE MODE`;
+        const { originalSeed, preview, adjusted } = await this.prepareRepeat(
+          transaction,
+          projectId,
+          id,
+        );
+        const { plan, estimate, changes, blockers, tokenLimit } = preview;
+        if (blockers.length) throw new ConflictException(blockers.join(' '));
+        if (
+          changes.length !== acceptedChanges.length ||
+          changes.some((change, index) => acceptedChanges[index] !== change)
+        ) {
+          throw new ConflictException({
+            statusCode: 409,
+            message: 'Review and accept the current changes before repeating.',
+            changes,
+          });
+        }
+        await this.checkReady(transaction, projectId, plan, adjusted);
+        const repeat = await transaction.experiment.create({
+          data: {
+            projectId,
+            ownerId,
+            createdById: ownerId,
+            name: derivedName('Repeat', preview.name),
+            variable: variableOf(plan.presets),
+            plan: toJson(plan),
+            repeatedFromId: id,
+            repeatChanges: changes,
+            repeatTokenLimit: tokenLimit,
+          },
+          select: { id: true },
+        });
+        const draw = randomInt(LARGEST_SEED);
+        await lockPlan(transaction, {
+          projectId,
+          experimentId: repeat.id,
+          plan,
+          estimate,
+          tokenLimit,
+          repeatedFromId: id,
+          seed: draw >= originalSeed ? draw + 1 : draw,
+          startedById: ownerId,
+        });
+        return repeat;
+      },
+      { timeout: START_LIMIT_MS },
+    );
   }
 
   private async findExperiment(projectId: string, id: string): Promise<Experiment> {
@@ -225,6 +354,14 @@ export class Experiments {
             lockedAt: true,
             plannedComparisons: true,
             seed: true,
+            repeatedFrom: { select: { id: true, name: true } },
+            repeatChanges: true,
+            repeatTokenLimit: true,
+            repeats: {
+              where: { projectId },
+              select: { id: true, name: true, repeatChanges: true },
+              orderBy: { createdAt: 'asc' },
+            },
             copiedFrom: { select: { id: true, name: true } },
             concurrentTrials: true,
             pauseReason: true,
@@ -354,6 +491,12 @@ export class Experiments {
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
     };
+  }
+
+  async spend(projectId: string, id: string) {
+    const { estimate, lockedAt } = await this.findExperiment(projectId, id);
+    if (!lockedAt) throw new ConflictException('The plan is not locked.');
+    return spendReport(this.database, id, estimateSchema.nullable().parse(estimate));
   }
 
   private async completedPlan(projectId: string, id: string): Promise<Plan> {
@@ -655,8 +798,8 @@ function withoutHypothesis(plan: Plan): Plan {
 }
 
 /** The end of a name that would be too long is left out, whole characters at a time. */
-function nameOfCopy(name: string): string {
-  const characters = Array.from(`Copy of ${name}`);
+function derivedName(kind: 'Copy' | 'Repeat', name: string): string {
+  const characters = Array.from(`${kind} of ${name}`);
   while (characters.join('').length > LONGEST_NAME) characters.pop();
   return characters.join('').trim();
 }
