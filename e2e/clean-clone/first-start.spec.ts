@@ -107,10 +107,14 @@ test('with no proxy link the setup page says so, and a trial is not scored for t
   );
 });
 
-test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+async function enableCannedModel() {
   await prepareAdmin();
   appendFileSync(join(process.env['PLATFORM_FOLDER'] ?? '', '.env'), '\nCANNED_MODEL=1\n');
   compose('up', '--wait', '--wait-timeout', '180');
+}
+
+test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+  await enableCannedModel();
 
   await signIn(page, admin);
 
@@ -124,7 +128,7 @@ test('the trials left nothing behind', async ({ request }) => {
     admin,
     password,
     'Total a messy sales file',
-    prepareAdmin,
+    enableCannedModel,
   );
   await expect.poll(leftBehind, { timeout: 60_000 }).toEqual([]);
 });
