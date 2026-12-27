@@ -12,6 +12,8 @@ export class AttemptTrace {
   private waiting: TraceEvent[] = [];
   /** Printed events to pass over, because they are stored already. */
   private toSkip = 0;
+  /** The time of the last event printed. */
+  private lastPrintedAt = -Infinity;
   private lastMessage: string | null = null;
 
   private constructor(
@@ -58,6 +60,7 @@ export class AttemptTrace {
     const event = readEvent(line);
     if (!event) return;
     if (event.type === 'message' && event.sender === 'assistant') this.lastMessage = event.text;
+    this.lastPrintedAt = Date.parse(event.time);
     if (this.toSkip > 0) this.toSkip -= 1;
     else this.waiting.push(event);
   }
@@ -67,11 +70,27 @@ export class AttemptTrace {
   }
 
   /**
-   * Stores the waiting events with the model calls that are new. The gateway records a call before
-   * the harness has the whole reply, so calls read after the lines hold all that led to them.
+   * Stores the waiting events of a container that still runs, with the model calls whose place is
+   * known, and returns what `read` gave. The gateway records a call before the harness has the
+   * whole reply, so calls read after the lines hold all that led to them. A call later than every
+   * line so far waits: lines from before it may still be on their way.
    */
-  async store(calls: ModelCall[]): Promise<void> {
+  async storeSoFar<T extends { calls: ModelCall[] }>(read: () => Promise<T>): Promise<T> {
     const events = [...this.waiting];
+    const { lastPrintedAt } = this;
+    const record = await read();
+    const placed = record.calls.findLastIndex(({ time }) => Date.parse(time) < lastPrintedAt) + 1;
+    await this.store(events, record.calls.slice(0, placed));
+    return record;
+  }
+
+  /** Stores the rest, once every line and every model call is there. */
+  async storeRest(calls: ModelCall[]): Promise<void> {
+    await this.store([...this.waiting], calls);
+  }
+
+  /** Stores the first of the waiting events with those of the calls that are new. */
+  private async store(events: TraceEvent[], calls: ModelCall[]): Promise<void> {
     const newCalls = calls.slice(this.calls);
     await this.append(inOrder(events, newCalls));
     this.waiting = this.waiting.slice(events.length);
@@ -136,12 +155,19 @@ function isTimeLimit(event: TraceEvent): boolean {
   return event.type === 'limit_reached' && event.limit === 'time';
 }
 
-/** Puts each call before the first event that is later than its beginning. */
+/**
+ * Puts each call before the first event that is later than its beginning. Events were printed in
+ * the order they happened, and their times may be late: none is later than the one after it.
+ */
 function inOrder(events: TraceEvent[], calls: ModelCall[]): TraceEvent[] {
   const left = [...calls].sort((one, other) => Date.parse(one.time) - Date.parse(other.time));
+  const latest = events.map(({ time }) => Date.parse(time));
+  for (let index = latest.length - 2; index >= 0; index -= 1) {
+    latest[index] = Math.min(latest[index] ?? Infinity, latest[index + 1] ?? Infinity);
+  }
   const merged: TraceEvent[] = [];
-  for (const event of events) {
-    while (left[0] && Date.parse(left[0].time) < Date.parse(event.time)) {
+  for (const [index, event] of events.entries()) {
+    while (left[0] && Date.parse(left[0].time) < (latest[index] ?? Infinity)) {
       merged.push(...left.splice(0, 1));
     }
     merged.push(event);

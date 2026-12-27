@@ -63,7 +63,7 @@ Defined in `docs/json.md` and `docs/message-types.md`. The first line is a `sess
 
 | Event | Holds |
 |---|---|
-| `message_end` | A finished `message`. `role` is `system`, `user`, `assistant` or `toolResult` |
+| `message_end` | A finished `message`. `role` is `system`, `user`, `assistant` or `toolResult`. `timestamp` is when Pi made it, in milliseconds. A `toolResult` comes once every tool call of the round has ended, and before the next model call |
 | `tool_execution_start` | `toolCallId`, `toolName`, `args` |
 | `tool_execution_end` | `toolCallId`, `toolName`, `result.content`, `isError`, `durationMs` (absent when the tool did not run) |
 | `compaction_end` | `errorMessage` when a summary call failed |

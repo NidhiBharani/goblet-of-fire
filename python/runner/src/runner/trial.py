@@ -133,7 +133,12 @@ class Trial:
 
 def now() -> str:
     """The time as every trace event has it."""
-    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return as_time(datetime.now(UTC))
+
+
+def as_time(moment: datetime) -> str:
+    """A moment in UTC, written as every trace event has it."""
+    return moment.isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _failure(error: Exception, where: str) -> Failed:

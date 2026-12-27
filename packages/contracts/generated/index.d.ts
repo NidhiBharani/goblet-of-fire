@@ -48,6 +48,11 @@ export type ExitCode = 0 | 10 | 20 | 143;
  */
 export type Check =
   FileExists | FileContentEquals | FileContentContains | FinalAnswerEquals | FinalAnswerContains | FinalAnswerMatches;
+/**
+ * A rule that stopped a verdict, and what would fix it.
+ */
+export type StoppingRule =
+  TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned;
 
 /**
  * Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -472,26 +477,78 @@ export interface CheckResult {
   message: string;
 }
 /**
- * The trial results of one config and of the baseline on the same tasks, for the grading service to compare.
+ * The trial results of an experiment, for the grading service to compare each config with the baseline.
  */
 export interface ComparisonRequest {
   /**
-   * Each task once: more trials of a task go in its lists and never make it a second task.
+   * The baseline's id, given back where the result names a config.
+   */
+  baseline: string;
+  /**
+   * The comparisons planned before the run, each config once. The correction counts them all.
+   *
+   * @minItems 1
+   */
+  comparisons: PlannedComparison[];
+  /**
+   * Each task once: more trials of a task go in its lists and never make it a second task. Every task has the trials of every config compared.
    *
    * @minItems 1
    */
   tasks: ComparedTask[];
   /**
-   * The confidence level of the interval, such as 0.95. A verdict needs a p-value below 1 minus this level.
+   * The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.
    */
   level: number;
+  /**
+   * The smallest difference that matters, as a fraction: 0.05 is 5 points. Null when none was set, and then no verdict is Same.
+   */
+  minimum_difference: number | null;
+  /**
+   * The largest share of a config's trials that may be not scored before there is no verdict. The platform's default is 0.05.
+   */
+  maximum_unscored: number;
+  /**
+   * What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.
+   */
+  awaiting_diagnosis: "count_as_failures" | "leave_out";
+  /**
+   * Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.
+   */
+  cancelled: boolean;
   /**
    * Where the random numbers start. The same request with the same seed gives the same result.
    */
   seed: number;
 }
 /**
- * One task, with every trial that each side had on it.
+ * One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.
+ */
+export interface PlannedComparison {
+  /**
+   * The config's id, given back with its figures.
+   */
+  config: string;
+  /**
+   * The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.
+   */
+  planned_groups: TaskGroup[];
+}
+/**
+ * Tasks that belong together, by one way of grouping them.
+ */
+export interface TaskGroup {
+  /**
+   * What the tasks are grouped by, such as agent, grader type or what a task measures.
+   */
+  grouping: string;
+  /**
+   * The group's id, such as one agent's.
+   */
+  group: string;
+}
+/**
+ * One task, with every trial that each config had on it.
  */
 export interface ComparedTask {
   /**
@@ -503,31 +560,74 @@ export interface ComparedTask {
    */
   main: boolean;
   /**
+   * The groups it is in, for the figures by group. A task can be in several, or in none.
+   */
+  groups: TaskGroup[];
+  /**
    * The baseline's trials.
-   *
-   * @minItems 1
    */
   baseline: ComparedTrial[];
   /**
-   * The trials of the config compared with it.
+   * The trials of each config compared with it.
    *
    * @minItems 1
    */
-  config: ComparedTrial[];
+  configs: ConfigTrials[];
 }
 /**
  * What a comparison needs to know of one trial.
  */
 export interface ComparedTrial {
   /**
-   * How its trial result counts. Not scored is left out of the pass rate.
+   * How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
    */
-  result: "passed" | "failed" | "not_scored";
+  result: "passed" | "failed" | "awaiting_diagnosis" | "not_scored";
+}
+/**
+ * One config's trials on one task.
+ */
+export interface ConfigTrials {
+  /**
+   * The config's id.
+   */
+  config: string;
+  /**
+   * Its trials.
+   */
+  trials: ComparedTrial[];
 }
 /**
  * The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.
  */
 export interface ComparisonResult {
+  /**
+   * One for each planned comparison, in the order of the request.
+   *
+   * @minItems 1
+   */
+  comparisons: ComparisonOutcome[];
+  /**
+   * For each way of grouping, the config that depends most on the group.
+   */
+  variations: GroupVariation[];
+  method: ComparisonMethod;
+}
+/**
+ * What one config shows against the baseline.
+ */
+export interface ComparisonOutcome {
+  /**
+   * The config's id.
+   */
+  config: string;
+  /**
+   * Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.
+   */
+  verdict: "better" | "worse" | "inconclusive" | "same" | "no_verdict";
+  /**
+   * Every rule that stopped the verdict. Empty when there is one.
+   */
+  stopped_by: StoppingRule[];
   /**
    * Null when every main task was left out, or there was none.
    */
@@ -544,16 +644,101 @@ export interface ComparisonResult {
    * The tasks left out of both sides, because one side had half or fewer of its trials scored.
    */
   left_out: TaskLeftOut[];
-  method: ComparisonMethod;
+  /**
+   * The same figures for each group of tasks, in the order the request first names them.
+   */
+  groups: GroupOutcome[];
+}
+/**
+ * Too few main tasks were left to compare.
+ */
+export interface TooFewMainTasks {
+  rule: "too_few_main_tasks";
+  /**
+   * How many there were.
+   */
+  main_tasks: number;
+  /**
+   * How many a verdict needs.
+   */
+  needed: number;
+  /**
+   * What would fix it, in words.
+   */
+  fix: string;
+}
+/**
+ * Too large a share of one config's trials was not scored.
+ */
+export interface TooManyUnscored {
+  rule: "too_many_unscored";
+  /**
+   * The config's id, which can be the baseline's.
+   */
+  config: string;
+  /**
+   * Its trials that were not scored, and those left out while they await diagnosis.
+   */
+  unscored: number;
+  /**
+   * All its trials.
+   */
+  trials: number;
+  /**
+   * The first divided by the second.
+   */
+  share: number;
+  /**
+   * The largest share the request allows.
+   */
+  maximum: number;
+  /**
+   * What would fix it, in words.
+   */
+  fix: string;
+}
+/**
+ * The verdict would be another one if every trial that was not scored had failed.
+ */
+export interface FlipsIfMissingFailed {
+  rule: "flips_if_missing_failed";
+  /**
+   * The verdict without them.
+   */
+  verdict: "better" | "worse" | "inconclusive" | "same";
+  /**
+   * The verdict with each of them, in every config, counted as a failure.
+   */
+  verdict_if_failed: "better" | "worse" | "inconclusive" | "same";
+  /**
+   * What would fix it, in words.
+   */
+  fix: string;
+}
+/**
+ * The experiment was cancelled.
+ */
+export interface ExperimentCancelled {
+  rule: "cancelled";
+  /**
+   * What would fix it, in words.
+   */
+  fix: string;
+}
+/**
+ * No verdict was planned for this group before the run.
+ */
+export interface GroupNotPlanned {
+  rule: "not_planned";
+  /**
+   * What would fix it, in words.
+   */
+  fix: string;
 }
 /**
  * What the main tasks show. Every task counts the same, however many trials it had.
  */
 export interface MainTasksResult {
-  /**
-   * Better or worse when the p-value is below 1 minus the level, otherwise inconclusive.
-   */
-  verdict: "better" | "worse" | "inconclusive";
   /**
    * How many main tasks were compared.
    */
@@ -580,6 +765,18 @@ export interface MainTasksResult {
    * How often a difference at least this large, either way, comes up when each task's sign is flipped at random. The observed arrangement counts, so it is never zero.
    */
   p_value: number;
+  /**
+   * The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.
+   */
+  corrected_p_value: number | null;
+  /**
+   * How many arrangements of signs the test tried.
+   */
+  arrangements: number;
+  /**
+   * Whether those were all there are, or a random choice of them.
+   */
+  every_arrangement: boolean;
   /**
    * The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.
    */
@@ -614,7 +811,7 @@ export interface FailedCount {
  */
 export interface Interval {
   /**
-   * The confidence level, such as 0.95.
+   * The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.
    */
   level: number;
   /**
@@ -712,6 +909,67 @@ export interface ScoredCount {
   trials: number;
 }
 /**
+ * What one config shows against the baseline on one group of tasks.
+ */
+export interface GroupOutcome {
+  /**
+   * What the tasks are grouped by.
+   */
+  grouping: string;
+  /**
+   * The group's id.
+   */
+  group: string;
+  /**
+   * Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.
+   */
+  verdict: "better" | "worse" | "inconclusive" | "same" | "no_verdict";
+  /**
+   * Every rule that stopped the verdict. Empty when there is one.
+   */
+  stopped_by: StoppingRule[];
+  /**
+   * Null when every main task was left out, or there was none.
+   */
+  main_tasks: MainTasksResult | null;
+  /**
+   * Null when every other task was left out, or there was none.
+   */
+  other_tasks: OtherTasksResult | null;
+}
+/**
+ * The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
+ */
+export interface GroupVariation {
+  /**
+   * What the tasks are grouped by.
+   */
+  grouping: string;
+  /**
+   * The config's id, which can be the baseline's.
+   */
+  config: string;
+  highest: GroupPassRate;
+  lowest: GroupPassRate;
+  /**
+   * The highest minus the lowest.
+   */
+  difference: number;
+}
+/**
+ * One config's pass rate on one group.
+ */
+export interface GroupPassRate {
+  /**
+   * The group's id.
+   */
+  group: string;
+  /**
+   * The mean of the tasks' pass rates.
+   */
+  pass_rate: number;
+}
+/**
  * How the figures were worked out, so that they can be named and repeated.
  */
 export interface ComparisonMethod {
@@ -720,13 +978,13 @@ export interface ComparisonMethod {
    */
   test: "paired_permutation";
   /**
-   * How many arrangements of signs the test tried. Zero when there was no main task to compare.
+   * How the p-values are corrected for several comparisons. With m comparisons, the interval of the k-th smallest p-value has the level 1 - (1 - level) / (m - k + 1).
    */
-  arrangements: number;
+  correction: "holm";
   /**
-   * Whether those were all there are, or a random choice of them.
+   * How many planned comparisons the correction counts, those of one group included.
    */
-  every_arrangement: boolean;
+  comparisons: number;
   /**
    * How many resamples of tasks, then of trials within each task, the interval comes from.
    */
@@ -1015,15 +1273,48 @@ export declare function parseCheckResult(value: unknown): CheckResult;
 export declare function isComparisonRequest(value: unknown): value is ComparisonRequest;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseComparisonRequest(value: unknown): ComparisonRequest;
+export declare function isPlannedComparison(value: unknown): value is PlannedComparison;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parsePlannedComparison(value: unknown): PlannedComparison;
+export declare function isTaskGroup(value: unknown): value is TaskGroup;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskGroup(value: unknown): TaskGroup;
 export declare function isComparedTask(value: unknown): value is ComparedTask;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseComparedTask(value: unknown): ComparedTask;
+export declare function isConfigTrials(value: unknown): value is ConfigTrials;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseConfigTrials(value: unknown): ConfigTrials;
 export declare function isComparedTrial(value: unknown): value is ComparedTrial;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseComparedTrial(value: unknown): ComparedTrial;
 export declare function isComparisonResult(value: unknown): value is ComparisonResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseComparisonResult(value: unknown): ComparisonResult;
+export declare function isComparisonOutcome(value: unknown): value is ComparisonOutcome;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseComparisonOutcome(value: unknown): ComparisonOutcome;
+export declare function isGroupOutcome(value: unknown): value is GroupOutcome;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGroupOutcome(value: unknown): GroupOutcome;
+export declare function isStoppingRule(value: unknown): value is StoppingRule;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStoppingRule(value: unknown): StoppingRule;
+export declare function isTooFewMainTasks(value: unknown): value is TooFewMainTasks;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTooFewMainTasks(value: unknown): TooFewMainTasks;
+export declare function isTooManyUnscored(value: unknown): value is TooManyUnscored;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTooManyUnscored(value: unknown): TooManyUnscored;
+export declare function isFlipsIfMissingFailed(value: unknown): value is FlipsIfMissingFailed;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFlipsIfMissingFailed(value: unknown): FlipsIfMissingFailed;
+export declare function isExperimentCancelled(value: unknown): value is ExperimentCancelled;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseExperimentCancelled(value: unknown): ExperimentCancelled;
+export declare function isGroupNotPlanned(value: unknown): value is GroupNotPlanned;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGroupNotPlanned(value: unknown): GroupNotPlanned;
 export declare function isMainTasksResult(value: unknown): value is MainTasksResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseMainTasksResult(value: unknown): MainTasksResult;
@@ -1051,6 +1342,12 @@ export declare function parseTaskLeftOut(value: unknown): TaskLeftOut;
 export declare function isScoredCount(value: unknown): value is ScoredCount;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseScoredCount(value: unknown): ScoredCount;
+export declare function isGroupVariation(value: unknown): value is GroupVariation;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGroupVariation(value: unknown): GroupVariation;
+export declare function isGroupPassRate(value: unknown): value is GroupPassRate;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGroupPassRate(value: unknown): GroupPassRate;
 export declare function isComparisonMethod(value: unknown): value is ComparisonMethod;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseComparisonMethod(value: unknown): ComparisonMethod;
