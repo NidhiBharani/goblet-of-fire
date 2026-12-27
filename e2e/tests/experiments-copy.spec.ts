@@ -8,9 +8,10 @@ const [kept, taken] = ['Recall 03, second model only', 'Recall 04, second model 
 function saveNextVersion(task: string): void {
   query(`
     INSERT INTO "TaskVersion" ("id", "taskId", "number", "note", "question", "startingFiles",
-      "checks", "networkPolicy", "allowedDomains", "contentHash")
+      "checks", "networkPolicy", "allowedDomains", "contentHash", "authorId", "sessions")
     SELECT gen_random_uuid(), v."taskId", v."number" + 1, 'Needs an address', v."question",
-      v."startingFiles", v."checks", 'limited', ARRAY['prices.example'], v."contentHash" || '-next'
+      v."startingFiles", v."checks", 'limited', ARRAY['prices.example'], v."contentHash" || '-next',
+      v."authorId", v."sessions"
     FROM "TaskVersion" v JOIN "Task" t ON t."id" = v."taskId"
       JOIN "Project" p ON p."id" = t."projectId"
     WHERE t."name" = '${task}' AND p."name" = 'Sample project' AND v."number" = 1`);
