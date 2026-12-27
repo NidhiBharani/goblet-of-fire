@@ -14,9 +14,9 @@ const props = withDefaults(
     /** The scale goes from minus this to plus this. */
     reach?: number;
     tone?: 'good' | 'bad' | 'warn' | 'neutral';
-    axis?: { below: string; above: string };
+    axis?: { below: string; above: string } | undefined;
   }>(),
-  { reach: 100, tone: 'neutral', axis: undefined },
+  { reach: 100, tone: 'neutral' },
 );
 const x = computed(() => scaleBetween(-props.reach, props.reach));
 const ticks = computed(() => [-1, -0.5, 0, 0.5, 1].map((part) => part * props.reach));

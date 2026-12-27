@@ -13,9 +13,9 @@ withDefaults(
     /** Low, for progress and use of a limit. */
     thin?: boolean;
     /** A line at this share, such as a pass mark. */
-    mark?: number;
+    mark?: number | undefined;
   }>(),
-  { colour: 'var(--accent)', mark: undefined },
+  { colour: 'var(--accent)' },
 );
 const x = scaleBetween(0, 1);
 </script>
