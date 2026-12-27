@@ -85,10 +85,10 @@ const rows = [
   ['trials-2', 'results reports', 'experiment-results'],
   ['trials-3', 'results', 'orchestrator'],
   ['trials-4', 'tasks', 'samples task-validation'],
-  ['trials-4', 'reviews', 'reviews judge'],
+  ['trials-15', 'reviews', 'reviews judge'],
   ['trials-5', 'chat', 'chat'],
   ['trials-5', 'results', 'network-policies model-calls'],
-  ['trials-5', 'platform', 'interrupted record-demo'],
+  ['trials-14', 'platform', 'interrupted record-demo'],
   [
     'browser-1',
     'experiments',
@@ -103,7 +103,7 @@ const rows = [
   ['browser-4', 'tasks', 'tasks'],
   ['browser-5', 'accounts', 'accounts refusals'],
   ['browser-5', 'configs', 'configs house-config'],
-  ['browser-5', 'tasks', 'order-total'],
+  ['browser-4', 'tasks', 'order-total'],
   ['browser-5', 'models', 'models runner-images'],
   ['browser-5', 'chat', 'chat'],
   ['browser-5', 'platform', 'navigation platform project-defaults projects status left-behind'],
@@ -152,4 +152,30 @@ export function isSource(file) {
   return /^(apps|packages)\/[^/]+\/src\/|^python\/[^/]+\/src\/|^python\/harnesses\/[^/]+\//.test(
     file,
   );
+}
+
+export function selectChanges(paths, tests, explain = () => {}) {
+  const tags = new Set();
+  let checks = false;
+  for (const file of paths) {
+    if (!file) continue;
+    const hit = affected(file, tests);
+    explain(
+      file,
+      '→',
+      hit?.includes('*')
+        ? 'shared across ' + modules.join(', ')
+        : (hit?.join(', ') ?? 'unknown, run everything'),
+    );
+    if (!hit || hit.includes('*')) {
+      checks = true;
+      for (const name of modules) tags.add(name);
+    } else for (const name of hit) tags.add(name);
+  }
+  if (modules.filter((name) => tags.has(name)).length > 1) {
+    explain('Crosses modules, include all role journeys');
+    for (const name of roles) tags.add(name);
+  }
+
+  return { tags: [...tags], checks };
 }
