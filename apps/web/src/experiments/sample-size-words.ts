@@ -28,6 +28,22 @@ export function tasksRequired({ result }: SampleSize): string {
   return `${counted(required, 'main task')} required`;
 }
 
+/** What the gap an experiment observed would have taken, beside what the experiment had. */
+export function observedGapWords(size: SampleSize): string {
+  const { baseline_pass_rate: before, expected_pass_rate: after, tasks, trials } = size.request;
+  const { simulated, method } = size.result;
+  const { tasks_required: required } = simulated;
+  if (required === 'no_gap') return noObservedGap;
+  const needed =
+    required === 'too_many'
+      ? `more than ${counted(method.most_tasks, 'main task')}`
+      : counted(required, 'main task');
+  const gap = pointsOf(Math.abs(after - before));
+  return `Detecting the observed gap of ${gap} requires ${needed}, at ${trialsWords(trials)}. This experiment has ${tasks.toLocaleString('en')}.`;
+}
+
+export const noObservedGap = 'No gap was observed between the two pass rates.';
+
 /** Whether the plan's main tasks are enough, or else the gap they could detect. */
 export function sufficiency({ request, result }: SampleSize): {
   tone: 'good' | 'warn';

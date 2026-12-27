@@ -78,6 +78,19 @@ const outcome = computed(
     shown.value?.comparisons.find(({ config }) => config === route.query.config) ??
     shown.value?.comparisons[0],
 );
+/** What the sample size planner takes to say what the observed gap would have needed. */
+const observed = computed(() => {
+  const main = outcome.value?.main_tasks;
+  const plan = experiment.value?.plan;
+  if (!main || !plan || !shown.value) return undefined;
+  return {
+    baselinePassRate: main.baseline_pass_rate,
+    expectedPassRate: main.config_pass_rate,
+    trials: plan.trialsPerTask.main,
+    mainTasks: plan.tasks.filter((task) => task.main).length,
+    comparedConfigs: shown.value.method.comparisons,
+  };
+});
 const leftOut = computed(() => {
   const counted = current.value?.countedAsFailures.comparisons.find(
     ({ config }) => config === outcome.value?.config,
@@ -308,6 +321,7 @@ const scored = computed(() => {
         /></VerdictCard>
         <PlanFollowUp
           v-if="
+            observed &&
             experiment.state === 'completed' &&
             outcome.verdict === 'inconclusive' &&
             current?.countedAsFailures.comparisons.some(
@@ -317,6 +331,7 @@ const scored = computed(() => {
           "
           :address="address()"
           :project-id
+          :observed
         />
       </ListDetail>
       <AnalysisConditions
