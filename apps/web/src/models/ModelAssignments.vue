@@ -9,16 +9,19 @@ import { computed, ref } from 'vue';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import StateBadge from '../ui/StateBadge.vue';
-import { useAction } from './use-action';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 defineProps<{ approved: ModelAnswer[] }>();
 const session = useSession();
 const jobs = {
-  judge: ['Judge', 'Scores replies'],
-  ai_reviewer: ['AI reviewer', 'Checks prompts, rubrics and graders'],
-  default_model: ['Default model', 'Drafts model limits from documentation'],
+  judge: { title: 'Judge', hint: 'Scores replies' },
+  ai_reviewer: { title: 'AI reviewer', hint: 'Checks prompts, rubrics and graders' },
+  default_model: { title: 'Default model', hint: 'Drafts model limits from documentation' },
 };
 const {
   data: assignments,
@@ -30,7 +33,7 @@ const {
   failure: familyError,
   readAgain: refreshFamilies,
 } = useAnswer(() => '/model-assignments/families-under-test', z.array(z.string()));
-const { error, pending, run } = useAction();
+const { failure: error, busy: pending, run } = useAction();
 const judge = computed(() => assignments.value?.judge?.family);
 // A new judge is a version in the change history, so it is saved with a reason.
 const newJudge = ref('');
@@ -59,16 +62,21 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
 }
 </script>
 <template>
-  <section class="card stack">
-    <h2>Model assignments</h2>
+  <AppCard title="Model assignments">
     <ErrorNote v-if="failure || error || familyError">{{
       failure || error || familyError
     }}</ErrorNote>
-    <div v-if="assignments" class="jobs">
-      <div v-for="([title, hint], job) in jobs" :key="job" class="field">
-        <label :for="job">{{ title }}</label>
+    <LoadingState v-if="!assignments && !failure" />
+    <div v-if="assignments" class="fields">
+      <FormField
+        v-for="({ title, hint }, job) in jobs"
+        :key="job"
+        v-slot="{ field }"
+        :label="title"
+        :hint="hint"
+      >
         <select
-          :id="job"
+          v-bind="field"
           :value="assignments[job]?.modelEntryId ?? ''"
           :disabled="pending || !holds(session, 'model.assign')"
           @change="choose(job, $event)"
@@ -85,18 +93,16 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
             {{ model.name }}
           </option>
         </select>
-        <p class="muted">{{ hint }}</p>
-      </div>
+      </FormField>
     </div>
-    <form v-if="newJudge" class="stack" @submit.prevent="changeJudge">
+    <form v-if="newJudge" class="quoted stack" @submit.prevent="changeJudge">
       <p>
-        Change the judge to {{ approved.find((m) => m.id === newJudge)?.name }}. Saved replies can
-        then be rescored. Earlier results stay as they are.
+        Change the judge to <b>{{ approved.find((m) => m.id === newJudge)?.name }}</b>. Saved
+        replies can then be rescored. Earlier results stay as they are.
       </p>
-      <div class="field">
-        <label for="judge-reason">Reason</label
-        ><input id="judge-reason" v-model.trim="reason" required maxlength="500" />
-      </div>
+      <FormField v-slot="{ field }" label="Reason"
+        ><input v-bind="field" v-model.trim="reason" required maxlength="500"
+      /></FormField>
       <div class="page-actions">
         <button class="button primary" :disabled="pending || !reason">Change judge</button
         ><button class="button" type="button" :disabled="pending" @click="newJudge = ''">
@@ -104,23 +110,19 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
         </button>
       </div>
     </form>
-    <div v-if="judge && families">
-      <StateBadge v-if="families.includes(judge)" tone="warn"
-        >The judge’s model family is under test in an experiment</StateBadge
+    <template v-if="judge && families">
+      <AppNote v-if="families.includes(judge)" tone="warn"
+        >The judge’s model family is under test in an experiment</AppNote
       >
-      <span v-else class="muted"
-        >The judge’s model family is not under test in any experiment.</span
-      >
-    </div>
-  </section>
+      <AppNote v-else>The judge’s model family is not under test in any experiment</AppNote>
+    </template>
+  </AppCard>
 </template>
 <style scoped>
-.jobs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  gap: 14px;
+.fields {
+  --field-width: 200px;
 }
-select {
-  width: 100%;
+form.quoted {
+  white-space: normal;
 }
 </style>

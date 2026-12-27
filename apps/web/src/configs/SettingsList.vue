@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { configSettingsSchema, settingNames, type ConfigSettings } from '@goblet/api/config';
+import { inWords } from '../ui/words';
 defineProps<{ settings: ConfigSettings; profile?: string | undefined }>();
 function shown(setting: keyof ConfigSettings, value: ConfigSettings[keyof ConfigSettings]): string {
   if (setting === 'tools' && value === null) return 'Harness defaults without web';
   if (value === null) return 'Model default';
-  if (Array.isArray(value)) return value.join(', ').replaceAll('_', ' ') || 'None';
+  if (Array.isArray(value)) return inWords(value.join(', ')) || 'None';
   if (typeof value === 'object')
     return value.mode === 'named' ? value.profileVersionId : 'Each agent’s own';
-  return typeof value === 'number' ? value.toLocaleString('en') : value.replaceAll('_', ' ');
+  return typeof value === 'number' ? value.toLocaleString('en') : inWords(value);
 }
 </script>
 <template>
