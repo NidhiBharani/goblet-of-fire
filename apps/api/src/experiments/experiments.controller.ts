@@ -7,7 +7,12 @@ import {
   concurrentTrialsSchema,
   copySchema,
   draftSchema,
+  experimentFiltersSchema,
+  type ExperimentFilters,
   newExperimentSchema,
+  repeatSchema,
+  type Repeat,
+  type RepeatPreview,
   startSchema,
   type ConcurrentTrials,
   type Copy,
@@ -28,6 +33,7 @@ import {
   type ExploratoryResults,
   type TaskResults,
   type Results,
+  type SpendReport,
 } from './results.schema.js';
 import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
 import { spendingCapSchema, type SpendingCap } from './plan.js';
@@ -57,8 +63,11 @@ export class ExperimentsController {
 
   @Get()
   @Needs('experiment.view', projectInAddress)
-  async list(@Param('projectId') projectId: string): Promise<ExperimentList> {
-    return this.experiments.list(projectId);
+  async list(
+    @Param('projectId') projectId: string,
+    @Query({ schema: experimentFiltersSchema }) filters: ExperimentFilters,
+  ): Promise<ExperimentList> {
+    return this.experiments.list(projectId, filters);
   }
 
   @Post()
@@ -115,6 +124,26 @@ export class ExperimentsController {
     @CurrentCaller() caller: Caller,
   ): Promise<MadeExperiment> {
     return this.experiments.copy(projectId, id, copy, caller.id);
+  }
+
+  @Get(':experimentId/repeat-preview')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async previewRepeat(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<RepeatPreview> {
+    return this.experiments.previewRepeat(projectId, id);
+  }
+
+  @Post(':experimentId/repeats')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async repeat(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: repeatSchema }) repeat: Repeat,
+    @CurrentCaller() caller: Caller,
+  ): Promise<MadeExperiment> {
+    return this.experiments.repeat(projectId, id, repeat, caller.id);
   }
 
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
@@ -222,6 +251,15 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<Results> {
     return this.experiments.readResults(projectId, id);
+  }
+
+  @Get(':experimentId/results/spend')
+  @Needs('experiment.view', projectInAddress)
+  async spend(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<SpendReport> {
+    return this.experiments.spend(projectId, id);
   }
 
   @Get(':experimentId/results/tasks')

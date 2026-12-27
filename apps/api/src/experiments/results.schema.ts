@@ -1,6 +1,7 @@
 import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
 import { z } from 'zod';
 import { trialResultSchema } from '../trials/trial.schema.js';
+import { estimateSchema } from './estimate.js';
 import { comparisonSchema } from './review-plan.js';
 
 const comparisonResultSchema = z.custom<ComparisonResult>(
@@ -84,3 +85,22 @@ export const taskResultsSchema = z.array(
   }),
 );
 export type TaskResults = z.infer<typeof taskResultsSchema>;
+
+/** Both forms already carry every interval. Keep the grading service's missing reasons intact. */
+export function costAndLatency(results: ResultsWorkedOut, form: 'countedAsFailures' | 'leftOut') {
+  return results[form].configs.map(({ config, pass_rate, figures }) => ({
+    configVersionId: config,
+    passRate: pass_rate,
+    ...figures,
+  }));
+}
+
+export const spendReportSchema = z.object({
+  estimate: estimateSchema.nullable(),
+  agentCostOnly: z.literal(true),
+  agents: z.object({ estimatedUsd: z.number().nullable(), actualUsd: z.number().nullable() }),
+  retries: z.object({ estimated: z.literal('Not estimated'), actualUsd: z.number().nullable() }),
+  none: z.array(z.string()),
+  total: z.object({ actualUsd: z.number().nullable(), incomplete: z.boolean() }),
+});
+export type SpendReport = z.infer<typeof spendReportSchema>;

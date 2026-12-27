@@ -18,15 +18,6 @@ export async function readCallTotals(
   };
 }
 
-/** What the model calls of each of these attempts add up to. */
-export async function readTotalsOfAttempts(
-  database: Prisma.TransactionClient,
-  attempts: Prisma.AttemptWhereInput,
-): Promise<(attemptId: string) => CallTotals> {
-  const byAttempt = Map.groupBy(await groupCalls(database, attempts), (group) => group.attemptId);
-  return (id) => addUp(byAttempt.get(id) ?? []);
-}
-
 async function groupCalls(database: Prisma.TransactionClient, attempt: Prisma.AttemptWhereInput) {
   return database.modelCall.groupBy({
     by: ['attemptId', 'ending'],
