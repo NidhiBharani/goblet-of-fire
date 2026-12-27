@@ -58,9 +58,12 @@ export class ExperimentsController {
     return this.experiments.read(projectId, id);
   }
 
-  /** A draft holds its hypothesis, so it is changed only by those who may write that. */
+  /**
+   * A draft holds its hypothesis and can carry changes to its configs, so it is changed only by
+   * those who may write the one and edit the other.
+   */
   @Put(':experimentId')
-  @Needs(['experiment.run', 'report.edit'], experimentInAddress)
+  @Needs(['experiment.run', 'config.edit', 'report.edit'], experimentInAddress)
   async save(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,

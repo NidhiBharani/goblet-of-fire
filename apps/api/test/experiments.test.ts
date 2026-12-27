@@ -445,3 +445,287 @@ test('every version of every config can be read at once, to choose from', async 
     expect((await engineer.call('GET', address)).body).toEqual(version);
   }
 });
+
+const versionSchema = z.looseObject({
+  versionId: z.string(),
+  name: z.string(),
+  number: z.number(),
+  note: z.string(),
+  contentHash: z.string(),
+  harnessBuildId: z.string(),
+  modelEntryId: z.string(),
+  settings: z.record(z.string(), z.unknown()),
+});
+
+async function configVersion(id: string) {
+  const { status, body } = await engineer.call('GET', `${project}/config-versions/${id}`);
+  expect(status).toBe(200);
+  return versionSchema.parse(body);
+}
+
+/** Every version of a config, newest first. */
+async function versionsOfConfig(name: string) {
+  const { body } = await engineer.call('GET', `${project}/config-versions`);
+  return z
+    .array(versionSchema)
+    .parse(body)
+    .filter((version) => version.name === name);
+}
+
+/** A change to a config version in the plan: all it holds, with what differs. */
+async function changeTo(
+  versionId: string,
+  { settings, ...rest }: { settings?: object; [part: string]: unknown },
+) {
+  const { harnessBuildId, modelEntryId, settings: stored } = await configVersion(versionId);
+  return {
+    configVersionId: versionId,
+    harnessBuildId,
+    modelEntryId,
+    settings: { ...stored, ...settings },
+    reason: 'To try it',
+    ...rest,
+  };
+}
+
+const plannedSchema = z.object({
+  plan: z.object({
+    baselineId: z.string(),
+    compared: z.array(z.object({ configVersionId: z.string() })),
+  }),
+  review: z.object({ comparisons: z.array(z.unknown()) }),
+});
+
+/** Saves a plan with changes to its configs, and returns what it then names. */
+async function saveChanges(configChanges: object[], changes: object = {}, draft?: string) {
+  const address = draft ?? (await newDraft(engineer, 'Tuned'));
+  const plan = planWith(changes);
+  const { status, body } = await engineer.call('PUT', address, {
+    name: 'Tuned',
+    plan,
+    configChanges,
+  });
+  expect(body).toHaveProperty('plan');
+  expect(status).toBe(200);
+  const saved = plannedSchema.parse(body);
+  return {
+    address,
+    baselineId: saved.plan.baselineId,
+    comparedIds: saved.plan.compared.map(({ configVersionId }) => configVersionId),
+    comparisons: saved.review.comparisons,
+  };
+}
+
+test('a changed config is saved with the plan as its next version, with the reason', async () => {
+  const startedFrom = await configVersion(config('Fewer steps'));
+
+  const saved = await saveChanges([
+    await changeTo(startedFrom.versionId, {
+      settings: { stepBudget: 12, temperature: 0.3 },
+      reason: 'Steps past 12 were never used',
+    }),
+  ]);
+
+  const [newest, ...earlier] = await versionsOfConfig('Fewer steps');
+  expect(newest).toMatchObject({
+    number: 2,
+    note: 'Steps past 12 were never used',
+    harnessBuildId: startedFrom.harnessBuildId,
+    modelEntryId: startedFrom.modelEntryId,
+    settings: { stepBudget: 12, temperature: 0.3, tokenBudget: 200_000 },
+  });
+  expect(newest?.contentHash).not.toBe(startedFrom.contentHash);
+  // The version it started from is as it was, and the plan names the new one in its place.
+  expect(earlier).toEqual([startedFrom]);
+  expect(saved.comparedIds).toEqual([newest?.versionId]);
+  expect((await engineer.call('GET', saved.address)).body).toMatchObject({
+    plan: { baselineId: config('House config'), compared: [{ label: '20 steps' }] },
+    review: { comparisons: [{ differences: ['temperature', 'stepBudget'] }] },
+  });
+});
+
+test('a save with no change to a config makes no version', async () => {
+  const before = await versionsOfConfig('Fewer steps');
+  const steps = config('Fewer steps');
+
+  const plain = await saveChanges([]);
+  // The same content once more is no change either.
+  const same = await saveChanges([await changeTo(steps, {})]);
+
+  expect([plain.comparedIds, same.comparedIds]).toEqual([[steps], [steps]]);
+  expect(await versionsOfConfig('Fewer steps')).toEqual(before);
+});
+
+test('two configs changed in one save make one version each, after the last of each', async () => {
+  // Fewer steps has a second version by now, and the change starts from its first.
+  expect(await versionsOfConfig('Fewer steps')).toHaveLength(2);
+
+  const saved = await saveChanges([
+    await changeTo(config('Fewer steps'), { settings: { stepBudget: 8 } }),
+    await changeTo(config('House config'), { settings: { stepBudget: 8 } }),
+  ]);
+
+  const house = await versionsOfConfig('House config');
+  const steps = await versionsOfConfig('Fewer steps');
+  expect(house.map(({ number }) => number)).toEqual([2, 1]);
+  expect(steps.map(({ number }) => number)).toEqual([3, 2, 1]);
+  expect(saved.baselineId).toBe(house[0]?.versionId);
+  expect(saved.comparedIds).toEqual([steps[0]?.versionId]);
+  // They now hold the same, which the plan says.
+  expect(saved.comparisons).toEqual([
+    { configVersionId: steps[0]?.versionId, finding: 'matches', differences: [] },
+  ]);
+});
+
+test('changes to one config saved at the same moment get a number each', async () => {
+  const change = await changeTo(config('Newer build'), { settings: { stepBudget: 9 } });
+  const compared = [{ configVersionId: change.configVersionId, label: 'Newer' }];
+  const drafts = await Promise.all(
+    Array.from({ length: 6 }, (_, index) => newDraft(engineer, `Draft ${String(index)}`)),
+  );
+
+  await Promise.all(drafts.map((draft) => saveChanges([change], { compared }, draft)));
+
+  const numbers = (await versionsOfConfig('Newer build')).map(({ number }) => number);
+  expect(numbers).toEqual([7, 6, 5, 4, 3, 2, 1]);
+});
+
+/** What saving changes to configs is refused with, after which no version was made. */
+async function refusalOfChanges(changes: object[], who = engineer): Promise<string> {
+  const draft = await newDraft(who, 'Refused');
+  const readAll = async () => [
+    await who.call('GET', draft),
+    await who.call('GET', `${project}/config-versions`),
+  ];
+  const before = await readAll();
+  const { status, body } = await who.call('PUT', draft, {
+    name: 'Refused',
+    plan: planWith(),
+    configChanges: changes,
+  });
+  expect(status).toBe(400);
+  expect(await readAll()).toEqual(before);
+  const messages = z.union([z.string(), z.array(z.string())]);
+  return [z.object({ message: messages }).parse(body).message].flat().join('\n');
+}
+
+test('a harness build or a model entry that does not exist is refused, and so is the whole save', async () => {
+  const nowhere = '00000000-0000-7000-8000-000000000000';
+  const steps = config('Fewer steps');
+  // Alone it would be saved.
+  const sound = await changeTo(config('House config'), { settings: { stepBudget: 3 } });
+
+  expect(await refusalOfChanges([sound, await changeTo(steps, { harnessBuildId: nowhere })])).toBe(
+    'The change to Fewer steps names a harness build that is not installed.',
+  );
+  expect(await refusalOfChanges([sound, await changeTo(steps, { modelEntryId: nowhere })])).toBe(
+    'The change to Fewer steps names a model entry that does not exist.',
+  );
+});
+
+test('a change to a config that the plan does not name, or two to one, are refused', async () => {
+  const elsewhere = await changeTo(config('Other model'), { settings: { stepBudget: 3 } });
+  const steps = await changeTo(config('Fewer steps'), { settings: { stepBudget: 3 } });
+
+  expect(await refusalOfChanges([elsewhere])).toBe(
+    'There is a change to a config version that the plan does not name.',
+  );
+  expect(await refusalOfChanges([steps, { ...steps, reason: 'Again' }])).toBe(
+    'There are two changes to Fewer steps, version 1.',
+  );
+});
+
+test('a setting of the wrong kind, or a change without a reason, is refused with why', async () => {
+  const wrong: [object, string][] = [
+    [{ temperature: 'warm' }, 'Temperature must be a number'],
+    [{ temperature: -1 }, 'Temperature must be zero or more'],
+    [{ thinkingEffort: 'enormous' }, 'Thinking effort must be one of none, minimal, low, medium'],
+    [{ maxOutputTokens: 0 }, 'Max output tokens must be above zero'],
+    [{ stepBudget: null }, 'Step budget must be a whole number'],
+    [{ stepBudget: 2.5 }, 'Step budget must be a whole number'],
+    [{ tokenBudget: '9' }, 'Token budget must be a whole number'],
+    [{ topP: 1 }, 'topP'],
+  ];
+  for (const [settings, reason] of wrong) {
+    const change = await changeTo(config('Fewer steps'), { settings });
+    expect(await refusalOfChanges([change])).toContain(reason);
+  }
+  const silent = { settings: { stepBudget: 3 }, reason: ' ' };
+  expect(await refusalOfChanges([await changeTo(config('Fewer steps'), silent)])).toContain(
+    'Give a reason for each config change',
+  );
+});
+
+test("a token budget over the admin's limit is refused with the limit and who set it", async () => {
+  const over = await changeTo(config('Fewer steps'), { settings: { tokenBudget: 500_001 } });
+  expect(await refusalOfChanges([over])).toBe(
+    'The change to Fewer steps is over a limit. Tokens per trial: 500,001 asked for, at most 500,000, set by the platform.',
+  );
+
+  const { limits } = z
+    .object({ limits: z.record(z.string(), z.unknown()) })
+    .parse((await admin.call('GET', '/api/experiment-limits')).body);
+  const lower = { ...limits, tokensPerTrial: 300_000 };
+  expect((await admin.call('POST', '/api/experiment-limits', lower)).status).toBeLessThan(300);
+
+  const { settings } = over;
+  const above = { ...over, settings: { ...settings, tokenBudget: 300_001 } };
+  expect(await refusalOfChanges([above])).toContain('at most 300,000, set by Mara.');
+  await saveChanges([{ ...over, settings: { ...settings, tokenBudget: 300_000 } }]);
+});
+
+const choices = z.array(z.looseObject({ id: z.string(), name: z.string() }));
+
+test('the harness builds and model entries that exist can be read, and a change adds none', async () => {
+  const readAll = async () => {
+    const builds = await engineer.call('GET', '/api/harness-builds');
+    const entries = await engineer.call('GET', '/api/model-entries');
+    return { builds: choices.parse(builds.body), entries: choices.parse(entries.body) };
+  };
+  const before = await readAll();
+  const { harness } = z
+    .object({ harness: z.object({ name: z.string(), version: z.string() }) })
+    .parse(await configVersion(config('House config')));
+  expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
+    { name: 'Other harness', version: harness.version },
+    harness,
+    { name: harness.name, version: 'newer' },
+  ]);
+  expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'other-model']);
+
+  const newer = before.builds.find(({ version }) => version === 'newer')?.id;
+  const other = before.entries.find(({ name }) => name === 'other-model')?.id;
+  const saved = await saveChanges([
+    await changeTo(config('House config'), { harnessBuildId: newer }),
+    await changeTo(config('Fewer steps'), {
+      harnessBuildId: newer,
+      modelEntryId: other,
+      settings: { stepBudget: 30 },
+    }),
+  ]);
+
+  expect(saved.comparisons).toEqual([
+    { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
+  ]);
+  expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
+    harness: { name: harness.name, version: 'newer' },
+    model: 'other-model',
+  });
+  expect(await readAll()).toEqual(before);
+});
+
+test("a change to a config is refused in another person's draft, and makes no version", async () => {
+  const admins = await newDraft(admin, 'Of the admin');
+  const before = await versionsOfConfig('Fewer steps');
+  const configChanges = [await changeTo(config('Fewer steps'), { settings: { stepBudget: 2 } })];
+  const change = { name: 'Changed', plan: planWith(), configChanges };
+
+  expect(await engineer.call('PUT', admins, change)).toMatchObject({
+    status: 403,
+    body: { message: 'Only the owner or an admin can do this.' },
+  });
+  expect(await versionsOfConfig('Fewer steps')).toEqual(before);
+
+  expect((await admin.call('PUT', admins, change)).status).toBe(200);
+  expect(await versionsOfConfig('Fewer steps')).toHaveLength(before.length + 1);
+});
