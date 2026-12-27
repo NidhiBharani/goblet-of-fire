@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { planSchema, typedText } from './plan.js';
+import { configChangeSchema } from '../configs/config.schema.js';
+import { typedText } from '../typed-text.js';
+import { planSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
 
 export const experimentStateSchema = z.enum(['draft']);
@@ -29,7 +31,12 @@ export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 export const experimentListSchema = z.array(experimentSummarySchema);
 
 /** What `PUT /api/projects/:projectId/experiments/:experimentId` takes: the whole draft. */
-export const draftSchema = z.strictObject({ name: nameSchema, plan: planSchema });
+export const draftSchema = z.strictObject({
+  name: nameSchema,
+  plan: planSchema,
+  /** To configs the plan names. Each becomes a version, which the saved plan names instead. */
+  configChanges: z.array(configChangeSchema).default([]),
+});
 export type Draft = z.infer<typeof draftSchema>;
 
 /** What `GET` and `PUT /api/projects/:projectId/experiments/:experimentId` answer. */

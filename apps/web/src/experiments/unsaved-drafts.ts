@@ -8,13 +8,19 @@ interface Entry {
   draft: Draft;
 }
 
-/** Name and plan as the person has them, saved or not, shared by the pages of an experiment. */
+/** Name, plan and changes to its configs as the person has them, saved or not, shared by the pages of an experiment. */
 export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
   const entries = ref(new Map<string, Entry>());
 
   function isChanged(experimentId: string): boolean {
     const entry = entries.value.get(experimentId);
-    return entry !== undefined && JSON.stringify(entry.draft) !== entry.saved;
+    return entry !== undefined && JSON.stringify(sendable(entry.draft)) !== entry.saved;
+  }
+
+  /** The draft as saving it takes it. */
+  function toSave(experimentId: string): Draft | undefined {
+    const draft = draftOf(experimentId);
+    return draft && sendable(draft);
   }
 
   /** Takes the draft as it is saved, unless the person has changes to an earlier reading of it. */
@@ -37,5 +43,15 @@ export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
     entries.value.clear();
   }
 
-  return { entries, isChanged, open, take, draftOf, clear };
+  return { entries, isChanged, toSave, open, take, draftOf, clear };
 });
+
+/** Without the changes to configs the person has taken out of the plan since. */
+function sendable(draft: Draft): Draft {
+  const { baselineId, compared } = draft.plan;
+  const planned = new Set([baselineId, ...compared.map(({ configVersionId }) => configVersionId)]);
+  const configChanges = draft.configChanges.filter(({ configVersionId }) =>
+    planned.has(configVersionId),
+  );
+  return { ...draft, configChanges };
+}

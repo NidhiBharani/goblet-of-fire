@@ -1,10 +1,5 @@
 import { z } from 'zod';
-
-/** Text a person types. JSONB takes neither a null character nor half of a surrogate pair. */
-export const typedText = z
-  .string()
-  .refine((text) => text.isWellFormed() && !text.includes('\0'), 'Remove the unreadable character')
-  .trim();
+import { typedText } from '../typed-text.js';
 
 const versionId = z.guid().toLowerCase();
 const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 trial per task');

@@ -1,6 +1,8 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { readConfigVersions } from '../configs/config-versions.js';
+import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
+import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { isId } from '../is-id.js';
 import type {
   Draft,
@@ -8,6 +10,7 @@ import type {
   ExperimentSummary,
   NewExperiment,
 } from './experiment.schema.js';
+import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
 import { reviewPlan, type PlanParts } from './review-plan.js';
@@ -21,7 +24,10 @@ const summary = {
 
 @Injectable()
 export class Experiments {
-  constructor(@Inject(Database) private readonly database: Database) {}
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
+  ) {}
 
   async list(projectId: string): Promise<ExperimentSummary[]> {
     return this.database.experiment.findMany({
@@ -83,19 +89,43 @@ export class Experiments {
     };
   }
 
-  /** Puts a new name and plan in place of a draft's own. */
-  async save(projectId: string, id: string, { name, plan }: Draft): Promise<ExperimentAnswer> {
+  /**
+   * Puts a new name and plan in place of a draft's own. A changed config gets its next version,
+   * which the plan then names. When anything is refused, nothing is saved.
+   */
+  async save(
+    projectId: string,
+    id: string,
+    { name, plan, configChanges }: Draft,
+  ): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     await checkPlan(this.database, projectId, plan);
-    const { count } = await this.database.experiment.updateMany({
-      where: { id, projectId, state: 'draft' },
-      data: { name, plan },
+    await checkConfigChanges(this.database, plan, configChanges, await this.limits.read());
+    await this.database.$transaction(async (transaction) => {
+      const madeFrom = await saveConfigChanges(transaction, configChanges);
+      const { count } = await transaction.experiment.updateMany({
+        where: { id, projectId, state: 'draft' },
+        data: { name, plan: withVersions(plan, madeFrom) },
+      });
+      if (count === 0) throw noSuchExperiment();
     });
-    if (count === 0) throw noSuchExperiment();
     return this.read(projectId, id);
   }
 }
 
 function noSuchExperiment(): NotFoundException {
   return new NotFoundException('This project has no such experiment.');
+}
+
+/** The plan with each config version that a new one was made from replaced by it. */
+function withVersions(plan: Plan, madeFrom: Map<string, string>): Plan {
+  const current = (id: string) => madeFrom.get(id) ?? id;
+  return {
+    ...plan,
+    baselineId: plan.baselineId === null ? null : current(plan.baselineId),
+    compared: plan.compared.map((one) => ({
+      ...one,
+      configVersionId: current(one.configVersionId),
+    })),
+  };
 }
