@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import type { TrialAnswer } from '@goblet/api/trial';
 import StateBadge from '../ui/StateBadge.vue';
 import { checkTypeNames } from '../tasks/check-types';
@@ -12,8 +13,7 @@ const answer = computed(() => grading.value.answer);
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="graders">
-    <h2 id="graders">Grader results</h2>
+  <AppCard title="Grader results">
     <p v-if="!trial.result">
       {{ trial.state === 'cancelled' ? 'Cancelled without a result.' : 'Waiting for a result.' }}
     </p>
@@ -97,7 +97,7 @@ const answer = computed(() => grading.value.answer);
         No reference solution recorded.
       </p>
     </details>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>

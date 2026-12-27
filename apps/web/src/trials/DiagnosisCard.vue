@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { diagnosisInput, diagnosisSchema } from '@goblet/api/failures';
 import type { TrialAnswer } from '@goblet/api/trial';
 import { ref, computed, watch } from 'vue';
@@ -43,8 +44,7 @@ function save() {
 }
 </script>
 <template>
-  <section class="card stack" aria-labelledby="diagnosis">
-    <h2 id="diagnosis">Diagnosis</h2>
+  <AppCard title="Diagnosis">
     <div v-for="d in trial.diagnoses" :key="d.id">
       <b>{{ d.number }} · {{ d.cause }}</b> · {{ showMoment(d.at) }}
       <p>{{ d.note }}</p>
@@ -142,7 +142,7 @@ function save() {
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <button class="button primary" :disabled="busy || !cause || !note">Save diagnosis</button>
     </form>
-  </section>
+  </AppCard>
 </template>
 <style scoped>
 section {

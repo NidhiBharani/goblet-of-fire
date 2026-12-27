@@ -43,12 +43,14 @@ async function startExperiment(
     other = [],
     draft = false,
     secondBuild = false,
+    scripts = false,
     ...settings
   }: {
     main: string[];
     other?: string[];
     draft?: boolean;
     secondBuild?: boolean;
+    scripts?: boolean;
     trialsPerTask?: object;
     analysis?: object;
     inspection?: object;
@@ -72,8 +74,8 @@ async function startExperiment(
   };
   const tasks = await find('tasks', [...main, ...other]);
   const [baselineId = '', comparedId = ''] = [
-    ...(await find('configs', ['House config'])),
-    ...(await find('configs', ['Second model'])),
+    ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
+    ...(await find('configs', [scripts ? 'Script comparison' : 'Second model'])),
   ].map(({ versionId }) => versionId);
   const compared = [{ configVersionId: comparedId, label: 'Qwen' }];
   if (secondBuild) {
@@ -549,4 +551,47 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     await expect(revision).toContainText('The check was too narrow', { timeout: 2000 });
     await expect(revision).toContainText('Recorded verdict');
   }).toPass({ timeout: 60000 });
+});
+
+test('a suggestion remains separate from the failure category until accepted', async ({ page }) => {
+  await signIn(page, 'admin');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Experiments' })).toBeVisible();
+  const models: unknown = await (await page.request.get('/api/judges')).json();
+  if (!Array.isArray(models)) throw new Error('Expected models');
+  const model: unknown = models.find(
+    (entry: unknown) =>
+      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max',
+  );
+  if (!model || typeof model !== 'object' || !('modelEntryId' in model))
+    throw new Error('Missing canned model');
+  const assignment = await page.request.put('/api/model-assignments/default_model', {
+    data: { modelEntryId: model.modelEntryId },
+  });
+  expect(assignment.ok()).toBe(true);
+  const { address } = await startExperiment(page, 'Failure suggestions', {
+    scripts: true,
+    main: ['Suggestion evidence'],
+    trialsPerTask: { main: 1, other: 1 },
+    inspection: { suggestFailureCauses: true },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await page.getByRole('link', { name: 'Failures', exact: true }).click();
+  const entry = region(page, 'Needs classification')
+    .getByRole('article')
+    .filter({ hasText: 'Script tools' });
+  await expect(entry).toContainText('Unknown');
+  await expect(entry).toContainText('AI suggestion · Wrong tool');
+  await expect(entry).toContainText('Reply with the total');
+  await entry.getByRole('button', { name: 'Accept' }).click();
+  await expect(entry).toHaveCount(0);
+  await region(page, 'Failures by category')
+    .getByRole('row')
+    .filter({ hasText: 'Wrong tool' })
+    .getByRole('link', { name: '1', exact: true })
+    .click();
+  await region(page, 'Trials').getByRole('link', { name: 'Trial 1' }).click();
+  await expect(region(page, 'Failure category')).toContainText('Wrong tool');
+  await expect(region(page, 'Grader results').getByText('Reference solution')).toBeVisible();
 });

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import { crossCheckSchema } from '@goblet/api/cross-check';
 import { configPartNames } from '@goblet/api/config-difference';
 import { RouterLink, useRoute } from 'vue-router';
@@ -45,8 +46,7 @@ const { data: grid, failure } = useAnswer(
       >
       {{ grid.hypothesis }}
     </PageHead>
-    <section class="card stack">
-      <h2>Config comparison</h2>
+    <AppCard title="Config comparison">
       <p>
         Started by {{ grid.startedBy.name }} · Spend
         {{ grid.spendUsd === null ? 'unknown' : showCost(grid.spendUsd) }} · Cross-check trials
@@ -101,6 +101,6 @@ const { data: grid, failure } = useAnswer(
         </tbody></DataTable
       >
       <p role="status">Grid hint · {{ grid.hint }}</p>
-    </section>
+    </AppCard>
   </template>
 </template>
