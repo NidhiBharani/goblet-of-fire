@@ -82,7 +82,7 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
     case 'model_entry':
       return (
         await db.modelEntryVersion.findMany({ include: { ...withSaver, modelEntry: true } })
-      ).map((v) => row(kind, v.modelEntry, v, describeVersion(v).content));
+      ).map(({ modelEntry, ...v }) => row(kind, modelEntry, v, describeVersion(v).content));
     case 'harness_build': {
       const items = new Map<string, string>();
       return (
