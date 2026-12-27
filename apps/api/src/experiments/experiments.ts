@@ -1,3 +1,4 @@
+import type { TrialFilters } from '../trials/failures.schema.js';
 import { officialFigures, officialScore, storedResults } from '../judge/score-versions.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
@@ -106,7 +107,14 @@ export class Experiments {
   }
 
   async list(projectId: string, filters: ExperimentFilters): Promise<ExperimentList> {
-    const { search, status, ownerId, awaitingDiagnosis = 'countedAsFailures' } = filters;
+    const {
+      search,
+      status,
+      ownerId,
+      awaitingDiagnosis = filters['awaiting-diagnosis'] === 'left-out'
+        ? 'leftOut'
+        : 'countedAsFailures',
+    } = filters;
     // A literal substring, including when someone searches for a LIKE wildcard.
     const match = {
       contains: search?.replace(/[\\%_]/g, '\\$&') ?? '',
@@ -482,9 +490,18 @@ export class Experiments {
     );
   }
 
-  async readTrials(projectId: string, id: string): Promise<ExperimentTrial[]> {
-    await this.findExperiment(projectId, id);
-    return readRunOrder(this.database, id);
+  async readTrials(
+    projectId: string,
+    id: string,
+    filters: TrialFilters,
+  ): Promise<ExperimentTrial[]> {
+    const experiment = await this.findExperiment(projectId, id);
+    return readRunOrder(
+      this.database,
+      id,
+      filters,
+      experiment.state === 'completed' ? planSchema.parse(experiment.plan) : undefined,
+    );
   }
 
   async readRunEvents(projectId: string, id: string): Promise<RunEvent[]> {
@@ -503,9 +520,27 @@ export class Experiments {
     if (!experiment) throw noSuchExperiment();
     const official = await officialScore(this.database, id);
     const { state } = experiment;
-    const results = official?.results ? storedResults.parse(official.results) : experiment.results;
+    const results = experiment.results;
     if (!endedStates.includes(state)) return { state: 'trials not ended' };
     if (!results) return { state: 'being worked out' };
+    const revision = await this.database.revisedResults.findFirst({
+      where: { experimentId: id, scoreNumber: official?.number ?? 1 },
+      orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    });
+    const diagnosis = revision
+      ? await this.database.diagnosis.findUnique({ where: { id: revision.diagnosisId } })
+      : null;
+    const newer = revision?.results ?? official?.results;
+    const figures = newer ? storedResults.parse(newer) : null;
+    const revised = figures
+      ? {
+          why: diagnosis?.note ?? official?.reason ?? 'Rescore',
+          at: (revision?.at ?? official?.scoredAt)?.toISOString() ?? null,
+          awaitingDiagnosis: figures.awaitingDiagnosis,
+          countedAsFailures: parseComparisonResult(figures.countedAsFailures),
+          leftOut: parseComparisonResult(figures.leftOut),
+        }
+      : null;
     const { taskSetVersionId } = planSchema.parse(experiment.plan);
     const published = taskSetVersionId
       ? await this.database.taskSetVersion.findUnique({
@@ -515,6 +550,7 @@ export class Experiments {
       : null;
     return {
       state: 'worked out',
+      revised,
       scoreVersion: official?.number ?? 1,
       excluded: excludedSchema.parse(official?.excluded ?? []),
       changes: changesSchema.parse(official?.changes ?? []),

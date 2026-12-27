@@ -1,3 +1,4 @@
+import { effectiveResult, resultFields } from '../trials/effective-result.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from './plan.js';
@@ -21,7 +22,7 @@ export async function readTaskResults(
       configVersionId: true,
       taskVersionId: true,
       taskVersion: { select: { task: { select: { name: true } } } },
-      scores: { where: { number: scoring?.number ?? 1 }, select: { ending: true } },
+      ...resultFields(scoring?.number ?? 1),
       attempts: {
         select: { number: true, ending: true, reason: true },
         orderBy: { number: 'asc' },
@@ -38,8 +39,8 @@ export async function readTaskResults(
       if (!ofTask || !first) throw new Error('A completed task has no trials');
       const byConfig = Map.groupBy(ofTask, (trial) => trial.configVersionId);
       const configs = Array.from(byConfig, ([configVersionId, rows]) => {
-        const trials = rows.map(({ id, index, place, attempts, scores }) => {
-          const result = scores[0]?.ending ?? attempts.at(-1)?.ending;
+        const trials = rows.map(({ id, index, place, attempts, scores, diagnoses }) => {
+          const result = effectiveResult(attempts.at(-1)?.ending, scores[0], diagnoses[0]);
           if (!result || place === null)
             throw new Error('An experiment trial has no result or place');
           return { id, index, place, result, attempts };

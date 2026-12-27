@@ -1,3 +1,4 @@
+import { filtersSchema, type TrialFilters } from '../trials/failures.schema.js';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
@@ -240,8 +241,9 @@ export class ExperimentsController {
   async trials(
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
+    @Query({ schema: filtersSchema }) filters: TrialFilters,
   ): Promise<ExperimentTrial[]> {
-    return this.experiments.readTrials(projectId, id);
+    return this.experiments.readTrials(projectId, id, filters);
   }
 
   @Get(':experimentId/results')
