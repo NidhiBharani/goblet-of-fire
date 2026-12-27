@@ -34,12 +34,23 @@ const grants = z.partialRecord(z.enum(permissionNames), z.enum(['yes', 'own', 'n
 /** What `GET /api/session` answers: who is signed in, and what they may do. */
 export const sessionSchema = z.object({
   account: z.object({ id: z.string(), name: z.string(), email: z.string() }),
+  customRoleNames: z.record(z.guid(), z.string()).optional(),
   /** Every role the person has anywhere. */
-  roles: z.array(z.enum(['admin', 'engineer', 'author', 'reviewer', 'decision_maker'])),
+  roles: z.array(
+    z.enum(['admin', 'engineer', 'author', 'reviewer', 'decision_maker']).or(z.guid()),
+  ),
   /** Held wherever the person is. An admin holds everything here. */
   permissions: grants,
   /** The projects the person can open, with what they hold only there. */
-  projects: z.array(z.object({ id: z.string(), name: z.string(), permissions: grants })),
+  projects: z.array(
+    z.object({
+      demo: z.boolean().optional(),
+      demoSource: z.string().optional(),
+      id: z.string(),
+      name: z.string(),
+      permissions: grants,
+    }),
+  ),
 });
 export type SessionAnswer = z.infer<typeof sessionSchema>;
 
@@ -98,7 +109,8 @@ export interface AccessContact {
   email?: string;
 }
 
-export const projectRoleSchema = z.enum(['engineer', 'author', 'reviewer', 'decision_maker']);
+export const builtInProjectRole = z.enum(['engineer', 'author', 'reviewer', 'decision_maker']);
+export const projectRoleSchema = builtInProjectRole.or(z.guid());
 export type ProjectRoleName = z.infer<typeof projectRoleSchema>;
 export const rolesSchema = z.object({ roles: z.array(projectRoleSchema) });
 export const adminSchema = z.object({ admin: z.boolean() });
@@ -114,7 +126,7 @@ export interface InvitationAnswer {
   email: string;
   projectId: string | null;
   project: string | null;
-  role: ProjectRoleName | 'admin';
+  role: ProjectRoleName;
   invitedBy: string;
   createdAt: string;
   expiresAt: string;

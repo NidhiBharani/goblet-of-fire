@@ -1,3 +1,4 @@
+import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -200,6 +201,9 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     config: { name: 'Script tools' },
   });
   await live(saved);
+  expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
+    entries: containsRow({ action: 'config_made_live' }),
+  });
   expect((await admin.call('GET', controls + '/live-config')).body).toMatchObject([
     { state: 'live', changedById: stringValue, createdAt: stringValue },
     { state: 'previous', configVersionId: house },
@@ -212,6 +216,15 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     liveUsage: { period: 'Last 7 days', value: 4 },
     liveConfigs: expectedLiveconfigs,
   });
+  const archived = root + '/items/agent/' + agentId;
+  await admin.call('POST', archived + '/archive');
+  expect((await admin.call('GET', root + '/live-configs')).body).not.toContainEqual(
+    expect.objectContaining({ id: agentId }),
+  );
+  expect((await admin.call('GET', root + '/dashboard')).body).not.toMatchObject({
+    liveConfigs: expectedLiveconfigs,
+  });
+  await admin.call('POST', archived + '/restore');
   const liveVersion: unknown = expect.objectContaining({ configVersionId: saved });
   expect((await admin.call('GET', root + '/live-configs')).body).toEqual(
     expect.arrayContaining([

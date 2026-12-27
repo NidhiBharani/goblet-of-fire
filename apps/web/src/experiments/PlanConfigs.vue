@@ -60,7 +60,8 @@ function isChanged(versionId: string | null): boolean {
 
 <template>
   <AppCard title="Configs">
-    <template #aside>
+    <template #aside
+      ><slot />
       <LockedOption v-if="!next" reason="No more config versions available"
         ><button type="button" class="button" disabled>Add config</button></LockedOption
       ><button v-else class="button" type="button" @click="plan.compared.push(comparedAs(next))">

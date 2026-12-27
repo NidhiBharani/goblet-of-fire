@@ -1,3 +1,4 @@
+import { experimentInAddress } from './experiments.controller.js';
 import { Controller, Get, Inject, NotFoundException, Param, Query } from '@nestjs/common';
 import type { z } from 'zod';
 import { Needs } from '../access/needs.js';
@@ -12,7 +13,7 @@ import { trialPairQuery, type LowSignalTasks, type TrialPair } from './insight.s
 export class InsightController {
   constructor(@Inject(Database) private readonly db: Database) {}
   @Get('experiments/:experimentId/low-signal-tasks')
-  @Needs('experiment.view', projectInAddress)
+  @Needs('experiment.view', experimentInAddress)
   one(@Param('projectId') projectId: string, @Param('experimentId') id: string) {
     if (!isId(id)) throw new NotFoundException();
     return this.lowSignal(projectId, id);
@@ -24,7 +25,7 @@ export class InsightController {
   }
   private async lowSignal(projectId: string, id?: string): Promise<LowSignalTasks> {
     const experiments = await this.db.experiment.findMany({
-      where: { projectId, ...(id ? { id } : { state: 'completed' }) },
+      where: { projectId, ...(id ? { id } : { state: 'completed', archivedAt: null }) },
       select: {
         id: true,
         state: true,
@@ -35,7 +36,9 @@ export class InsightController {
     });
     if (id && !experiments.length) throw new NotFoundException();
     const tasks = await this.db.taskVersion.findMany({
-      where: { task: { projectId } },
+      where: {
+        task: { projectId, ...(id ? {} : { archivedAt: null, agent: { archivedAt: null } }) },
+      },
       select: { id: true, task: { select: { id: true, name: true } } },
     });
     const names = new Map(tasks.map((v) => [v.id, v.task]));
@@ -80,7 +83,7 @@ export class InsightController {
   }
 
   @Get('experiments/:experimentId/tasks/:taskVersionId/trial-pair')
-  @Needs('experiment.view', projectInAddress)
+  @Needs('experiment.view', experimentInAddress)
   async pair(
     @Param() p: { projectId: string; experimentId: string; taskVersionId: string },
     @Query({ schema: trialPairQuery }) q: z.infer<typeof trialPairQuery>,

@@ -1,3 +1,4 @@
+import { resultsAffected } from '../email/emails.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import { versionLabel } from '../reviews/labels.js';
 import { memoryCheck } from './memory-check.js';
@@ -52,6 +53,7 @@ function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boo
   const checkTypes = c?.checks.map((x) => x.type) ?? [];
   return taskListSchema.element.parse({
     taskId: t.id,
+    ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
     name: t.name,
     agent: t.agent,
@@ -117,7 +119,8 @@ export async function makeTask(
   input: z.infer<typeof newTaskSchema>,
 ) {
   const { agentId, key, name, tags, reviewMode } = input;
-  if (!(await tx.agent.findFirst({ where: { projectId, id: agentId } }))) missing();
+  if (!(await tx.agent.findFirst({ where: { projectId, archivedAt: null, id: agentId } })))
+    missing();
   if (await tx.task.findUnique({ where: { projectId_key: { projectId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
@@ -163,7 +166,10 @@ export class TasksController {
               ?.taskVersionIds
           : undefined) ?? missing())
       : undefined;
-    return readTaskVersions(this.db, { task: { projectId }, ...(ids ? { id: { in: ids } } : {}) });
+    return readTaskVersions(this.db, {
+      task: { projectId, archivedAt: null },
+      ...(ids ? { id: { in: ids } } : {}),
+    });
   }
   @Get('tasks')
   @Needs('task.view', projectInAddress)
@@ -179,7 +185,7 @@ export class TasksController {
           : undefined) ?? missing())
       : undefined;
     const tasks = await this.db.task.findMany({
-      where: { projectId },
+      where: { projectId, archivedAt: null },
       include: {
         ...include,
         drafts: { where: { accountId: caller.id }, select: { taskId: true } },
@@ -289,7 +295,9 @@ export class TasksController {
         throw new ConflictException('Review in progress.');
       if (
         input.agentId &&
-        !(await tx.agent.findFirst({ where: { id: input.agentId, projectId: p.projectId } }))
+        !(await tx.agent.findFirst({
+          where: { id: input.agentId, archivedAt: null, projectId: p.projectId },
+        }))
       )
         missing();
       const { tags, name, agentId, reviewMode } = input;
@@ -487,6 +495,12 @@ export async function saveTaskDraft(
       },
       include: { state: true },
     });
+    if (latest)
+      await resultsAffected(
+        tx,
+        { runs: { some: { trials: { some: { taskVersion: { taskId: t.id } } } } } },
+        t.name + ' has a new task version.',
+      );
     return show(t, v, caller, false);
   });
 }

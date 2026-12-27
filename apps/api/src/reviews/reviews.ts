@@ -1,3 +1,6 @@
+import { covers } from '../access/access.guard.js';
+import { recordActivity } from '../platform/activity.js';
+import { granting } from '../platform/roles.js';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { toJson } from '../database/to-json.js';
@@ -79,7 +82,14 @@ export async function eligible(
       deactivatedAt: null,
       emailConfirmedAt: { not: null },
       id: { notIn: [...excluded] },
-      OR: [{ admin: true }, { roles: { some: { projectId, role: 'reviewer' } } }],
+      OR: [
+        { admin: true },
+        {
+          roles: {
+            some: { projectId, role: { in: ['reviewer', ...(await granting(db, 'task.review'))] } },
+          },
+        },
+      ],
     },
     select: { id: true, name: true },
     orderBy: { name: 'asc' },
@@ -162,8 +172,10 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     where: { id: r.versionId },
     include: { state: true },
   });
-  const hidden = !(
-    platformGrants(caller)['answer.view'] ?? projectGrants(caller, r.projectId)['answer.view']
+  const hidden = !covers(
+    platformGrants(caller)['answer.view'] ?? projectGrants(caller, r.projectId)['answer.view'],
+    caller,
+    { projectId: r.projectId, ownerId: r.authorId },
   );
   const record = recordSchema.parse(hidden ? {} : r.record);
   const prior =
@@ -222,6 +234,16 @@ export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, 
       : [],
   );
   if (state === 'accepted') {
+    const task = await db.task.findUniqueOrThrow({ where: { id: r.taskId } });
+    await recordActivity(db, {
+      accountId: r.reviewerId ?? r.authorId,
+      action: 'task_accepted',
+      projectId: r.projectId,
+      targetId: r.versionId,
+      targetKind: 'task_version',
+      targetName: task.name,
+      detail: r.mode,
+    });
     const approval = r.reviewerId ? 'approved by ' + (await person(db, r.reviewerId)) : '';
     label = [
       r.mode !== 'human_only' ? 'checked by AI' : '',
