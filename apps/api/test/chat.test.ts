@@ -225,7 +225,10 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
     headers: { Authorization: 'Bearer ' + app.key },
   });
   expect(await file.text()).toBe('planted in the workspace\n');
-  await send(app.key);
+  expect(await send(app.key)).toMatchObject({
+    status: 200,
+    body: { reply: 'First reply.', usage: { cost: 0.1 } },
+  });
   const path = await start({});
   const url = controls + '/api-limits';
   expect((await admin.call('GET', url)).body).toMatchObject({
