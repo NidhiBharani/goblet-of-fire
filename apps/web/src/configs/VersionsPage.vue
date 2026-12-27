@@ -48,6 +48,9 @@ const filtered = computed(() =>
       (category.value === 'All' || categories(v).includes(category.value)),
   ),
 );
+function selected(event: Event) {
+  return event.target instanceof HTMLSelectElement ? event.target.value : '';
+}
 const leftId = ref('');
 const rightId = ref('');
 const left = computed(
@@ -169,11 +172,7 @@ const right = computed(
       <div class="page-actions">
         <label
           >Version
-          <select
-            :value="left.versionId"
-            aria-label="Version"
-            @change="$event.target instanceof HTMLSelectElement && (leftId = $event.target.value)"
-          >
+          <select :value="left.versionId" aria-label="Version" @change="leftId = selected($event)">
             <option v-for="v in versions" :key="v.versionId" :value="v.versionId">
               Version {{ v.number }}
             </option>
@@ -184,7 +183,7 @@ const right = computed(
           <select
             :value="right.versionId"
             aria-label="Compare with"
-            @change="$event.target instanceof HTMLSelectElement && (rightId = $event.target.value)"
+            @change="rightId = selected($event)"
           >
             <option v-for="v in versions" :key="v.versionId" :value="v.versionId">
               Version {{ v.number }}

@@ -19,7 +19,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormRow from '../ui/FormRow.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import Differences from './Differences.vue';
+import Differences from './ConfigDifferences.vue';
 import PairSupport from './PairSupport.vue';
 import SettingControl from './SettingControl.vue';
 import type { ProfileName } from './coverage';
@@ -85,7 +85,7 @@ const preview = computed(() => ({
 const options = ref<Options>();
 let autoMemory = !props.source;
 const errors = ref<Record<string, string>>({});
-function applyDefaults(next: ConfigSettings, allowed: Options) {
+function applyDefaults(next: ConfigSettings, allowed: Options): ConfigSettings {
   const profile = next.profiles;
   const seeded =
     profile.mode === 'named'

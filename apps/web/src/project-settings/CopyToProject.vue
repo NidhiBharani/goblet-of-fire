@@ -23,7 +23,11 @@ function copy() {
       `/projects/${props.projectId}/${props.kind}/${props.id}/copy`,
       { body: { projectId: destination.value }, answer: z.object({ name: z.string() }) },
     );
-    return name + ' copied to ' + destinations.value?.find((p) => p.id === destination.value)?.name;
+    return (
+      name +
+      ' copied to ' +
+      (destinations.value?.find((p) => p.id === destination.value)?.name ?? 'project')
+    );
   });
 }
 </script>
