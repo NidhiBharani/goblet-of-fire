@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { readHarnessBuilds, readModelEntries } from '../configs/config-parts.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
@@ -29,6 +30,7 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { variableOf } from './presets.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
@@ -39,6 +41,7 @@ const summary = {
   id: true,
   name: true,
   state: true,
+  variable: true,
   owner: { select: { id: true, name: true } },
 } as const;
 
@@ -102,7 +105,7 @@ export class Experiments {
                 runs,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        return { ...rest, plan, review: await this.review(transaction, projectId, plan), lock };
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -119,25 +122,32 @@ export class Experiments {
     return readRunOrder(this.database, id);
   }
 
-  private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
-    return reviewPlan(plan, await this.readParts(database, plan));
+  private async review(
+    database: Prisma.TransactionClient,
+    projectId: string,
+    plan: Plan,
+  ): Promise<PlanReview> {
+    return reviewPlan(plan, await this.readParts(database, projectId, plan));
   }
 
   private async readParts(
     database: Prisma.TransactionClient,
-    { baselineId, compared, agentIds, tasks }: Plan,
+    projectId: string,
+    { tasks }: Plan,
   ): Promise<PlanParts> {
-    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
-    const [configVersions, agents, storedTasks] = await Promise.all([
-      readConfigVersions(database, { id: { in: configVersionIds } }),
+    const [configVersions, harnessBuilds, modelEntries, agents, storedTasks] = await Promise.all([
+      readConfigVersions(database, { config: { projectId } }),
+      readHarnessBuilds(database),
+      readModelEntries(database),
       database.agent.findMany({
-        where: { id: { in: agentIds } },
+        where: { projectId },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
       database.task.findMany({
-        where: { agentId: { in: agentIds } },
+        where: { projectId },
         select: {
           agentId: true,
+          measures: true,
           versions: { select: { id: true }, orderBy: { number: 'desc' } },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -146,10 +156,14 @@ export class Experiments {
     const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
     return {
       configVersions,
+      harnessBuilds,
+      modelEntries,
       agents,
-      tasks: storedTasks.flatMap(({ agentId, versions }) => {
+      tasks: storedTasks.flatMap(({ agentId, measures, versions }) => {
         const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
-        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
+        return version
+          ? [{ versionId: version.id, agent: { id: agentId }, tags: { measures } }]
+          : [];
       }),
     };
   }
@@ -170,7 +184,11 @@ export class Experiments {
       const madeFrom = await saveConfigChanges(transaction, configChanges);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
-        data: { name, plan: toJson(withVersions(plan, madeFrom)) },
+        data: {
+          name,
+          plan: toJson(withVersions(plan, madeFrom)),
+          variable: variableOf(plan.presets),
+        },
       });
       if (count === 0) throw await this.reasonNotDraft(transaction, projectId, id);
     });
@@ -210,7 +228,7 @@ export class Experiments {
           throw new ConflictException('The run has already started.');
         }
         const plan = planSchema.parse(experiment.plan);
-        await this.checkReady(transaction, plan);
+        await this.checkReady(transaction, projectId, plan);
         await lockPlan(transaction, {
           projectId,
           experimentId: id,
@@ -225,8 +243,12 @@ export class Experiments {
     return this.read(projectId, id);
   }
 
-  private async checkReady(database: Prisma.TransactionClient, plan: Plan): Promise<void> {
-    const { ready, readiness, trialCount } = await this.review(database, plan);
+  private async checkReady(
+    database: Prisma.TransactionClient,
+    projectId: string,
+    plan: Plan,
+  ): Promise<void> {
+    const { ready, readiness, trialCount } = await this.review(database, projectId, plan);
     const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
     const taskVersions = await database.taskVersion.findMany({
       where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },

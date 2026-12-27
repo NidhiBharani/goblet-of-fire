@@ -1,0 +1,74 @@
+import { expect, test, type Page } from '@playwright/test';
+import { signIn } from '../sign-in.js';
+
+const region = (page: Page, name: string) => page.getByRole('region', { name });
+
+test('an engineer fills in a plan from a preset, and one that misses something changes nothing', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'Experiments' }).click();
+  await page.getByLabel('Name').fill('From a preset');
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  const agents = region(page, 'Agents');
+  await agents.getByLabel('Shop assistant').check();
+  await agents.getByLabel('Code helper').check();
+
+  const card = region(page, 'Preset comparison');
+  const preset = (name: string) => card.getByRole('button', { name });
+  await expect(card.getByRole('button')).toHaveText([
+    /Model comparison\s*Model, 24 main tasks/,
+    /Harness comparison\s*Harness, 24 main tasks/,
+    /Harness upgrade\s*Harness version, 24 main tasks/,
+    /Skill impact\s*Skill, 4 main tasks, no verdict/,
+    /Memory impact\s*Memory, 12 main tasks/,
+  ]);
+
+  const configs = region(page, 'Configs');
+  const planned = async (baseline: string, compared: string) => {
+    await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(baseline);
+    await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
+      compared,
+    );
+  };
+  await preset('Model comparison').click();
+  await expect(preset('Model comparison')).toHaveAttribute('aria-pressed', 'true');
+  await planned('House config, version 1', 'Second model, version 1');
+  await expect(card).toContainText('24 main tasks decide the verdict. No other tasks.');
+  // 2 configs x 24 tasks x 5 trials.
+  await expect(region(page, 'Tasks')).toContainText('= 240 trials');
+
+  // Memory impact would have the memory tasks decide, but no harness has memory yet.
+  await preset('Memory impact').click();
+  await expect(card).toContainText('Not filled in');
+  await expect(card).toContainText('No installed harness has memory.');
+  await expect(card).toContainText('12 main tasks would decide the verdict. 12 other tasks.');
+  await expect(preset('Memory impact')).toHaveAttribute('aria-pressed', 'false');
+  await planned('House config, version 1', 'Second model, version 1');
+  await expect(region(page, 'Tasks')).toContainText('= 240 trials');
+  await preset('Memory impact').click();
+  await expect(card).not.toContainText('Not filled in');
+  await expect(card).toContainText('24 main tasks decide the verdict. No other tasks.');
+
+  // The harness preset says what a harness gap is made of. There is one harness so far.
+  await preset('Harness comparison').click();
+  await expect(card).toContainText('Memory is part of what differs between two harnesses');
+  await expect(card).toContainText('Install a second harness');
+
+  // An upgrade cannot be combined, so it takes the place of the model comparison.
+  await preset('Harness upgrade').click();
+  await planned('House config, version 1', 'Second build, version 1');
+  await expect(preset('Model comparison')).toHaveAttribute('aria-pressed', 'false');
+
+  // The main tasks can still be changed by hand.
+  await region(page, 'Tasks')
+    .getByRole('checkbox', { name: /^Main Recall 01/ })
+    .uncheck();
+  await expect(card).toContainText('23 main tasks decide the verdict. 1 other task.');
+
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.reload();
+  await expect(preset('Harness upgrade')).toHaveAttribute('aria-pressed', 'true');
+  await planned('House config, version 1', 'Second build, version 1');
+});
