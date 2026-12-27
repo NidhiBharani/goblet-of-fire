@@ -26,6 +26,9 @@ const { baselineId, compared, presets, agentIds, tasks } = planSchema.shape;
 /** What pressing a preset does: it is added to those of the plan, or taken out if it is one. */
 export const presetOfferSchema = z.object({
   preset: presetSchema,
+  name: z.string(),
+  /** The one thing it varies. */
+  variable: z.string(),
   /** It is one of the plan's, so pressing it takes it out. */
   chosen: z.boolean(),
   /** How many main tasks it picks when it is the only preset. */
@@ -145,12 +148,15 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
     const presets = press(plan.presets, preset);
     const alone = pickTasks(plan, [preset], parts);
     const mainTaskCount = alone.tasks.filter(({ main }) => main).length;
+    const { name, variable, statement = null } = definitions[preset];
     const offer = {
       preset,
+      name,
+      variable,
       chosen,
       mainTaskCount,
       verdictPossible: mainTaskCount >= MAIN_TASKS_FOR_A_VERDICT,
-      statement: definitions[preset].statement ?? null,
+      statement,
       presets,
     };
     const { baselineId, compared, agentIds, tasks } = plan;
