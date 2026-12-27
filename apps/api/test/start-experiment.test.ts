@@ -306,3 +306,39 @@ test('a plan with more trials than can be written at once is refused', async () 
     },
   });
 });
+
+test('a verdict for one agent needs ten of its own main tasks and adds one comparison at lock', async () => {
+  const main = Array.from(
+    { length: 10 },
+    (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
+  );
+  const address = await makeDraft(engineer, project, {
+    main: [...main, 'Report 12, neither model'],
+    other: ['Recall 11, both models'],
+  });
+  const { name, plan, review } = await readExperiment(engineer, address);
+  const [shop, code] = plan.agentIds;
+  expect(review).toMatchObject({ eligibleAgentIds: [shop] });
+  const save = (verdictAgentIds: (string | undefined)[], tasks = plan.tasks) =>
+    engineer.call('PUT', address, {
+      name,
+      plan: {
+        ...plan,
+        tasks,
+        compared: plan.compared.map((one) => ({ ...one, verdictAgentIds })),
+      },
+    });
+  const nine = plan.tasks.slice(1);
+  expect((await save([shop], nine)).status).toBe(400);
+  expect((await save([code])).status).toBe(400);
+  expect((await save([shop, shop])).status).toBe(400);
+  expect((await save([shop])).status).toBe(200);
+  expect(await engineer.call('POST', `${address}/start`)).toMatchObject({
+    status: 202,
+    body: {
+      plan: { compared: [{ verdictAgentIds: [shop] }] },
+      lock: { plannedComparisons: 2 },
+    },
+  });
+  expect((await save([])).status).toBe(409);
+});

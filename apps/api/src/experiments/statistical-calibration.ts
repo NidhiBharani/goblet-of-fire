@@ -3,7 +3,7 @@ import {
   type StatisticalCalibrationRequest,
   type TrueEffect,
 } from '@goblet/contracts';
-import type { Plan } from './plan.js';
+import { plannedComparisons, type Plan } from './plan.js';
 
 /**
  * No effect, a large, a medium and a small one, as the simulated power table of
@@ -21,14 +21,12 @@ const RUNS = 1_500;
 const VARIATION_BETWEEN_TASKS = 0;
 
 /** What the grading service is asked about a plan that is locked with this seed. */
-export function designOf(
-  { compared, tasks, trialsPerTask, analysis }: Plan,
-  seed: number,
-): StatisticalCalibrationRequest {
+export function designOf(plan: Plan, seed: number): StatisticalCalibrationRequest {
+  const { tasks, trialsPerTask, analysis } = plan;
   return {
     tasks: tasks.filter(({ main }) => main).length,
     trials: trialsPerTask.main,
-    comparisons: compared.length,
+    comparisons: plannedComparisons(plan),
     effects: TRUE_EFFECTS,
     variation: VARIATION_BETWEEN_TASKS,
     level: analysis.confidenceLevel / 100,
