@@ -2,6 +2,9 @@ import { z } from 'zod';
 
 const ANSWER_LIMIT_MS = 10_000;
 const refusalSchema = z.object({
+  code: z.string().optional().catch(undefined),
+  omitted: z.array(z.string()).optional().catch(undefined),
+  retryAfter: z.number().optional().catch(undefined),
   /** One reason, or one for each part of what was sent that is wrong. */
   message: z
     .union([z.string(), z.array(z.string()).transform((reasons) => reasons.join('. '))])
@@ -18,6 +21,7 @@ export class Refusal extends Error {
     /** What the API says is wrong, in words for the person. */
     message: string,
     readonly notReachable: string | undefined,
+    readonly omitted?: string[],
   ) {
     super(message);
   }
@@ -41,13 +45,23 @@ export async function callApi<T extends z.ZodType>(
   });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => ({}));
-    const { message, notReachable } = refusalSchema.catch({}).parse(answer);
+    const { message, notReachable, code, omitted, retryAfter } = refusalSchema
+      .catch({})
+      .parse(answer);
     // A fault inside the platform has no message for the person.
     const words =
-      response.status < 500 || notReachable || (response.status === 502 && options.showGatewayError)
+      response.status < 500 ||
+      code === 'chats_busy' ||
+      notReachable ||
+      (response.status === 502 && options.showGatewayError)
         ? message
         : undefined;
-    throw new Refusal(response.status, words ?? noAnswer, notReachable);
+    throw new Refusal(
+      response.status,
+      (words ?? noAnswer) + (retryAfter ? ' Try again in ' + String(retryAfter) + ' seconds.' : ''),
+      notReachable,
+      code === 'profile_left_out' ? omitted : undefined,
+    );
   }
   const content = await response.text();
   return options.answer.parse(content ? JSON.parse(content) : undefined);
