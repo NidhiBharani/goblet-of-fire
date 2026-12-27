@@ -36,7 +36,12 @@ const figures = computed(() => {
           : share.toLocaleString('en', { style: 'percent', maximumFractionDigits: 1 })
       }}</span>
     </div>
-    <ShareBar v-if="cap && share !== null" :share="Math.min(1, share)" thin />
+    <ShareBar
+      v-if="cap && share !== null"
+      :share="Math.min(1, share)"
+      thin
+      :colour="share >= 1 ? 'var(--bad-solid)' : undefined"
+    />
     <div class="split muted">
       <span>{{ figures.other }}</span>
       <!-- What stands opposite the second figure, such as the duration. -->

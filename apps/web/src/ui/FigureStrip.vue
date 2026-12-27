@@ -1,29 +1,64 @@
 <script setup lang="ts">
-/** The few figures a page is about, side by side in one card. */
-defineProps<{ figures: { name: string; value: string; unit?: string; note?: string }[] }>();
+/** The few figures a page is about, side by side in one card. The slot is what stands below them. */
+defineProps<{
+  figures: {
+    name: string;
+    value: string;
+    unit?: string;
+    note?: string;
+    /** Marks the figure with its colour in the chart below. */
+    colour?: string;
+  }[];
+}>();
 </script>
 
 <template>
-  <dl class="card">
-    <div v-for="{ name, value, unit, note } in figures" :key="name">
-      <dt class="muted">{{ name }}</dt>
-      <dd>
-        <b>{{ value }}</b> <span v-if="unit" class="muted">{{ unit }}</span>
-      </dd>
-      <dd v-if="note" class="muted">{{ note }}</dd>
-    </div>
-  </dl>
+  <section class="card">
+    <dl>
+      <div v-for="{ name, value, unit, note, colour } in figures" :key="name">
+        <dt class="muted">
+          <i v-if="colour" :style="{ background: colour }" aria-hidden="true"></i>{{ name }}
+        </dt>
+        <dd>
+          <b>{{ value }}</b> <span v-if="unit" class="muted">{{ unit }}</span>
+        </dd>
+        <dd v-if="note" class="muted">{{ note }}</dd>
+      </div>
+    </dl>
+    <footer v-if="$slots.default"><slot /></footer>
+  </section>
 </template>
 
 <style scoped>
-dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 1px;
-  margin: 0;
+.card {
   padding: 0;
   overflow: hidden;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  margin: 0;
   background: var(--border);
+}
+
+footer {
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+}
+
+dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
 }
 
 div {

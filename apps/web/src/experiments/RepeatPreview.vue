@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { madeExperimentSchema, repeatPreviewSchema } from '@goblet/api/experiment';
-import { ref, watch } from 'vue';
+import { ChevronRight } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
@@ -27,6 +28,21 @@ watch(
   },
   { flush: 'sync' },
 );
+/** What has to be as it was, by its kind. Configs can share a build or a model, which is told once. */
+const parts = computed(() => {
+  const kinds = new Map<string, Map<string, boolean>>();
+  for (const { part, name, matched } of preview.value?.checks ?? []) {
+    const names = kinds.get(part) ?? new Map<string, boolean>();
+    names.set(name, matched && names.get(name) !== false);
+    kinds.set(part, names);
+  }
+  return [...kinds].map(([part, names]) => {
+    const items = [...names].map(([name, matched]) => ({ name, matched }));
+    return { part, items, missing: items.filter(({ matched }) => !matched).length };
+  });
+});
+const blockers = computed(() => [...new Set(preview.value?.blockers)]);
+
 async function repeat() {
   if (!preview.value || busy.value) return;
   busy.value = true;
@@ -58,19 +74,35 @@ async function repeat() {
     <p class="muted">
       The locked plan runs again with a new seed. Confirming starts a new experiment.
     </p>
-    <ul>
-      <li v-for="(check, index) in preview.checks" :key="index">
-        <span>{{ check.part }} · {{ check.name }}</span>
-        <StateBadge :tone="check.matched ? 'good' : 'warn'">{{
-          check.matched ? 'Match' : 'Not matched'
-        }}</StateBadge>
-      </li>
-    </ul>
-    <CostEstimate :plan="preview.plan" :estimate="preview.estimate" />
-    <p v-for="change in preview.changes" :key="change">{{ change }}</p>
-    <ErrorNote v-if="preview.blockers.length">{{ preview.blockers.join(' ') }}</ErrorNote>
+    <div class="rows">
+      <details v-for="{ part, items, missing } in parts" :key="part" :open="missing > 0">
+        <summary>
+          <ChevronRight :size="14" aria-hidden="true" />
+          <b>{{ part }}</b>
+          <span class="muted">{{ items.length }}</span>
+          <StateBadge :tone="missing === 0 ? 'good' : 'warn'">{{
+            missing === 0 ? 'Match' : 'Not matched'
+          }}</StateBadge>
+        </summary>
+        <ul>
+          <li v-for="{ name, matched } in items" :key="name">
+            {{ name }}<b v-if="!matched && missing < items.length"> · not matched</b>
+          </li>
+        </ul>
+      </details>
+    </div>
+    <CostEstimate class="estimate" :plan="preview.plan" :estimate="preview.estimate" />
+    <template v-if="preview.changes.length">
+      <h3>Changes from this run</h3>
+      <ul>
+        <li v-for="change in preview.changes" :key="change">{{ change }}</li>
+      </ul>
+    </template>
+    <ErrorNote v-if="blockers.length">
+      <p v-for="blocker in blockers" :key="blocker">{{ blocker }}</p>
+    </ErrorNote>
     <template v-else>
-      <label v-if="preview.changes.length"
+      <label v-if="preview.changes.length" class="accept"
         ><input v-model="accepted" type="checkbox" :disabled="busy" /> Accept the listed
         changes</label
       >
@@ -87,21 +119,65 @@ async function repeat() {
   </template>
 </template>
 <style scoped>
-ul {
-  padding: 0;
-  margin: 0;
-  max-height: 300px;
-  overflow: auto;
-}
-li {
+summary {
   display: flex;
-  gap: 10px;
   align-items: center;
-  justify-content: space-between;
-  padding: 5px 0;
+  gap: 8px;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary > :last-child {
+  margin-left: auto;
+}
+
+details[open] > summary > svg {
+  rotate: 90deg;
+}
+
+ul {
+  max-height: 260px;
+  margin: 0;
+  padding-left: 16px;
+  overflow: auto;
   overflow-wrap: anywhere;
 }
-li + li {
-  border-top: 1px solid var(--border);
+
+details > ul {
+  margin-top: 4px;
+  padding-left: 22px;
+  list-style: none;
+}
+
+h3 {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* The estimate is a part of this card, not a card in it. */
+.estimate {
+  padding: 0;
+  border: 0;
+}
+
+.accept {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .rows > details {
+    padding: 0;
+  }
+
+  summary,
+  .accept {
+    min-height: 44px;
+  }
 }
 </style>
