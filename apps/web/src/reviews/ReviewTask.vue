@@ -7,7 +7,6 @@ import { useAnswer } from '../api/use-answer';
 import { checkTypeNames } from '../tasks/check-types';
 import { editorSchema } from '../tasks/draft';
 import FileList from '../tasks/FileList.vue';
-import { describe, type Part } from '../tasks/parts';
 import CheckTarget from '../tasks/CheckTarget.vue';
 import { validationName, validationResult } from '../tasks/validation';
 import AppCard from '../ui/AppCard.vue';
@@ -16,6 +15,8 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import MarkedText from '../ui/MarkedText.vue';
 import StateLine from '../ui/StateLine.vue';
 import { inWords } from '../ui/words';
+import PartChanges from './PartChanges.vue';
+import { asText } from './review';
 
 /** What is reviewed: what changed since the version reviewed before, or the whole task. */
 const props = defineProps<{ review: ReviewDetail; base: string }>();
@@ -36,13 +37,6 @@ const disputed = computed(() =>
 /** The AI has not finished, so nobody has looked for what each grader rests on. */
 const unread = computed(() => ['ai_running', 'ai_failed'].includes(props.review.state));
 const checks = computed(() => editorSchema.safeParse(props.review.task).data?.checks ?? []);
-/** A part as it was or is. The task gives what the part alone does not say. */
-function asText(part: Part, value: unknown): string {
-  const whole = part === 'question' || part === 'criteria';
-  const own = whole && value && typeof value === 'object' ? value : { [part]: value };
-  const content = editorSchema.safeParse({ ...props.review.task, ...own });
-  return content.success ? describe(content.data, part) : JSON.stringify(value);
-}
 function sourceOf(kind: 'criterion' | 'check', id: string): string {
   const sessions = props.review.task?.sessions ?? [];
   return props.review.links
@@ -57,19 +51,7 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
 <template>
   <template v-if="review.previousId">
     <AppCard v-if="!full" title="Changes">
-      <div v-for="change in review.changes" :key="change.part" class="stack change">
-        <h3>{{ inWords(change.part) }}</h3>
-        <div class="columns even">
-          <div class="quoted">
-            <div class="muted">Version {{ review.previousNumber }}</div>
-            <div>{{ asText(change.part, change.old) }}</div>
-          </div>
-          <div class="quoted new">
-            <div class="muted">Version {{ review.number }}</div>
-            <div>{{ asText(change.part, change.new) }}</div>
-          </div>
-        </div>
-      </div>
+      <PartChanges :review="review" />
       <p v-if="!review.changes.length" class="muted">Nothing changed in the task.</p>
     </AppCard>
     <AppCard :title="full ? 'Full task' : 'Unchanged'"
@@ -169,7 +151,7 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
         <summary>Network and limits</summary>
         <p class="as-is">
           {{
-            asText('question', {
+            asText(review, 'question', {
               sessions: [],
               startingFiles: [],
               networkPolicy: review.task.networkPolicy,
@@ -179,6 +161,12 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
           }}
         </p>
       </details>
+    </AppCard>
+    <AppCard
+      v-if="!review.previousId && review.changes.length"
+      :title="'Changes since version ' + review.previousNumber"
+    >
+      <PartChanges :review="review" />
     </AppCard>
     <AppCard title="Reference solution">
       <p v-if="review.task.answer.finalAnswer" class="quoted">
@@ -205,10 +193,6 @@ function sourceOf(kind: 'criterion' | 'check', id: string): string {
 </template>
 
 <style scoped>
-.change {
-  gap: 4px;
-}
-
 .source {
   width: 34%;
 }

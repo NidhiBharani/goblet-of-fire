@@ -10,9 +10,10 @@ import { isId } from '../is-id.js';
 import { z } from 'zod';
 import { taskParts } from '../trail/trail.schema.js';
 import { lockTask, readContent, snapshot } from '../tasks/versions.js';
-import { changes, undecided } from './checks.js';
+import { changes, outcomeOf, undecided } from './checks.js';
 import { versionLabel } from './labels.js';
 import {
+  checks,
   recordSchema,
   reviewModeSchema,
   type ReviewRecord,
@@ -167,6 +168,13 @@ export async function summary(db: Db, r: TaskReview, caller: Caller): Promise<Re
     mine: reviewerId === caller.id,
   };
 }
+/** With no accepted version to compare with, the last one that was sent back. */
+async function returnedBefore(db: Db, { taskId, number }: TaskVersion) {
+  return db.taskVersion.findFirst({
+    where: { taskId, number: { lt: number }, state: { state: 'changes_requested' } },
+    orderBy: { number: 'desc' },
+  });
+}
 export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<ReviewDetail> {
   const v = await db.taskVersion.findUniqueOrThrow({
     where: { id: r.versionId },
@@ -177,11 +185,13 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     caller,
     { projectId: r.projectId, ownerId: r.authorId },
   );
-  const record = recordSchema.parse(hidden ? {} : r.record);
-  const prior =
-    !hidden && r.previousId
+  const stored = recordSchema.parse(r.record);
+  const record = hidden ? recordSchema.parse({}) : stored;
+  const prior = hidden
+    ? null
+    : r.previousId
       ? await db.taskVersion.findUniqueOrThrow({ where: { id: r.previousId } })
-      : null;
+      : await returnedBefore(db, v);
   return {
     ...(await summary(db, r, caller)),
     ...record,
@@ -193,6 +203,7 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     answersHidden: hidden,
     ...(hidden ? {} : { task: readContent(v) }),
     undecided: hidden || r.mode === 'ai_only' ? [] : undecided(record),
+    outcomes: checks.map((check) => ({ check, outcome: outcomeOf(check, r, stored) })),
   };
 }
 export function author(r: TaskReview, caller: Caller) {
