@@ -9,6 +9,7 @@ import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from '
 import { freePort } from './services.js';
 
 const anyText: unknown = expect.any(String);
+const anyId: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -89,6 +90,7 @@ test('a started trial is queued, and names the exact versions it runs with', asy
         diskGb: 10,
         platformFaultRetries: 3,
       },
+      profileVersionId: anyId,
       config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
       task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
       totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
@@ -372,6 +374,13 @@ test('a saved version is never changed or removed, not even in the database', as
     database.experimentLimitsVersion.updateMany({ data: { tokensPerTrial: 1 } }),
   ).rejects.toThrow(refusal);
   await expect(database.experimentLimitsVersion.deleteMany()).rejects.toThrow(refusal);
+  const change = { data: { note: 'Changed' } };
+  await expect(database.behaviourProfileVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.behaviourProfileVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.skillVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.skillVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.seedMemoryVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.seedMemoryVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.configVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.taskVersion.deleteMany()).rejects.toThrow(refusal);
   await database.$disconnect();

@@ -11,30 +11,35 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
-  id              String                    @id @default(uuid(7)) @db.Uuid
+  id                            String                    @id @default(uuid(7)) @db.Uuid
   /// Always lower case.
-  email           String                    @unique
-  name            String
+  email                         String                    @unique
+  name                          String
   /// Covers the whole platform. Every other role is given per project.
-  admin           Boolean                   @default(false)
+  admin                         Boolean                   @default(false)
   /// Argon2id with its parameters and salt. Empty until the person sets a password.
-  passwordHash    String?
+  passwordHash                  String?
   /// Goes up each time the password changes, which ends every session of an earlier one.
-  passwordVersion Int                       @default(0)
-  createdAt       DateTime                  @default(now()) @db.Timestamptz(3)
-  sessions        Session[]
-  passwordLink    PasswordLink?
-  roles           ProjectRole[]
-  projects        Project[]
-  configs         Config[]
-  agents          Agent[]
-  tasks           Task[]
-  trials          Trial[]
-  savedLimits     ExperimentLimitsVersion[]
-  experiments     Experiment[]
-  assignments     ModelAssignment[]
-  savedModels     ModelEntryVersion[]
-  capabilities    CapabilityEntry[]
+  passwordVersion               Int                       @default(0)
+  createdAt                     DateTime                  @default(now()) @db.Timestamptz(3)
+  sessions                      Session[]
+  passwordLink                  PasswordLink?
+  roles                         ProjectRole[]
+  projects                      Project[]                 @relation("Created")
+  archivedProjects              Project[]                 @relation("Archived")
+  savedConfigVersions           ConfigVersion[]
+  savedBehaviourProfileVersions BehaviourProfileVersion[]
+  savedSeedMemoryVersions       SeedMemoryVersion[]
+  savedSkillVersions            SkillVersion[]
+  configs                       Config[]
+  agents                        Agent[]
+  tasks                         Task[]
+  trials                        Trial[]
+  savedLimits                   ExperimentLimitsVersion[]
+  experiments                   Experiment[]
+  assignments                   ModelAssignment[]
+  savedModels                   ModelEntryVersion[]
+  capabilities                  CapabilityEntry[]
 }
 
 /// A one-time link to set a password. An account has at most one, and using it removes it.
@@ -67,18 +72,24 @@ model SignInTries {
 }
 
 model Project {
-  id          String        @id @default(uuid(7)) @db.Uuid
-  name        String
-  createdBy   Account       @relation(fields: [createdById], references: [id])
-  createdById String        @db.Uuid
-  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
-  roles       ProjectRole[]
-  configs     Config[]
-  agents      Agent[]
-  tasks       Task[]
-  trials      Trial[]
-  experiments Experiment[]
-  runs        Run[]
+  id            String              @id @default(uuid(7)) @db.Uuid
+  name          String              @unique
+  archivedAt    DateTime?           @db.Timestamptz(3)
+  archivedById  String?             @db.Uuid
+  archivedBy    Account?            @relation("Archived", fields: [archivedById], references: [id])
+  profiles      BehaviourProfile[]
+  seedMemories  SeedMemory[]
+  skills        Skill[]
+  createdBy     Account             @relation("Created", fields: [createdById], references: [id])
+  createdById   String              @db.Uuid
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  roles         ProjectRole[]
+  configs       Config[]
+  agents        Agent[]
+  tasks         Task[]
+  trials        Trial[]
+  experiments   Experiment[]
+  runs          Run[]
   platformCalls PlatformModelCall[]
 }
 
@@ -151,21 +162,26 @@ model Config {
 
 /// Insert-only: a trigger refuses any change.
 model ConfigVersion {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  configId       String       @db.Uuid
-  config         Config       @relation(fields: [configId], references: [id])
+  id             String          @id @default(uuid(7)) @db.Uuid
+  configId       String          @db.Uuid
+  config         Config          @relation(fields: [configId], references: [id])
   number         Int
   /// Why it was made.
   note           String
-  harnessBuildId String       @db.Uuid
-  harnessBuild   HarnessBuild @relation(fields: [harnessBuildId], references: [id])
-  modelEntryId   String       @db.Uuid
-  modelEntry     ModelEntry   @relation(fields: [modelEntryId], references: [id])
+  savedById      String?         @db.Uuid
+  savedBy        Account?        @relation(fields: [savedById], references: [id])
+  startedFromId  String?         @db.Uuid
+  startedFrom    ConfigVersion?  @relation("ConfigStart", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes        ConfigVersion[] @relation("ConfigStart")
+  harnessBuildId String          @db.Uuid
+  harnessBuild   HarnessBuild    @relation(fields: [harnessBuildId], references: [id])
+  modelEntryId   String          @db.Uuid
+  modelEntry     ModelEntry      @relation(fields: [modelEntryId], references: [id])
   /// `configSettingsSchema` in src/configs/config.schema.ts.
   settings       Json
   /// SHA-256 of what the version holds. Equal hashes mean equal content.
   contentHash    String
-  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   trials         Trial[]
   runs           Run[]
 
@@ -174,13 +190,15 @@ model ConfigVersion {
 
 /// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
 model Agent {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  projectId   String   @db.Uuid
-  project     Project  @relation(fields: [projectId], references: [id])
+  id          String            @id @default(uuid(7)) @db.Uuid
+  projectId   String            @db.Uuid
+  project     Project           @relation(fields: [projectId], references: [id])
   name        String
-  createdById String   @db.Uuid
-  createdBy   Account  @relation(fields: [createdById], references: [id])
-  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  profileId   String?           @db.Uuid
+  profile     BehaviourProfile? @relation(fields: [profileId, projectId], references: [id, projectId], onDelete: Restrict)
+  createdById String            @db.Uuid
+  createdBy   Account           @relation(fields: [createdById], references: [id])
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
   tasks       Task[]
 
   @@unique([projectId, name])
@@ -306,34 +324,36 @@ enum TrialState {
 }
 
 model Trial {
-  id              String         @id @default(uuid(7)) @db.Uuid
-  projectId       String         @db.Uuid
-  project         Project        @relation(fields: [projectId], references: [id])
-  configVersionId String         @db.Uuid
-  configVersion   ConfigVersion  @relation(fields: [configVersionId], references: [id])
-  taskVersionId   String         @db.Uuid
-  taskVersion     TaskVersion    @relation(fields: [taskVersionId], references: [id])
+  id               String                   @id @default(uuid(7)) @db.Uuid
+  projectId        String                   @db.Uuid
+  project          Project                  @relation(fields: [projectId], references: [id])
+  configVersionId  String                   @db.Uuid
+  configVersion    ConfigVersion            @relation(fields: [configVersionId], references: [id])
+  profileVersionId String?                  @db.Uuid
+  profileVersion   BehaviourProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: Restrict)
+  taskVersionId    String                   @db.Uuid
+  taskVersion      TaskVersion              @relation(fields: [taskVersionId], references: [id])
   /// Empty for a trial that was started by itself, from a task's page. It is in no experiment.
-  runId           String?        @db.Uuid
-  run             Run?           @relation(fields: [runId], references: [id], onDelete: Restrict)
+  runId            String?                  @db.Uuid
+  run              Run?                     @relation(fields: [runId], references: [id], onDelete: Restrict)
   /// Its place in the run order of its experiment, from 1. Empty outside a run.
-  place           Int?
+  place            Int?
   /// Counts the trials of one config version on one task version, from 1: those of its run, or all
   /// those outside any run.
-  index           Int
-  state           TrialState     @default(planned)
+  index            Int
+  state            TrialState               @default(planned)
   /// `trialTermsSchema` in src/trials/trial.schema.ts. Empty for a trial made before they were kept,
   /// which runs under the platform defaults.
-  terms           Json?
+  terms            Json?
   /// The policy it ran under. Empty until its first attempt.
-  networkPolicy   NetworkPolicy?
+  networkPolicy    NetworkPolicy?
   /// The domains it could reach. Empty unless the policy is limited.
-  allowedDomains  String[]
-  createdById     String         @db.Uuid
-  createdBy       Account        @relation(fields: [createdById], references: [id])
-  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
-  attempts        Attempt[]
-  checkResults    CheckResult[]
+  allowedDomains   String[]
+  createdById      String                   @db.Uuid
+  createdBy        Account                  @relation(fields: [createdById], references: [id])
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
+  attempts         Attempt[]
+  checkResults     CheckResult[]
 
   modelEntryVersionId String?            @db.Uuid
   modelEntryVersion   ModelEntryVersion? @relation(fields: [modelEntryVersionId], references: [id])
@@ -398,12 +418,12 @@ model Attempt {
 }
 
 model TraceEvent {
-  attemptId String  @db.Uuid
-  attempt   Attempt @relation(fields: [attemptId], references: [id])
+  attemptId String     @db.Uuid
+  attempt   Attempt    @relation(fields: [attemptId], references: [id])
   /// Its place in the trace.
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
-  event     Json    @db.Json
+  event     Json       @db.Json
   modelCall ModelCall?
 
   @@id([attemptId, position])
@@ -581,4 +601,99 @@ model PlatformModelCall {
   createdAt       DateTime         @default(now()) @db.Timestamptz(3)
 
   @@index([projectId, purpose])
+}
+
+model Skill {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  projectId String         @db.Uuid
+  project   Project        @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  versions  SkillVersion[]
+
+  @@index([projectId])
+}
+
+model SkillVersion {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  skillId       String         @db.Uuid
+  skill         Skill          @relation(fields: [skillId], references: [id])
+  number        Int
+  note          String
+  savedById     String?        @db.Uuid
+  savedBy       Account?       @relation(fields: [savedById], references: [id])
+  startedFromId String?        @db.Uuid
+  startedFrom   SkillVersion?  @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       SkillVersion[] @relation("StartedFrom")
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  contentHash   String
+  description   String
+  files         Json
+
+  @@unique([skillId, number])
+}
+
+model SeedMemory {
+  id        String              @id @default(uuid(7)) @db.Uuid
+  projectId String              @db.Uuid
+  project   Project             @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  versions  SeedMemoryVersion[]
+
+  @@index([projectId])
+}
+
+model SeedMemoryVersion {
+  profiles      BehaviourProfileVersion[]
+  id            String                    @id @default(uuid(7)) @db.Uuid
+  seedMemoryId  String                    @db.Uuid
+  seedMemory    SeedMemory                @relation(fields: [seedMemoryId], references: [id])
+  number        Int
+  note          String
+  savedById     String?                   @db.Uuid
+  savedBy       Account?                  @relation(fields: [savedById], references: [id])
+  startedFromId String?                   @db.Uuid
+  startedFrom   SeedMemoryVersion?        @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       SeedMemoryVersion[]       @relation("StartedFrom")
+  createdAt     DateTime                  @default(now()) @db.Timestamptz(3)
+  contentHash   String
+  text          String
+
+  @@unique([seedMemoryId, number])
+}
+
+model BehaviourProfile {
+  agents    Agent[]
+  id        String                    @id @default(uuid(7)) @db.Uuid
+  projectId String                    @db.Uuid
+  project   Project                   @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime                  @default(now()) @db.Timestamptz(3)
+  versions  BehaviourProfileVersion[]
+
+  @@unique([id, projectId])
+  @@index([projectId])
+}
+
+model BehaviourProfileVersion {
+  trials              Trial[]
+  id                  String                    @id @default(uuid(7)) @db.Uuid
+  profileId           String                    @db.Uuid
+  profile             BehaviourProfile          @relation(fields: [profileId], references: [id])
+  number              Int
+  note                String
+  savedById           String?                   @db.Uuid
+  savedBy             Account?                  @relation(fields: [savedById], references: [id])
+  startedFromId       String?                   @db.Uuid
+  startedFrom         BehaviourProfileVersion?  @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes             BehaviourProfileVersion[] @relation("StartedFrom")
+  createdAt           DateTime                  @default(now()) @db.Timestamptz(3)
+  contentHash         String
+  instructions        String
+  seedMemoryVersionId String?                   @db.Uuid
+  seedMemoryVersion   SeedMemoryVersion?        @relation(fields: [seedMemoryVersionId], references: [id], onDelete: Restrict)
+  skillVersionIds     String[]                  @db.Uuid
+
+  @@unique([profileId, number])
 }

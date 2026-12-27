@@ -1,5 +1,6 @@
 import { trialVersions } from '../capabilities/check-config.js';
 import { describeVersion, withSaver } from '../models/versions.js';
+import { trialProfiles } from '../configs/lock-profiles.js';
 import {
   ConflictException,
   HttpStatus,
@@ -99,6 +100,12 @@ export class Trials {
         _max: { index: true },
       });
       const index = (last.index ?? 0) + 1;
+      const profileFor = await trialProfiles(
+        transaction,
+        projectId,
+        [configVersionId],
+        [taskVersionId],
+      );
       return transaction.trial.create({
         data: {
           ...(await trialVersions(transaction, configVersionId)),
@@ -107,6 +114,7 @@ export class Trials {
           taskVersionId,
           index,
           terms: this.settings.defaultTrialTerms,
+          profileVersionId: profileFor(configVersionId, taskVersionId),
           createdById,
         },
         select: { id: true },
@@ -151,6 +159,7 @@ export class Trials {
       terms: trialTermsSchema.nullable().parse(trial.terms),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
+      profileVersionId: trial.profileVersionId,
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,

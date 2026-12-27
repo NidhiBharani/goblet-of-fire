@@ -9,6 +9,17 @@ export interface Selection {
   harnessBuildId: string;
   modelEntryId: string;
 }
+export async function adapterEntry(
+  database: Prisma.TransactionClient,
+  build: { name: string; version: string },
+) {
+  const adapters = await database.capabilityEntry.findMany({
+    where: { kind: 'adapter', name: build.name },
+    orderBy: { number: 'desc' },
+  });
+  return adapters.find((row) => row.harnessVersions.includes(build.version)) ?? adapters[0];
+}
+
 export async function configOptions(
   database: Prisma.TransactionClient,
   { harnessBuildId, modelEntryId }: Selection,
@@ -22,18 +33,14 @@ export async function configOptions(
   ]);
   if (!build || !model?.currentVersion)
     throw new BadRequestException('Choose an installed build and a registered model.');
-  const [adapters, pairs] = await Promise.all([
-    database.capabilityEntry.findMany({
-      where: { kind: 'adapter', name: build.name },
-      orderBy: { number: 'desc' },
-    }),
+  const [chosen, pairs] = await Promise.all([
+    adapterEntry(database, build),
     database.capabilityEntry.findMany({
       where: { kind: 'pair' },
       distinct: ['name'],
       orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
     }),
   ]);
-  const chosen = adapters.find((row) => row.harnessVersions.includes(build.version)) ?? adapters[0];
   if (!chosen)
     throw new BadRequestException('No adapter entry. Choose a harness with a capability entry.');
   const adapter = adapterSchema.parse(chosen.entry);
