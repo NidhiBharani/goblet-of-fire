@@ -7,7 +7,8 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { controlLink } from './proxy-link.js';
 
 interface PlatformCall {
-  purpose: 'web_draft' | 'model_test';
+  purpose: 'web_draft' | 'model_test' | 'failure_suggestion';
+  trialId?: string;
   modelEntryId: string;
   projectId: string;
   request: {
@@ -26,7 +27,7 @@ export class PlatformCalls {
     @Inject(Database) private readonly database: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
-  async callModel({ purpose, modelEntryId, projectId, request }: PlatformCall) {
+  async callModel({ trialId, purpose, modelEntryId, projectId, request }: PlatformCall) {
     await admitSpend(this.database, projectId);
     const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
     if (
@@ -52,6 +53,7 @@ export class PlatformCalls {
       data: {
         projectId,
         modelEntryId,
+        trialId: trialId ?? null,
         purpose,
         createdAt: new Date(call.time),
         modelAskedFor: call.settings_sent.model,

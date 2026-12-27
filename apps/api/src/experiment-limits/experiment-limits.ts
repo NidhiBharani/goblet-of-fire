@@ -12,6 +12,7 @@ import {
   type ExperimentLimits,
   type LimitName,
   type LimitsInForce,
+  type LimitsVersion,
 } from './experiment-limits.schema.js';
 import { tidyAddresses } from './tidy-address.js';
 
@@ -31,6 +32,18 @@ export class ExperimentLimitsStore {
     @Inject(Database) private readonly database: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
+
+  async versions(): Promise<LimitsVersion[]> {
+    const versions = await this.database.experimentLimitsVersion.findMany({
+      include: withSaver,
+      orderBy: { number: 'asc' },
+    });
+    return versions.map((version) => ({
+      number: version.number,
+      saved: done(version),
+      limits: storedLimits.parse(version),
+    }));
+  }
 
   /** The limits in force, and who set each. */
   async read(database: Prisma.TransactionClient = this.database): Promise<LimitsInForce> {

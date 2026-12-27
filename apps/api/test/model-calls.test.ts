@@ -308,7 +308,7 @@ test('a call issued with a different output limit is recorded, excluded from sco
     settings_sent: { max_output_tokens: 333 },
   });
   expect(trial?.result).toBe('not_scored_settings_mismatch');
-  expect(trial?.attempts[0]?.reason).toMatch(/maxOutputTokens/);
+  expect(trial?.attempts[0]?.reason).toBe('The recorded maxOutputTokens differs from the config.');
   expect(trial?.checkResults).toEqual([]);
   expect((await readExperiment(platform.admin, draft)).lock?.trials).toMatchObject({
     finished: 1,

@@ -92,6 +92,7 @@ export class Attempt {
 
   read(): AttemptRecord {
     return {
+      ...(this.terms.replyId && { replyId: this.terms.replyId }),
       steps: this.steps,
       tokens: this.tokens,
       rate_limit_wait_ms: this.waits.read(),

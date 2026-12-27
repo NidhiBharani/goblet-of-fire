@@ -192,7 +192,10 @@ test('registration uses the proxy template, requires approval for every assignme
   if (!model) throw new Error('Missing model');
   const path = '/api/model-entries/' + model.id;
   const assign = (job: string) =>
-    admin.call('PUT', '/api/model-assignments/' + job, { modelEntryId: model.id });
+    admin.call('PUT', '/api/model-assignments/' + job, {
+      modelEntryId: model.id,
+      reason: 'Try ' + job,
+    });
   const template = await admin.call('GET', path + '/template');
   expect(template.body).toMatchObject({
     contextWindow: 8192,

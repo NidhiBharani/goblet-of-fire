@@ -77,7 +77,11 @@ export type ProxyTestAnswer = z.infer<typeof proxyTestAnswer>;
 
 export const jobSchema = z.enum(['judge', 'ai_reviewer', 'default_model']);
 export type ModelJob = z.infer<typeof jobSchema>;
-export const assignSchema = z.strictObject({ modelEntryId: z.guid() });
+/** A choice of judge is a version in the trail, so it needs a reason. */
+export const assignSchema = z.strictObject({
+  modelEntryId: z.guid(),
+  reason: reason.optional(),
+});
 export const assignmentSchema = z.object({
   job: jobSchema,
   modelEntryId: z.string(),

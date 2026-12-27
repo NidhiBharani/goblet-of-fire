@@ -77,13 +77,17 @@ export class AssignmentsController {
   @Needs('model.assign')
   async assign(
     @Param('job', { schema: jobSchema }) job: ModelJob,
-    @Body({ schema: assignSchema }) { modelEntryId }: z.infer<typeof assignSchema>,
+    @Body({ schema: assignSchema }) { modelEntryId, reason }: z.infer<typeof assignSchema>,
     @CurrentCaller() caller: Caller,
   ) {
+    if (job === 'judge' && !reason)
+      throw new BadRequestException('Give a reason for changing the judge.');
     await this.database.$transaction(async (tx) => {
       const model = await lockedModel(tx, modelEntryId);
       if (model.state !== 'approved') throw new BadRequestException('Choose an approved model.');
-      await tx.modelAssignment.create({ data: { job, modelEntryId, savedById: caller.id } });
+      await tx.modelAssignment.create({
+        data: { job, modelEntryId, savedById: caller.id, reason: reason ?? null },
+      });
     });
     return assignment(this.database, job);
   }

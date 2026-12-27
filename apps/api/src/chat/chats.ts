@@ -182,8 +182,8 @@ export class Chats {
   }
   async wait(id: string, replyId: string) {
     const until = Date.now() + this.settings.defaultTrialTerms.timeLimitMinutes * 60000 + 30000;
-    while (Date.now() < until) {
-      const reply = await this.db.chatReply.findUniqueOrThrow({
+    const read = () =>
+      this.db.chatReply.findUniqueOrThrow({
         where: { id: replyId },
         include: {
           session: { include: { chat: true } },
@@ -191,15 +191,24 @@ export class Chats {
           events: { orderBy: { position: 'asc' } },
         },
       });
+    while (Date.now() < until) {
+      const reply = await read();
       if (reply.failed) break;
       if (reply.seconds !== null) return reply;
       if (reply.session.chat.state === 'ended') break;
       await setTimeout(200);
     }
     await this.db.chat.updateMany({
-      where: { id, state: { not: 'ended' } },
+      where: {
+        id,
+        state: 'replying',
+        sessions: { some: { replies: { some: { id: replyId, seconds: null } } } },
+      },
       data: { state: 'ended', reason: 'Reply failed' },
     });
+    // The worker may have committed between reading the reply and reading its chat.
+    const final = await read();
+    if (!final.failed && final.seconds !== null) return final;
     return fail(502, 'reply_failed', 'The agent could not finish this reply.');
   }
 }

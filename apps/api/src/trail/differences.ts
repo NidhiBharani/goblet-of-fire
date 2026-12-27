@@ -69,19 +69,32 @@ function configPart(key: string): Part {
   if (key === 'model') return 'model';
   return key === 'harness' || key === 'harnessVersion' ? 'harness' : 'settings';
 }
+export function configChanges(
+  changes: ReturnType<typeof compareConfigs>['differences'],
+): PartDifference[] {
+  return changes.map(({ part, name, from, to }) => ({
+    part: configPart(part),
+    name,
+    before: text(from),
+    after: text(to),
+  }));
+}
 export function differences(
   a: SourceVersion | undefined,
   b: SourceVersion,
   answers: boolean,
 ): PartDifference[] {
+  if (b.kind === 'diagnosis')
+    return [
+      {
+        part: 'settings',
+        name: 'Cause',
+        before: text(a?.content['cause']),
+        after: text(b.content['cause']),
+      },
+    ];
   if (b.config) {
-    if (a?.config)
-      return compareConfigs(a.config, b.config).differences.map(({ part, name, from, to }) => ({
-        part: configPart(part),
-        name,
-        before: text(from),
-        after: text(to),
-      }));
+    if (a?.config) return configChanges(compareConfigs(a.config, b.config).differences);
     const { harness, model, settings } = b.config;
     return Object.entries({
       harness: harness.name,

@@ -539,6 +539,13 @@ describe('with the default limits', () => {
     const trial = await platform.runTrial(task);
 
     expect(outcome(trial)).toEqual(oneAttempt(state, result));
+    if (task === 'Endless loop') expect(trial.category).toBe('loop');
+    if (task === 'Harness crash') {
+      expect(trial.category).toBe('harness_crash');
+      expect(lastAttempt(trial).cutOffAfter).toBe(lastAttempt(trial).trace.length);
+    }
+    if (task === 'Overspend') expect(trial.category).toBe('limit_reached');
+    if (task === 'Wrong answer') expect(trial.category).toBe('unknown');
     expect(lastAttempt(trial).reason).not.toBeNull();
     // Only a trial that finished or reached a limit is graded.
     expect(trial.checkResults).toHaveLength(state === 'graded' ? 1 : 0);
@@ -1126,3 +1133,57 @@ checks:
     },
   );
 });
+
+test('invalid arguments, early stopping and opposite checks are distinct failures', async () => {
+  await platform.restartApi({});
+  const missing = { name: 'Output', type: 'file_exists', path: 'required.txt' };
+  const wrong = { name: 'Answer', type: 'final_answer_equals', expected: 'Wrong' };
+  const right = { name: 'Total', type: 'final_answer_contains', expected: '42' };
+  for (const [question, checks, category] of [
+    ['Read a file [canned-model: invalid-arguments]', [wrong], 'invalid_tool_arguments'],
+    ['Save the total to required.txt', [missing, right], 'stopped_early'],
+    ['State the total', [wrong, right], 'graders_disagree'],
+  ] as const) {
+    const task = await platform.addTask({ question, checks: [...checks] });
+    const read = await platform.runTrial(task);
+    expect(read.category).toBe(category);
+    expect(read.labels.map((l) => l.source)).toEqual(['rule']);
+  }
+});
+
+test('each installed harness gives a timed trace with usage at the corresponding model calls', async () => {
+  const path = '/api/projects/' + platform.project;
+  const get = async (p: string) => (await platform.admin.call('GET', p)).body;
+  const builds = z
+    .array(z.object({ id: z.string(), name: z.string() }))
+    .parse(await get('/api/harness-builds'));
+  const sample = z
+    .array(z.object({ modelEntryId: z.string() }))
+    .parse(await get(path + '/config-versions'))[0];
+  for (const harness of ['pi', 'hermes', 'opencode']) {
+    const name = 'Inspection ' + harness;
+    expect(
+      (
+        await platform.admin.call('POST', path + '/configs', {
+          name,
+          reason: 'Inspect the trace',
+          modelEntryId: sample?.modelEntryId,
+          harnessBuildId: builds.find((b) => b.name === harness)?.id,
+        })
+      ).status,
+    ).toBe(201);
+    const trial = await platform.runTrial('Order total', name);
+    const { trace, steps } = lastAttempt(trial);
+    expect(trace.every((e) => Number.isFinite(Date.parse(e.time)))).toBe(true);
+    expect(trace.filter((e) => e.type === 'message').map((e) => e['sender'])).toEqual(
+      expect.arrayContaining(['user', 'assistant']),
+    );
+    expect(steps).toHaveLength(trial.totals.modelCalls);
+    for (const step of steps)
+      expect(trace[step.position - 1]).toMatchObject({
+        type: 'model_call',
+        input_tokens: step.inputTokens,
+        output_tokens: step.outputTokens,
+      });
+  }
+}, 600000);
