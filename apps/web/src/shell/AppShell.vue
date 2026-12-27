@@ -122,7 +122,9 @@ async function leave(): Promise<void> {
       <div v-if="session" class="me" role="group" aria-label="Account">
         <span class="avatar" aria-hidden="true">{{ session.account.name.charAt(0) }}</span>
         <span class="names">
-          <b>{{ session.account.name }}</b>
+          <RouterLink to="/account" aria-label="Account"
+            ><b>{{ session.account.name }}</b> · Account</RouterLink
+          >
           <span class="roles">{{ role }}</span>
         </span>
         <button type="button" aria-label="Sign out" title="Sign out" @click="leave">
@@ -338,7 +340,7 @@ main {
   }
 
   .me .names {
-    display: none;
+    max-width: 140px;
   }
 
   .me button {

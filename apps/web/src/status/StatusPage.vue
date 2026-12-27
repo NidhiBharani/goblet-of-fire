@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MailSettings from './MailSettings.vue';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
 import { computed } from 'vue';
@@ -118,6 +119,7 @@ const summary = computed(() => {
       </tbody>
     </DataTable>
   </section>
+  <MailSettings />
 </template>
 
 <style scoped>
