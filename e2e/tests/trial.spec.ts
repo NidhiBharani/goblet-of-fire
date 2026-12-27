@@ -359,9 +359,9 @@ test('a stopped trial shows before and after, with sizes alone for binary conten
   await startTrial(page, 'Frozen harness');
   await waitForEnd(page, 'Failed: out of steps');
   const files = page.getByRole('region', { name: 'Changed files' });
-  await expect(files).toContainText('folder/new.txt · Created');
-  await expect(files).toContainText('removed.txt · Deleted');
-  await expect(files).toContainText(/binary.dat.*Not text.*Before 10 bytes.*After 1 byte/s);
+  await expect(files).toContainText(/folder\/new\.txt\s*Created/);
+  await expect(files).toContainText(/removed\.txt\s*Deleted/);
+  await expect(files).toContainText(/binary\.dat.*Not text, 1 byte, before 10 bytes/s);
   await expect(files).not.toContainText('plain text');
   const changed = files.locator('details').filter({ hasText: 'changed.txt' });
   await changed.locator('summary').click();

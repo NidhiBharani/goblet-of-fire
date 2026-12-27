@@ -128,6 +128,10 @@ function save() {
   overflow-wrap: anywhere;
 }
 
+.text .muted {
+  margin-left: 4px;
+}
+
 .text p {
   margin-top: 2px;
   white-space: pre-line;

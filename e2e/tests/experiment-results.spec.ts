@@ -693,12 +693,12 @@ test('an engineer compares runs, publishes evidence and shares that version with
   ])
     await expect(region(page, title)).toBeVisible();
   await expect(region(page, 'Pass rate by run')).toContainText(name);
-  await expect(region(page, 'Latest verdicts')).toContainText('points');
+  await expect(region(page, 'Latest verdicts')).toContainText(/[+−]?\d+ to [+−]?\d+/);
   await expect(region(page, 'Decision required')).toContainText('Repeat the experiment');
   await page.getByRole('link', { name: 'Review report' }).click();
   await expect(page.getByText('Published · version 2')).toBeVisible();
   const decide = page.getByRole('button', { name: 'Record decision' });
-  await page.getByLabel('Decision', { exact: true }).selectOption('keep');
+  await page.getByRole('button', { name: /^Keep/ }).click();
   await expect(decide).toBeDisabled();
   await page.getByLabel('Reason', { exact: true }).fill('Consistent recall');
   await decide.click();
@@ -706,7 +706,8 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'href',
     /config=/,
   );
-  await page.getByLabel('Decision', { exact: true }).selectOption('more_evidence');
+  await page.getByRole('button', { name: 'Change decision' }).click();
+  await page.getByRole('button', { name: /^Request more evidence/ }).click();
   await page.getByLabel('Reason', { exact: true }).fill('Check other agents');
   await decide.click();
   await expect(page.getByText('Earlier decisions')).toBeVisible();
@@ -746,12 +747,9 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
     .getByRole('navigation', { name: 'Main' })
     .getByRole('link', { name: 'Dashboard' })
     .click();
-  const run = region(page, 'Pass rate by run')
-    .getByRole('row')
-    .filter({ hasText: 'Compare saved replies' })
-    .filter({ hasText: 'No verdict' });
-  await expect(run.getByText('No verdict')).toHaveClass(/neutral/);
-  await run.getByRole('link').click();
+  const runs = region(page, 'Pass rate by run');
+  await expect(runs.locator('.neutral').filter({ hasText: 'No verdict' }).last()).toBeVisible();
+  await runs.getByRole('link', { name: 'Compare saved replies' }).last().click();
   await region(page, 'Main tasks').getByRole('button', { name }).click();
   const trials = page.getByRole('table', { name: 'Trials of ' + name });
   const notes = ['Use a different model for recall', 'Check the memory settings'];
@@ -771,15 +769,15 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await page.getByRole('button', { name: 'Compare trials' }).click();
   await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
   await expect(page.getByText('First difference', { exact: true })).toBeVisible();
-  await expect(page.getByText('Output', { exact: true })).toBeVisible();
+  await expect(region(page, 'Output: final answer')).toBeVisible();
   await page
     .getByLabel('Compared trial', { exact: true })
-    .selectOption({ label: 'Trial 2 · Passed' });
-  await expect(page.getByRole('link', { name: 'Second model · Trial 2' })).toBeVisible();
+    .selectOption({ label: 'Trial 2, Passed' });
+  await expect(page.getByRole('link', { name: 'Second model, trial 2' })).toBeVisible();
   await page
     .getByLabel('Baseline trial', { exact: true })
-    .selectOption({ label: 'Trial 3 · Failed: wrong result' });
-  await page.getByRole('link', { name: 'House config · Trial 3' }).click();
+    .selectOption({ label: 'Trial 3, Failed: wrong result' });
+  await page.getByRole('link', { name: 'House config, trial 3' }).click();
   const suggestions = region(page, 'Suggested causes and fixes');
   const offer = (i: number) => suggestions.getByRole('article').filter({ hasText: notes[i] ?? '' });
   await expect(offer(1)).toContainText('Suggestion');
@@ -793,24 +791,24 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
     await expect(region(reader, 'Suggested causes and fixes')).toContainText(
       'Check the memory settings',
     );
-    await expect(
-      reader.getByRole('button', { name: /Accept suggestion|Reject suggestion/ }),
-    ).toHaveCount(0);
+    await expect(reader.getByRole('button', { name: /^(Accept|Reject)$/ })).toHaveCount(0);
   } finally {
     await reader.close();
   }
   const diagnosis = region(page, 'Diagnosis');
   await expect(diagnosis.getByLabel('Cause')).toHaveValue('');
   await expect(diagnosis.getByLabel('Diagnosis note')).toHaveValue('');
+  await offer(0).getByRole('button', { name: 'Reject', exact: true }).click();
   await offer(0).getByRole('textbox').fill('Model retained the other orders');
   await offer(0).getByRole('button', { name: 'Reject suggestion' }).click();
   await expect(offer(0)).toContainText('Rejected');
   await expect(diagnosis).toContainText('No diagnosis yet');
+  await offer(1).getByRole('button', { name: 'Accept', exact: true }).click();
   await offer(1).getByRole('textbox').fill('Memory was disabled');
   await offer(1).getByRole('button', { name: 'Accept suggestion' }).click();
   await expect(diagnosis).toContainText('Memory was disabled');
-  await expect(diagnosis).toContainText('config');
-  await expect(region(page, 'Outcome')).toContainText('Failed (diagnosed)');
+  await expect(diagnosis).toContainText('Config');
+  await expect(page.locator('.page-head').getByRole('status')).toHaveText('Failed (diagnosed)');
 });
 
 test('an engineer previews a grid and reuses its setup for the same ten tasks', async ({

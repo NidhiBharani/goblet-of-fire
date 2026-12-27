@@ -44,7 +44,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ConfigName` | A config of an experiment with its chart colour. Place 0 is the baseline. |
 | `ValueChange` | An old value and the new one. |
 | `MarkedText` | A text with the `words` that something here is about marked in it. |
-| `CodeBlock` | Code, a command or a file as it is. |
+| `CodeBlock` | Code, a command or a file as it is. `marked` are the lines that differ from another. |
 | `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
 

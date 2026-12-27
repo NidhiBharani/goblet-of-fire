@@ -256,15 +256,13 @@ const trialsOf = (config: string, agent: string | undefined) => ({
           </li>
         </ul>
       </AppCard>
-    </div>
-    <div class="columns">
       <AppCard v-if="shown.latestVerdicts.length" title="Latest verdicts">
         <template #aside
           ><RouterLink class="link" :to="{ path: root + '/experiments', query }"
             >View experiments</RouterLink
           ></template
         >
-        <DataTable :min-width="640" fixed>
+        <DataTable :min-width="660" fixed>
           <thead>
             <tr>
               <th scope="col" class="comparison">Comparison</th>
@@ -380,11 +378,11 @@ const trialsOf = (config: string, agent: string | undefined) => ({
 }
 
 .comparison {
-  width: 23%;
+  width: 22%;
 }
 
 .verdict {
-  width: 19%;
+  width: 20%;
 }
 
 .scale {
