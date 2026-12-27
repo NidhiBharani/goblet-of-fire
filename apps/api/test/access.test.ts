@@ -1,4 +1,3 @@
-import { METHODS } from 'node:http';
 import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -312,8 +311,8 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject((p) => 'configs/' + p.configId + '/versions'),
   },
-  'POST /v1/agents/:agentSlug/chat': 'key',
-  'GET /v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
+  'POST /api/v1/agents/:agentSlug/chat': 'key',
+  'GET /api/v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
     permission: 'chat.use',
     at: inProject(() => `chat-options`),
@@ -1425,15 +1424,13 @@ test('a second engineer holds the same in the same project, as another person', 
 });
 
 test('every route is listed with its row of the sheet', () => {
-  // Nest mounts the prefix exclusion for every verb. It is middleware, with no controller.
-  const excluded = METHODS.map((method) => method + ' /v1/*path');
-  expect(routesOf(app).sort()).toEqual([...Object.keys(routes), ...excluded].sort());
+  expect(routesOf(app).sort()).toEqual(Object.keys(routes).sort());
 });
 
 test('the v1 prefix grants no API access to an unknown path', async () => {
   for (const who of [new Visitor(origin), admin, ...visitors.values()]) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
-      expect((await who.call(method, '/v1/unmatched')).status).toBe(404);
+      expect((await who.call(method, '/api/v1/unmatched')).status).toBe(404);
   }
 });
 

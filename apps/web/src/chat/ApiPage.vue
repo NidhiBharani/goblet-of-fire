@@ -36,7 +36,10 @@ const {
 const agent = computed(() => options.value?.agents.find((a) => a.id === props.agentId));
 const address = computed(
   () =>
-    window.location.origin + '/v1/agents/' + encodeURIComponent(agent.value?.slug ?? '') + '/chat',
+    window.location.origin +
+    '/api/v1/agents/' +
+    encodeURIComponent(agent.value?.slug ?? '') +
+    '/chat',
 );
 const {
   data: rows,

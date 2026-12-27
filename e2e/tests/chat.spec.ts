@@ -79,7 +79,7 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   });
   await page.goto(path);
   const address = page.locator('code.mono');
-  await expect(address).toContainText('/v1/agents/shop-assistant/chat');
+  await expect(address).toContainText('/api/v1/agents/shop-assistant/chat');
   await expect(page.locator('pre').first()).toContainText('curl');
   for (const [language, text] of [
     ['JavaScript', 'fetch('],
