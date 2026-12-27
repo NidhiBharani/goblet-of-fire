@@ -166,6 +166,10 @@ test('a saved version is never changed or removed, not even in the database', as
   await expect(database.taskVersion.update({ ...task, data: { note: 'x' } })).rejects.toThrow(
     refusal,
   );
+  await expect(
+    database.experimentLimitsVersion.updateMany({ data: { tokensPerTrial: 1 } }),
+  ).rejects.toThrow(refusal);
+  await expect(database.experimentLimitsVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.configVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.taskVersion.deleteMany()).rejects.toThrow(refusal);
   await database.$disconnect();
