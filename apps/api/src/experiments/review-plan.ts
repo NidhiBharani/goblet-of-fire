@@ -160,6 +160,7 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   const item = (met: boolean, ready: string, missing: string): ReadinessItem =>
     met ? { state: 'ready', text: ready } : { state: 'missing', text: missing };
   const planned = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
+  const availableTasks = new Set(parts.tasks.map((t) => t.versionId));
   const withTasks = new Set(
     parts.tasks.filter(({ versionId }) => planned.has(versionId)).map(({ agent }) => agent.id),
   );
@@ -211,6 +212,22 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
         : [],
     ),
     item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
+    ...(parts.limits && plan.tasks.some((t) => !availableTasks.has(t.taskVersionId))
+      ? [
+          {
+            state: 'blocked' as const,
+            text: 'A chosen task is unavailable. Restore it or choose another task.',
+          },
+        ]
+      : []),
+    ...(parts.limits && plan.agentIds.some((id) => !parts.agents.some((a) => a.id === id))
+      ? [
+          {
+            state: 'blocked' as const,
+            text: 'A chosen agent is unavailable. Restore it or choose another agent.',
+          },
+        ]
+      : []),
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
     checkMainTasks(mainTaskCount),

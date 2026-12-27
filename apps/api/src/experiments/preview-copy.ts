@@ -16,6 +16,7 @@ interface Parts extends Pick<PresetParts, 'harnessBuilds' | 'modelEntries'> {
   /** Every version of the project's tasks, each task's newest first. */
   taskVersions: TaskVersionSummary[];
   executionDefaults: SettingsBasis['executionDefaults'];
+  projectDefaults?: SettingsBasis['projectDefaults'];
   limits: LimitsInForce;
 }
 
@@ -76,6 +77,7 @@ export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'>
     }),
     trialsPerTask: plan.trialsPerTask,
     settings: reviewSettings(plan, {
+      projectDefaults: parts.projectDefaults ?? null,
       modelEntries: parts.modelEntries,
       tasks: tasksToPlan(plan, taskVersions),
       executionDefaults,

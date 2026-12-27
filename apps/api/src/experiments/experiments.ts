@@ -306,13 +306,19 @@ export class Experiments {
     const source = await this.findExperiment(projectId, id);
     const { name } = source;
     const plan = withoutHypothesis(effectivePlan(source, this.executionDefaults));
-    const [parts, limits] = await Promise.all([
-      readParts(this.database, projectId),
+    const [parts, { defaults }, limits] = await Promise.all([
+      readParts(this.database, projectId, false),
+      storedDefaults(this.database, projectId),
       this.limits.read(),
     ]);
     return {
       name,
-      ...previewCopy(plan, { ...parts, executionDefaults: this.executionDefaults, limits }),
+      ...previewCopy(plan, {
+        ...parts,
+        executionDefaults: defaults?.execution ?? this.executionDefaults,
+        projectDefaults: defaults,
+        limits,
+      }),
     };
   }
 
