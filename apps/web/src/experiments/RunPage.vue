@@ -7,6 +7,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import BudgetCard from './BudgetCard.vue';
 import ConcurrentTrialsCard from './ConcurrentTrialsCard.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import RunControls from './RunControls.vue';
@@ -71,7 +72,12 @@ const counts = computed(() => {
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
       <template v-if="mayControl" #actions>
-        <RunControls :state="experiment.state" :busy="busy" @control="control('POST', $event)" />
+        <RunControls
+          :at-cap="experiment.pause?.reason === 'spending cap reached'"
+          :state="experiment.state"
+          :busy="busy"
+          @control="control('POST', $event)"
+        />
       </template>
     </ExperimentHead>
     <p v-if="!experiment.lock" class="card">The run has not started.</p>
@@ -80,6 +86,12 @@ const counts = computed(() => {
         Paused by {{ experiment.pause.by ?? 'the platform' }}, {{ showMoment(experiment.pause.at)
         }}<template v-if="!experiment.pause.by">: {{ experiment.pause.reason }}</template
         >. No new trial starts. Trials that are going finish.
+        <template v-if="experiment.pause.reason === 'proxy link not reachable'"
+          >The experiment resumes automatically when the proxy link answers.</template
+        >
+        <template v-if="experiment.pause.reason === 'spending cap reached'"
+          >Raise the spending cap to resume.</template
+        >
       </p>
       <p v-if="experiment.state === 'cancelled'" class="card">
         The run was cancelled. Finished trials can still be read. There is no verdict.
@@ -101,18 +113,43 @@ const counts = computed(() => {
       <p v-if="experiment.state === 'running' || experiment.pause" class="card muted">
         Pass rates are hidden until all trials finish.
       </p>
-      <ConcurrentTrialsCard
-        v-if="mayControl && experiment.concurrentTrials !== null"
-        :concurrent-trials="experiment.concurrentTrials"
-        :busy="busy"
-        @change="control('PUT', 'concurrent-trials', { concurrentTrials: $event })"
-      />
-      <RunEventLog v-if="events" :project-id="projectId" :events="events" />
+      <div class="details">
+        <RunEventLog v-if="events" :project-id="projectId" :events="events" />
+        <div class="stack">
+          <BudgetCard
+            v-if="experiment.budget"
+            :budget="experiment.budget"
+            :may-control
+            :busy
+            @raise="control('PUT', 'spending-cap', $event)"
+          />
+          <ConcurrentTrialsCard
+            v-if="mayControl && experiment.concurrentTrials !== null"
+            :concurrent-trials="experiment.concurrentTrials"
+            :busy="busy"
+            @change="control('PUT', 'concurrent-trials', { concurrentTrials: $event })"
+          />
+        </div>
+      </div>
     </template>
   </template>
 </template>
 
 <style scoped>
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(310px, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+@media (max-width: 1100px) {
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .details > .stack {
+    grid-row: 1;
+  }
+}
 .trials {
   padding: 0;
 }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
-import { configSettingsSchema, configVersionSchema, settingNames } from '@goblet/api/config';
+import SettingsList from './SettingsList.vue';
+import { configVersionSchema } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -21,15 +22,6 @@ const session = useSession();
 const { data } = useCoverage(props.projectId);
 const path = computed(() => '/projects/' + props.projectId + '/configs/' + props.versionId);
 const version = computed(() => data.value?.versions.find((v) => v.versionId === props.versionId));
-
-const settings = computed(() => {
-  if (!config.value) return [];
-  const { settings } = config.value;
-  return configSettingsSchema.keyof().options.map((setting) => ({
-    name: settingNames[setting],
-    value: shown(setting, settings[setting], data.value?.profiles ?? []),
-  }));
-});
 </script>
 
 <template>
@@ -69,12 +61,10 @@ const settings = computed(() => {
       </section>
       <section class="card stack" aria-labelledby="settings">
         <h2 id="settings">Settings</h2>
-        <dl class="values">
-          <template v-for="{ name, value } in settings" :key="name">
-            <dt>{{ name }}</dt>
-            <dd>{{ value }}</dd>
-          </template>
-        </dl>
+        <SettingsList
+          :settings="config.settings"
+          :profile="shown('profiles', config.settings.profiles, data?.profiles ?? [])"
+        />
       </section>
     </div>
   </template>
