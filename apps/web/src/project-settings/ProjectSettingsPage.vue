@@ -6,11 +6,14 @@ import { holds, readSession, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormRow from '../ui/FormRow.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 
 const router = useRouter();
@@ -22,6 +25,14 @@ const {
 } = useAnswer(() => '/projects?archived=true', projectListSchema);
 const { busy, failure, run } = useAction();
 const editing = ref<{ id?: string; name: string }>();
+function edit(project?: { id: string; name: string }) {
+  failure.value = undefined;
+  editing.value = project ?? { name: '' };
+}
+function close() {
+  failure.value = undefined;
+  editing.value = undefined;
+}
 function save() {
   const input = editing.value;
   if (!input) return;
@@ -46,29 +57,22 @@ function archive(id: string, restore: boolean) {
 }
 </script>
 <template>
-  <PageHead title="Project settings"
-    ><template #actions>
-      <button
-        v-if="holds(session, 'project.manage')"
-        class="button primary"
-        @click="
-          failure = undefined;
-          editing = { name: '' };
-        "
-      >
-        New project
-      </button>
-    </template></PageHead
-  >
-  <section v-if="holds(session, 'project.manage')" class="card stack">
-    <h2>Projects</h2>
+  <PageHead title="Project settings">
+    <span class="muted">Experiment limits and projects</span>
+    <template v-if="holds(session, 'project.manage')" #actions>
+      <button class="button primary" @click="edit()">New project</button>
+    </template>
+  </PageHead>
+  <ExperimentLimitsCard />
+  <AppCard v-if="holds(session, 'project.manage')" title="Projects">
     <ErrorNote v-if="readFailure || (!editing && failure)">{{ readFailure || failure }}</ErrorNote>
-    <DataTable
-      ><thead>
+    <LoadingState v-if="!projects && !readFailure" />
+    <DataTable v-if="projects">
+      <thead>
         <tr>
-          <th>Project</th>
-          <th>Status</th>
-          <th>Actions</th>
+          <th scope="col">Project</th>
+          <th scope="col">Status</th>
+          <th scope="col"><span class="hidden-text">Actions</span></th>
         </tr>
       </thead>
       <tbody>
@@ -76,22 +80,18 @@ function archive(id: string, restore: boolean) {
           <th scope="row">
             <span v-if="p.archivedAt">{{ p.name }}</span><RouterLink
               v-else
-              class="link"
+              class="name"
               :to="'/projects/' + p.id + '/profiles'"
               >{{ p.name }}</RouterLink
             >
           </th>
-          <td>{{ p.archivedAt ? 'Archived' : 'Active' }}</td>
+          <td>
+            <StateBadge v-if="p.archivedAt" tone="neutral" sign="over">Archived</StateBadge>
+            <StateBadge v-else tone="good">Active</StateBadge>
+          </td>
           <td>
             <div class="page-actions">
-              <button
-                v-if="!p.archivedAt"
-                class="button"
-                @click="
-                  failure = undefined;
-                  editing = { id: p.id, name: p.name };
-                "
-              >
+              <button v-if="!p.archivedAt" class="button" @click="edit({ id: p.id, name: p.name })">
                 Rename
               </button>
               <button class="button" :disabled="busy" @click="archive(p.id, !!p.archivedAt)">
@@ -100,38 +100,33 @@ function archive(id: string, restore: boolean) {
             </div>
           </td>
         </tr>
-      </tbody></DataTable
-    >
-  </section>
+      </tbody>
+    </DataTable>
+  </AppCard>
   <ModalDialog
     v-if="editing"
-    labelled-by="project-title"
-    @close="
-      editing = undefined;
-      failure = undefined;
-    "
+    v-slot="{ close: dismiss }"
+    :title="editing.id ? 'Rename project' : 'New project'"
+    @close="close"
   >
     <form class="stack" @submit.prevent="save">
-      <h2 id="project-title">{{ editing.id ? 'Rename project' : 'New project' }}</h2>
-      <FormRow v-slot="{ labelledBy }" label="Project name" :error="failure"
-        ><input v-model.trim="editing.name" class="input" :aria-labelledby="labelledBy" required
-      /></FormRow>
+      <FormField v-slot="{ field }" label="Project name" :error="failure"
+        ><input v-bind="field" v-model.trim="editing.name" required
+      /></FormField>
       <div class="page-actions">
         <button type="submit" class="button primary" :disabled="busy || !editing.name">
           {{ editing.id ? 'Save name' : 'Create project' }}
         </button>
-        <button
-          type="button"
-          class="button"
-          @click="
-            editing = undefined;
-            failure = undefined;
-          "
-        >
-          Cancel
-        </button>
+        <button type="button" class="button" @click="dismiss">Cancel</button>
       </div>
-    </form></ModalDialog
-  >
-  <ExperimentLimitsCard />
+    </form>
+  </ModalDialog>
 </template>
+<style scoped>
+.page-actions {
+  justify-content: flex-end;
+}
+form .page-actions {
+  justify-content: flex-start;
+}
+</style>
