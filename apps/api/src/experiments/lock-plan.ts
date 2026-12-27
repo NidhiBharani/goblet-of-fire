@@ -1,4 +1,6 @@
 import { admitSpend, checkCap } from './project-budget.js';
+import { planJudge } from '../judge/plan-judge.js';
+import { requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { trialVersions } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
@@ -33,6 +35,22 @@ export async function lockPlan(
   { projectId, experimentId, plan, estimate, seed, startedById, tokenLimit, repeatedFromId }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
+  const { required, judge, limitations } = await planJudge(transaction, plan);
+  if (required) plan.analysis.judgeModelEntryId = requireJudge(judge).modelEntryId;
+  await transaction.scoreVersion.create({
+    data: {
+      experimentId,
+      number: 1,
+      state: 'completed',
+      official: true,
+      changes: [],
+      excluded: [],
+      reason: 'Original scoring',
+      judgeModelEntryId: judge?.modelEntryId ?? null,
+      realModel: judge?.realModel ?? null,
+      limitations,
+    },
+  });
   // Starts in the same project take turns, so no two runs get the same number.
   await transaction.$executeRaw`
     SELECT 1 FROM "Project" WHERE "id" = ${projectId}::uuid FOR NO KEY UPDATE`;
@@ -142,6 +160,7 @@ export async function lockPlan(
     where: { id: experimentId },
     data: {
       state: 'running',
+      plan: toJson(plan),
       estimate,
       lockedAt: at,
       plannedComparisons: request.comparisons,

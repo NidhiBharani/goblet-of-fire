@@ -363,6 +363,54 @@ const routes: Record<string, Access> = {
   'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
   'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
   'GET /api/adapters': { permission: 'adapter.view' },
+  'GET /api/calibration-replies': { permission: 'model.assign' },
+  'PUT /api/calibration-replies/:number/labels': {
+    permission: 'model.assign',
+    at: () => '/api/calibration-replies/1/labels',
+    body: () =>
+      Array.from({ length: 5 }, (_, i) => ({ id: String(i + 1), met: false, note: 'Access test' })),
+  },
+  'GET /api/judges': { permission: 'model.view' },
+  'GET /api/judges/:modelEntryId': {
+    permission: 'model.view',
+    at: (p: Project) => '/api/judges/' + p.modelEntryId,
+  },
+  'POST /api/judges/:modelEntryId/calibrations': {
+    permission: 'model.assign',
+    at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations',
+    refusedWith: 409,
+  },
+  'POST /api/judges/:modelEntryId/calibrations/estimate': {
+    permission: 'model.assign',
+    at: (p: Project) => '/api/judges/' + p.modelEntryId + '/calibrations/estimate',
+  },
+  'POST /api/projects/:projectId/rubric-tries': {
+    permission: 'rubric.edit',
+    at: inProject(() => 'rubric-tries'),
+    body: (p) => ({ versionId: p.taskVersionId, reply: '42' }),
+    refusedWith: 400,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/score-versions': {
+    permission: 'experiment.view',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions'),
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/score-versions/estimate': {
+    permission: 'score.regrade',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions/estimate'),
+    body: () => ({}),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/score-versions': {
+    permission: 'score.regrade',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions'),
+    body: () => ({ reason }),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/score-versions/:number/official': {
+    permission: 'score.regrade',
+    at: inProject((p) => 'experiments/' + p.experimentId + '/score-versions/1/official'),
+    refusedWith: 404,
+  },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/model-assignments/families-under-test': { permission: 'model.view' },
   'GET /api/projects/:projectId/skills': {
@@ -1049,9 +1097,29 @@ test('every route allows and refuses each role as its row says', async () => {
             body: { permission: access.also },
           });
         } else expectAllowed(await call(visitor, engineersProject));
-        if (access.at) expect(await call(visitor, otherProject), route).toMatchObject(refused);
+        if (access.at && !row.everywhere)
+          expect(await call(visitor, otherProject), route).toMatchObject(refused);
       } else expect(await call(visitor, engineersProject), route).toMatchObject(refused);
     }
+  }
+});
+
+test('an Engineer may regrade only their own experiment even within one project', async () => {
+  const root = '/api/projects/' + engineersProject.id + '/experiments';
+  const other = z
+    .object({ id: z.string() })
+    .parse((await admin.call('POST', root, { name: 'Another owner' })).body);
+  for (const suffix of ['/estimate', '', '/1/official']) {
+    const post = (id: string) =>
+      engineer.call('POST', root + '/' + id + '/score-versions' + suffix, { reason });
+    // An owned draft reaches the handler. It has no results or score versions.
+    expect((await post(engineersProject.experimentId)).status).toBe(
+      suffix === '/1/official' ? 404 : 409,
+    );
+    expect(await post(other.id)).toMatchObject({
+      status: 403,
+      body: { permission: 'score.regrade' },
+    });
   }
 });
 

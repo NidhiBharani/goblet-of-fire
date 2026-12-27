@@ -52,6 +52,8 @@ const reply = z.union([
 ]);
 
 const replies = z.strictObject({
+  cycle_identical: z.boolean().optional(),
+  forbidden_text: z.array(z.string()).optional(),
   replies: z.array(reply).nonempty(),
   /** Give the last reply again for ever, instead of ending. */
   repeat_last: z.boolean().default(false),

@@ -1,4 +1,6 @@
 import { CapabilityTestsController } from './models/capability-tests.controller.js';
+import { ScoreVersionsController } from './judge/score-versions.controller.js';
+import { JudgesController } from './judge/judges.controller.js';
 import { DraftsController } from './trail/drafts.controller.js';
 import { TrailController } from './trail/trail.controller.js';
 import { ApiController } from './chat/api.controller.js';
@@ -75,6 +77,8 @@ class AppModule {
         ModelsController,
         CapabilityTestsController,
         AssignmentsController,
+        JudgesController,
+        ScoreVersionsController,
         ProxyLinkController,
         CapabilitiesController,
         ConfigsController,

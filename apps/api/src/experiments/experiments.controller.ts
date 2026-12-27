@@ -40,7 +40,7 @@ import { spendingCapSchema, type SpendingCap } from './plan.js';
 import type { RunEvent } from './run-event.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
-const experimentInAddress: FindTarget = async (params, database) => {
+export const experimentInAddress: FindTarget = async (params, database) => {
   const project = await projectInAddress(params, database);
   if (!project) return undefined;
   const { projectId } = project;

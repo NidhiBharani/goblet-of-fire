@@ -1438,6 +1438,122 @@ class ScorePart(Contract):
     earned: float
 
 
+class Criterion(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str, Field(min_length=1)]
+    text: Annotated[str, Field(min_length=1)]
+    weight: Annotated[float, Field(gt=0.0)]
+    required: bool
+    passExample: str
+    failExample: str
+
+
+class JudgeMark(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str, Field(min_length=1)]
+    met: bool
+    reason: Annotated[str, Field(min_length=1)]
+    quote: str
+    weight: float
+    required: bool
+
+
+class RubricResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    marks: list[JudgeMark]
+    score: float
+    pass_mark: float
+    passed: bool
+    required_met: bool
+
+
+class JudgeRequest(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    question: Annotated[str, Field(min_length=1)]
+    reasoning: str
+    answer: str
+    criteria: Annotated[list[Criterion], Field(min_length=1)]
+    pass_mark: float
+    reply: str
+    files: list[StartingFile]
+    model: Annotated[str, Field(min_length=1)]
+    gateway: Annotated[str, Field(min_length=1)]
+    token: Annotated[str, Field(min_length=1)]
+
+
+class JudgeResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    rubric_result: RubricResult | None
+    attempts: int
+
+
+class LabelledMark(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    id: Annotated[str, Field(min_length=1)]
+    human: bool
+    judge: bool
+    note: str
+
+
+class MarkedReply(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    number: int
+    known_bad: bool
+    passed: bool
+    marks: Annotated[list[LabelledMark], Field(min_length=1)]
+
+
+class JudgeAgreementRequest(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    replies: Annotated[list[MarkedReply], Field(min_length=1)]
+
+
+class Disagreement(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    number: int
+    id: Annotated[str, Field(min_length=1)]
+    human: bool
+    judge: bool
+    note: str
+
+
+class JudgeAgreementResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    agreement: float
+    agreed: int
+    total: int
+    kappa: float | None
+    lower: float | None
+    upper: float | None
+    method: Annotated[str, Field(min_length=1)]
+    bad_failed: int
+    bad_total: int
+    eligible: bool
+    disagreements: list[Disagreement]
+    lenient: int
+    strict: int
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -1524,23 +1640,20 @@ class GradeRequest(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
-    checks: Annotated[
-        list[
-            Annotated[
-                FileExists
-                | FileContentEquals
-                | FileContentContains
-                | FinalAnswerEquals
-                | FinalAnswerContains
-                | FinalAnswerMatches
-                | FileAbsent
-                | FileJsonEquals
-                | OnlyChanged
-                | UnitTests,
-                Field(discriminator="type"),
-            ]
-        ],
-        Field(min_length=1),
+    checks: list[
+        Annotated[
+            FileExists
+            | FileContentEquals
+            | FileContentContains
+            | FinalAnswerEquals
+            | FinalAnswerContains
+            | FinalAnswerMatches
+            | FileAbsent
+            | FileJsonEquals
+            | OnlyChanged
+            | UnitTests,
+            Field(discriminator="type"),
+        ]
     ]
     final_answer: str | None
     """
@@ -1555,6 +1668,7 @@ class GradeRequest(Contract):
     scoring: Annotated[
         AllMustPass | Weighted, Field(discriminator="rule", validate_default=True)
     ] = cast("AllMustPass | Weighted", {"rule": "all_must_pass"})
+    rubric_result: RubricResult | None = None
 
 
 class GradeResult(Contract):
@@ -1566,7 +1680,7 @@ class GradeResult(Contract):
         extra="forbid",
     )
     passed: bool
-    checks: Annotated[list[CheckResult], Field(min_length=1)]
+    checks: list[CheckResult]
     """
     One for each check, in the order of the request.
     """
@@ -1575,6 +1689,7 @@ class GradeResult(Contract):
     parts: list[ScorePart]
     scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
     test_runs: list[TestRun]
+    rubric_result: RubricResult | None = None
 
 
 class PlannedComparison(Contract):
