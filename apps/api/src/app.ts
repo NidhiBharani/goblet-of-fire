@@ -1,3 +1,4 @@
+import { AddedRepliesController } from './judge/added-replies.controller.js';
 import { CapabilityTestsController } from './models/capability-tests.controller.js';
 import { ReviewsController } from './reviews/reviews.controller.js';
 import { PolicyController } from './reviews/policy.controller.js';
@@ -80,6 +81,7 @@ class AppModule {
         CapabilityTestsController,
         AssignmentsController,
         JudgesController,
+        AddedRepliesController,
         ScoreVersionsController,
         ProxyLinkController,
         CapabilitiesController,
