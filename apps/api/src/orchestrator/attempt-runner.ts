@@ -4,16 +4,16 @@ import type { TrialOutput, TrialSpec } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import type { NetworkUse } from '../trials/trial.schema.js';
 import { TrialStates } from '../trials/trial-states.js';
+import type { AttemptLimits } from './attempt-limits.js';
 import { AttemptTrace } from './attempt-trace.js';
 import { EgressProxy, type Reach } from './egress-proxy.js';
 import { containerFault, decideEnding, type Ending } from './ending.js';
 import { PlatformFault } from './internal-call.js';
 import { ModelGateway, type AttemptRecord } from './model-gateway.js';
-import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { GATEWAY_ADDRESS, TrialContainers, type ContainerState } from './trial-containers.js';
 
-/** What a trial gives its container, but for what belongs to one attempt. */
-export type TrialTerms = Pick<
+/** The part of the trial spec that is the same for every attempt of a trial. */
+export type CommonSpec = Pick<
   TrialSpec,
   'question' | 'starting_files' | 'settings' | 'step_budget' | 'token_budget'
 >;
@@ -23,7 +23,8 @@ export interface AttemptToRun {
   trialId: string;
   image: string;
   reach: Reach;
-  terms: TrialTerms;
+  limits: AttemptLimits;
+  spec: CommonSpec;
 }
 
 export interface Ended {
@@ -47,7 +48,6 @@ export class AttemptRunner {
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(ModelGateway) private readonly gateway: ModelGateway,
     @Inject(EgressProxy) private readonly egress: EgressProxy,
-    @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
   ) {}
 
   /**
@@ -83,13 +83,13 @@ export class AttemptRunner {
     await this.containers.removeNetwork(attemptId);
   }
 
-  private async start({ id, image, reach, terms }: AttemptToRun): Promise<void> {
+  private async start({ id, image, reach, limits, spec }: AttemptToRun): Promise<void> {
     const egress = goesOut(reach);
     // An orchestrator that stopped half way through this may have left some of it.
     await this.cleanUp(id);
     const network = await this.containers.createNetwork(id, { egress });
     if (egress) await this.egress.setRule(id, network, reach);
-    const { settings, step_budget, token_budget } = terms;
+    const { settings, step_budget, token_budget } = spec;
     const trialToken = await this.gateway.issue({
       attempt: id,
       network,
@@ -97,19 +97,19 @@ export class AttemptRunner {
       step_budget,
       token_budget,
     });
-    const spec = {
-      ...terms,
-      time_limit_seconds: this.settings.timeLimitSeconds,
+    const wholeSpec = {
+      ...spec,
+      time_limit_seconds: limits.timeLimitSeconds,
       gateway_address: GATEWAY_ADDRESS,
       trial_token: trialToken,
     };
-    await this.containers.start(id, image, spec, { egress });
+    await this.containers.start(id, image, wholeSpec, limits, { egress });
   }
 
   /** Stores the trace as it comes and keeps the limits, until the container has ended. */
   private async watch(attempt: AttemptToRun, trace: AttemptTrace): Promise<Ended> {
     const { id } = attempt;
-    const { timeLimitSeconds, diskBytes } = this.settings;
+    const { timeLimitSeconds, diskBytes } = attempt.limits;
     let stopped: 'at the time limit' | 'at the disk limit' | undefined;
     let printed = this.follow(id, trace);
     try {
@@ -159,7 +159,7 @@ export class AttemptRunner {
     seen: ContainerState,
     stopped: string | undefined,
   ): Promise<Ended> {
-    const { id, terms } = attempt;
+    const { id, limits, spec } = attempt;
     const record = await this.gateway.revoke(id);
     trace.startOver();
     for await (const line of this.containers.readLines(id)) trace.add(line);
@@ -174,16 +174,16 @@ export class AttemptRunner {
       outOfMemory: container.outOfMemory,
       diskFull:
         stopped === 'at the disk limit' ||
-        (await this.containers.diskUse(container)) >= this.settings.diskBytes,
+        (await this.containers.diskUse(container)) >= limits.diskBytes,
       // Worked out again from the times, for an orchestrator that started again since.
       timeLimitPassed:
         stopped === 'at the time limit' ||
-        activeSeconds(container, record) >= this.settings.timeLimitSeconds,
+        activeSeconds(container, record) >= limits.timeLimitSeconds,
       hasOutput: output !== null,
     });
     return {
       ending,
-      output: output ?? (await this.readLeftBehind(id, terms, trace)),
+      output: output ?? (await this.readLeftBehind(id, spec, trace)),
       networkUse,
     };
   }
@@ -195,7 +195,7 @@ export class AttemptRunner {
   /** Makes the output of a runner that was killed before it could save one. */
   private async readLeftBehind(
     id: string,
-    { starting_files }: TrialTerms,
+    { starting_files }: CommonSpec,
     { finalAnswer }: AttemptTrace,
   ): Promise<TrialOutput | null> {
     const files = await this.containers.readChanges(id, starting_files);

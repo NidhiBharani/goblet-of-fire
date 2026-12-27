@@ -244,6 +244,9 @@ model Trial {
   /// Counts the trials of one config version on one task version, from 1.
   index           Int
   state           TrialState     @default(planned)
+  /// `trialTermsSchema` in src/trials/trial.schema.ts. Empty for a trial made before they were kept,
+  /// which runs under the platform defaults.
+  terms           Json?
   /// The policy it ran under. Empty until its first attempt.
   networkPolicy   NetworkPolicy?
   /// The domains it could reach. Empty unless the policy is limited.

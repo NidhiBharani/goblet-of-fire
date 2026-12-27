@@ -86,6 +86,7 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Priced calls': '"cost_usd": 0.2',
     'Missing price': '"cost_usd": 0.1',
     'Long wait': 'sleep 3600',
+    'Short wait': 'sleep 20',
     'Full memory': '/dev/zero | tail',
     'Full disk': '/dev/zero > filler',
     'Planted file and memory': 'planted in the memory',
