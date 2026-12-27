@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Database } from '../database/database.js';
+import { planSchema } from '../experiments/plan.js';
 import { TrialQueue } from '../trials/trial-queue.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { handedOver, unfinished } from '../trials/unfinished.js';
@@ -10,9 +11,10 @@ const LOOK_EVERY_MS = 1_000;
 
 /**
  * Decides which trial of the running experiments starts next, and hands it to the queue only when
- * there is a place for it. What waits, what is going and what has a result it reads from the
- * database each time (ADR-0014), so it remembers nothing and an orchestrator that dies loses
- * nothing. It also completes an experiment once each of its trials has a result.
+ * there is a place for it, on the machine and among the concurrent trials of its experiment. What
+ * waits, what is going and what has a result it reads from the database each time (ADR-0014), so it
+ * remembers nothing and an orchestrator that dies loses nothing. It also completes an experiment once
+ * each of its trials has a result.
  */
 @Injectable()
 export class Dispatcher {
@@ -65,20 +67,27 @@ export class Dispatcher {
   private async fillPlaces(): Promise<void> {
     const running = await this.database.experiment.findMany({
       where: { state: 'running' },
-      select: { id: true },
+      select: { id: true, plan: true },
       orderBy: [{ lockedAt: 'asc' }, { id: 'asc' }],
     });
     if (running.length === 0) return;
     // A trial started from a task's page takes a place too.
     const taken = await this.database.trial.count({ where: handedOver });
     let free = this.orchestrator.concurrentTrials - taken;
-    for (const { id: experimentId } of running) {
+    for (const { id: experimentId, plan } of running) {
       if (free <= 0) return;
+      const going = await this.database.trial.count({
+        where: { AND: [handedOver, { run: { experimentId } }] },
+      });
+      // It is read each time, as it can change while the experiment runs.
+      const { concurrentTrials } = planSchema.parse(plan).execution;
+      const places = Math.min(free, concurrentTrials - going);
+      if (places <= 0) continue;
       const next = await this.database.trial.findMany({
         where: { state: 'planned', run: { experimentId } },
         select: { id: true },
         orderBy: { place: 'asc' },
-        take: free,
+        take: places,
       });
       for (const { id } of next) {
         // In this order: one that is on the queue and still planned is only handed over again.
