@@ -40,3 +40,25 @@ test('a saved link supplied on control replaces the environment for discovery an
     await gateway.close();
   }
 });
+
+test('a platform call on control uses the same link and returns the figures of the model call', async () => {
+  const gateway = await TestGateway.start();
+  try {
+    const request = { messages: [{ role: 'user', content: 'Total?' }] };
+    const call = { model: 'mistral-large-4', request };
+    expect((await gateway.fetch('/platform-calls', { method: 'POST' })).status).toBe(404);
+    const { body } = await gateway.control('POST', '/platform-calls', call);
+    expect(body).toMatchObject({
+      response: { choices: [{ message: { content: 'The total is 42.' } }] },
+      call: {
+        settings_sent: { model: 'mistral-large-4' },
+        real_model: 'mistral-large-4',
+        input_tokens: 1000,
+        output_tokens: 10,
+        ending: 'answered',
+      },
+    });
+  } finally {
+    await gateway.close();
+  }
+});
