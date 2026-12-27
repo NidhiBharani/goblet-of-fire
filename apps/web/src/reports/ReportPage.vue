@@ -56,6 +56,7 @@ const {
 } = useAnswer(() => address.value, experimentSchema);
 const {
   data: report,
+  fresh,
   failure,
   retry,
   refused,
@@ -81,10 +82,11 @@ watch(address, () => {
 watch(version, () => {
   preview.value = false;
 });
+// An earlier read of the draft can lack what was saved since, and saving it again would undo that.
 watch(
-  report,
-  (r) => {
-    if (r?.state === 'draft' && !draft.value) {
+  [report, fresh],
+  ([r, isFresh]) => {
+    if (r?.state === 'draft' && isFresh && !draft.value) {
       const { recommendation, conclusion, notes, chosenTrialIds } = r;
       draft.value = { recommendation, conclusion, notes, chosenTrialIds: [...chosenTrialIds] };
     }
