@@ -252,6 +252,16 @@ test('only people label the calibration set, and only an eligible real model sco
     },
     versionId,
   );
+  const runPath = base + '/runs';
+  const runBefore = z
+    .object({ runs: z.array(z.object({ id: z.string() })) })
+    .parse((await admin.call('GET', runPath)).body).runs[0];
+  const detail = runPath + '/' + (runBefore?.id ?? '');
+  const pinned = (await admin.call('GET', detail)).body;
+  expect(pinned).toMatchObject({ judge: { modelEntryId: id } });
+  expect((await admin.call('GET', runPath)).body).toMatchObject({
+    leftOutTasks: [{ taskId, rescore: true }],
+  });
   const question = await save({ ...content, sessions: [{ prompt: 'Another question' }] }, changed);
   expect(
     (
@@ -261,6 +271,9 @@ test('only people label the calibration set, and only an eligible real model sco
       })
     ).status,
   ).toBe(409);
+  expect((await admin.call('GET', runPath)).body).toMatchObject({
+    leftOutTasks: [{ taskId, why: 'The question changed. Rerun this task.' }],
+  });
   const change = {
     reason: 'Revised scoring',
     judgeModelEntryId: id,
@@ -344,6 +357,7 @@ test('only people label the calibration set, and only an eligible real model sco
   });
   await admin.call('POST', tries, { taskId, reply: '42' });
   expect((await admin.call('GET', path)).body).toMatchObject({ eligible: false });
+  expect((await admin.call('GET', detail)).body).toEqual(pinned);
   const preview = await admin.call('GET', address + '/repeat-preview');
   expect(JSON.stringify(preview.body)).toContain('original judge');
   expect(

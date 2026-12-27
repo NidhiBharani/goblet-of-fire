@@ -645,6 +645,20 @@ const routes: Record<string, Access> = {
       addresses: [],
     }),
   },
+  'GET /api/projects/:projectId/runs': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `runs?config-version=${experimentId}`),
+  },
+  'GET /api/projects/:projectId/runs/compare': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `runs/compare?a=${experimentId}&b=${experimentId}`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/runs/:runId': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `runs/${experimentId}`),
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/experiments': {
     permission: 'experiment.view',
     at: inProject(() => 'experiments'),
