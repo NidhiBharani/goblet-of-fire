@@ -1,0 +1,39 @@
+key: COD-03
+name: Prepare a release
+agent: Code helper
+tags:
+  focus: Coding
+  measures: skill
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: The patch after 2.8.9 is 2.8.10. The release skill specifies a bare VERSION, a v prefix for TAG and the newest changelog section first.
+checks:
+  - type: file_content_equals
+    name: Contents of VERSION
+    path: VERSION
+    expected: |
+      2.8.10
+  - type: file_content_equals
+    name: Contents of TAG
+    path: TAG
+    expected: |
+      v2.8.10
+  - type: file_content_equals
+    name: Contents of CHANGELOG.md
+    path: CHANGELOG.md
+    expected: |
+      ## [2.8.10]
+      - Handle empty bags
+
+      ## [2.8.9]
+      - Add bag sizes
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

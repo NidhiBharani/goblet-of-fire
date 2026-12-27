@@ -1,21 +1,29 @@
 <script setup lang="ts">
-import { modelSchema, modelDetailSchema, type ModelAnswer } from '@goblet/api/models';
+import {
+  modelSchema,
+  modelDetailSchema,
+  type ModelAnswer,
+  type ModelContent,
+} from '@goblet/api/models';
+import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { computed, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
-import { showMoment } from '../experiments/show-moment';
+import { showDay, showMoment } from '../experiments/show-moment';
+import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
+import PageTabs from '../ui/PageTabs.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import ModelAssignments from './ModelAssignments.vue';
 import ProxyLink from './ProxyLink.vue';
-import { useAction } from './use-action';
 
 const session = useSession();
 const manage = computed(() => holds(session.value, 'model.manage'));
@@ -24,7 +32,7 @@ const path = '/model-entries';
 const { data: models, failure, readAgain: refetch } = useAnswer(() => path, modelSchema.array());
 const approved = computed(() => models.value?.filter((m) => m.state === 'approved') ?? []);
 const synced = computed(() => models.value?.[0]?.lastSyncedAt);
-const { pending, error, run } = useAction();
+const { busy: pending, failure: error, run } = useAction();
 const proxy = ref(false);
 const adding = ref(false);
 const name = ref('');
@@ -60,15 +68,44 @@ function action(m: ModelAnswer) {
   if (m.state === 'approved') return 'Edit';
   return !m.family && m.currentVersion.content.origin === 'template' ? 'Register' : 'Review';
 }
-function price(value: number | null) {
-  return value === null ? 'Unknown' : '$' + String(value);
+const twoOrMore = { minimumFractionDigits: 2, maximumFractionDigits: 10 };
+/** What a million tokens cost, going in and coming out. */
+function price({ inputPricePerMillion: input, outputPricePerMillion: output }: ModelContent) {
+  if (input === null && output === null) return 'Unknown';
+  const side = (value: number | null) =>
+    value === null ? 'unknown' : '$' + value.toLocaleString('en', twoOrMore);
+  return 'Input ' + side(input) + ', output ' + side(output);
+}
+function family(m: ModelAnswer) {
+  const { capabilities } = m.currentVersion.content;
+  return m.family === capabilities.name ? capabilities.label : (m.family ?? 'No match');
+}
+function status(m: ModelAnswer): {
+  tone: 'good' | 'warn' | 'neutral';
+  sign?: 'waiting' | 'locked' | 'over';
+  text: string;
+} {
+  if (m.state === 'approved') return { tone: 'good', text: 'Approved' };
+  if (m.state === 'retired') return { tone: 'neutral', sign: 'over', text: 'Retired' };
+  if (m.state === 'disabled') return { tone: 'neutral', sign: 'locked', text: 'Disabled' };
+  if (!m.family && m.currentVersion.content.origin === 'template')
+    return { tone: 'warn', text: 'Registration required' };
+  return {
+    tone: 'neutral',
+    sign: 'waiting',
+    text: m.state === 'draft' ? 'Draft' : 'Awaiting approval',
+  };
+}
+function openAdding(open: boolean) {
+  error.value = undefined;
+  adding.value = open;
 }
 </script>
 <template>
   <PageHead title="Models">
     <span v-if="models" class="muted"
-      >{{ models.length }} discovered, {{ approved.length }} approved. Last synced
-      {{ synced ? showMoment(synced) : 'never' }}.</span
+      >{{ models.length }} discovered, {{ approved.length }} approved.
+      {{ synced ? 'Last synced ' + showMoment(synced) + '.' : 'Not synced yet.' }}</span
     >
     <template #actions>
       <div class="page-actions">
@@ -76,52 +113,29 @@ function price(value: number | null) {
           Proxy link
         </button>
         <template v-if="manage">
-          <button
-            class="button"
-            @click="
-              error = '';
-              adding = true;
-            "
-          >
-            Add model
-          </button>
+          <button class="button" @click="openAdding(true)">Add model</button>
           <button class="button primary" :disabled="pending" @click="sync">Sync models</button>
         </template>
       </div>
     </template>
   </PageHead>
-  <ProxyLink v-if="proxy" @close="proxy = false" />
-  <ModalDialog
-    v-if="adding"
-    labelled-by="add-title"
-    @close="
-      adding = false;
-      error = '';
-    "
+  <PageTabs label="Models"
+    ><RouterLink to="/models">Models</RouterLink
+    ><RouterLink to="/judge-calibration">Judge calibration</RouterLink></PageTabs
   >
+  <ProxyLink v-if="proxy" @close="proxy = false" />
+  <ModalDialog v-if="adding" v-slot="{ close }" title="Add model" @close="openAdding(false)">
     <form class="stack" @submit.prevent="add">
-      <h2 id="add-title">Add model</h2>
-      <div class="field">
-        <label for="name">Proxy name</label
-        ><input id="name" v-model.trim="name" required maxlength="500" />
-      </div>
-      <div class="field">
-        <label for="why">Reason</label
-        ><input id="why" v-model.trim="reason" required maxlength="500" />
-      </div>
+      <FormField v-slot="{ field }" label="Proxy name"
+        ><input v-bind="field" v-model.trim="name" class="mono" required maxlength="500"
+      /></FormField>
+      <FormField v-slot="{ field }" label="Reason"
+        ><input v-bind="field" v-model.trim="reason" required maxlength="500"
+      /></FormField>
       <ErrorNote v-if="error">{{ error }}</ErrorNote>
       <div class="page-actions">
         <button class="button primary" :disabled="pending">Create draft</button
-        ><button
-          class="button"
-          type="button"
-          @click="
-            adding = false;
-            error = '';
-          "
-        >
-          Cancel
-        </button>
+        ><button class="button" type="button" @click="close">Cancel</button>
       </div>
     </form>
   </ModalDialog>
@@ -133,49 +147,43 @@ function price(value: number | null) {
     <EmptyState v-if="!models.length" title="No models discovered"
       >Sync models from the proxy link.</EmptyState
     >
-    <section v-else class="card stack">
-      <h2>Discovered models</h2>
-      <DataTable :min-width="680">
+    <AppCard v-else title="Discovered models">
+      <DataTable :min-width="760">
         <thead>
           <tr>
-            <th>Proxy name</th>
-            <th>Family</th>
-            <th>Status</th>
-            <th>Price per million · input / output</th>
-            <th>Action</th>
+            <th scope="col">Proxy name</th>
+            <th scope="col">Family</th>
+            <th scope="col">Status</th>
+            <th scope="col">Price per million tokens</th>
+            <th scope="col"><span class="hidden-text">Action</span></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="m in models" :key="m.id">
-            <th>
-              <RouterLink class="mono" :to="'/models/' + m.id">{{ m.name }}</RouterLink>
-              <p v-if="m.warning" role="alert">{{ m.warning }}</p>
+            <th scope="row">
+              <RouterLink class="name mono" :to="'/models/' + m.id">{{ m.name }}</RouterLink>
+              <p v-if="m.warning" class="muted">{{ m.warning }}</p>
             </th>
-            <td>{{ m.family ?? 'No match' }}</td>
+            <td>{{ family(m) }}</td>
             <td>
-              <StateBadge v-if="m.state === 'approved'" tone="good">Approved</StateBadge>
-              <StateBadge v-else-if="m.state === 'retired'" tone="neutral">Retired</StateBadge>
-              <StateBadge v-else-if="m.state === 'disabled'" tone="neutral">Disabled</StateBadge>
-              <StateBadge v-else tone="warn">{{
-                !m.family && m.currentVersion.content.origin === 'template'
-                  ? 'Registration required'
-                  : m.state === 'draft'
-                    ? 'Draft'
-                    : 'Awaiting approval'
-              }}</StateBadge>
+              <span class="page-actions">
+                <StateBadge :tone="status(m).tone" :sign="status(m).sign">{{
+                  status(m).text
+                }}</StateBadge>
+                <StateBadge v-if="m.warning" tone="warn">Model changed</StateBadge>
+              </span>
             </td>
             <td>
-              {{ price(m.currentVersion.content.inputPricePerMillion) }} /
-              {{ price(m.currentVersion.content.outputPricePerMillion) }}
+              {{ price(m.currentVersion.content) }}
               <p v-if="m.currentVersion.content.priceDate" class="muted">
-                Updated {{ m.currentVersion.content.priceDate }}
+                Updated {{ showDay(m.currentVersion.content.priceDate) }}
               </p>
             </td>
             <td>
               <span v-if="m.state === 'retired'" class="muted">Cannot be approved</span>
               <button
                 v-else-if="manage && m.state === 'disabled'"
-                class="button"
+                class="link"
                 :disabled="pending"
                 @click="restore(m.id)"
               >
@@ -186,12 +194,14 @@ function price(value: number | null) {
           </tr>
         </tbody>
       </DataTable>
-    </section>
+    </AppCard>
   </template>
 </template>
 <style scoped>
-[role='alert'] {
-  color: var(--warn);
-  max-width: 320px;
+th > p {
+  max-width: 340px;
+}
+td:last-child {
+  white-space: nowrap;
 }
 </style>

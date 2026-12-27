@@ -1,0 +1,2 @@
+A1 Departure was 08:40 UTC.
+A2 Capacity was 70 seats.

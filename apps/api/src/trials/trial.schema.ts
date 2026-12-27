@@ -52,6 +52,7 @@ export type TrialResult = z.infer<typeof trialResultSchema>;
 
 /** What one trial may use. It is saved with the trial when it is made, and never changes. */
 export const trialTermsSchema = z.object({
+  memoryPilot: z.literal(true).optional(),
   /** Waiting on a rate limit does not count. */
   timeLimitMinutes: z.number().positive(),
   processors: z.number().positive(),
@@ -148,7 +149,10 @@ const checkResultSchema = z
   });
 
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
+import { labelSchema as reviewLabelSchema } from '../reviews/label.schema.js';
 export const trialSchema = z.object({
+  review: reviewLabelSchema,
+  pilot: z.boolean(),
   modelEntryVersionId: z.string().nullable(),
   adapterEntryId: z.string().nullable(),
   pairEntryId: z.string().nullable(),
@@ -182,6 +186,7 @@ export const trialSchema = z.object({
     z.object({ id: z.string(), hypothesis: z.string(), startedById: z.string(), at: z.string() }),
   ),
   leftOut: leftOutSchema,
+  memoryUnavailable: z.string().nullable(),
   settings: configSettingsSchema,
   grading: z.object({
     checks: z.array(checkResultSchema),

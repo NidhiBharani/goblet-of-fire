@@ -70,6 +70,11 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   await expect(dialog.getByRole('option').filter({ hasText: 'reviewer@test.example' })).toHaveCount(
     0,
   );
+  const author = dialog.getByRole('option').filter({ hasText: 'author@test.example' });
+  await dialog.getByLabel('Recipient').selectOption((await author.getAttribute('value')) ?? '');
+  await dialog.getByLabel('Message').fill('Please check the answer.');
+  await dialog.getByRole('button', { name: 'Send email' }).click();
+  await expect(dialog).toContainText('Email sent.');
   await page.keyboard.press('Escape');
 
   await expect(navigation.getByRole('link', { name: 'Setup' })).toBeHidden();

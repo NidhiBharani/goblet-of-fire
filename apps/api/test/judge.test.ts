@@ -1,3 +1,4 @@
+import { replayExport } from './replay-export.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { parseComparisonResult } from '@goblet/contracts';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
@@ -54,7 +55,7 @@ test('only people label the calibration set, and only an eligible real model sco
   const task = base + '/tasks/' + taskId;
   const content = {
     sessions: [{ prompt: 'Compute 40 + 2. [canned-model: judge-total]' }],
-    criteria: [{ id: 'sum', text: 'Gives 42' }],
+    criteria: [{ id: 'sum', text: 'Gives 42', passExample: 'private-example-42' }],
     answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
   };
   async function save(input: unknown, basedOnVersionId: string | null) {
@@ -224,6 +225,42 @@ test('only people label the calibration set, and only an eligible real model sco
       )
       .parse((await platform.admin.call('GET', versions)).body);
   const initial = await read();
+  for (const format of ['json', 'csv']) {
+    const file = (await admin.call('GET', address + '/export?format=' + format)).body;
+    const contents = JSON.stringify(file);
+    for (const hidden of [
+      'private-example-42',
+      'goodReplies',
+      'badReplies',
+      'finalAnswer',
+      'test_files',
+      'password',
+      'apiKey',
+      'passExample',
+      'failExample',
+    ])
+      expect(contents).not.toContain(hidden);
+    if (format === 'json') {
+      const rows = z
+        .object({ trials: z.array(z.object({ judgeCostUsd: z.number().nullable() })) })
+        .parse(file);
+      expect(rows.trials.some((t) => (t.judgeCostUsd ?? 0) > 0)).toBe(true);
+    }
+  }
+  const reportPath = address + '/report';
+  const chosenTrialIds = initial[0]?.scores.slice(0, 2).map((s) => s.trialId);
+  await admin.call('PUT', reportPath, {
+    chosenTrialIds,
+    notes: '',
+    recommendation: 'Collect more data',
+    conclusion: 'Too few tasks',
+  });
+  const published = (await admin.call('POST', reportPath + '/publish')).body;
+  const limits = z
+    .object({ limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })) })
+    .parse(published).limitations;
+  for (const code of ['judge_family_under_test', 'trials_not_scored'])
+    expect(limits).toContainEqual({ code, limits: true });
   const fault = initial[0]?.scores.find((s) => s.ending === 'not_scored_judge_fault');
   expect(fault?.score).toBeNull();
   const evidence = await platform.readTrial(fault?.trialId ?? '');
@@ -266,6 +303,16 @@ test('only people label the calibration set, and only an eligible real model sco
     },
     versionId,
   );
+  const runPath = base + '/runs';
+  const runBefore = z
+    .object({ runs: z.array(z.object({ id: z.string() })) })
+    .parse((await admin.call('GET', runPath)).body).runs[0];
+  const detail = runPath + '/' + (runBefore?.id ?? '');
+  const pinned = (await admin.call('GET', detail)).body;
+  expect(pinned).toMatchObject({ judge: { modelEntryId: id } });
+  expect((await admin.call('GET', runPath)).body).toMatchObject({
+    leftOutTasks: [{ taskId, rescore: true }],
+  });
   const question = await save({ ...content, sessions: [{ prompt: 'Another question' }] }, changed);
   expect(
     (
@@ -275,6 +322,9 @@ test('only people label the calibration set, and only an eligible real model sco
       })
     ).status,
   ).toBe(409);
+  expect((await admin.call('GET', runPath)).body).toMatchObject({
+    leftOutTasks: [{ taskId, why: 'The question changed. Rerun this task.' }],
+  });
   const change = {
     reason: 'Revised scoring',
     judgeModelEntryId: id,
@@ -304,6 +354,16 @@ test('only people label the calibration set, and only an eligible real model sco
     excluded: change.excluded,
     revised: { ...z.record(z.string(), z.unknown()).parse(after[1]?.results) },
   });
+  for (const [number, count] of [
+    [1, 4],
+    [2, 2],
+  ] as const) {
+    const listed = await admin.call(
+      'GET',
+      address + '/trials?scoring=recorded&scoreVersion=' + String(number),
+    );
+    expect(listed.body).toHaveLength(count);
+  }
   const experimentId = address.split('/').at(-1);
   const list = z
     .array(z.object({ id: z.string(), mainTasks: z.number(), scoreVersion: z.number().optional() }))
@@ -352,6 +412,54 @@ test('only people label the calibration set, and only an eligible real model sco
       });
     }
   }
+  const exported = (await admin.call('GET', address + '/export?format=json')).body;
+  expect(exported).toMatchObject({
+    scoreVersion: 2,
+    excluded: change.excluded,
+    changes: change.changes,
+    ...z.record(z.string(), z.unknown()).parse(after[1]?.results),
+  });
+  const file = await replayExport(exported);
+  expect(file.trials).toHaveLength(4);
+  expect(file.trials.filter((t) => t.compared === null)).toHaveLength(2);
+  const csv = z.string().parse((await admin.call('GET', address + '/export?format=csv')).body);
+  expect(csv).toContain('scoreVersion,excluded');
+  expect(csv).toContain(',2,true,');
+  expect(csv).toContain(',2,false,');
+  const historyRows = z.object({
+    runs: z.array(
+      z.object({
+        id: z.string(),
+        role: z.string(),
+        scoreVersion: z.number(),
+        recorded: z.unknown(),
+      }),
+    ),
+    leftOutTasks: z.array(z.object({ taskId: z.string() })),
+  });
+  for (const [scoring, number, forms] of [
+    ['current', 2, after[1]?.results],
+    ['original', 1, worked],
+  ] as const) {
+    for (const choice of ['counted-as-failures', 'left-out']) {
+      const form = choice === 'left-out' ? 'leftOut' : 'countedAsFailures';
+      const [recorded] = parseComparisonResult(
+        z.record(z.string(), z.unknown()).parse(forms)[form],
+      ).comparisons;
+      if (!recorded) throw new Error('Missing planned comparison');
+      const query = 'scoring=' + scoring + '&awaiting-diagnosis=' + choice;
+      const rows = historyRows.parse((await admin.call('GET', runPath + '?' + query)).body);
+      const a = rows.runs.find((r) => r.role === 'baseline'),
+        b = rows.runs.find((r) => r.role === 'compared');
+      if (!a || !b) throw new Error('Missing runs');
+      expect(b.scoreVersion).toBe(number);
+      expect(b.recorded).toEqual(recorded);
+      expect(rows.leftOutTasks.some((t) => t.taskId === order?.taskId)).toBe(number === 2);
+      expect(
+        (await admin.call('GET', runPath + '/compare?a=' + a.id + '&b=' + b.id + '&' + query)).body,
+      ).toMatchObject({ planned: true, verdict: recorded.verdict, b: { recorded } });
+    }
+  }
   await checkCoverage(2, after[1]?.results);
   const other = judges.find((m) => m.modelEntryId !== id)?.modelEntryId ?? '';
   expect(await choose(other, 'Try another')).toBe(200);
@@ -398,6 +506,7 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('GET', address + '/repeat-preview')).body).toMatchObject({
     plan: { analysis: { judgeModelEntryId: id, rubricPassMark: 70 } },
   });
+  expect((await admin.call('GET', reportPath + '/versions/1')).body).toEqual(published);
   const graded = after[1]?.scores.find((s) => s.ending === 'failed_wrong_result');
   const updated = await platform.readTrial(graded?.trialId ?? '');
   expect(updated.grade?.test_runs[0]?.failed).toBe(1);
@@ -413,6 +522,7 @@ test('only people label the calibration set, and only an eligible real model sco
   });
   await admin.call('POST', tries, { taskId, reply: '42' });
   expect((await admin.call('GET', path)).body).toMatchObject({ eligible: false });
+  expect((await admin.call('GET', detail)).body).toEqual(pinned);
   const preview = await admin.call('GET', address + '/repeat-preview');
   expect(JSON.stringify(preview.body)).toContain('original judge');
   expect(
