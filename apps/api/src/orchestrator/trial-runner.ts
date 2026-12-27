@@ -18,6 +18,7 @@ import { mayStart, mayTryAgain } from '../experiments/may-run.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 import { noteAttempt } from './proxy-outage.js';
 import { limitsUnder } from './attempt-limits.js';
+import { unfinishedChat } from './chat-worker.js';
 import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
 import type { Reach } from './egress-proxy.js';
 import { TrialContainers } from './trial-containers.js';
@@ -82,7 +83,7 @@ export class TrialRunner {
         select: { id: true },
       });
       const chats = await this.database.chat.findMany({
-        where: { id: { in: left }, state: { not: 'ended' } },
+        where: { id: { in: left }, ...unfinishedChat },
         select: { id: true },
       });
       const keep = new Set([...inUse, ...chats].map(({ id }) => id));

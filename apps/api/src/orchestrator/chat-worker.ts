@@ -16,6 +16,13 @@ import { ModelGateway } from './model-gateway.js';
 import { GATEWAY_ADDRESS, TrialContainers } from './trial-containers.js';
 
 type Config = z.infer<typeof snapshot>;
+// An ended chat still owns its gateway record until the worker accounts for its last reply.
+export const unfinishedChat = {
+  OR: [
+    { state: { not: 'ended' } },
+    { sessions: { some: { replies: { some: { seconds: null, failed: false } } } } },
+  ],
+};
 const ended = { state: 'ended', reason: 'Reply failed' };
 @Injectable()
 export class ChatWorker implements OnApplicationBootstrap {
