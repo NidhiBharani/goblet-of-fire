@@ -82,6 +82,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   } finally {
     compose('unpause', 'orchestrator');
   }
+  await page.goto(address + '/results');
   await waitForVerdict(page);
 
   const comparison = page.getByRole('group', { name: 'Compared config' }).getByRole('button');
@@ -663,7 +664,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'The second model passes more often.',
   );
   await expect(region(page, 'Hypothesis and setup')).toContainText('30 trials');
-  await expect(region(page, 'Results')).toContainText('+100 points');
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
+    '+100 points',
+  );
   await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
@@ -772,7 +775,8 @@ test('an engineer compares runs, publishes evidence and shares that version with
   );
   await expect(page.getByRole('link', { name: /in chat and make live/ })).toHaveCount(0);
   await page.goto(url.pathname + url.search);
-  await region(page, 'Results')
+  await page
+    .getByRole('region', { name: 'Results', exact: true })
     .getByRole('link', { name: /\+100 points/ })
     .first()
     .click();
