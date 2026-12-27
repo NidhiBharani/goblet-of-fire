@@ -9,6 +9,15 @@ How work moves in this repo. It follows Matt Pocock's skills in `.claude/skills`
 5. **Review.** A Fable agent reviews every ticket with the `code-review` skill (Standards and Spec, reported separately) before it merges into `build/v1`, and again over the whole milestone.
 6. **Merge to main.** Only the repository owner merges `build/v1` into `main`.
 
+### Schedule from 2026-12-27
+
+The owner set a 24-hour limit for milestones 2 to 8. It changes steps 3 to 5 for the rest of the build:
+
+- Work is cut into chunks of related features, not vertical slices. A backend chunk covers the data, the API and the services, tested at their seams. The frontend chunk that follows it covers its screens and their browser flows. Each chunk is one issue, or takes over existing ones.
+- Backend chunks go first, several at once. A frontend chunk starts when the backend chunks it needs are merged. The features marked Should come after the rest.
+- One Fable agent reviews each chunk on both axes, Standards and Spec, and reports them separately. The whole milestone is still reviewed at its end.
+- Finished chunks merge in batches. Every check runs on the merged result before it is pushed.
+
 ## Milestones
 
 1. One trial end to end.
