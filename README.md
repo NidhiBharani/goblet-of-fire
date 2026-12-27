@@ -12,7 +12,7 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
-- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. It also sets the tasks used, the trials per task and how the results will be analysed, for that experiment only: each value says where it comes from and can be reset, and what is looser than the default is listed as a limitation.
+- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Its Sample size card says how many main tasks it takes to tell two pass rates apart, and keeps the chosen trials per task with the reason. The Settings tab changes the harness build, the model or a setting of a config in the plan; saving the draft makes that the config's next version, with a reason. It also sets the tasks used, the trials per task, how the trials run (concurrent trials, retries after platform faults, time limit, container size and outside addresses) and how the results will be analysed, for that experiment only: each value says where it comes from and can be reset, a value over an experiment limit is refused with the limit and who set it, and what is looser than the default is listed as a limitation.
 - Its owner or an admin locks a ready plan and runs it. Every config then runs every task the same number of times, several trials at once, in a shuffled order that mixes the configs. The Run tab shows when the plan was locked and how many trials are finished, running, waiting and not scored. The experiment is Completed when every trial has a result.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
@@ -103,7 +103,9 @@ Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/
 
 `POST /api/projects/:projectId/experiments/:experimentId/start` locks the plan of a draft and starts its run. It writes one run per config version, numbered within the project, and every trial with its place in the run order, and then the plan takes no more changes. The order goes in rounds: a round holds one trial of every config for the same task and trial number. `apps/api/src/experiments/run-order.ts` shuffles the rounds and the configs within each by the seed, which is stored; sending `{ "seed": ... }` along uses that seed again. A plan that is not ready is refused with the readiness list, and so is one of more than 20,000 trials.
 
-The database holds the order and what has finished; the queue is only the hand-off (ADR-0014). `apps/api/src/orchestrator/dispatcher.ts` puts the next trial on the queue when one of the `CONCURRENT_TRIALS` places is free, and completes an experiment when each of its trials has a result. A trial started from a task's page takes a place too, but belongs to no run.
+`apps/api/src/experiments/over-limits.ts` says which values of a plan are over an experiment limit. A new value over one is not saved. When an admin lowers a limit, the drafts above it are marked in the list and on their plan and cannot start until the value is changed; a running experiment keeps what it was locked with. Once the run has started, only its concurrent trials change, with `PUT /api/projects/:projectId/experiments/:experimentId/concurrent-trials`.
+
+The database holds the order and what has finished; the queue is only the hand-off (ADR-0014). `apps/api/src/orchestrator/dispatcher.ts` puts the next trial on the queue when one of the `CONCURRENT_TRIALS` places is free and the experiment has fewer trials going than its own concurrent trials, and completes an experiment when each of its trials has a result. A trial started from a task's page takes a place too, but belongs to no run.
 
 `GET /api/projects/:projectId/experiments/:experimentId` has the lock and the four counts, and `.../trials` every trial in the run order, with its state and when its first attempt started. Neither says how many trials passed.
 
@@ -115,7 +117,7 @@ The orchestrator (`apps/api/src/orchestrator`) takes trials from the queue and i
 - a token at the model gateway;
 - a container with limits on processors, memory, disk, processes and time, no capabilities and a read-only root. It can write only to the workspace and the harness home.
 
-The time limit, the processors, the memory, the disk and the number of retries are the trial's terms. They are saved with the trial when it is made, its page shows them, and the orchestrator reads them from there. A trial gets the platform defaults, which `.env.example` has. A trial made before terms were kept has none: its page shows none, and if it still has to run it runs under the defaults of that moment.
+The time limit, the processors, the memory, the disk and the number of retries are the trial's terms. They are saved with the trial when it is made, its page shows them, and the orchestrator reads them from there. A trial of an experiment gets the execution settings of its locked plan, and one started from a task's page the platform defaults, which `.env.example` has. A trial made before terms were kept has none: its page shows none, and if it still has to run it runs under the defaults of that moment.
 
 When the container has ended, its trace and output are saved. A runner that was killed saved no output, so the orchestrator then takes the changed files from the workspace, and the final answer from the trace. After that the container, the token, the rule at the egress proxy and the network are removed. What a failed removal leaves is removed before the next trial and at the next start.
 
@@ -153,7 +155,7 @@ docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs 
 
 ### Network policies
 
-A trial runs under the network policy its task version states (ADR-0007). The trial shows the policy, and under Limited the domains. A result under Limited or Internet is less repeatable.
+A trial runs under the network policy its task version states (ADR-0007). The trial shows the policy, and under Limited the domains. In an experiment a Limited task reaches only those of its domains that are in the experiment's outside addresses, which come from the admin's list and start empty: a plan with a task that needs another domain cannot start. A result under Limited or Internet is less repeatable.
 
 | Policy | What the container reaches |
 | ------ | -------------------------- |

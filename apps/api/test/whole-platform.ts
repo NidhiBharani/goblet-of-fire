@@ -5,6 +5,10 @@ import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { Database } from '../src/database/database.js';
+import {
+  limitsInForceSchema,
+  type ExperimentLimits,
+} from '../src/experiment-limits/experiment-limits.schema.js';
 import { readSettingsOrExit } from '../src/settings.js';
 import { createTask, type NewTaskContent } from '../src/tasks/task-content.js';
 import { taskVersionSchema } from '../src/tasks/task.schema.js';
@@ -283,6 +287,14 @@ export class WholePlatform {
       ]),
     );
     await this.compose('run', '--rm', '--no-deps', 'migrate');
+  }
+
+  /** Puts experiment limits in force that differ from those now only in what is given. */
+  async setLimits(changes: Partial<ExperimentLimits>): Promise<void> {
+    const address = '/api/experiment-limits';
+    const { limits } = limitsInForceSchema.parse((await this.admin.call('GET', address)).body);
+    const { status, body } = await this.admin.call('POST', address, { ...limits, ...changes });
+    if (status !== 201) throw new Error(`Not saved: ${JSON.stringify(body)}`);
   }
 
   async readTask(name: string) {

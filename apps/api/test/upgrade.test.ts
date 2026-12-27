@@ -80,7 +80,9 @@ test.each([
     };
 
     expect(await read('agents')).toEqual([{ ...agent, taskCount: 1 }]);
-    expect(await read('tasks')).toEqual([{ ...task, checkTypes: ['final_answer_matches'] }]);
+    expect(await read('tasks')).toEqual([
+      { ...task, checkTypes: ['final_answer_matches'], allowedDomains: [] },
+    ]);
     expect(await read(`task-versions/${taskVersionId}`)).toEqual({
       ...task,
       note: 'Made by setup',

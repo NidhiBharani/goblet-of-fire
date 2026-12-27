@@ -6,6 +6,7 @@ import {
   modelEntryListSchema,
 } from '@goblet/api/config';
 import { experimentSchema } from '@goblet/api/experiment';
+import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import { reviewPlan } from '@goblet/api/plan-review';
 import type { Permission } from '@goblet/api/permissions';
 import { taskListSchema } from '@goblet/api/task';
@@ -46,6 +47,11 @@ const { data: modelEntries, failure: noModels } = useAnswer(
 );
 const { data: agents, failure: noAgents } = useAnswer(() => inProject('agents'), agentListSchema);
 const { data: tasks, failure: noTasks } = useAnswer(() => inProject('tasks'), taskListSchema);
+const {
+  data: limits,
+  failure: noLimits,
+  readAgain: readLimitsAgain,
+} = useAnswer(() => '/experiment-limits', limitsInForceSchema);
 
 watch(
   experiment,
@@ -67,13 +73,21 @@ const mayChange = computed(
 const mayStart = computed(() => isDraft.value && holdsAll('experiment.run', 'experiment.control'));
 
 const parts = computed(() =>
-  configVersions.value && harnessBuilds.value && modelEntries.value && agents.value && tasks.value
+  experiment.value &&
+  configVersions.value &&
+  harnessBuilds.value &&
+  modelEntries.value &&
+  agents.value &&
+  tasks.value &&
+  limits.value
     ? {
         configVersions: configVersions.value,
         harnessBuilds: harnessBuilds.value,
         modelEntries: modelEntries.value,
         agents: agents.value,
         tasks: tasks.value,
+        limits: limits.value,
+        executionDefaults: experiment.value.executionDefaults,
       }
     : undefined,
 );
@@ -83,7 +97,12 @@ const changedVersions = computed(() =>
 );
 const review = computed(() =>
   draft.value && parts.value
-    ? reviewPlan(draft.value.plan, { ...parts.value, configVersions: changedVersions.value })
+    ? reviewPlan(draft.value.plan, {
+        ...parts.value,
+        configVersions: changedVersions.value,
+        // A new limit never touches a locked plan.
+        limits: isDraft.value ? parts.value.limits : null,
+      })
     : undefined,
 );
 
@@ -124,13 +143,15 @@ async function attempt(action: () => Promise<void>): Promise<void> {
     await action();
   } catch (error) {
     refusal.value = reasonOf(error);
+    // An admin may have changed a limit since the page was opened.
+    await readLimitsAgain();
   } finally {
     busy.value = false;
   }
 }
 
 const problem = computed(() =>
-  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks]
+  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits]
     .map(({ value }) => value)
     .find((reason) => reason !== undefined),
 );

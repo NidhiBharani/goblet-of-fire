@@ -3,7 +3,7 @@ import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { networkPolicyNames } from '../tasks/task.schema.js';
-import { reasonToRefuseAddress, tidyAddress } from './addresses.js';
+import { reasonToRefuseAddress } from './addresses.js';
 import {
   experimentLimitsSchema,
   limitNames,
@@ -13,6 +13,7 @@ import {
   type LimitName,
   type LimitsInForce,
 } from './experiment-limits.schema.js';
+import { tidyAddresses } from './tidy-address.js';
 
 const withSaver = { savedBy: { select: { name: true } } } as const;
 type Version = Prisma.ExperimentLimitsVersionGetPayload<{ include: typeof withSaver }>;
@@ -74,8 +75,7 @@ export class ExperimentLimitsStore {
         `The list of addresses must be empty: the widest network policy this platform allows is ${networkPolicyNames[widest]}.`,
       );
     }
-    const addresses = [...new Set(asked.addresses.map(tidyAddress))].sort();
-    const limits = { ...asked, addresses };
+    const limits = { ...asked, addresses: tidyAddresses(asked.addresses) };
     return this.database.$transaction(async (transaction) => {
       // Saves take turns, so no two get the same number.
       await transaction.$executeRaw`
@@ -88,18 +88,6 @@ export class ExperimentLimitsStore {
       return this.read(transaction);
     });
   }
-}
-
-/** Why an experiment may not use this much, with the limit and who set it. */
-export function reasonOverLimit(
-  { limits, lastSet }: LimitsInForce,
-  limit: (typeof numberLimits)[number],
-  asked: number,
-): string | undefined {
-  if (asked <= limits[limit]) return undefined;
-  const shown = (value: number) => value.toLocaleString('en');
-  const setBy = lastSet[limit].by ?? 'the platform';
-  return `${limitNames[limit]}: ${shown(asked)} asked for, at most ${shown(limits[limit])}, set by ${setBy}.`;
 }
 
 function reasonsToRefuse(limits: ExperimentLimits): string[] {
