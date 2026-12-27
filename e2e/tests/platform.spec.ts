@@ -180,6 +180,16 @@ test('archiving the open project never points its settings at another project', 
 }) => {
   await signIn(page, 'admin');
   await link(page, 'Project settings').click();
+  const demoName = page.getByRole('rowheader').filter({ hasText: 'Demo recorded' });
+  await expect(demoName.getByText('Demo', { exact: true })).toBeVisible();
+  expect(
+    await demoName.evaluate((cell) => {
+      const link = cell.querySelector('a');
+      const name = link?.getBoundingClientRect();
+      const badge = link?.nextElementSibling?.getBoundingClientRect();
+      return !!name && !!badge && (badge.left > name.right || badge.top > name.bottom);
+    }),
+  ).toBe(true);
   await button(page, 'New project').click();
   await page.getByLabel('Project name').fill('Archive from here');
   await button(page, 'Create project').click();
