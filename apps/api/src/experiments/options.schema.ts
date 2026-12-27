@@ -61,3 +61,13 @@ export const projectBudgetSchema = z.object({
   byPurpose: z.array(z.object({ purpose: z.string(), ...spend })),
 });
 export type Budget = z.infer<typeof projectBudgetSchema>;
+
+export const followUpSchema = z.strictObject({ gapPoints: z.number().positive().max(100) });
+export type FollowUp = z.infer<typeof followUpSchema>;
+export const followUpAnswerSchema = z.object({
+  id,
+  missingTasks: z.number(),
+  atLeast: z.boolean(),
+  trialsPerMainTask: z.number(),
+});
+export type FollowUpAnswer = z.infer<typeof followUpAnswerSchema>;

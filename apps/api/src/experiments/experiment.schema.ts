@@ -175,6 +175,14 @@ const lockSchema = z.object({
 
 /** What the routes of one experiment answer. No part of it says how many trials passed. */
 export const experimentSchema = experimentSummarySchema.extend({
+  follows: z.object({ id: z.string(), name: z.string() }).nullable(),
+  earlierExperiments: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      verdicts: experimentListSchema.element.shape.verdicts,
+    }),
+  ),
   taskSetVersion: z
     .object({
       id: z.string(),

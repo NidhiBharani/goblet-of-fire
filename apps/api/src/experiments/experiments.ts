@@ -1,3 +1,4 @@
+import { earlierExperiments } from './follow-up.js';
 import { checkCap } from './project-budget.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
@@ -364,6 +365,8 @@ export class Experiments {
               orderBy: { createdAt: 'asc' },
             },
             copiedFrom: { select: { id: true, name: true } },
+            followsId: true,
+            follows: { select: { id: true, name: true } },
             concurrentTrials: true,
             pauseReason: true,
             spendingCap: true,
@@ -390,6 +393,7 @@ export class Experiments {
           pauseReason,
           spendingCap,
           estimate: original,
+          followsId,
           ...rest
         } = experiment;
         const plan = this.readPlan(experiment.plan);
@@ -440,6 +444,7 @@ export class Experiments {
           ...rest,
           plan,
           taskSetVersion,
+          earlierExperiments: await earlierExperiments(transaction, projectId, followsId),
           review: reviewPlan(plan, parts),
           executionDefaults: this.executionDefaults,
           estimate,
