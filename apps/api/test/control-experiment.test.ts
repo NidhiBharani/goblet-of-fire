@@ -142,6 +142,7 @@ const controls = [
   ['POST', 'pause', undefined, 'paused'],
   ['POST', 'resume', undefined, 'resumed'],
   ['POST', 'cancel', undefined, 'cancelled'],
+  ['PUT', 'spending-cap', { unit: 'tokens', amount: 2_000_000 }, 'changed'],
   ['PUT', 'concurrent-trials', { concurrentTrials: 3 }, 'changed'],
 ] as const;
 
@@ -188,4 +189,28 @@ test('a control that the state does not allow is refused with the reason', async
   await refuse(running, 'is running', ['resume']);
   await refuse(paused, 'is paused', ['pause']);
   await refuse(cancelled, 'was cancelled', all);
+});
+
+test('only a higher cap in the same unit is accepted and raising it preserves a manual pause', async () => {
+  const address = await startExperiment();
+  const change = async (who: Visitor, amount: number, unit = 'tokens') =>
+    who.call('PUT', address + '/spending-cap', { unit, amount });
+  await engineer.call('POST', address + '/pause');
+  expect((await change(engineer, 900000)).status).toBe(409);
+  expect((await change(admin, 2000000, 'usd')).status).toBe(409);
+  expect(await change(admin, 2000000)).toMatchObject({
+    status: 200,
+    body: {
+      state: 'paused',
+      budget: { cap: { unit: 'tokens', amount: 2000000 }, tokens: 0, costUsd: 0, shareUsed: 0 },
+      plan: { execution: { spendingCap: { unit: 'tokens', amount: 1000000 } } },
+    },
+  });
+  expect((await readEvents(address)).at(-1)).toMatchObject({
+    type: 'spending_cap_changed',
+    by: 'Mara',
+    from: { unit: 'tokens', amount: 1000000 },
+    to: { unit: 'tokens', amount: 2000000 },
+  });
+  expect((await change(engineer, 3000000)).status).toBe(200);
 });
