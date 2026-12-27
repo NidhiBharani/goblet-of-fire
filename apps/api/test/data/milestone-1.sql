@@ -22,3 +22,9 @@ INSERT INTO "Attempt" (id,"trialId",number,state,ending)
 VALUES (gen_random_uuid(),'00000000-0000-4000-8000-000000000074',1,'graded','passed');
 INSERT INTO "CheckResult" VALUES ('00000000-0000-4000-8000-000000000074',1,
 '{"name":"Total stated","looked_at":"The final answer","expected":"42","found":"42","outcome":"passed","message":"Matches."}');
+
+INSERT INTO "Trial" (id,"projectId","configVersionId","taskVersionId",index,state,"createdById")
+SELECT '00000000-0000-4000-8000-000000000075',"projectId","configVersionId","taskVersionId",2,'fault',"createdById"
+FROM "Trial" WHERE id='00000000-0000-4000-8000-000000000074';
+INSERT INTO "Attempt" (id,"trialId",number,state,ending)
+VALUES (gen_random_uuid(),'00000000-0000-4000-8000-000000000075',1,'fault','failed_harness_crash');

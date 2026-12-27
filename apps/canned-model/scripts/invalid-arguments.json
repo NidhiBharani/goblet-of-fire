@@ -1,0 +1,9 @@
+{
+  "replies": [
+    {
+      "tool_calls": [{ "name": "read", "arguments": { "path": false } }],
+      "usage": { "prompt_tokens": 100, "completion_tokens": 10 }
+    },
+    { "text": "Unable to read", "usage": { "prompt_tokens": 120, "completion_tokens": 10 } }
+  ]
+}
