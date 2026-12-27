@@ -225,7 +225,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   page,
 }) => {
   await openExperiments(page);
-  // Everything at its default, with the one task of its agent.
+  // Everything at its default but the spending cap, with the one task of its agent.
   const { address, baselineId, comparedId } = await startExperiment(page, 'Defaults', {
     main: ['Order total'],
   });
@@ -237,7 +237,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await expect(verdict).toContainText('Only 1 main task was compared, and a verdict needs 10.');
   await expect(verdict).toContainText('Compare at least 10 main tasks.');
   await expect(region(page, 'Analysis conditions')).toContainText(
-    'This experiment ran on the defaults.',
+    /Changed from the defaults\s*Spending cap\s*1,000,000 tokens, default None\s*Scoring/,
   );
   await expect(filter(page)).toHaveText('Awaiting diagnosis: none');
   await expect(filter(page).getByRole('button')).toHaveCount(0);
@@ -878,6 +878,8 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
     timeout: 240000,
   });
   await tabs.getByRole('link', { name: 'Results' }).click();
+  // A reload before the page has changed would load the Run tab again.
+  await expect(page).toHaveURL(/\/results$/);
   await waitForVerdict(page);
   await expect(region(page, 'Verdict')).toContainText('Inconclusive');
   await expect(region(page, 'Follow-up experiment')).toContainText('No gap was observed');
