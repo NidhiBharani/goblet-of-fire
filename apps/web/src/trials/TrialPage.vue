@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -90,8 +91,8 @@ const figures = computed(() => {
       <span v-if="trace.length > 0" class="muted">
         <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
         >{{ figures }}.
-      </span>
-    </PageHead>
+      </span> </PageHead
+    ><ReviewLabel :review="trial.review" :project-id="projectId" />
     <section v-if="trial.result !== null" class="card outcome" aria-label="Outcome">
       <StateBadge :tone="trialResults[trial.result].tone">{{
         trialResults[trial.result].label

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -39,8 +40,8 @@ const { data: task, failure } = useAnswer(
           type="task" /><StartTrial
           v-if="holds(session, 'experiment.run', projectId)"
           :project-id="projectId"
-          :task-version-id="versionId" /></template
-    ></PageHead>
+          :task-version-id="versionId" /></template></PageHead
+    ><ReviewLabel :review="task.review" :project-id="projectId" />
     <div class="columns">
       <div class="column">
         <section class="card stack" aria-labelledby="question">
