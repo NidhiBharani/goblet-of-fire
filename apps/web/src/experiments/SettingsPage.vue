@@ -1,0 +1,21 @@
+<script setup lang="ts">
+import ConfigsUnderTest from './ConfigsUnderTest.vue';
+import ExperimentDraft from './ExperimentDraft.vue';
+
+defineProps<{ projectId: string; experimentId: string }>();
+</script>
+
+<template>
+  <ExperimentDraft
+    v-slot="{ draft, parts, review }"
+    :project-id="projectId"
+    :experiment-id="experimentId"
+  >
+    <ConfigsUnderTest
+      v-model:changes="draft.configChanges"
+      :plan="draft.plan"
+      :parts="parts"
+      :comparisons="review.comparisons"
+    />
+  </ExperimentDraft>
+</template>
