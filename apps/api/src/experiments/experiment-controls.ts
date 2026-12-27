@@ -1,3 +1,4 @@
+import { admitSpend, checkCap } from './project-budget.js';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
 import { Database } from '../database/database.js';
 import type { Experiment, ExperimentState, Prisma } from '../generated/prisma/client.js';
@@ -50,6 +51,7 @@ export class ExperimentControls {
         if (experiment.pauseReason === 'spending_cap') {
           throw new ConflictException('Raise the spending cap to resume this experiment.');
         }
+        await admitSpend(transaction, control.projectId);
         await resumeExperiment(transaction, id, { byId });
       },
     );
@@ -75,6 +77,7 @@ export class ExperimentControls {
       control,
       { from: started, verb: 'changed' },
       async (transaction, id, experiment) => {
+        await checkCap(transaction, control.projectId, to);
         const from = spendingCapSchema.nullable().parse(experiment.spendingCap);
         if (from && (from.unit !== to.unit || from.amount >= to.amount)) {
           throw new ConflictException('Raise the spending cap in the same unit.');
