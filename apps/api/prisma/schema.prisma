@@ -847,6 +847,8 @@ model ModelAssignment {
   modelEntry   ModelEntry @relation(fields: [modelEntryId], references: [id])
   savedById    String     @db.Uuid
   savedBy      Account    @relation(fields: [savedById], references: [id])
+  /// Why the judge was changed. Empty for the other jobs, and in rows from before it was asked.
+  reason       String?
   createdAt    DateTime   @default(now()) @db.Timestamptz(3)
 
   @@index([job, createdAt])
