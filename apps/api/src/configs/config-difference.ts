@@ -41,3 +41,33 @@ export function differencesBetween(one: Compared, other: Compared): ConfigPart[]
   }
   return configParts.filter((part) => differs[part]);
 }
+
+export function findingFor(parts: ConfigPart[]) {
+  if (parts.length === 0) return 'matches';
+  return parts.length === 1 ? 'one difference' : 'several differences';
+}
+
+function value(config: Compared, part: ConfigPart) {
+  if (part === 'harness') return config.harness.name;
+  if (part === 'harnessVersion') return config.harness.version;
+  if (part === 'model') return config.model;
+  return config.settings[part];
+}
+
+export function compareConfigs(one: Compared, other: Compared) {
+  const parts = differencesBetween(one, other);
+  const finding = findingFor(parts);
+  const differences = parts.map((part) => ({
+    part,
+    name: configPartNames[part],
+    from: value(one, part),
+    to: value(other, part),
+    forced: null,
+  }));
+  return {
+    differences,
+    finding,
+    warning: parts.length > 1 ? 'Several things changed. The cause cannot be isolated.' : null,
+  };
+}
+export type ConfigDifferences = ReturnType<typeof compareConfigs>;

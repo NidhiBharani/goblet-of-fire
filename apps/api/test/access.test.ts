@@ -135,6 +135,13 @@ const routes: Record<string, Access> = {
       reason,
     }),
   },
+  'GET /api/projects/:projectId/config-differences': {
+    permission: 'config.view',
+    at: inProject(
+      ({ configVersionId }) =>
+        'config-differences?from=' + configVersionId + '&to=' + configVersionId,
+    ),
+  },
   'GET /api/projects/:projectId/configs': {
     permission: 'config.view',
     at: inProject(() => 'configs'),
