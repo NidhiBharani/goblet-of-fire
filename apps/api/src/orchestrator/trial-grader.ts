@@ -1,3 +1,10 @@
+import { Database } from '../database/database.js';
+import { planSchema } from '../experiments/plan.js';
+import { judgeChoice } from '../judge/judge-choice.js';
+import { mark } from '../judge/mark.js';
+import { sameRealModel } from '../models/versions.js';
+import type { ScoreVersion } from '../generated/prisma/client.js';
+import type { RubricResult } from '@goblet/contracts';
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
@@ -27,6 +34,7 @@ export class TrialGrader {
   private readonly logger = new Logger(TrialGrader.name);
 
   constructor(
+    @Inject(Database) private readonly db: Database,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(SETTINGS) private readonly settings: Settings,
@@ -39,20 +47,33 @@ export class TrialGrader {
    * database fails, and can then be called again.
    */
   async grade(attempt: Attempt, taskVersion: TaskVersion, terms: TrialTerms): Promise<void> {
-    const grade = await this.evaluate(taskVersion, attempt.output, terms);
-    const { ending, reason } = decideResult(attempt, grade);
     const { trialId } = attempt;
+    const trial = await this.db.trial.findUniqueOrThrow({
+      where: { id: trialId },
+      select: {
+        projectId: true,
+        run: { select: { experimentId: true, experiment: { select: { plan: true } } } },
+      },
+    });
+    const original = trial.run
+      ? await this.db.scoreVersion.findUnique({
+          where: { experimentId_number: { experimentId: trial.run.experimentId, number: 1 } },
+        })
+      : null;
+    const passMark = trial.run
+      ? planSchema.parse(trial.run.experiment.plan).analysis.rubricPassMark
+      : null;
+    const score = await this.score(
+      attempt,
+      taskVersion,
+      terms,
+      trial.projectId,
+      original,
+      passMark,
+    );
+    const { ending, reason } = score;
     await this.states.moveWith(trialId, 'graded', async (transaction) => {
-      await transaction.trialScore.create({
-        data: {
-          trialId,
-          number: 1,
-          taskVersionId: taskVersion.id,
-          ending,
-          reason,
-          ...(grade instanceof PlatformFault ? {} : { grade: toJson(grade) }),
-        },
-      });
+      await transaction.trialScore.create({ data: score });
       await transaction.attempt.update({
         where: { id: attempt.id },
         data: { state: 'graded', ending, reason },
@@ -60,7 +81,73 @@ export class TrialGrader {
     });
   }
 
-  async evaluate(version: TaskVersion, output: unknown, terms: TrialTerms) {
+  async score(
+    attempt: Attempt,
+    version: TaskVersion,
+    terms: TrialTerms,
+    projectId: string,
+    scoring: ScoreVersion | null,
+    passMark: number | null,
+  ) {
+    const { trialId, output } = attempt;
+    const base = {
+      trialId,
+      taskVersionId: version.id,
+      number: scoring?.number ?? 1,
+      scoreVersionId: scoring?.id ?? null,
+    };
+    const content = readContent(version);
+    let rubric: RubricResult | null = null;
+    let judgeModelEntryId: string | null = null,
+      realModel: string | null = null;
+    if (content.criteria.length) {
+      const choice = await judgeChoice(this.db, scoring?.judgeModelEntryId);
+      judgeModelEntryId = choice?.modelEntryId ?? null;
+      realModel = choice?.realModel ?? null;
+      if (
+        choice?.eligible &&
+        (!scoring?.realModel || (realModel && sameRealModel(scoring.realModel, realModel)))
+      ) {
+        const left = output === null ? null : parseTrialOutput(output);
+        const result = await mark(
+          this.db,
+          this.settings,
+          choice,
+          { projectId, purpose: 'judge', trialId, ...(scoring ? { workId: scoring.id } : {}) },
+          { ...content, passMark: passMark ?? content.passMark },
+          left?.final_answer ?? '',
+          left?.changed_files.flatMap((f) =>
+            f.content === null ? [] : [{ path: f.path, content: f.content }],
+          ),
+        );
+        realModel = result.realModel;
+        rubric = result.rubric;
+      }
+      if (!rubric)
+        return {
+          ...base,
+          realModel,
+          judgeModelEntryId,
+          ending: 'not_scored_judge_fault' as const,
+          reason: 'The judge gave no usable marks or is no longer calibrated.',
+        };
+    }
+    const grade = await this.evaluate(version, output, terms, rubric);
+    return {
+      ...base,
+      judgeModelEntryId,
+      realModel,
+      ...decideResult(attempt, grade),
+      ...(grade instanceof PlatformFault ? {} : { grade: toJson(grade) }),
+    };
+  }
+
+  async evaluate(
+    version: TaskVersion,
+    output: unknown,
+    terms: TrialTerms,
+    rubric: RubricResult | null = null,
+  ) {
     const { startingFiles, checks, scoring } = readContent(version);
     const left = leftBehind(output, startingFiles);
     const runs = [];
@@ -68,7 +155,14 @@ export class TrialGrader {
       if (check.type === 'unit_tests')
         runs.push(await this.containers.tests(check, left.files, limitsUnder(terms)));
     return this.askAgain(
-      { checks, ...left, starting_files: startingFiles, scoring, test_runs: runs },
+      {
+        checks,
+        ...left,
+        ...(rubric ? { rubric_result: rubric } : {}),
+        starting_files: startingFiles,
+        scoring,
+        test_runs: runs,
+      },
       terms.platformFaultRetries,
     );
   }
@@ -158,6 +252,11 @@ function decideResult(
     };
   }
   if (passed) return { ending: 'passed', reason: null };
+  if (grade.rubric_result)
+    return {
+      ending: 'failed_wrong_result',
+      reason: 'The combined score or a required check or criterion did not pass.',
+    };
   const count = checks.filter(({ outcome }) => outcome !== 'passed').length;
   return {
     ending: 'failed_wrong_result',
