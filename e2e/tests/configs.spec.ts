@@ -15,10 +15,10 @@ test('an engineer builds a profile, compares config versions and plans with both
   await field('Profile template').selectOption({ label: 'Focused business' });
   await expect(field('System instructions')).not.toHaveValue('');
   await field('System instructions').fill('Help with returns');
-  await field('Seed memory').fill('a'.repeat(2201));
-  await expect(page.getByText(/Over the 2200 character limit/).first()).toBeVisible();
-  await expect(page.getByText('Not supported', { exact: true }).first()).toBeVisible();
-  await field('Seed memory').fill('Returns are free');
+  await field('Preloaded memory').fill('a'.repeat(2201));
+  await expect(page.getByText(/Over the 2,200 character limit/).first()).toBeVisible();
+  await expect(page.getByRole('row', { name: /^OpenCode/ })).toContainText('No');
+  await field('Preloaded memory').fill('Returns are free');
   await field('Change note').fill('Add the policy');
   const upload = (folder: string) =>
     field('Upload skill folder').setInputFiles(
@@ -30,7 +30,7 @@ test('an engineer builds a profile, compares config versions and plans with both
   await expect(page.getByRole('row', { name: /return-policy/ })).toContainText('Ready');
   await button('Save profile version').click();
   await expect(page.getByRole('heading', { name: 'Returns · Version 1' })).toBeVisible();
-  await field('Seed memory').fill('Keep the receipt');
+  await field('Preloaded memory').fill('Keep the receipt');
   await field('Change note').fill('Update memory');
   await button('Save profile version').click();
   await expect(page.getByRole('heading', { name: 'Returns · Version 2' })).toBeVisible();
@@ -43,25 +43,26 @@ test('an engineer builds a profile, compares config versions and plans with both
   const step = page.getByRole('spinbutton', { name: 'Step budget' });
   await page.getByRole('textbox', { name: 'Config name' }).fill('Returns policy');
   await expect(select('Behaviour profile').locator('option:checked')).toHaveText('Returns v2');
-  await expect(select('Memory')).toHaveValue('on_from_seed');
-  const build = select('Harness version');
-  const version = await build.inputValue();
-  await build.selectOption({ index: 0 });
+  /** One of the cards of a choice, such as a harness or a memory mode. */
+  const card = (group: string, name: string | RegExp) =>
+    page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
+  const fromSeed = card('Memory', /^On, from seed/);
+  await expect(fromSeed).toHaveAttribute('aria-pressed', 'true');
+  // The newest build is chosen, and the oldest is last.
+  await card('Harness version', /Previous/)
+    .last()
+    .click();
   await expect(
     page.getByText(/change in supported settings|Supported settings changed/),
   ).toBeVisible();
-  await build.selectOption(version);
-  const harness = select('Harness');
-  const original = await harness.inputValue();
-  await harness.selectOption({ index: 1 });
-  await expect(
-    page.getByRole('group', { name: 'Memory', exact: true }).getByRole('textbox'),
-  ).toBeDisabled();
-  await harness.selectOption(original);
-  await expect(select('Memory')).toHaveValue('on_from_seed');
-  await select('Memory').selectOption('shared');
-  await expect(page.getByText(/Shared memory · No verdict/)).toBeVisible();
-  await select('Memory').selectOption('on_from_seed');
+  await card('Harness version', /Latest/).click();
+  await card('Harness', 'OpenCode').click();
+  await expect(fromSeed).toBeDisabled();
+  await card('Harness', 'Hermes').click();
+  await expect(fromSeed).toHaveAttribute('aria-pressed', 'true');
+  await card('Memory', /^Shared/).click();
+  await expect(page.getByText(/Shared memory gets no verdict/)).toBeVisible();
+  await fromSeed.click();
   await expect(button('Save version')).toBeDisabled();
   await field('Change note').fill('Check the policy');
   await page.route(
@@ -77,16 +78,16 @@ test('an engineer builds a profile, compares config versions and plans with both
     { times: 1 },
   );
   await button('Save version').click();
-  await expect(page.getByRole('group', { name: 'Step budget' })).toContainText('Use 25 steps.');
+  await expect(step).toHaveAccessibleDescription('New limit Use 25 steps.');
   await step.fill('25');
   await button('Save version').click();
   await link('New version').click();
   await expect(page.getByText(/needs its own runs/)).toBeVisible();
   await step.fill('15');
-  await expect(page.getByText('One difference')).toBeVisible();
-  await select('Memory').selectOption('off');
+  await expect(page.getByText('1 change: the cause is isolated')).toBeVisible();
+  await card('Memory', /^Off/).click();
   await expect(page.getByText(/cause cannot be isolated/)).toBeVisible();
-  await select('Memory').selectOption('on_from_seed');
+  await fromSeed.click();
   await button('Save draft').click();
   await expect(page.getByText('Private draft saved')).toBeVisible();
   await page.reload();
@@ -143,7 +144,9 @@ test('an engineer builds a profile, compares config versions and plans with both
     ).ok(),
   ).toBe(true);
   await button('Save version').click();
-  await expect(page.getByText(/Step budget · 15 → 12/)).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Step budget' })).toContainText(
+    /15.*12/,
+  );
   await button('Confirm new version').click();
   await link('Versions').click();
   await select('Version').selectOption({ label: 'Version 1' });
@@ -200,12 +203,13 @@ test('before starting a draft the engineer sees the retired model and forced cha
   );
   await page.getByRole('link', { name: 'Configs', exact: true }).first().click();
   await page.getByRole('link', { name: 'New config' }).click();
-  const harness = page.getByRole('combobox', { name: 'Harness', exact: true });
-  await page.getByRole('combobox', { name: 'Memory', exact: true }).selectOption('on');
+  const card = (group: string, name: string | RegExp) =>
+    page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
+  await card('Memory', /^On Kept/).click();
   await page.getByRole('textbox', { name: 'Config name' }).fill('Forced memory');
   await page.getByLabel('Change note').fill('Test memory support');
   await page.getByRole('button', { name: 'Save version' }).click();
   await page.getByRole('link', { name: 'New version' }).click();
-  await harness.selectOption({ index: 1 });
-  await expect(page.getByText(/Forced ·/)).toBeVisible();
+  await card('Harness', 'OpenCode').click();
+  await expect(page.getByText(/^Forced\./)).toBeVisible();
 });

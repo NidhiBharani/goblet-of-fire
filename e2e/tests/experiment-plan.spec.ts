@@ -11,8 +11,9 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await expect(heading(page, 'Experiments')).toBeVisible();
 
-  await page.getByLabel('Name').fill('Step budget');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Step budget');
+  await page.getByRole('button', { name: 'Create draft' }).click();
 
   await expect(heading(page, 'Step budget')).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
@@ -70,7 +71,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await tasks.getByLabel('Trials per main task').fill('4');
   const estimate = region(page, 'Cost estimate');
   await expect(estimate).toContainText('Cost unknown');
-  await expect(estimate).toContainText('(1 × 4 + 1 × 5)');
+  await expect(estimate).toContainText('9 trials ×');
   await estimate.getByLabel('Cap unit').selectOption('usd');
   await estimate.getByLabel('Spending cap in dollars').fill('15');
   await estimate.getByLabel('Input').fill('2');
@@ -78,14 +79,14 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await estimate.getByLabel('Output').fill('5');
   await expect(estimate).not.toContainText('Cost unknown');
   await expect(estimate).toContainText('of $15.00 cap');
-  await expect(estimate).toContainText('× $5) / 1000000');
-  await expect(estimate).toContainText(') / 4 =');
+  await expect(estimate).toContainText('× $5.00) per million =');
+  await expect(estimate).toContainText('÷ 4 concurrent trials =');
   await estimate.getByLabel('Cap unit').selectOption('tokens');
   await expect(region(page, 'Readiness checks')).toContainText('Set a spending cap');
   await page.getByLabel('Spending cap in tokens').fill('1000000');
   await tasks.getByLabel('Trials per other task').fill('3');
 
-  await expect(estimate).toContainText('(1 × 4 + 1 × 3)');
+  await expect(estimate).toContainText('7 trials ×');
   // 2 configs x (1 main task x 4 trials + 1 other task x 3 trials) = 14.
   await expect(tasks).toContainText('= 14 trials');
   await expect(readiness.filter({ hasText: 'Missing' })).toHaveCount(0);
@@ -127,7 +128,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
     '—',
     'Draft',
     '—',
-    'Engineer',
+    /Engineer$/,
     '$0.00',
     '—',
     'Duplicate',
@@ -153,8 +154,9 @@ test("an engineer reads another person's draft and cannot change it", async ({ p
   await signIn(page, 'admin');
   await expect(heading(page, 'Setup')).toBeVisible();
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill('Of the admin');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Of the admin');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('button', { name: 'Save draft' })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(heading(page, 'Sign in')).toBeVisible();

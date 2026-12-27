@@ -87,8 +87,9 @@ test('an engineer runs a model comparison and follows a changed task to a failed
   const region = (name: string) => page.getByRole('region', { name });
   const filter = page.getByRole('group', { name: 'Awaiting diagnosis' });
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await page.getByLabel('Name').fill('Customer recall');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Customer recall');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await region('Agents').getByLabel('Shop assistant').check();
   await region('Preset comparison').getByRole('button', { name: 'Model comparison' }).click();
   await expect(region('Preset comparison')).toContainText('12 main tasks decide the verdict');
@@ -98,8 +99,8 @@ test('an engineer runs a model comparison and follows a changed task to a failed
   await expectExperimentScreen(page, 'Customer recall', 'Draft');
   const estimate = region('Cost estimate');
   await estimate.getByLabel('Spending cap in tokens').fill('1000000');
-  await expect(estimate).toContainText('(12 × 1 + 0 × 5)');
-  await expect(estimate).toContainText('Trial seconds / concurrent trials');
+  await expect(estimate).toContainText('12 trials ×');
+  await expect(estimate).toContainText('÷ 4 concurrent trials =');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
