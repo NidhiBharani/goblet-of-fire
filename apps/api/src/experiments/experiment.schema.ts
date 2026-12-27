@@ -52,6 +52,15 @@ const lockSchema = z.object({
   /** When the run started. The plan does not change after it. */
   at: z.string(),
   plannedComparisons: z.number(),
+  /** In the same order as the groups of each config in the results. */
+  groups: z.array(
+    z.object({
+      grouping: z.string(),
+      group: z.string(),
+      tasks: z.number(),
+      mainTasks: z.number(),
+    }),
+  ),
   /** The run order comes from it and the plan. */
   seed: z.number(),
   /** One for each config of the plan, the baseline first. */
