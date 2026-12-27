@@ -1,12 +1,14 @@
 """One library call. Only our event stream may reach the runner's standard output."""
 
 import json
+import socket
 import sys
 import time
 from contextlib import redirect_stdout, suppress
 from importlib import import_module
 from pathlib import Path
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from contracts import (
     MemoryLoaded,
@@ -245,6 +247,32 @@ class Conversation:
         )
 
 
+def gateway_only(address: str) -> None:
+    """Restrict the library's own network calls, including background threads."""
+    url = urlsplit(address)
+    port = url.port or (443 if url.scheme == "https" else 80)
+    endpoints = {addr[:2] for *_, addr in socket.getaddrinfo(url.hostname, port)}
+
+    def audit(event: str, args: tuple[Any, ...]) -> None:
+        if event == "socket.getaddrinfo":
+            if args[0] == url.hostname or (args[0], port) in endpoints:
+                return
+        elif event == "socket.connect":
+            if args[0].family == socket.AF_UNIX:
+                return
+            if args[1][:2] in endpoints:
+                print("Connecting to the model gateway.", file=sys.stderr)
+                return
+        else:
+            return
+        print("Blocked a non-gateway connection.", file=sys.stderr)
+        raise PermissionError("Only the model gateway is available.")
+
+    sys.addaudithook(audit)
+
+
 if __name__ == "__main__":
+    spec = TrialSpec.model_validate_json(sys.stdin.buffer.read())
+    gateway_only(spec.gateway_address)
     with redirect_stdout(sys.stderr), import_module("agent.model_metadata_http").offline():
-        Conversation(TrialSpec.model_validate_json(sys.stdin.buffer.read())).run()
+        Conversation(spec).run()
