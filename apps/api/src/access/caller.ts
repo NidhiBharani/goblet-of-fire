@@ -1,7 +1,8 @@
+import {demoId} from '../platform/demo-id.js';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 
-import { grantsOf, type Grants } from './permissions.js';
+import { permissionNames,grantsOf, type Grants } from './permissions.js';
 
 /** The signed-in person making a request. */
 export interface Caller {
@@ -27,6 +28,11 @@ export function platformGrants(caller: Caller): Grants {
 
 /** What the caller's roles in one project add to that. */
 export function projectGrants(caller: Caller, projectId: string): Grants {
+  if(projectId===demoId){
+ const grants=grantsOf(caller.roles.map(r=>r.role),'their-projects',caller.custom);
+ for(const permission of permissionNames)if(!permission.endsWith('.view'))delete grants[permission];
+ return grants;
+ }
   const there = caller.roles.filter((role) => role.projectId === projectId);
   return grantsOf(
     there.map(({ role }) => role),

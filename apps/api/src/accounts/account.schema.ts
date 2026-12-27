@@ -39,7 +39,7 @@ export const sessionSchema = z.object({
   /** Held wherever the person is. An admin holds everything here. */
   permissions: grants,
   /** The projects the person can open, with what they hold only there. */
-  projects: z.array(z.object({ id: z.string(), name: z.string(), permissions: grants })),
+  projects: z.array(z.object({demo:z.boolean().optional(),demoSource:z.string().optional(), id: z.string(), name: z.string(), permissions: grants })),
 });
 export type SessionAnswer = z.infer<typeof sessionSchema>;
 

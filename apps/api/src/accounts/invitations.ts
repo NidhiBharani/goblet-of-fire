@@ -1,3 +1,4 @@
+import {demoId} from '../platform/demo-id.js';
 import {
   ConflictException,
   GoneException,
@@ -134,7 +135,7 @@ export class Invitations {
     );
     return this.db.$transaction(async (tx) => {
       await lockPeople(tx);
-      if (projectId) await projectName(tx, projectId);if(role)await roleName(tx,role);
+      if(projectId===demoId)throw new ConflictException('The demo is read-only.');if (projectId) await projectName(tx, projectId);if(role)await roleName(tx,role);
       const account = await tx.account.findUnique({ where: { email } });
       if (account?.emailConfirmedAt) {
         await recordActivity(tx,{accountId:caller.id,action:'role_given',targetKind:'account',targetId:account.id,targetName:account.name,projectId,detail:role??'admin'});

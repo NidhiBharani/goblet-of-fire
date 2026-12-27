@@ -1328,3 +1328,8 @@ model EmailOptOut {
   kind String
   @@id([accountId,kind])
 }
+
+model DemoPage {
+  path String @id
+  answer Json @db.Json
+}

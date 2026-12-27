@@ -29,7 +29,7 @@ export const resultsSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('trials not ended') }),
   z.strictObject({ state: z.literal('being worked out') }),
   z.strictObject({
-    state: z.literal('worked out'),
+    state: z.literal('worked out'),demo:z.boolean().optional(),demoSource:z.string().optional(),
     revised: z.object({ why: z.string(), at: z.string().nullable(), ...forms }).nullable(),
     reviews: reviewsSchema,
     scoreVersion: z.number().optional(),

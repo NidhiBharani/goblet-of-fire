@@ -60,4 +60,4 @@ export const snapshotSchema = reportText.extend({
   byAgent: z.object({ countedAsFailures: byAgent, leftOut: byAgent }),
 });
 export type ReportSnapshot = z.infer<typeof snapshotSchema>;
-export type Report = ReturnType<typeof import('./report.js').present>;
+export type Report = ReturnType<typeof import('./report.js').present>&{demo?:boolean;demoSource?:string};
