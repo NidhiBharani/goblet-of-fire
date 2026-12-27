@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import AppCard from './AppCard.vue';
+
+/** An empty collection: what would be here, and the action that fills it. */
 defineProps<{ title: string }>();
 </script>
 <template>
-  <section class="card stack">
-    <h2>{{ title }}</h2>
+  <AppCard :title="title">
     <p v-if="$slots.default" class="muted"><slot /></p>
-  </section>
+    <div v-if="$slots.actions" class="page-actions"><slot name="actions" /></div>
+  </AppCard>
 </template>
