@@ -16,6 +16,8 @@ const platformCall = z.object({
     response_format: z.record(z.string(), z.json()).optional(),
     temperature: z.number().optional(),
     max_tokens: z.int().positive().optional(),
+    tools: z.array(z.json()).optional(),
+    reasoning_effort: z.string().min(1).optional(),
   }),
 });
 
@@ -33,7 +35,7 @@ export class PlatformCallsController {
       model,
       temperature: request.temperature ?? null,
       max_output_tokens: request.max_tokens ?? null,
-      thinking_effort: null,
+      thinking_effort: request.reasoning_effort ?? null,
     };
     const call = new OpenCall(settings);
     const failed = { response: null, call: call.toRecord(noReply('provider_fault')) };

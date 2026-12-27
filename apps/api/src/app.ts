@@ -1,3 +1,4 @@
+import { CapabilityTestsController } from './models/capability-tests.controller.js';
 import { ApiController } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
 import { LiveController } from './chat/live.controller.js';
@@ -68,6 +69,7 @@ class AppModule {
         SkillsController,
         AgentsController,
         ModelsController,
+        CapabilityTestsController,
         AssignmentsController,
         ProxyLinkController,
         CapabilitiesController,
