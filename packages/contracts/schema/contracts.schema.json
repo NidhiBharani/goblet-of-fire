@@ -44,6 +44,18 @@
     },
     {
       "$ref": "#/$defs/HarnessManifest"
+    },
+    {
+      "$ref": "#/$defs/JudgeRequest"
+    },
+    {
+      "$ref": "#/$defs/JudgeResult"
+    },
+    {
+      "$ref": "#/$defs/JudgeAgreementRequest"
+    },
+    {
+      "$ref": "#/$defs/JudgeAgreementResult"
     }
   ],
   "$defs": {

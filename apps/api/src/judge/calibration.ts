@@ -19,7 +19,7 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
     where: { id, state: { in: ['waiting', 'running'] } },
   });
   if (!job) return;
-  const fail = async (error: string) =>
+  const fail = (error: string) =>
     db.judgeCalibration.update({ where: { id }, data: { state: 'failed', error } });
   const judge = await judgeChoice(db, job.modelEntryId);
   if (!judge) return fail('Choose an approved judge.');

@@ -16,7 +16,11 @@ export type Contract =
   | StatisticalCalibrationResult
   | TrialOutput
   | GatewayError
-  | HarnessManifest;
+  | HarnessManifest
+  | JudgeRequest
+  | JudgeResult
+  | JudgeAgreementRequest
+  | JudgeAgreementResult;
 /**
  * A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
  */
@@ -1620,6 +1624,76 @@ export interface HarnessManifest {
    * Its runner image, without a tag.
    */
   image: string;
+}
+export interface JudgeRequest {
+  question: string;
+  reasoning: string;
+  answer: string;
+  /**
+   * @minItems 1
+   */
+  criteria: Criterion[];
+  pass_mark: number;
+  reply: string;
+  files: StartingFile[];
+  model: string;
+  gateway: string;
+  token: string;
+}
+export interface Criterion {
+  id: string;
+  text: string;
+  weight: number;
+  required: boolean;
+  passExample: string;
+  failExample: string;
+}
+export interface JudgeResult {
+  rubric_result: RubricResult | null;
+  attempts: number;
+}
+export interface JudgeAgreementRequest {
+  /**
+   * @minItems 1
+   */
+  replies: MarkedReply[];
+}
+export interface MarkedReply {
+  number: number;
+  known_bad: boolean;
+  passed: boolean;
+  /**
+   * @minItems 1
+   */
+  marks: LabelledMark[];
+}
+export interface LabelledMark {
+  id: string;
+  human: boolean;
+  judge: boolean;
+  note: string;
+}
+export interface JudgeAgreementResult {
+  agreement: number;
+  agreed: number;
+  total: number;
+  kappa: number | null;
+  lower: number | null;
+  upper: number | null;
+  method: string;
+  bad_failed: number;
+  bad_total: number;
+  eligible: boolean;
+  disagreements: Disagreement[];
+  lenient: number;
+  strict: number;
+}
+export interface Disagreement {
+  number: number;
+  id: string;
+  human: boolean;
+  judge: boolean;
+  note: string;
 }
 
 export declare const ExitCode: { readonly finished: 0; readonly budget_reached: 10; readonly harness_error: 20; readonly cancelled: 143 };
