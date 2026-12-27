@@ -97,7 +97,10 @@ export class TrialStates {
   }
 }
 
-/** Whether the trial is in no experiment, or in one that is Running and stays so until the end of the transaction. */
+/**
+ * Whether the trial is in no experiment, or in one that is Running and stays so until the end of the
+ * transaction.
+ */
 async function mayStart(transaction: Prisma.TransactionClient, trialId: string): Promise<boolean> {
   await transaction.$executeRaw`
     SELECT 1 FROM "Experiment" WHERE "id" = (
