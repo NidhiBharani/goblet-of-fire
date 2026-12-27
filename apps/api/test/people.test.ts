@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -6,6 +7,7 @@ import {
   newPassword,
   Platform,
   usePasswordLink,
+  versionsToRun,
   Visitor,
 } from './platform.js';
 import { readMail, tokenIn } from './inbox.js';
@@ -197,4 +199,65 @@ test('setup gives the admin the sample project items including profiles', async 
     .parse(owned.body)
     .items.map((item) => item.kind);
   expect(kinds).toEqual(expect.arrayContaining(['agent', 'config', 'task', 'profile']));
+});
+
+test('sharing checks both parties and sends only a message and a sign-in protected page link', async () => {
+  const reviewer = visitor();
+  await reviewer.signIn('reviewer@test.example', password);
+  const root = '/api/projects/' + projectId;
+  const versions = await versionsToRun(admin, projectId);
+  const trial = idSchema.parse((await admin.call('POST', root + '/trials', versions)).body);
+  const experiment = idSchema.parse(
+    (await admin.call('POST', root + '/experiments', { name: 'Private result' })).body,
+  );
+  const to = 'author@test.example';
+  const toAccountId = await accountId(to);
+  const reviewerId = await accountId('reviewer@test.example');
+  const message = 'Please take a look';
+  const targets = [
+    { type: 'trial', id: trial.id, path: 'trials/' + trial.id },
+    { type: 'report', id: experiment.id, path: 'experiments/' + experiment.id + '/report' },
+    { type: 'task', id: versions.taskVersionId, path: 'tasks/' + versions.taskVersionId },
+    { type: 'review', id: randomUUID(), path: '' },
+  ];
+  let skip = 0;
+  for (const { type, id, path } of targets) {
+    const list = root + '/share-recipients?type=' + type + '&id=' + id;
+    const choices = z
+      .array(idSchema)
+      .parse((await admin.call('GET', list)).body)
+      .map((p) => p.id);
+    expect(choices).toContain(toAccountId);
+    const input = { type, id, message, toAccountId };
+    if (type === 'trial' || type === 'report') {
+      expect(choices).not.toContain(reviewerId);
+      expect(
+        (await admin.call('POST', root + '/shares', { ...input, toAccountId: reviewerId })).status,
+      ).toBe(422);
+      expect((await reviewer.call('GET', list)).status).toBe(403);
+      expect((await reviewer.call('POST', root + '/shares', input)).status).toBe(403);
+    }
+    expect(
+      (await admin.call('POST', root + '/shares', { ...input, message: 'x'.repeat(501) })).status,
+    ).toBe(400);
+    const sent = await admin.call('POST', root + '/shares', input);
+    expect(sent.status).toBe(202);
+    const text = await readMail(inbox.url, to, 'Page shared with you', skip++);
+    const link = root.replace('/api', '') + '/' + (path || 'reviews/' + id);
+    expect(text.replaceAll('\r', '').trim()).toBe(
+      'Sign in to open the shared page.\n\nMara shared a ' +
+        type +
+        ' with you.\n' +
+        message +
+        '\nhttp://localhost:8080' +
+        link,
+    );
+    const status = root + '/shares/' + idSchema.parse(sent.body).id;
+    await expect
+      .poll(async () => (await admin.call('GET', status)).body)
+      .toMatchObject({ state: 'sent' });
+    expect((await reviewer.call('GET', status)).status).toBe(404);
+  }
+  expect((await visitor().call('GET', root + '/trials/' + trial.id)).status).toBe(401);
+  expect((await reviewer.call('GET', root + '/trials/' + trial.id)).status).toBe(403);
 });

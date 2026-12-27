@@ -89,6 +89,7 @@ CREATE TABLE "Email" (
     "to" TEXT NOT NULL,
     "text" TEXT,
     "senderId" UUID,
+    "projectId" UUID,
     "state" TEXT NOT NULL DEFAULT 'waiting',
     "tries" INTEGER NOT NULL DEFAULT 0,
     "lastError" TEXT,
