@@ -877,31 +877,27 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
   ).toBe(201);
   expect((await platform.readTrial(first.id)).result).toBe('not_scored_task_fault');
   const task = root + '/tasks/' + first.taskId;
-  const draft = z
-    .object({ content: z.record(z.string(), z.json()) })
-    .parse(
-      (
-        await admin.call('POST', root + '/drafts', {
-          kind: 'task',
-          fromVersionId: first.taskVersionId,
-        })
-      ).body,
-    );
+  const draft = z.object({ content: z.record(z.string(), z.json()) }).parse(
+    (
+      await admin.call('POST', root + '/drafts', {
+        kind: 'task',
+        fromVersionId: first.taskVersionId,
+      })
+    ).body,
+  );
   await admin.call('PUT', task + '/draft', {
     ...draft.content,
     reasoning: 'Allow near totals',
     checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
   });
-  const { versionId } = z
-    .object({ versionId: z.string() })
-    .parse(
-      (
-        await admin.call('POST', task + '/versions', {
-          basedOnVersionId: first.taskVersionId,
-          note: 'Allow 41',
-        })
-      ).body,
-    );
+  const { versionId } = z.object({ versionId: z.string() }).parse(
+    (
+      await admin.call('POST', task + '/versions', {
+        basedOnVersionId: first.taskVersionId,
+        note: 'Allow 41',
+      })
+    ).body,
+  );
   const versions = address + '/score-versions';
   expect(
     (

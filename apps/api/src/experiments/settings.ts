@@ -155,7 +155,7 @@ function ofInspection<K extends keyof Plan['inspection']>(
       inspection: { ...plan.inspection, [key]: emptyPlan.inspection[key] },
     }),
     say: (value) =>
-      typeof value === 'boolean' ? (value ? 'On' : 'Off') : String(value).replaceAll('_', ' '),
+      typeof value === 'boolean' ? (value ? 'On' : 'Off') : value.replaceAll('_', ' '),
   };
 }
 
