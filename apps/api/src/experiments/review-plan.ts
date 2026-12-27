@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import { configParts, differencesBetween } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
+import type { TaskVersionSummary } from '../tasks/task.schema.js';
+import { findMisfits } from './find-misfits.js';
 import type { Plan } from './plan.js';
-import { reviewSettings, settingsReviewSchema, type PlannableTask } from './settings.js';
+import { reviewSettings, settingsReviewSchema } from './settings.js';
 
 /** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
 const MAIN_TASKS_FOR_A_VERDICT = 10;
@@ -41,7 +44,10 @@ export type PlanReview = z.infer<typeof planReviewSchema>;
 export interface PlanParts {
   configVersions: ConfigVersionAnswer[];
   agents: { id: string; name: string }[];
-  tasks: PlannableTask[];
+  /** Each at the version the plan names, or else at its newest. */
+  tasks: TaskVersionSummary[];
+  /** Null once the plan is locked: a later limit does not touch it. */
+  limits: LimitsInForce | null;
 }
 
 /**
@@ -107,7 +113,20 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
     checkMainTasks(mainTaskCount),
+    ...misfitsOf(plan, parts).map((text) => item(false, '', text)),
   ];
+}
+
+function misfitsOf(plan: Plan, { configVersions, tasks, limits }: PlanParts): string[] {
+  if (limits === null) return [];
+  const planned = new Set([
+    plan.baselineId,
+    ...plan.compared.map(({ configVersionId }) => configVersionId),
+    ...plan.tasks.map(({ taskVersionId }) => taskVersionId),
+  ]);
+  return findMisfits({ configVersions, tasks }, limits)
+    .filter(({ versionId }) => planned.has(versionId))
+    .map(({ text }) => text);
 }
 
 function checkMainTasks(count: number): ReadinessItem {
