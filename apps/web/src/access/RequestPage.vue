@@ -2,7 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { z } from 'zod';
-import { callApi } from '../api/call-api';
+import { callApi, Refusal } from '../api/call-api';
 import { forgetEverything } from '../api/query-client';
 import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -14,6 +14,7 @@ const router = useRouter();
 const name = ref(''),
   email = ref(''),
   password = ref('');
+const needsPassword = ref(false);
 const policy = ref<z.infer<typeof signup>>();
 const { busy, failure, notice, run } = useAction();
 const paths = {
@@ -25,16 +26,28 @@ onMounted(() =>
   run(async () => {
     if (props.kind === 'signup')
       policy.value = await callApi('GET', '/sign-up', { answer: signup });
-    if (props.kind === 'confirm') {
-      await callApi('POST', '/email-confirmation/use', {
-        body: { token: props.token },
-        answer: z.undefined(),
-      });
-      forgetEverything();
-      await router.replace('/account');
-    }
+    if (props.kind === 'confirm') await confirmEmail();
   }),
 );
+async function confirmEmail() {
+  try {
+    await callApi('POST', '/email-confirmation/use', {
+      body: { token: props.token, password: needsPassword.value ? password.value : undefined },
+      answer: z.undefined(),
+    });
+    forgetEverything();
+    await router.replace('/account');
+  } catch (error) {
+    if (error instanceof Refusal && error.status === 428) {
+      needsPassword.value = true;
+      return;
+    }
+    if (error instanceof Refusal && error.status === 410) needsPassword.value = false;
+    throw error;
+  } finally {
+    password.value = '';
+  }
+}
 function submit() {
   return run(async () => {
     const body =
@@ -64,6 +77,17 @@ function submit() {
       <p v-else-if="policy?.mode === 'invitation_only'">
         Sign-up is by invitation only. Ask an admin for an invitation.
       </p>
+      <form v-else-if="needsPassword" class="stack" @submit.prevent="run(confirmEmail)">
+        <p>Enter the password you chose at sign-up. If you didn’t sign up, close this page.</p>
+        <label class="field"
+          >Password<input
+            v-model="password"
+            type="password"
+            required
+            autocomplete="current-password"
+        /></label>
+        <button class="button primary" :disabled="busy">Confirm email</button>
+      </form>
       <form
         v-else-if="policy || kind === 'forgot' || (kind === 'confirm' && failure)"
         class="stack"

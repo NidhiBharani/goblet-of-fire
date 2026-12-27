@@ -2,7 +2,7 @@ import { ScoreVersionsController } from './judge/score-versions.controller.js';
 import { JudgesController } from './judge/judges.controller.js';
 import { DraftsController } from './trail/drafts.controller.js';
 import { TrailController } from './trail/trail.controller.js';
-import { ApiController } from './chat/api.controller.js';
+import { ApiController, chatBodyError } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
 import { LiveController } from './chat/live.controller.js';
 import { Chats } from './chat/chats.js';
@@ -104,6 +104,9 @@ export async function createApp(
   );
   // Only Caddy reaches the API, and it reports the visitor's own address.
   app.set('trust proxy', 1);
+  // Parse at the usual limit before the /v1 error handler. Controller filters run too late.
+  app.useBodyParser('json');
+  app.use('/v1', chatBodyError);
   app.setGlobalPrefix('api', { exclude: ['v1/*path'] });
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableShutdownHooks();

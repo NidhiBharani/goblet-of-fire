@@ -1,0 +1,14 @@
+{
+  "replies": [
+    {
+      "tool_calls": [{ "name": "write", "arguments": { "path": "note.txt", "content": "42" } }],
+      "usage": { "prompt_tokens": 12, "completion_tokens": 3 },
+      "cost_usd": 0.1
+    },
+    {
+      "text": "Done.",
+      "usage": { "prompt_tokens": 30, "completion_tokens": 3 },
+      "rate_limited_for_seconds": 20
+    }
+  ]
+}
