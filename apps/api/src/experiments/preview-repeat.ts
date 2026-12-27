@@ -1,3 +1,5 @@
+import { planJudge } from '../judge/plan-judge.js';
+import { sameRealModel } from '../models/versions.js';
 import { checkConfig } from '../capabilities/check-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { RepeatPreview } from './experiment.schema.js';
@@ -10,7 +12,7 @@ import { readTrialAverages } from './trial-averages.js';
 /** A repeat can narrow trial terms, but never replace a version or relax a task's requirements. */
 export async function previewRepeat(
   database: Prisma.TransactionClient,
-  source: { projectId: string; name: string; repeatTokenLimit: number | null },
+  source: { id: string; projectId: string; name: string; repeatTokenLimit: number | null },
   original: Plan,
   parts: PlanParts,
 ) {
@@ -18,6 +20,20 @@ export async function previewRepeat(
   const { limits } = parts.limits;
   const checks: RepeatPreview['checks'] = [];
   const blockers: string[] = [];
+  const { required, judge } = await planJudge(database, original);
+  if (required) {
+    const first = await database.scoreVersion.findUnique({
+      where: { experimentId_number: { experimentId: source.id, number: 1 } },
+    });
+    const matched = !!(
+      judge?.eligible &&
+      judge.realModel &&
+      first?.realModel &&
+      sameRealModel(first.realModel, judge.realModel)
+    );
+    checks.push({ part: 'Judge', name: first?.realModel ?? 'Original judge', matched });
+    if (!matched) blockers.push('The original judge must be available and calibrated.');
+  }
   const ids = new Set([
     original.baselineId,
     ...original.compared.map((one) => one.configVersionId),

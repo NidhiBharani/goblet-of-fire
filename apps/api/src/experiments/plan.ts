@@ -43,6 +43,8 @@ const maximumUnscoredRule = 'The maximum of unscored trials is from 0 to 100%';
 
 /** How the results will be analysed. What a saved plan lacks has the default of the Settings sheet. */
 const analysisSchema = z.strictObject({
+  rubricPassMark: z.number().positive().max(100).nullable().default(null),
+  judgeModelEntryId: versionId.nullable().default(null),
   /** In percent. */
   confidenceLevel: z.literal(confidenceLevels, 'The confidence level is 90, 95 or 99%').default(95),
   /** In points. With null every difference counts, and no verdict is Same. */

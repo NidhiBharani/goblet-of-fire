@@ -18,16 +18,19 @@ export async function taskGroups(database: Prisma.TransactionClient, plan: Plan)
     where: { id: { in: tasks.map(({ taskVersionId }) => taskVersionId) } },
     select: {
       id: true,
+      criteria: groupBy === 'grader',
       checks: groupBy === 'grader',
       task: { select: { agentId: true, measures: true } },
     },
   });
   const byTask = new Map<string, TaskGroup[]>();
-  for (const { id, task, checks } of versions) {
+  for (const { id, task, checks, criteria } of versions) {
     const groups: TaskGroup[] = [];
     if (groupBy === 'agent' || planned.has(task.agentId)) groups.push(agentGroup(task.agentId));
     if (groupBy === 'measure') groups.push({ grouping: groupBy, group: task.measures });
     if (groupBy === 'grader') {
+      if (Array.isArray(criteria) && criteria.length)
+        groups.push({ grouping: groupBy, group: 'rubric' });
       const types = new Set(readChecks(checks).map(({ type }) => type));
       for (const group of types) groups.push({ grouping: groupBy, group });
     }

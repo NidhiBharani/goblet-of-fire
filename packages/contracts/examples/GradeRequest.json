@@ -84,12 +84,6 @@
     }
   },
   "invalid": {
-    "no checks": {
-      "change": {
-        "checks": []
-      },
-      "fault": "checks"
-    },
     "a check type that does not exist": {
       "change": {
         "checks": [
@@ -170,6 +164,15 @@
         "config": "House config v4"
       },
       "fault": "config"
+    },
+    "rubric without marks": {
+      "change": {
+        "checks": [],
+        "rubric_result": {
+          "score": 0
+        }
+      },
+      "fault": "rubric_result"
     }
   }
 }

@@ -110,6 +110,7 @@ export interface ConfigHistory extends ConfigVersionAnswer {
     runId: string;
     number: number;
     experiment: NamedItem;
+    scoreVersion?: number;
     role: 'baseline' | 'compared';
     verdict: ComparisonResult['comparisons'][number]['verdict'] | null;
   }[];

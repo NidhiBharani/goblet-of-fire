@@ -62,6 +62,7 @@ export type ExperimentFilters = z.infer<typeof experimentFiltersSchema>;
 /** All matches, newest first. Its length is the match count, including zero. */
 export const experimentListSchema = z.array(
   experimentSummarySchema.extend({
+    scoreVersion: z.number().optional(),
     endedAt: z.iso.datetime().nullable(),
     costUsd: z.number().nullable(),
     mainTasks: z.number(),
@@ -268,6 +269,7 @@ export const repeatPreviewSchema = z.object({
   checks: z.array(
     z.object({
       part: z.enum([
+        'Judge',
         'Harness build',
         'Model entry',
         'Task version',

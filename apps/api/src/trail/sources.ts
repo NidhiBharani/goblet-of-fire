@@ -1,3 +1,4 @@
+import { judgeAssignments } from '../judge/judge-choice.js';
 import { contentHash } from '../content-hash.js';
 import { NotFoundException } from '@nestjs/common';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
@@ -122,7 +123,24 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
           include: { skill: true },
         })
       ).map((v) => row(kind, v.skill, v, { files: v.files }));
-    case 'judge':
+    case 'judge': {
+      const choices = await judgeAssignments(db);
+      const first = choices[0];
+      if (!first) return [];
+      return choices.map((v, i) =>
+        row(
+          kind,
+          { id: first.id, name: 'Platform judge' },
+          {
+            ...v,
+            number: i + 1,
+            startedFromId: choices[i - 1]?.id ?? null,
+            note: 'Selected ' + v.modelEntry.name,
+          },
+          { modelEntryId: v.modelEntryId, model: v.modelEntry.name },
+        ),
+      );
+    }
     case 'diagnosis':
       return [];
   }
