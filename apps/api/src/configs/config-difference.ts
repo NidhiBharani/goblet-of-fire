@@ -36,7 +36,8 @@ export function differencesBetween(one: Compared, other: Compared): ConfigPart[]
     model: one.model !== other.model,
   };
   for (const setting of configSettingsSchema.keyof().options) {
-    differs[setting] = one.settings[setting] !== other.settings[setting];
+    differs[setting] =
+      JSON.stringify(one.settings[setting]) !== JSON.stringify(other.settings[setting]);
   }
   return configParts.filter((part) => differs[part]);
 }

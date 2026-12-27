@@ -56,6 +56,10 @@ type Access =
 
 /** A project with something in it to call each route about. */
 interface Project {
+  configId: string;
+  harnessBuildId: string;
+  modelEntryId: string;
+  settings: Record<string, unknown>;
   agentId: string;
   profileId: string;
   seedMemoryId: string;
@@ -105,6 +109,31 @@ const routes: Record<string, Access> = {
   'GET /api/projects/:projectId': {
     permission: 'project.view',
     at: ({ id }: Project) => `/api/projects/${id}`,
+  },
+  'GET /api/projects/:projectId/configs/:configId': {
+    permission: 'config.view',
+    at: inProject(({ configId }) => 'configs/' + configId),
+  },
+  'POST /api/projects/:projectId/configs': {
+    permission: 'config.edit',
+    at: inProject(() => 'configs'),
+    body: ({ harnessBuildId, modelEntryId }) => ({
+      name: 'Another',
+      harnessBuildId,
+      modelEntryId,
+      reason,
+    }),
+  },
+  'POST /api/projects/:projectId/configs/:configId/versions': {
+    permission: 'config.edit',
+    at: inProject(({ configId }) => 'configs/' + configId + '/versions'),
+    body: ({ configVersionId, harnessBuildId, modelEntryId, settings }) => ({
+      configVersionId,
+      harnessBuildId,
+      modelEntryId,
+      settings: { ...settings, stepBudget: 16 },
+      reason,
+    }),
   },
   'GET /api/projects/:projectId/configs': {
     permission: 'config.view',
@@ -366,6 +395,21 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
     skillId: await first('skills'),
     seedMemoryId: await first('seed-memories'),
     profileId: await first('profiles'),
+    ...z
+      .object({
+        configId: z.string(),
+        harnessBuildId: z.string(),
+        modelEntryId: z.string(),
+        settings: z.record(z.string(), z.unknown()),
+      })
+      .parse(
+        (
+          await admin.call(
+            'GET',
+            '/api/projects/' + id + '/config-versions/' + versions.configVersionId,
+          )
+        ).body,
+      ),
     agentId: await first('agents'),
     ...versions,
     trialId: await make('trials', versions),
