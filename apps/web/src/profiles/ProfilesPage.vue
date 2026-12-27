@@ -60,7 +60,7 @@ function add() {
 </script>
 <template>
   <PageHead title="Agent profiles"
-    ><span class="muted">The instructions, seed memory and skills each agent works with.</span>
+    ><span class="muted">The instructions, seed memory and skills each agent works with</span>
     <template #actions
       ><button
         v-if="holds(session, 'profile.edit', projectId)"
