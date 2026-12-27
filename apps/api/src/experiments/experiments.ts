@@ -14,12 +14,14 @@ import type {
 import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { variableOf } from './presets.js';
 import { reviewPlan, type PlanParts } from './review-plan.js';
 
 const summary = {
   id: true,
   name: true,
   state: true,
+  variable: true,
   owner: { select: { id: true, name: true } },
 } as const;
 
@@ -106,7 +108,11 @@ export class Experiments {
       const madeFrom = await saveConfigChanges(transaction, configChanges);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
-        data: { name, plan: toJson(withVersions(plan, madeFrom)) },
+        data: {
+          name,
+          plan: toJson(withVersions(plan, madeFrom)),
+          variable: variableOf(plan.presets),
+        },
       });
       if (count === 0) throw noSuchExperiment();
     });
