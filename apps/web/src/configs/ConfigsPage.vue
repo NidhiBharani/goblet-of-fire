@@ -135,7 +135,7 @@ const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' '
       >
       <PlanSelection :project-id="projectId" :versions="chosen" />
     </AppCard>
-    <AppCard title="Evaluated configs">
+    <AppCard title="Saved configs">
       <template #aside>
         <AwaitingDiagnosisFilter :count="data.awaitingDiagnosis" />
         <button class="link" type="button" @click="all = !all">

@@ -19,6 +19,7 @@ import ExperimentFailure from './ExperimentFailure.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import { useCoverage } from '../configs/coverage';
 import { estimatePlan } from '@goblet/api/estimate';
 import { harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
@@ -79,6 +80,7 @@ const {
   retry: retryLimits,
   readAgain: readLimitsAgain,
 } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
+const { data: coverage } = useCoverage(props.projectId);
 /** By the saved plan, so that a task taken out and put back keeps its version. */
 const tasks = computed(() =>
   experiment.value && taskVersions.value
@@ -177,6 +179,7 @@ const parts = computed(() =>
         configVersions: configVersions.value,
         harnessBuilds: harnessBuilds.value,
         modelEntries: modelEntries.value,
+        ownProfiles: coverage.value?.ownProfiles,
         agents: agents.value,
         tasks: tasks.value,
         limits: limits.value,
