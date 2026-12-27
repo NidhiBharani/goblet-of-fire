@@ -21,7 +21,6 @@ const session = useSession(),
 const base = computed(() => '/projects/' + props.projectId + '/tasks');
 const path = computed(() => base.value + '/' + props.taskId);
 const history = taskVersionSchema.extend({
-  consistency: z.object({ label: z.string() }).nullish(),
   effect: z.object({ kind: z.string(), savedReplies: z.number(), free: z.boolean() }),
 });
 const { data: versions, failure } = useAnswer(() => path.value + '/versions', history.array());
