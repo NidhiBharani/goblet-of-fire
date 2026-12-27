@@ -456,13 +456,25 @@ test('concurrent trials during a run are held to the limit, and are for the owne
   expect((await change(admin, 6)).status).toBe(200);
 });
 
-test('inspection overrides carry their reset values and lock with the plan',async()=>{
- const inspection={traceDetail:'without_tool_output',retainedFiles:'failed_trials',suggestFailureCauses:true} as const;
- const address=await makeDraft(engineer,project,{...small,inspection});
- const {review,plan,name}=await readExperiment(engineer,address);
- expect(review.settings).toMatchObject({traceDetail:ownValue('without_tool_output','full'),retainedFiles:ownValue('failed_trials','every_changed_file'),suggestFailureCauses:ownValue(true,false)});
- expect(review.overrides.map(o=>o.setting)).toEqual(expect.arrayContaining(Object.keys(inspection)));
- expect((await engineer.call('POST',address+'/start',{seed:7})).status).toBe(202);
- expect((await engineer.call('PUT',address,{name,plan:{...plan,inspection:{}}})).status).toBe(409);
- expect((await readExperiment(engineer,address)).plan.inspection).toEqual(inspection);
+test('inspection overrides carry their reset values and lock with the plan', async () => {
+  const inspection = {
+    traceDetail: 'without_tool_output',
+    retainedFiles: 'failed_trials',
+    suggestFailureCauses: true,
+  } as const;
+  const address = await makeDraft(engineer, project, { ...small, inspection });
+  const { review, plan, name } = await readExperiment(engineer, address);
+  expect(review.settings).toMatchObject({
+    traceDetail: ownValue('without_tool_output', 'full'),
+    retainedFiles: ownValue('failed_trials', 'every_changed_file'),
+    suggestFailureCauses: ownValue(true, false),
+  });
+  expect(review.overrides.map((o) => o.setting)).toEqual(
+    expect.arrayContaining(Object.keys(inspection)),
+  );
+  expect((await engineer.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
+  expect(
+    (await engineer.call('PUT', address, { name, plan: { ...plan, inspection: {} } })).status,
+  ).toBe(409);
+  expect((await readExperiment(engineer, address)).plan.inspection).toEqual(inspection);
 });

@@ -124,9 +124,11 @@ export type Execution = z.infer<typeof executionSchema>;
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
  */
 export const inspectionSchema = z.strictObject({
- traceDetail: z.enum(['full','without_tool_output']).default('full'),
- retainedFiles: z.enum(['every_changed_file','failed_trials','none']).default('every_changed_file'),
- suggestFailureCauses: z.boolean().default(false),
+  traceDetail: z.enum(['full', 'without_tool_output']).default('full'),
+  retainedFiles: z
+    .enum(['every_changed_file', 'failed_trials', 'none'])
+    .default('every_changed_file'),
+  suggestFailureCauses: z.boolean().default(false),
 });
 
 export const planSchema = z.strictObject({
