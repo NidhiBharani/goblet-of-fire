@@ -256,9 +256,14 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await admin.getByLabel('Suggested text for version 2').last().fill('Check the total in USD');
 
     await button(admin, 'Submit version 2').click();
-    const submitted = admin.getByRole('region', { name: 'Changes', exact: true });
-    await expect(submitted).toContainText('Give 42 USD', { timeout: 90000 });
-    await expect(submitted).toContainText('Check the total in USD');
+    // A returned first version has no accepted predecessor for a change comparison.
+    await expect(admin.getByText(/version 2 \/ Review/)).toBeVisible({ timeout: 90000 });
+    await expect(admin.getByRole('region', { name: 'Prompt', exact: true })).toContainText(
+      'Give 42 USD',
+    );
+    await expect(admin.getByRole('region', { name: 'Purpose', exact: true })).toContainText(
+      'Check the total in USD',
+    );
     await expect(admin.getByText(/Review mode: human only\./)).toBeVisible();
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
