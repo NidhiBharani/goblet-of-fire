@@ -73,6 +73,6 @@ export async function modelEntryNamed(
 ): Promise<ModelEntry> {
   return (
     (await database.modelEntry.findFirst({ where: { name } })) ??
-    (await database.modelEntry.create({ data: { name } }))
+    (await database.modelEntry.create({ data: { name, state: 'approved' } }))
   );
 }

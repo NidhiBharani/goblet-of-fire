@@ -1,0 +1,108 @@
+import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
+import type { z } from 'zod';
+import { CurrentCaller, type Caller } from '../access/caller.js';
+import { Needs } from '../access/needs.js';
+import { Database } from '../database/database.js';
+import { isId } from '../is-id.js';
+import { editModelSchema, restoreSchema, type ModelAnswer } from './models.schema.js';
+import {
+  addVersion,
+  checkedContent,
+  describeVersion,
+  lockedModel,
+  withSaver,
+  withVersion,
+} from './versions.js';
+
+@Controller('model-entries')
+export class ModelsController {
+  constructor(@Inject(Database) private readonly database: Database) {}
+
+  @Get()
+  @Needs('model.view')
+  async list(): Promise<ModelAnswer[]> {
+    const models = await this.database.modelEntry.findMany({
+      include: withVersion,
+      orderBy: { name: 'asc' },
+    });
+    return models.flatMap(
+      ({ id, name, state, currentVersion, warning, lastSeenAt }): ModelAnswer[] => {
+        if (!currentVersion) return [];
+        const { family } = currentVersion;
+        return [
+          {
+            id,
+            name,
+            state,
+            family,
+            match: state === 'retired' ? 'retired' : family ? 'matched' : 'needs_registration',
+            warning,
+            currentVersion: describeVersion(currentVersion),
+            lastSeenAt: lastSeenAt?.toISOString() ?? null,
+            lastSyncedAt: null,
+          },
+        ];
+      },
+    );
+  }
+
+  @Get(':id')
+  @Needs('model.view')
+  async read(@Param('id') id: string) {
+    const entry = (await this.list()).find((m) => m.id === id);
+    if (!entry) throw new NotFoundException();
+    return entry;
+  }
+
+  @Get(':id/versions')
+  @Needs('model.view')
+  async history(@Param('id') id: string) {
+    if (!isId(id)) throw new NotFoundException();
+    const versions = await this.database.modelEntryVersion.findMany({
+      where: { modelEntryId: id },
+      orderBy: { number: 'desc' },
+      include: withSaver,
+    });
+    if (!versions.length) throw new NotFoundException();
+    return versions.map(describeVersion);
+  }
+
+  @Post(':id/versions')
+  @Needs('model.manage')
+  save(
+    @Param('id') id: string,
+    @Body({ schema: editModelSchema }) edit: z.infer<typeof editModelSchema>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    const content = checkedContent(edit.content);
+    return this.database.$transaction(async (tx) => {
+      const model = await lockedModel(tx, id, edit.baseVersionId);
+      return addVersion(tx, model, content, edit.reason, caller.id);
+    });
+  }
+
+  @Post(':id/restore')
+  @Needs('model.manage')
+  restore(
+    @Param('id') id: string,
+    @Body({ schema: restoreSchema }) restore: z.infer<typeof restoreSchema>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.database.$transaction(async (tx) => {
+      const model = await lockedModel(tx, id, restore.baseVersionId);
+      const from = await tx.modelEntryVersion.findUnique({
+        where: { id: restore.versionId, modelEntryId: id },
+        include: withSaver,
+      });
+      if (!from) throw new NotFoundException();
+      return addVersion(
+        tx,
+        model,
+        describeVersion(from).content,
+        restore.reason,
+        caller.id,
+        from.id,
+      );
+    });
+  }
+}

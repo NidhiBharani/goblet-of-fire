@@ -31,6 +31,7 @@ model Account {
   tasks           Task[]
   trials          Trial[]
   savedLimits     ExperimentLimitsVersion[]
+  savedModels     ModelEntryVersion[]
   capabilities    CapabilityEntry[]
   experiments     Experiment[]
 }
@@ -108,12 +109,26 @@ model HarnessBuild {
   @@unique([name, version])
 }
 
-/// A model name on the proxy link. Insert-only: a trigger refuses any change.
+enum ModelState {
+  discovered
+  draft
+  approved
+  disabled
+  retired
+}
+
+/// A stable proxy name. Config versions reference this, trials its exact version.
 model ModelEntry {
-  id             String          @id @default(uuid(7)) @db.Uuid
-  name           String
-  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
-  configVersions ConfigVersion[]
+  id               String              @id @default(uuid(7)) @db.Uuid
+  name             String              @unique
+  state            ModelState          @default(discovered)
+  lastSeenAt       DateTime?           @db.Timestamptz(3)
+  warning          String?
+  currentVersionId String?             @unique @db.Uuid
+  currentVersion   ModelEntryVersion?  @relation("CurrentModel", fields: [currentVersionId], references: [id])
+  versions         ModelEntryVersion[]
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  configVersions   ConfigVersion[]
 }
 
 model Config {
@@ -473,4 +488,29 @@ model CapabilityEntry {
   createdAt       DateTime       @default(now()) @db.Timestamptz(3)
 
   @@unique([kind, name, number])
+}
+
+model ModelEntryVersion {
+  id                    String      @id @default(uuid(7)) @db.Uuid
+  modelEntryId          String      @db.Uuid
+  modelEntry            ModelEntry  @relation(fields: [modelEntryId], references: [id])
+  currentFor            ModelEntry? @relation("CurrentModel")
+  number                Int
+  family                String?
+  realModel             String?
+  contextWindow         Int?
+  maxOutputTokens       Int?
+  inputPricePerMillion  Decimal?
+  outputPricePerMillion Decimal?
+  priceDate             DateTime?   @db.Date
+  capabilities          Json
+  origin                String
+  note                  String
+  savedById             String?     @db.Uuid
+  savedBy               Account?    @relation(fields: [savedById], references: [id])
+  startedFromId         String?     @db.Uuid
+  contentHash           String
+  createdAt             DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@unique([modelEntryId, number])
 }

@@ -1,3 +1,4 @@
+import { prepareModels } from '../models/versions.js';
 import { importCapabilities } from '../capabilities/entries.js';
 import { writePasswordLink } from '../accounts/password-links.js';
 import { Database } from '../database/database.js';
@@ -34,6 +35,7 @@ export async function setUp(settings: Settings, { newLink, write }: SetupOptions
         await prepareTestConfigs(transaction, sample.id, admin.id);
         await prepareTestExperiments(transaction, sample.id, admin.id);
       }
+      await prepareModels(transaction);
       const password = settings.testAccountsPassword;
       if (password === undefined) return admin.lines;
       const lines = await prepareTestAccounts(transaction, {

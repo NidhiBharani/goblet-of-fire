@@ -12,7 +12,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 const folder = existsSync('capability-map')
   ? 'capability-map'
   : resolve(import.meta.dirname, '../../../../docs/reference/capability-map');
-function reference(file: string): unknown {
+export function reference(file: string): unknown {
   return JSON.parse(readFileSync(join(folder, file), 'utf8'));
 }
 const ajv = new Ajv2020({
