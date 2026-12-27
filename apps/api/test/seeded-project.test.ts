@@ -65,6 +65,7 @@ test('the first start seeds one project with one config, on the harness its mani
   expect(configs).toEqual([
     {
       versionId: anyId,
+      configId: anyId,
       name: 'House config',
       number: 1,
       harness,
@@ -85,6 +86,16 @@ test('the first start seeds one project with one config, on the harness its mani
       maxOutputTokens: null,
       stepBudget: 30,
       tokenBudget: 200_000,
+      memoryMode: 'off',
+      tools: null,
+      skills: 'own_and_profile',
+      profiles: {
+        mode: 'each_agents_own',
+        versions: Array.from({ length: 4 }, () => ({
+          agentId: expect.any(String),
+          profileVersionId: expect.any(String),
+        })),
+      },
     },
   });
 });
@@ -103,6 +114,7 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
   expect(tasks).toEqual([
     {
       versionId: anyId,
+      configId: anyId,
       name: 'Order total',
       number: 1,
       agent: { id: agent?.id, name: 'File analyst' },
