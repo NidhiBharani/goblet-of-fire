@@ -358,8 +358,12 @@ for (const width of [1280, 768, 390]) {
 test('a stopped trial shows before and after, with sizes alone for binary content', async ({
   page,
 }) => {
+  // This fixture freezes until the default ten-minute time limit, then saves its files.
+  test.setTimeout(13 * 60_000);
   await startTrial(page, 'Frozen harness');
-  await waitForEnd(page, 'Failed: out of steps');
+  await expect(resultOf(page)).toHaveText('Failed: out of steps, tokens or time', {
+    timeout: 12 * 60_000,
+  });
   const files = page.getByRole('region', { name: 'Changed files' });
   await expect(files).toContainText(/folder\/new\.txt\s*Created/);
   await expect(files).toContainText(/removed\.txt\s*Deleted/);
