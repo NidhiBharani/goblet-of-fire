@@ -237,8 +237,12 @@ function isExamples(content: unknown): content is { valid: Record<string, unknow
 }
 
 /** An answer of the API with a trial, as far as it is changed here. */
-function hasAttempts(answer: unknown): answer is { attempts: { trace: unknown[] }[] } {
-  return typeof answer === 'object' && answer !== null && 'attempts' in answer;
+function hasAttempts(
+  answer: unknown,
+): answer is { attempts: { trace: unknown[] }[]; grading: object } {
+  return (
+    typeof answer === 'object' && answer !== null && 'attempts' in answer && 'grading' in answer
+  );
 }
 
 test('a settings mismatch names the differing setting beside the trial result', async ({
@@ -254,14 +258,18 @@ test('a settings mismatch names the differing setting beside the trial result', 
     const last = trial.attempts.at(-1);
     if (!last) throw new Error('The trial has no attempt');
     const result = 'not_scored_settings_mismatch';
-    Object.assign(last, {
-      state: 'fault',
-      ending: result,
-      reason: 'The recorded maxOutputTokens differs from the config.',
-    });
+    const reason = 'The recorded maxOutputTokens differs from the config.';
+    Object.assign(last, { state: 'fault', ending: result, reason });
     await route.fulfill({
       response,
-      json: { ...trial, state: 'fault', result, checkResults: [], grade: undefined },
+      json: {
+        ...trial,
+        state: 'fault',
+        result,
+        checkResults: [],
+        grade: undefined,
+        grading: { ...trial.grading, checks: [], fault: reason, reason },
+      },
     });
   });
   await page.reload();
@@ -364,8 +372,12 @@ for (const width of [1280, 768, 390]) {
 test('a stopped trial shows before and after, with sizes alone for binary content', async ({
   page,
 }) => {
+  // This fixture freezes until the default ten-minute time limit, then saves its files.
+  test.setTimeout(13 * 60_000);
   await startTrial(page, 'Frozen harness');
-  await waitForEnd(page, 'Failed: out of steps');
+  await expect(resultOf(page)).toHaveText('Failed: out of steps, tokens or time', {
+    timeout: 12 * 60_000,
+  });
   const files = page.getByRole('region', { name: 'Changed files' });
   await expect(files).toContainText(/folder\/new\.txt Created/);
   await expect(files).toContainText(/removed\.txt Deleted/);

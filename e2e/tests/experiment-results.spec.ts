@@ -167,7 +167,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     .filter({ has: page.getByRole('link', { name: 'Verdict', exact: true }) });
   await expect(row).toContainText('Better');
   await leftOut.click();
-  await expect(row).toContainText('Left out · 2 awaiting diagnosis');
+  await expect(row).toContainText('Left out: 2 awaiting diagnosis');
   await row.getByRole('link').click();
   await expect(figure(page, 'Qwen')).toHaveText('100%');
   await tabs.getByRole('link', { name: 'Validity' }).click();
@@ -321,9 +321,11 @@ test('the plan locks a separate agent comparison and the grid keeps its measure 
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address);
-  const shop = page.getByLabel('Shop assistant · Qwen');
+  const shop = page.getByRole('checkbox', { name: 'Shop assistant Qwen', exact: true });
   await expect(shop).toBeVisible();
-  await expect(page.getByLabel('Code helper · Qwen')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: 'Code helper Qwen', exact: true })).toHaveCount(
+    0,
+  );
   await shop.check();
   await page.getByRole('button', { name: 'Save draft' }).click();
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
@@ -523,6 +525,8 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     /validity/,
   );
   await page.locator('.crumb').getByRole('link', { name: 'Inspection' }).click();
+  // A reload before the results are open would stay on the trial.
+  await expect(page).toHaveURL(/\/results/);
   await expect(async () => {
     await page.reload();
     const revision = region(page, 'Revised results');
@@ -650,7 +654,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
     'The second model passes more often.',
   );
   await expect(region(page, 'Hypothesis and setup')).toContainText('30 trials');
-  await expect(region(page, 'Results')).toContainText('+100 points');
+  await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
+    '+100 points',
+  );
   await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
@@ -748,7 +754,8 @@ test('an engineer compares runs, publishes evidence and shares that version with
   );
   await expect(page.getByRole('link', { name: /in chat and make live/ })).toHaveCount(0);
   await page.goto(url.pathname + url.search);
-  await region(page, 'Results')
+  await page
+    .getByRole('region', { name: 'Results', exact: true })
     .getByRole('link', { name: /\+100 points/ })
     .first()
     .click();
