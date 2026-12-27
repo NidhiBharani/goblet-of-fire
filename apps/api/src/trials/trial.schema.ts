@@ -5,6 +5,8 @@ import {
   isOutputFile,
   type OutputFile,
 } from '@goblet/contracts';
+import { versionContent } from '../tasks/task.schema.js';
+import { diagnosisSchema, labelSchema, categorySchema, leftOutSchema } from './failures.schema.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
 import { configSettingsSchema } from '../configs/config.schema.js';
@@ -31,6 +33,9 @@ export type TrialState = z.infer<typeof trialStateSchema>;
 
 /** The results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds. */
 export const trialResultSchema = z.enum([
+  'failed_diagnosed',
+  'not_scored_task_fault',
+  'not_scored_platform_fault',
   'passed',
   'failed_wrong_result',
   'failed_out_of_budget',
@@ -120,6 +125,16 @@ const attemptSchema = z.object({
   /** Of this attempt's own model calls. */
   totals: callTotalsSchema,
   /** `TraceEvent`s of the contracts, in order. */
+  steps: z.array(
+    z.object({
+      position: z.number(),
+      step: z.number(),
+      time: z.string(),
+      inputTokens: z.number().nullable(),
+      outputTokens: z.number().nullable(),
+    }),
+  ),
+  cutOffAfter: z.number().nullable(),
   trace: z.array(z.looseObject({ type: z.string(), time: z.string() })),
 });
 
@@ -157,6 +172,45 @@ export const trialSchema = z.object({
    * cancelled trial never has one.
    */
   result: trialResultSchema.nullable(),
+  effectiveResult: trialResultSchema.nullable(),
+  category: categorySchema.nullable(),
+  suggestion: labelSchema.nullable(),
+  labels: z.array(labelSchema),
+  diagnoses: z.array(diagnosisSchema),
+  crossCheckId: z.string().nullable(),
+  crossChecks: z.array(
+    z.object({ id: z.string(), hypothesis: z.string(), startedById: z.string(), at: z.string() }),
+  ),
+  leftOut: leftOutSchema,
+  settings: configSettingsSchema,
+  grading: z.object({
+    checks: z.array(checkResultSchema),
+    criteria: z.array(
+      z.object({
+        id: z.string(),
+        text: z.string(),
+        passExample: z.string().optional(),
+        failExample: z.string().optional(),
+        reason: z.string().optional(),
+        quote: z.string().optional(),
+        met: z.boolean().optional(),
+        weight: z.number(),
+        required: z.boolean(),
+      }),
+    ),
+    answer: versionContent.shape.answer.optional(),
+    rule: versionContent.shape.scoring,
+    score: z.number().nullable(),
+    passMark: z.number().nullable(),
+    fault: z.string().nullable(),
+    attempts: z.array(
+      z.object({
+        number: z.number(),
+        ending: trialResultSchema.nullable(),
+        reason: z.string().nullable(),
+      }),
+    ),
+  }),
   /** Null for a trial made before they were kept. */
   terms: trialTermsSchema.nullable(),
   /** What its container could reach, or null until its first attempt. */

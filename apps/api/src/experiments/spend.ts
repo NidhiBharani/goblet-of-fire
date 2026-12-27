@@ -61,9 +61,9 @@ function pricedCalls(ids: string[]) {
         SELECT e.id, NULL::uuid, NULL::integer, m."trialId", m.purpose,
                m."inputTokens", m."outputTokens", m."costUsd",
                e.plan->'prices'->(m."modelEntryId"::text)
-        FROM "PlatformModelCall" m JOIN "ScoreVersion" s ON s.id=m."workId"
-        JOIN "Experiment" e ON e.id=s."experimentId"
-        WHERE e.id = ANY(${ids}::uuid[]) AND m.purpose='judge' AND m.ending <> 'refused_over_budget'
+        FROM "PlatformModelCall" m JOIN "Trial" t ON t.id=m."trialId" JOIN "Run" r ON r.id=t."runId"
+        JOIN "Experiment" e ON e.id=r."experimentId"
+        WHERE e.id = ANY(${ids}::uuid[]) AND m.purpose IN ('judge','failure_suggestion') AND m.ending <> 'refused_over_budget'
       ), priced AS (
         SELECT experiment, attempt, number, "trialId", purpose, i, o, COALESCE(cost, (
           i * (price->>'inputUsdPerMillion')::numeric +
@@ -126,7 +126,8 @@ export async function spendReport(
   const hasJudge = costs.some((row) => row.line === 'judge');
   return {
     estimate,
-    agentCostOnly: !hasJudge,
+    agentCostOnly: !hasJudge && !costs.some((row) => row.line === 'failure_suggestion'),
+    failureSuggestions: { actualUsd: actual('failure_suggestion') },
     judge: { actualUsd: actual('judge') },
     agents: { estimatedUsd: estimate?.costUsd ?? null, actualUsd: actual('agent') },
     retries: { estimated: 'Not estimated', actualUsd: actual('retries') },

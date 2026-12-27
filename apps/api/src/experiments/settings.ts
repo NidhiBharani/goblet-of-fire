@@ -20,7 +20,11 @@ const { shape: analysis } = planSchema.shape.analysis.unwrap();
 
 const { shape: execution } = planSchema.shape.execution.unwrap();
 
+const inspection = planSchema.shape.inspection.unwrap().shape;
 const settingsSchema = z.object({
+  traceDetail: settingSchema(inspection.traceDetail.unwrap()),
+  retainedFiles: settingSchema(inspection.retainedFiles.unwrap()),
+  suggestFailureCauses: settingSchema(z.boolean()),
   /** The task versions, in the order of the project's tasks. */
   tasksUsed: settingSchema(z.array(z.string())),
   trialsPerMainTask: settingSchema(z.number()),
@@ -139,8 +143,27 @@ function ofAnalysis<Key extends keyof Plan['analysis']>(
   };
 }
 
+function ofInspection<K extends keyof Plan['inspection']>(
+  key: K,
+  name: string,
+): Definition<Plan['inspection'][K]> {
+  return {
+    name,
+    read: (plan) => plan.inspection[key],
+    reset: (plan) => ({
+      ...plan,
+      inspection: { ...plan.inspection, [key]: emptyPlan.inspection[key] },
+    }),
+    say: (value) =>
+      typeof value === 'boolean' ? (value ? 'On' : 'Off') : value.replaceAll('_', ' '),
+  };
+}
+
 /** What can be set for one experiment. Every setting is a part of the plan. */
 const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> } = {
+  traceDetail: ofInspection('traceDetail', 'Trace detail'),
+  retainedFiles: ofInspection('retainedFiles', 'Retained files'),
+  suggestFailureCauses: ofInspection('suggestFailureCauses', 'AI failure suggestions'),
   tasksUsed: {
     name: 'Tasks used',
     read: (plan, { tasks }) => {
@@ -242,6 +265,9 @@ export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview
   }
 
   const settings = {
+    traceDetail: review('traceDetail'),
+    retainedFiles: review('retainedFiles'),
+    suggestFailureCauses: review('suggestFailureCauses'),
     tasksUsed: review('tasksUsed'),
     trialsPerMainTask: review('trialsPerMainTask'),
     trialsPerOtherTask: review('trialsPerOtherTask'),

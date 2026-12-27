@@ -1,0 +1,222 @@
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import type { z } from 'zod';
+import { CurrentCaller, type Caller } from '../access/caller.js';
+import { Needs } from '../access/needs.js';
+import { Database } from '../database/database.js';
+import { projectInAddress } from '../projects/projects.controller.js';
+import { isId } from '../is-id.js';
+import { emptyPlan, planSchema, comparedAs } from '../experiments/plan.js';
+import { estimatePlan } from '../experiments/estimate.js';
+import { judgeChoice, judgingCost, requireJudge } from '../judge/judge-choice.js';
+import { readConfigVersions } from '../configs/config-versions.js';
+import { differencesBetween } from '../configs/config-difference.js';
+import { contentHash } from '../content-hash.js';
+import { trialTermsSchema } from './trial.schema.js';
+import { failedTrial } from './failures.controller.js';
+import {
+  selectionSchema,
+  startCrossCheckSchema,
+  type CrossCheck,
+  type CrossCheckEstimate,
+  type Selection,
+} from './cross-check.schema.js';
+import { Trials } from './trials.js';
+import { TrialQueue } from './trial-queue.js';
+import { TrialStates } from './trial-states.js';
+
+@Controller('projects/:projectId/trials/:trialId/cross-checks')
+export class CrossCheckController {
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(Trials) private readonly trials: Trials,
+    @Inject(TrialQueue) private readonly queue: TrialQueue,
+    @Inject(TrialStates) private readonly states: TrialStates,
+  ) {}
+  private async preview(
+    projectId: string,
+    trialId: string,
+    { configVersionIds, trialsPerConfig }: Selection,
+  ) {
+    const { trial, experiment } = await failedTrial(this.db, projectId, trialId);
+    const versions = await readConfigVersions(this.db, {
+      config: { projectId },
+      id: { in: configVersionIds },
+    });
+    if (versions.length !== configVersionIds.length) throw new NotFoundException();
+    if (configVersionIds.includes(trial.configVersionId))
+      throw new ConflictException('Choose other config versions.');
+    const plan = experiment ? planSchema.parse(experiment.plan) : structuredClone(emptyPlan);
+    const models = await this.db.modelEntry.findMany({
+      where: { id: { in: versions.map((v) => v.modelEntryId) } },
+      include: { currentVersion: true },
+    });
+    for (const { id, currentVersion: v } of models) {
+      if (!plan.prices[id] && v?.inputPricePerMillion && v.outputPricePerMillion)
+        plan.prices[id] = {
+          inputUsdPerMillion: v.inputPricePerMillion.toNumber(),
+          outputUsdPerMillion: v.outputPricePerMillion.toNumber(),
+        };
+    }
+    const estimate = estimatePlan(
+      {
+        ...plan,
+        baselineId: versions[0]?.versionId ?? null,
+        compared: versions.slice(1).map(comparedAs),
+        tasks: [{ taskVersionId: trial.taskVersionId, main: true }],
+        trialsPerTask: { main: trialsPerConfig, other: 1 },
+      },
+      versions,
+    );
+    const rubric =
+      Array.isArray(trial.taskVersion.criteria) && trial.taskVersion.criteria.length > 0;
+    const judge = judgingCost(
+      rubric ? requireJudge(await judgeChoice(this.db)) : null,
+      rubric ? versions.length * trialsPerConfig : 0,
+    );
+    const costUsd =
+      estimate.costUsd === null || judge.costUsd === null ? null : estimate.costUsd + judge.costUsd;
+    const formula =
+      estimate.configs.map((c) => c.formula).join(' + ') +
+      (rubric ? ' + judge ' + String(judge.costUsd ?? 'unknown') : '');
+    const answer: CrossCheckEstimate = {
+      ...estimate,
+      formula,
+      costUsd,
+      judgeCostUsd: judge.costUsd,
+    };
+    return { trial, answer, selection: contentHash({ configVersionIds, trialsPerConfig, answer }) };
+  }
+
+  @Post('estimate')
+  @Needs('experiment.run', projectInAddress)
+  async estimate(
+    @Param('projectId') projectId: string,
+    @Param('trialId') trialId: string,
+    @Body({ schema: selectionSchema }) input: Selection,
+    @CurrentCaller() caller: Caller,
+  ) {
+    const { selection, answer } = await this.preview(projectId, trialId, input);
+    const key = { trialId, byId: caller.id };
+    await this.db.crossCheckEstimate.upsert({
+      where: { trialId_byId: key },
+      create: { ...key, selection },
+      update: { selection },
+    });
+    return answer;
+  }
+
+  @Post()
+  @Needs('experiment.run', projectInAddress)
+  async start(
+    @Param('projectId') projectId: string,
+    @Param('trialId') trialId: string,
+    @Body({ schema: startCrossCheckSchema }) input: z.infer<typeof startCrossCheckSchema>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    const { trial, selection } = await this.preview(projectId, trialId, input);
+    const { id, ids } = await this.db.$transaction(
+      async (tx) => {
+        const consumed = await tx.crossCheckEstimate.deleteMany({
+          where: { trialId, byId: caller.id, selection },
+        });
+        if (!consumed.count)
+          throw new ConflictException('Review the estimate for this selection first.');
+        const { id } = await tx.crossCheck.create({
+          data: { trialId, startedById: caller.id, hypothesis: input.hypothesis },
+        });
+        const ids: string[] = [];
+        for (const configVersionId of input.configVersionIds) {
+          for (let i = 0; i < input.trialsPerConfig; i++) {
+            const planned = await this.trials.planOutsideRun(
+              tx,
+              projectId,
+              { configVersionId, taskVersionId: trial.taskVersionId },
+              caller.id,
+              trialTermsSchema.nullable().parse(trial.terms),
+              id,
+            );
+            ids.push(planned.id);
+          }
+        }
+        return { id, ids };
+      },
+      { timeout: 60000 },
+    );
+    for (const member of ids) {
+      await this.queue.add(member);
+      await this.states.move(member, 'planned', 'queued');
+    }
+    return { id };
+  }
+
+  @Get(':crossCheckId')
+  @Needs('experiment.view', projectInAddress)
+  async grid(
+    @Param('projectId') projectId: string,
+    @Param('trialId') trialId: string,
+    @Param('crossCheckId') id: string,
+  ): Promise<CrossCheck> {
+    if (!isId(id) || !isId(trialId)) throw new NotFoundException();
+    const check = await this.db.crossCheck.findUnique({
+      where: { id, trialId, original: { projectId } },
+      include: { original: true, trials: { orderBy: { index: 'asc' } } },
+    });
+    if (!check) throw new NotFoundException();
+    const startedBy = await this.db.account.findUniqueOrThrow({
+      where: { id: check.startedById },
+      select: { id: true, name: true },
+    });
+    const configs = await readConfigVersions(this.db, {
+      config: { projectId },
+      id: { in: [check.original, ...check.trials].map((t) => t.configVersionId) },
+    });
+    const config = configs.find((c) => c.versionId === check.original.configVersionId);
+    if (!config) throw new NotFoundException();
+    const source = await this.trials.read(projectId, trialId);
+    const original = { config, trialId, state: source.state, result: source.result };
+    let spend: number | null = 0;
+    const rows: CrossCheck['rows'] = [];
+    for (const other of configs) {
+      if (other.versionId === config.versionId) continue;
+      const trials = [];
+      for (const t of check.trials.filter((t) => t.configVersionId === other.versionId)) {
+        const { result, state, totals, judgeCostUsd } = await this.trials.read(projectId, t.id);
+        trials.push({ trialId: t.id, result, state });
+        if (totals.costUsd === null || judgeCostUsd === null) spend = null;
+        else if (spend !== null) spend += totals.costUsd + (judgeCostUsd ?? 0);
+      }
+      rows.push({ config: other, differsIn: differencesBetween(config, other), trials });
+    }
+    const all = rows.flatMap((r) => r.trials);
+    const hint = all.every((t) => t.result?.startsWith('failed_'))
+      ? 'Failed on every config'
+      : rows
+          .map(
+            (r) =>
+              r.config.name +
+              ': ' +
+              r.trials
+                .map((t) =>
+                  t.result === 'passed'
+                    ? 'passed'
+                    : t.result?.startsWith('failed_')
+                      ? 'failed'
+                      : t.result
+                        ? 'not scored'
+                        : t.state,
+                )
+                .join(', '),
+          )
+          .join('. ');
+    return { id, hypothesis: check.hypothesis, startedBy, original, spendUsd: spend, rows, hint };
+  }
+}

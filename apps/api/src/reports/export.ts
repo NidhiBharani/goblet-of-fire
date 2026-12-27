@@ -14,7 +14,8 @@ import {
 import { planSchema } from '../experiments/plan.js';
 import { trialCosts } from '../experiments/spend.js';
 import { isId } from '../is-id.js';
-import { officialScore, storedResults } from '../judge/score-versions.js';
+import type { TrialResult } from '../trials/trial.schema.js';
+import { latestRevisions, officialScore, storedResults } from '../judge/score-versions.js';
 import { changesSchema, excludedSchema } from '../judge/judge.schema.js';
 import { z } from 'zod';
 import { readContent } from '../tasks/versions.js';
@@ -64,10 +65,11 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
     throw new ConflictException('Wait for results before exporting.');
   const official = await officialScore(db, id);
   const scoreVersion = official?.number ?? 1;
-  const results =
-    official && scoreVersion > 1
-      ? storedResults.extend({ request: z.unknown().optional() }).parse(official.results)
-      : e.results;
+  const revision = (await latestRevisions(db, [id])).get(id + ':' + String(scoreVersion));
+  const cutoff = revision?.cutoff ?? official?.scoredAt ?? true;
+  const forms = storedResults.extend({ request: z.unknown().optional() });
+  const recorded = official && scoreVersion > 1 ? forms.parse(official.results) : e.results;
+  const results = revision ? forms.parse(revision.results) : recorded;
   const plan = planSchema.parse(e.plan);
   const configs = await readConfigVersions(db, {
     config: { projectId },
@@ -126,13 +128,14 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
   const request = results.request
     ? parseComparisonRequest(results.request)
     : {
-        ...(await readComparisonRequest(db, id, undefined, official ?? undefined)),
+        ...(await readComparisonRequest(db, id, undefined, official ?? undefined, cutoff)),
         awaiting_diagnosis: 'count_as_failures' as const,
       };
   const included = new Set(request.tasks.map((t) => t.task));
   const cost = await trialCosts(db, id);
   const compared = new Map<string, ComparedTrial>();
-  await readTrials(db, id, scoreVersion, undefined, compared);
+  const effective = new Map<string, TrialResult>();
+  await readTrials(db, id, scoreVersion, cutoff, undefined, compared, effective);
   const trials = rows.map(({ scores, attempts, ...t }) => {
     const figures = compared.get(t.id);
     const excluded = !included.has(t.taskVersionId);
@@ -141,7 +144,7 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
       ...t,
       ending,
       excluded,
-      result: excluded ? null : (scores.find((s) => s.number === scoreVersion)?.ending ?? ending),
+      result: excluded ? null : (effective.get(t.id) ?? null),
       scores: scores.map(({ grade, ...fields }) => ({ ...fields, grade: marks(grade) })),
       agentCostUsd: cost(t.id, 'agent'),
       judgeCostUsd: cost(t.id, 'judge'),
@@ -161,6 +164,14 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
     tasks,
     trials,
     scoreVersion,
+    awaitingDiagnosis: results.awaitingDiagnosis,
+    revisedAt: revision?.cutoff?.toISOString() ?? null,
+    recorded: revision
+      ? {
+          countedAsFailures: parseComparisonResult(recorded.countedAsFailures),
+          leftOut: parseComparisonResult(recorded.leftOut),
+        }
+      : null,
     excluded: excludedSchema.parse(official?.excluded ?? []),
     changes: changesSchema.parse(official?.changes ?? []),
     request: {
@@ -190,6 +201,7 @@ export function csv(data: ExperimentExport) {
       seed: data.seed,
       scoreVersion: data.scoreVersion,
       excluded: t.excluded,
+      revisedAt: data.revisedAt,
       trialId: t.id,
       runId: t.runId,
       place: t.place,
