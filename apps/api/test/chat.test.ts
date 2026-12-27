@@ -195,9 +195,10 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     (await admin.call('GET', root + '/config-versions/' + house)).body,
   );
   const item = root + '/items/config/' + version.configId;
+  const archiveReason: unknown = expect.stringContaining('Make another config live');
   expect(await admin.call('POST', item + '/archive')).toMatchObject({
     status: 409,
-    body: { message: expect.stringContaining('Make another config live') as unknown },
+    body: { message: archiveReason },
   });
 
   expect((await send(app.key, { session: 'repeat' })).body).toMatchObject({

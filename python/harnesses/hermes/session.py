@@ -198,8 +198,12 @@ class Conversation:
             # Some providers require rewritten ids. Match each callback to at most
             # one history entry, including repeated calls with identical arguments.
             signature = (name, json.dumps(args, sort_keys=True), item["content"])
-            original = call_id if call_id in self._completed else next(
-                (key for key, value in self._completed.items() if value == signature), None
+            original = (
+                call_id
+                if call_id in self._completed
+                else next(
+                    (key for key, value in self._completed.items() if value == signature), None
+                )
             )
             if original is not None:
                 del self._completed[original]
