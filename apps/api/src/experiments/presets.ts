@@ -214,9 +214,9 @@ function pickTasks(
 /** One baseline with one config for each preset, or null when no version can be that baseline. */
 function pickConfigs(plan: Plan, presets: Preset[], parts: PresetParts): PresetOffer['configs'] {
   const planned = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
-  const candidates = inOrderOfChoice(planned, parts.configVersions);
-  for (const baseline of candidates) {
-    const others = presets.map((preset) => findOther(preset, baseline, candidates, parts));
+  const versions = inOrderOfChoice(planned, parts.configVersions);
+  for (const baseline of versions) {
+    const others = presets.map((preset) => findOther(preset, baseline, versions, parts));
     const found = others.filter((other) => other !== undefined);
     if (found.length < presets.length) continue;
     return {
@@ -254,14 +254,14 @@ function inOrderOfChoice(
 function findOther(
   preset: Preset,
   baseline: ConfigVersionAnswer,
-  candidates: ConfigVersionAnswer[],
+  versions: ConfigVersionAnswer[],
   { harnessBuilds }: PresetParts,
 ): ConfigVersionAnswer | undefined {
   const { pair } = definitions[preset];
   if (!('part' in pair)) return undefined;
   const ageOf = ({ harnessBuildId }: ConfigVersionAnswer) =>
     harnessBuilds.findIndex(({ id }) => id === harnessBuildId);
-  return candidates.find(
+  return versions.find(
     (version) =>
       isOnly(pair.part, differencesBetween(baseline, version)) &&
       // An upgrade goes from an older build to a newer one.
