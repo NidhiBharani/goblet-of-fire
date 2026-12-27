@@ -1,4 +1,3 @@
-import type { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import {
   configSettingsSchema,
@@ -11,7 +10,7 @@ type Version = Prisma.ConfigVersionGetPayload<{ include: typeof versionParts }>;
 
 /** Whole config versions, each config's together and its newest first. */
 export async function readConfigVersions(
-  database: Database,
+  database: Prisma.TransactionClient,
   where: Prisma.ConfigVersionWhereInput,
 ): Promise<ConfigVersionAnswer[]> {
   const versions = await database.configVersion.findMany({

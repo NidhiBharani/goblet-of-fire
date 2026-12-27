@@ -1,18 +1,19 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 
-/** The row every page of an experiment shares. A tab with no screen yet is not available. */
-defineProps<{ projectId: string; experimentId: string }>();
+/** The row every page of an experiment shares. A tab with no screen yet is not available, nor is Run in a draft. */
+const props = defineProps<{ projectId: string; experimentId: string; started: boolean }>();
 
-const tabs = [
+const tabs = computed((): { label: string; page?: string }[] => [
   { label: 'Plan', page: 'experiment-plan' },
   { label: 'Settings', page: 'experiment-settings' },
-  { label: 'Run' },
+  props.started ? { label: 'Run', page: 'experiment-run' } : { label: 'Run' },
   { label: 'Results' },
   { label: 'Failures' },
   { label: 'Validity' },
   { label: 'Report' },
-];
+]);
 </script>
 
 <template>
