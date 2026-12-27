@@ -5,6 +5,7 @@ import {
   experimentLimitsSchema,
   type ExperimentLimits,
   type LimitsInForce,
+  type LimitsVersion,
 } from './experiment-limits.schema.js';
 import { ExperimentLimitsStore } from './experiment-limits.js';
 
@@ -17,6 +18,12 @@ export class ExperimentLimitsController {
   @Needs('experiment.run', IN_ANY_PROJECT)
   async read(): Promise<LimitsInForce> {
     return this.store.read();
+  }
+
+  @Get('versions')
+  @Needs('limits.configure')
+  async versions(): Promise<LimitsVersion[]> {
+    return this.store.versions();
   }
 
   @Post()
