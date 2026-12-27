@@ -1428,6 +1428,7 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
   await admin.call('PUT', task + '/draft', {
     ...draft.content,
     reasoning: 'Allow near totals',
+    answer: { finalAnswer: '41' },
     checks: [{ type: 'final_answer_contains', name: 'Near', expected: '41' }],
   });
   const { versionId } = z.object({ versionId: z.string() }).parse(
@@ -1439,6 +1440,7 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     ).body,
   );
   const versions = address + '/score-versions';
+  await acceptCheck(root + '/', versionId);
   expect(
     (
       await admin.call('POST', versions, {

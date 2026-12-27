@@ -205,7 +205,7 @@ export const trialSchema = z.object({
         required: z.boolean(),
       }),
     ),
-    answer: versionContent.shape.answer.optional(),
+    answer: versionContent.shape.answer.unwrap().optional(),
     rule: versionContent.shape.scoring,
     score: z.number().nullable(),
     passMark: z.number().nullable(),

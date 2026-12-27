@@ -1,3 +1,4 @@
+import { judgeFault } from '../src/orchestrator/trial-grader.js';
 import { scriptHarness } from './platform.js';
 import {
   validationSchema,
@@ -1260,3 +1261,11 @@ test('each installed harness gives a timed trace with usage at the corresponding
       });
   }
 }, 600000);
+
+test('a judge fault cannot erase a budget failure during scoring or rescoring', () => {
+  expect(judgeFault({ ending: 'failed_out_of_budget', reason: 'Time limit.' })).toMatchObject({
+    ending: 'failed_out_of_budget',
+    reason: expect.stringMatching(/^Time limit.*judge/),
+  });
+  expect(judgeFault({ ending: null, reason: null }).ending).toBe('not_scored_judge_fault');
+});
