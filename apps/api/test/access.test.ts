@@ -10,6 +10,7 @@ import { Needs } from '../src/access/needs.js';
 import { activityPage } from '../src/platform/platform.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import {
+  adminEmail,
   newPassword,
   Platform,
   usePasswordLink,
@@ -47,6 +48,7 @@ type Access =
   /** Open to anyone, signed in or not. */
   | 'open'
   | 'key'
+  | 'sign out'
   /** Any account, even one with no role. */
   | 'any account'
   /**
@@ -460,7 +462,7 @@ const routes: Record<string, Access> = {
   'POST /api/session': 'open',
   'POST /api/password-link/read': 'open',
   'POST /api/password-link/use': 'open',
-  'DELETE /api/session': 'any account',
+  'DELETE /api/session': 'sign out',
   'GET /api/session': { permission: 'project.view' },
   'GET /api/projects': 'any account',
   'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
@@ -1269,6 +1271,7 @@ const sessionAnswer = z.object({
 });
 
 const testPassword = newPassword();
+const adminPassword = newPassword();
 let platform: Platform;
 let grading: RunningService;
 let app: NestExpressApplication;
@@ -1299,7 +1302,7 @@ beforeAll(async () => {
   probe = await platform.startApi({ controllers: [ProbeController] });
 
   admin = new Visitor(origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  await usePasswordLink(admin, await platform.setUp(), adminPassword);
   for (const role of projectRoles) {
     const visitor = new Visitor(origin);
     await visitor.signIn(role.replace('_', '-') + '@test.example', testPassword);
@@ -1428,7 +1431,7 @@ test('every route is listed with its row of the sheet', () => {
 });
 
 test('the v1 prefix grants no API access to an unknown path', async () => {
-  for (const who of [new Visitor(origin), admin, ...visitors.values()]) {
+  for (const who of [new Visitor(origin), noRole, admin, ...visitors.values()]) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
       expect((await who.call(method, '/api/v1/unmatched')).status).toBe(404);
   }
@@ -1440,15 +1443,34 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
     const signedOut = new Visitor(origin);
 
     if (access === 'key') {
-      for (const who of [signedOut, admin, ...visitors.values()]) {
+      for (const who of [signedOut, noRole, admin, ...visitors.values()]) {
         expect((await who.call(method, pattern)).status, route).toBe(401);
       }
       continue;
     }
     if (access === 'open') {
       // These answer about what was sent, never about who sent it.
-      const { status } = await signedOut.call(method, pattern, method === 'GET' ? undefined : {});
-      expect([200, 400], route).toContain(status);
+      for (const who of [signedOut, noRole, admin, ...visitors.values()]) {
+        const { status } = await who.call(method, pattern, method === 'GET' ? undefined : {});
+        expect([200, 400], route).toContain(status);
+      }
+      continue;
+    }
+    if (access === 'sign out') {
+      expect((await signedOut.call(method, pattern)).status, route).toBe(401);
+      // Use independent sessions so the remaining rows still exercise signed-in callers.
+      for (const role of ['admin', 'no_role', ...projectRoles]) {
+        const who = new Visitor(origin);
+        const login =
+          role === 'admin'
+            ? await who.signIn(adminEmail, adminPassword)
+            : await who.signIn(role.replace('_', '-') + '@test.example', testPassword);
+        expect(login.status, role).toBe(204);
+        const cookie = who.cookie;
+        expect((await who.call(method, pattern)).status, role).toBe(204);
+        who.cookie = cookie;
+        expect((await who.call('GET', '/api/account')).status, role).toBe(401);
+      }
       continue;
     }
     const call = async (visitor: Visitor, project: Project) => {
@@ -1457,11 +1479,9 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
     if (access === 'any account') {
-      if (method !== 'DELETE') {
-        for (const who of [admin, noRole, ...visitors.values()]) {
-          const { status } = await call(who, engineersProject);
-          expect([200, 400], route).toContain(status);
-        }
+      for (const who of [admin, noRole, ...visitors.values()]) {
+        const { status } = await call(who, engineersProject);
+        expect([200, 400], route).toContain(status);
       }
       if (route === 'GET /api/projects') {
         expect(await call(noRole, engineersProject)).toEqual({ status: 200, body: [] });
