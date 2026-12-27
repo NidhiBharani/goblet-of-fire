@@ -1,8 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import type { ConfigChange } from '../configs/config.schema.js';
 import type { Database } from '../database/database.js';
-import { reasonOverLimit } from '../experiment-limits/experiment-limits.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
+import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import type { Plan } from './plan.js';
 
 /** Throws the reason the changes to a plan's configs cannot be saved. The plan is checked before. */
@@ -39,6 +39,6 @@ export async function checkConfigChanges(
       throw new BadRequestException(`${change} names a model entry that does not exist.`);
     }
     const overLimit = reasonOverLimit(limits, 'tokensPerTrial', settings.tokenBudget);
-    if (overLimit) throw new BadRequestException(`${change} is over a limit. ${overLimit}`);
+    if (overLimit) throw new BadRequestException(`${change} is over a limit. ${overLimit}.`);
   }
 }

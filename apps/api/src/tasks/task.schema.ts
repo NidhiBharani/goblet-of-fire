@@ -54,6 +54,17 @@ export type TaskSummary = z.infer<typeof taskSummarySchema>;
 /** What `GET /api/projects/:projectId/tasks` answers: each task at its newest version. */
 export const taskListSchema = z.array(taskSummarySchema);
 
+/** A task version as a plan can name it. */
+const taskVersionSummarySchema = taskSummarySchema.omit({ checkTypes: true }).extend({
+  /** What the versions of one task share. */
+  taskId: z.string(),
+  allowedDomains: z.array(z.string()),
+});
+export type TaskVersionSummary = z.infer<typeof taskVersionSummarySchema>;
+
+/** What `GET /api/projects/:projectId/task-versions` answers: every version, newest first. */
+export const taskVersionListSchema = z.array(taskVersionSummarySchema);
+
 /** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
 export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
   /** Why the version was made. */

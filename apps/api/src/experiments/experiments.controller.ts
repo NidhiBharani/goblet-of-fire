@@ -4,9 +4,12 @@ import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
+  copySchema,
   draftSchema,
   newExperimentSchema,
   startSchema,
+  type Copy,
+  type CopyPreview,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -74,6 +77,29 @@ export class ExperimentsController {
   ): Promise<ExperimentAnswer> {
     return this.experiments.save(projectId, id, draft);
   }
+
+  /** What a copy would hold, for a person to look at before it is made. */
+  @Get(':experimentId/copy-preview')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async previewCopy(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<CopyPreview> {
+    return this.experiments.previewCopy(projectId, id);
+  }
+
+  /** Makes a draft of the caller's own with the plan of an experiment in any state. */
+  @Post(':experimentId/copies')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async copy(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: copySchema }) copy: Copy,
+    @CurrentCaller() caller: Caller,
+  ): Promise<MadeExperiment> {
+    return this.experiments.copy(projectId, id, copy, caller.id);
+  }
+
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
   @Post(':experimentId/start')
   @Needs(['experiment.run', 'experiment.control'], experimentInAddress)
