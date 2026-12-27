@@ -75,7 +75,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   const count = (name: string) =>
     region(page, 'Trials')
       .getByRole('definition')
-      .nth(['Finished', 'Running', 'Waiting', 'Not scored'].indexOf(name));
+      .nth(['Finished', 'Running', 'Queued', 'Not scored'].indexOf(name));
   try {
     await start.click();
     await expect(page).toHaveURL(/\/run$/);
@@ -84,10 +84,10 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(region(page, 'Trials').getByRole('term')).toHaveText([
       'Finished',
       'Running',
-      'Waiting',
+      'Queued',
       'Not scored',
     ]);
-    await expect(count('Waiting')).toHaveText('4');
+    await expect(count('Queued')).toHaveText('4');
     await expect(count('Finished')).toHaveText('0');
     await expect(page.getByText('Pass rates are hidden until all trials finish.')).toBeVisible();
 
@@ -136,7 +136,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   await expect(region(page, 'Event log')).toContainText('Resumed');
   await waitUntilCompleted(page);
   await expect(count('Finished')).toHaveText('4');
-  await expect(count('Waiting')).toHaveText('0');
+  await expect(count('Queued')).toHaveText('0');
   await expect(page.getByText('Pass rates are hidden')).toBeHidden();
   await navigation.getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Second model' });
