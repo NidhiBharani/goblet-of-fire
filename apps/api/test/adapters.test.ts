@@ -1,4 +1,14 @@
-import { globSync, readFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { join } from 'node:path';
 import { parseHarnessManifest } from '@goblet/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -40,4 +50,50 @@ test('setup registers every release once, and all the shipped builds can be chos
   expect(before.map(({ name, version }) => `${name} ${version}`).sort()).toEqual(wanted.sort());
   await platform.setUp();
   expect(await choices()).toEqual(before);
+});
+
+test('the adapters section explains failed and missing checks and neither build can be chosen', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'build-kit-'));
+  try {
+    for (const file of globSync('*/manifest.json', { cwd: harnessesFolder })) {
+      const { name, version, other_versions } = parseHarnessManifest(
+        JSON.parse(readFileSync(join(harnessesFolder, file), 'utf8')),
+      );
+      mkdirSync(join(folder, name));
+      for (const part of ['manifest.json', 'capabilities.json']) {
+        copyFileSync(join(harnessesFolder, name, part), join(folder, name, part));
+      }
+      if (other_versions?.length) {
+        writeFileSync(
+          join(folder, name, 'kit-results.json'),
+          JSON.stringify({
+            [version]: { passed: 12, total: 13, failures: ['stops when told'] },
+          }),
+        );
+      }
+    }
+    await platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    const answer = await admin.call('GET', '/api/adapters');
+    expect(answer.status).toBe(200);
+    const sections = adapterListSchema.parse(answer.body);
+    for (const section of sections) {
+      expect(section.settings.name).toBe(section.name);
+      expect(section.settings.label).toBe(section.label);
+    }
+    const builds = sections
+      .find((section) => section.builds.length > 1)
+      ?.builds.map(({ installed, kit }) => ({ installed, kit }));
+    expect(builds).toContainEqual({
+      installed: true,
+      kit: { passed: 12, total: 13, failures: ['stops when told'] },
+    });
+    expect(builds).toContainEqual({
+      installed: true,
+      kit: { passed: 0, total: 0, failures: ['No test kit result.'] },
+    });
+    expect(await choices()).toEqual([]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    await platform.setUp();
+  }
 });
