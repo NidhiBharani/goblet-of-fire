@@ -12,7 +12,7 @@ import EmptyState from '../ui/EmptyState.vue';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { showDayOf } from '../experiments/show-moment';
-import { counted } from '../ui/words';
+import { counted, harnessName } from '../ui/words';
 import RunComparison from './RunComparison.vue';
 import { runsAnswer, type Run } from './runs';
 import RunMatrix from './RunMatrix.vue';
@@ -92,7 +92,7 @@ const fields = computed(() => {
     {
       label: 'Harness',
       key: 'harness',
-      options: new Map(configs.map((c) => [c.harness.name, c.harness.name])),
+      options: new Map(configs.map((c) => [c.harness.name, harnessName(c.harness.name)])),
     },
     {
       label: 'Agent',
@@ -238,3 +238,9 @@ function setFilter(key: string, event: Event) {
     </AppCard>
   </template>
 </template>
+
+<style scoped>
+.fields {
+  --field-width: 140px;
+}
+</style>

@@ -139,7 +139,7 @@ class Adapter(HarnessAdapter):
         return {
             "memory_mode": Capability(False, None, _NO_MEMORY),
             "skills": Capability(True, "adapter", "Explicit skill paths and discovery switch."),
-            "tools": Capability(True, "adapter", "CLI tool allowlist."),
+            "tools": Capability(True, "adapter", "Pi offers file and terminal tools only."),
             "step_budget": _BY_GATEWAY,
             "temperature": _BY_GATEWAY,
             "thinking_effort": _BY_GATEWAY,
