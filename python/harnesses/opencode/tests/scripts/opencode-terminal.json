@@ -1,0 +1,14 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        { "name": "bash", "arguments": { "command": "echo missing orders.csv; exit 2" } }
+      ],
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
+    },
+    {
+      "text": "No orders found.",
+      "usage": { "prompt_tokens": 1100, "completion_tokens": 10 }
+    }
+  ]
+}
