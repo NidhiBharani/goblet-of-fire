@@ -112,7 +112,7 @@ export function readContent(v: TaskVersion) {
     checks,
   });
 }
-export function snapshot(c: VersionContent) {
+export function partsOfTask(c: VersionContent) {
   const {
     sessions,
     startingFiles,
@@ -126,13 +126,23 @@ export function snapshot(c: VersionContent) {
     scoring,
   } = c;
   const checks = c.checks.map((check) => parseCheck({ weight: 1, required: false, ...check }));
-  const parts = {
+  return {
     question: { sessions, startingFiles, networkPolicy, allowedDomains, limits },
     reasoning,
     answer,
     criteria: { criteria, passMark, scoring },
     checks,
   };
+}
+export function snapshot(c: VersionContent) {
+  const parts = partsOfTask(c);
+  const {
+    question: { sessions, startingFiles, networkPolicy, allowedDomains, limits },
+    reasoning,
+    answer,
+    criteria: { criteria, passMark, scoring },
+    checks,
+  } = parts;
   const partHashes = Object.fromEntries(
     Object.entries(parts).map(([k, v]) => [k, contentHash({ value: v })]),
   );
