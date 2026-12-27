@@ -1,5 +1,5 @@
 import { requireBuild } from '../adapters/builds.js';
-import { BadRequestException } from '@nestjs/common';
+import { ConflictException, BadRequestException } from '@nestjs/common';
 import { lockProfiles } from './lock-profiles.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { differencesBetween } from './config-difference.js';
@@ -16,6 +16,7 @@ export async function saveConfigChanges(
   database: Prisma.TransactionClient,
   changes: ConfigChange[],
   savedById: string,
+  seenVersionId?: string,
 ): Promise<Map<string, string>> {
   const madeFrom = new Map<string, string>();
   if (changes.length === 0) return madeFrom;
@@ -44,7 +45,18 @@ export async function saveConfigChanges(
         'Choose an installed harness build and an existing model entry.',
       );
     const harnessBuild = await requireBuild(database, harnessBuildId);
-    const profiles = await lockProfiles(database, from.config.projectId, requested.profiles);
+    const original = configSettingsSchema.parse(from.settings);
+    const restore =
+      seenVersionId &&
+      harnessBuildId === from.harnessBuildId &&
+      modelEntryId === from.modelEntryId &&
+      differencesBetween(
+        { harness: harnessBuild, model: modelEntry.name, settings: original },
+        { harness: harnessBuild, model: modelEntry.name, settings: requested },
+      ).length === 0;
+    const profiles = restore
+      ? original.profiles
+      : await lockProfiles(database, from.config.projectId, requested.profiles);
     const settings = { ...requested, profiles };
     const differences = differencesBetween(
       {
@@ -54,7 +66,13 @@ export async function saveConfigChanges(
       },
       { harness: harnessBuild, model: modelEntry.name, settings },
     );
-    if (differences.length === 0) continue;
+    if (seenVersionId) {
+      const newest = await database.configVersion.findFirst({
+        where: { configId: from.configId },
+        orderBy: { number: 'desc' },
+      });
+      if (newest?.id !== seenVersionId) throw new ConflictException('A newer version was saved.');
+    } else if (differences.length === 0) continue;
 
     const { _max: last } = await database.configVersion.aggregate({
       where: { configId: from.configId },

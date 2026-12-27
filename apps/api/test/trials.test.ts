@@ -224,6 +224,12 @@ test('a saved version is never changed or removed, not even in the database', as
   await expect(database.skillVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.seedMemoryVersion.updateMany(change)).rejects.toThrow(refusal);
   await expect(database.seedMemoryVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.harnessBuild.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.harnessBuild.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.modelEntryVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.modelEntryVersion.deleteMany()).rejects.toThrow(refusal);
+  await expect(database.taskSetVersion.updateMany(change)).rejects.toThrow(refusal);
+  await expect(database.taskSetVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.configVersion.deleteMany()).rejects.toThrow(refusal);
   await expect(database.taskVersion.deleteMany()).rejects.toThrow(refusal);
   await database.$disconnect();

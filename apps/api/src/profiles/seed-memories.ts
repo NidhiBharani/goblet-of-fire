@@ -13,6 +13,7 @@ export async function saveSeedMemory(
   savedById: string | null,
   input: NewSeedMemory | SeedMemoryChange,
   id?: string,
+  origin?: import('./versions.js').DraftOrigin,
 ) {
   if (id) {
     inProject(projectId, id);
@@ -34,7 +35,7 @@ export async function saveSeedMemory(
     data: {
       seedMemoryId: item.id,
       text,
-      ...versionFields({ text }, reason, savedById, item.versions[0]),
+      ...versionFields({ text }, reason, savedById, item.versions[0], origin),
     },
   });
   return describeSeedMemory(item, version);
