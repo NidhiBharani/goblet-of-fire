@@ -110,6 +110,14 @@ _Avoid_: caveat, disclaimer
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
 
+**Run order**:
+The order in which the **Trials** of an **Experiment** start, fixed by a seed when its **Plan** is locked. It goes in **Rounds**, shuffled.
+_Avoid_: queue, schedule
+
+**Round**:
+One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
+_Avoid_: block, batch
+
 **Trial**:
 One go at one **Task** by one **Config version**. It has one **Trial result**, however many **Attempts** it took.
 _Avoid_: sample, episode, rollout
