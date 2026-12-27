@@ -120,3 +120,34 @@ export const modelDetailSchema = modelSchema.extend({
   requiresRescore: z.boolean(),
 });
 export type ModelDetail = z.infer<typeof modelDetailSchema>;
+
+import { settingSchema } from '../capabilities/capabilities.schema.js';
+export const capabilityEstimateSchema = z.object({
+  calls: z.number(),
+  costUsd: z.number().nullable(),
+});
+export type CapabilityEstimate = z.infer<typeof capabilityEstimateSchema>;
+export const testModelSchema = z.strictObject({ projectId: z.guid() });
+export type TestModel = z.infer<typeof testModelSchema>;
+export const approveCapabilitiesSchema = z.strictObject({
+  settings: z.array(z.string().min(1)).min(1),
+});
+export type ApproveCapabilities = z.infer<typeof approveCapabilitiesSchema>;
+export const capabilityResultSchema = z.object({
+  setting: z.string(),
+  value: z.union([z.string(), z.boolean(), z.number()]),
+  outcome: z.enum(['as_entry', 'differs', 'untested']),
+  observed: z.string(),
+  correction: settingSchema.nullable(),
+});
+export type CapabilityResult = z.infer<typeof capabilityResultSchema>;
+export const capabilityTestSchema = z.object({
+  id: z.guid(),
+  projectId: z.guid(),
+  versionId: z.guid(),
+  testedAt: z.iso.datetime(),
+  testedById: z.guid(),
+  results: z.array(capabilityResultSchema),
+});
+export type CapabilityTest = z.infer<typeof capabilityTestSchema>;
+export const capabilityTestsSchema = z.array(capabilityTestSchema);

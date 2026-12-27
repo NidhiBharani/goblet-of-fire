@@ -7,12 +7,15 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { controlLink } from './proxy-link.js';
 
 interface PlatformCall {
-  purpose: 'web_draft';
+  purpose: 'web_draft' | 'model_test';
   modelEntryId: string;
   projectId: string;
   request: {
     messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
     response_format?: { type: 'json_object' };
+    max_tokens?: number;
+    reasoning_effort?: string;
+    tools?: z.infer<ReturnType<typeof z.json>>[];
   };
 }
 
@@ -26,7 +29,13 @@ export class PlatformCalls {
   async callModel({ purpose, modelEntryId, projectId, request }: PlatformCall) {
     await admitSpend(this.database, projectId);
     const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
-    if (model?.state !== 'approved') throw new BadRequestException('Choose an approved model.');
+    if (
+      !model ||
+      model.state === 'retired' ||
+      model.state === 'disabled' ||
+      (purpose !== 'model_test' && model.state !== 'approved')
+    )
+      throw new BadRequestException('Choose an approved model.');
     const link = await controlLink(this.database, this.settings);
     const answer = await fetch(new URL('/platform-calls', this.settings.gatewayControlUrl), {
       method: 'POST',
@@ -55,6 +64,6 @@ export class PlatformCalls {
         ending: call.ending,
       },
     });
-    return record.response;
+    return call.ending === 'answered' ? record.response : null;
   }
 }
