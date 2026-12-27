@@ -284,7 +284,7 @@ fieldset {
   margin: 0;
 }
 .fields {
-  --field-width: 160px;
+  --field-width: 140px;
 }
 .tools,
 .tools label {

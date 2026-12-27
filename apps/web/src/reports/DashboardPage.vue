@@ -23,7 +23,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import IntervalPlot from '../ui/charts/IntervalPlot.vue';
-import { configVersionName, counted } from '../ui/words';
+import { counted, madeOfVersion } from '../ui/words';
 import RateGrid from './RateGrid.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import RunBars from './RunBars.vue';
@@ -165,12 +165,15 @@ const agents = computed(() => [
   ).values(),
 ]);
 const grid = computed(() =>
-  latest.value.flatMap(({ configVersion: { versionId, name } }, place) => {
+  latest.value.flatMap(({ configVersion }, place) => {
+    const { versionId, name } = configVersion;
     const row = shown.value?.byConfigAndAgent.find((r) => r.configVersionId === versionId);
     const rates = agents.value.map(
       ({ id }) => row?.agents.find((a) => a.id === id)?.passRate?.value,
     );
-    return row ? [{ id: versionId, name, place, rates: [row.passRate?.value, ...rates] }] : [];
+    if (!row) return [];
+    const madeOf = madeOfVersion(configVersion);
+    return [{ id: versionId, name, madeOf, place, rates: [row.passRate?.value, ...rates] }];
   }),
 );
 const trialsOf = (config: string, agent: string | undefined) => ({
@@ -290,7 +293,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
             >View experiments</RouterLink
           ></template
         >
-        <DataTable :min-width="660" fixed>
+        <DataTable class="verdicts" fixed>
           <thead>
             <tr>
               <th scope="col" class="comparison">Comparison</th>
@@ -300,7 +303,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
                   ><span>Worse</span><span>No change</span><span>Better</span></span
                 >
               </th>
-              <th scope="col" class="number">Points, interval</th>
+              <th scope="col" class="number points">Points, interval</th>
               <th scope="col" class="number date">Completed</th>
             </tr>
           </thead>
@@ -333,7 +336,10 @@ const trialsOf = (config: string, agent: string | undefined) => ({
                   </p>
                 </td>
               </template>
-              <td v-else colspan="2" class="muted">{{ v.reasons.join(' ') || 'No interval' }}</td>
+              <template v-else>
+                <td class="scale muted">{{ v.reasons.join(' ') || 'No interval' }}</td>
+                <td class="number muted">Not reported</td>
+              </template>
               <td class="number">{{ v.endedAt ? showDayOf(v.endedAt) : '—' }}</td>
             </tr>
           </tbody>
@@ -356,7 +362,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
             <tr v-for="a in shown.liveConfigs" :key="a.id">
               <th scope="row">
                 {{ a.name }}
-                <p v-if="a.live" class="muted">{{ configVersionName(a.live) }}</p>
+                <p v-if="a.live" class="muted">{{ madeOfVersion(a.live) }}</p>
                 <p v-else><StateBadge tone="warn">No live config</StateBadge></p>
               </th>
               <td class="number">{{ a.chats.toLocaleString('en') }}</td>
@@ -419,6 +425,30 @@ const trialsOf = (config: string, agent: string | undefined) => ({
 
 .date {
   width: 14%;
+}
+
+.verdicts :deep(table) {
+  min-width: 660px;
+}
+
+/* On a phone the figures come before their drawing. */
+@media (max-width: 860px) {
+  .verdicts :deep(table) {
+    min-width: 420px;
+  }
+
+  .scale {
+    display: none;
+  }
+
+  .comparison,
+  .verdict {
+    width: 29%;
+  }
+
+  .points {
+    width: 20%;
+  }
 }
 
 .ends {

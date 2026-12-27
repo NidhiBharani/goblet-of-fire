@@ -5,6 +5,7 @@ import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
+import type { PlanLabels } from '../experiments/plan-labels';
 import { showMoment } from '../experiments/show-moment';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -14,7 +15,12 @@ import StateBadge from '../ui/StateBadge.vue';
 import { configName } from './report';
 
 /** The decision on one published version, the ones it replaced, and what a Keep leads to. */
-const props = defineProps<{ report: Report; projectId: string; base: string }>();
+const props = defineProps<{
+  report: Report;
+  labels: PlanLabels;
+  projectId: string;
+  base: string;
+}>();
 const emit = defineEmits<{ saved: [] }>();
 const session = useSession();
 type Decision = Decisions[number]['decision'];
@@ -28,6 +34,11 @@ const options: { value: Decision; name: string; text: string }[] = [
   { value: 'drop', name: names.drop, text: 'No change to what is live' },
   { value: 'more_evidence', name: names.more_evidence, text: 'Decide after another run' },
 ];
+const configs = computed(() =>
+  props.report.configs.toSorted(
+    (a, b) => props.labels.place(a.versionId) - props.labels.place(b.versionId),
+  ),
+);
 const current = computed(() => props.report.decisions[0]);
 const earlier = computed(() => props.report.decisions.slice(1));
 const mayDecide = computed(() => holds(session.value, 'report.decide', props.projectId));
@@ -65,7 +76,7 @@ function save() {
       class="next screen-only"
     >
       <RouterLink
-        v-for="c in report.configs"
+        v-for="c in configs"
         :key="c.versionId"
         class="link"
         :to="{
