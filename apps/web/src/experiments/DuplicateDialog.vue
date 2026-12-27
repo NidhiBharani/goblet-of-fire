@@ -9,6 +9,8 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { harnessBuild } from '../ui/words';
 
 /** What a copy of an experiment would hold, with what has changed since, before it is made. */
 const props = defineProps<{ projectId: string; experimentId: string }>();
@@ -65,12 +67,15 @@ async function duplicate(): Promise<void> {
 </script>
 
 <template>
-  <ModalDialog v-slot="{ close }" labelled-by="duplicate" @close="emit('close')">
+  <ModalDialog
+    v-slot="{ close }"
+    :title="preview ? `Duplicate ${preview.name}` : 'Duplicate'"
+    @close="emit('close')"
+  >
     <form class="stack" @submit.prevent="duplicate">
-      <h2 id="duplicate">Duplicate {{ preview?.name }}</h2>
       <ErrorNote v-if="refusal ?? failure">{{ refusal ?? failure }}</ErrorNote>
       <LoadingState v-else-if="!preview" />
-      <DataTable v-if="preview" class="components" :min-width="420">
+      <DataTable v-if="preview" class="components">
         <thead>
           <tr>
             <th scope="col">Component</th>
@@ -86,11 +91,9 @@ async function duplicate(): Promise<void> {
             <th scope="row">{{ config.label ?? 'Baseline' }}</th>
             <td>
               {{ config.name }}, version {{ config.number }}
-              <span class="muted detail">
-                {{ config.harness.name }} {{ config.harness.version }}, {{ config.model }}
-              </span>
-              <p v-for="text in config.misfits" :key="text" class="detail">
-                <StateBadge tone="bad">Not allowed</StateBadge> {{ text }}
+              <p class="muted">{{ harnessBuild(config.harness) }}, {{ config.model }}</p>
+              <p v-for="text in config.misfits" :key="text">
+                <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>
               </p>
             </td>
           </tr>
@@ -119,8 +122,8 @@ async function duplicate(): Promise<void> {
                 </select>
               </template>
               <template v-else>Version {{ task.number }}</template>
-              <p v-for="text in task.chosen.misfits" :key="text" class="detail">
-                <StateBadge tone="bad">Not allowed</StateBadge> {{ text }}
+              <p v-for="text in task.chosen.misfits" :key="text">
+                <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>
               </p>
             </td>
           </tr>
@@ -164,11 +167,6 @@ td {
 
 tbody > tr > * {
   vertical-align: top;
-}
-
-.detail {
-  display: block;
-  margin-top: 4px;
 }
 
 select {

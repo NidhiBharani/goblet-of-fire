@@ -21,8 +21,9 @@ async function requiredIn(sampleSize: Locator): Promise<number> {
 async function newDraft(page: Page, name: string): Promise<void> {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByLabel('Name').fill(name);
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   const configs = page.getByRole('region', { name: 'Configs' });
   await configs.getByRole('button', { name: 'Add config' }).click();

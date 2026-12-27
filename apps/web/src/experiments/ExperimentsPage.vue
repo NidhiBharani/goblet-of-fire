@@ -3,26 +3,25 @@ import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
-import {
-  experimentListSchema,
-  experimentStateNames,
-  madeExperimentSchema,
-} from '@goblet/api/experiment';
+import { experimentListSchema, experimentStateNames } from '@goblet/api/experiment';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
-import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
+import PersonName from '../ui/PersonName.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { counted } from '../ui/words';
+import NewExperimentDialog from './NewExperimentDialog.vue';
 import DuplicateDialog from './DuplicateDialog.vue';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
-
 import { sayUsd } from '@goblet/api/plan-settings';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import VerdictBadge from './VerdictBadge.vue';
-import { showMoment } from './show-moment';
+import { showDayOf, showMoment } from './show-moment';
 
 const route = useRoute();
 const { choice, query } = useAwaitingDiagnosis();
@@ -80,90 +79,67 @@ const awaiting = computed(() => matches.value.reduce((sum, row) => sum + row.awa
 /** The experiment whose copy is being looked at. */
 const duplicating = ref<string>();
 
-const name = ref('');
-const busy = ref(false);
-const refusal = ref<string>();
-
-async function create(): Promise<void> {
-  busy.value = true;
-  refusal.value = undefined;
-  try {
-    const { id } = await callApi('POST', `/projects/${props.projectId}/experiments`, {
-      body: { name: name.value },
-      answer: madeExperimentSchema,
-    });
-    await router.push({
-      name: 'experiment-plan',
-      params: { projectId: props.projectId, experimentId: id },
-    });
-  } catch (error) {
-    refusal.value = reasonOf(error);
-  } finally {
-    busy.value = false;
-  }
-}
+/** The dialog that names a new draft is open. */
+const naming = ref(false);
 </script>
 
 <template>
   <PageHead title="Experiments">
     <span class="muted">Every evaluation of a model, harness or setting change</span>
-
     <template #actions
-      ><form v-if="mayPlan" class="page-actions" @submit.prevent="create">
-        <label for="name" class="muted">Name</label>
-        <input id="name" v-model="name" class="input" required maxlength="120" autocomplete="off" />
-        <button class="button primary" type="submit" :disabled="busy">New experiment</button>
-      </form></template
+      ><button v-if="mayPlan" class="button primary" type="button" @click="naming = true">
+        New experiment
+      </button></template
     >
   </PageHead>
-  <ErrorNote v-if="refusal ?? failure">{{ refusal ?? failure }}</ErrorNote>
+  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!experiments" />
   <EmptyState v-if="experiments?.length === 0" title="No experiments yet">
     An experiment compares configs with a baseline on the same tasks. A draft costs nothing.
   </EmptyState>
-  <section v-else-if="experiments" class="card stack">
-    <div class="page-actions">
-      <label for="search">Search</label>
-      <input
-        id="search"
-        v-model="search"
-        type="search"
-        class="input"
-        placeholder="Name or variable"
-      />
-      <label for="status">Status</label>
-      <select id="status" v-model="status">
-        <option value="">Any</option>
-        <option v-for="(label, value) in experimentStateNames" :key="value" :value="value">
-          {{ label }}
-        </option>
-      </select>
-      <label for="owner">Owner</label>
-      <select id="owner" v-model="ownerId">
-        <option value="">Anyone</option>
-        <option v-for="[id, owner] in owners" :key="id" :value="id">{{ owner }}</option>
-      </select>
+  <AppCard v-else-if="experiments">
+    <div class="toolbar">
+      <div class="field">
+        <label for="search">Search</label>
+        <input id="search" v-model="search" type="search" placeholder="Name or variable" />
+      </div>
+      <div class="field">
+        <label for="status">Status</label>
+        <select id="status" v-model="status">
+          <option value="">Any</option>
+          <option v-for="(label, value) in experimentStateNames" :key="value" :value="value">
+            {{ label }}
+          </option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="owner">Owner</label>
+        <select id="owner" v-model="ownerId">
+          <option value="">Anyone</option>
+          <option v-for="[id, owner] in owners" :key="id" :value="id">{{ owner }}</option>
+        </select>
+      </div>
       <AwaitingDiagnosisFilter :count="awaiting" />
     </div>
     <div class="page-actions">
       <span class="muted" aria-live="polite"
-        >{{ filtered ? matches.length + ' of ' : '' }}{{ experiments.length }} experiments{{
-          filtered ? '' : ', newest first'
-        }}</span
+        >{{ filtered ? matches.length + ' of ' : '' }}{{ counted(experiments.length, 'experiment')
+        }}{{ filtered ? '' : ', newest first' }}</span
       >
       <button
         v-if="filtered || choice === 'left-out'"
-        class="button"
+        class="link"
         type="button"
         @click="router.replace({ query: {} })"
       >
         Clear filters
       </button>
     </div>
-    <EmptyState v-if="!matches.length" title="No matching experiments"
-      >Change the search or clear the filters.</EmptyState
-    >
-    <DataTable v-else :min-width="820">
+    <div v-if="!matches.length" class="none">
+      <b>No matching experiments</b>
+      <p class="muted">Change the search or clear the filters.</p>
+    </div>
+    <DataTable v-else :min-width="860">
       <thead>
         <tr>
           <th scope="col">Experiment</th>
@@ -171,16 +147,16 @@ async function create(): Promise<void> {
           <th scope="col">Status</th>
           <th scope="col">Verdict</th>
           <th scope="col">Owner</th>
-          <th scope="col">Spend</th>
-          <th scope="col">Ended</th>
-          <td v-if="mayPlan"></td>
+          <th scope="col" class="number">Spend</th>
+          <th scope="col" class="number">Ended</th>
+          <th v-if="mayPlan" scope="col"><span class="hidden-text">Action</span></th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="experiment in matches" :key="experiment.id">
           <th scope="row">
             <RouterLink
-              class="link"
+              class="name"
               :to="{
                 name:
                   experiment.state === 'draft'
@@ -195,50 +171,59 @@ async function create(): Promise<void> {
               {{ experiment.name }}
             </RouterLink>
           </th>
-          <td>{{ experiment.variable ?? '—' }}</td>
+          <td>
+            <template v-if="experiment.variable">{{ experiment.variable }}</template>
+            <span v-else class="muted">—</span>
+          </td>
           <td>
             <ExperimentStateBadge :state="experiment.state" />
-            <template v-if="experiment.overLimits.length > 0">
-              <StateBadge class="mark" tone="bad">Over a limit</StateBadge>
-              <p v-for="text in experiment.overLimits" :key="text" class="muted">{{ text }}</p>
-            </template>
+            <p v-for="text in experiment.overLimits" :key="text">
+              <StateLine tone="bad" state="Over a limit">{{ text }}</StateLine>
+            </p>
           </td>
           <td>
             <StateBadge v-if="experiment.state === 'cancelled'" tone="neutral"
               >No verdict, cancelled</StateBadge
             >
             <template v-else-if="experiment.state === 'completed'">
-              <p v-for="one in experiment.verdicts" :key="one.configVersionId">
-                <span v-if="experiment.verdicts.length > 1">{{ one.label }} · </span>
-                <StateBadge
-                  v-if="
-                    one.verdict === 'no_verdict' && (one.mainTasks ?? experiment.mainTasks) < 10
-                  "
-                  tone="neutral"
-                  >No verdict, {{ one.mainTasks ?? experiment.mainTasks }} main
-                  {{ (one.mainTasks ?? experiment.mainTasks) === 1 ? 'task' : 'tasks' }}</StateBadge
-                >
-                <VerdictBadge v-else :verdict="one.verdict" />
-              </p>
+              <div class="verdicts">
+                <template v-for="one in experiment.verdicts" :key="one.configVersionId">
+                  <span v-if="experiment.verdicts.length > 1">{{ one.label }}</span>
+                  <span
+                    ><StateBadge
+                      v-if="
+                        one.verdict === 'no_verdict' && (one.mainTasks ?? experiment.mainTasks) < 10
+                      "
+                      tone="neutral"
+                      >No verdict,
+                      {{ counted(one.mainTasks ?? experiment.mainTasks, 'main task') }}</StateBadge
+                    >
+                    <VerdictBadge v-else :verdict="one.verdict"
+                  /></span>
+                </template>
+              </div>
               <span v-if="!experiment.verdicts.length" class="muted">Being worked out</span>
               <p v-if="experiment.leftOut && experiment.awaitingDiagnosis" class="muted">
-                Left out · {{ experiment.awaitingDiagnosis }} awaiting diagnosis
+                Left out: {{ experiment.awaitingDiagnosis }} awaiting diagnosis
               </p>
             </template>
-            <template v-else>—</template>
+            <span v-else class="muted">—</span>
           </td>
-          <td>{{ experiment.owner.name }}</td>
-          <td class="mono">
-            {{ experiment.costUsd === null ? 'Unknown' : sayUsd(experiment.costUsd) }}
+          <td><PersonName :name="experiment.owner.name" /></td>
+          <td class="number">
+            <span v-if="experiment.costUsd === null" class="muted">Unknown</span>
+            <template v-else>{{ sayUsd(experiment.costUsd) }}</template>
           </td>
-          <td>
-            <time v-if="experiment.endedAt" :datetime="experiment.endedAt">{{
-              showMoment(experiment.endedAt)
-            }}</time><template v-else>—</template>
+          <td class="number">
+            <time
+              v-if="experiment.endedAt"
+              :datetime="experiment.endedAt"
+              :title="showMoment(experiment.endedAt)"
+              >{{ showDayOf(experiment.endedAt) }}</time><span v-else class="muted">—</span>
           </td>
-          <td v-if="mayPlan" class="action">
+          <td v-if="mayPlan" class="number">
             <button
-              class="button"
+              class="link"
               type="button"
               :aria-label="`Duplicate ${experiment.name}`"
               @click="duplicating = experiment.id"
@@ -249,7 +234,8 @@ async function create(): Promise<void> {
         </tr>
       </tbody>
     </DataTable>
-  </section>
+  </AppCard>
+  <NewExperimentDialog v-if="naming" :project-id="projectId" @close="naming = false" />
   <DuplicateDialog
     v-if="duplicating"
     :project-id="projectId"
@@ -259,19 +245,24 @@ async function create(): Promise<void> {
 </template>
 
 <style scoped>
-.mark {
-  margin-left: 6px;
+.none {
+  padding: 12px 0;
 }
 
-th {
+th[scope='row'] {
   overflow-wrap: anywhere;
 }
 
-thead td {
-  border-bottom: 1px solid var(--border);
+/* The configs of one experiment under each other, with their verdicts in line. */
+.verdicts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  justify-items: start;
+  align-items: center;
+  gap: 4px 8px;
 }
 
-.action {
-  text-align: right;
+.verdicts > :only-child {
+  grid-column: 1 / -1;
 }
 </style>

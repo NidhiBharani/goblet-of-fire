@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import { settingNames, type CoverageVersion } from '@goblet/api/config';
 import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
 import CopyToProject from '../project-settings/CopyToProject.vue';
+import AppCard from '../ui/AppCard.vue';
+import CheckOption from '../ui/CheckOption.vue';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
+import { harnessBuild, inWords } from '../ui/words';
 import { shown, useCoverage } from './coverage';
+import MatrixGap from './MatrixGap.vue';
 import PlanSelection from './PlanSelection.vue';
 import VersionResult from './VersionResult.vue';
 const props = defineProps<{ projectId: string }>();
@@ -17,7 +22,15 @@ const session = useSession();
 const { data, failure } = useCoverage(props.projectId);
 const selected = ref<string[]>([]);
 const all = ref(false);
-const modes = ['on', 'on_from_seed', 'shared', 'off'];
+/** The settings by which the matrix can be read, and the values that always have a column. */
+const dimensions = {
+  memoryMode: ['on', 'on_from_seed', 'shared', 'off'],
+  thinkingEffort: [],
+  skills: ['own_and_profile', 'profile_only', 'off'],
+  stepBudget: [],
+} as const;
+type Dimension = keyof typeof dimensions;
+const dimension = ref<Dimension>('memoryMode');
 const versions = computed(() => data.value?.versions ?? []);
 const latest = computed(() =>
   versions.value.filter((v, i, rows) => rows.findIndex((r) => r.configId === v.configId) === i),
@@ -27,14 +40,28 @@ const chosen = computed(() =>
   selected.value.flatMap((id) => versions.value.filter((v) => v.versionId === id)),
 );
 const copy = ref('');
-const pairs = computed(() => {
-  const groups = Map.groupBy(versions.value, (v) => v.harnessBuildId + '/' + v.modelEntryId);
-  return Array.from(groups, ([id, list]) => ({
-    id,
-    first: list[0],
-    cells: modes.map((mode) => list.filter((v) => v.settings.memoryMode === mode)),
+const valueOf = (version: CoverageVersion) => version.settings[dimension.value];
+const columns = computed(() => {
+  const field = dimension.value;
+  const used = versions.value.map(valueOf);
+  const sorted = [...new Set([...dimensions[field], ...used])].sort((one, other) =>
+    field === 'stepBudget' ? Number(one) - Number(other) : 0,
+  );
+  return sorted.map((value) => ({
+    value,
+    name: `${settingNames[field]}: ${shown(field, value, []).toLowerCase()}`,
   }));
 });
+/** One row for each harness build with each model, those of one harness together. */
+const pairs = computed(() =>
+  Array.from(
+    Map.groupBy(versions.value, (v) => v.harnessBuildId + '/' + v.modelEntryId),
+    ([id, [first, ...others]]) => (first ? { id, first, versions: [first, ...others] } : []),
+  )
+    .flat()
+    .sort((one, other) => nameOf(one.first).localeCompare(nameOf(other.first), 'en')),
+);
+const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' ' + version.model;
 </script>
 <template>
   <PageHead title="Configs"
@@ -50,120 +77,135 @@ const pairs = computed(() => {
   >
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
-  <EmptyState v-else-if="!versions.length" title="No configs yet" />
+  <EmptyState v-else-if="!versions.length" title="No configs yet"
+    >A config is what an experiment compares: a harness, a model and their settings.</EmptyState
+  >
   <template v-else>
-    <section class="card stack">
-      <h2>Coverage matrix</h2>
-      <DataTable :min-width="720"
+    <AppCard title="Coverage matrix">
+      <template #aside>
+        <div class="toolbar">
+          <div class="field">
+            <label for="dimension">Setting</label>
+            <select id="dimension" v-model="dimension">
+              <option v-for="(_, field) in dimensions" :key="field" :value="field">
+                {{ settingNames[field] }}
+              </option>
+            </select>
+          </div>
+        </div>
+      </template>
+      <DataTable :min-width="860" fixed
         ><thead>
           <tr>
-            <th>Harness</th>
-            <th>Model</th>
-            <th v-for="mode in modes" :key="mode">Memory {{ mode.replaceAll('_', ' ') }}</th>
+            <th scope="col" class="harness">Harness</th>
+            <th scope="col" class="model">Model</th>
+            <th v-for="{ value, name } in columns" :key="value ?? ''" scope="col">{{ name }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="pair in pairs" :key="pair.id">
-            <th scope="row">{{ pair.first?.harness.name }}, {{ pair.first?.harness.version }}</th>
-            <td>{{ pair.first?.model }}</td>
-            <td v-for="(cell, i) in pair.cells" :key="i">
-              <span v-if="!cell.length" class="muted">No config</span>
-              <label
-                v-for="v in cell"
-                :key="v.versionId"
-                class="cell"
-                :class="{ tested: v.tested }"
-              >
-                <input
+            <th scope="row">{{ harnessBuild(pair.first.harness) }}</th>
+            <td>{{ pair.first.model }}</td>
+            <td v-for="{ value } in columns" :key="value ?? ''">
+              <div class="cell">
+                <CheckOption
+                  v-for="v in pair.versions.filter((one) => valueOf(one) === value)"
+                  :key="v.versionId"
                   v-model="selected"
-                  type="checkbox"
+                  stacked
                   :value="v.versionId"
+                  :name="v.name + ' v' + v.number"
+                  :note="v.tested === null ? 'Unavailable' : v.tested ? 'Tested' : 'Untested'"
                   :aria-label="'Select ' + v.name + ' v' + v.number"
-                />{{ v.name }} v{{ v.number }} ·
-                {{ v.tested === null ? 'Unavailable' : v.tested ? 'Tested' : 'Untested' }}</label
+                />
+              </div>
+              <template v-if="!pair.versions.some((one) => valueOf(one) === value)">
+                <MatrixGap
+                  v-if="holds(session, 'adapter.view', projectId)"
+                  :pair="pair.first"
+                  :field="dimension"
+                  :value="String(value ?? '')"
+                />
+                <span v-else class="muted">No config</span></template
               >
             </td>
           </tr>
         </tbody></DataTable
       >
       <PlanSelection :project-id="projectId" :versions="chosen" />
-    </section>
-    <section class="card stack">
-      <div class="page-head">
-        <h2>Evaluated configs</h2>
-        <AwaitingDiagnosisFilter :count="data.awaitingDiagnosis" /><button
-          class="button"
-          @click="all = !all"
-        >
-          {{ all ? 'Latest versions' : 'View all versions' }}
+    </AppCard>
+    <AppCard title="Evaluated configs">
+      <template #aside>
+        <AwaitingDiagnosisFilter :count="data.awaitingDiagnosis" />
+        <button class="link" type="button" @click="all = !all">
+          {{ all ? 'View latest versions' : 'View all versions' }}
         </button>
-      </div>
-      <DataTable :min-width="760"
+      </template>
+      <DataTable :min-width="820"
         ><thead>
           <tr>
-            <th>Config</th>
-            <th>Harness</th>
-            <th>Model</th>
-            <th>Changed settings</th>
-            <th>Verdict</th>
-            <th>History</th>
+            <th scope="col">Config</th>
+            <th scope="col">Harness</th>
+            <th scope="col">Model</th>
+            <th scope="col">Changed settings</th>
+            <th scope="col">Verdict</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="v in rows" :key="v.versionId">
             <th scope="row">
-              <RouterLink class="link" :to="root + '/' + v.versionId">{{ v.name }}</RouterLink> v{{
-                v.number
-              }}
+              <RouterLink class="name" :to="root + '/' + v.versionId">{{ v.name }}</RouterLink>
+              <p class="muted">Version {{ v.number }}</p>
             </th>
-            <td>{{ v.harness.name }}, {{ v.harness.version }}</td>
-            <td>{{ v.model }} {{ v.modelState === 'approved' ? '' : v.modelState }}</td>
+            <td>{{ harnessBuild(v.harness) }}</td>
             <td>
-              {{
-                v.differences
-                  .map((d) => d.name + ' → ' + shown(d.part, d.to, data?.profiles ?? []))
-                  .join(', ') || 'None'
-              }}
+              {{ v.model }}
+              <p v-if="v.modelState !== 'approved'" class="muted">{{ inWords(v.modelState) }}</p>
+            </td>
+            <td>
+              <p v-for="d in v.differences" :key="d.part">
+                {{ d.name }}: {{ shown(d.part, d.to, data.profiles) }}
+              </p>
+              <span v-if="!v.differences.length" class="muted">None</span>
             </td>
             <td><VersionResult :version="v" /></td>
-            <td>
-              <RouterLink class="link" :to="root + '/' + v.versionId + '/versions'"
-                >Versions</RouterLink
-              >
-            </td>
-          </tr>
-        </tbody></DataTable
-      >
-      <div v-if="session && session.projects.length > 1" class="page-actions">
-        <select v-model="copy" aria-label="Config to copy">
-          <option value="">First config</option>
-          <option v-for="v in latest" :key="v.configId" :value="v.configId">{{ v.name }}</option>
-        </select>
+          </tr></tbody
+      ></DataTable>
+      <div v-if="session && session.projects.length > 1" class="toolbar">
+        <div class="field">
+          <label for="copy">Config to copy</label>
+          <select id="copy" v-model="copy">
+            <option value="">First config</option>
+            <option v-for="v in latest" :key="v.configId" :value="v.configId">{{ v.name }}</option>
+          </select>
+        </div>
         <CopyToProject
           v-if="latest[0]"
+          :id="copy || latest[0].configId"
           :key="copy"
           :project-id="projectId"
           kind="configs"
-          :id="copy || latest[0].configId"
         />
-      </div></section
-  ></template>
+      </div>
+    </AppCard>
+  </template>
 </template>
 <style scoped>
+.harness {
+  width: 13%;
+}
+.model {
+  width: 14%;
+}
 .cell {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--quiet);
-  border-radius: 4px;
-  padding: 5px 8px;
-  margin: 2px 0;
-  cursor: pointer;
+  display: grid;
+  gap: 4px;
 }
-.tested {
-  background: var(--accent-bg);
+.cell:empty {
+  display: none;
 }
-.cell:has(:checked) {
-  outline: 1px solid var(--accent);
+td,
+th {
+  overflow-wrap: anywhere;
 }
 </style>

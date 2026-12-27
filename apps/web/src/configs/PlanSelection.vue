@@ -2,7 +2,7 @@
 import { madeExperimentSchema, experimentSchema } from '@goblet/api/experiment';
 import { comparedAs } from '@goblet/api/plan';
 import type { ConfigSummary } from '@goblet/api/config';
-import { ref } from 'vue';
+import { ref, useId } from 'vue';
 import { useRouter } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
@@ -12,6 +12,7 @@ const props = defineProps<{ projectId: string; versions: ConfigSummary[] }>();
 const router = useRouter();
 const session = useSession();
 const name = ref('');
+const id = useId();
 const { run, failure, busy } = useAction();
 function create() {
   const [first, ...rest] = props.versions;
@@ -36,26 +37,22 @@ function create() {
 }
 </script>
 <template>
-  <form
-    v-if="holds(session, 'experiment.run', projectId)"
-    class="page-actions"
-    @submit.prevent="create"
-  >
-    <span v-if="versions.length < 2" class="muted"
-      >Select at least two configs. The first is the baseline.</span
-    >
-    <template v-else>
-      <span>Baseline · {{ versions[0]?.name }} v{{ versions[0]?.number }}</span>
-      <input
-        v-model.trim="name"
-        class="input"
-        required
-        aria-label="Experiment name"
-        placeholder="Experiment name"
-        maxlength="120"
-      />
-      <button class="button primary" :disabled="busy || !name">Plan experiment</button></template
-    >
+  <form v-if="holds(session, 'experiment.run', projectId)" class="stack" @submit.prevent="create">
+    <p v-if="versions.length < 2" class="muted">
+      Select at least two configs to plan an experiment. The first is the baseline.
+    </p>
+    <div v-else class="toolbar">
+      <span
+        ><b>{{ versions.length }} configs.</b> Baseline: {{ versions[0]?.name }} v{{
+          versions[0]?.number
+        }}</span
+      >
+      <div class="field">
+        <label :for="id">Experiment name</label>
+        <input :id="id" v-model.trim="name" required maxlength="120" autocomplete="off" />
+      </div>
+      <button class="button primary" :disabled="busy || !name">Plan experiment</button>
+    </div>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   </form>
 </template>

@@ -24,8 +24,9 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await signIn(page, 'engineer');
   const navigation = page.getByRole('navigation', { name: 'Main' });
   await navigation.getByText('Experiments').click();
-  await page.getByLabel('Name').fill('Memory pilot');
   await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Memory pilot');
+  await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = region(page, 'Configs');
   await configs.getByLabel('Baseline').selectOption('House config, version 1');
   await configs.getByRole('button', { name: 'Add config' }).click();
