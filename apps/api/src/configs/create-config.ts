@@ -34,12 +34,27 @@ export async function createConfig(
       version.harnessBuild,
       settings.profiles,
     );
+  return storeLockedConfig(database, {
+    projectId,
+    createdById,
+    savedById,
+    name,
+    ...version,
+    settings,
+  });
+}
+
+/** A copy already has its own agent ids and exact profile versions in the destination. */
+export function storeLockedConfig(
+  database: Prisma.TransactionClient,
+  { projectId, createdById, savedById = null, name, ...version }: NewConfig,
+) {
   return database.config.create({
     data: {
       projectId,
       createdById,
       name,
-      versions: { create: { number: 1, savedById, ...versionContent({ ...version, settings }) } },
+      versions: { create: { number: 1, savedById, ...versionContent(version) } },
     },
     select: { id: true },
   });

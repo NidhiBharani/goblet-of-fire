@@ -13,3 +13,6 @@ export type ProjectAnswer = z.infer<typeof projectSchema>;
 export const projectNameSchema = z.strictObject({ name: typedText.pipe(z.string().min(1)) });
 export type ProjectName = z.infer<typeof projectNameSchema>;
 export const projectListSchema = projectSchema.array();
+
+export const copySchema = z.strictObject({ projectId: z.guid().toLowerCase() });
+export type CopyDestination = z.infer<typeof copySchema>;

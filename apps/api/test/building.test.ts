@@ -651,3 +651,87 @@ test('a build that forces memory off contributes a second difference with its re
     });
   });
 });
+test('copying a config takes the pinned profile, skill and seed into the destination', async () => {
+  const { id: projectId } = named.parse(await make(projects, { name: 'Copy destination' }));
+  const there = projects + '/' + projectId;
+  const profile = saved
+    .extend({ skillVersionIds: z.string().array(), seedMemoryVersionId: z.string() })
+    .parse(await make(sample + '/profiles', { name: 'Releases', starter: 'Coding', reason }));
+  const source = config.parse(
+    await make(sample + '/configs', {
+      name: 'Pinned',
+      ...(await parts()),
+      settings: { profiles: { mode: 'named', profileVersionId: profile.versionId } },
+      reason,
+    }),
+  );
+  await make(sample + '/profiles/' + profile.id + '/versions', {
+    instructions: 'Changed before copying',
+    reason,
+  });
+  const path = sample + '/configs/' + source.configId + '/copy';
+  expect(await engineer.call('POST', path, { projectId })).toMatchObject({
+    status: 403,
+    body: { permission: 'config.edit' },
+  });
+  const copy = config.parse(await make(path, { projectId }));
+  expect(copy.configId).not.toBe(source.configId);
+  expect(copy.settings).toMatchObject({
+    profiles: { mode: 'named', profileVersionId: expect.not.stringMatching(profile.versionId) },
+  });
+  const target = saved
+    .extend({ skillVersionIds: z.string().array(), seedMemoryVersionId: z.string() })
+    .array()
+    .parse(await read(there + '/profiles'))
+    .find((p) => p.name === 'Releases');
+  if (!target) throw new Error('Missing profile copy');
+  expect(copy.settings).toMatchObject({ profiles: { profileVersionId: target.versionId } });
+  expect(target.skillVersionIds).not.toEqual(profile.skillVersionIds);
+  expect(target.seedMemoryVersionId).not.toBe(profile.seedMemoryVersionId);
+  expect(await read(there + '/profiles/' + target.id)).toMatchObject({
+    instructions: expect.stringContaining('codebase'),
+    skills: [{ name: 'prepare-release' }],
+    seedMemory: { text: expect.any(String) },
+  });
+  await make(there + '/profiles/' + target.id + '/versions', {
+    instructions: 'Changed copy',
+    reason,
+  });
+  expect(await read(sample + '/profiles/' + profile.id)).toMatchObject({
+    instructions: 'Changed before copying',
+  });
+});
+test('a copy of each agent’s own maps the locked versions onto agents in the destination', async () => {
+  const custom = saved.parse(
+    await make(sample + '/profiles', { name: 'Claims', instructions: 'First rules', reason }),
+  );
+  await make(sample + '/agents', { name: 'Claims desk', profileId: custom.id });
+  const first = config.parse(
+    await make(sample + '/configs', { name: 'Agent rules', ...(await parts()), reason }),
+  );
+  await make(sample + '/profiles/' + custom.id + '/versions', {
+    instructions: 'Later rules',
+    reason,
+  });
+  const { id: projectId } = named.parse(await make(projects, { name: 'Claims destination' }));
+  const there = projects + '/' + projectId;
+  const copy = config.parse(
+    await make(sample + '/configs/' + first.configId + '/copy', { projectId }),
+  );
+  const agent = named
+    .array()
+    .parse(await read(there + '/agents'))
+    .find((a) => a.name === 'Claims desk');
+  const profile = saved
+    .extend({ instructions: z.string() })
+    .array()
+    .parse(await read(there + '/profiles'))
+    .find((p) => p.name === 'Claims');
+  expect(profile?.instructions).toBe('First rules');
+  expect(copy.settings.profiles).toMatchObject({
+    mode: 'each_agents_own',
+    versions: expect.arrayContaining([
+      { agentId: agent?.id, profileVersionId: profile?.versionId },
+    ]),
+  });
+});
