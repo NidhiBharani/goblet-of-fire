@@ -171,6 +171,10 @@ _Avoid_: result, outcome, winner
 Cost per **Trial**, cost per passed **Task**, median time or tokens per **Trial**, for one **Config version** over all its scored **Trials** or those of one **Group**. It has an interval, stands beside a **Verdict** and never changes it.
 _Avoid_: metric, KPI
 
+**Statistical calibration**:
+Feeding the comparison simulated results where the right answer is known, to see how often its **Verdicts** and intervals are right. Not the **Calibration** of a **Judge**.
+_Avoid_: calibration (alone)
+
 **Failure category**:
 The kind of failure a failed **Trial** shows, such as a loop or a limit reached.
 
