@@ -16,14 +16,19 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
   const seeded = page.getByRole('row').filter({ hasText: 'Order total' });
   await expect(seeded.getByRole('cell')).toHaveText([
+    /.+/,
     'File analyst',
     'File analysis',
     'Control',
     '1',
+    '1',
     'Final answer matches',
+    'No review',
+    /Ready/,
     'No internet',
   ]);
 
+  await expect(page.getByRole('button', { name: /Publish version/ })).toHaveCount(0);
   await button(/^File analyst/).press('Space');
 
   await expect(tasks).toHaveText(['Order total']);
@@ -34,6 +39,8 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
   await expect(tasks).toHaveText(['Order total']);
 
   await page.getByRole('link', { name: 'Order total' }).click();
+  await expect(page.getByText(/Answers are hidden/)).toBeVisible();
+  await expect(page.locator('.expected').first()).toBeVisible();
   await expect(valueOf(page, 'Agent')).toHaveText('File analyst');
   await expect(valueOf(page, 'Focus')).toHaveText('File analysis');
   await expect(valueOf(page, 'Measures')).toHaveText('Control');

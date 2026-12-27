@@ -148,6 +148,16 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
+      path: '/projects/:projectId/rubrics',
+      component: () => import('./tasks/TasksPage.vue'),
+      props: ({ params, query }) => ({
+        ...params,
+        rubrics: true,
+        agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
+      }),
+      meta: { opensTo: { permission: 'rubric.view' } },
+    },
+    {
       path: '/projects/:projectId/tasks',
       component: () => import('./tasks/TasksPage.vue'),
       props: ({ params, query }) => ({

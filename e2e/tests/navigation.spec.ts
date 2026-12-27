@@ -15,6 +15,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
       'Experiments',
       'Configs',
       'Tasks',
+      'Rubrics',
       'Models',
       'Harness adapters',
       'People',
@@ -22,7 +23,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     ]) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
-    for (const label of ['Dashboard', 'Change history', 'Agent profiles', 'Rubrics']) {
+    for (const label of ['Dashboard', 'Change history', 'Agent profiles']) {
       await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
     }
     for (const label of ['Reviews', 'Project settings', 'Setup']) {
@@ -101,7 +102,7 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
   await page.route('**/api/projects/review/tasks', (route) => route.fulfill({ json: [] }));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
+  ('Rubrics', await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer'));
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByText('Reviews', { exact: true })).toHaveAttribute('aria-disabled', 'true');
   await expect(nav.getByText('Change history')).toBeVisible();
