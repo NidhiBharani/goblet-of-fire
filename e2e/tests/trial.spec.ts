@@ -50,7 +50,9 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
-  await expect(page.getByText(/Pi has no persistent memory tool/)).toContainText(/memory off/);
+  await expect(page.getByText(/Pi has no persistent memory tool/)).toHaveText(
+    /memory off\. Pi has no persistent memory tool\. \d/,
+  );
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
@@ -80,8 +82,11 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   // What is folded stays in the page, for the browser's own search.
   const end = rows.nth(1).getByText('</cwd>');
   await expect(end).toBeHidden();
+  const ellipsis = rows.nth(1).getByText('…', { exact: true });
+  await expect(ellipsis).toBeVisible();
   await rows.nth(1).getByRole('button', { name: 'Show all' }).click();
   await expect(end).toBeVisible();
+  await expect(ellipsis).toHaveCount(0);
   await rows.nth(1).getByRole('button', { name: 'Show less' }).click();
   await expect(end).toBeHidden();
   await expect(rows.nth(3)).toContainText('Write planted.txt in the workspace, and a memory.');
@@ -359,8 +364,8 @@ test('a stopped trial shows before and after, with sizes alone for binary conten
   await startTrial(page, 'Frozen harness');
   await waitForEnd(page, 'Failed: out of steps');
   const files = page.getByRole('region', { name: 'Changed files' });
-  await expect(files).toContainText(/folder\/new\.txt\s*Created/);
-  await expect(files).toContainText(/removed\.txt\s*Deleted/);
+  await expect(files).toContainText(/folder\/new\.txt Created/);
+  await expect(files).toContainText(/removed\.txt Deleted/);
   await expect(files).toContainText(/binary\.dat.*Not text, 1 byte, before 10 bytes/s);
   await expect(files).not.toContainText('plain text');
   const changed = files.locator('details').filter({ hasText: 'changed.txt' });

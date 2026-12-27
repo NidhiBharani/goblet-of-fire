@@ -412,6 +412,13 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(region(page, 'Trials').getByRole('row')).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Nothing of a trial is cut off at the edge of the table: neither its result nor its config.
+  const table = region(page, 'Trials').getByRole('table');
+  expect(
+    await table.evaluate(({ parentElement: box }) => (box ? box.scrollWidth - box.clientWidth : 1)),
+  ).toBeLessThanOrEqual(0);
+  await expect(table.getByRole('row').nth(1).getByText('Baseline')).toHaveCount(2);
+  await expect(table.getByRole('row').nth(1).getByText('Baseline').first()).toBeVisible();
   await tab('Failures').click();
   await filter(page).getByRole('button', { name: 'Left out' }).click();
   const pending = region(page, 'Needs classification');
@@ -449,6 +456,21 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(resultOf(page)).toHaveText('Failed: wrong result');
   await expect(page.getByText(/Tool output left out by Trace detail/)).toBeVisible();
   await expect(page.getByText(/Changed files left out by Retained files/)).toBeVisible();
+  const failedTrial = page.url();
+  const others = region(page, 'Task trials').getByRole('listitem');
+  await expect(others).toHaveText([/Baseline\s*0 of 1 passed/, /Qwen\s*1 of 1 passed/]);
+  await expect(others.first().getByRole('link')).toHaveAttribute('aria-current', 'page');
+  await expect(others.last().getByRole('link', { name: 'Trial 1, Passed' })).toBeVisible();
+  await page.getByRole('link', { name: 'Compare with passing trial' }).click();
+  await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'House config, trial 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Second model, trial 1' })).toBeVisible();
+  await page.goto(failedTrial);
+  await others.last().getByRole('link').click();
+  await expect(resultOf(page)).toHaveText('Passed');
+  await expect(page.getByRole('link', { name: 'Compare with passing trial' })).toHaveCount(0);
+  await page.goto(failedTrial);
+  await expect(resultOf(page)).toHaveText('Failed: wrong result');
   const reader = await browser.newPage();
   try {
     await signIn(reader, 'decision maker');

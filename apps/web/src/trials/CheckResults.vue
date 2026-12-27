@@ -23,7 +23,11 @@ const hasAnswer = computed(
       answer.value.removedFiles.length > 0 ||
       answer.value.goodReplies.length > 0),
 );
-const reason = computed(() => grading.value.fault ?? props.trial.attempts.at(-1)?.reason);
+/** Of the scoring the page shows. A recorded page from before it was kept has the attempt's alone. */
+const reason = computed(() => {
+  const { fault, reason = props.trial.attempts.at(-1)?.reason } = grading.value;
+  return fault ?? reason;
+});
 /** What each attempt came to, when the result is about the attempts and not about the answer. */
 const attempts = computed(() =>
   grading.value.attempts.length > 1 &&
