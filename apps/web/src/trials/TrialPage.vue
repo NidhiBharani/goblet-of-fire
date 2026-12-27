@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DiagnosisCard from './DiagnosisCard.vue';
 import { nameOfSetting } from '@goblet/api/plan-settings';
 import LongText from './LongText.vue';
 import LoadingState from '../ui/LoadingState.vue';
@@ -98,7 +99,19 @@ const figures = computed(() => {
         >{{ figures }}.
       </span>
     </PageHead>
-    <p v-if="trial.crossCheckId" class="card">Cross-check trial · Counts in no verdict.</p>
+    <p v-if="trial.crossCheckId" class="card">
+      Cross-check trial · Counts in no verdict.
+      <RouterLink
+        v-if="typeof $route.query.original === 'string' && trial.crossCheckId"
+        class="link"
+        :to="{
+          name: 'cross-check',
+          params: { projectId, trialId: $route.query.original, crossCheckId: trial.crossCheckId },
+          query: { ...$route.query, original: undefined },
+        }"
+        >Cross-check grid</RouterLink
+      >
+    </p>
     <p v-for="item in trial.leftOut" :key="item.what" class="card">
       {{ item.what === 'changed_files' ? 'Changed files' : 'Tool output' }} left out by
       {{ nameOfSetting(item.setting) }} ({{ item.value.replaceAll('_', ' ') }}).
@@ -131,6 +144,13 @@ const figures = computed(() => {
       </div>
       <div class="column">
         <CheckResults :trial="trial" />
+        <DiagnosisCard
+          v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
+          :key="trialId"
+          :trial="trial"
+          :project-id="projectId"
+          @saved="readAgain"
+        />
         <section
           v-if="shown?.output && !trial.leftOut.some((item) => item.what === 'changed_files')"
           class="card stack"
