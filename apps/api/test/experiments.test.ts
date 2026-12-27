@@ -775,6 +775,7 @@ const defaults = {
   tasksUsed: platformDefault([]),
   trialsPerMainTask: platformDefault(5),
   trialsPerOtherTask: platformDefault(5),
+  concurrentTrials: platformDefault(4),
   confidenceLevel: platformDefault(95),
   minimumDifference: platformDefault(null),
   maximumUnscored: platformDefault(5),
@@ -796,6 +797,7 @@ const ownValue = <T>(value: T, reset: T) => ({
 /** The storyboard's defaults, each changed. */
 const tuned = {
   trialsPerTask: { main: 8, other: 2 },
+  execution: { concurrentTrials: 2 },
   analysis: { confidenceLevel: 90, minimumDifference: 3, maximumUnscored: 10, groupBy: 'measure' },
 };
 
@@ -809,6 +811,7 @@ test('a setting that is changed is changed for its experiment only', async () =>
     tasksUsed: ownValue([task('Order total'), task('Wrong answer')], [...tasks.values()]),
     trialsPerMainTask: ownValue(8, 5),
     trialsPerOtherTask: ownValue(2, 5),
+    concurrentTrials: ownValue(2, 4),
     confidenceLevel: ownValue(90, 95),
     minimumDifference: ownValue(3, null),
     maximumUnscored: ownValue(10, 5),
@@ -839,7 +842,7 @@ test('a setting put back to the value of its reset has the source of the level a
   const { analysis } = z
     .object({ plan: z.object({ analysis: z.unknown() }) })
     .parse((await engineer.call('GET', await newDraft(engineer, 'New'))).body).plan;
-  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 } })).toEqual({
+  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 }, execution: {} })).toEqual({
     ...defaults,
     tasksUsed: platformDefault([...tasks.values()]),
   });
@@ -858,6 +861,7 @@ test('every value that differs from its default is listed, with the default besi
     },
     { setting: 'trialsPerMainTask', name: 'Trials per main task', value: '8', default: '5' },
     { setting: 'trialsPerOtherTask', name: 'Trials per other task', value: '2', default: '5' },
+    { setting: 'concurrentTrials', name: 'Concurrent trials', value: '2', default: '4' },
     { setting: 'confidenceLevel', name: 'Confidence level', value: '90%', default: '95%' },
     {
       setting: 'minimumDifference',

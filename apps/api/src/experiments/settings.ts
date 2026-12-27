@@ -15,6 +15,7 @@ const settingSchema = <T extends z.ZodType>(value: T) =>
     reset: z.object({ value, source: sourceSchema }),
   });
 
+const { shape: execution } = planSchema.shape.execution.unwrap();
 const { shape: analysis } = planSchema.shape.analysis.unwrap();
 
 const settingsSchema = z.object({
@@ -22,6 +23,7 @@ const settingsSchema = z.object({
   tasksUsed: settingSchema(z.array(z.string())),
   trialsPerMainTask: settingSchema(z.number()),
   trialsPerOtherTask: settingSchema(z.number()),
+  concurrentTrials: settingSchema(execution.concurrentTrials.unwrap()),
   confidenceLevel: settingSchema(analysis.confidenceLevel.unwrap()),
   minimumDifference: settingSchema(analysis.minimumDifference.unwrap()),
   maximumUnscored: settingSchema(analysis.maximumUnscored.unwrap()),
@@ -121,6 +123,15 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
   },
   trialsPerMainTask: trialsPer('main', 'Trials per main task'),
   trialsPerOtherTask: trialsPer('other', 'Trials per other task'),
+  concurrentTrials: {
+    name: 'Concurrent trials',
+    read: ({ execution }) => execution.concurrentTrials,
+    reset: (plan) => ({
+      ...plan,
+      execution: { ...plan.execution, concurrentTrials: emptyPlan.execution.concurrentTrials },
+    }),
+    say: (value) => amount(value),
+  },
   confidenceLevel: ofAnalysis('confidenceLevel', 'Confidence level', percent),
   minimumDifference: ofAnalysis('minimumDifference', 'Minimum difference', points),
   maximumUnscored: ofAnalysis('maximumUnscored', 'Maximum unscored trials', percent),
@@ -166,6 +177,7 @@ export function reviewSettings(plan: Plan, tasks: PlannableTask[]): SettingsRevi
     tasksUsed: review('tasksUsed'),
     trialsPerMainTask: review('trialsPerMainTask'),
     trialsPerOtherTask: review('trialsPerOtherTask'),
+    concurrentTrials: review('concurrentTrials'),
     confidenceLevel: review('confidenceLevel'),
     minimumDifference: review('minimumDifference'),
     maximumUnscored: review('maximumUnscored'),
