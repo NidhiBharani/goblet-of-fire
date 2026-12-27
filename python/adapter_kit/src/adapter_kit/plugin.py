@@ -35,6 +35,14 @@ def trials(request: pytest.FixtureRequest) -> Iterator[Trials]:
         yield trials
 
 
+def _in_words(case: str, build: str) -> str:
+    """The check a person reads on the adapters page. The build it ran on stands beside it there."""
+    check, _, parameters = case.split("::")[-1].partition("[")
+    words = check.removeprefix("test_").replace("_", " ")
+    variant = parameters.removesuffix("]").replace(build, "").strip("-")
+    return f"{words} ({variant})" if variant else words
+
+
 class KitResults:
     """Only a complete run replaces a folder's results. Keep check names, never logs or inputs."""
 
@@ -62,7 +70,7 @@ class KitResults:
             results = {}
             for version, cases in versions.items():
                 failures = [
-                    case.split("::")[-1].removeprefix("test_").replace("_", " ")
+                    _in_words(case, f"{name}-{version}")
                     for case in cases
                     if not self.outcomes[case]
                 ]

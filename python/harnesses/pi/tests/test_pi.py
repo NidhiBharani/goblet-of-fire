@@ -65,11 +65,11 @@ def test_reports_what_became_of_the_files(trials: Trials) -> None:
     assert run.output.model_dump() == {
         "final_answer": "Done.",
         "changed_files": [
-            {"path": "binary", "content": None},
-            {"path": "deep/new.txt", "content": "new\n"},
-            {"path": "large", "content": None},
-            {"path": "link", "content": None},
-            {"path": "odd\ufffd", "content": ""},
+            {"path": "binary", "size": 1, "omitted": "not_text", "content": None},
+            {"path": "deep/new.txt", "size": None, "omitted": None, "content": "new\n"},
+            {"path": "large", "size": 6_000_000, "omitted": "too_large", "content": None},
+            {"path": "link", "size": 1, "omitted": "not_text", "content": None},
+            {"path": "odd\ufffd", "size": None, "omitted": None, "content": ""},
         ],
         "removed_files": ["gone.txt"],
         "memory_files": None,
