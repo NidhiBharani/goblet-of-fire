@@ -30,7 +30,7 @@
     },
     "tools": {
       "support": "yes",
-      "reason": "CLI tool allowlist",
+      "reason": "Pi offers file and terminal tools only. Web search and code execution are unavailable.",
       "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
       "type": "list",
       "values": [

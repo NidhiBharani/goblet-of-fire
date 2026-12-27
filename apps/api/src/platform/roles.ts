@@ -5,7 +5,8 @@ import { customGrants } from './platform.schema.js';
 import type { Permission, Grants } from '../access/permissions.js';
 
 export async function roleName(tx: Tx, id: string) {
-  if (!isId(id)) return id;
+  const label = id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' ');
+  if (!isId(id)) return label;
   const role = await tx.customRole.findUnique({ where: { id } });
   if (!role) throw new BadRequestException('Choose an existing role.');
   return role.name;

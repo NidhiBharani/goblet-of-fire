@@ -22,13 +22,38 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
   const parsed = versionContent.safeParse(input);
   if (!parsed.success) {
     for (const fault of parsed.error.issues) issue(fault.path.join('.'), fault.message);
-    return;
   }
-  const c = parsed.data;
-  if ((c.networkPolicy === 'limited') !== !!c.allowedDomains.length)
+  // A bad field must not hide independent problems elsewhere in a folder.
+  const raw = z.record(z.string(), z.unknown()).safeParse(input).data ?? {};
+  const shape = versionContent.shape;
+  const checks = z.array(z.unknown()).safeParse(raw.checks).data ?? [];
+  const validChecks = checks.flatMap((value, index) => {
+    const checked = shape.checks.unwrap().element.safeParse(value);
+    return checked.success ? [{ index, check: checked.data }] : [];
+  });
+  const c = parsed.data ?? {
+    checks: validChecks.map((v) => v.check),
+    criteria: shape.criteria.safeParse(raw.criteria).data ?? [],
+    scoring: shape.scoring.safeParse(raw.scoring).data,
+    startingFiles: shape.startingFiles.safeParse(raw.startingFiles).data ?? [],
+    answer: shape.answer.safeParse(raw.answer).data,
+    networkPolicy: shape.networkPolicy.safeParse(raw.networkPolicy).data,
+    allowedDomains: shape.allowedDomains.safeParse(raw.allowedDomains).data,
+  };
+  if (
+    c.networkPolicy &&
+    c.allowedDomains &&
+    (c.networkPolicy === 'limited') !== !!c.allowedDomains.length
+  )
     issue('allowedDomains', 'Only Limited needs a list of domains.');
-  if (!c.criteria.length && !c.checks.length) issue('checks', 'Give a check or a rubric.');
-  if (c.scoring.rule === 'weighted' && !!c.criteria.length !== c.scoring.rubricWeight > 0)
+  if (
+    !c.criteria.length &&
+    !c.checks.length &&
+    !checks.length &&
+    shape.criteria.safeParse(raw.criteria).success
+  )
+    issue('checks', 'Give a check or a rubric.');
+  if (c.scoring?.rule === 'weighted' && !!c.criteria.length !== c.scoring.rubricWeight > 0)
     issue('scoring.rubricWeight', 'Give the rubric a positive weight only when present.');
   function unique(values: string[], field: string) {
     const seen = new Set<string>();
@@ -47,7 +72,7 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
   );
   const patterns: string[] = [];
   const positions: number[] = [];
-  for (const [i, check] of c.checks.entries()) {
+  for (const { index: i, check } of validChecks) {
     if (!check.name.trim()) issue(`checks.${String(i)}.name`, 'Give a name.');
     if (check.type === 'final_answer_matches') {
       patterns.push(check.pattern);
@@ -66,7 +91,9 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
   }
   for (const [field, paths] of Object.entries({
     startingFiles: c.startingFiles.map((f) => f.path),
-    'answer.files': [...c.answer.files.map((f) => f.path), ...c.answer.removedFiles],
+    'answer.files': c.answer
+      ? [...c.answer.files.map((f) => f.path), ...c.answer.removedFiles]
+      : [],
   })) {
     unique(paths, field);
     if (paths.some((p) => !isWorkspacePath(p) || p.includes('\\')))
@@ -81,7 +108,7 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
     for (const n of z.array(z.int()).parse(await result.json()))
       issue(`checks.${String(positions[n])}.pattern`, 'Pattern does not compile.');
   }
-  return c;
+  return parsed.data;
 }
 
 export function readContent(v: TaskVersion) {

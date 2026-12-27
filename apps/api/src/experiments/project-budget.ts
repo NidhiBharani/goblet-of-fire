@@ -40,35 +40,14 @@ export async function budget(db: Db, projectId: string): Promise<Budget> {
   const amount = (await latest(db, projectId))?.amountUsd;
   const rows = totals.parse(
     await db.$queryRaw`
- WITH calls AS (
- SELECT CASE
- WHEN m.purpose='pilot' THEN 'pilot_run'
- WHEN m.purpose <> 'agent' THEN m.purpose::text
- WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=t.id AND newer.number>a.number) THEN 'retries'
- WHEN t."crossCheckId" IS NOT NULL THEN 'cross_check'
- WHEN t."runId" IS NULL THEN 'pilot_run' ELSE 'agent' END AS purpose,
- COALESCE(m."costUsd",(
- m."inputTokens" * (e.plan->'prices'->(v."modelEntryId"::text)->>'inputUsdPerMillion')::numeric+
- m."outputTokens" * (e.plan->'prices'->(v."modelEntryId"::text)->>'outputUsdPerMillion')::numeric
- )/1000000) AS usd
- FROM "ModelCall" m JOIN "TraceEvent" trace USING ("attemptId",position) JOIN "Attempt" a ON a.id=m."attemptId"
- JOIN "Trial" t ON t.id=a."trialId" JOIN "ConfigVersion" v ON v.id=t."configVersionId"
- LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
- WHERE t."projectId"=${projectId}::uuid AND COALESCE((trace.event->>'time')::timestamptz,a."startedAt")>=${from} AND COALESCE((trace.event->>'time')::timestamptz,a."startedAt")<${until} AND m.ending<>'refused_over_budget'
- UNION ALL
- SELECT CASE WHEN m.purpose='pilot' THEN 'pilot_run' ELSE m.purpose::text END,
- COALESCE(m."costUsd",(
- m."inputTokens" * (e.plan->'prices'->(m."modelEntryId"::text)->>'inputUsdPerMillion')::numeric+
- m."outputTokens" * (e.plan->'prices'->(m."modelEntryId"::text)->>'outputUsdPerMillion')::numeric
- )/1000000)
- FROM "PlatformModelCall" m LEFT JOIN "ScoreVersion" s ON m.purpose='judge' AND s.id=m."workId"
- LEFT JOIN "Experiment" e ON e.id=s."experimentId"
- WHERE m."projectId"=${projectId}::uuid AND m."createdAt">=${from} AND m."createdAt"<${until} AND m.ending<>'refused_over_budget'
- UNION ALL
- SELECT CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,m."costUsd"
- FROM "ChatModelCall" m JOIN "ChatTraceEvent" trace USING ("replyId",position) JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
- WHERE c."projectId"=${projectId}::uuid AND COALESCE((trace.event->>'time')::timestamptz,r."createdAt")>=${from} AND COALESCE((trace.event->>'time')::timestamptz,r."createdAt")<${until} AND m.ending<>'refused_over_budget'
- ) SELECT purpose,COALESCE(SUM(usd),0)::numeric AS usd,(COUNT(*)-COUNT(usd))::int AS unknown FROM calls GROUP BY purpose ORDER BY purpose`,
+    WITH costs AS (
+      SELECT purpose, SUM(usd) AS usd, COUNT(*)-COUNT(usd) AS unknown
+      FROM (${projectCharges(projectId)}) live
+      WHERE at >= ${from} AND at < ${until} GROUP BY purpose
+      UNION ALL
+      SELECT purpose, usd, unknown FROM "DeletedSpend" WHERE "projectId"=${projectId}::uuid AND month=${month}
+    )
+    SELECT purpose,COALESCE(SUM(usd),0)::numeric AS usd,SUM(unknown)::int AS unknown FROM costs GROUP BY purpose ORDER BY purpose`,
   );
   const spent = rows.reduce((sum, r) => sum.plus(r.usd), new Prisma.Decimal(0));
   const byPurpose = [...new Set([...purposes, ...rows.map((r) => r.purpose)])].map((purpose) => {
@@ -95,10 +74,15 @@ export async function admitSpend(db: Db, projectId: string) {
   if (await exhausted(db, projectId))
     throw new ConflictException({ code: 'project_budget', message: budgetMessage });
 }
-export async function checkCap(db: Db, projectId: string, cap: SpendingCap | null) {
+export async function checkCap(
+  db: Db,
+  projectId: string,
+  cap: SpendingCap | null,
+  spent = new Prisma.Decimal(0),
+) {
   if (cap?.unit !== 'usd') return;
   const { leftUsd } = await budget(db, projectId);
-  if (leftUsd !== null && cap.amount > leftUsd)
+  if (leftUsd !== null && spent.plus(leftUsd).lt(cap.amount))
     throw new ConflictException('The spending cap exceeds the remaining project budget.');
 }
 
@@ -154,4 +138,53 @@ export async function setBudget(
     projectId,
   });
   return enforceBudget(tx, projectId);
+}
+
+// Preserve the price in effect at the call. A later registry edit must not
+// reprice earlier work. Trial and chat versions are pinned before the call.
+function projectCharges(projectId: string) {
+  return Prisma.sql`
+ SELECT t.id AS trial, COALESCE((trace.event->>'time')::timestamptz,a."startedAt") AS at,
+ CASE WHEN m.purpose='pilot' THEN 'pilot_run'
+ WHEN m.purpose <> 'agent' THEN m.purpose::text
+ WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=t.id AND newer.number>a.number) THEN 'retries'
+ WHEN t."crossCheckId" IS NOT NULL THEN 'cross_check'
+ WHEN t."runId" IS NULL THEN 'pilot_run' ELSE 'agent' END AS purpose,
+ COALESCE(m."costUsd",(
+ m."inputTokens" * COALESCE((e.plan->'prices'->(v."modelEntryId"::text)->>'inputUsdPerMillion')::numeric,price."inputPricePerMillion")+
+ m."outputTokens" * COALESCE((e.plan->'prices'->(v."modelEntryId"::text)->>'outputUsdPerMillion')::numeric,price."outputPricePerMillion")
+ )/1000000) AS usd
+ FROM "ModelCall" m JOIN "TraceEvent" trace USING ("attemptId",position) JOIN "Attempt" a ON a.id=m."attemptId"
+ JOIN "Trial" t ON t.id=a."trialId" JOIN "ConfigVersion" v ON v.id=t."configVersionId"
+ LEFT JOIN "ModelEntryVersion" price ON price.id=t."modelEntryVersionId"
+ LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
+ WHERE t."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
+ UNION ALL
+ SELECT m."trialId",m."createdAt",CASE WHEN m.purpose='pilot' THEN 'pilot_run' ELSE m.purpose::text END,
+ COALESCE(m."costUsd",(
+ m."inputTokens" * COALESCE((e.plan->'prices'->(m."modelEntryId"::text)->>'inputUsdPerMillion')::numeric,price."inputPricePerMillion")+
+ m."outputTokens" * COALESCE((e.plan->'prices'->(m."modelEntryId"::text)->>'outputUsdPerMillion')::numeric,price."outputPricePerMillion")
+ )/1000000)
+ FROM "PlatformModelCall" m LEFT JOIN "ScoreVersion" s ON m.purpose='judge' AND s.id=m."workId"
+ LEFT JOIN "Experiment" e ON e.id=s."experimentId"
+ LEFT JOIN LATERAL (SELECT * FROM "ModelEntryVersion" v WHERE v."modelEntryId"=m."modelEntryId"
+ AND v."createdAt"<=m."createdAt" ORDER BY v.number DESC LIMIT 1) price ON true
+ WHERE m."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
+ UNION ALL
+ SELECT NULL::uuid,COALESCE((trace.event->>'time')::timestamptz,r."createdAt"),CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,
+ COALESCE(m."costUsd",(m."inputTokens"*price."inputPricePerMillion"+m."outputTokens"*price."outputPricePerMillion")/1000000)
+ FROM "ChatModelCall" m JOIN "ChatTraceEvent" trace USING ("replyId",position) JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
+ LEFT JOIN "ModelEntryVersion" price ON price.id=(c.config->>'familyId')::uuid
+ WHERE c."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'`;
+}
+
+// Only monthly sums survive deletion. No content or trial identifier is retained.
+export async function retainSpend(tx: Db, projectId: string, ids: string[]) {
+  if (!ids.length) return;
+  await tx.$executeRaw`
+ INSERT INTO "DeletedSpend" ("projectId",month,purpose,usd,unknown)
+ SELECT ${projectId}::uuid,to_char(at AT TIME ZONE 'UTC','YYYY-MM'),purpose,COALESCE(sum(usd),0),count(*)-count(usd)
+ FROM (${projectCharges(projectId)}) charges WHERE trial=ANY(${ids}::uuid[]) GROUP BY 2,3
+ ON CONFLICT ("projectId",month,purpose) DO UPDATE SET
+ usd="DeletedSpend".usd+excluded.usd, unknown="DeletedSpend".unknown+excluded.unknown`;
 }

@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { scriptHarness } from './platform.js';
+import { readFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -58,11 +59,15 @@ function prepare(databaseUrl: string, last: string, file: string): void {
     };
     writeFileSync(config, `export default ${JSON.stringify(content)};`);
     runPrisma(databaseUrl, 'migrate', 'deploy', '--config', config);
+    // The dump anonymized the installed harness. Restore that release's identity so setup
+    // can match its shipped capability entry and kit without altering the saved config.
+    const data = join(folder, file);
+    const sql = readFileSync(resolve(import.meta.dirname, 'data', file), 'utf8');
+    writeFileSync(data, sql.replaceAll('a-harness', scriptHarness().manifest.name));
+    runPrisma(databaseUrl, 'db', 'execute', '--file', data);
   } finally {
     rmSync(folder, { recursive: true });
   }
-  const data = resolve(import.meta.dirname, 'data', file);
-  runPrisma(databaseUrl, 'db', 'execute', '--file', data);
 }
 
 test.each([

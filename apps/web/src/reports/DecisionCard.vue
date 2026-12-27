@@ -137,13 +137,14 @@ function save() {
   white-space: pre-line;
 }
 
-.next {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+@media screen {
+  .next {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
 }
-
 .earlier {
   padding-top: 10px;
   border-top: 1px solid var(--border);

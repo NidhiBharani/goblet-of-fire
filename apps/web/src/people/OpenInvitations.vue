@@ -6,7 +6,6 @@ import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { showMoment } from '../experiments/show-moment';
-import ActionNote from '../ui/ActionNote.vue';
 import PersonName from '../ui/PersonName.vue';
 import StateBadge from '../ui/StateBadge.vue';
 
@@ -15,6 +14,7 @@ defineProps<{ names: Record<string, string> }>();
 const emit = defineEmits<{ sent: [invitation: { email: string; link: string }] }>();
 const { data, failure: loadError, readAgain } = useAnswer(() => '/invitations', invitation.array());
 const { run, busy, notice, failure } = useAction();
+defineExpose({ notice, failure: computed(() => loadError.value || failure.value) });
 const open = computed(
   () => data.value?.filter(({ state }) => state === 'sent' || state === 'expired') ?? [],
 );
@@ -58,9 +58,6 @@ function cancel(id: string) {
           <button class="link" :disabled="busy" @click="cancel(entry.id)">Cancel</button>
         </div>
       </td>
-    </tr>
-    <tr v-if="loadError || failure || notice">
-      <td colspan="4"><ActionNote :failure="loadError || failure" :notice="notice" /></td>
     </tr>
   </tbody>
 </template>

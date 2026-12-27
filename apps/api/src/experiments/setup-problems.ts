@@ -1,4 +1,4 @@
-import { checkConfig } from '../capabilities/check-config.js';
+import { checkConfig, explainRefusal } from '../capabilities/check-config.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { MadeExperiment } from './experiment.schema.js';
@@ -12,7 +12,7 @@ export async function setupProblems(
   db: Prisma.TransactionClient,
   projectId: string,
   plan: Plan,
-  parts: Parameters<typeof previewCopy>[1] & { harnessBuilds: { id: string }[] },
+  parts: Parameters<typeof previewCopy>[1],
   limits: LimitsInForce,
 ) {
   const preview = previewCopy(plan, parts);
@@ -53,7 +53,7 @@ export async function setupProblems(
         report(
           refusal.setting === 'modelEntryId' ? 'Model entry' : 'Config',
           refusal.setting === 'modelEntryId' ? version.model : name,
-          refusal.reason,
+          explainRefusal(refusal),
         );
     } catch (error) {
       report('Config', name, problem(error));

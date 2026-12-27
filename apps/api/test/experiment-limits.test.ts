@@ -62,6 +62,7 @@ test('a fresh platform has the limits of the Settings sheet, set by the platform
         diskGb: byThePlatform,
         addresses: byThePlatform,
       },
+      workerLimit: 4,
       widestNetworkPolicy: 'limited',
     },
   });

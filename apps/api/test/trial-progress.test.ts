@@ -39,6 +39,15 @@ test.each(['not-an-id', '00000000-0000-7000-8000-000000000000'])(
   },
 );
 
+test('missing chats and experiments return 404 before streaming', async () => {
+  const root = '/api/projects/' + project;
+  const id = '00000000-0000-4000-8000-000000000000';
+  expect((await admin.call('GET', root + '/chats/' + id + '/progress')).status).toBe(404);
+  expect((await admin.call('GET', root + '/experiments/' + id + '/progress/stream')).status).toBe(
+    404,
+  );
+});
+
 test('the API closes while a stream is open, and the stream ends', async () => {
   const other = await platform.startApi();
   const visitor = new Visitor(other.origin);

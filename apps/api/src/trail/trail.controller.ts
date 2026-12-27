@@ -117,7 +117,10 @@ export class TrailController {
               id: true,
               number: true,
               experimentId: true,
-              trials: { select: { modelEntryVersionId: true }, distinct: ['modelEntryVersionId'] },
+              trials: {
+                select: { modelEntryVersionId: true, adapterEntryId: true },
+                distinct: ['modelEntryVersionId', 'adapterEntryId'],
+              },
             },
           },
         },
@@ -128,6 +131,8 @@ export class TrailController {
         const experiments = e.kind === 'judge' ? scored?.get(e.versionId) : null;
         for (const v of configs) {
           if (!(
+            (e.kind === 'adapter_map' &&
+              v.runs.some((run) => run.trials.some((t) => t.adapterEntryId === e.versionId))) ||
             (e.kind === 'model_entry' && e.itemId === v.modelEntryId) ||
             (e.kind === 'harness_build' && e.versionId === v.harnessBuildId) ||
             v.runs.some((run) => experiments?.has(run.experimentId))
@@ -144,6 +149,11 @@ export class TrailController {
               if (
                 e.kind === 'model_entry' &&
                 !run.trials.some((t) => t.modelEntryVersionId === e.versionId)
+              )
+                continue;
+              if (
+                e.kind === 'adapter_map' &&
+                !run.trials.some((t) => t.adapterEntryId === e.versionId)
               )
                 continue;
               if (experiments && !experiments.has(run.experimentId)) continue;

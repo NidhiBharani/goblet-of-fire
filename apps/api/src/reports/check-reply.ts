@@ -1,7 +1,7 @@
 import { Queue, QueueEvents } from 'bullmq';
 import { Inject, Injectable, type OnApplicationShutdown } from '@nestjs/common';
 import { z } from 'zod';
-import { RedisConnection } from '../redis/redis-connection.js';
+import { BlockingRedisConnection, RedisConnection } from '../redis/redis-connection.js';
 import { trialResultSchema } from '../trials/trial.schema.js';
 
 export const checkJob = z.object({
@@ -14,13 +14,16 @@ export const checkJob = z.object({
 export class CheckReply implements OnApplicationShutdown {
   private readonly queue: Queue<z.infer<typeof checkJob>, unknown>;
   private events?: QueueEvents;
-  constructor(@Inject(RedisConnection) private readonly redis: RedisConnection) {
+  constructor(
+    @Inject(RedisConnection) redis: RedisConnection,
+    @Inject(BlockingRedisConnection) private readonly blocking: BlockingRedisConnection,
+  ) {
     this.queue = new Queue('task-work', { connection: redis });
     this.queue.on('error', () => undefined);
   }
   async grade(id: string, versionId: string, score: number) {
     if (!this.events) {
-      this.events = new QueueEvents('task-work', { connection: this.redis });
+      this.events = new QueueEvents('task-work', { connection: this.blocking });
       this.events.on('error', () => undefined);
     }
     const job = await this.queue.add(

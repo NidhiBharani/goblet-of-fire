@@ -1,3 +1,4 @@
+import { withoutMemory, primary } from '../adapter-fixtures.js';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
@@ -18,7 +19,9 @@ test('an engineer builds a profile, compares config versions and plans with both
   await field('System instructions').fill('Help with returns');
   await field('Preloaded memory').fill('a'.repeat(2201));
   await expect(page.getByText(/Over the 2,200 character limit/).first()).toBeVisible();
-  await expect(page.getByRole('row', { name: /^OpenCode/ })).toContainText('No');
+  await expect(page.getByRole('row', { name: new RegExp('^' + withoutMemory) })).toContainText(
+    'No',
+  );
   await field('Preloaded memory').fill('Returns are free');
   await field('Change note').fill('Add the policy');
   const upload = (folder: string) =>
@@ -71,9 +74,9 @@ test('an engineer builds a profile, compares config versions and plans with both
     page.getByText(/change in supported settings|Supported settings changed/),
   ).toBeVisible();
   await card('Harness version', /Latest/).click();
-  await card('Harness', 'OpenCode').click();
+  await card('Harness', withoutMemory).click();
   await expect(fromSeed).toBeDisabled();
-  await card('Harness', 'Hermes').click();
+  await card('Harness', primary).click();
   await expect(fromSeed).toHaveAttribute('aria-pressed', 'true');
   await card('Memory', /^Shared/).click();
   await expect(page.getByText(/Shared memory gets no verdict/)).toBeVisible();
@@ -259,7 +262,7 @@ test('before starting a draft the engineer sees the retired model and forced cha
   await page.getByLabel('Change note').fill('Test memory support');
   await page.getByRole('button', { name: 'Save version' }).click();
   await page.getByRole('link', { name: 'New version' }).click();
-  await card('Harness', 'OpenCode').click();
+  await card('Harness', withoutMemory).click();
   await expect(page.getByText(/^Forced\./)).toBeVisible();
 });
 

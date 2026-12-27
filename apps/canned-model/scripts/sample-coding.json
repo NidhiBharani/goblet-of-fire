@@ -2,6 +2,10 @@
   "when_user_contains": ["Repair crates.py"],
   "replies": [
     {
+      "tool_calls": [{ "name": "read_file", "arguments": { "path": "crates.py" } }],
+      "usage": { "prompt_tokens": 100, "completion_tokens": 12 }
+    },
+    {
       "tool_calls": [
         {
           "name": "write_file",
@@ -11,17 +15,8 @@
           }
         }
       ],
-      "usage": {
-        "prompt_tokens": 100,
-        "completion_tokens": 40
-      }
+      "usage": { "prompt_tokens": 100, "completion_tokens": 40 }
     },
-    {
-      "text": "Repaired the rounding.",
-      "usage": {
-        "prompt_tokens": 100,
-        "completion_tokens": 40
-      }
-    }
+    { "text": "Repaired the rounding.", "usage": { "prompt_tokens": 100, "completion_tokens": 40 } }
   ]
 }

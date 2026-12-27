@@ -73,4 +73,29 @@ export async function importCapabilities(
     };
   });
   await database.capabilityEntry.createMany({ data, skipDuplicates: true });
+  for (const adapter of data.filter((row) => row.kind === 'adapter')) {
+    const previous = await database.capabilityEntry.findMany({
+      where: { kind: 'adapter', name: adapter.name },
+      orderBy: { number: 'desc' },
+    });
+    const known = new Set(previous.flatMap((v) => v.harnessVersions));
+    const added = adapter.harnessVersions.filter((version) => !known.has(version));
+    const latest = previous[0];
+    if (!added.length || !latest) continue;
+    // The shipped map can also list older releases. Keep their saved corrections.
+    const entry = checkedEntry({
+      ...z.record(z.string(), z.unknown()).parse(adapter.entry),
+      harness_versions: added,
+    });
+    await database.capabilityEntry.create({
+      data: {
+        ...adapter,
+        number: latest.number + 1,
+        startedFromId: latest.id,
+        entry: toJson(entry),
+        harnessVersions: added,
+        contentHash: contentHash(entry),
+      },
+    });
+  }
 }

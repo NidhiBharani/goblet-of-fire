@@ -93,17 +93,17 @@ defineExpose({
               required
             />
           </FormField>
-          <FormField v-slot="{ field }" label="From address">
-            <input v-bind="field" v-model="draft.from" type="email" required />
-          </FormField>
-          <FormField v-slot="{ field }" label="Security">
-            <select v-bind="field" v-model="draft.security">
-              <option value="none">None</option>
-              <option value="starttls">STARTTLS</option>
-              <option value="tls">TLS</option>
-            </select>
-          </FormField>
         </div>
+        <FormField v-slot="{ field }" label="From address">
+          <input v-bind="field" v-model="draft.from" type="email" required />
+        </FormField>
+        <FormField v-slot="{ field }" label="Security">
+          <select v-bind="field" v-model="draft.security">
+            <option value="none">None</option>
+            <option value="starttls">STARTTLS</option>
+            <option value="tls">TLS</option>
+          </select>
+        </FormField>
         <FormField v-slot="{ field }" label="Username">
           <input v-bind="field" v-model="draft.username" autocomplete="off" />
         </FormField>

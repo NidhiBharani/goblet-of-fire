@@ -1,3 +1,5 @@
+import { attemptReason } from '../../apps/web/src/ui/words.js';
+import { scriptAdapter } from '../adapter-fixtures.js';
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -50,9 +52,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
-  await expect(page.getByText(/Pi has no persistent memory tool/)).toHaveText(
-    /memory off\. Pi has no persistent memory tool\. \d/,
-  );
+  await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off\. .*\. \d/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
@@ -386,4 +386,13 @@ test('a stopped trial shows before and after, with sizes alone for binary conten
   const changed = files.locator('details').filter({ hasText: 'changed.txt' });
   await changed.locator('summary').click();
   await expect(changed.locator('pre')).toHaveText(['before', 'after']);
+});
+
+test('the attempt list and run log explain a container refusal without daemon text', () => {
+  expect(
+    attemptReason('Docker refused: all predefined address pools have been fully subnetted'),
+  ).toBe('Container failed to start.');
+  expect(attemptReason('The container ended with code 143.')).toBe(
+    'The container ended with code 143.',
+  );
 });

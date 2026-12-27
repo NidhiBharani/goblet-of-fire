@@ -137,8 +137,7 @@ export class TrialGrader {
           ...base,
           realModel,
           judgeModelEntryId,
-          ending: 'not_scored_judge_fault' as const,
-          reason: 'The judge gave no usable marks or is no longer calibrated.',
+          ...judgeFault(attempt),
         };
     }
     const grade = await this.evaluate(version, output, terms, rubric);
@@ -271,4 +270,11 @@ export function decideResult(
     ending: 'failed_wrong_result',
     reason: `${String(count)} of ${String(checks.length)} checks did not pass.`,
   };
+}
+
+export function judgeFault({ ending, reason }: Pick<Attempt, 'ending' | 'reason'>) {
+  const message = 'The judge gave no usable marks or is no longer calibrated.';
+  return ending === 'failed_out_of_budget'
+    ? { ending, reason: [reason, message].filter(Boolean).join(' ') }
+    : { ending: 'not_scored_judge_fault' as const, reason: message };
 }

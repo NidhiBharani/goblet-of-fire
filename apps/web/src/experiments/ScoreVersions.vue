@@ -185,12 +185,15 @@ const mayRescore = computed(
                       <option :value="undefined">Original ({{ t.number }})</option>
                       <option
                         v-for="v in tasks?.filter(
-                          (x) => x.taskId === t.taskId && x.versionId !== t.versionId,
+                          (x) =>
+                            x.taskId === t.taskId &&
+                            x.versionId !== t.versionId &&
+                            ['accepted', 'not_reviewed', 'replaced'].includes(x.review.state),
                         )"
                         :key="v.versionId"
                         :value="v.versionId"
                       >
-                        {{ v.number }}
+                        {{ v.number }}, {{ v.review.label }}
                       </option>
                     </select>
                   </td>

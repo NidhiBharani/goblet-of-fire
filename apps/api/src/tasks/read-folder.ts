@@ -44,7 +44,15 @@ export async function readTaskFolder(
   });
   if (!meta.success)
     for (const fault of meta.error.issues)
-      issue('task.yaml', fault.path.join('.').replace('agentId', 'agent'), fault.message);
+      issue(
+        'task.yaml',
+        fault.path.join('.').replace('agentId', 'agent'),
+        fault.path[0] === 'agentId'
+          ? typeof data.agent === 'string'
+            ? 'Unknown agent “' + data.agent + '”.'
+            : 'Give an agent name.'
+          : fault.message,
+      );
   const under = (prefix: string) =>
     [...files]
       .filter(([path]) => path.startsWith(prefix))

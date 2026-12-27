@@ -209,6 +209,14 @@ export class TaskWork implements OnApplicationBootstrap {
                 terms,
                 marking?.rubric,
               );
+        const unavailable =
+          result instanceof PlatformFault
+            ? result.message
+            : !result
+              ? judge
+                ? 'The judge returned no usable marks.'
+                : 'Choose an approved judge.'
+              : null;
         const grade = result instanceof PlatformFault ? null : result;
         const passed =
           grade &&
@@ -216,10 +224,12 @@ export class TaskWork implements OnApplicationBootstrap {
           !grade.checks.some((c) => c.outcome === 'could_not_run');
         checks.push({
           name: reference ? 'reference_solution' : 'untouched_workspace',
-          outcome: passed ? 'passed' : 'failed',
-          detail: reference
-            ? 'The reference solution must pass.'
-            : 'The untouched workspace must fail.',
+          outcome: unavailable ? 'not_run' : passed ? 'passed' : 'failed',
+          detail:
+            unavailable ??
+            (reference
+              ? 'The reference solution must pass.'
+              : 'The untouched workspace must fail.'),
           grade,
           ...(criteria.length ? { judgeCalibrated: marking?.judgeCalibrated ?? false } : {}),
         });

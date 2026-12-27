@@ -28,6 +28,7 @@ export async function readSpend(database: Prisma.TransactionClient, id: string) 
     )[0],
   );
   return {
+    dollars,
     reaches: (cap: SpendingCap) =>
       cap.unit === 'tokens' ? tokens >= cap.amount : dollars.gte(cap.amount),
     budget(cap: SpendingCap | null) {
@@ -149,8 +150,18 @@ export async function spendReport(
     estimate,
     agentCostOnly: !hasJudge && !costs.some((row) => row.line === 'failure_suggestion'),
     failureSuggestions: { actualUsd: actual('failure_suggestion') },
-    judge: { actualUsd: actual('judge') },
-    agents: { estimatedUsd: estimate?.costUsd ?? null, actualUsd: actual('agent') },
+    judge: {
+      ...(estimate?.judge ? { estimatedUsd: estimate.judge.costUsd } : {}),
+      actualUsd: actual('judge'),
+    },
+    agents: {
+      estimatedUsd:
+        estimate?.configs.reduce<number | null>(
+          (sum, c) => (sum === null || c.costUsd === null ? null : sum + c.costUsd),
+          0,
+        ) ?? null,
+      actualUsd: actual('agent'),
+    },
     retries: { estimated: 'Not estimated', actualUsd: actual('retries') },
     none: [
       ...(hasJudge ? [] : ['Judge']),

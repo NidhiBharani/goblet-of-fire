@@ -410,6 +410,10 @@ test('locked comparisons name what changed, what was held constant and when the 
     'maxOutputTokens',
     'stepBudget',
     'tokenBudget',
+    'memoryMode',
+    'skills',
+    'tools',
+    'profiles',
   ];
   expect(review.comparisons).toMatchObject([
     {
@@ -592,15 +596,32 @@ test('a saved plan and the single trial both recheck a family edit before starti
     reason: 'Tool calls under review',
   });
   expect(edit.status).toBe(201);
-  const refusals: unknown = expect.arrayContaining([
-    expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
-  ]);
-  const refusal = { status: 400, body: { refusals } };
-  expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
-  expect(
-    await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
-  ).toMatchObject(refusal);
-  expect((await readExperiment(engineer, draft)).state).toBe('draft');
+  try {
+    const after = await readExperiment(engineer, draft);
+    expect(after.review.ready).toBe(false);
+    expect(after.review.readiness.map((r) => r.text).join()).toContain(
+      'Tool calls — deepseek-v4-pro',
+    );
+    const refusals: unknown = expect.arrayContaining([
+      expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
+    ]);
+    const refusal = { status: 400, body: { refusals } };
+    expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
+    expect(
+      await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
+    ).toMatchObject(refusal);
+    expect((await readExperiment(engineer, draft)).state).toBe('draft');
+  } finally {
+    expect(
+      (
+        await admin.call('POST', path, {
+          baseNumber: 2,
+          entry: first.entry,
+          reason: 'Restore family support',
+        })
+      ).status,
+    ).toBe(201);
+  }
 });
 test('publishing a smaller set leaves a run pinned and excludes outside versions from new plans', async () => {
   const running = await makeDraft(admin, project, small);
@@ -625,4 +646,17 @@ test('publishing a smaller set leaves a run pinned and excludes outside versions
       })
     ).status,
   ).toBe(400);
+});
+
+test('a duration estimate cannot use more places than the workers have', async () => {
+  const draft = await makeDraft(engineer, project, {
+    ...small,
+    execution: { concurrentTrials: 8 },
+  });
+  const { estimate } = await readExperiment(engineer, draft);
+  expect(estimate).toMatchObject({
+    effectiveConcurrency: 4,
+    seconds: 35.625,
+    timeFormula: '(1 × 71.25 + 1 × 71.25) / 4',
+  });
 });

@@ -1,3 +1,5 @@
+import { readFirstHarness } from '../src/setup/harness-folder.js';
+import { harnessesFolder } from './platform.js';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -57,7 +59,8 @@ test('there is a config for each pair of two models and two builds of one harnes
   const [house] = configs;
   if (!house) throw new Error('The project has no config');
   const { name: harness, version: build } = house.harness;
-  const secondBuild = `${build}-second`;
+  const secondBuild = readFirstHarness(harnessesFolder).manifest.other_versions?.[0];
+  expect(secondBuild).toBeTruthy();
 
   // The seeded one stays the first, so it stays the one a trial starts on.
   expect(house.name).toBe('House config');

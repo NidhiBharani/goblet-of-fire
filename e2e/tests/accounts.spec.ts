@@ -33,7 +33,9 @@ async function invite(page: Page, email: string, role: string) {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Role', { exact: true }).selectOption({ label: role });
   await button(page, 'Send invitation').click();
-  await expect(page.getByLabel('Invitation link')).toBeVisible();
+  await expect(
+    page.getByRole('dialog').getByRole('textbox', { name: 'Invitation link', exact: true }),
+  ).toBeVisible();
 }
 test('confirmed sign-up waits for approval, then changes personal details and resets a password', async ({
   page,
@@ -80,6 +82,7 @@ test('confirmed sign-up waits for approval, then changes personal details and re
   await expect(page.getByRole('status')).toContainText('Password changed');
   await button(page, 'Sign out').click();
   await link(page, 'Forgot password').click();
+  await expect(page).toHaveURL(/\/forgot-password$/);
   await page.getByLabel('Email').fill(next);
   await button(page, 'Send reset link').click();
   await expect(page.getByRole('status')).toContainText('Check your email');
@@ -144,7 +147,9 @@ test('an admin replaces and cancels invitations and cannot remove the last admin
   await expect(page.getByText(/Last admin, cannot be removed/)).toBeVisible();
   const email = 'cancelled@test.example';
   await invite(page, email, 'Admin, everywhere');
-  const issued = page.getByLabel('Invitation link');
+  const issued = page
+    .getByRole('dialog')
+    .getByRole('textbox', { name: 'Invitation link', exact: true });
   const original = new URL(await issued.inputValue()).pathname;
   await button(page, 'Close').click();
   const entry = page.getByRole('row').filter({ hasText: email });
@@ -157,6 +162,7 @@ test('an admin replaces and cancels invitations and cannot remove the last admin
   await entry.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('status')).toContainText('Invitation cancelled');
   await expect(entry).toHaveCount(0);
+  await expect(page.getByText('Invitation cancelled.')).toBeInViewport();
   await page.goto(original);
   await expect(page.getByRole('alert')).toContainText('Ask Mara');
   await page.goto(replacement);
@@ -287,7 +293,14 @@ test('an admin edits roles and hands an experiment over before deactivation', as
   await page.getByLabel('Invitation project').selectOption({ label: 'Other project' });
   await invite(page, email, 'Engineer');
   const member = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
-  await member.goto(new URL(await page.getByLabel('Invitation link').inputValue()).pathname);
+  await member.goto(
+    new URL(
+      await page
+        .getByRole('dialog')
+        .getByRole('textbox', { name: 'Invitation link', exact: true })
+        .inputValue(),
+    ).pathname,
+  );
   await member.getByLabel('Name').fill('Eli');
   await member.getByLabel('New password').fill(password());
   await button(member, 'Save and continue').click();
@@ -296,8 +309,8 @@ test('an admin edits roles and hands an experiment over before deactivation', as
   await member.getByLabel('Name').fill('Hand-over draft');
   await button(member, 'Create draft').click();
   await expect(heading(member, 'Hand-over draft')).toBeVisible();
-  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Other project' });
   await button(page, 'Close').click();
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Other project' });
   const row = page.getByRole('row').filter({ hasText: email });
   await row.getByRole('button', { name: 'Edit roles' }).click();
   await page.getByRole('checkbox', { name: 'Engineer' }).uncheck();
@@ -340,5 +353,16 @@ test('an admin can decline a pending request', async ({ page }) => {
   await openPeople(page);
   const row = request(page, email);
   await row.getByRole('button', { name: 'Decline' }).click();
+  await expect(page.getByRole('dialog')).toContainText(email);
+  await button(page, 'Confirm decline').click();
   await expect(row).toHaveCount(0);
+});
+
+test('expired setup and reset links give different next steps', async ({ page }) => {
+  await page.goto('/start/expired');
+  await expect(page.getByRole('alert')).toContainText('setup log');
+  await expect(page.getByRole('alert')).not.toContainText('reset link');
+  await page.goto('/reset-password/expired');
+  await expect(page.getByRole('alert')).toContainText('new reset link');
+  await expect(page.getByRole('alert')).not.toContainText('setup log');
 });

@@ -15,6 +15,7 @@ export const editable = z.enum([
 export const kindSchema = z.enum([
   ...editable.options,
   'harness_build',
+  'adapter_map',
   'task_set',
   'judge',
   'diagnosis',

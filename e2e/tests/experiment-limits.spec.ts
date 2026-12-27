@@ -5,7 +5,7 @@ const settingsLink = (page: Page) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Project settings' });
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 
-test('the admin lowers a limit and reads it back, and an engineer cannot open the page', async ({
+test('the admin lowers a limit and reads it back, and an engineer only sees cleanup', async ({
   page,
 }) => {
   await signIn(page, 'admin');
@@ -44,7 +44,8 @@ test('the admin lowers a limit and reads it back, and an engineer cannot open th
   await expect(heading(page, 'Sign in')).toBeVisible();
   await signIn(page, 'engineer');
   await expect(heading(page, 'Dashboard')).toBeVisible();
-  await expect(settingsLink(page)).toBeHidden();
+  await expect(settingsLink(page)).toHaveCount(0);
   await page.goto(address);
-  await expect(heading(page, 'Permission required')).toBeVisible();
+  await expect(heading(page, 'Archive and cleanup')).toBeVisible();
+  await expect(card).toHaveCount(0);
 });

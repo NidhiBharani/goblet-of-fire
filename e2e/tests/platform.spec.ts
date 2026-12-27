@@ -40,7 +40,7 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(page.getByLabel('Set up, tune and start experiments')).toBeChecked();
   await expect(page.getByLabel('Applies to: Rescore saved replies')).toHaveValue('own');
   await expect(page.getByLabel('Create custom roles')).toHaveCount(0);
-  await button(page, 'Cancel').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await button(page, 'Create role').click();
   await page.getByLabel('Role name').fill(role);
   await page.getByLabel(/See experiments, verdicts/).check();
@@ -79,7 +79,7 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(item).toHaveCount(0);
   await cleanup.getByRole('button', { name: 'Unused' }).click();
   await item.getByRole('button', { name: 'Delete' }).click();
-  await button(page, 'Cancel').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await item.getByRole('button', { name: 'Delete' }).click();
   await button(page, 'Confirm deletion').click();
   await expect(item).toHaveCount(0);
@@ -110,6 +110,23 @@ test('an admin gives a custom role and follows changes in the activity log', asy
 test('Setup leads from a recorded verdict to a failed trial without a proxy key', async ({
   page,
 }) => {
+  await page.route('**/api/projects/*/experiments', async (route) => {
+    const response = await route.fetch();
+    const entries: unknown = await response.json();
+    if (!Array.isArray(entries)) throw new Error('Missing experiment list');
+    const rows: unknown[] = entries;
+    const recorded = rows.find(
+      (entry) => entry && typeof entry === 'object' && 'demo' in entry && entry.demo,
+    );
+    if (!recorded || typeof recorded !== 'object') return route.fulfill({ response });
+    const newer = {
+      ...recorded,
+      id: '00000000-0000-4000-8000-000000000001',
+      demo: false,
+      name: 'Newer experiment',
+    };
+    await route.fulfill({ response, json: [newer, ...rows] });
+  });
   await signIn(page, 'admin');
   const checklist = page.getByRole('region', { name: 'Setup checklist' });
   await expect(checklist.getByRole('rowheader')).toHaveCount(6);
@@ -123,9 +140,18 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
     .getByRole('button', { name: 'Configure' })
     .click();
   await expect(page.getByLabel('Server', { exact: true })).toBeFocused();
+  expect(
+    await page.getByLabel('From address').evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
   await expect(page.getByRole('heading', { name: 'LiteLLM proxy' })).toBeVisible();
   await link(page, 'Open demo experiment').click();
   await expect(page.getByText('Better', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Shop assistant.*10 tasks/ })).toBeVisible();
+  await link(page, 'Validity').click();
+  await expect(page.getByRole('region', { name: 'Score versions' })).toContainText('Official');
+  await expect(page.getByRole('region', { name: 'Statistical calibration' })).toContainText(
+    'True effect',
+  );
   await link(page, 'Report').click();
   await expect(page.getByText('Demo · canned model', { exact: true })).toBeVisible();
   await expect(page.getByText(/Published · version/)).toBeVisible();
@@ -143,4 +169,99 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
     page.getByRole('region', { name: 'Timeline' }).getByRole('list').first(),
   ).toBeVisible();
   await expect(button(page, 'Share')).toHaveCount(0);
+  await page.locator('main a[href*="/tasks/"]').first().click();
+  const validation = page.getByRole('region', { name: /Validation/ });
+  await expect(validation).toContainText('Checks that the reference solution passes');
+  await expect(validation.getByRole('alert')).toHaveCount(0);
+});
+
+test('archiving the open project never points its settings at another project', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  await link(page, 'Project settings').click();
+  const demoName = page.getByRole('rowheader').filter({ hasText: 'Demo recorded' });
+  await expect(demoName.getByText('Demo', { exact: true })).toBeVisible();
+  expect(
+    await demoName.evaluate((cell) => {
+      const link = cell.querySelector('a');
+      const name = link?.getBoundingClientRect();
+      const badge = link?.nextElementSibling?.getBoundingClientRect();
+      return !!name && !!badge && (badge.left > name.right || badge.top > name.bottom);
+    }),
+  ).toBe(true);
+  await button(page, 'New project').click();
+  await page.getByLabel('Project name').fill('Archive from here');
+  await button(page, 'Create project').click();
+  await expect(page).toHaveURL(/\/profiles$/);
+  await link(page, 'Project settings').click();
+  const row = page.getByRole('row').filter({ hasText: 'Archive from here' });
+  const archive = row.getByRole('button', { name: 'Archive project' });
+  await archive.click();
+  await expect(page.getByRole('dialog')).toContainText('Archive from here');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await archive.click();
+  await button(page, 'Confirm archive').click();
+  await expect(page.getByText('Archive from here archived.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Archive from here is archived/)).toBeVisible();
+  await expect(button(page, 'Save defaults')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Restore' }).click();
+  await expect(button(page, 'Save defaults')).toBeVisible();
+  await page.route('**/api/experiment-limits', (r) => r.fulfill({ status: 500 }));
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Experiment limits' })).toContainText(
+    'did not answer',
+  );
+});
+
+test('roles count active holders separately from invitations', async ({ page }) => {
+  await signIn(page, 'admin');
+  await expect(link(page, 'People')).toBeVisible();
+  const accounts: unknown = await (await page.request.get('/api/accounts')).json();
+  if (!Array.isArray(accounts)) throw new Error('Missing accounts');
+  const members: unknown[] = accounts;
+  const count = members.filter(
+    (m) =>
+      m &&
+      typeof m === 'object' &&
+      'state' in m &&
+      m.state === 'active' &&
+      'roles' in m &&
+      Array.isArray(m.roles) &&
+      m.roles.some(
+        (r: unknown) => r && typeof r === 'object' && 'role' in r && r.role === 'decision_maker',
+      ),
+  ).length;
+  expect(count).toBeGreaterThan(0);
+  await page.route('**/api/roles', async (route) => {
+    const res = await route.fetch();
+    const roles: unknown = await res.json();
+    if (!Array.isArray(roles)) throw new Error('Missing roles');
+    const rows: unknown[] = roles;
+    for (const role of rows)
+      if (
+        role &&
+        typeof role === 'object' &&
+        'id' in role &&
+        role.id === 'decision_maker' &&
+        'inUseBy' in role &&
+        Array.isArray(role.inUseBy)
+      )
+        role.inUseBy.push({
+          id: '00000000-0000-4000-8000-000000000001',
+          projectId: null,
+          name: 'invited@test.example',
+        });
+    await route.fulfill({ response: res, json: rows });
+  });
+  await link(page, 'People').click();
+  await expect(
+    page
+      .getByRole('region', { name: 'Roles', exact: true })
+      .getByRole('row')
+      .filter({ hasText: 'Decision maker' })
+      .getByRole('cell')
+      .nth(1),
+  ).toHaveText(String(count));
 });

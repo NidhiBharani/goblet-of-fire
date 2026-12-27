@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Prisma, ScoreVersion } from '../generated/prisma/client.js';
 import { planSchema, type Plan } from '../experiments/plan.js';
 import { readContent, snapshot } from '../tasks/versions.js';
+import { labels, unfinished } from '../reviews/labels.js';
 import { judgingCost, requireJudge } from './judge-choice.js';
 import { planJudge } from './plan-judge.js';
 import type { TrialScoring } from '../trials/failures.schema.js';
@@ -70,6 +71,16 @@ export async function scoringTasks(
   return tasks;
 }
 
+/** Only a validated version released for use can replace a locked grader. */
+export async function requireReleased(db: Db, changes: unknown) {
+  const ids = changesSchema.parse(changes).map((c) => c.versionId);
+  const reviews = await labels(db, ids);
+  if (reviews.length !== ids.length || reviews.some((r) => unfinished(r.review)))
+    throw new ConflictException(
+      'Validate the task version and finish its review before rescoring.',
+    );
+}
+
 export async function prepare(db: Db, projectId: string, experimentId: string, input: Rescore) {
   const experiment = await db.experiment.findFirst({
     where: { id: experimentId, projectId },
@@ -80,6 +91,7 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
     throw new ConflictException('Wait for the original results.');
   const plan = planSchema.parse(experiment.plan);
   const selected = await scoringTasks(db, plan, input);
+  await requireReleased(db, input.changes);
   const needsFiles = Array.from(selected)
     .filter(([, version]) => {
       const task = readContent(version);
