@@ -169,7 +169,7 @@ Grading saved replies again after scoring changed, without running the agent aga
 _Avoid_: regrade, rerun
 
 **Pass rate**:
-Passed **Trials** divided by scored **Trials**, for one **Task** and one **Config version**.
+Passed **Trials** divided by scored **Trials**, for one **Task** and one **Config version**. Over several **Tasks** it is the mean of their pass rates, every **Task** counting the same.
 
 **Verdict**:
 Better, Worse, Inconclusive, Same or No verdict, for one comparison with the **Baseline**.
