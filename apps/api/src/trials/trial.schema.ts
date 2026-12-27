@@ -182,6 +182,7 @@ export const trialSchema = z.object({
     z.object({ id: z.string(), hypothesis: z.string(), startedById: z.string(), at: z.string() }),
   ),
   leftOut: leftOutSchema,
+  memoryUnavailable: z.string().nullable(),
   settings: configSettingsSchema,
   grading: z.object({
     checks: z.array(checkResultSchema),

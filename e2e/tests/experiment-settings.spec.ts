@@ -18,6 +18,14 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   // The unsaved plan goes along to the next tab.
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
+  const inspection = page.getByRole('region', { name: 'Inspection' });
+  await inspection.getByLabel('Trace detail').selectOption('without_tool_output');
+  await inspection.getByLabel('Retained files').selectOption('none');
+  await inspection.getByLabel('AI failure suggestions').selectOption('On');
+  await expect(inspection.getByText(/This experiment/)).toHaveCount(3);
+  for (let i = 0; i < 3; i++)
+    await inspection.getByRole('button', { name: 'Reset' }).first().click();
+  await expect(inspection.getByText(/Platform default/)).toHaveCount(3);
   const grid = page.getByRole('region', { name: 'Configs under test' });
   const setting = (name: string) => grid.getByLabel(`${name}, Tuned`, { exact: true });
   const changed = grid.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell').last();
