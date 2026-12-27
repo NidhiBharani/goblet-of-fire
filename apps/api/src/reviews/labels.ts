@@ -60,8 +60,12 @@ export async function planReviews(
     tasks.map((t) => t.taskVersionId),
   );
   const pending = reviews.filter((t) => unfinished(t.review));
-  const message =
-    'Task review not finished for ' + pending.map((t) => t.taskVersionId).join(', ') + '.';
+  const names = await db.taskVersion.findMany({
+    where: { id: { in: pending.map((t) => t.taskVersionId) } },
+    select: { task: { select: { name: true } } },
+    orderBy: { task: { name: 'asc' } },
+  });
+  const message = 'Task review not finished for ' + names.map((v) => v.task.name).join(', ') + '.';
   return {
     reviews,
     blocked:
