@@ -1014,6 +1014,7 @@ const routes: Record<string, Access> = {
   // It also needs `config.edit`, which the same roles hold, and `report.edit`, which
   // experiments.test.ts tries.
   'PUT /api/projects/:projectId/experiments/:experimentId': {
+    also: 'report.edit',
     permission: 'experiment.run',
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
@@ -1044,6 +1045,7 @@ const routes: Record<string, Access> = {
   // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
   // nobody can start it.
   'POST /api/projects/:projectId/experiments/:experimentId/start': {
+    also: 'experiment.control',
     permission: 'experiment.run',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/start`),
     refusedWith: 409,
@@ -1494,6 +1496,27 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
           expect(await call(visitor, otherProject), route).toMatchObject(refused);
       } else expect(await call(visitor, engineersProject), route).toMatchObject(refused);
     }
+  }
+});
+
+test('a second Engineer cannot write the hypothesis, start or control the owner’s experiment', async () => {
+  for (const [route, access] of Object.entries(routes)) {
+    if (typeof access !== 'object' || !access.at || !route.includes('/experiments/:experimentId'))
+      continue;
+    const permission = access.permission === 'experiment.control' ? access.permission : access.also;
+    if (permission !== 'experiment.control' && permission !== 'report.edit') continue;
+    const [method = ''] = route.split(' ');
+    expect(
+      await secondEngineer.call(
+        method,
+        access.at(engineersProject),
+        access.body?.(engineersProject),
+      ),
+      route,
+    ).toMatchObject({
+      status: 403,
+      body: { permission },
+    });
   }
 });
 
