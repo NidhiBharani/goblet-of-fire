@@ -20,6 +20,7 @@ import {
   exploratoryPairSchema,
   type ExploratoryPair,
   type ExploratoryResults,
+  type TaskResults,
   type Results,
 } from './results.schema.js';
 import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
@@ -111,6 +112,15 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<Results> {
     return this.experiments.readResults(projectId, id);
+  }
+
+  @Get(':experimentId/results/tasks')
+  @Needs('experiment.view', projectInAddress)
+  async tasks(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<TaskResults> {
+    return this.experiments.taskResults(projectId, id);
   }
 
   @Get(':experimentId/results/exploratory')
