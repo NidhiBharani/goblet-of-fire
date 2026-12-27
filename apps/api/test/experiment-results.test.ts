@@ -1069,14 +1069,16 @@ test('review counts saved replies and saving leaves trial scores, results and re
       (await platform.admin.call('POST', root + 'drafts', { kind: 'task', fromVersionId })).body,
     );
   const path = root + 'drafts/' + draft.id;
-  await platform.admin.call('PUT', path, {
+  const scoring = {
     ...draft.content,
-    answer: { finalAnswer: '42' },
     checks: [{ name: 'Total', type: 'final_answer_matches', pattern: '^42$' }],
-  });
+  };
+  await platform.admin.call('PUT', path, scoring);
   expect(await read(path + '/review')).toMatchObject({
     effect: { kind: 'rescore', savedReplies: trials.length, free: true },
   });
+  // A check-only edit is free. The old task also needs a reference solution to pass validation.
+  await platform.admin.call('PUT', path, { ...scoring, answer: { finalAnswer: '42' } });
   const saved = await platform.admin.call('POST', path + '/save', {
     seenVersionId: fromVersionId,
     reason: 'Require the number alone',
