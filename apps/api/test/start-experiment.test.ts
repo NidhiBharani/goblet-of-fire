@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 
@@ -146,24 +147,10 @@ test('there is a run for each config, numbered within the project', async () => 
   expect(numbers).toEqual([0, 1, 2, 3, 4].map((more) => lowest + more));
 });
 
-const trialsSchema = z.array(
-  z.strictObject({
-    id: z.string(),
-    place: z.number(),
-    round: z.number(),
-    runNumber: z.number(),
-    configVersionId: z.string(),
-    taskVersionId: z.string(),
-    index: z.number(),
-    state: z.string(),
-    startedAt: z.string().nullable(),
-  }),
-);
-
 async function readTrials(address: string) {
   const { status, body } = await engineer.call('GET', `${address}/trials`);
   expect(status).toBe(200);
-  return trialsSchema.parse(body);
+  return experimentTrialsSchema.parse(body);
 }
 
 /** 3 configs on 2 main tasks x 3 trials and 1 other task x 2 trials: 8 rounds, 24 trials. */

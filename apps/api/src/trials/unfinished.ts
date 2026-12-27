@@ -17,6 +17,14 @@ export const running = {
 /** The trials that have no trial result yet. */
 export const unfinished = { OR: [waiting, running] } satisfies Prisma.TrialWhereInput;
 
+/**
+ * The unfinished trials that are on the queue, or should be. One of an experiment is `planned` until
+ * the orchestrator gives it a place, and one outside any run is queued at once.
+ */
+export const handedOver = {
+  AND: [unfinished, { NOT: { state: 'planned', runId: { not: null } } }],
+} satisfies Prisma.TrialWhereInput;
+
 /** The trials whose result is one of the Not scored ones. Only the last attempt decides it. */
 export const notScored = {
   state: 'fault',

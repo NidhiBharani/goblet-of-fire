@@ -106,3 +106,6 @@ const experimentTrialSchema = z.object({
   startedAt: z.string().nullable(),
 });
 export type ExperimentTrial = z.infer<typeof experimentTrialSchema>;
+
+/** What `GET /api/projects/:projectId/experiments/:experimentId/trials` answers, in the run order. */
+export const experimentTrialsSchema = z.array(experimentTrialSchema);
