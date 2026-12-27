@@ -180,6 +180,8 @@ class Adapter(HarnessAdapter):
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace
         self._database = home / "opencode.db"
+        instructions = workspace / "AGENTS.md"
+        self._instructions = instructions.read_text() if instructions.is_file() else ""
         self._token = home / "gateway-key"
         self._token.write_text(spec.trial_token)
         model = spec.settings.model
@@ -195,6 +197,7 @@ class Adapter(HarnessAdapter):
             "model": f"gateway/{model}",
             "enabled_providers": ["gateway"],
             "provider": {"gateway": provider},
+            "instructions": [str(instructions)] if self._instructions else [],
             "skills": {"paths": [str(workspace / ".opencode/skills")]},
             "share": "disabled",
             "snapshot": False,
@@ -238,6 +241,8 @@ class Adapter(HarnessAdapter):
         return version.stdout.strip()
 
     def run_session(self, question: str) -> Iterator[SessionEvent]:
+        if self._instructions:
+            yield _message("system", self._instructions)
         yield SkillOffered(type="skill_offered", time=now(), skills=self._skills)
         yield _message("user", question)
         lines = self._process.lines(_COMMAND, env=self._env, cwd=self._workspace, stdin=question)
@@ -353,6 +358,6 @@ def _failure(error: _Error) -> BudgetReached | Failed:
 
 
 def _message(
-    sender: Literal["user", "assistant"], text: str, reasoning: str | None = None
+    sender: Literal["system", "user", "assistant"], text: str, reasoning: str | None = None
 ) -> MessageEvent:
     return MessageEvent(type="message", time=now(), sender=sender, text=text, reasoning=reasoning)
