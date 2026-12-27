@@ -79,10 +79,18 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
       return;
     }
   }
-  const request = await readComparisonRequest(db, experimentId, undefined, version);
+  const scoredAt = new Date();
+  const request = await readComparisonRequest(db, experimentId, undefined, version, scoredAt);
   const results = await workOutResults(settings.gradingUrl, request);
   await db.scoreVersion.update({
     where: { id },
-    data: { state: 'completed', scoredAt: new Date(), results: toJson(results) },
+    data: {
+      state: 'completed',
+      scoredAt,
+      results: toJson({
+        ...results,
+        request: { ...request, awaiting_diagnosis: 'count_as_failures' },
+      }),
+    },
   });
 }

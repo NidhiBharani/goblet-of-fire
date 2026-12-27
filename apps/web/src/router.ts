@@ -101,6 +101,11 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'adapter.view' } },
     },
     {
+      path: '/judge-calibration',
+      component: () => import('./tasks/JudgePage.vue'),
+      meta: { opensTo: { permission: 'model.view' } },
+    },
+    {
       path: '/models/:id',
       props: true,
       component: () => import('./models/ModelEntryPage.vue'),
@@ -184,12 +189,40 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'rubric.view' } },
     },
     {
+      path: '/projects/:projectId/rubrics',
+      component: () => import('./tasks/TasksPage.vue'),
+      props: ({ params, query }) => ({
+        ...params,
+        rubrics: true,
+        agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
+      }),
+      meta: { opensTo: { permission: 'rubric.view' } },
+    },
+    {
       path: '/projects/:projectId/tasks',
       component: () => import('./tasks/TasksPage.vue'),
       props: ({ params, query }) => ({
         ...params,
         agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
       }),
+      meta: { opensTo: { permission: 'task.view' } },
+    },
+    {
+      path: '/projects/:projectId/tasks/:taskId/edit',
+      component: () => import('./tasks/TaskEditor.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'task.edit' } },
+    },
+    {
+      path: '/projects/:projectId/tasks/:taskId/rubric',
+      component: () => import('./tasks/TaskEditor.vue'),
+      props: ({ params }) => ({ ...params, rubric: true }),
+      meta: { opensTo: { permission: 'rubric.edit' } },
+    },
+    {
+      path: '/projects/:projectId/tasks/:taskId/versions',
+      component: () => import('./tasks/TaskVersions.vue'),
+      props: true,
       meta: { opensTo: { permission: 'task.view' } },
     },
     {

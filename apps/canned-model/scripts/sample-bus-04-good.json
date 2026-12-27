@@ -1,0 +1,16 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"120/6/9",
+    "\"reply\":\"This week 120 orders resulted in 6 returns (5%). Delivery led with 7 of the 9 complaints."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"sales\",\"met\":true,\"reason\":\"Scripted good example for sales\",\"quote\":\"{{reply}}\"},{\"id\":\"service\",\"met\":true,\"reason\":\"Scripted good example for service\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}
