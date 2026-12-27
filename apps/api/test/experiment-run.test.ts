@@ -16,6 +16,7 @@ import {
 } from '../src/experiments/statistical-calibration.schema.js';
 import { taskResultsSchema } from '../src/experiments/results.schema.js';
 import { runEventsSchema, type RunEvent } from '../src/experiments/run-event.schema.js';
+import { validitySchema, type Validity } from '../src/experiments/validity.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import { fourAttempts, lastAttempt, oneAttempt, outcome, typesIn } from './trial-answers.js';
@@ -150,6 +151,24 @@ test('an experiment of two configs runs to Completed in its run order, within th
     address.replace('/api/', '/') + '/run',
   );
 
+  const { settings, judge } = await readValidity(address);
+  expect(judge).toBeNull();
+  expect(settings).toMatchObject({ scored: 16, matching: 16, withoutEvidence: 0 });
+  expect(settings?.configs.map(({ settings }) => settings)).toEqual(
+    ['deepseek-v4-pro', 'qwen4-max'].map((model) => {
+      const all = (value: string | null) => [{ value, trials: 8, matches: true }];
+      return [
+        { setting: 'memory', requested: 'on', applied: all('empty') },
+        { setting: 'thinking_effort', requested: null, applied: all(null) },
+        { setting: 'temperature', requested: null, applied: all(null) },
+        { setting: 'max_output_tokens', requested: null, applied: all(null) },
+        // No trial reached it, so none was stopped.
+        { setting: 'step_budget', requested: 30, applied: [] },
+        { setting: 'model', requested: model, applied: all(model) },
+      ];
+    }),
+  );
+
   // The pattern of test-experiments.ts: the first model fails Recall 01 and the second passes it,
   // both pass Recall 11 and neither passes Report 12.
   const trials = await readTrials(address);
@@ -260,6 +279,11 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     expect(starts).not.toContain(NaN);
   }
 });
+
+async function readValidity(address: string): Promise<Validity> {
+  const { body } = await platform.admin.call('GET', `${address}/validity`);
+  return validitySchema.parse(body);
+}
 
 async function readCalibration(address: string): Promise<StatisticalCalibrationAnswer> {
   const { body } = await platform.admin.call('GET', `${address}/statistical-calibration`);
@@ -1154,7 +1178,39 @@ test('linked sessions grade the last answer and share only the last completed me
   }
   for (const isolated of completed.filter((t) => t.config.name === 'House config'))
     expect(memory(isolated)[0]?.['text']).toBe('');
-});
+
+  // The evidence is what each harness loaded and where it was stopped, beside what was asked for.
+  const checked = await start({
+    baseline: 'Seeded',
+    compared: ['Disabled', 'Two calls'],
+    main: [task],
+  });
+  await follow(checked);
+  const { settings } = await readValidity(checked);
+  expect(settings).toMatchObject({ scored: 3, matching: 3, withoutEvidence: 0 });
+  const memoryOf = settings?.configs.map((one) => one.settings.find((s) => s.setting === 'memory'));
+  expect(memoryOf).toEqual([
+    {
+      setting: 'memory',
+      requested: 'on_from_seed',
+      applied: [{ value: 'text', trials: 1, matches: true }],
+    },
+    { setting: 'memory', requested: 'off', applied: [{ value: 'none', trials: 1, matches: true }] },
+    { setting: 'memory', requested: 'on', applied: [{ value: 'empty', trials: 1, matches: true }] },
+  ]);
+  const stopped = settings?.configs[2];
+  expect(stopped).toMatchObject({ mostSteps: 2, fewerStepsInTasks: false, differing: [] });
+  expect(stopped?.settings).toContainEqual({
+    setting: 'step_budget',
+    requested: 2,
+    applied: [{ value: 2, trials: 1, matches: true }],
+  });
+  expect(settings?.configs[0]?.settings).toContainEqual({
+    setting: 'step_budget',
+    requested: 30,
+    applied: [],
+  });
+}, 300_000);
 
 import {
   projectBudgetSchema,

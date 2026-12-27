@@ -197,6 +197,11 @@ test('only people label the calibration set, and only an eligible real model sco
     expect.stringContaining('80%'),
   ]);
   expect(worked).toMatchObject({ limitations: warnings });
+  expect((await engineer.call('GET', address + '/validity')).body).toMatchObject({
+    // The canned judge agrees with all 150 marks.
+    judge: { name: 'qwen4-max', realModel: 'qwen4-max', agreement: { percent: 100, total: 150 } },
+    tasks: { reviewed: 0, total: 2 },
+  });
   expect(trial.grading.answer?.finalAnswer).toBe('42');
   const hidden = await platform.readTrial(trial.id, engineer);
   expect(hidden.grading.answer).toBeUndefined();
