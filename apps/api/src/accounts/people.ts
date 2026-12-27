@@ -1,3 +1,5 @@
+import { findReview, notify, persist } from '../reviews/reviews.js';
+import { recordSchema } from '../reviews/review.schema.js';
 import { recordActivity } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Emails } from '../email/emails.js';
@@ -61,11 +63,19 @@ export async function people(tx: Tx, projectId?: string): Promise<Person[]> {
   });
 }
 
+function assignments(tx: Tx, reviewerId: string) {
+  return tx.taskReview.findMany({
+    where: { reviewerId, state: { in: ['open', 'ai_running', 'ai_failed'] } },
+    orderBy: { taskId: 'asc' },
+  });
+}
+
 export async function changeAccess(
   tx: Tx,
   accountId: string,
   id: string,
   change: { admin: boolean } | { deactivate: boolean },
+  publicUrl: string,
 ) {
   await lockPeople(tx);
   const person = await findPerson(tx, id);
@@ -94,6 +104,24 @@ export async function changeAccess(
     await tx.account.update({ where: { id }, data: change });
   } else {
     if (change.deactivate) {
+      for (const row of await assignments(tx, id)) {
+        const r = await findReview(tx, { projectId: row.projectId, reviewId: row.id }, true);
+        if (r.reviewerId !== id || !['open', 'ai_running', 'ai_failed'].includes(r.state)) continue;
+        const record = recordSchema.parse(r.record);
+        r.reviewerId = null;
+        if (r.state === 'open') {
+          r.state = 'declined';
+          record.declineReason = 'The reviewer’s account was deactivated.';
+        }
+        await persist(tx, r, record);
+        await notify(
+          tx,
+          publicUrl,
+          r,
+          r.authorId,
+          'The reviewer’s account was deactivated. Choose another reviewer.',
+        );
+      }
       await tx.session.deleteMany({ where: { accountId: id } });
       await tx.passwordLink.deleteMany({ where: { accountId: id } });
     }
@@ -141,7 +169,20 @@ export async function owned(tx: Tx, ownerId: string): Promise<OwnedAnswer> {
   add('task', await tx.task.findMany(query));
   add('experiment', await tx.experiment.findMany(query));
   add('profile', await tx.behaviourProfile.findMany(query));
-  return { items, openReviews: [] };
+  const reviews = await assignments(tx, ownerId);
+  const tasks = await tx.task.findMany({
+    where: { id: { in: reviews.map((r) => r.taskId) } },
+    select: { id: true, name: true },
+  });
+  const names = new Map(tasks.map((t) => [t.id, t.name]));
+  return {
+    items,
+    openReviews: reviews.map(({ id, projectId, taskId }) => ({
+      id,
+      projectId,
+      name: names.get(taskId) ?? 'Task review',
+    })),
+  };
 }
 
 export async function handOver(

@@ -91,7 +91,13 @@ const list = new Intl.ListFormat('en-GB');
           <tr>
             <th scope="row">Judge</th>
             <td class="number muted">
-              {{ spend.none.includes('Judge') ? 'None' : 'Not estimated' }}
+              {{
+                spend.judge.estimatedUsd !== undefined
+                  ? dollars(spend.judge.estimatedUsd)
+                  : spend.none.includes('Judge')
+                    ? 'None'
+                    : 'Not estimated'
+              }}
             </td>
             <td class="number">
               <template v-if="spend.none.includes('Judge')">None</template>
@@ -139,7 +145,8 @@ const list = new Intl.ListFormat('en-GB');
         <dl class="values">
           <template v-for="row in spend.estimate.configs" :key="row.configVersionId">
             <dt>{{ labels.name(row.configVersionId) }}</dt>
-            <dd class="mono">{{ sayFormula(row.formula) }} = {{ dollars(row.costUsd) }}</dd>
+            <dd v-if="row.costUsd === null" class="muted">Model price unknown</dd>
+            <dd v-else class="mono">{{ sayFormula(row.formula) }} = {{ dollars(row.costUsd) }}</dd>
           </template>
         </dl>
       </template>

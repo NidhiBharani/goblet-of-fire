@@ -13,7 +13,7 @@
           ]
         },
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "planned_groups": []
         }
       ],
@@ -64,7 +64,7 @@
               ]
             },
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -128,7 +128,7 @@
               ]
             },
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -192,7 +192,7 @@
               ]
             },
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -252,7 +252,7 @@
               ]
             },
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -420,7 +420,7 @@
       "baseline": "house-v4",
       "comparisons": [
         {
-          "config": "opencode-v2",
+          "config": "candidate-v2",
           "planned_groups": []
         }
       ],
@@ -445,7 +445,7 @@
           ],
           "configs": [
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -483,7 +483,7 @@
           ],
           "configs": [
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -521,7 +521,7 @@
           ],
           "configs": [
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -559,7 +559,7 @@
           ],
           "configs": [
             {
-              "config": "opencode-v2",
+              "config": "candidate-v2",
               "trials": [
                 {
                   "result": "passed",
@@ -642,7 +642,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -712,7 +712,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -773,7 +773,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -843,7 +843,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -900,7 +900,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1006,7 +1006,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1077,7 +1077,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1147,7 +1147,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1218,7 +1218,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1288,7 +1288,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1359,7 +1359,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1429,7 +1429,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1500,7 +1500,7 @@
                 ]
               },
               {
-                "config": "opencode-v2",
+                "config": "candidate-v2",
                 "trials": [
                   {
                     "result": "passed",
@@ -1535,7 +1535,7 @@
             "config": "memory-off-v1"
           },
           {
-            "config": "opencode-v2",
+            "config": "candidate-v2",
             "planned_groups": []
           }
         ]

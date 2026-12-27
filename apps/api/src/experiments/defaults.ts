@@ -51,7 +51,7 @@ async function checkDefaults(
       const reason = problem(error);
       const field = /harness/i.test(reason)
         ? 'harnessBuildId'
-        : /modelEntryId|Model entry/i.test(reason)
+        : /modelEntryId|Model entry|Model —/i.test(reason)
           ? 'modelEntryId'
           : 'settings';
       problems.push({ field, reason });
@@ -96,6 +96,25 @@ export async function readDefaults(
   return defaultsSchema.parse({ ...values, reviewMode, problems });
 }
 
+export async function registryPrices(db: Prisma.TransactionClient): Promise<Plan['prices']> {
+  const models = await db.modelEntry.findMany({
+    where: { state: 'approved' },
+    select: {
+      id: true,
+      currentVersion: { select: { inputPricePerMillion: true, outputPricePerMillion: true } },
+    },
+  });
+  const prices: Plan['prices'] = {};
+  for (const { id, currentVersion: v } of models) {
+    if (v?.inputPricePerMillion && v.outputPricePerMillion)
+      prices[id] = {
+        inputUsdPerMillion: v.inputPricePerMillion.toNumber(),
+        outputUsdPerMillion: v.outputPricePerMillion.toNumber(),
+      };
+  }
+  return prices;
+}
+
 export async function startingPlan(
   db: Prisma.TransactionClient,
   projectId: string,
@@ -104,10 +123,12 @@ export async function startingPlan(
   ownerId: string,
 ): Promise<Plan> {
   const { defaults } = await storedDefaults(db, projectId);
-  if (!defaults) return { ...emptyPlan, execution };
+  const prices = await registryPrices(db);
+  if (!defaults) return { ...emptyPlan, execution, prices };
   const { baselineId, problems } = await checkDefaults(db, projectId, defaults, limits, ownerId);
   return {
     ...emptyPlan,
+    prices,
     baselineId,
     trialsPerTask: defaults.trialsPerTask,
     analysis: defaults.analysis,

@@ -34,7 +34,14 @@ export class AdaptersController {
         configVersions: {
           where: caller.admin ? {} : { config: { projectId: { in: projects } } },
           select: {
-            config: { select: { id: true, name: true, projectId: true } },
+            config: {
+              select: {
+                id: true,
+                name: true,
+                projectId: true,
+                project: { select: { name: true } },
+              },
+            },
             number: true,
             runs: { select: { id: true, number: true, experimentId: true } },
           },
@@ -60,6 +67,7 @@ export class AdaptersController {
             usedBy: build.configVersions.map(({ config, number, runs }) => ({
               configId: config.id,
               projectId: config.projectId,
+              projectName: config.project.name,
               name: config.name,
               number,
               runs,

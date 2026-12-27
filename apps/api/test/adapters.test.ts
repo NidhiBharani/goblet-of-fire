@@ -1,3 +1,5 @@
+import { scriptHarness } from './platform.js';
+import { readFirstHarness } from '../src/setup/harness-folder.js';
 import {
   copyFileSync,
   globSync,
@@ -48,9 +50,11 @@ test('setup registers every release once, and all the shipped builds can be chos
     return [version, ...(other_versions ?? [])].map((release) => `${name} ${release}`);
   });
   const before = await choices();
+  const current = readFirstHarness(harnessesFolder).manifest;
+  expect(before.filter((b) => b.name === current.name).at(-1)?.version).toBe(current.version);
   expect(before.map(({ name, version }) => `${name} ${version}`).sort()).toEqual(wanted.sort());
   // The oldest release of a harness first, however they were registered.
-  expect(before.filter((b) => b.name === 'hermes').map((b) => b.version)).toEqual([
+  expect(before.filter((b) => b.name === current.name).map((b) => b.version)).toEqual([
     '1.1.0',
     '1.1.1',
   ]);
@@ -85,6 +89,9 @@ test('the adapters section explains failed and missing checks and neither build 
     for (const section of sections) {
       expect(section.settings.name).toBe(section.name);
       expect(section.settings.label).toBe(section.label);
+      const tools = section.settings.settings.tools;
+      if (section.name === scriptHarness().manifest.name)
+        expect(tools?.reason).toMatch(/web search.*code execution/i);
     }
     const builds = sections
       .find((section) => section.builds.length > 1)
@@ -107,6 +114,11 @@ test('the adapters section explains failed and missing checks and neither build 
       (await admin.call('GET', `/api/projects/${projectId}/config-versions`)).body,
     );
     if (!house) throw new Error('Expected a sample version');
+    const paired = await makeDraft(admin, projectId, { main: ['Order total'], compared: [] });
+    expect(
+      (await readExperiment(admin, paired)).review.readiness.map((c) => c.text).join(),
+    ).toContain('unavailable');
+    expect((await admin.call('POST', paired + '/start')).status).toBe(409);
     for (const release of sections.flatMap(({ builds }) => builds)) {
       const saved = await admin.call('PUT', address, {
         name: 'Try a build',
@@ -115,7 +127,7 @@ test('the adapters section explains failed and missing checks and neither build 
           {
             configVersionId: house.versionId,
             modelEntryId: house.modelEntryId,
-            settings: house.settings,
+            settings: { ...house.settings, memoryMode: 'off' },
             harnessBuildId: release.id,
             reason: 'Check the build',
           },
@@ -162,4 +174,48 @@ test('an unused release stays removed after setup and can be installed again', a
     body: { installed: true },
   });
   expect((await builds()).find(({ id }) => id === build.id)).toEqual(build);
+});
+
+test('adding a release imports its map once and keeps earlier releases on their own map', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'added-release-'));
+  try {
+    const { manifest, capabilities } = readFirstHarness(harnessesFolder);
+    const dir = join(folder, manifest.name);
+    mkdirSync(dir);
+    const version = '9.10.0';
+    writeFileSync(
+      join(dir, 'manifest.json'),
+      JSON.stringify({
+        ...manifest,
+        version,
+        other_versions: [manifest.version, ...(manifest.other_versions ?? [])],
+      }),
+    );
+    writeFileSync(
+      join(dir, 'capabilities.json'),
+      JSON.stringify({
+        ...capabilities,
+        label: 'Updated adapter',
+        harness_versions: [version, ...capabilities.harness_versions],
+      }),
+    );
+    const setup = () => platform.setUp({ env: { HARNESSES_FOLDER: folder } });
+    await setup();
+    await setup();
+    const versions = await admin.call(
+      'GET',
+      '/api/capability-entries/adapter/' + manifest.name + '/versions',
+    );
+    expect(versions.body).toMatchObject([
+      { number: 2, harnessVersions: [version], entry: { label: 'Updated adapter' } },
+      {
+        number: 1,
+        harnessVersions: capabilities.harness_versions,
+        entry: { label: capabilities.label },
+      },
+    ]);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+    await platform.setUp();
+  }
 });

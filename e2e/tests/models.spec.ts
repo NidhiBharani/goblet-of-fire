@@ -83,6 +83,9 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await page.getByLabel('Price date').fill('2026-12-27');
   await button('Save version').click();
   await expect(page.getByText('Register proxy settings')).toBeVisible();
+  const limit = page.getByRole('row').filter({ hasText: /Max output tokens/i });
+  await expect(limit).toContainText('1,024 tokens');
+  await expect(limit).toContainText('Model entry');
   await button('Approve').click();
   await expect(page.getByText('Model approved.')).toBeVisible();
   await page.getByLabel('Reason', { exact: true }).fill('Revised limits');
@@ -97,6 +100,9 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await expect(page.getByLabel('Max output tokens', { exact: true })).toHaveValue('1024');
   const probes = page.getByRole('region', { name: 'Capability test' });
   await page.getByRole('button', { name: /Run .* test calls .*cost unknown/ }).click();
+  const billed = page.getByLabel('Project charged for the test');
+  await expect(billed).toContainText('Sample project');
+  await expect(billed).not.toContainText('Demo recorded');
   await button('Run test').click();
   await expect(probes.getByRole('row').filter({ hasText: 'Tool calls' })).toContainText(
     'Contradicted',
@@ -151,6 +157,9 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   const dialog = page.getByRole('dialog');
   const json = dialog.getByLabel('Capability JSON');
   const before = await json.inputValue();
+  const entry: unknown = JSON.parse(before);
+  if (!entry || typeof entry !== 'object' || !('label' in entry)) throw new Error('Missing label');
+  await expect(dialog).toContainText('Capability map, ' + String(entry.label) + ' v1');
   await json.fill('{');
   await dialog.getByLabel('Reason').fill('Document the supported settings');
   await dialog.getByRole('button', { name: 'Save version' }).click();
@@ -158,13 +167,24 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   await json.fill(before.replace(/^{/, '{"note":"Settings reviewed",'));
   await dialog.getByRole('button', { name: 'Save version' }).click();
   await expect(header).toContainText('v2');
+  await header.getByRole('button', { name: 'History' }).click();
+  await dialog.getByText(/Version 2 · Mara/).click();
+  await expect(dialog).toContainText('Document the supported settings');
+  await expect(dialog).toContainText('Version 1 · Platform');
+  await dialog.getByRole('button', { name: 'Close' }).click();
   const row = page.getByRole('row');
   await expect(
     row.filter({ hasText: 'House config' }).getByRole('button', { name: 'Remove' }).first(),
   ).toBeDisabled();
+  await expect(row.filter({ hasText: 'House config' }).first()).toContainText('Sample project');
   const unused = row.filter({ hasText: 'Not in use' }).first();
   const version = await unused.getByRole('cell').first().innerText();
   await unused.getByRole('button', { name: 'Remove' }).click();
+  await expect(dialog).toContainText(version);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await unused.getByRole('button', { name: 'Remove' }).click();
+  await dialog.getByRole('button', { name: 'Remove version' }).click();
+  await expect(page.getByText(/removed. Use Install version/)).toBeVisible();
   await expect(row.filter({ hasText: 'Not in use' }).filter({ hasText: version })).toHaveCount(0);
   await page.getByRole('button', { name: 'Install version' }).click();
   await expect(dialog).toContainText('harness folder and restart');
@@ -189,4 +209,16 @@ test('an engineer can inspect models and adapters without editing them', async (
   await expect(page.getByRole('button', { name: /Install version|Edit JSON|Remove/ })).toHaveCount(
     0,
   );
+});
+
+test('an unavailable model entry keeps the title and Models link', async ({ page }) => {
+  await signIn(page, 'admin');
+  await page.getByRole('link', { name: 'Models', exact: true }).click();
+  await page.route('**/api/model-entries/*', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Model entry' })).toBeVisible();
+  await expect(
+    page.getByRole('main').getByRole('link', { name: 'Models', exact: true }),
+  ).toBeVisible();
 });

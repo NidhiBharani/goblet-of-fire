@@ -87,20 +87,10 @@ async function createMissingConfigs(
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   const secondModel = await modelEntryNamed(database, SECOND_MODEL);
-  // The same image, so it is the same real harness under another version name.
-  const { name, image } = firstBuild;
-  const version = `${firstBuild.version}-second`;
-  const secondBuild = await database.harnessBuild.upsert({
-    where: { name_version: { name, version } },
-    create: {
-      name,
-      version,
-      image,
-      number: (await database.harnessBuild.count({ where: { name } })) + 1,
-      startedFromId: firstBuild.id,
-      note: 'Added for test experiments',
-    },
-    update: {},
+  // Use a real installed release with its own image, kit result and capability map.
+  const secondBuild = await database.harnessBuild.findFirstOrThrow({
+    where: { name: firstBuild.name, id: { not: firstBuild.id }, status: { installed: true } },
+    orderBy: { version: 'asc' },
   });
 
   const configs = [

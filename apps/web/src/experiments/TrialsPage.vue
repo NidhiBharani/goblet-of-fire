@@ -51,6 +51,7 @@ const matching = computed(() => {
   const place = (id: string) => labels.value?.place(id) ?? 0;
   return data.value
     ?.filter((t) => {
+      if (t.state === 'cancelled') return false;
       const { pair, only, category, task, config } = route.query;
       // The recorded pages of the demo answer without the filters of the address.
       if (
@@ -143,7 +144,9 @@ const narrowedTo = computed(() => {
     >{{ failure || problem }}</ExperimentFailure
   >
   <LoadingState v-else-if="!experiment || !labels || !rows" />
-  <EmptyState v-else-if="experiment.state !== 'completed'" title="Trial results unavailable"
+  <EmptyState
+    v-else-if="!['completed', 'cancelled'].includes(experiment.state)"
+    title="Trial results unavailable"
     >Results are available after the experiment completes.</EmptyState
   >
   <template v-else>

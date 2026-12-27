@@ -6,7 +6,7 @@ import { readComparisonRequest } from '../experiments/comparison-request.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
 import type { Experiments } from '../experiments/experiments.js';
 import type { Db } from '../trail/sources.js';
-import { limitations } from './limitations.js';
+import { fewTasks, limitations } from './limitations.js';
 import { snapshotSchema, type ReportSnapshot, type ReportText } from './report.schema.js';
 import { figures } from './runs.js';
 
@@ -57,14 +57,6 @@ export async function makeReport(
   const chosenTrials = text.chosenTrialIds.flatMap((id) => trials.find((t) => t.id === id) ?? []);
   const unscored = trials.filter((t) => t.result.startsWith('not_scored_')).length;
   const overrides: ReportSnapshot['overrides'] = [...review.overrides];
-  const mark = plan.analysis.rubricPassMark;
-  if (mark !== null)
-    overrides.push({
-      setting: 'rubricPassMark',
-      name: 'Rubric pass mark',
-      value: String(mark) + '%',
-      default: 'Each task’s pass mark',
-    });
   const byAgent: ReportSnapshot['byAgent'] = { countedAsFailures: [], leftOut: [] };
   if (results.state === 'worked out') {
     const otherGrouping = plan.analysis.groupBy !== 'agent';
@@ -145,6 +137,7 @@ export function present(
   const results = r.results.state === 'worked out' ? r.results : null;
   const comparison: ComparisonResult | null = results?.[form] ?? null;
   const limitations = r.limitations.map((l) => {
+    if (l.code === 'few_tasks') return fewTasks(r.setup, comparison);
     if (!leftOut || l.code !== 'trials_not_scored' || !results?.awaitingDiagnosis) return l;
     const count = l.count + results.awaitingDiagnosis;
     return {

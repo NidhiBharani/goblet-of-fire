@@ -6,7 +6,7 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useChanges } from '../api/use-changes';
 import SettingsList from '../configs/SettingsList.vue';
-import { harnessBuild } from '../ui/words';
+import { harnessBuild, harnessText } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import CodeBlock from '../ui/CodeBlock.vue';
@@ -84,8 +84,7 @@ const chosen = computed(
 const currentAgent = computed(() =>
   props.options.agents.find((a) => a.id === (chat.value?.agentId ?? agent.value)),
 );
-const active = computed(() => {
-  if (chat.value) return chat.value.config;
+const picked = computed(() => {
   const { harnessBuildId, modelEntryId, settings, configVersionId } = setup.value;
   const build = props.options.harnessBuilds.find((b) => b.id === harnessBuildId);
   const saved = props.options.configs.find((c) => c.configVersionId === configVersionId);
@@ -97,6 +96,7 @@ const active = computed(() => {
     settings,
   };
 });
+const active = computed(() => chat.value?.config ?? picked.value);
 const profile = computed(() => {
   const p = active.value.settings.profiles;
   const id =
@@ -238,8 +238,8 @@ function fresh() {
   >
     <template #summary>
       <p class="page-actions">
-        <b>{{ madeOf(active) }}</b>
-        <StateBadge v-if="isLive" tone="good" sign="live">Live</StateBadge>
+        <b>{{ madeOf(picked) }}</b>
+        <StateBadge v-if="isLive && !changed" tone="good" sign="live">Live</StateBadge>
       </p>
     </template>
     <ErrorNote v-if="refused">{{ refused }}</ErrorNote>
@@ -367,7 +367,7 @@ function fresh() {
           <dt>Config</dt>
           <dd>{{ active.name }} {{ active.version ? 'v' + String(active.version) : '' }}</dd>
           <dt>Harness</dt>
-          <dd>{{ active.harness }}</dd>
+          <dd>{{ harnessText(active.harness) }}</dd>
           <dt>Model</dt>
           <dd>{{ active.model }}</dd>
         </SettingsList>

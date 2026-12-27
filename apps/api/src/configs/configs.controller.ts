@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { requireBuild } from '../adapters/builds.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { AdapterSettings } from './adapter-settings.js';
@@ -38,6 +39,7 @@ import {
   type ConfigVersionAnswer,
 } from './config.schema.js';
 
+@RecordedPages()
 @Controller('projects/:projectId')
 export class ConfigsController {
   constructor(
@@ -73,7 +75,7 @@ export class ConfigsController {
           orderBy: { number: 'desc' },
         }),
         this.database.configVersion.findMany({
-          where: { config: { projectId, archivedAt: null } },
+          where: { config: { projectId } },
           select: {
             id: true,
             savedBy: { select: { name: true } },

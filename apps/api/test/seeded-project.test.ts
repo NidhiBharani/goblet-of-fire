@@ -73,6 +73,7 @@ test('the first start seeds one project with one config, on the harness its mani
     {
       versionId: anyId,
       configId: anyId,
+      ownerId: anyId,
       name: 'House config',
       number: 1,
       harness,
@@ -125,7 +126,7 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
   expect(tasks).toMatchObject([
     {
       versionId: anyId,
-      configId: anyId,
+      taskId: anyId,
       name: 'Order total',
       number: 1,
       agent: { id: agent?.id, name: 'File analyst' },

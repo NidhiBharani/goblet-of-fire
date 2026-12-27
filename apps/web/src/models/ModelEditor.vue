@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { familySchema } from '@goblet/api/capabilities';
+import { familySchema, withOutputLimit } from '@goblet/api/capabilities';
 import {
   editModelSchema,
   modelVersionSchema,
@@ -58,7 +58,9 @@ watch(
 const settings = computed(() => {
   try {
     const result = familySchema.safeParse(JSON.parse(json.value));
-    return result.data?.settings;
+    return result.success
+      ? withOutputLimit(result.data, number('maxOutputTokens')).settings
+      : undefined;
   } catch {
     return undefined;
   }
@@ -157,7 +159,9 @@ function save() {
                   :href="setting.source"
                   target="_blank"
                   rel="noopener noreferrer"
-                  >{{ site(setting.source) }}</a><span v-else class="muted">No source</span>
+                  >{{ site(setting.source) }}</a><span v-else class="muted">{{
+                  setting.source === 'Model entry' ? 'Model entry' : 'No source'
+                }}</span>
               </td>
               <td v-if="results"><TestOutcome :outcome="outcomeOf(String(key))" /></td>
             </tr>

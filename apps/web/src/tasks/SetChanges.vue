@@ -89,9 +89,9 @@ function publish() {
             </dd>
           </template>
           <template v-if="diff.blocked.length">
-            <dt>Needs a ready version</dt>
+            <dt>Left out until ready</dt>
             <dd>
-              <StateLine v-for="id in diff.blocked" :key="id" tone="bad">{{
+              <StateLine v-for="id in diff.blocked" :key="id" tone="warn">{{
                 tasks.find((t) => t.taskId === id)?.name ?? 'A task that is gone'
               }}</StateLine>
             </dd>
@@ -103,9 +103,7 @@ function publish() {
           v-slot="{ field }"
           label="Publication reason"
           :hint="
-            diff.blocked.length
-              ? 'It can be published once every task has a ready version.'
-              : undefined
+            !diff.taskVersionIds.length ? 'At least one task needs a ready version.' : undefined
           "
           ><input v-bind="field" v-model="note" required
         /></FormField>
@@ -116,7 +114,7 @@ function publish() {
           v-if="mayPublish"
           class="button primary"
           form="publish"
-          :disabled="busy || !!diff.blocked.length || !diff.taskVersionIds.length"
+          :disabled="busy || !diff.taskVersionIds.length"
         >
           Publish
         </button>

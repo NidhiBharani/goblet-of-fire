@@ -1,3 +1,4 @@
+import { observeRealModel } from '../src/models/versions.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -227,12 +228,52 @@ test('every part of a plan that can be set is copied', async () => {
   const made = await engineer.call('POST', experiments, { name: 'Untouched' });
   const { id } = madeExperimentSchema.parse(made.body);
   const untouched = await readExperiment(engineer, `${experiments}/${id}`);
+  await setLimits({ addresses: ['allowed.example'] });
+  const db = new Database(platform.settings());
+  const judge = await db.modelEntry.findFirstOrThrow({ where: { state: 'approved' } });
+  await db.$transaction(async (tx) => {
+    await observeRealModel(tx, judge.id, judge.name);
+    await tx.judgeCalibration.create({
+      data: {
+        modelEntryId: judge.id,
+        realModel: judge.name,
+        state: 'eligible',
+        labels: [],
+        marks: [],
+      },
+    });
+  });
+  await db.$disconnect();
+  expect(
+    (
+      await admin.call('POST', '/api/projects/' + project + '/task-sets/' + project + '/versions', {
+        note: 'Updated task set',
+      })
+    ).status,
+  ).toBe(201);
   const source = await makeDraft(engineer, project, plan, 'Tuned');
   const planned = await readExperiment(engineer, source);
   const tuned = {
     ...planned.plan,
+    inspection: {
+      traceDetail: 'without_tool_output',
+      retainedFiles: 'none',
+      suggestFailureCauses: true,
+    },
+    execution: {
+      ...planned.plan.execution,
+      concurrentTrials: 2,
+      platformFaultRetries: 1,
+      timeLimitMinutes: 5,
+      processors: 1,
+      memoryGb: 2,
+      diskGb: 5,
+      addresses: ['allowed.example'],
+    },
     presets: ['model comparison'],
     analysis: {
+      rubricPassMark: 75,
+      judgeModelEntryId: judge.id,
       confidenceLevel: 90,
       minimumDifference: 3,
       maximumUnscored: 10,
@@ -257,6 +298,7 @@ test('every part of a plan that can be set is copied', async () => {
   expect(copied.plan).toEqual({ ...tuned, hypothesis: '' });
   // What the presets vary is that of the copy too.
   expect(copied.variable).toBe('Model');
+  await setLimits({ addresses: [] });
 });
 
 test('the name of a copy is cut where an experiment name must end', async () => {
@@ -316,6 +358,7 @@ async function saveNextVersion(
         ...changes,
       },
     });
+    await database.taskVersionState.create({ data: { versionId: next.id, state: 'accepted' } });
     const set = await database.taskSetVersion.findFirstOrThrow({
       where: { setId: project },
       orderBy: { number: 'desc' },
@@ -571,3 +614,34 @@ test('every version of every task can be read at once, to choose from', async ()
   );
 });
 const anyStringValue: unknown = expect.any(String);
+
+test('a disabled model or unavailable build is marked on the copy and blocks its plan', async () => {
+  const source = await makeDraft(engineer, project, plan);
+  const { plan: original } = await readExperiment(engineer, source);
+  const { modelEntryId, harnessBuildId } = z
+    .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
+    .parse(
+      (
+        await engineer.call(
+          'GET',
+          '/api/projects/' + project + '/config-versions/' + (original.baselineId ?? ''),
+        )
+      ).body,
+    );
+  const db = new Database(platform.settings());
+  const model = '/api/model-entries/' + modelEntryId;
+  try {
+    expect((await admin.call('POST', model + '/disable')).status).toBe(201);
+    expect((await preview(source)).configs[0]?.misfits.join()).toContain('disabled');
+    const copied = await copy(engineer, source);
+    expect((await obstaclesIn(copied)).join()).toContain('disabled');
+    await admin.call('POST', model + '/approve');
+    await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: false } });
+    expect((await preview(source)).configs[0]?.misfits.join()).toContain('unavailable');
+    expect((await obstaclesIn(copied)).join()).toContain('unavailable');
+  } finally {
+    await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: true } });
+    await db.$disconnect();
+    await admin.call('POST', model + '/approve');
+  }
+});

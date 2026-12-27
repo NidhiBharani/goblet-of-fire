@@ -197,6 +197,7 @@ const taskVersionSummarySchema = taskSummarySchema
     networkPolicy: true,
   })
   .extend({
+    hasRubric: z.boolean().default(false),
     /** What the versions of one task share. */
     taskId: z.string(),
     allowedDomains: z.array(z.string()),

@@ -2,6 +2,7 @@
 import { Check } from '@lucide/vue';
 const props = defineProps<{
   label: string;
+  wide?: boolean;
   items: Item[];
   itemKey: (item: Item) => string | number;
   /** None is marked while a new one is made. */
@@ -12,7 +13,7 @@ const isSelected = (item: Item) =>
   props.selected !== undefined && props.itemKey(item) === props.itemKey(props.selected);
 </script>
 <template>
-  <div class="choices" role="group" :aria-label="label">
+  <div class="choices" :class="{ wide }" role="group" :aria-label="label">
     <button
       v-for="item in items"
       :key="itemKey(item)"
@@ -45,6 +46,13 @@ button {
   background: var(--surface);
   text-align: left;
   cursor: pointer;
+}
+
+.wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+}
+.wide button {
+  flex-wrap: wrap;
 }
 
 button:hover {

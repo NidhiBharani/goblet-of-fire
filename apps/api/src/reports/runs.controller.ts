@@ -1,3 +1,4 @@
+import { RecordedPages } from '../platform/demo.js';
 import { dashboard } from './dashboard.js';
 import { runQuery } from '../trail/trail.schema.js';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -12,6 +13,7 @@ import { CheckReply } from './check-reply.js';
 import { filters, pair, detailQuery, type Filters, type Pair } from './runs.schema.js';
 import { listRuns, compareRuns, runDetail } from './runs.js';
 
+@RecordedPages()
 @Controller('projects/:projectId')
 export class RunsController {
   constructor(

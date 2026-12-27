@@ -20,7 +20,6 @@ This inventory covers the code integrated through `0cbe128` on build/v1. It dist
 
 ## Coverage gaps against the [feature list](prd/features.md)
 
-- **RUN-02** — [Memory impact and Skill impact](../apps/api/src/experiments/presets.ts) still return setup instructions. Their pair definitions lack a comparison field. Choose the versions and main tasks by hand. Harness comparison also needs a compatible pair. A forced settings change can introduce another difference.
 - **HAR-05/06, PLT-01** — Install restores an existing release. A new release needs a folder update and image build. This checkout has no generated kit results. New config selection requires installed releases with passing records. The [setup guide](../README.md#set-up) includes that preparation.
 - **TSK-04, GRD-06** — Shipped versions carry “came with the platform” and their review mode. They have no fabricated reviewer approval. The initial calibration set has no human labels supplied. Plans needing a judge require an eligible one.
 - **INS-05/06, TSK-06, GRD-07, REP-04/07 and diagnosis suggestions** — Backend support for changed files, side-by-side trials, low-signal tasks, additional calibration replies, dashboard figures, decisions and history-based suggestions has landed. The corresponding insight screens are outside this snapshot. Older omitted file bodies cannot recover their sizes or reasons.

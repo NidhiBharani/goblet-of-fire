@@ -114,7 +114,9 @@ export const harnessBuildListSchema = z.array(
 export type HarnessBuildSummary = z.infer<typeof harnessBuildListSchema>[number];
 
 /** What `GET /api/model-entries` answers, by name. */
-export const modelEntryListSchema = z.array(z.object({ id: z.string(), name: z.string() }));
+export const modelEntryListSchema = z.array(
+  z.object({ id: z.string(), name: z.string(), state: z.string().optional() }),
+);
 export type ModelEntrySummary = z.infer<typeof modelEntryListSchema>[number];
 
 export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }).extend({

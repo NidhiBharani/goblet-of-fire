@@ -26,7 +26,9 @@ test('an admin sets a project budget and defaults, then changes and resets a dra
   await expect(defaults).toContainText('cannot be used');
   await defaults.getByLabel('Harness build').selectOption({ index: 1 });
   await defaults.getByRole('spinbutton', { name: 'Trials per main task' }).fill('7');
-  await page.getByLabel('Starting mode').selectOption('human_only');
+  await page
+    .getByRole('combobox', { name: 'Starting mode', exact: true })
+    .selectOption('human_only');
   await button('Save review settings').click();
   await expect(page.getByText('Review settings saved.')).toBeVisible();
   await button('Save defaults').click();

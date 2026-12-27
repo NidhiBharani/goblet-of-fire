@@ -139,13 +139,20 @@ export async function listRuns(
         },
       },
     },
-    include: { task: { include: { agent: { select: { id: true, name: true } } } } },
+    include: { state: true, task: { include: { agent: { select: { id: true, name: true } } } } },
     orderBy: { number: 'desc' },
   });
   const byId = new Map(
     versions.map((v) => [v.id, { ...v, hash: snapshot(readContent(v)).partHashes }]),
   );
-  const latest = new Map([...byId.values()].reverse().map((v) => [v.taskId, v]));
+  // A draft, a return or an open review leaves the accepted version in use.
+  const inUse = new Map(
+    [...byId.values()]
+      .reverse()
+      .filter((v) => ['accepted', 'not_reviewed'].includes(v.state?.state ?? ''))
+      .map((v) => [v.taskId, v]),
+  );
+  const tasksById = new Map(versions.map((v) => [v.taskId, v.task]));
   const trials = new Map<string, ComparedTrial>();
   const prepared = [];
   const loaded = new Set<string>();
@@ -206,8 +213,8 @@ export async function listRuns(
   }
   const leftOutTasks: { taskId: string; name: string; why: string; rescore: boolean }[] = [];
   const sharedTasks = [];
-  for (const [taskId, newest] of latest) {
-    const { name, agent } = newest.task;
+  for (const [taskId, { name, agent }] of tasksById) {
+    const newest = inUse.get(taskId);
     const first = prepared[0]?.tasks.get(taskId);
     let why = '',
       rescore = false;
@@ -223,6 +230,10 @@ export async function listRuns(
         break;
       }
       const target = current ? newest : used;
+      if (!target) {
+        why = 'No ready version is in use.';
+        break;
+      }
       if (
         used.hash.question !== first.hash.question ||
         used.hash.question !== target.hash.question
@@ -279,8 +290,34 @@ export async function listRuns(
       leftOutTasks.push({ taskId, name, why, rescore });
       continue;
     }
-    for (const p of pending)
-      p.trial.result = countsAs(await checks.grade(p.id, newest.id, p.score));
+    if (newest)
+      for (const p of pending)
+        p.trial.result = countsAs(await checks.grade(p.id, newest.id, p.score));
+    // A task with no score on one side cannot contribute to either total.
+    if (
+      prepared.length > 1 &&
+      prepared.some(
+        ({ r, ended, tasks }) =>
+          ended &&
+          !r.trials.some((t) => {
+            if (t.taskVersionId !== tasks.get(taskId)?.id) return false;
+            const result = trials.get(t.id)?.result;
+            return (
+              result === 'passed' ||
+              result === 'failed' ||
+              (result === 'awaiting_diagnosis' && q['awaiting-diagnosis'] !== 'left-out')
+            );
+          }),
+      )
+    ) {
+      leftOutTasks.push({
+        taskId,
+        name,
+        why: 'No scored trial in one or more runs.',
+        rescore: false,
+      });
+      continue;
+    }
     sharedTasks.push({ taskId, name, agent, rescored: pending.length > 0 });
   }
   const runs = [];

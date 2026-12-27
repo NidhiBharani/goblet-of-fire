@@ -1,3 +1,5 @@
+import { attemptReason } from '../../apps/web/src/ui/words.js';
+import { scriptAdapter } from '../adapter-fixtures.js';
 import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -50,7 +52,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
-  await expect(page.getByText(/Pi has no persistent memory tool/)).toContainText(/memory off/);
+  await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
@@ -356,8 +358,12 @@ for (const width of [1280, 768, 390]) {
 test('a stopped trial shows before and after, with sizes alone for binary content', async ({
   page,
 }) => {
+  // This fixture freezes until the default ten-minute time limit, then saves its files.
+  test.setTimeout(13 * 60_000);
   await startTrial(page, 'Frozen harness');
-  await waitForEnd(page, 'Failed: out of steps');
+  await expect(resultOf(page)).toHaveText('Failed: out of steps, tokens or time', {
+    timeout: 12 * 60_000,
+  });
   const files = page.getByRole('region', { name: 'Changed files' });
   await expect(files).toContainText(/folder\/new\.txt\s*Created/);
   await expect(files).toContainText(/removed\.txt\s*Deleted/);
@@ -366,4 +372,13 @@ test('a stopped trial shows before and after, with sizes alone for binary conten
   const changed = files.locator('details').filter({ hasText: 'changed.txt' });
   await changed.locator('summary').click();
   await expect(changed.locator('pre')).toHaveText(['before', 'after']);
+});
+
+test('the attempt list and run log explain a container refusal without daemon text', () => {
+  expect(
+    attemptReason('Docker refused: all predefined address pools have been fully subnetted'),
+  ).toBe('Container failed to start.');
+  expect(attemptReason('The container ended with code 143.')).toBe(
+    'The container ended with code 143.',
+  );
 });

@@ -68,7 +68,9 @@ function close() {
       <p v-if="dirty" class="muted">The saved version is tested, not your edits.</p>
       <FormField v-slot="{ field }" label="Project charged for the test">
         <select v-bind="field" v-model="projectId" required :disabled="busy">
-          <option v-for="p in session?.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+          <option v-for="p in session?.projects.filter((p) => !p.demo)" :key="p.id" :value="p.id">
+            {{ p.name }}
+          </option>
         </select>
       </FormField>
       <LoadingState v-if="busy">Waiting for the model. This can take a few minutes.</LoadingState>

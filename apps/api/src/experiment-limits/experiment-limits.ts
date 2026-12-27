@@ -72,6 +72,7 @@ export class ExperimentLimitsStore {
         diskGb: lastSet('diskGb'),
         addresses: lastSet('addresses'),
       },
+      workerLimit: this.settings.workerLimit,
       widestNetworkPolicy: this.settings.widestNetworkPolicy,
     };
   }

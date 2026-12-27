@@ -4,13 +4,13 @@ import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import type { CopyPreview } from './experiment.schema.js';
 import { findMisfits } from './find-misfits.js';
 import type { Plan } from './plan.js';
-import { variableOf } from './presets.js';
+import { variableOf, unavailableConfig, type PresetParts } from './presets.js';
 import { reviewSettings, tasksToPlan, type SettingName, type SettingsBasis } from './settings.js';
 
 /** What the preview shows as components of their own, whether or not they have their defaults. */
 const shownApart: SettingName[] = ['tasksUsed', 'trialsPerMainTask', 'trialsPerOtherTask'];
 
-interface Parts {
+interface Parts extends Pick<PresetParts, 'harnessBuilds' | 'modelEntries'> {
   configVersions: ConfigVersionAnswer[];
   agents: { id: string; name: string }[];
   /** Every version of the project's tasks, each task's newest first. */
@@ -20,10 +20,8 @@ interface Parts {
 }
 
 /** What a copy of a plan would hold, and what has changed around the plan since it was made. */
-export function previewCopy(
-  plan: Plan,
-  { configVersions, agents, taskVersions, executionDefaults, limits }: Parts,
-): Omit<CopyPreview, 'name'> {
+export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'> {
+  const { configVersions, agents, taskVersions, executionDefaults, limits } = parts;
   const misfits = findMisfits({ configVersions, tasks: taskVersions }, limits);
   const misfitsOf = (id: string) =>
     misfits.filter(({ versionId }) => versionId === id).map(({ text }) => text);
@@ -38,8 +36,18 @@ export function previewCopy(
       const version = configVersions.find(({ versionId }) => versionId === configVersionId);
       if (!version) return [];
       const { configId, versionId, name, number, harness, model } = version;
+      const unavailable = unavailableConfig(version, parts);
       return [
-        { configId, versionId, name, number, harness, model, label, misfits: misfitsOf(versionId) },
+        {
+          configId,
+          versionId,
+          name,
+          number,
+          harness,
+          model,
+          label,
+          misfits: [...misfitsOf(versionId), ...(unavailable ? [unavailable] : [])],
+        },
       ];
     }),
     agents: agents.filter(({ id }) => plan.agentIds.includes(id)).map(({ name }) => name),
@@ -67,7 +75,11 @@ export function previewCopy(
       ];
     }),
     trialsPerTask: plan.trialsPerTask,
-    settings: reviewSettings(plan, { tasks: tasksToPlan(plan, taskVersions), executionDefaults })
+    settings: reviewSettings(plan, {
+      modelEntries: parts.modelEntries,
+      tasks: tasksToPlan(plan, taskVersions),
+      executionDefaults,
+    })
       .overrides.filter(({ setting }) => !shownApart.includes(setting))
       .map(({ name, value }) => ({ name, value })),
   };

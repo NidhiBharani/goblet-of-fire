@@ -109,6 +109,7 @@ export async function previewRepeat(
     plan,
     selected,
     await readTrialAverages(database, source.projectId),
+    adjusted,
   );
   const preview: RepeatPreview = {
     name: source.name,

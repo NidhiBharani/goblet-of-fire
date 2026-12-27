@@ -49,6 +49,7 @@ const rates = computed(() => {
       /><StateBadge v-else tone="neutral" sign="waiting">Pending</StateBadge></template
     >
     <p v-if="rates">{{ rates }}</p>
+    <p v-else-if="pair.leftOutTasks.length">No pass rate is available on shared tasks.</p>
     <p v-if="pair.planned">
       A planned comparison. The verdict and its evidence are in the
       <RouterLink

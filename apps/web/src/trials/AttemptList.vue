@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { attemptReason } from '../ui/words';
 import type { TrialAnswer } from '@goblet/api/trial';
 import AppCard from '../ui/AppCard.vue';
 import ResultBadge from './ResultBadge.vue';
@@ -22,7 +23,7 @@ const shown = defineModel<number>('shown', { required: true });
           Attempt {{ number }}
         </button>
         <ResultBadge :result="ending" :state="state" />
-        <span v-if="reason !== null" class="muted">{{ reason }}</span>
+        <span v-if="reason !== null" class="muted">{{ attemptReason(reason) }}</span>
       </li>
     </ol>
   </AppCard>

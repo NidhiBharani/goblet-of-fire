@@ -111,6 +111,18 @@ const amounts: {
 
 function mostOf(limit: (typeof numberLimits)[number]): string {
   const { limits, lastSet } = props.limits;
+  if (
+    limit === 'concurrentTrials' &&
+    props.limits.workerLimit &&
+    props.limits.workerLimit < limits.concurrentTrials
+  )
+    return (
+      'Maximum ' +
+      String(limits.concurrentTrials) +
+      '. Workers share ' +
+      String(props.limits.workerLimit) +
+      ' places across all experiments.'
+    );
   return `At most ${limits[limit].toLocaleString('en')}, set by ${whoSet(lastSet, limit)}`;
 }
 

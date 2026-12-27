@@ -91,6 +91,6 @@ async function change(event: Event) {
 }
 
 select {
-  max-width: 320px;
+  max-width: min(100%, 320px);
 }
 </style>

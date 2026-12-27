@@ -44,7 +44,10 @@ const time = computed(() => {
   const each = props.estimate.configs
     .map(({ trials, averages }) => `${rounded(trials)} × ${rounded(averages.seconds, 1)} s`)
     .join(' + ');
-  const atOnce = counted(props.plan.execution.concurrentTrials, 'concurrent trial');
+  const atOnce = counted(
+    props.estimate.effectiveConcurrency ?? props.plan.execution.concurrentTrials,
+    'concurrent trial',
+  );
   return `(${each}) ÷ ${atOnce} = ${sayDuration(props.estimate.seconds)}`;
 });
 </script>
@@ -72,8 +75,22 @@ const time = computed(() => {
             <p class="muted">{{ source }}</p>
           </dd>
         </template>
+        <template v-if="estimate.judge">
+          <dt>Judge</dt>
+          <dd>
+            {{ counted(estimate.judge.calls, 'rubric reply') }} × (1,000 input + 500 output tokens)
+            =
+            {{ estimate.judge.costUsd === null ? 'Price unknown' : sayUsd(estimate.judge.costUsd) }}
+          </dd>
+        </template>
         <dt>Duration</dt>
-        <dd>{{ time }}</dd>
+        <dd>
+          {{ time }}
+          <p v-if="estimate.effectiveConcurrency" class="muted">
+            Workers can run at most {{ estimate.effectiveConcurrency }} trials at once across all
+            experiments.
+          </p>
+        </dd>
       </dl>
     </template>
     <slot />
