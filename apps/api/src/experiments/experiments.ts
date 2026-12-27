@@ -10,7 +10,7 @@ import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
-import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
+import { ExperimentLimitsStore, reasonOverLimit } from '../experiment-limits/experiment-limits.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
@@ -299,10 +299,13 @@ export class Experiments {
       const reason = reasonTooWide(networkPolicy, this.settings.widestNetworkPolicy);
       return reason === undefined ? [] : [`${task.name} ${reason}`];
     });
-    if (ready && tooWide.length === 0 && trialCount <= MOST_TRIALS) return;
+    const limits = await this.limits.read(database);
+    const over = reasonOverLimit(limits, 'concurrentTrials', plan.execution.concurrentTrials);
+    if (ready && !over && tooWide.length === 0 && trialCount <= MOST_TRIALS) return;
     const reasons = [
       ...missing.map((text) => `${text}.`),
       ...tooWide,
+      ...(over ? [over] : []),
       ...(trialCount > MOST_TRIALS
         ? [
             `It has ${trialCount.toLocaleString('en')} trials, and at most ${MOST_TRIALS.toLocaleString('en')} can start at once.`,
