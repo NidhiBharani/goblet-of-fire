@@ -10,6 +10,9 @@ import { labels, reviewed } from '../reviews/labels.js';
 import type { Db } from '../trail/sources.js';
 import type { Limitation } from './report.schema.js';
 
+const counted = (count: number) =>
+  count === 1 ? '1 earlier experiment' : `${String(count)} earlier experiments`;
+
 export async function limitations(
   db: Db,
   projectId: string,
@@ -123,12 +126,8 @@ export async function limitations(
     }
   }
   const attempts = prior.size;
-  add(
-    'earlier_attempts',
-    attempts,
-    `${String(attempts)} earlier experiments asked the same question.`,
-  );
-  add('tasks_used_before', uses, `${String(uses)} earlier experiments used these tasks.`);
+  add('earlier_attempts', attempts, `${counted(attempts)} asked the same question.`);
+  add('tasks_used_before', uses, `${counted(uses)} used these tasks.`);
   const overlap =
     results.state === 'worked out' && results.limitations?.some((s) => s.includes('family'));
   add(

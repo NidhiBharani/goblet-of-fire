@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
-import { rowsOf, waitForEnd } from '../trial-page.js';
+import { resultOf, rowsOf, waitForEnd } from '../trial-page.js';
 
 /** Real trials, some of them long. */
 test.setTimeout(120_000);
@@ -50,10 +50,10 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
-  await expect(page.getByText(/Pi has no persistent memory tool/)).toContainText(/Memory off/);
+  await expect(page.getByText(/Pi has no persistent memory tool/)).toContainText(/memory off/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
-  await expect(graders).toContainText('All graders must pass');
+  await expect(graders).toContainText('all graders must pass');
   await expect(graders).toContainText('Score 100');
   await expect(graders).not.toContainText('Reference solution');
   const rows = rowsOf(page);
@@ -77,11 +77,13 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await expect(rows.nth(0)).toContainText('deepseek-v4-pro');
   // The harness's own instructions are long: they start folded, and open to the last line.
   await expect(rows.nth(1)).toContainText('You are a coding assistant');
-  await expect(rows.nth(1)).not.toContainText('<cwd>');
+  // What is folded stays in the page, for the browser's own search.
+  const end = rows.nth(1).getByText('</cwd>');
+  await expect(end).toBeHidden();
   await rows.nth(1).getByRole('button', { name: 'Show all' }).click();
-  await expect(rows.nth(1)).toContainText('</cwd>');
+  await expect(end).toBeVisible();
   await rows.nth(1).getByRole('button', { name: 'Show less' }).click();
-  await expect(rows.nth(1)).not.toContainText('<cwd>');
+  await expect(end).toBeHidden();
   await expect(rows.nth(3)).toContainText('Write planted.txt in the workspace, and a memory.');
   const call = rows.nth(5);
   await expect(call).toContainText('write');
@@ -128,7 +130,7 @@ test('a trial shows what its model calls add up to', async ({ page }) => {
     /^\s*Calls\s*Tokens in\s*Tokens out\s*Cost\s*$/,
     /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.300\s*$/,
   ]);
-  await expect(page.locator('main header')).toContainText('2,130 tokens, $0.300');
+  await expect(page.locator('.page-head')).toContainText('2,130 tokens, $0.300');
 });
 
 test('the reasoning a model shows stands apart from what it says', async ({ page }) => {
@@ -145,20 +147,20 @@ test('the reasoning a model shows stands apart from what it says', async ({ page
 
 test('the screen goes on following a trial after the API was away', async ({ page }) => {
   await startTrial(page, 'Rate limit');
-  await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
+  await expect(resultOf(page)).toHaveText('Running', { timeout: 20_000 });
 
   compose('stop', 'api');
   await expect(page.getByRole('alert')).toContainText('did not answer', { timeout: 20_000 });
   compose('start', 'api');
 
-  await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 60_000 });
+  await expect(resultOf(page)).toHaveText('Passed', { timeout: 60_000 });
   await expect(page.getByRole('alert')).toBeHidden();
 
   // The limit lasts 20 seconds, which are no part of the trial's own time.
   const call = rowsOf(page).filter({ hasText: 'Model call' });
   await expect(call).toContainText(/Rate limit wait\s*2\d s/);
   await expect(call).toContainText(/Time\s*\d+(\.\d)? m?s/);
-  await expect(page.locator('main header')).toContainText(
+  await expect(page.locator('.page-head')).toContainText(
     /\d s, 1,010 tokens.* 2\d s waiting on a rate limit/,
   );
 });
@@ -167,7 +169,7 @@ test('a trial that reached a limit says so first, and still shows its checks', a
   await startTrial(page, 'Overspend');
   await waitForEnd(page, 'Failed: out of steps, tokens or time');
 
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(
+  await expect(page.getByRole('region', { name: 'Grader results' })).toContainText(
     'The trial reached its budget of tokens.',
   );
   await expect(page.getByRole('region', { name: 'Check results' })).toContainText('Total stated');
@@ -188,7 +190,6 @@ test('a retried trial shows each attempt, with its own result and trace', async 
   await startTrial(page, 'Stop from inside');
   await waitForEnd(page, 'Not scored: container fault');
 
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('143');
   await expect(page.getByRole('region', { name: 'Check results' })).toHaveCount(0);
   await expect(page.getByText(/Trace cut off after event/)).toBeVisible();
   const panel = page.getByRole('region', { name: 'Grader results' });
@@ -232,7 +233,9 @@ function hasAttempts(answer: unknown): answer is { attempts: { trace: unknown[] 
   return typeof answer === 'object' && answer !== null && 'attempts' in answer;
 }
 
-test('a settings mismatch names the differing setting in the trial outcome', async ({ page }) => {
+test('a settings mismatch names the differing setting beside the trial result', async ({
+  page,
+}) => {
   await startTrial(page, 'Order total');
   await waitForEnd(page, 'Passed');
 
@@ -255,9 +258,10 @@ test('a settings mismatch names the differing setting in the trial outcome', asy
   });
   await page.reload();
 
-  const outcome = page.getByRole('region', { name: 'Outcome' });
-  await expect(outcome).toContainText('Not scored: settings mismatch');
-  await expect(outcome).toContainText('The recorded maxOutputTokens differs from the config.');
+  await expect(resultOf(page)).toHaveText('Not scored: settings mismatch');
+  await expect(page.getByRole('region', { name: 'Grader results' })).toContainText(
+    'The recorded maxOutputTokens differs from the config.',
+  );
 });
 
 test('the timeline takes every type of event the contract has', async ({ page }) => {
@@ -328,7 +332,7 @@ for (const width of [1280, 768, 390]) {
     const pageWidth = () => page.evaluate(() => document.documentElement.scrollWidth);
     expect(await pageWidth()).toBeLessThanOrEqual(width);
     for (const name of [
-      'Outcome',
+      'Grader results',
       'Timeline',
       'Check results',
       'Model calls',

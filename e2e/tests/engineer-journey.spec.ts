@@ -38,7 +38,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   const check = page.getByRole('row').filter({ hasText: 'Total stated' });
   await expect(check).toContainText('Final answer matches');
   await expect(check).toContainText(String.raw`\b42\b`);
-  await expect(valueOf(page, 'Policy')).toHaveText('No internet');
+  await expect(valueOf(page, 'Network policy')).toHaveText('No internet');
 
   // Queued for as long as nothing takes trials.
   compose('pause', 'orchestrator');
@@ -144,7 +144,7 @@ test('an engineer runs a model comparison and follows a changed task to a failed
     .click();
   await expect(page.getByRole('main')).toContainText('Failed: wrong result');
   await expect(region('Timeline')).toContainText('Model call');
-  await page.getByRole('link', { name: 'Customer recall results' }).click();
+  await page.locator('.crumb').getByRole('link', { name: 'Customer recall' }).click();
   await expect(trials).toBeVisible();
   await expect(region('Verdict')).toContainText('Better');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
