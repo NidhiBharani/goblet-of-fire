@@ -19,8 +19,8 @@ const LARGEST_NAMES = 50_000_000;
 /** As many links as Linux follows to one file. */
 const MOST_LINKS = 40;
 
-/** A file's content, or null when it is too large to carry. */
-type Files = Map<string, Buffer | null>;
+/** A file's content, or its size when it is too large to carry. */
+type Files = Map<string, Buffer | number>;
 
 /**
  * Compares Docker's archive of a workspace with the starting files, as the runner does when it
@@ -38,11 +38,23 @@ export async function findChanges(
   const changed_files: Changes['changed_files'] = [];
   let room = LARGEST_CONTENT;
   for (const path of [...files.keys()].sort()) {
-    const content = files.get(path) ?? null;
+    const file = files.get(path);
+    if (file === undefined) continue;
+    const content = typeof file === 'number' ? null : file;
     if (content && starting.get(path)?.equals(content)) continue;
     const carried = content && content.length <= room ? content : null;
     room -= carried?.length ?? 0;
-    changed_files.push({ path, content: carried && asText(carried) });
+    const text = carried && asText(carried);
+    changed_files.push(
+      text === null
+        ? {
+            path,
+            content: null,
+            size: typeof file === 'number' ? file : file.length,
+            omitted: carried ? 'not_text' : 'too_large',
+          }
+        : { path, content: text },
+    );
   }
   const removed_files = [...starting.keys()].filter((path) => !files.has(path));
   return { changed_files, removed_files };
@@ -68,11 +80,11 @@ async function readFiles(
       links.set(path, posix.resolve(workspace, posix.dirname(path), linkname));
     } else if (type === 'link' && linkname) {
       // A second name of a file that came before.
-      files.set(path, files.get(insideWorkspace(linkname)) ?? null);
+      files.set(path, files.get(insideWorkspace(linkname)) ?? size);
     } else if (type === 'file') {
       const isStarting = starting.get(path)?.length === size;
       const isKept = size <= LARGEST_FILE && (isStarting || held + size <= LARGEST_CONTENT);
-      files.set(path, isKept ? await readContent(entry) : null);
+      files.set(path, isKept ? await readContent(entry) : size);
       if (isKept && !isStarting) held += size;
     }
     entry.resume();
