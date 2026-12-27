@@ -3,9 +3,11 @@ import type { Page } from '@playwright/test';
 /** Signs in on the sign-in page as the first admin or one of the accounts made for tests. */
 export async function signIn(
   page: Page,
-  who: 'admin' | 'engineer' | 'second engineer' | 'no role',
+  who: 'reviewer' | 'decision maker' | 'admin' | 'engineer' | 'second engineer' | 'no role',
 ): Promise<void> {
   const accounts = {
+    reviewer: ['reviewer@test.example', process.env['TEST_ACCOUNTS_PASSWORD']],
+    'decision maker': ['decision-maker@test.example', process.env['TEST_ACCOUNTS_PASSWORD']],
     admin: [process.env['ADMIN_EMAIL'], process.env['ADMIN_PASSWORD']],
     engineer: ['engineer@test.example', process.env['TEST_ACCOUNTS_PASSWORD']],
     'second engineer': ['second-engineer@test.example', process.env['TEST_ACCOUNTS_PASSWORD']],
