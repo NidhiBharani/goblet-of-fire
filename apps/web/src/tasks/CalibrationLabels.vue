@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReplyMarks from './ReplyMarks.vue';
 import AppCard from '../ui/AppCard.vue';
 import { labelSchema } from '@goblet/api/judge';
 import { z } from 'zod';
@@ -73,27 +74,9 @@ function choose(event: Event) {
       >
       <p>{{ current.question }}</p>
       <p class="quoted">{{ current.reply }}</p>
-      <div v-for="(m, i) in marks" :key="m.id" class="stack">
-        <b
-          >{{ current.criteria[i]?.text }}
-          {{ current.criteria[i]?.required ? '· Required' : '' }}</b
-        >
-        <div class="page-actions">
-          <select v-model="m.met" class="input" required :aria-label="'Mark ' + m.id">
-            <option :value="null" disabled>Choose mark</option>
-            <option :value="true">Met</option>
-            <option :value="false">Not met</option>
-          </select>
-          <input
-            v-model="m.note"
-            class="input"
-            required
-            :aria-label="'Human note ' + m.id"
-            placeholder="Human note"
-          />
-        </div>
-      </div>
+      <ReplyMarks v-model="marks" :criteria="current.criteria" :locked="busy || !!current.labels" />
       <button
+        v-if="!current.labels"
         class="button primary"
         :disabled="busy || marks.some((m) => m.met === null || !m.note.trim())"
       >

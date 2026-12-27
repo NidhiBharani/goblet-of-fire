@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AddedReplies from './AddedReplies.vue';
 import AppCard from '../ui/AppCard.vue';
 import { ref, computed, watch } from 'vue';
 import { z } from 'zod';
@@ -78,7 +79,7 @@ function calibrate() {
           Calibrate again.</ErrorNote
         >
         <p v-if="latest">
-          {{ latest.state }} · {{ latest.completed }} of 30 replies ·
+          {{ latest.state }} · {{ latest.completed }} replies marked ·
           {{ latest.costUsd === null ? 'Cost unknown' : '$' + latest.costUsd }}
         </p>
         <ErrorNote v-if="latest?.error">{{ latest.error }}</ErrorNote>
@@ -169,6 +170,7 @@ function calibrate() {
         </template>
       </AppCard>
       <CalibrationLabels v-if="holds(session, 'model.assign')" />
+      <AddedReplies v-if="holds(session, 'model.assign')" @finished="estimate = undefined" />
     </div>
   </div>
 </template>
