@@ -108,6 +108,30 @@ test('waits out a rate limit, and shows the wait while it lasts', async () => {
   expect(recorded?.duration_ms).toBeGreaterThanOrEqual(recorded?.rate_limit_wait_ms ?? 0);
 });
 
+test('names the models whose rate limit a call waits out, until the wait has passed', async () => {
+  gateway = await TestGateway.start();
+  const limited = await gateway.issue();
+  const other = await gateway.issue({
+    settings: {
+      model: 'qwen4-max',
+      temperature: null,
+      thinking_effort: null,
+      max_output_tokens: null,
+    },
+  });
+  const none = { status: 200, body: { models: [] } };
+  expect(await gateway.control('GET', '/rate-limits')).toEqual(none);
+
+  const call = limited.askAndRead('short-limit');
+  expect(await other.askAndRead('default')).toMatchObject(correct);
+
+  await expect
+    .poll(() => gateway.control('GET', '/rate-limits'), { interval: 20 })
+    .toEqual({ status: 200, body: { models: ['deepseek-v4-pro'] } });
+  expect(await call).toMatchObject(correct);
+  expect(await gateway.control('GET', '/rate-limits')).toEqual(none);
+});
+
 test('counts time that several calls waited at once only one time', async () => {
   gateway = await TestGateway.start();
   const attempt = await gateway.issue();
@@ -333,4 +357,21 @@ test('never gives the platform key away', async () => {
   expect(logged).toContain('no reply from the proxy link');
   expect(logged).not.toContain(platformKey);
   vi.restoreAllMocks();
+});
+
+test('the control interface checks whether the proxy answers without starting a model call', async () => {
+  gateway = await TestGateway.start();
+  expect(await gateway.control('POST', '/status/proxy-link', {})).toEqual({
+    status: 200,
+    body: { reachable: true },
+  });
+  expect(gateway.tries.map(({ body }) => body)).toEqual([{}]);
+});
+
+test('a configured but unreachable proxy link does not answer', async () => {
+  gateway = await TestGateway.start({ PROXY_LINK_URL: 'http://127.0.0.1:1/v1' });
+  expect(await gateway.control('POST', '/status/proxy-link', {})).toEqual({
+    status: 200,
+    body: { reachable: false },
+  });
 });

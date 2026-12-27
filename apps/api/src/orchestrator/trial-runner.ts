@@ -1,22 +1,31 @@
 import { limitsSchema } from '../tasks/task.schema.js';
 import { taskTerms } from '../tasks/task-limits.js';
+import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
+import { opens } from '../experiment-limits/tidy-address.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { readTaskParts } from '../tasks/task-content.js';
 import { awaitsGrading } from '../trials/awaits-grading.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { trialTermsSchema, type TrialTerms } from '../trials/trial.schema.js';
+import { mayStart, mayTryAgain } from '../experiments/may-run.js';
+import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
+import { noteAttempt } from './proxy-outage.js';
 import { limitsUnder } from './attempt-limits.js';
 import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
+import type { Reach } from './egress-proxy.js';
 import { TrialContainers } from './trial-containers.js';
 import { TrialGrader } from './trial-grader.js';
 
 const withVersions = {
+  run: { select: { experimentId: true } },
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
+  modelEntryVersion: { select: { capabilities: true } },
+  pairEntry: { select: { entry: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
 } satisfies Prisma.TrialInclude;
@@ -34,12 +43,14 @@ export class TrialRunner {
     @Inject(AttemptRunner) private readonly attempts: AttemptRunner,
     @Inject(TrialGrader) private readonly grader: TrialGrader,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
 
   /**
    * Runs a trial until it is over. It goes on from what the database and Docker hold, so it can be
-   * called again for a trial that was left at any point, and does nothing for one that is over.
+   * called again for a trial that was left at any point, and does nothing for one that is over. A
+   * trial that may not go on, as its experiment is paused, stays `queued`.
    *
    * It throws when the database fails. A trial that has run is then only graded by the next call,
    * never run again.
@@ -77,12 +88,13 @@ export class TrialRunner {
   private async runToEnd(trialId: string): Promise<void> {
     await this.removeLeftovers();
     await this.states.move(trialId, 'planned', 'queued');
-    for (;;) {
+    for (let may = mayStart; ; may = mayTryAgain) {
       const trial = await this.database.trial.findUnique({
         where: { id: trialId },
         include: withVersions,
       });
       if (!trial) return;
+      if (trial.state === 'cancelled') return;
       const terms = this.termsOf(trial);
       const last = trial.attempts.at(-1);
       if (last && awaitsGrading(last)) {
@@ -91,7 +103,8 @@ export class TrialRunner {
         return this.grader.grade(last, trial.taskVersion, terms);
       }
       if (trial.state !== 'queued' && trial.state !== 'running') return;
-      const attempt = await this.currentAttempt(trial);
+      const attempt = await this.currentAttempt(trial, terms, may);
+      if (!attempt) return;
       const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
       await this.save(trial, terms, attempt, ended);
       await this.cleanUp(attempt.id);
@@ -106,59 +119,85 @@ export class TrialRunner {
     );
   }
 
-  /** The attempt that was left running, or else a new one. */
-  private async currentAttempt(trial: TrialToRun): Promise<{ id: string; number: number }> {
+  /** The attempt that was left running, or else a new one. Nothing when it may not begin. */
+  private async currentAttempt(
+    trial: TrialToRun,
+    terms: TrialTerms,
+    may: typeof mayStart,
+  ): Promise<{ id: string; number: number } | undefined> {
     const last = trial.attempts.at(-1);
     if (last?.state === 'running') return last;
-    const [attempt] = await this.database.$transaction([
-      this.database.attempt.create({
-        data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
-      }),
-      this.database.trial.update({
-        where: { id: trial.id },
-        data: {
-          state: 'running',
-          networkPolicy: trial.taskVersion.networkPolicy,
-          allowedDomains: trial.taskVersion.allowedDomains,
-        },
-      }),
-    ]);
-    await this.states.publish(trial.id, 'running');
-    return attempt;
+    return this.states.moveWith(
+      trial.id,
+      'running',
+      async (transaction) => {
+        await transaction.trial.update({
+          where: { id: trial.id },
+          data: reachOf(trial, terms),
+        });
+        if (last && trial.run) {
+          const { reason } = last;
+          await transaction.runEvent.create({
+            data: { ...trial.run, trialId: trial.id, type: 'retried', reason },
+          });
+        }
+        return transaction.attempt.create({
+          data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
+        });
+      },
+      async (transaction) => !trial.run || may(transaction, trial.run.experimentId),
+    );
   }
 
-  /** Saves how an attempt ended, and with it whether the trial is over or waits for another. */
+  /**
+   * Saves how an attempt ended, and with it whether the trial is over or waits for another. The
+   * attempt of a cancelled trial has no ending.
+   */
   private async save(
-    { id: trialId, taskVersionId }: TrialToRun,
+    { id: trialId, taskVersionId, run }: TrialToRun,
     { platformFaultRetries }: TrialTerms,
     { id, number }: { id: string; number: number },
     { ending, output, networkUse }: Ended,
   ): Promise<void> {
     const { state, result, reason } = ending;
     const notScored = result?.startsWith('not_scored_') ?? false;
-    const next = notScored && number <= platformFaultRetries ? 'queued' : state;
-    await this.database.$transaction([
-      this.database.attempt.update({
-        where: { id },
-        data: {
-          state,
-          ending: result,
-          reason,
-          output: output ? toJson(output) : Prisma.DbNull,
-          networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
-        },
-      }),
-      this.database.trial.update({
-        where: { id: trialId },
-        data: {
-          state: next,
-          ...(result && next !== 'queued' && result !== 'failed_out_of_budget'
-            ? { scores: { create: { number: 1, taskVersionId, ending: result, reason } } }
-            : {}),
-        },
-      }),
-    ]);
-    await this.states.publish(trialId, next);
+    // A setting that did not arrive would not arrive the next time either.
+    const retryable = notScored && result !== 'not_scored_settings_mismatch';
+    const next = retryable && number <= platformFaultRetries ? 'queued' : state;
+    await this.states.moveWith(
+      trialId,
+      next,
+      async (transaction) => {
+        await transaction.attempt.update({
+          where: { id },
+          data: {
+            state,
+            endedAt: new Date(),
+            ending: result,
+            reason,
+            output: output ? toJson(output) : Prisma.DbNull,
+            networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
+          },
+        });
+        if (result && next !== 'queued' && result !== 'failed_out_of_budget')
+          await transaction.trialScore.create({
+            data: { trialId, number: 1, taskVersionId, ending: result, reason },
+          });
+        if (run && notScored && next !== 'queued') {
+          await transaction.runEvent.create({
+            data: { ...run, trialId, type: 'not_scored', reason },
+          });
+        }
+      },
+      async (transaction) =>
+        !run ||
+        noteAttempt(
+          transaction,
+          run.experimentId,
+          result,
+          this.orchestrator.proxyFaultsBeforePause,
+        ),
+    );
   }
 
   /** What stays behind when this fails is removed before the next trial starts. */
@@ -171,17 +210,32 @@ export class TrialRunner {
   }
 }
 
+/** What the task version asks for. In an experiment, only as far as its outside addresses go. */
+function reachOf({ taskVersion }: TrialToRun, { addresses }: TrialTerms): Reach {
+  const { networkPolicy, allowedDomains } = taskVersion;
+  return {
+    networkPolicy,
+    allowedDomains: addresses
+      ? allowedDomains.filter((domain) => opens({ addresses }, domain))
+      : allowedDomains,
+  };
+}
+
 function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): AttemptToRun {
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
+  const family =
+    trial.modelEntryVersion && familySchema.parse(trial.modelEntryVersion.capabilities);
+  const pair = trial.pairEntry && pairSchema.parse(trial.pairEntry.entry);
   return {
     id,
     trialId: trial.id,
     image: configVersion.harnessBuild.image,
-    reach: {
-      networkPolicy: taskVersion.networkPolicy,
-      allowedDomains: taskVersion.allowedDomains,
-    },
+    thinkingParam:
+      pair?.settings.thinking_effort?.param ??
+      family?.settings.thinking_effort?.param ??
+      'reasoning_effort',
+    reach: reachOf(trial, terms),
     limits: limitsUnder(terms),
     spec: {
       question: taskVersion.question,
@@ -193,10 +247,10 @@ function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): Atte
         max_output_tokens: settings.maxOutputTokens,
       },
       step_budget: Math.min(
-        settings.stepBudget,
+        terms.stepBudget ?? settings.stepBudget,
         limitsSchema.parse(taskVersion.limits).steps ?? Infinity,
       ),
-      token_budget: settings.tokenBudget,
+      token_budget: terms.tokenBudget ?? settings.tokenBudget,
     },
   };
 }

@@ -6,8 +6,8 @@ import {
   modelEntryListSchema,
 } from '@goblet/api/config';
 import { experimentSchema } from '@goblet/api/experiment';
-import { reviewPlan } from '@goblet/api/plan-review';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
+import { reviewPlan } from '@goblet/api/plan-review';
 import type { Permission } from '@goblet/api/permissions';
 import { tasksToPlan } from '@goblet/api/plan-settings';
 import { taskVersionListSchema } from '@goblet/api/task';
@@ -57,10 +57,11 @@ const { data: taskVersions, failure: noTasks } = useAnswer(
     ),
   taskVersionListSchema,
 );
-const { data: limits, failure: noLimits } = useAnswer(
-  () => '/experiment-limits',
-  limitsInForceSchema,
-);
+const {
+  data: limits,
+  failure: noLimits,
+  readAgain: readLimitsAgain,
+} = useAnswer(() => '/experiment-limits', limitsInForceSchema);
 /** By the saved plan, so that a task taken out and put back keeps its version. */
 const tasks = computed(() =>
   experiment.value && taskVersions.value
@@ -88,13 +89,21 @@ const mayChange = computed(
 const mayStart = computed(() => isDraft.value && holdsAll('experiment.run', 'experiment.control'));
 
 const parts = computed(() =>
-  configVersions.value && harnessBuilds.value && modelEntries.value && agents.value && tasks.value
+  experiment.value &&
+  configVersions.value &&
+  harnessBuilds.value &&
+  modelEntries.value &&
+  agents.value &&
+  tasks.value &&
+  limits.value
     ? {
         configVersions: configVersions.value,
         harnessBuilds: harnessBuilds.value,
         modelEntries: modelEntries.value,
         agents: agents.value,
         tasks: tasks.value,
+        limits: limits.value,
+        executionDefaults: experiment.value.executionDefaults,
       }
     : undefined,
 );
@@ -107,7 +116,8 @@ const review = computed(() =>
     ? reviewPlan(draft.value.plan, {
         ...parts.value,
         configVersions: changedVersions.value,
-        limits: isDraft.value ? (limits.value ?? null) : null,
+        // A new limit never touches a locked plan.
+        limits: isDraft.value ? parts.value.limits : null,
       })
     : undefined,
 );
@@ -149,6 +159,8 @@ async function attempt(action: () => Promise<void>): Promise<void> {
     await action();
   } catch (error) {
     refusal.value = reasonOf(error);
+    // An admin may have changed a limit since the page was opened.
+    await readLimitsAgain();
   } finally {
     busy.value = false;
   }

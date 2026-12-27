@@ -25,6 +25,7 @@ export interface AttemptToRun {
   reach: Reach;
   limits: AttemptLimits;
   spec: CommonSpec;
+  thinkingParam: string;
 }
 
 export interface Ended {
@@ -55,6 +56,8 @@ export class AttemptRunner {
    * already, before the orchestrator started again, is taken up where it is. Nothing is removed
    * here: save what this returns, and then call `cleanUp`.
    *
+   * An attempt that is cancelled is killed, and what it did until then is stored.
+   *
    * It throws only when the database fails. Calling it again then goes on from there.
    */
   async run(attempt: AttemptToRun): Promise<Ended> {
@@ -83,7 +86,14 @@ export class AttemptRunner {
     await this.containers.removeNetwork(attemptId);
   }
 
-  private async start({ id, image, reach, limits, spec }: AttemptToRun): Promise<void> {
+  private async start({
+    id,
+    image,
+    reach,
+    limits,
+    spec,
+    thinkingParam,
+  }: AttemptToRun): Promise<void> {
     const egress = goesOut(reach);
     // An orchestrator that stopped half way through this may have left some of it.
     await this.cleanUp(id);
@@ -92,6 +102,7 @@ export class AttemptRunner {
     const { settings, step_budget, token_budget } = spec;
     const trialToken = await this.gateway.issue({
       attempt: id,
+      thinking_param: thinkingParam,
       network,
       settings,
       step_budget,
@@ -106,11 +117,14 @@ export class AttemptRunner {
     await this.containers.start(id, image, wholeSpec, limits, { egress });
   }
 
-  /** Stores the trace as it comes and keeps the limits, until the container has ended. */
+  /**
+   * Stores the trace as it comes and keeps the limits, until the container has ended. A cancel ends
+   * it.
+   */
   private async watch(attempt: AttemptToRun, trace: AttemptTrace): Promise<Ended> {
     const { id } = attempt;
     const { timeLimitSeconds, diskBytes } = attempt.limits;
-    let stopped: 'at the time limit' | 'at the disk limit' | undefined;
+    let stopped: 'at the time limit' | 'at the disk limit' | 'by a cancel' | undefined;
     let printed = this.follow(id, trace);
     try {
       for (;;) {
@@ -133,6 +147,10 @@ export class AttemptRunner {
         } while (Date.now() < lookAgainAt && !printed.isOver());
 
         const record = await trace.storeSoFar(() => this.gateway.read(id));
+        if (stopped !== 'by a cancel' && (await this.isCancelled(id))) {
+          stopped = 'by a cancel';
+          await this.containers.kill(id);
+        }
         if (stopped) continue;
         if ((await this.containers.diskUse(container)) >= diskBytes) {
           stopped = 'at the disk limit';
@@ -152,6 +170,14 @@ export class AttemptRunner {
     }
   }
 
+  private async isCancelled(id: string): Promise<boolean> {
+    const attempt = await this.database.attempt.findUnique({
+      where: { id },
+      select: { state: true },
+    });
+    return attempt?.state === 'cancelled';
+  }
+
   private async finish(
     attempt: AttemptToRun,
     trace: AttemptTrace,
@@ -168,6 +194,7 @@ export class AttemptRunner {
     const networkUse = await this.readNetworkUse(attempt);
     const output = await this.containers.readOutput(id);
     const ending = decideEnding({
+      requested: spec.settings,
       record,
       exitCode: container.exitCode,
       outOfMemory: container.outOfMemory,

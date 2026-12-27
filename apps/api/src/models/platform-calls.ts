@@ -1,0 +1,58 @@
+import { BadGatewayException, BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { parseTraceEvent } from '@goblet/contracts';
+import { z } from 'zod';
+import { Database } from '../database/database.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import { controlLink } from './proxy-link.js';
+
+interface PlatformCall {
+  purpose: 'web_draft';
+  modelEntryId: string;
+  projectId: string;
+  request: {
+    messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
+    response_format?: { type: 'json_object' };
+  };
+}
+
+/** Record the cost even if the model's answer turns out to be of no use. */
+@Injectable()
+export class PlatformCalls {
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
+  async callModel({ purpose, modelEntryId, projectId, request }: PlatformCall) {
+    const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
+    if (model?.state !== 'approved') throw new BadRequestException('Choose an approved model.');
+    const link = await controlLink(this.database, this.settings);
+    const answer = await fetch(new URL('/platform-calls', this.settings.gatewayControlUrl), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ link, model: model.name, request }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(245000),
+    }).catch(() => null);
+    if (!answer?.ok) throw new BadGatewayException('The gateway did not answer.');
+    const record = z.object({ call: z.json(), response: z.json() }).parse(await answer.json());
+    const call = parseTraceEvent(record.call);
+    if (call.type !== 'model_call') throw new BadGatewayException('No model call record.');
+    await this.database.platformModelCall.create({
+      data: {
+        projectId,
+        modelEntryId,
+        purpose,
+        modelAskedFor: call.settings_sent.model,
+        realModel: call.real_model,
+        inputTokens: call.input_tokens,
+        outputTokens: call.output_tokens,
+        costUsd: call.cost_usd,
+        durationMs: call.duration_ms,
+        rateLimitWaitMs: call.rate_limit_wait_ms,
+        retries: call.retries,
+        ending: call.ending,
+      },
+    });
+    return record.response;
+  }
+}

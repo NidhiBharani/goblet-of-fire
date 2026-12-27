@@ -31,6 +31,7 @@ export class TestGateway {
     private readonly gateway: Gateway,
     /** Every try that reached the proxy link, in order. */
     readonly tries: Try[],
+    readonly cannedAddress: string,
     private readonly closeModel: () => Promise<void>,
   ) {}
 
@@ -51,7 +52,7 @@ export class TestGateway {
       ...env,
     });
     const gateway = await startReachable(settings);
-    return new TestGateway(gateway, tries, async () => {
+    return new TestGateway(gateway, tries, wire.url + '/v1', async () => {
       await wire.close();
       await model.close();
     });
@@ -210,7 +211,10 @@ async function listenIn(
     incoming.on('end', () => {
       const body = Buffer.concat(chunks);
       const { method, headers, url = '/' } = incoming;
-      tries.push({ headers, body: Object.fromEntries(Object.entries(parseObject(body))) });
+      tries.push({
+        headers,
+        body: body.length === 0 ? {} : Object.fromEntries(Object.entries(parseObject(body))),
+      });
       const onward = request(`${model}${url}`, { method, headers }, (reply) => {
         outgoing.writeHead(reply.statusCode ?? 500, reply.headers);
         reply.on('error', () => outgoing.destroy());

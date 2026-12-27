@@ -13,7 +13,7 @@ import {
   type LimitName,
   type LimitsInForce,
 } from './experiment-limits.schema.js';
-import { tidyAddress } from './tidy-address.js';
+import { tidyAddresses } from './tidy-address.js';
 
 const withSaver = { savedBy: { select: { name: true } } } as const;
 type Version = Prisma.ExperimentLimitsVersionGetPayload<{ include: typeof withSaver }>;
@@ -75,8 +75,7 @@ export class ExperimentLimitsStore {
         `The list of addresses must be empty: the widest network policy this platform allows is ${networkPolicyNames[widest]}.`,
       );
     }
-    const addresses = [...new Set(asked.addresses.map(tidyAddress))].sort();
-    const limits = { ...asked, addresses };
+    const limits = { ...asked, addresses: tidyAddresses(asked.addresses) };
     return this.database.$transaction(async (transaction) => {
       // Saves take turns, so no two get the same number.
       await transaction.$executeRaw`

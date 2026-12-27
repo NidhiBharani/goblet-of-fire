@@ -1,3 +1,4 @@
+import { modelSchema } from '../src/models/models.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -94,9 +95,24 @@ async function addConfigs(): Promise<void> {
       data: { name: harness, version: 'newer', image },
     });
     const otherHarness = await database.harnessBuild.create({
-      data: { name: 'Other harness', version: harnessBuild.version, image },
+      data: { name: 'another-build', version: harnessBuild.version, image },
     });
-    const otherModel = await database.modelEntry.create({ data: { name: 'other-model' } });
+    // The comparison-only build uses the installed adapter and needs its capabilities too.
+    const adapter = await database.capabilityEntry.findFirstOrThrow({
+      where: { kind: 'adapter', name: harness },
+    });
+    const entry = {
+      ...z.record(z.string(), z.json()).parse(adapter.entry),
+      name: otherHarness.name,
+    };
+    await admin.call('POST', '/api/capability-entries/adapter/' + otherHarness.name + '/versions', {
+      entry,
+      baseNumber: 0,
+      reason: 'Use the same adapter for this comparison',
+    });
+    const otherModel = await database.modelEntry.findUniqueOrThrow({
+      where: { name: 'qwen4-max' },
+    });
     const settings = {
       temperature: null,
       thinkingEffort: null,
@@ -182,6 +198,7 @@ test('a project has no experiments until someone makes one, and then lists it wi
       state: 'draft',
       variable: null,
       owner: { id: anyId, name: 'Engineer' },
+      overLimits: [],
     },
   ]);
 });
@@ -345,7 +362,10 @@ const reviewSchema = z.object({
 /** What the platform says of a plan once it is saved. */
 async function reviewOf(changes: object) {
   const draft = await newDraft(engineer, 'Reviewed');
-  const plan = planWith(changes);
+  const plan = planWith({
+    execution: { spendingCap: { unit: 'tokens', amount: 1000 } },
+    ...changes,
+  });
   const { status, body } = await engineer.call('PUT', draft, { name: 'Reviewed', plan });
   expect(status).toBe(200);
   const { review } = reviewSchema.parse(body);
@@ -538,7 +558,7 @@ test('a changed config is saved with the plan as its next version, with the reas
 
   const saved = await saveChanges([
     await changeTo(startedFrom.versionId, {
-      settings: { stepBudget: 12, temperature: 0.3 },
+      settings: { stepBudget: 12, temperature: 0.3, thinkingEffort: 'none' },
       reason: 'Steps past 12 were never used',
     }),
   ]);
@@ -551,7 +571,7 @@ test('a changed config is saved with the plan as its next version, with the reas
     note: 'Steps past 12 were never used',
     harnessBuildId: startedFrom.harnessBuildId,
     modelEntryId: startedFrom.modelEntryId,
-    settings: { stepBudget: 12, temperature: 0.3, tokenBudget: 200_000 },
+    settings: { stepBudget: 12, temperature: 0.3, thinkingEffort: 'none', tokenBudget: 200_000 },
   });
   expect(newest?.contentHash).not.toBe(startedFrom.contentHash);
   // The version it started from is as it was, and the plan names the new one in its place.
@@ -559,7 +579,7 @@ test('a changed config is saved with the plan as its next version, with the reas
   expect(saved.comparedIds).toEqual([newest?.versionId]);
   expect((await engineer.call('GET', saved.address)).body).toMatchObject({
     plan: { baselineId: config('House config'), compared: [{ label: '20 steps' }] },
-    review: { comparisons: [{ differences: ['temperature', 'stepBudget'] }] },
+    review: { comparisons: [{ differences: ['temperature', 'thinkingEffort', 'stepBudget'] }] },
   });
 });
 
@@ -658,7 +678,7 @@ test('a setting of the wrong kind, or a change without a reason, is refused with
   const wrong: [object, string][] = [
     [{ temperature: 'warm' }, 'Temperature must be a number'],
     [{ temperature: -1 }, 'Temperature must be zero or more'],
-    [{ thinkingEffort: 'enormous' }, 'Thinking effort must be one of none, minimal, low, medium'],
+    [{ thinkingEffort: 'enormous' }, 'Choose none or low or high or max'],
     [{ maxOutputTokens: 0 }, 'Max output tokens must be above zero'],
     [{ stepBudget: null }, 'Step budget must be a whole number'],
     [{ stepBudget: 2.5 }, 'Step budget must be a whole number'],
@@ -706,20 +726,16 @@ test('the harness builds and model entries that exist can be read, and a change 
     .object({ harness: z.object({ name: z.string(), version: z.string() }) })
     .parse(await configVersion(config('House config')));
   expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
-    { name: 'Other harness', version: harness.version },
+    { name: 'another-build', version: harness.version },
     harness,
     // The second build and the second model of setup, in test-experiments.test.ts.
     { name: harness.name, version: `${harness.version}-second` },
     { name: harness.name, version: 'newer' },
   ]);
-  expect(before.entries.map(({ name }) => name)).toEqual([
-    'deepseek-v4-pro',
-    'other-model',
-    'qwen4-max',
-  ]);
+  expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'qwen4-max']);
 
   const newer = before.builds.find(({ version }) => version === 'newer')?.id;
-  const other = before.entries.find(({ name }) => name === 'other-model')?.id;
+  const other = before.entries.find(({ name }) => name === 'qwen4-max')?.id;
   const saved = await saveChanges([
     await changeTo(config('House config'), { harnessBuildId: newer }),
     await changeTo(config('Fewer steps'), {
@@ -734,7 +750,7 @@ test('the harness builds and model entries that exist can be read, and a change 
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
     harness: { name: harness.name, version: 'newer' },
-    model: 'other-model',
+    model: 'qwen4-max',
   });
   expect(await readAll()).toEqual(before);
 });
@@ -778,6 +794,14 @@ const defaults = {
   tasksUsed: platformDefault([]),
   trialsPerMainTask: platformDefault(5),
   trialsPerOtherTask: platformDefault(5),
+  concurrentTrials: platformDefault(4),
+  platformFaultRetries: platformDefault(3),
+  timeLimitMinutes: platformDefault(10),
+  processors: platformDefault(2),
+  memoryGb: platformDefault(4),
+  diskGb: platformDefault(10),
+  addresses: platformDefault([]),
+  spendingCap: platformDefault(null),
   confidenceLevel: platformDefault(95),
   minimumDifference: platformDefault(null),
   maximumUnscored: platformDefault(5),
@@ -799,6 +823,7 @@ const ownValue = <T>(value: T, reset: T) => ({
 /** The storyboard's defaults, each changed. */
 const tuned = {
   trialsPerTask: { main: 8, other: 2 },
+  execution: { concurrentTrials: 2 },
   analysis: { confidenceLevel: 90, minimumDifference: 3, maximumUnscored: 10, groupBy: 'measure' },
 };
 
@@ -809,9 +834,12 @@ test('a setting that is changed is changed for its experiment only', async () =>
 
   const { settings } = await settingsOf(draft);
   expect(settings).toEqual({
+    ...defaults,
     tasksUsed: ownValue([task('Order total'), task('Wrong answer')], [...tasks.values()]),
     trialsPerMainTask: ownValue(8, 5),
     trialsPerOtherTask: ownValue(2, 5),
+    concurrentTrials: ownValue(2, 4),
+    spendingCap: platformDefault(null),
     confidenceLevel: ownValue(90, 95),
     minimumDifference: ownValue(3, null),
     maximumUnscored: ownValue(10, 5),
@@ -842,7 +870,7 @@ test('a setting put back to the value of its reset has the source of the level a
   const { analysis } = z
     .object({ plan: z.object({ analysis: z.unknown() }) })
     .parse((await engineer.call('GET', await newDraft(engineer, 'New'))).body).plan;
-  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 } })).toEqual({
+  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 }, execution: {} })).toEqual({
     ...defaults,
     tasksUsed: platformDefault([...tasks.values()]),
   });
@@ -861,6 +889,7 @@ test('every value that differs from its default is listed, with the default besi
     },
     { setting: 'trialsPerMainTask', name: 'Trials per main task', value: '8', default: '5' },
     { setting: 'trialsPerOtherTask', name: 'Trials per other task', value: '2', default: '5' },
+    { setting: 'concurrentTrials', name: 'Concurrent trials', value: '2', default: '4' },
     { setting: 'confidenceLevel', name: 'Confidence level', value: '90%', default: '95%' },
     {
       setting: 'minimumDifference',
@@ -917,4 +946,50 @@ test('an analysis setting outside its options is refused with the options', asyn
   for (const analysis of [{ maximumUnscored: 0 }, { maximumUnscored: 100 }]) {
     await reviewOf({ analysis });
   }
+});
+
+test('the plan lists its spending cap as an override until it is reset', async () => {
+  const draft = await newDraft(engineer, 'Budget');
+  const execution = { spendingCap: { unit: 'usd', amount: 15 } };
+  await engineer.call('PUT', draft, { name: 'Budget', plan: planWith({ execution }) });
+  const { settings, overrides } = await settingsOf(draft);
+  expect(settings).toMatchObject({ spendingCap: ownValue(execution.spendingCap, null) });
+  expect(overrides).toContainEqual({
+    setting: 'spendingCap',
+    name: 'Spending cap',
+    value: '$15.00',
+    default: 'None',
+  });
+});
+
+test('a plan refuses every unsupported setting together, including temperature with the model’s default thinking', async () => {
+  const message = await refusalOfChanges([
+    await changeTo(config('House config'), {
+      settings: { temperature: 0.3, maxOutputTokens: 400000 },
+    }),
+  ]);
+  expect(message).toContain('temperature');
+  expect(message).toContain('thinkingEffort to none');
+  expect(message).toContain('393216');
+});
+
+test('a new thinking effort in the capability map is usable when saving a config version', async () => {
+  const id = config('House config');
+  const { modelEntryId } = await configVersion(id);
+  const path = '/api/model-entries/' + modelEntryId;
+  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
+  const content = currentVersion.content;
+  const effort = content.capabilities.settings.thinking_effort;
+  if (!effort?.values) throw new Error('No effort levels');
+  effort.values.push('extended');
+  const saved = await admin.call('POST', path + '/versions', {
+    baseVersionId: currentVersion.id,
+    content,
+    reason: 'New effort level',
+  });
+  expect(saved.status).toBe(201);
+  const { baselineId } = await saveChanges([
+    await changeTo(id, { settings: { thinkingEffort: 'extended' } }),
+  ]);
+  expect((await configVersion(baselineId)).settings.thinkingEffort).toBe('extended');
 });

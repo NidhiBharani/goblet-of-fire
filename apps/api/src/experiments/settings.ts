@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Measure } from '../tasks/task.schema.js';
-import { emptyPlan, planSchema, type Plan } from './plan.js';
+import { emptyPlan, planSchema, type Execution, type Plan, type SpendingCap } from './plan.js';
 
 /**
  * Where the value of a setting comes from, the furthest from the experiment first. A project's own
@@ -18,11 +18,21 @@ const settingSchema = <T extends z.ZodType>(value: T) =>
 
 const { shape: analysis } = planSchema.shape.analysis.unwrap();
 
+const { shape: execution } = planSchema.shape.execution.unwrap();
+
 const settingsSchema = z.object({
   /** The task versions, in the order of the project's tasks. */
   tasksUsed: settingSchema(z.array(z.string())),
   trialsPerMainTask: settingSchema(z.number()),
   trialsPerOtherTask: settingSchema(z.number()),
+  concurrentTrials: settingSchema(execution.concurrentTrials.unwrap()),
+  platformFaultRetries: settingSchema(execution.platformFaultRetries.unwrap()),
+  timeLimitMinutes: settingSchema(execution.timeLimitMinutes.unwrap()),
+  processors: settingSchema(execution.processors.unwrap()),
+  memoryGb: settingSchema(execution.memoryGb.unwrap()),
+  diskGb: settingSchema(execution.diskGb.unwrap()),
+  addresses: settingSchema(z.array(z.string())),
+  spendingCap: settingSchema(execution.spendingCap.unwrap()),
   confidenceLevel: settingSchema(analysis.confidenceLevel.unwrap()),
   minimumDifference: settingSchema(analysis.minimumDifference.unwrap()),
   maximumUnscored: settingSchema(analysis.maximumUnscored.unwrap()),
@@ -55,11 +65,19 @@ export interface PlannableTask {
   tags: { measures: Measure };
 }
 
+/** What the settings of a plan are held against. */
+export interface SettingsBasis {
+  /** Every task the plan can use. */
+  tasks: PlannableTask[];
+  /** How trials run on this platform unless an experiment says otherwise. */
+  executionDefaults: Execution;
+}
+
 interface Definition<Value> {
   name: string;
-  read: (plan: Plan, tasks: PlannableTask[]) => Value;
+  read: (plan: Plan, basis: SettingsBasis) => Value;
   /** Puts back the value of the level above. */
-  reset: (plan: Plan, tasks: PlannableTask[]) => Plan;
+  reset: (plan: Plan, basis: SettingsBasis) => Plan;
   /** The value in words, beside the value of the level above. */
   say: (value: Value, above: Value) => string;
 }
@@ -75,6 +93,8 @@ export const groupingNames: Record<Plan['analysis']['groupBy'], string> = {
 const amount = (value: number, unit = '') =>
   Number.isFinite(value) ? `${value.toLocaleString('en')}${unit}` : 'No number';
 const percent = (value: number) => amount(value, '%');
+const gigabytes = (value: number) => amount(value, ' GB');
+const minutes = (value: number) => amount(value, value === 1 ? ' minute' : ' minutes');
 const points = (value: number | null) =>
   value === null ? 'None' : amount(value, value === 1 ? ' point' : ' points');
 
@@ -87,6 +107,22 @@ function trialsPer(kind: keyof Plan['trialsPerTask'], name: string): Definition<
       trialsPerTask: { ...plan.trialsPerTask, [kind]: emptyPlan.trialsPerTask[kind] },
     }),
     say: (value) => amount(value),
+  };
+}
+
+function ofExecution<Key extends keyof Execution>(
+  key: Key,
+  name: string,
+  say: (value: Execution[Key]) => string,
+): Definition<Execution[Key]> {
+  return {
+    name,
+    read: ({ execution }) => execution[key],
+    reset: (plan, { executionDefaults }) => ({
+      ...plan,
+      execution: { ...plan.execution, [key]: executionDefaults[key] },
+    }),
+    say,
   };
 }
 
@@ -107,11 +143,11 @@ function ofAnalysis<Key extends keyof Plan['analysis']>(
 const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> } = {
   tasksUsed: {
     name: 'Tasks used',
-    read: (plan, tasks) => {
+    read: (plan, { tasks }) => {
       const used = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
       return tasks.map(({ versionId }) => versionId).filter((id) => used.has(id));
     },
-    reset: (plan, tasks) =>
+    reset: (plan, { tasks }) =>
       withTasks(
         plan,
         tasks.filter(({ agent }) => plan.agentIds.includes(agent.id)),
@@ -123,11 +159,37 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
   },
   trialsPerMainTask: trialsPer('main', 'Trials per main task'),
   trialsPerOtherTask: trialsPer('other', 'Trials per other task'),
+  concurrentTrials: ofExecution('concurrentTrials', 'Concurrent trials', (value) => amount(value)),
+  platformFaultRetries: ofExecution(
+    'platformFaultRetries',
+    'Retries after platform faults',
+    (value) => amount(value),
+  ),
+  timeLimitMinutes: ofExecution('timeLimitMinutes', 'Time limit', minutes),
+  processors: ofExecution('processors', 'Processors', (value) => amount(value)),
+  memoryGb: ofExecution('memoryGb', 'Memory', gigabytes),
+  diskGb: ofExecution('diskGb', 'Disk', gigabytes),
+  addresses: ofExecution('addresses', 'Outside addresses', (value) => value.join(', ') || 'Off'),
+  spendingCap: ofExecution('spendingCap', 'Spending cap', (value) =>
+    value === null ? 'None' : sayCap(value),
+  ),
   confidenceLevel: ofAnalysis('confidenceLevel', 'Confidence level', percent),
   minimumDifference: ofAnalysis('minimumDifference', 'Minimum difference', points),
   maximumUnscored: ofAnalysis('maximumUnscored', 'Maximum unscored trials', percent),
   groupBy: ofAnalysis('groupBy', 'Group results by', (value) => groupingNames[value]),
 };
+
+/** A spending cap in words. */
+export function sayCap({ unit, amount: most }: SpendingCap): string {
+  return unit === 'usd' ? sayUsd(most) : amount(most, ' tokens');
+}
+
+/** Dollars, with as many decimals as a small sum needs to be told from zero. */
+export function sayUsd(value: number): string {
+  if (!Number.isFinite(value)) return 'No number';
+  const digits = value === 0 || value >= 0.01 ? 2 : 6;
+  return `$${value.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: digits })}`;
+}
 
 export function nameOfSetting(name: SettingName): string {
   return definitions[name].name;
@@ -160,14 +222,14 @@ export function tasksToPlan<Version extends { versionId: string; taskId: string 
   return [...chosen.values()];
 }
 
-/** Says how a plan is set, from the plan and the tasks it can use. */
-export function reviewSettings(plan: Plan, tasks: PlannableTask[]): SettingsReview {
+/** Says how a plan is set. */
+export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview {
   const overrides: SettingsReview['overrides'] = [];
 
   function review<Name extends SettingName>(setting: Name) {
     const { name, read, reset, say } = definitions[setting];
-    const value = read(plan, tasks);
-    const above = read(reset(plan, tasks), tasks);
+    const value = read(plan, basis);
+    const above = read(reset(plan, basis), basis);
     const isOwn = JSON.stringify(value) !== JSON.stringify(above);
     if (isOwn) {
       overrides.push({ setting, name, value: say(value, above), default: say(above, above) });
@@ -183,6 +245,14 @@ export function reviewSettings(plan: Plan, tasks: PlannableTask[]): SettingsRevi
     tasksUsed: review('tasksUsed'),
     trialsPerMainTask: review('trialsPerMainTask'),
     trialsPerOtherTask: review('trialsPerOtherTask'),
+    concurrentTrials: review('concurrentTrials'),
+    platformFaultRetries: review('platformFaultRetries'),
+    timeLimitMinutes: review('timeLimitMinutes'),
+    processors: review('processors'),
+    memoryGb: review('memoryGb'),
+    diskGb: review('diskGb'),
+    addresses: review('addresses'),
+    spendingCap: review('spendingCap'),
     confidenceLevel: review('confidenceLevel'),
     minimumDifference: review('minimumDifference'),
     maximumUnscored: review('maximumUnscored'),
@@ -210,8 +280,8 @@ function limitationsOf({ confidenceLevel, maximumUnscored }: Plan['analysis']): 
 /** The plan with every setting at the value of the level above, or only the settings named. */
 export function resetSettings(
   plan: Plan,
-  tasks: PlannableTask[],
+  basis: SettingsBasis,
   names: SettingName[] = settingsSchema.keyof().options,
 ): Plan {
-  return names.reduce((reset, name) => definitions[name].reset(reset, tasks), plan);
+  return names.reduce((reset, name) => definitions[name].reset(reset, basis), plan);
 }

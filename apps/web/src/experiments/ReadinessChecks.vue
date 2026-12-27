@@ -7,6 +7,7 @@ defineProps<{ items: ReadinessItem[] }>();
 const states = {
   ready: { tone: 'good', name: 'Ready' },
   missing: { tone: 'bad', name: 'Missing' },
+  blocked: { tone: 'bad', name: 'Blocked' },
   warning: { tone: 'warn', name: 'Warning' },
 } as const;
 </script>

@@ -14,6 +14,8 @@ const environment = z
     EGRESS_PROXY_CONTAINER: z.string().min(1),
     RUNNER_IMAGE_TAG: optional(z.string().default('local')),
     CONCURRENT_TRIALS: optional(z.coerce.number().int().positive().default(4)),
+    PROXY_FAULTS_BEFORE_PAUSE: optional(z.coerce.number().int().positive().default(3)),
+    PROXY_CHECK_SECONDS: optional(z.coerce.number().int().positive().max(2_000_000).default(30)),
     TRIAL_STOP_GRACE_SECONDS: optional(z.coerce.number().int().positive().default(10)),
     TRIAL_PROCESSES: optional(z.coerce.number().int().positive().default(256)),
   })
@@ -27,6 +29,8 @@ const environment = z
     egressProxyContainer: env.EGRESS_PROXY_CONTAINER,
     runnerImageTag: env.RUNNER_IMAGE_TAG,
     concurrentTrials: env.CONCURRENT_TRIALS,
+    proxyFaultsBeforePause: env.PROXY_FAULTS_BEFORE_PAUSE,
+    proxyCheckMs: env.PROXY_CHECK_SECONDS * 1000,
     /** How long a container has to end by itself after the stop signal. */
     stopGraceSeconds: env.TRIAL_STOP_GRACE_SECONDS,
     processes: env.TRIAL_PROCESSES,

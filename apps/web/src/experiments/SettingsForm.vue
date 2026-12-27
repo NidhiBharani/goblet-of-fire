@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { confidenceLevels, resultGroupings, type Plan } from '@goblet/api/plan';
+import type { LimitsInForce, numberLimits } from '@goblet/api/experiment-limits';
 import type { PlanReview } from '@goblet/api/plan-review';
 import {
   groupingNames,
   resetSettings,
   withTasks,
   type SettingName,
+  type SettingsBasis,
 } from '@goblet/api/plan-settings';
+import { whoSet } from '@goblet/api/over-limit';
 import { measureNames, measureSchema, type TaskVersionSummary } from '@goblet/api/task';
 import { computed } from 'vue';
 import StateBadge from '../StateBadge.vue';
@@ -14,7 +17,11 @@ import ChoiceButtons from './ChoiceButtons.vue';
 import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
-const props = defineProps<{ tasks: TaskVersionSummary[]; review: PlanReview }>();
+const props = defineProps<{
+  basis: Omit<SettingsBasis, 'tasks'> & { tasks: TaskVersionSummary[] };
+  limits: LimitsInForce;
+  review: PlanReview;
+}>();
 const plan = defineModel<Plan>('plan', { required: true });
 
 const levels = confidenceLevels.map((value) => ({ value, name: `${String(value)}%` }));
@@ -22,7 +29,7 @@ const groupings = resultGroupings.map((value) => ({ value, name: groupingNames[v
 
 /** All tasks of the chosen agents, or those of them that measure one thing. */
 const taskChoices = computed(() => {
-  const covered = props.tasks.filter(({ agent }) => plan.value.agentIds.includes(agent.id));
+  const covered = props.basis.tasks.filter(({ agent }) => plan.value.agentIds.includes(agent.id));
   const some = measureSchema.options
     .map((measure) => ({
       value: measure,
@@ -55,12 +62,40 @@ const minimumDifference = computed({
   },
 });
 
+/** The execution settings that are a number. */
+const amounts: {
+  setting: Exclude<keyof Plan['execution'], 'addresses' | 'spendingCap'>;
+  unit?: string;
+  /** The limit that holds it. */
+  limit?: (typeof numberLimits)[number];
+  min?: number;
+  max?: number;
+  step?: number;
+}[] = [
+  { setting: 'concurrentTrials', limit: 'concurrentTrials', min: 1, step: 1 },
+  { setting: 'platformFaultRetries', min: 0, max: 10, step: 1 },
+  { setting: 'timeLimitMinutes', unit: 'minutes', limit: 'minutesPerTrial' },
+  { setting: 'processors', limit: 'processors' },
+  { setting: 'memoryGb', unit: 'GB', limit: 'memoryGb' },
+  { setting: 'diskGb', unit: 'GB', limit: 'diskGb' },
+];
+
+function mostOf(limit: (typeof numberLimits)[number]): string {
+  const { limits, lastSet } = props.limits;
+  return `At most ${limits[limit].toLocaleString('en')}, set by ${whoSet(lastSet, limit)}`;
+}
+
+/** The admin's list, and what the experiment has that is no longer on it. */
+const addressChoices = computed(() =>
+  [...new Set([...props.limits.limits.addresses, ...plan.value.execution.addresses])].sort(),
+);
+
 function reset(...settings: SettingName[]): void {
-  plan.value = resetSettings(plan.value, props.tasks, settings);
+  plan.value = resetSettings(plan.value, props.basis, settings);
 }
 
 function resetAll(): void {
-  plan.value = resetSettings(plan.value, props.tasks);
+  plan.value = resetSettings(plan.value, props.basis);
 }
 </script>
 
@@ -124,6 +159,44 @@ function resetAll(): void {
           required
           :aria-labelledby="labelledBy"
         />
+      </SettingRow>
+    </section>
+    <section class="card" aria-labelledby="execution">
+      <h2 id="execution">Execution</h2>
+      <SettingRow
+        v-for="{ setting, unit, limit, min, max, step } in amounts"
+        :key="setting"
+        v-slot="{ labelledBy }"
+        :setting="setting"
+        :unit="unit"
+        :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
+        :review="review"
+        @reset="reset(setting)"
+      >
+        <input
+          v-model.number="plan.execution[setting]"
+          class="input"
+          type="number"
+          :min="min ?? 0"
+          :max="max"
+          :step="step ?? 'any'"
+          required
+          :aria-labelledby="labelledBy"
+        />
+      </SettingRow>
+      <SettingRow
+        setting="addresses"
+        :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
+        :review="review"
+        @reset="reset('addresses')"
+      >
+        <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
+        <div v-else class="addresses">
+          <label v-for="address in addressChoices" :key="address">
+            <input v-model="plan.execution.addresses" type="checkbox" :value="address" />
+            {{ address }}
+          </label>
+        </div>
       </SettingRow>
     </section>
     <section class="card" aria-labelledby="analysis">
@@ -237,6 +310,18 @@ dd {
 
 .input {
   width: 84px;
+}
+
+.addresses {
+  display: grid;
+  gap: 4px;
+}
+
+.addresses label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
 }
 
 ul {

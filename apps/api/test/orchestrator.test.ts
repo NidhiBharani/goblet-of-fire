@@ -4,10 +4,12 @@ import {
   taskVersionSchema,
 } from '../src/tasks/task.schema.js';
 import { setTimeout } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import { z } from 'zod';
+import { statusSchema } from '../src/status/status.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import {
   fourAttempts,
@@ -19,6 +21,8 @@ import {
   usesATool,
 } from './trial-answers.js';
 import { docker, waitToConnect, WholePlatform } from './whole-platform.js';
+
+const anyTime: unknown = expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/);
 
 let platform: WholePlatform;
 
@@ -96,6 +100,231 @@ describe('with the default limits', () => {
         ['queued', 'running', 'trace', 'completed', 'graded'].map((change) => `${id} ${change}`),
       );
     redis.disconnect();
+  });
+
+  test('the stream says where a trial is, then each change, and ends with its result', async () => {
+    await platform.compose('stop', 'orchestrator');
+    const id = await platform.startTrial('Listener');
+    const { events, ended } = platform.followTrial(id);
+    const messages = () => events.filter(({ type }) => type === 'message');
+    const queued = { state: 'queued', result: null, attempt: null, traceEvents: 0 };
+    await expect.poll(() => messages().map(({ data }) => data)).toEqual([queued]);
+
+    await platform.compose('start', 'orchestrator');
+    const listening = await platform.waitForTrial(id, usesATool);
+    const running = { state: 'running', result: null, attempt: 1 };
+    const { length: traceEvents } = lastAttempt(listening).trace;
+    await expect
+      .poll(() => messages().at(-1)?.data, { timeout: 10_000 })
+      .toEqual({ ...running, traceEvents });
+    expect(messages()[1]?.data).toEqual({ ...running, traceEvents: 0 });
+
+    // Only the trace can change while Pi waits for its next reply. Follow it from here so
+    // the five-second check cannot stand in for the notification about the tool result.
+    onTestFinished(async () => {
+      await platform.compose('unpause', 'canned-model').catch(() => undefined);
+    });
+    await platform.compose('pause', 'canned-model');
+    const listeningStream = platform.followTrial(id);
+    const changes = () => listeningStream.events.filter(({ type }) => type === 'message');
+    await expect.poll(() => changes()[0]?.data).toEqual({ ...running, traceEvents });
+    await stopListeners();
+    await expect
+      .poll(() => changes()[1]?.data, { timeout: 10_000 })
+      .toEqual({
+        ...running,
+        traceEvents: traceEvents + 1,
+      });
+    expect(gaps(changes())[0]).toBeLessThan(4_000);
+    await platform.compose('unpause', 'canned-model');
+    await listeningStream.ended;
+    await ended;
+
+    const trial = await platform.readTrial(id);
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
+    expect(events.at(-1)).toMatchObject({
+      type: 'message',
+      data: {
+        state: 'graded',
+        result: 'passed',
+        attempt: 1,
+        traceEvents: lastAttempt(trial).trace.length,
+      },
+    });
+    const all = messages();
+    expect(all.filter(({ data }, index) => isDeepStrictEqual(data, all[index - 1]?.data))).toEqual(
+      [],
+    );
+    // Without Redis a trial is only looked at every five seconds.
+    expect(Math.min(...gaps(all))).toBeLessThan(4_000);
+  });
+
+  test('a stream is not woken by other trials, and says that it is still there', async () => {
+    const id = await platform.startTrial('Listener');
+    await platform.waitForTrial(id, usesATool);
+    const { events, ended } = platform.followTrial(id);
+    const unchanged = () => events.filter(({ type }) => type === 'unchanged');
+    await expect.poll(unchanged, { timeout: 10_000 }).toHaveLength(1);
+    const quietFrom = events.length - 1;
+
+    // Each change of it is published on the channels that the stream listens to.
+    const other = await platform.runTrial('Order total');
+    // At least: a slow machine takes longer over the other trial.
+    await expect.poll(() => unchanged().length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+
+    expect(outcome(other)).toEqual(oneAttempt('graded', 'passed'));
+    const quiet = events.slice(quietFrom);
+    expect(new Set(quiet.map(({ type }) => type))).toEqual(new Set(['unchanged']));
+    expect(quiet[0]?.data).toMatchObject({ state: 'running', result: null, attempt: 1 });
+    // Only the look every five seconds, never one more.
+    expect(Math.min(...gaps(quiet))).toBeGreaterThan(4_000);
+    await stopListeners();
+    await ended;
+  });
+
+  test('a message that is not valid JSON changes nothing, and the next change is sent at once', async () => {
+    const id = await platform.startTrial('Listener');
+    await platform.waitForTrial(id, usesATool);
+    const { events, ended } = platform.followTrial(id);
+    const unchanged = () => events.filter(({ type }) => type === 'unchanged');
+    await expect.poll(unchanged, { timeout: 10_000 }).toHaveLength(1);
+    const quietFrom = events.length - 1;
+
+    // No part of the platform sends this: see Test seams in docs/agents/workflow.md.
+    const redis = new Redis(`redis://${await platform.address('redis', 6379)}`);
+    expect(await redis.publish('trial-changes', `{"trialId":"${id}"`)).toBeGreaterThan(0);
+    redis.disconnect();
+    await expect.poll(unchanged, { timeout: 10_000 }).toHaveLength(2);
+    const changedFrom = events.length - 1;
+    await stopListeners();
+    await ended;
+
+    // Only the look every five seconds, and not one for the message.
+    const quiet = events.slice(quietFrom, changedFrom + 1);
+    expect(Math.min(...gaps(quiet))).toBeGreaterThan(4_000);
+    expect(events.at(-1)).toMatchObject({
+      type: 'message',
+      data: { state: 'graded', result: 'passed', attempt: 1 },
+    });
+    // Without Redis a trial is only looked at every five seconds.
+    expect(Math.min(...gaps(events.slice(changedFrom)))).toBeLessThan(4_000);
+  });
+
+  test('a change that Redis never told of is sent too', async () => {
+    const id = await platform.startTrial('Listener');
+    await platform.waitForTrial(id, usesATool);
+    const { events, ended } = platform.followTrial(id);
+    await expect.poll(() => events.at(-1)?.data).toMatchObject({ state: 'running' });
+
+    onTestFinished(() => startAgain('redis'));
+    await platform.compose('stop', 'redis');
+    await stopListeners();
+    await ended;
+
+    expect(events.at(-1)).toMatchObject({
+      type: 'message',
+      data: { state: 'graded', result: 'passed', attempt: 1 },
+    });
+    await platform.compose('start', 'redis');
+    const redisIsReachable = async () => {
+      const { body } = await platform.admin.call('GET', '/api/status');
+      const { dependencies } = statusSchema.parse(body);
+      return dependencies.find(({ name }) => name === 'redis')?.reachable;
+    };
+    await expect.poll(redisIsReachable, { timeout: 20_000 }).toBe(true);
+    await platform.waitUntilClean();
+  });
+
+  test('a trial read while it is graded shows its state and its result of one moment', async () => {
+    onTestFinished(async () => {
+      // An error when it goes on already, as it should.
+      await platform.compose('unpause', 'grading').catch(() => undefined);
+    });
+    await platform.compose('pause', 'grading');
+    const id = await platform.startTrial('Order total');
+    await platform.waitForTrial(id, ({ state }) => state === 'completed');
+
+    // This goes past the API: see Test seams in docs/agents/workflow.md.
+    const trial = await platform.readTrialWhileGraded(id, async () => {
+      await platform.compose('unpause', 'grading');
+    });
+
+    // The read began before the grade was saved, so it shows nothing of it.
+    expect(outcome(trial)).toEqual(oneAttempt('completed', null));
+    expect(trial.checkResults).toEqual([]);
+    expect(outcome(await platform.readTrial(id))).toEqual(oneAttempt('graded', 'passed'));
+  });
+
+  test('a trace is read in its own order, however PostgreSQL keeps it', async () => {
+    const { id } = await platform.runTrial('Order total');
+
+    // This goes past the API: see Test seams in docs/agents/workflow.md.
+    await platform.turnStoredTracesAround();
+
+    expect(typesIn(lastAttempt(await platform.readTrial(id)))).toEqual([
+      'session_started',
+      'message',
+      'message',
+      'model_call',
+      'message',
+      'session_ended',
+    ]);
+  });
+
+  test('a trial that waits for its next attempt has no result, and only the last decides it', async () => {
+    onTestFinished(() => startAgain('gateway'));
+    await platform.compose('stop', '--timeout', '1', 'gateway');
+    const id = await platform.startTrial('Order total');
+
+    const waiting = await platform.waitForTrial(
+      id,
+      ({ state, attempts }) => state === 'queued' && attempts.length > 0,
+    );
+    await platform.compose('start', 'gateway');
+    const trial = await platform.waitForEnd(id);
+
+    expect(waiting.result).toBeNull();
+    const [first] = waiting.attempts;
+    expect(first?.reason).toMatch(/^The model gateway did not answer: /);
+    expect(first).toEqual({
+      number: 1,
+      startedAt: anyTime,
+      state: 'fault',
+      ending: 'not_scored_container_fault',
+      reason: first?.reason,
+      output: null,
+      networkUse: null,
+      totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
+      trace: [],
+    });
+    expect(trial).toMatchObject({ id, state: 'graded', result: 'passed' });
+    expect(trial.attempts[0]).toEqual(first);
+    expect(trial.attempts.length).toBeGreaterThan(1);
+    expect(trial.attempts.map(({ number }) => number)).toEqual(
+      trial.attempts.map((_, index) => index + 1),
+    );
+    expect(lastAttempt(trial)).toMatchObject({ state: 'graded', ending: 'passed', reason: null });
+    expect(typesIn(lastAttempt(trial)).at(-1)).toBe('session_ended');
+    expect(trial.checkResults).toMatchObject([{ name: 'Total stated', outcome: 'passed' }]);
+    await platform.waitUntilClean();
+  });
+
+  test('an engineer and an admin read what each check looked at, expected and found', async () => {
+    const { id } = await platform.runTrial('Wrong answer');
+
+    for (const visitor of [platform.engineer, platform.admin]) {
+      expect((await platform.readTrial(id, visitor)).checkResults).toEqual([
+        {
+          name: 'Total stated',
+          type: 'final_answer_matches',
+          looked_at: 'The final answer',
+          expected: '42',
+          found: 'The total is 41.',
+          outcome: 'failed',
+          message: 'The final answer does not match the pattern.',
+        },
+      ]);
+    }
   });
 
   test('a job that names no trial is passed over', async () => {
@@ -187,7 +416,7 @@ describe('with the default limits', () => {
         address === 'gateway 3000' ? `${address} connected` : `${address} did not connect`,
       ),
     );
-    await docker(['exec', other, 'bash', '-c', stopListening]);
+    await stopListeners();
     expect(outcome(await platform.waitForEnd(listener))).toEqual(oneAttempt('graded', 'passed'));
   });
 
@@ -619,7 +848,7 @@ describe('with a time limit of 12 seconds and time to stop', () => {
 describe('while the grading service cannot be reached', () => {
   beforeAll(async () => {
     await platform.waitUntilClean();
-    await platform.restart({});
+    await platform.restart({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
   });
 
   beforeEach(async () => {
@@ -648,6 +877,23 @@ describe('while the grading service cannot be reached', () => {
 
     expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
     expect(lastAttempt(trial).trace).toEqual(lastAttempt(ungraded).trace);
+  });
+
+  test('a trial that timed out has no result until it is graded', async () => {
+    const id = await platform.startTrial('Long wait');
+
+    const ungraded = await platform.waitForTrial(id, ({ state }) => state === 'timed_out');
+    expect(ungraded).toMatchObject({
+      result: null,
+      attempts: [{ number: 1, state: 'timed_out', ending: 'failed_out_of_budget' }],
+      checkResults: [],
+    });
+
+    await platform.compose('start', 'grading');
+    const trial = await platform.waitForEnd(id);
+
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    expect(trial.checkResults).toMatchObject([{ outcome: 'failed' }]);
   });
 
   test('a trial that gets no grade in four tries awaits a diagnosis, unless it reached a limit', async () => {
@@ -693,6 +939,23 @@ test('a container that cannot be made is a fault of the platform, tried again th
   expect(trial.checkResults).toEqual([]);
   await platform.waitUntilClean();
 });
+
+/** Leaves a service running for the next test, whatever became of this one. */
+async function startAgain(service: string): Promise<void> {
+  await platform.compose('up', '--detach', '--no-deps', '--no-recreate', service);
+}
+
+/** Ends the wait of every trial of the task `Listener`. */
+async function stopListeners(): Promise<void> {
+  for (const container of await platform.trialContainers()) {
+    await docker(['exec', container, 'bash', '-c', stopListening]);
+  }
+}
+
+/** The milliseconds between each event and the next. */
+function gaps(events: { at: number }[]): number[] {
+  return events.slice(1).map(({ at }, index) => at - (events[index]?.at ?? at));
+}
 
 const stopListening =
   'for process in /proc/[0-9]*; do ' +

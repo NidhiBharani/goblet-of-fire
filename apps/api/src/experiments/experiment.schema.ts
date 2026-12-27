@@ -2,16 +2,26 @@ import { z } from 'zod';
 import { configChangeSchema, configSummarySchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
-import { planSchema } from './plan.js';
+import { averagesSchema, estimateSchema } from './estimate.js';
+import { executionSchema, planSchema, spendingCapSchema } from './plan.js';
 import { planReviewSchema } from './review-plan.js';
+import { pauseReasonSchema } from './run-event.schema.js';
 
-export const experimentStateSchema = z.enum(['draft', 'running', 'completed']);
+export const experimentStateSchema = z.enum([
+  'draft',
+  'running',
+  'paused',
+  'completed',
+  'cancelled',
+]);
 export type ExperimentState = z.infer<typeof experimentStateSchema>;
 
 export const experimentStateNames: Record<ExperimentState, string> = {
   draft: 'Draft',
   running: 'Running',
+  paused: 'Paused',
   completed: 'Completed',
+  cancelled: 'Cancelled',
 };
 
 /** The largest whole number the database holds. */
@@ -41,7 +51,13 @@ const experimentSummarySchema = z.object({
 export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
 /** What `GET /api/projects/:projectId/experiments` answers, newest first. */
-export const experimentListSchema = z.array(experimentSummarySchema);
+export const experimentListSchema = z.array(
+  experimentSummarySchema.extend({
+    /** Each value of a draft that is over an experiment limit. Empty once the run has started. */
+    overLimits: z.array(z.string()),
+  }),
+);
+export type ExperimentList = z.infer<typeof experimentListSchema>;
 
 /** What `PUT /api/projects/:projectId/experiments/:experimentId` takes: the whole draft. */
 export const draftSchema = z.strictObject({
@@ -130,6 +146,8 @@ const lockSchema = z.object({
     running: z.number(),
     waiting: z.number(),
     notScored: z.number(),
+    /** Without a result, and never to get one: the experiment was cancelled first. */
+    cancelled: z.number(),
   }),
 });
 
@@ -145,8 +163,35 @@ export const experimentSchema = experimentSummarySchema.extend({
     .nullable(),
   plan: planSchema,
   review: planReviewSchema,
+  /** What a reset of the execution settings gives on this platform. */
+  executionDefaults: executionSchema,
+  /** In a draft, the inputs for estimatePlan, by config version id. */
+  trialAverages: z.record(z.string(), averagesSchema).nullable(),
+  /** As calculated at lock, or the current estimate for a draft. */
+  estimate: estimateSchema.nullable(),
+  /** Since the lock, across all attempts, including those of trials still running. */
+  budget: z
+    .object({
+      cap: spendingCapSchema.nullable(),
+      tokens: z.number().nullable(),
+      costUsd: z.number().nullable(),
+      /** One at the cap, possibly more as trials already going finish. */
+      shareUsed: z.number().nullable(),
+    })
+    .nullable(),
   /** Null in a draft. */
   lock: lockSchema.nullable(),
+  /** The most of its trials that run at once. Null in a draft. */
+  concurrentTrials: z.number().nullable(),
+  /** Null unless the experiment is paused now. */
+  pause: z
+    .object({
+      at: z.string(),
+      /** The name of the person who paused it, or null when the platform did. */
+      by: z.string().nullable(),
+      reason: pauseReasonSchema,
+    })
+    .nullable(),
   /** The experiment whose plan it started from, or null. */
   copiedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
@@ -160,6 +205,12 @@ export const startSchema = z
   })
   .prefault({});
 export type Start = z.infer<typeof startSchema>;
+
+/** What `PUT /api/projects/:projectId/experiments/:experimentId/concurrent-trials` takes. */
+export const concurrentTrialsSchema = z.strictObject({
+  concurrentTrials: executionSchema.shape.concurrentTrials.unwrap(),
+});
+export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
 
 const experimentTrialSchema = z.object({
   id: z.string(),

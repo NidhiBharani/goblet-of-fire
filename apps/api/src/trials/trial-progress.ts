@@ -57,8 +57,8 @@ export class TrialProgress implements OnModuleDestroy {
   }
 
   /**
-   * Where the trial is now, and again each time that has changed, until it has its result. Throws
-   * when the project has no such trial.
+   * Where the trial is now, and again each time that has changed, until it has its result or is
+   * cancelled. Throws when the project has no such trial.
    *
    * A message says only that something has changed, never what the trial says. A screen reads that
    * from the trial's own route, which checks again who is asking. Between messages come events of
@@ -73,7 +73,7 @@ export class TrialProgress implements OnModuleDestroy {
     ).pipe(throttleTime(LOOK_AT_MOST_EVERY_MS, undefined, { leading: true, trailing: true }));
     return looks.pipe(
       concatMap(() => this.trials.readProgress(projectId, trialId)),
-      takeWhile(({ result }) => result === null, true),
+      takeWhile(({ state, result }) => result === null && state !== 'cancelled', true),
       scan<Progress, MessageEvent>(
         (before, data) => ({
           type: isDeepStrictEqual(before.data, data) ? 'unchanged' : 'message',

@@ -77,3 +77,19 @@ export function readSettingsOrExit(env: NodeJS.ProcessEnv): Settings {
 }
 
 export const SETTINGS = Symbol('SETTINGS');
+
+/** Control supplies the link again with each attempt or platform call, including after a restart. */
+export const linkSchema = z.object({
+  address,
+  key: z
+    .string()
+    .regex(/^[\x21-\x7e]+$/)
+    .optional(),
+});
+
+export function upstreamFor(settings: Settings, link?: z.infer<typeof linkSchema>): Upstream {
+  if (!link) return settings.upstream;
+  return link.key
+    ? { kind: 'set', url: link.address, key: link.key }
+    : { kind: 'canned_model', url: link.address };
+}
