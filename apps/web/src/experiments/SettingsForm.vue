@@ -138,10 +138,6 @@ const addressChoices = computed(() =>
 function reset(...settings: SettingName[]): void {
   plan.value = resetSettings(plan.value, props.basis, settings);
 }
-
-function resetAll(): void {
-  plan.value = resetSettings(plan.value, props.basis);
-}
 </script>
 
 <template>
@@ -258,6 +254,57 @@ function resetAll(): void {
           </SettingRow>
         </div>
       </SettingGroup>
+    </div>
+    <div :class="{ column: !defaults }">
+      <SettingGroup title="Execution" :folded="defaults">
+        <div>
+          <SettingRow
+            v-for="{ setting, unit, limit, min, max, step } in amounts"
+            :key="setting"
+            v-slot="{ labelledBy }"
+            :setting="setting"
+            :unit="unit"
+            :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
+            :review="review"
+            :bare="defaults"
+            @reset="reset(setting)"
+          >
+            <input
+              v-model.number="plan.execution[setting]"
+              type="number"
+              :min="min ?? 0"
+              :max="max"
+              :step="step ?? 'any'"
+              required
+              :aria-labelledby="labelledBy"
+            />
+          </SettingRow>
+          <SettingRow
+            setting="spendingCap"
+            :hint="capHint"
+            :review="review"
+            :bare="defaults"
+            @reset="reset('spendingCap')"
+          >
+            <SpendingCapField v-model="plan.execution.spendingCap" />
+          </SettingRow>
+          <SettingRow
+            setting="addresses"
+            :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
+            :review="review"
+            :bare="defaults"
+            @reset="reset('addresses')"
+          >
+            <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
+            <div v-else class="addresses">
+              <label v-for="address in addressChoices" :key="address">
+                <input v-model="plan.execution.addresses" type="checkbox" :value="address" />
+                {{ address }}
+              </label>
+            </div>
+          </SettingRow>
+        </div>
+      </SettingGroup>
       <AppCard v-if="!defaults" title="Inspection">
         <div>
           <SettingRow
@@ -300,55 +347,6 @@ function resetAll(): void {
         </div>
       </AppCard>
     </div>
-    <SettingGroup title="Execution" :folded="defaults">
-      <div>
-        <SettingRow
-          v-for="{ setting, unit, limit, min, max, step } in amounts"
-          :key="setting"
-          v-slot="{ labelledBy }"
-          :setting="setting"
-          :unit="unit"
-          :hint="limit ? mostOf(limit) : '0 to 10. A failure is never retried'"
-          :review="review"
-          :bare="defaults"
-          @reset="reset(setting)"
-        >
-          <input
-            v-model.number="plan.execution[setting]"
-            type="number"
-            :min="min ?? 0"
-            :max="max"
-            :step="step ?? 'any'"
-            required
-            :aria-labelledby="labelledBy"
-          />
-        </SettingRow>
-        <SettingRow
-          setting="spendingCap"
-          :hint="capHint"
-          :review="review"
-          :bare="defaults"
-          @reset="reset('spendingCap')"
-        >
-          <SpendingCapField v-model="plan.execution.spendingCap" />
-        </SettingRow>
-        <SettingRow
-          setting="addresses"
-          :hint="`The list is set by ${whoSet(limits.lastSet, 'addresses')}`"
-          :review="review"
-          :bare="defaults"
-          @reset="reset('addresses')"
-        >
-          <span v-if="addressChoices.length === 0" class="muted">No addresses approved</span>
-          <div v-else class="addresses">
-            <label v-for="address in addressChoices" :key="address">
-              <input v-model="plan.execution.addresses" type="checkbox" :value="address" />
-              {{ address }}
-            </label>
-          </div>
-        </SettingRow>
-      </div>
-    </SettingGroup>
   </div>
   <AppNote v-if="review.limitations.length > 0" tone="warn" role="region" aria-label="Limitations">
     <b>Less strict than the default.</b> Listed as a limitation on the report.
@@ -356,16 +354,6 @@ function resetAll(): void {
       <li v-for="limitation in review.limitations" :key="limitation">{{ limitation }}</li>
     </ul>
   </AppNote>
-  <div v-if="!defaults">
-    <button
-      class="button"
-      type="button"
-      :disabled="review.overrides.length === 0"
-      @click="resetAll"
-    >
-      Reset all
-    </button>
-  </div>
 </template>
 
 <style scoped>

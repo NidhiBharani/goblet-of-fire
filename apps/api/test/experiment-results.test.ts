@@ -866,6 +866,20 @@ test('the five figures use the stored form, with agent costs at the locked price
         expect(row.cost_per_passed_task_usd.value).toBeGreaterThan(0.10111);
     }
   }
+  // Each trial's own page has the same prices, for the trial and for each of its attempts.
+  const trials = experimentTrialsSchema.parse(
+    (await platform.admin.call('GET', address + '/trials')).body,
+  );
+  const ofTask = async (name: string) =>
+    platform.readTrial(trials.find(({ taskName }) => taskName === name)?.id ?? '');
+  expect(await ofTask('Missing price')).toMatchObject({
+    totals: { costUsd: 0.10111 },
+    attempts: [{ totals: { costUsd: 0.10111 } }],
+  });
+  expect(await ofTask('Stop from inside')).toMatchObject({
+    totals: { costUsd: 0.00206 },
+    attempts: [{ totals: { costUsd: 0.00103 } }, { totals: { costUsd: 0.00103 } }],
+  });
   const report = spendReportSchema.parse(
     (await platform.admin.call('GET', address + '/results/spend')).body,
   );
@@ -1473,7 +1487,10 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     expect(list).toMatchObject(rows.map(({ id }) => ({ id, scoreVersion, result })));
     expect((await admin.call('GET', path + query)).body).toMatchObject({
       result,
-      grading: { checks: [{ name: scoreVersion === 1 ? 'Total stated' : 'Near' }] },
+      grading: {
+        checks: [{ name: scoreVersion === 1 ? 'Total stated' : 'Near' }],
+        reason: scoreVersion === 1 ? '1 of 1 checks did not pass.' : null,
+      },
     });
   }
   expect((await admin.call('GET', path + recorded)).body).toMatchObject({ diagnoses: [] });
