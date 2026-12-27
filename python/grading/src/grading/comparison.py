@@ -20,10 +20,12 @@ from contracts import (
     ComparisonOutcome,
     ComparisonRequest,
     ComparisonResult,
+    ConfigFigures,
     ExperimentCancelled,
     FailedCount,
     FailedTrials,
     FlipsIfMissingFailed,
+    GroupFigures,
     GroupNotPlanned,
     GroupOutcome,
     GroupPassRate,
@@ -33,6 +35,7 @@ from contracts import (
     OtherTasksResult,
     PlannedComparison,
     ScoredCount,
+    SecondaryFigures,
     TaskDifference,
     TaskGroup,
     TaskLeftOut,
@@ -40,7 +43,7 @@ from contracts import (
     TooFewMainTasks,
     TooManyUnscored,
 )
-from grading import permutation
+from grading import permutation, secondary_figures
 from grading.permutation import MOST_TASKS_FOR_EVERY_ARRANGEMENT, RANDOM_ARRANGEMENTS
 
 RESAMPLES = 10_000
@@ -202,6 +205,7 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
             )
     return ComparisonResult(
         comparisons=outcomes,
+        configs=_configs(request),
         variations=_variations(request),
         method=ComparisonMethod(
             test="paired_permutation",
@@ -251,15 +255,56 @@ def _trials(task: ComparedTask, config: str) -> list[ComparedTrial]:
     return trials
 
 
+def _sides(request: ComparisonRequest) -> dict[str, list[Sequence[ComparedTrial]]]:
+    """Each config's trials on every task, the baseline before the others."""
+    sides: dict[str, list[Sequence[ComparedTrial]]] = {
+        request.baseline: [task.baseline for task in request.tasks]
+    }
+    for planned in request.comparisons:
+        sides[planned.config] = [_trials(task, planned.config) for task in request.tasks]
+    return sides
+
+
+def _configs(request: ComparisonRequest) -> list[ConfigFigures]:
+    """What the trials of each config cost and took, on all the tasks and on each group of them."""
+    missing = {"not_scored"}
+    if request.awaiting_diagnosis == "leave_out":
+        missing.add("awaiting_diagnosis")
+
+    def figures(tasks: Sequence[Sequence[ComparedTrial]]) -> SecondaryFigures:
+        scored = [[trial for trial in trials if trial.result not in missing] for trials in tasks]
+        _, _, random = _random(request.seed)
+        return secondary_figures.work_out(scored, request.level, RESAMPLES, random)
+
+    return [
+        ConfigFigures(
+            config=config,
+            figures=figures(sides),
+            groups=[
+                GroupFigures(
+                    grouping=group.grouping,
+                    group=group.group,
+                    figures=figures(
+                        [
+                            trials
+                            for trials, task in zip(sides, request.tasks, strict=True)
+                            if group in task.groups
+                        ]
+                    ),
+                )
+                for group in _groups(request)
+            ],
+        )
+        for config, sides in _sides(request).items()
+    ]
+
+
 def _variations(request: ComparisonRequest) -> list[GroupVariation]:
     """For each grouping, the config whose pass rate has the widest range. Of two that are equal it
     is the first, the baseline before the others."""
-    sides = {request.baseline: [_count(task.baseline, request) for task in request.tasks]}
-    for planned in request.comparisons:
-        trials = [_trials(task, planned.config) for task in request.tasks]
-        sides[planned.config] = [_count(each, request) for each in trials]
     widest: dict[str, GroupVariation] = {}
-    for config, counts in sides.items():
+    for config, sides in _sides(request).items():
+        counts = [_count(trials, request) for trials in sides]
         rates: dict[str, list[GroupPassRate]] = {}
         for group in _groups(request):
             passed = [
@@ -476,11 +521,14 @@ def _failed(rates: Sequence[TaskPassRate]) -> FailedCount:
     return FailedCount(failed=scored - sum(rate.passed for rate in rates), scored=scored)
 
 
-def _random(seed: int) -> tuple[np.random.Generator, np.random.Generator]:
-    """The random numbers of the interval and of the test: neither depends on how many the other
-    takes. Every comparison starts from the same seed, so none depends on which others there are."""
-    for_interval, for_test = np.random.default_rng(seed).spawn(2)
-    return for_interval, for_test
+def _random(
+    seed: int,
+) -> tuple[np.random.Generator, np.random.Generator, np.random.Generator]:
+    """The random numbers of the interval, of the test and of the secondary figures: none depends on
+    how many another takes. Every comparison and config starts from the same seed, so none depends
+    on which others there are."""
+    for_interval, for_test, for_figures = np.random.default_rng(seed).spawn(3)
+    return for_interval, for_test, for_figures
 
 
 def _interval(tasks: Sequence[TaskDifference], level: float, seed: int) -> Interval:
@@ -489,7 +537,7 @@ def _interval(tasks: Sequence[TaskDifference], level: float, seed: int) -> Inter
         # The resamples would show no doubt at all.
         limit = min(3 / len(tasks), 1)
         return Interval(level=level, low=-limit, high=limit)
-    random, _ = _random(seed)
+    random, _, _ = _random(seed)
     drawn = random.integers(len(tasks), size=(RESAMPLES, len(tasks)))
 
     def pass_rates(rates: Sequence[TaskPassRate]) -> NDArray[np.float64]:
@@ -507,6 +555,6 @@ def _interval(tasks: Sequence[TaskDifference], level: float, seed: int) -> Inter
 def _p_value(tasks: Sequence[TaskDifference], seed: int) -> float:
     """The paired permutation test on the differences of the tasks. With no task there is one
     arrangement, the observed one, and the p-value is 1."""
-    _, random = _random(seed)
+    _, random, _ = _random(seed)
     differences = np.array([[task.difference for task in tasks]])
     return float(permutation.p_values(differences, random)[0])
