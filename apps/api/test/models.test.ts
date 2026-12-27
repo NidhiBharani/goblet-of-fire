@@ -1,3 +1,5 @@
+import { modelSchema } from '../src/models/models.schema.js';
+import { versionsToRun } from './platform.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -204,4 +206,65 @@ test('config options intersect limits, explain conditional and unavailable setti
     ).status,
   ).toBe(201);
   expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 4096 } });
+});
+
+async function startTrial() {
+  const { projects } = z
+    .object({ projects: z.array(z.object({ id: z.string() })) })
+    .parse(await read('session'));
+  const project = projects[0]?.id ?? '';
+  const path = 'projects/' + project + '/trials';
+  const started = await admin.call('POST', '/api/' + path, await versionsToRun(admin, project));
+  return { started, path };
+}
+
+test('trials keep their prices and map versions, and disabling the model names and stops its configs', async () => {
+  const { model } = await parts();
+  const path = 'model-entries/' + model.id;
+  const first = modelSchema.parse(await read(path)).currentVersion;
+  expect(await read(path + '/estimate?inputTokens=1000&outputTokens=25')).toMatchObject({
+    estimate: 'unknown',
+  });
+  const before = await startTrial();
+  const id = z.object({ id: z.string() }).parse(before.started.body).id;
+  const getTrial = () => read(before.path + '/' + id);
+  expect(await getTrial()).toMatchObject({
+    modelEntryVersionId: first.id,
+    adapterEntryId: expect.any(String),
+    modelEntryVersion: { inputPricePerMillion: null },
+  });
+  const save = await admin.call('POST', '/api/' + path + '/versions', {
+    baseVersionId: first.id,
+    content: {
+      ...first.content,
+      priceDate: '2026-12-21',
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 4,
+    },
+    reason: 'New rates',
+  });
+  expect(save.status).toBe(201);
+  const next = await startTrial();
+  expect(
+    await read(next.path + '/' + z.object({ id: z.string() }).parse(next.started.body).id),
+  ).toMatchObject({ modelEntryVersion: { inputPricePerMillion: 1 } });
+  expect(await getTrial()).toMatchObject({
+    modelEntryVersionId: first.id,
+    modelEntryVersion: { inputPricePerMillion: null },
+  });
+  const disabled = await admin.call('POST', '/api/' + path + '/disable', {});
+  expect(disabled.body).toMatchObject({ configs: [{ name: 'House config' }] });
+  expect((await startTrial()).started).toMatchObject({
+    status: 400,
+    body: {
+      refusals: [
+        {
+          setting: 'modelEntryId',
+          reason: expect.stringContaining('disabled'),
+          instead: expect.any(String),
+        },
+      ],
+    },
+  });
+  await admin.call('POST', '/api/' + path + '/approve', {});
 });

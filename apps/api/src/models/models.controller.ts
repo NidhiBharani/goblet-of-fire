@@ -3,8 +3,17 @@ import { initialContent } from './versions.js';
 import { ConflictException } from '@nestjs/common';
 import { templateFor, syncModels } from './discovery.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
-import type { z } from 'zod';
+import {
+  Query,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -68,6 +77,35 @@ export class ModelsController {
     const entry = (await this.list()).find((m) => m.id === id);
     if (!entry) throw new NotFoundException();
     return entry;
+  }
+
+  @Get(':id/estimate')
+  @Needs('model.view')
+  async estimate(
+    @Param('id') id: string,
+    @Query('inputTokens', { schema: z.coerce.number().int().nonnegative() }) input: number,
+    @Query('outputTokens', { schema: z.coerce.number().int().nonnegative() }) output: number,
+  ) {
+    const { inputPricePerMillion: a, outputPricePerMillion: b } = (await this.read(id))
+      .currentVersion.content;
+    if ((input && a === null) || (output && b === null)) return { estimate: 'unknown' };
+    return { estimate: ((a ?? 0) * input + (b ?? 0) * output) / 1_000_000 };
+  }
+
+  @Post(':id/disable')
+  @Needs('model.manage')
+  async disable(@Param('id') id: string) {
+    return this.database.$transaction(async (tx) => {
+      const model = await lockedModel(tx, id);
+      if (model.state === 'retired')
+        throw new ConflictException('A retired model is already unavailable.');
+      await tx.modelEntry.update({ where: { id }, data: { state: 'disabled' } });
+      const configs = await tx.config.findMany({
+        where: { versions: { some: { modelEntryId: id } } },
+        select: { name: true, id: true, projectId: true },
+      });
+      return { configs };
+    });
   }
 
   @Get(':id/template')
