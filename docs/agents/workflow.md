@@ -16,7 +16,7 @@ The owner set a 24-hour limit for milestones 2 to 8. It changes steps 3 to 5 for
 - Work is cut into chunks of related features, not vertical slices. A backend chunk covers the data, the API and the services, tested at their seams. The frontend chunk that follows it covers its screens and their browser flows. Each chunk is one issue, or takes over existing ones.
 - Backend chunks go first, several at once. A frontend chunk starts when the backend chunks it needs are merged. The features marked Should come after the rest.
 - Codex (gpt-6.3-astra) writes the code and fixes it. One Fable agent reviews each chunk on both axes, Standards and Spec, and reports them separately. A chunk gets one turn of fixes; what is left goes to the testing phase.
-- Development comes first, then testing, and the two do not mix. While chunks are built, an agent runs the tests of the code it changes and a quick check: format, lint, types, build, and that the API starts. Tests that start the whole platform or a browser are written and not run.
+- Development comes first, then testing, and the two do not mix. While chunks are built, tests are written and not run. The one check is format, lint, types and build, once before a merge. This replaces test-first and "`pnpm check` passes", wherever a document or an issue says so, for the rest of this build.
 - Finished chunks merge in batches.
 - The testing phase starts when every chunk is merged. It runs every test, reviews each milestone on the running platform, fixes what is found, and repeats until nothing is found, at most four times.
 
