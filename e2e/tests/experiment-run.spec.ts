@@ -107,7 +107,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await navigation.getByText('Experiments').click();
     const row = page.getByRole('row').filter({ hasText: 'Second model' });
     await expect(row.getByRole('cell')).toHaveText([
-      '—',
+      'Model',
       'Running',
       '—',
       /Engineer$/,
