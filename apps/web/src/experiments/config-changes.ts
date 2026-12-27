@@ -1,16 +1,12 @@
 import { differencesBetween } from '@goblet/api/config-difference';
-import type {
-  ConfigChange,
-  ConfigVersionAnswer,
-  HarnessBuildSummary,
-  ModelEntrySummary,
-} from '@goblet/api/config';
+import type { ConfigChange, ConfigVersionAnswer, HarnessBuildSummary } from '@goblet/api/config';
+import type { ModelAnswer } from '@goblet/api/models';
 
 /** What a config can be made of, beside the versions there are. */
 export interface ConfigParts {
   configVersions: ConfigVersionAnswer[];
   harnessBuilds: HarnessBuildSummary[];
-  modelEntries: ModelEntrySummary[];
+  modelEntries: Pick<ModelAnswer, 'id' | 'name' | 'state'>[];
 }
 
 /** Every config version, with what the unsaved changes put in place of its content. */

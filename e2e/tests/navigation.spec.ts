@@ -11,7 +11,14 @@ test('the sidebar offers each role its screens and marks those still unavailable
     for (const label of ['Evaluation', 'Build', 'Test content', 'Platform']) {
       await expect(nav.getByText(label, { exact: true })).toBeVisible();
     }
-    for (const name of ['Experiments', 'Configs', 'Tasks', 'People']) {
+    for (const name of [
+      'Experiments',
+      'Configs',
+      'Tasks',
+      'Models',
+      'Harness adapters',
+      'People',
+    ]) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
     for (const label of [
@@ -20,8 +27,6 @@ test('the sidebar offers each role its screens and marks those still unavailable
       'Agent profiles',
       'Chat and API',
       'Rubrics',
-      'Models',
-      'Harness adapters',
     ]) {
       await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
     }
@@ -107,5 +112,10 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
   await expect(nav.getByText('Change history')).toBeVisible();
   for (const label of ['Dashboard', 'Experiments', 'Configs', 'Agent profiles', 'Platform']) {
     await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
+  }
+
+  for (const path of ['/models', '/models/hidden', '/adapters']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: 'Permission required' })).toBeVisible();
   }
 });
