@@ -117,6 +117,12 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'status.view' } },
     },
     {
+      path: '/projects/:projectId/profiles',
+      component: () => import('./profiles/ProfilesPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'config.view' } },
+    },
+    {
       path: '/projects/:projectId/configs',
       component: () => import('./configs/ConfigsPage.vue'),
       props: true,
