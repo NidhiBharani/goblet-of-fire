@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LoadingState from '../ui/LoadingState.vue';
+import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import { trialSchema } from '@goblet/api/trial';
 import { parseTraceEvent } from '@goblet/contracts';
@@ -57,7 +58,9 @@ const figures = computed(() => {
   <LoadingState v-else-if="!trial" />
   <template v-if="trial">
     <PageHead :title="`Trial ${trial.index}`">
-      <template #breadcrumb>
+      <template #actions
+        ><ShareDialog :key="trialId" :project-id="projectId" type="trial" :id="trialId" /></template
+      ><template #breadcrumb>
         <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> /
         <RouterLink
           :to="{ name: 'task', params: { projectId, versionId: trial.task.versionId } }"

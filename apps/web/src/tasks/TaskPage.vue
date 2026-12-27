@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import LoadingState from '../ui/LoadingState.vue';
+import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
 import { measureNames, taskVersionSchema } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
+import { holds, useSession } from '../access/session';
+const session = useSession();
 import StartTrial from '../trials/StartTrial.vue';
 import { checkTypeNames } from './check-types';
 import NetworkPolicyCard from './NetworkPolicyCard.vue';
@@ -29,7 +32,14 @@ const { data: task, failure } = useAnswer(
       <span class="muted">Version {{ task.number }}. {{ task.note }}.</span>
 
       <template #actions
-        ><StartTrial :project-id="projectId" :task-version-id="versionId" /></template
+        ><ShareDialog
+          :key="versionId"
+          :project-id="projectId"
+          type="task"
+          :id="versionId" /><StartTrial
+          v-if="holds(session, 'experiment.run', projectId)"
+          :project-id="projectId"
+          :task-version-id="versionId" /></template
     ></PageHead>
     <div class="columns">
       <div class="column">

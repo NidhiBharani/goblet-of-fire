@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { reasonOf } from '../api/call-api';
 import AuthLayout from './AuthLayout.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -54,6 +54,10 @@ async function submit(): Promise<void> {
       </div>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <button class="button primary" type="submit" :disabled="busy">Sign in</button>
+      <div class="page-actions">
+        <RouterLink class="link" to="/forgot-password">Forgot password</RouterLink
+        ><RouterLink class="link" to="/sign-up">Request access</RouterLink>
+      </div>
     </form>
     <template #after><ExampleResult /></template>
   </AuthLayout>

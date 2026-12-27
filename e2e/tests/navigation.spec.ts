@@ -11,7 +11,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     for (const label of ['Evaluation', 'Build', 'Test content', 'Platform']) {
       await expect(nav.getByText(label, { exact: true })).toBeVisible();
     }
-    for (const name of ['Experiments', 'Configs', 'Tasks']) {
+    for (const name of ['Experiments', 'Configs', 'Tasks', 'People']) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
     for (const label of [
@@ -25,11 +25,10 @@ test('the sidebar offers each role its screens and marks those still unavailable
     ]) {
       await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
     }
-    for (const label of ['Reviews', 'People', 'Project settings', 'Setup']) {
+    for (const label of ['Reviews', 'Project settings', 'Setup']) {
       const item = nav.getByText(label, { exact: true });
       if (role === 'engineer') await expect(item).toHaveCount(0);
-      else if (label === 'Reviews' || label === 'People')
-        await expect(item).toHaveAttribute('aria-disabled', 'true');
+      else if (label === 'Reviews') await expect(item).toHaveAttribute('aria-disabled', 'true');
       else await expect(nav.getByRole('link', { name: label })).toBeVisible();
     }
     await page.getByRole('button', { name: 'Sign out' }).click();
