@@ -39,12 +39,13 @@ const groups = computed(() =>
                   (grants) => grants?.[permission] === 'not-own',
                 ))),
         )
-        .map(({ to, inProject, ...item }) => ({
+        .map(({ to, inProject, covers, ...item }) => ({
           ...item,
           label:
             item.permission === 'limits.configure' && !holds(session.value, 'limits.configure')
               ? 'Archive and cleanup'
               : item.label,
+          covers: covers && inProject ? `/projects/${project.value?.id ?? ''}${covers}` : covers,
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
@@ -125,7 +126,9 @@ async function leave(): Promise<void> {
               v-if="item.to"
               class="item"
               :to="item.to"
-              :aria-current="isOpen(item.to) ? 'page' : undefined"
+              :aria-current="
+                isOpen(item.to) || (item.covers && isOpen(item.covers)) ? 'page' : undefined
+              "
             >
               <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
               {{ item.label }}
@@ -433,6 +436,21 @@ main {
 
   main {
     padding: 14px 16px 24px;
+  }
+}
+
+@media print {
+  .shell {
+    display: block;
+  }
+
+  aside,
+  .skip {
+    display: none;
+  }
+
+  main {
+    padding: 0;
   }
 }
 </style>

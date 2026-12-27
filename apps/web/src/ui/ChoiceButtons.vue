@@ -5,12 +5,14 @@ import { Check } from '@lucide/vue';
 defineProps<{
   choices: { value: Value; name: string }[];
   chosen: Value | undefined;
+  /** Names the choice, where nothing around it does. */
+  label?: string;
 }>();
 const emit = defineEmits<{ choose: [value: Value] }>();
 </script>
 
 <template>
-  <div class="choices">
+  <div class="choices" :role="label ? 'group' : undefined" :aria-label="label">
     <button
       v-for="{ value, name } in choices"
       :key="value"
@@ -28,6 +30,7 @@ const emit = defineEmits<{ choose: [value: Value] }>();
 .choices {
   display: inline-flex;
   flex-wrap: wrap;
+  width: fit-content;
   gap: 2px;
   padding: 2px;
   border-radius: 6px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import type { TrialAnswer } from '@goblet/api/trial';
 import { computed } from 'vue';
@@ -28,38 +29,31 @@ const rows = computed(() => {
 </script>
 
 <template>
-  <section class="card stack" aria-labelledby="model-calls">
-    <h2 id="model-calls">Model calls</h2>
+  <AppCard title="Model calls">
     <DataTable>
       <thead>
         <tr>
           <td></td>
-          <th scope="col">Calls</th>
-          <th scope="col">Tokens in</th>
-          <th scope="col">Tokens out</th>
-          <th scope="col">Cost</th>
+          <th scope="col" class="number">Calls</th>
+          <th scope="col" class="number">Tokens in</th>
+          <th scope="col" class="number">Tokens out</th>
+          <th scope="col" class="number">Cost</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="{ name, figures } in rows" :key="name">
           <th scope="row">{{ name }}</th>
-          <td v-for="(figure, index) in figures" :key="index">{{ figure }}</td>
+          <td v-for="(figure, index) in figures" :key="index" class="number">{{ figure }}</td>
         </tr>
       </tbody>
     </DataTable>
-  </section>
+  </AppCard>
 </template>
 
 <style scoped>
-th,
-td {
-  padding-left: 8px;
-  padding-right: 0;
-  text-align: right;
-}
-
-th:first-child {
-  text-align: left;
+/* Five columns in a narrow card. */
+.number {
+  padding-left: 0;
 }
 
 thead td {

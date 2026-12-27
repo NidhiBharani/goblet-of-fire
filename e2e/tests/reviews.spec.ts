@@ -168,7 +168,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(row.getByRole('cell').nth(2)).not.toBeEmpty();
     await row.getByRole('link').click();
     await expect(page.getByText('4 decisions remaining')).toBeVisible();
-    await expect(page.getByText('“Give 42” · Prompt 1')).toBeVisible();
+    await expect(page.getByText('Prompt: “Give 42”')).toBeVisible();
     for (const name of ['Prompt', 'Reference solution', 'Graders', 'Validation'])
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
     const others = page.getByRole('region', { name: 'Other assigned reviews' });
@@ -187,7 +187,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     const next = await send(task, 'review-problem', first.versionId, 'Use the new total');
     await page.goto(next.url);
     await expect(
-      page.getByText(/Changes in version 2, submitted by .+ · AI \+ human/),
+      page.getByText(/Changes submitted by .+ Review mode: AI \+ human\./),
     ).toBeVisible();
     const changes = page.getByRole('region', { name: 'Changes', exact: true });
     await expect(changes).toContainText('Check the total');
@@ -199,9 +199,9 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await expect(button(page, 'Confirm decline')).toBeDisabled();
     await page.getByLabel('Reason for declining').fill('Away');
     await button(page, 'Confirm decline').click();
-    await expect(page.getByText(/Declined · Away/)).toBeVisible();
+    await expect(page.getByText(/Declined\. Away/)).toBeVisible();
     await page.goto(human.url);
-    await expect(page.getByText(/Human only · Submitted by .+/)).toBeVisible();
+    await expect(page.getByText(/Submitted by .+ Review mode: human only\./)).toBeVisible();
 
     await expect(page.getByText('AI has not looked at this task.')).toBeVisible();
     await page
@@ -226,7 +226,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await page.getByLabel('Suggested text').fill('Check the dollar total');
     await button(page, 'Save issue').click();
     await button(page, 'Return with 2 changes').click();
-    await expect(page.getByText('changes requested', { exact: true })).toBeVisible();
+    await expect(page.getByText('Changes requested', { exact: true })).toBeVisible();
     await admin.goto(human.url);
     await expect(admin.getByText('2 changes requested')).toBeVisible();
     await expect(admin.getByText('Version 1, reviewed by Reviewer')).toBeVisible();
@@ -249,9 +249,10 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await admin.getByLabel('Suggested text for version 2').last().fill('Check the total in USD');
 
     await button(admin, 'Submit version 2').click();
-    await expect(admin.getByText('Give 42 USD', { exact: true })).toBeVisible({ timeout: 90000 });
-    await expect(admin.getByText('Check the total in USD', { exact: true })).toBeVisible();
-    await expect(admin.getByText(/Version 2 · Human only/)).toBeVisible();
+    const submitted = admin.getByRole('region', { name: 'Changes', exact: true });
+    await expect(submitted).toContainText('Give 42 USD', { timeout: 90000 });
+    await expect(submitted).toContainText('Check the total in USD');
+    await expect(admin.getByText(/Review mode: human only\./)).toBeVisible();
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
       'judge-total',
@@ -266,8 +267,8 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
       'Weight',
       'Source',
     ]);
-    await rubricTable.getByText('1. Exact sum', { exact: false }).click();
-    await expect(rubricTable.getByText('Pass · 42')).toBeVisible();
+    await rubricTable.getByText('Examples').click();
+    await expect(rubricTable.getByText('Pass: 42')).toBeVisible();
     await expect(page.getByText('Marked both ways', { exact: true })).toBeVisible();
     await expect(page.getByText('Unlinked criterion')).toBeVisible();
     await expect(page.getByText(/No grader scores “show the date”/)).toBeVisible();
@@ -321,7 +322,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   const failed = await send(await create('REVIEW-RETRY', 'ai_only'), 'review-retry');
   await page.goto(failed.url);
   await button(page, 'Retry AI review').click();
-  await expect(page.getByText(/Version 1 accepted · checked by AI/)).toBeVisible();
+  await expect(page.getByText(/Version 1 accepted, checked by AI/)).toBeVisible();
   const fix = await send(await create('REVIEW-APPLY', 'ai_only'), 'review-problem');
   await page.goto(fix.url);
   await expect(page.getByText('1 issue found', { exact: true })).toBeVisible();
@@ -330,9 +331,9 @@ test('admin author selects policy, retries AI and either revises a draft or reco
     'Target',
   ]);
   await page.getByRole('link', { name: 'Change review mode' }).click();
-  await expect(page.getByRole('radio', { name: 'AI only', exact: true })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'AI only', exact: true })).toBeFocused();
   await page.goBack();
-  await expect(page.getByText(/qwen4-max · .* seconds · \$0.01/)).toBeVisible();
+  await expect(page.getByText(/qwen4-max, .+, \$0\.010/)).toBeVisible();
   await button(page, 'Apply change').click();
   await expect(page.getByText('Applied to the private draft.')).toBeVisible();
   await page.reload();
@@ -342,7 +343,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(page.getByText('Give 42 dollars [canned-model: review-problem]')).toBeVisible({
     timeout: 90000,
   });
-  await expect(page.getByText(/Version 2 · AI only/)).toBeVisible();
+  await expect(page.getByText(/Review mode: AI only\./)).toBeVisible();
   const manual = await send(await create('REVIEW-MANUAL', 'ai_only'), 'review-clear');
   await page.goto(manual.url);
   await expect(page.getByText('Unlinked grader')).toBeVisible();
@@ -353,7 +354,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.goto(manual.url);
   await button(page, 'Submit version 2').click();
-  await expect(page.getByText(/Version 2 accepted · checked by AI/)).toBeVisible({
+  await expect(page.getByText(/Version 2 accepted, checked by AI/)).toBeVisible({
     timeout: 90000,
   });
   const dismiss = await send(await create('REVIEW-DISMISS', 'ai_only'), 'review-problem');
@@ -364,11 +365,11 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await page.getByLabel('Reason for dismissal').fill('No currency requested');
   await button(page, 'Dismiss and accept').click();
   const label = 'checked by AI, 1 issue dismissed by the author';
-  await expect(page.getByText('Version 1 accepted · ' + label, { exact: false })).toBeVisible();
+  await expect(page.getByText('Version 1 accepted, ' + label, { exact: false })).toBeVisible();
   await page.goto(base + '/tasks');
   const row = page.getByRole('row').filter({ hasText: 'REVIEW-DISMISS' });
-  await expect(row).toContainText(label);
-  await expect(row).toContainText('Specify units · No currency requested');
+  await expect(row).toContainText(label, { ignoreCase: true });
+  await expect(row).toContainText('Specify units: No currency requested');
   await page.goto(base + '/tasks/' + dismiss.versionId);
   await expect(page.getByRole('link', { name: label })).toBeVisible();
   await expect(button(page, 'Send for review')).toHaveCount(0);
@@ -378,5 +379,5 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await button(page, 'Start trial').click();
   await expect(page.getByRole('heading', { name: /Trial \d+/ })).toBeVisible();
   await expect(page.getByRole('link', { name: label })).toBeVisible();
-  await expect(page.getByText('Specify units · No currency requested')).toBeVisible();
+  await expect(page.getByText('Specify units: No currency requested')).toBeVisible();
 });

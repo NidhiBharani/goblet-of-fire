@@ -16,13 +16,15 @@ import { RouterLink, useRoute } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
-import StateBadge from '../ui/StateBadge.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import { plainWords } from '../ui/words';
+import ResultBadge from './ResultBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
 import CallTotals from './CallTotals.vue';
 import CheckResults from './CheckResults.vue';
 import { measureTime, showCost, showCount, showDuration } from './trace-figures';
-import { trialResults, trialStates } from './trial-results';
 import TrialTermsCard from './TrialTermsCard.vue';
 import TrialTimeline from './TrialTimeline.vue';
 
@@ -57,6 +59,15 @@ const shown = computed(() => {
   const attempts = trial.value?.attempts ?? [];
   return attempts.find(({ number }) => number === chosen.value) ?? attempts.at(-1);
 });
+const changedFiles = computed(() => {
+  const output = shown.value?.output;
+  if (!output || trial.value?.leftOut.some(({ what }) => what === 'changed_files'))
+    return undefined;
+  return [
+    ...output.changedFiles.map(({ path }) => ({ path, removed: false })),
+    ...output.removedFiles.map((path) => ({ path, removed: true })),
+  ];
+});
 const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTraceEvent(event)));
 const figures = computed(() => {
   if (!shown.value) return '';
@@ -82,107 +93,70 @@ const figures = computed(() => {
         ><ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" /></template
       ><template #breadcrumb>
         <template v-if="trial.run"
-          ><RouterLink
+          ><RouterLink :to="`/projects/${projectId}/experiments`">Experiments</RouterLink> /
+          <RouterLink
             :to="{
               name: 'experiment-results',
               params: { projectId, experimentId: trial.run.experiment.id },
               query: { ...$route.query, scoreVersion: undefined, scoring: undefined },
             }"
-            >{{ trial.run.experiment.name }} results</RouterLink
+            >{{ trial.run.experiment.name }}</RouterLink
           >
-          /
         </template>
-        <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> /
+        <RouterLink v-else :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> /
         <RouterLink
           :to="{ name: 'task', params: { projectId, versionId: trial.task.versionId } }"
           >{{ trial.task.name }}</RouterLink
         >
-        / Trial {{ trial.index }}
       </template>
 
       <template #state
-        ><span role="status">
-          <StateBadge :tone="trialStates[trial.state].tone">{{
-            trialStates[trial.state].label
-          }}</StateBadge>
-        </span></template
-      >
-      <span
-        >{{ trial.task.name }} · {{ trial.config.name }} · Memory
-        {{ trial.settings.memoryMode.replaceAll('_', ' ') }}. {{ trial.memoryUnavailable }}</span
-      >
-      <span v-if="trace.length > 0" class="muted">
-        <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
-        >{{ figures }}.
+        ><span role="status"><ResultBadge :result="trial.result" :state="trial.state" /></span
+      ></template>
+      <span class="muted">
+        {{ trial.config.name }}, memory {{ plainWords(trial.settings.memoryMode) }}.
+        <template v-if="trial.memoryUnavailable">{{ trial.memoryUnavailable }} </template>
+        <template v-if="trace.length > 0"
+          ><template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
+          >{{ figures }}.</template
+        >
       </span>
     </PageHead>
-    <ReviewLabel :review="trial.review" :project-id="projectId" />
-    <div v-if="trial.run" class="card page-actions">
-      <b
-        >{{ route.query.scoring === 'recorded' ? 'Recorded result' : 'Trial result' }} · Score
-        version {{ trial.scoreVersion ?? 1 }}</b
+    <AppNote v-if="selection">
+      {{ route.query.scoring === 'recorded' ? 'Recorded result' : 'Trial result' }}, score version
+      {{ trial.scoreVersion ?? 1 }}. The current result can differ.
+      <template #actions
+        ><RouterLink
+          class="link"
+          :to="{ query: { ...route.query, scoreVersion: undefined, scoring: undefined } }"
+          >Open current trial</RouterLink
+        ></template
       >
-      <RouterLink
-        v-if="trial.scoredTaskVersionId"
-        class="link"
-        :to="{ name: 'task', params: { projectId, versionId: trial.scoredTaskVersionId } }"
-        >Task used for scoring</RouterLink
+    </AppNote>
+    <AppNote v-if="trial.crossCheckId">
+      Cross-check trial. Counts in no verdict.
+      <template v-if="typeof $route.query.original === 'string'" #actions
+        ><RouterLink
+          class="link"
+          :to="{
+            name: 'cross-check',
+            params: { projectId, trialId: $route.query.original, crossCheckId: trial.crossCheckId },
+            query: { ...$route.query, original: undefined },
+          }"
+          >Cross-check grid</RouterLink
+        ></template
       >
-      <RouterLink
-        v-if="selection"
-        class="link"
-        :to="{ query: { ...route.query, scoreVersion: undefined, scoring: undefined } }"
-        >Open current trial</RouterLink
-      >
-    </div>
-    <p v-if="trial.crossCheckId" class="card">
-      Cross-check trial · Counts in no verdict.
-      <RouterLink
-        v-if="typeof $route.query.original === 'string' && trial.crossCheckId"
-        class="link"
-        :to="{
-          name: 'cross-check',
-          params: { projectId, trialId: $route.query.original, crossCheckId: trial.crossCheckId },
-          query: { ...$route.query, original: undefined },
-        }"
-        >Cross-check grid</RouterLink
-      >
-    </p>
-    <p v-for="item in trial.leftOut" :key="item.what" class="card">
+    </AppNote>
+    <AppNote v-for="item in trial.leftOut" :key="item.what">
       {{ item.what === 'changed_files' ? 'Changed files' : 'Tool output' }} left out by
-      {{ nameOfSetting(item.setting) }} ({{ item.value.replaceAll('_', ' ') }}).
-    </p>
-    <section v-if="trial.result !== null" class="card outcome" aria-label="Outcome">
-      <StateBadge :tone="trialResults[trial.result].tone">{{
-        trialResults[trial.result].label
-      }}</StateBadge>
-      <span v-if="trial.attempts.at(-1)?.reason">{{ trial.attempts.at(-1)?.reason }}</span>
-    </section>
-    <div class="columns">
-      <div class="column">
-        <AttemptList
-          v-if="shown && trial.attempts.length > 1"
-          :shown="shown.number"
-          :attempts="trial.attempts"
-          @update:shown="chosen = $event"
-        />
-        <TrialTimeline
-          :key="trialId + '-' + String(shown?.number)"
-          :cut-off-after="shown?.cutOffAfter ?? null"
-          :steps="shown?.steps"
-          :trace="trace"
-          :attempt-ended="shown !== undefined && shown.state !== 'running'"
-        />
-        <section v-if="shown?.output?.finalAnswer" class="card stack">
-          <h2>Final answer</h2>
-          <LongText :text="shown.output.finalAnswer" />
-        </section>
-      </div>
-      <div class="column">
+      {{ nameOfSetting(item.setting) }} ({{ plainWords(item.value) }}).
+    </AppNote>
+    <div class="trial">
+      <!-- The verdict on the trial comes first where there is one column. -->
+      <div class="column result">
         <CheckResults :project-id :trial="trial" />
-        <section v-if="trial.category" class="card stack" aria-label="Failure category">
-          <h2>Failure category</h2>
-          <span v-if="selection || trial.demo">{{ categoryNames[trial.category] }}</span>
+        <AppCard v-if="trial.category" title="Failure category">
+          <p v-if="selection || trial.demo">{{ categoryNames[trial.category] }}</p>
           <FailureCategory
             v-else
             :key="trialId"
@@ -192,7 +166,7 @@ const figures = computed(() => {
             :suggestion="trial.suggestion"
             @saved="readAgain"
           />
-        </section>
+        </AppCard>
         <DiagnosisCard
           v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
           :snapshot="!!selection || !!trial.demo"
@@ -201,27 +175,35 @@ const figures = computed(() => {
           :project-id="projectId"
           @saved="readAgain"
         />
-        <section
-          v-if="shown?.output && !trial.leftOut.some((item) => item.what === 'changed_files')"
-          class="card stack"
-        >
-          <h2>Changed files</h2>
-          <p
-            v-if="!shown.output.changedFiles.length && !shown.output.removedFiles.length"
-            class="muted"
-          >
-            No changes
+      </div>
+      <div class="column course">
+        <AttemptList
+          v-if="shown && trial.attempts.length > 1"
+          :shown="shown.number"
+          :attempts="trial.attempts"
+          @update:shown="chosen = $event"
+        />
+        <AppCard v-if="shown?.output?.finalAnswer" title="Final answer">
+          <LongText :text="shown.output.finalAnswer" />
+        </AppCard>
+        <TrialTimeline
+          :key="trialId + '-' + String(shown?.number)"
+          :cut-off-after="shown?.cutOffAfter ?? null"
+          :steps="shown?.steps"
+          :trace="trace"
+          :attempt-ended="shown !== undefined && shown.state !== 'running'"
+        />
+      </div>
+      <div class="column">
+        <AppCard v-if="changedFiles" title="Changed files">
+          <p v-if="!changedFiles.length" class="muted">No changes</p>
+          <p v-for="{ path, removed } in changedFiles" :key="path" class="path">
+            <span class="mono">{{ path }}</span>
+            <span v-if="removed" class="muted"> removed</span>
           </p>
-          <p v-for="file in shown.output.changedFiles" :key="file.path" class="mono">
-            {{ file.path }}
-          </p>
-          <p v-for="path in shown.output.removedFiles" :key="path" class="mono">
-            {{ path }} · Removed
-          </p>
-        </section>
+        </AppCard>
         <CallTotals :trial="trial" />
-        <section class="card stack" aria-labelledby="versions">
-          <h2 id="versions">Versions</h2>
+        <AppCard title="Versions">
           <dl class="values">
             <template v-if="trial.run">
               <dt>Experiment</dt>
@@ -254,8 +236,31 @@ const figures = computed(() => {
                 {{ trial.task.name }}, version {{ trial.task.number }}
               </RouterLink>
             </dd>
+            <dt>Task review</dt>
+            <dd><ReviewLabel :review="trial.review" :project-id="projectId" /></dd>
+            <template v-if="trial.run">
+              <dt>Scoring</dt>
+              <dd>
+                Score version {{ trial.scoreVersion ?? 1
+                }}<template v-if="trial.scoredTaskVersionId"
+                  >,
+                  <RouterLink
+                    class="link"
+                    :to="{
+                      name: 'task',
+                      params: { projectId, versionId: trial.scoredTaskVersionId },
+                    }"
+                    >task used for scoring</RouterLink
+                  ></template
+                >
+              </dd>
+            </template>
+            <template v-if="trial.realModel">
+              <dt>Judge</dt>
+              <dd>{{ trial.realModel }}</dd>
+            </template>
           </dl>
-        </section>
+        </AppCard>
         <TrialTermsCard v-if="trial.terms" :terms="trial.terms" />
         <NetworkPolicyCard
           v-if="trial.networkPolicy"
@@ -273,15 +278,33 @@ const figures = computed(() => {
 </template>
 
 <style scoped>
-.outcome {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
+/* What the trial did on the left, and its result and its details under each other on the right. */
+.trial {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: 14px;
 }
 
-/* A long result keeps to a narrow screen. */
-.outcome :deep(.badge) {
-  white-space: normal;
+.course {
+  grid-row: 1 / 3;
+  grid-column: 1;
+}
+
+.result {
+  grid-column: 2;
+}
+
+.path {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .trial {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
 }
 </style>

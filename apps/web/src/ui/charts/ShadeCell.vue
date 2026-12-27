@@ -7,6 +7,8 @@ const props = defineProps<{
   /** From 0 to 1, or undefined where there is no figure. */
   share: number | undefined;
   colour: string;
+  /** One line high, for a long grid. */
+  thin?: boolean;
 }>();
 // Never so dark that the text on it is hard to read.
 const background = computed(() =>
@@ -15,7 +17,7 @@ const background = computed(() =>
 </script>
 
 <template>
-  <div :style="{ background }"><slot /></div>
+  <div :class="{ thin }" :style="{ background }"><slot /></div>
 </template>
 
 <style scoped>
@@ -24,5 +26,9 @@ div {
   padding: 5px 8px;
   border-radius: 4px;
   line-height: 1.4;
+}
+
+.thin {
+  min-height: 28px;
 }
 </style>

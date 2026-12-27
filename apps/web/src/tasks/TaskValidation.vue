@@ -1,16 +1,25 @@
 <script setup lang="ts">
-import CodeBlock from '../ui/CodeBlock.vue';
-import AppCard from '../ui/AppCard.vue';
-import { validationSchema, type TaskVersionAnswer } from '@goblet/api/task';
-import { z } from 'zod';
+import {
+  validationSchema,
+  type TaskValidationAnswer,
+  type TaskVersionAnswer,
+} from '@goblet/api/task';
 import { computed } from 'vue';
+import { z } from 'zod';
+import { holds, useSession } from '../access/session';
+import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
-import { callApi } from '../api/call-api';
-import { useSession, holds } from '../access/session';
-import ErrorNote from '../ui/ErrorNote.vue';
+import AppCard from '../ui/AppCard.vue';
+import CodeBlock from '../ui/CodeBlock.vue';
 import DataTable from '../ui/DataTable.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import StateLine from '../ui/StateLine.vue';
 import RubricMarks from './RubricMarks.vue';
+import { workState } from './states';
+import StateTag from './StateTag.vue';
+import { validationName, validationResult } from './validation';
+
 const props = defineProps<{ projectId: string; task: TaskVersionAnswer }>();
 const emit = defineEmits<{ ready: [] }>();
 const session = useSession();
@@ -34,12 +43,15 @@ function act(action: 'ready' | 'validation') {
     else await readAgain();
   });
 }
+type Line = NonNullable<TaskValidationAnswer['checks'][number]['grade']>['checks'][number];
+const toneOf = ({ outcome }: Line) =>
+  outcome === 'passed' ? 'good' : outcome === 'failed' ? 'bad' : 'warn';
 </script>
 <template>
-  <AppCard :title="'Validation · ' + (validation?.state ?? 'Not run')"
-    ><template #aside>
+  <AppCard title="Validation"
+    ><template #title>Validation <StateTag :state="workState(validation?.state)" /></template>
+    <template v-if="edit" #aside>
       <button
-        v-if="edit"
         class="button"
         :disabled="busy || pending(validation?.state)"
         @click="act('validation')"
@@ -48,39 +60,44 @@ function act(action: 'ready' | 'validation') {
       </button>
     </template>
     <ErrorNote v-if="failure || readFailure">{{ failure || readFailure }}</ErrorNote>
+    <p v-if="validation === null" class="muted">
+      Checks that the reference solution passes and an untouched workspace fails.
+    </p>
     <DataTable v-if="validation?.checks.length">
       <thead>
         <tr>
-          <th>Check</th>
-          <th>Result</th>
-          <th>Detail</th>
+          <th scope="col">Check</th>
+          <th scope="col">Result</th>
+          <th scope="col">Detail</th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="c in validation.checks" :key="c.name">
-          <th>{{ c.name.replaceAll('_', ' ') }}</th>
-          <td>{{ c.outcome.replaceAll('_', ' ') }}</td>
+          <th scope="row">{{ validationName(c.name) }}</th>
+          <td><StateTag :state="validationResult(c)" /></td>
           <td>
-            {{ c.detail }}
-            <p v-if="c.judgeCalibrated === false">Judge not calibrated</p>
+            <p v-if="c.outcome !== 'passed' || !c.grade">{{ c.detail }}</p>
+            <p v-if="c.judgeCalibrated === false" class="muted">The judge is not calibrated.</p>
             <details v-if="c.grade">
-              <summary>Grader output · {{ c.grade.score }} of 100</summary>
-              <p v-for="check in c.grade.checks" :key="check.name">
-                {{ check.name }} · {{ check.outcome }} · {{ check.message }} · Expected
-                {{ check.expected }} · Found {{ check.found ?? 'nothing' }}
-              </p>
-              <div v-for="test in c.grade.test_runs" :key="test.name">
-                {{ test.name }} · {{ test.passed }} passed · {{ test.failed }} failed<CodeBlock
-                  :text="test.output"
-                  :label="test.name"
-                  wrap
+              <summary>Score {{ c.grade.score }} of 100</summary>
+              <div class="stack grade">
+                <StateLine v-for="check in c.grade.checks" :key="check.name" :tone="toneOf(check)"
+                  ><b>{{ check.name }}</b
+                  >. {{ check.message }}
+                  <span class="muted"
+                    >Expected {{ check.expected }}. Found {{ check.found ?? 'nothing' }}.</span
+                  ></StateLine
+                >
+                <div v-for="test in c.grade.test_runs" :key="test.name">
+                  <p>{{ test.name }}, {{ test.passed }} passed, {{ test.failed }} failed</p>
+                  <CodeBlock :text="test.output" :label="test.name" wrap />
+                </div>
+                <RubricMarks
+                  v-if="c.grade.rubric_result"
+                  :result="c.grade.rubric_result"
+                  :criteria="task.criteria"
                 />
               </div>
-              <RubricMarks
-                v-if="c.grade.rubric_result"
-                :result="c.grade.rubric_result"
-                :criteria="task.criteria"
-              />
             </details>
           </td>
         </tr></tbody
@@ -95,3 +112,15 @@ function act(action: 'ready' | 'validation') {
     </button>
   </AppCard>
 </template>
+
+<style scoped>
+th,
+td {
+  vertical-align: top;
+}
+
+.grade {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+</style>

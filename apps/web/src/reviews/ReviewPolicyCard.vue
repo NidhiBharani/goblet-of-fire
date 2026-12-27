@@ -7,6 +7,7 @@ import { useAction } from '../api/use-action';
 import { callApi } from '../api/call-api';
 import { modes } from '../tasks/modes';
 import AppCard from '../ui/AppCard.vue';
+import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormRow from '../ui/FormRow.vue';
 const props = defineProps<{ projectId: string }>();
@@ -35,9 +36,7 @@ function save() {
 </script>
 <template>
   <AppCard title="Review">
-    <ErrorNote v-if="readError || failure || modelError">{{
-      readError || failure || modelError
-    }}</ErrorNote>
+    <ErrorNote v-if="readError || modelError">{{ readError || modelError }}</ErrorNote>
     <template v-if="policy">
       <FormRow v-slot="{ labelledBy }" label="Starting mode"
         ><select v-model="policy.startingMode" :aria-labelledby="labelledBy" class="input">
@@ -57,9 +56,9 @@ function save() {
         }}</RouterLink></FormRow
       >
       <div class="page-actions">
-        <button class="button" :disabled="busy" @click="save">Save review settings</button
-        ><span role="status">{{ notice }}</span>
+        <button class="button" :disabled="busy" @click="save">Save review settings</button>
       </div>
+      <ActionNote :failure :notice />
     </template>
   </AppCard>
 </template>

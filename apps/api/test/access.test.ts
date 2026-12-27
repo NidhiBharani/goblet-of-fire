@@ -1782,13 +1782,14 @@ test('archive is reversible for each item and a dependent trial protects its ver
     expect(await list()).toBe(true);
     expect((await engineer.call('DELETE', url)).status).toBe(403);
   }
+  const trialName: unknown = expect.stringMatching(/, trial \d+ · /);
   expect(await admin.call('DELETE', items + 'task/' + p.taskId)).toMatchObject({
     status: 409,
     body: {
       dependents: containsRow({
         kind: 'trial',
         id: p.trialId,
-        name: expect.stringMatching(/, trial \d+ · /) as unknown,
+        name: trialName,
         openAt: base.slice(4) + 'trials/' + p.trialId,
       }),
     },

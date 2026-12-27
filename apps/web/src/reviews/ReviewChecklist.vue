@@ -2,19 +2,37 @@
 import { computed, ref } from 'vue';
 import { checks, type ReviewDetail, type ReviewCheck } from '@goblet/api/reviews';
 import AppCard from '../ui/AppCard.vue';
-import AppNote from '../ui/AppNote.vue';
-import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
+import { counted } from '../ui/words';
 import ErrorNote from '../ui/ErrorNote.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
 import ChangeForm from './ChangeForm.vue';
-import { checkNumber, guidance, requested, titles, type Edit } from './review';
-const props = defineProps<{ review: ReviewDetail; canReview: boolean; busy: boolean }>();
+import ValueChange from '../ui/ValueChange.vue';
+import { showCost, showDuration } from '../trials/trace-figures';
+import {
+  checkNumber,
+  decisions,
+  guidance,
+  reasonFor,
+  requested,
+  sources,
+  titles,
+  type Edit,
+} from './review';
+const props = defineProps<{
+  review: ReviewDetail;
+  canReview: boolean;
+  busy: boolean;
+  /** The changes are worked on beside this list, so it does not repeat them. */
+  revising: boolean;
+}>();
 const emit = defineEmits<{ edit: [edit: Edit] }>();
 const editing = ref('');
 const error = ref('');
 const count = computed(() => requested(props.review).length);
 const left = computed(() => props.review.undecided.length);
 const answer = (key: ReviewCheck) => props.review.answers.find((a) => a.check === key);
+const findings = (key: ReviewCheck) => props.review.findings.filter((f) => f.check === key);
 const choices = (name: string) => [
   { value: 'keep', name },
   { value: 'change', name: 'Request change' },
@@ -30,14 +48,14 @@ function choose(value: string, key: string, path: string) {
 }
 function finish() {
   for (const key of checks) {
-    const item = 'item ' + String(checkNumber(key)) + ' · ' + titles[key];
+    const item = 'item ' + String(checkNumber(key)) + ', ' + titles[key];
     if (!answer(key)) {
       error.value = 'Complete ' + item + ' first.';
       return;
     }
     const missing = props.review.findings.find((f) => f.check === key && !f.decision);
     if (missing) {
-      error.value = 'Decide on ' + item + ' · ' + missing.reason;
+      error.value = 'Decide on ' + item + ': ' + reasonFor(missing, props.review);
       return;
     }
   }
@@ -54,50 +72,40 @@ function close() {
 </script>
 <template>
   <AppCard title="Review checklist">
-    <template #aside
-      ><span v-if="review.ai"
-        >{{ review.ai.model }} · {{ review.ai.durationMs / 1000 }} seconds ·
-        {{ review.ai.costUsd === null ? 'Cost unknown' : '$' + String(review.ai.costUsd) }}</span
-      ></template
+    <template v-if="review.ai" #aside
+      >{{ review.ai.model }}, {{ showDuration(review.ai.durationMs) }},
+      {{ review.ai.costUsd === null ? 'cost unknown' : showCost(review.ai.costUsd) }}</template
     >
-    <AppNote v-if="review.mode === 'human_only'">AI has not looked at this task.</AppNote>
+    <p v-if="review.mode === 'human_only'" class="muted">AI has not looked at this task.</p>
     <ol class="rows" :inert="busy">
       <li v-for="key in checks" :key="key" class="stack" role="group" :aria-label="titles[key]">
         <h3>{{ checkNumber(key) }}. {{ titles[key] }}</h3>
-        <p>{{ review.ai?.answers?.[key] ?? guidance[key] }}</p>
-        <StateBadge v-if="answer(key)?.fromVersion" tone="good"
-          >Approved in version {{ answer(key)?.fromVersion }}</StateBadge
+        <StateLine v-if="answer(key)?.fromVersion" tone="good"
+          >Approved in version {{ answer(key)?.fromVersion }}. This part has not changed.</StateLine
         >
-        <template v-else-if="canReview">
-          <ChoiceButtons
-            :choices="choices('Approve')"
-            :chosen="editing === key ? 'change' : answer(key)?.decision"
-            @choose="choose($event, key, '/answers/' + key)"
-          />
-          <ChangeForm
-            v-if="editing === key"
-            :busy="busy"
-            :check="key"
-            @close="close"
-            @edit="emit('edit', $event)"
-          />
-        </template>
-        <p v-if="answer(key)?.decision === 'change'">{{ answer(key)?.reason }}</p>
+        <StateLine v-else-if="review.ai?.answers && !findings(key).length" tone="good">{{
+          review.ai.answers[key]
+        }}</StateLine>
+        <p v-else class="muted">{{ review.ai?.answers?.[key] ?? guidance[key] }}</p>
         <div
-          v-for="f in review.findings.filter((f) => f.check === key)"
+          v-for="f in findings(key)"
           :key="f.id"
-          class="stack"
+          class="stack finding"
           role="group"
           :aria-label="f.reason"
         >
-          <AppNote :tone="f.decision === 'keep' ? 'neutral' : 'warn'"
-            ><b>{{ f.source === 'ai' ? 'AI' : f.source }}</b> · {{ f.reason }}</AppNote
+          <StateLine
+            :tone="f.decision === 'keep' || f.decision === 'dismiss' ? 'neutral' : 'warn'"
+            :state="sources[f.source]"
+            >{{ reasonFor(f, review) }}</StateLine
           >
-          <p v-if="f.suggestion" class="quoted">
-            Suggested · {{ f.suggestion.old }} → {{ f.suggestion.new || 'Remove' }}
+          <p v-if="f.suggestion && !revising" class="under">
+            <span class="muted">Suggested: </span>
+            <ValueChange :before="f.suggestion.old" :after="f.suggestion.new || null" />
           </p>
           <template v-if="canReview">
             <ChoiceButtons
+              class="under"
               :choices="choices('Keep as is')"
               :chosen="editing === f.id ? 'change' : (f.decision ?? undefined)"
               @choose="choose($event, f.id, '/findings/' + f.id)"
@@ -111,31 +119,71 @@ function close() {
               @edit="emit('edit', $event)"
             />
           </template>
-          <p v-else-if="f.decision">{{ f.decision }} · {{ f.decisionReason ?? f.reason }}</p>
+          <p v-else-if="f.decision" class="under muted">
+            {{ decisions[f.decision]
+            }}{{
+              f.decisionReason && f.decisionReason !== f.reason ? ': ' + f.decisionReason : '.'
+            }}
+          </p>
         </div>
+        <template v-if="canReview && !answer(key)?.fromVersion">
+          <ChoiceButtons
+            :choices="choices('Approve')"
+            :chosen="editing === key ? 'change' : answer(key)?.decision"
+            @choose="choose($event, key, '/answers/' + key)"
+          />
+          <ChangeForm
+            v-if="editing === key"
+            :busy="busy"
+            :check="key"
+            @close="close"
+            @edit="emit('edit', $event)"
+          />
+        </template>
+        <StateLine v-if="answer(key)?.decision === 'change'" tone="warn" state="Change requested">{{
+          answer(key)?.reason
+        }}</StateLine>
       </li>
     </ol>
     <template v-if="canReview">
-      <button class="link" @click="editing = 'add'">Add issue</button>
-      <ChangeForm
-        v-if="editing === 'add'"
-        :busy="busy"
-        @close="close"
-        @edit="emit('edit', $event)"
-      />
-      <ErrorNote v-if="error">{{ error }}</ErrorNote>
-      <div class="split">
-        <span role="status">{{ left }} {{ left === 1 ? 'decision' : 'decisions' }} remaining</span>
-        <button class="button primary" :disabled="busy" @click="finish">
-          {{
-            left
-              ? 'Complete review'
-              : count
-                ? 'Return with ' + count + (count === 1 ? ' change' : ' changes')
-                : 'Accept version ' + review.number
-          }}
-        </button>
-      </div>
+      <button v-if="editing !== 'add'" class="link" @click="editing = 'add'">Add issue</button>
+      <ChangeForm v-else :busy="busy" @close="close" @edit="emit('edit', $event)" />
     </template>
   </AppCard>
+  <AppCard v-if="canReview">
+    <ErrorNote v-if="error">{{ error }}</ErrorNote>
+    <div class="split">
+      <span role="status">{{
+        left ? counted(left, 'decision') + ' remaining' : 'Every item is decided'
+      }}</span>
+      <button class="button primary" :disabled="busy" @click="finish">
+        {{
+          left
+            ? 'Complete review'
+            : count
+              ? 'Return with ' + counted(count, 'change')
+              : 'Accept version ' + review.number
+        }}
+      </button>
+    </div>
+  </AppCard>
 </template>
+
+<style scoped>
+.rows > li {
+  padding: 12px 0;
+}
+
+.rows > li:first-child {
+  padding-top: 0;
+}
+
+.finding {
+  gap: 6px;
+}
+
+/* In line with the words beside the icon. */
+.under {
+  margin-left: 21px;
+}
+</style>
