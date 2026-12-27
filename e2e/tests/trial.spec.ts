@@ -136,7 +136,7 @@ test('a trial shows what its model calls add up to', async ({ page }) => {
   const calls = page.getByRole('region', { name: 'Model calls' });
   await expect(calls.getByRole('row')).toHaveText([
     /^\s*Calls\s*Tokens in\s*Tokens out\s*Cost\s*$/,
-    /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.300\s*$/,
+    /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.30\s*$/,
   ]);
   await expect(page.locator('.page-head')).toContainText('2,130 tokens, $0.30');
 });

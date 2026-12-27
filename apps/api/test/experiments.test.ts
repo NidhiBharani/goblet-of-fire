@@ -656,7 +656,7 @@ test('two configs changed in one save make one version each, after the last of e
 });
 
 test('changes to one config saved at the same moment get a number each', async () => {
-  const change = await changeTo(config('Same again'), { settings: { stepBudget: 9 } });
+  const change = await changeTo(config('Newer build'), { settings: { stepBudget: 9 } });
   const compared = [{ configVersionId: change.configVersionId, label: 'Newer' }];
   const drafts = await Promise.all(
     Array.from({ length: 6 }, (_, index) => newDraft(engineer, `Draft ${String(index)}`)),
