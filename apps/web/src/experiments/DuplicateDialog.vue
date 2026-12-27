@@ -10,7 +10,7 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
-import { harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild } from '../ui/words';
 
 /** What a copy of an experiment would hold, with what has changed since, before it is made. */
 const props = defineProps<{ projectId: string; experimentId: string }>();
@@ -90,7 +90,7 @@ async function duplicate(): Promise<void> {
           <tr v-for="config in preview.configs" :key="config.versionId">
             <th scope="row">{{ config.label ?? 'Baseline' }}</th>
             <td>
-              {{ config.name }}, version {{ config.number }}
+              {{ configVersionName(config) }}
               <p class="muted">{{ harnessBuild(config.harness) }}, {{ config.model }}</p>
               <p v-for="text in config.misfits" :key="text">
                 <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>

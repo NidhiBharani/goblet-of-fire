@@ -38,8 +38,9 @@ const top = (rate: NonNullable<Run['passRate']>) => rate.interval.high ?? 1;
 // The latest runs are what the page is about, so a long history opens at its end.
 const table = useTemplateRef<ComponentPublicInstance>('table');
 onMounted(() => {
-  const box: unknown = table.value?.$el;
-  if (box instanceof HTMLElement) box.scrollLeft = box.scrollWidth;
+  const element: unknown = table.value?.$el;
+  const box = element instanceof HTMLElement ? element.querySelector('.scroll') : null;
+  if (box) box.scrollLeft = box.scrollWidth;
 });
 </script>
 

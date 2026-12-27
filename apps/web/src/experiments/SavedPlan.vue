@@ -7,7 +7,7 @@ import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { counted, inWords } from '../ui/words';
 import CostEstimate from './CostEstimate.vue';
@@ -21,7 +21,7 @@ function sayInspection(value: Plan['inspection'][keyof Plan['inspection']]): str
 }
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
 );
@@ -35,7 +35,9 @@ const configs = computed(() => {
 });
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ExperimentFailure v-if="failure" :project-id :experiment-id :read="!!data" :retry="[retry]">{{
+    failure
+  }}</ExperimentFailure>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <ExperimentHead :project-id="projectId" :experiment="data" />

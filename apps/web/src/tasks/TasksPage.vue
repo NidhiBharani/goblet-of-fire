@@ -35,7 +35,12 @@ const { data: sets, readAgain: reloadSets } = useAnswer(
   () => base.value + '/task-sets',
   taskSetSchema.array(),
 );
-const { data: list, failure, readAgain } = useAnswer(() => base.value + '/tasks', taskListSchema);
+const {
+  data: list,
+  failure,
+  retry,
+  readAgain,
+} = useAnswer(() => base.value + '/tasks', taskListSchema);
 
 const tasks = computed(() =>
   props.rubrics ? list.value?.filter((t) => t.graderTypes.includes('rubric')) : list.value,
@@ -99,7 +104,7 @@ async function imported() {
     </template>
   </PageHead>
   <NewTask v-if="adding" :base @close="adding = false" />
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :what="rubrics ? 'Rubrics' : 'Tasks'" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!tasks" />
   <AgentFilter v-if="tasks?.length" :tasks :agent-id />
   <div class="columns library">

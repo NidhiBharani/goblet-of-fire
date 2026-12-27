@@ -33,7 +33,7 @@ const path = computed(() => {
   if (cursor) params.set('before', cursor);
   return '/activity' + (params.size ? '?' + params.toString() : '');
 });
-const { data, failure } = useAnswer(() => path.value, activityPage);
+const { data, failure, retry } = useAnswer(() => path.value, activityPage);
 </script>
 
 <template>
@@ -69,7 +69,7 @@ const { data, failure } = useAnswer(() => path.value, activityPage);
         ><input v-model="filters.to" type="date" v-bind="field"
       /></FormField>
     </div>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" what="Activity" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <p v-else-if="!data.entries.length" class="muted">No matching activity</p>
     <DataTable v-else :min-width="620" fixed>

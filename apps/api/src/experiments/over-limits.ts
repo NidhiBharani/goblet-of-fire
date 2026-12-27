@@ -38,7 +38,7 @@ export function findOverLimits(
       .flatMap(({ name, number, settings }): OverLimit[] => {
         const reason = reasonOverLimit(limits, 'tokensPerTrial', settings.tokenBudget);
         if (reason === undefined) return [];
-        return [{ setting: null, text: `${name}, version ${String(number)}. ${reason}` }];
+        return [{ setting: null, text: `${name} v${String(number)}. ${reason}` }];
       }),
   ];
 }

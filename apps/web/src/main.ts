@@ -19,6 +19,7 @@ queryClient.getQueryCache().config.onError = (error, query) => {
 };
 
 const app = createApp(App).use(pinia).use(router).use(VueQueryPlugin, { queryClient });
-// Nothing is drawn before it is known who is signed in.
-await router.isReady();
+// Nothing is drawn before it is known who is signed in. When the first page cannot be loaded, the app
+// says so instead.
+await router.isReady().catch(() => undefined);
 app.mount('#app');

@@ -23,6 +23,7 @@ import CodeBlock from '../ui/CodeBlock.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import PageHead from '../ui/PageHead.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
@@ -35,7 +36,7 @@ const props = defineProps<{ id: string }>();
 const path = computed(() => '/model-entries/' + props.id);
 const session = useSession();
 const router = useRouter();
-const { data: model, failure, readAgain } = useAnswer(() => path.value, modelDetailSchema);
+const { data: model, failure, retry, readAgain } = useAnswer(() => path.value, modelDetailSchema);
 const {
   data: versions,
   failure: historyFailure,
@@ -168,7 +169,11 @@ const submits = {
 const actions = { disable, restore, web: draft };
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure && !model" title="Model" :retry
+    ><template #breadcrumb><RouterLink to="/models">Models</RouterLink></template
+    >{{ failure }}</PageFailure
+  >
+  <ErrorNote v-else-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!model" />
   <template v-if="model">
     <PageHead :title="model.name">

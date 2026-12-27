@@ -7,6 +7,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import { configVersionName } from '../ui/words';
 
 /** Starts a trial from a task's page. */
 const props = defineProps<{ projectId: string; taskVersionId: string }>();
@@ -50,7 +51,7 @@ async function start(): Promise<void> {
       <label for="config" class="muted">Config</label>
       <select id="config" v-model="configVersionId">
         <option v-for="config in configs" :key="config.versionId" :value="config.versionId">
-          {{ config.name }}, version {{ config.number }}
+          {{ configVersionName(config) }}
         </option>
       </select>
       <button class="button primary" type="submit" :disabled="busy || !configVersionId">

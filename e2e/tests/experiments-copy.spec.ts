@@ -40,9 +40,9 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await page.getByLabel('Name').fill('Memory pilot');
   await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Second model, version 1');
+  await configs.getByLabel('Config version').selectOption('Second model v1');
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('The second model remembers more.');
   await region(page, 'Agents').getByLabel('Shop assistant').check();
@@ -69,7 +69,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await duplicate.press('Enter');
   const row = (name: string) =>
     dialog.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
-  await expect(row('Baseline')).toContainText('House config, version 1');
+  await expect(row('Baseline')).toContainText('House config v1');
   await expect(row('Tasks')).toContainText('2 main, 0 other');
   await expect(row('Trials per task')).toContainText('4 main, 5 other');
   await expect(row('Hypothesis')).toContainText('Not copied');

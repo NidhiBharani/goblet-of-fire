@@ -7,7 +7,7 @@ import AppCard from '../ui/AppCard.vue';
 import { showDayOf, showMoment } from '../experiments/show-moment';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import FilterPills from '../ui/FilterPills.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
@@ -24,7 +24,7 @@ import VersionComparison from './VersionComparison.vue';
 const props = defineProps<{ projectId: string; versionId: string }>();
 const session = useSession();
 const root = '/projects/' + props.projectId + '/configs/';
-const { data, failure } = useCoverage(props.projectId);
+const { data, failure, retry } = useCoverage(props.projectId);
 const current = computed(() => data.value?.versions.find((v) => v.versionId === props.versionId));
 const versions = computed(
   () => data.value?.versions.filter((v) => v.configId === current.value?.configId) ?? [],
@@ -72,7 +72,10 @@ const first = computed(() => versions.value.at(-1));
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure" title="Config" :retry
+    ><template #breadcrumb><RouterLink :to="root.slice(0, -1)">Configs</RouterLink></template
+    >{{ failure }}</PageFailure
+  >
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!current" title="Version unavailable" />
   <template v-else>

@@ -7,14 +7,18 @@ import { RouterLink, useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import AppNote from '../ui/AppNote.vue';
 import ResultBadge from './ResultBadge.vue';
 import { showCost } from './trace-figures';
 const props = defineProps<{ projectId: string; trialId: string; crossCheckId: string }>();
 const route = useRoute();
-const { data: grid, failure } = useAnswer(
+const {
+  data: grid,
+  failure,
+  retry,
+} = useAnswer(
   () =>
     '/projects/' +
     props.projectId +
@@ -35,7 +39,10 @@ const original = computed(() => ({
 }));
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure" title="Cross-check" :retry
+    ><template #breadcrumb><RouterLink :to="original">Original trial</RouterLink></template
+    >{{ failure }}</PageFailure
+  >
   <LoadingState v-else-if="!grid" />
   <template v-else>
     <PageHead title="Cross-check">
@@ -61,7 +68,7 @@ const original = computed(() => ({
           <tr class="original">
             <th scope="row">
               {{ grid.original.config.name }}
-              <span class="muted">version {{ grid.original.config.number }}</span>
+              <span class="muted">v{{ grid.original.config.number }}</span>
             </th>
             <td class="muted">Original</td>
             <td :colspan="grid.rows[0]?.trials.length">
@@ -72,7 +79,7 @@ const original = computed(() => ({
           </tr>
           <tr v-for="row in grid.rows" :key="row.config.versionId">
             <th scope="row">
-              {{ row.config.name }} <span class="muted">version {{ row.config.number }}</span>
+              {{ row.config.name }} <span class="muted">v{{ row.config.number }}</span>
             </th>
             <td>
               {{ row.differsIn.map((part) => configPartNames[part]).join(', ') || 'No difference' }}

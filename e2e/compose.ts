@@ -51,6 +51,14 @@ export function manifests(): [HarnessManifest, ...HarnessManifest[]] {
   return [first, ...others];
 }
 
+/** What people call a harness: the label its adapter gives itself. */
+export function harnessLabel(name: string): string {
+  const file = resolve(root(), 'python/harnesses', name, 'capabilities.json');
+  const adapter: unknown = JSON.parse(readFileSync(file, 'utf8'));
+  if (adapter && typeof adapter === 'object' && 'label' in adapter) return String(adapter.label);
+  throw new Error(`No label in ${file}`);
+}
+
 /** The runner images the start built, which carry the tag this test run gave them. */
 export function runnerImages(tag: string): string[] {
   // An image's name is whatever its harness's manifest says, with or without a slash.

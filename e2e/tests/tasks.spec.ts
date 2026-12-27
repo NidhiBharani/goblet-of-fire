@@ -411,7 +411,7 @@ test('admin calibrates a canned judge, edits a rubric, tries a reply and opens t
   await page
     .getByRole('region', { name: 'Configs' })
     .getByLabel('Baseline')
-    .selectOption('Second model, version 1');
+    .selectOption('Second model v1');
   await page.getByRole('navigation', { name: 'Experiment' }).getByText('Settings').click();
   // The name is on the setting's group as well as on its control.
   const passMark = page.getByRole('spinbutton', { name: 'Rubric pass mark (%)' });
