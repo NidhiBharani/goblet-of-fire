@@ -1,3 +1,5 @@
+import { decisions } from './decisions.js';
+import { decisionInput } from './report.schema.js';
 import { isId } from '../is-id.js';
 import {
   Body,
@@ -11,7 +13,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { CurrentCaller, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
@@ -55,7 +57,13 @@ export class ReportController {
       orderBy: { number: 'desc' },
     });
     if (!row) throw new NotFoundException();
-    return present(snapshotSchema.parse(row.snapshot), row.number, row.publishedAt, left(q));
+    return present(
+      snapshotSchema.parse(row.snapshot),
+      row.number,
+      row.publishedAt,
+      left(q),
+      await decisions(this.db, p.experimentId, row.number),
+    );
   }
   @Get()
   @Needs('experiment.view', experimentInAddress)
@@ -65,9 +73,17 @@ export class ReportController {
     @Query({ schema: runQuery }) q: Choice,
   ) {
     const e = await this.experiments.read(p.projectId, p.experimentId);
-    if (!caller.admin && e.owner.id !== caller.id) return this.published(p, q);
+    if (
+      !caller.admin &&
+      (e.owner.id !== caller.id || !projectGrants(caller, p.projectId)['report.edit'])
+    )
+      return this.published(p, q);
     const { r } = await this.draft(p);
-    return present(r, null, null, left(q));
+    const latest = await this.db.reportVersion.aggregate({
+      where: { experimentId: e.id },
+      _max: { number: true },
+    });
+    return { ...present(r, null, null, left(q)), latestVersion: latest._max.number ?? 0 };
   }
   @Get('versions/:number')
   @Needs('experiment.view', experimentInAddress)
@@ -80,6 +96,31 @@ export class ReportController {
     });
     if (!e) throw new NotFoundException();
     return this.published(p, q, number.data);
+  }
+  @Post('versions/:number/decisions')
+  @Needs('report.decide', experimentInAddress)
+  async decide(
+    @Param() p: Address & { number: string },
+    @Body({ schema: decisionInput }) input: z.infer<typeof decisionInput>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    const number = z.coerce.number().int().positive().max(2147483647).safeParse(p.number).data;
+    if (!number) throw new NotFoundException();
+    const experimentId = p.experimentId;
+    if (
+      !isId(experimentId) ||
+      !(await this.db.experiment.findFirst({
+        where: { id: experimentId, projectId: p.projectId },
+      })) ||
+      !(await this.db.reportVersion.findUnique({
+        where: { experimentId_number: { experimentId, number } },
+      }))
+    )
+      throw new NotFoundException();
+    await this.db.reportDecision.create({
+      data: { experimentId, number, ...input, accountId: caller.id, name: caller.name },
+    });
+    return decisions(this.db, experimentId, number);
   }
   @Put()
   @Needs('report.edit', experimentInAddress)

@@ -1,3 +1,4 @@
+import { decisions } from './decisions.js';
 import {
   isGradeResult,
   parseComparisonRequest,
@@ -155,6 +156,7 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
   });
   return {
     formatVersion: 1,
+    decisions: await decisions(db, id),
     experimentId: id,
     name: e.name,
     plan,
@@ -197,6 +199,7 @@ export function csv(data: ExperimentExport) {
     const input = data.request.tasks.find((v) => v.task === t.taskVersionId);
     return {
       experiment: data.name,
+      decisions: data.decisions,
       experimentId: data.experimentId,
       seed: data.seed,
       scoreVersion: data.scoreVersion,

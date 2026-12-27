@@ -132,7 +132,7 @@ class Trial:
             removed_files=[WorkspacePath(path) for path in files.removed_files()],
         )
         try:
-            output_file.write_text(output.model_dump_json())
+            output_file.write_text(output.model_dump_json(exclude_unset=True))
         except OSError:
             # Half an output would read as a whole one that is broken.
             output_file.unlink(missing_ok=True)

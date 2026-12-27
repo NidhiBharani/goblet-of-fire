@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvaluationTabs from '../reports/EvaluationTabs.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -92,6 +93,7 @@ const naming = ref(false);
       </button></template
     >
   </PageHead>
+  <EvaluationTabs :project-id />
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!experiments" />
   <EmptyState v-if="experiments?.length === 0" title="No experiments yet">

@@ -1,3 +1,4 @@
+import { InsightController } from './insight.controller.js';
 import { SetupsController } from './setups.controller.js';
 import { ProgressController } from './progress.controller.js';
 import { OptionsController } from './options.controller.js';
@@ -22,6 +23,7 @@ import { SampleSizePlanner } from './sample-size-planner.js';
     ExportController,
     ReportController,
     RunsController,
+    InsightController,
     ExperimentsController,
     SampleSizeController,
   ],
