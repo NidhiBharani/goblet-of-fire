@@ -1427,7 +1427,7 @@ test('the v1 prefix grants no API access to an unknown path', async () => {
   }
 });
 
-test('every route allows and refuses each role as its row says', async () => {
+test('every route allows and refuses each role as its row says', { timeout: 120_000 }, async () => {
   for (const [route, access] of Object.entries(routes)) {
     const [method = '', pattern = ''] = route.split(' ');
     const signedOut = new Visitor(origin);

@@ -321,7 +321,7 @@ export class Experiments {
     const source = await this.findExperiment(projectId, id);
     const plan = await takeNewerTasks(
       this.database,
-      withoutHypothesis(this.effectivePlan(source)),
+      withoutHypothesis(this.readPlan(source.plan)),
       newerTaskVersionIds,
     );
     if (newerTaskVersionIds.length) {
@@ -371,7 +371,7 @@ export class Experiments {
     if (!source) throw noSuchExperiment();
     if (source.seed === null || !source.lockedAt)
       throw new ConflictException('A draft cannot be repeated.');
-    const plan = this.readPlan(source.plan);
+    const plan = this.effectivePlan(source);
     const parts = await this.planParts(database, projectId, plan, { isDraft: true });
     return { originalSeed: source.seed, ...(await previewRepeat(database, source, plan, parts)) };
   }
