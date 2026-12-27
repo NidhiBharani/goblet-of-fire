@@ -168,7 +168,13 @@ test('every config gets the same tasks and the same number of trials, each tied 
   const trials = await readTrials(address);
 
   expect(trials).toHaveLength(24);
-  expect(lock?.trials).toEqual({ finished: 0, running: 0, waiting: 24, notScored: 0 });
+  expect(lock?.trials).toEqual({
+    finished: 0,
+    running: 0,
+    waiting: 24,
+    notScored: 0,
+    cancelled: 0,
+  });
   const expected = plan.tasks.flatMap(({ taskVersionId, main }) =>
     (main ? [1, 2, 3] : [1, 2]).map((index) => `${taskVersionId} ${String(index)}`),
   );

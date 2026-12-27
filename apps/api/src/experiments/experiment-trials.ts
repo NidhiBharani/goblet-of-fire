@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import { notScored, running, waiting } from '../trials/unfinished.js';
+import { awaitingGrading } from '../trials/awaits-grading.js';
+import { notScored, running, unfinished, waiting } from '../trials/unfinished.js';
 import type { ExperimentAnswer, ExperimentTrial } from './experiment.schema.js';
 
 type TrialCounts = NonNullable<ExperimentAnswer['lock']>['trials'];
@@ -19,11 +20,39 @@ export async function countTrials(
     running: await count(running),
     waiting: await count(waiting),
     notScored: await count(notScored),
+    cancelled: await count({ state: 'cancelled' }),
   };
   return {
-    finished: all - without.running - without.waiting - without.notScored,
+    finished: all - without.running - without.waiting - without.notScored - without.cancelled,
     ...without,
   };
+}
+
+/**
+ * Ends every trial of an experiment that has no trial result as cancelled, with the attempt it has
+ * going. The orchestrator then finds that attempt cancelled and removes its container.
+ */
+export async function cancelTrials(
+  transaction: Prisma.TransactionClient,
+  experimentId: string,
+): Promise<void> {
+  // First the locks: a trial that is just getting its result is seen here with it, or not at all.
+  await transaction.$executeRaw`
+    SELECT 1 FROM "Trial"
+    WHERE "runId" IN (SELECT "id" FROM "Run" WHERE "experimentId" = ${experimentId}::uuid)
+      AND "state" NOT IN ('graded', 'fault')
+    FOR UPDATE`;
+  await transaction.trial.updateMany({
+    where: { AND: [{ run: { experimentId } }, unfinished] },
+    data: { state: 'cancelled' },
+  });
+  await transaction.attempt.updateMany({
+    where: {
+      trial: { state: 'cancelled', run: { experimentId } },
+      OR: [{ state: 'running' }, awaitingGrading],
+    },
+    data: { state: 'cancelled', ending: null, reason: null },
+  });
 }
 
 /** Every trial of an experiment in its run order, each with where it is and no result. */
