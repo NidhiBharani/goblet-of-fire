@@ -197,7 +197,7 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
     await expect(limitsCard.getByRole('status')).toContainText('Saved as version');
   };
   await signIn(page, 'admin');
-  await setLimits('30', 'allowed.example');
+  await setLimits('29', 'allowed.example');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
@@ -207,12 +207,12 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
 
   const time = setting(page, 'Time limit, minutes');
   await expect(time).toContainText('Platform default');
-  await expect(time).toContainText('At most 30, set by');
+  await expect(time).toContainText('At most 29, set by Mara');
   await time.getByRole('spinbutton').fill('31');
-  await expect(time).toContainText('Minutes per trial: 31 asked for, at most 30, set by');
+  await expect(time).toContainText('Minutes per trial: 31 asked for, at most 29, set by Mara');
   const save = page.getByRole('button', { name: 'Save draft' });
   await save.click();
-  await expect(page.getByRole('alert')).toContainText('31 asked for, at most 30');
+  await expect(page.getByRole('alert')).toContainText('31 asked for, at most 29, set by Mara');
   await time.getByRole('spinbutton').fill('25');
   await expect(time).not.toContainText('Over the limit');
   const addresses = setting(page, 'Outside addresses');
