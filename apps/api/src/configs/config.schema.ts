@@ -130,6 +130,12 @@ export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }
 });
 export type NewConfig = z.infer<typeof newConfigSchema>;
 
+const differenceValue = z.union([
+  z.string(),
+  z.number(),
+  configSettingsSchema.shape.tools.unwrap(),
+  profilesSchema,
+]);
 export const coverageSchema = z.object({
   awaitingDiagnosis: z.number(),
   profiles: z.array(
@@ -143,6 +149,15 @@ export const coverageSchema = z.object({
   ),
   versions: z.array(
     configVersionSchema.extend({
+      differences: z.array(
+        z.object({
+          part: z.string(),
+          name: z.string(),
+          from: differenceValue,
+          to: differenceValue,
+        }),
+      ),
+      scoreVersion: z.number().nullable(),
       author: z.string().nullable(),
       modelState: z.string(),
       tested: z.boolean().nullable(),

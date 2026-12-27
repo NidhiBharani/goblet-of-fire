@@ -8,7 +8,7 @@ import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
-import { changes, shown, useCoverage } from './coverage';
+import { shown, useCoverage } from './coverage';
 import PlanSelection from './PlanSelection.vue';
 import VersionResult from './VersionResult.vue';
 const props = defineProps<{ projectId: string }>();
@@ -120,7 +120,7 @@ const pairs = computed(() => {
             <td>{{ v.model }} {{ v.modelState === 'approved' ? '' : v.modelState }}</td>
             <td>
               {{
-                changes(v, versions)
+                v.differences
                   .map((d) => d.name + ' → ' + shown(d.part, d.to, data?.profiles ?? []))
                   .join(', ') || 'None'
               }}

@@ -11,7 +11,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import PageTabs from '../ui/PageTabs.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { changes, shown, useCoverage } from './coverage';
+import { shown, useCoverage } from './coverage';
 import VersionResult from './VersionResult.vue';
 import PlanSelection from './PlanSelection.vue';
 import VersionComparison from './VersionComparison.vue';
@@ -32,7 +32,7 @@ const authors = computed(() =>
 );
 function categories(v: CoverageVersion) {
   if (v.number === 1) return ['Settings'];
-  const parts = changes(v, versions.value).map((d) =>
+  const parts = v.differences.map((d) =>
     d.part === 'model'
       ? 'Model'
       : d.part === 'harness' || d.part === 'harnessVersion'
@@ -137,12 +137,12 @@ const right = computed(
                 >{{ v.harness.name }} {{ v.harness.version }} · {{ v.model }}</template
               >
               <template v-else
-                ><div v-for="d in changes(v, versions)" :key="d.part">
+                ><div v-for="d in v.differences" :key="d.part">
                   {{ d.name }} ·
                   <span class="muted">{{ shown(d.part, d.from, data.profiles) }}</span> →
                   {{ shown(d.part, d.to, data.profiles) }}
                 </div>
-                <span v-if="!changes(v, versions).length">No change</span></template
+                <span v-if="!v.differences.length">No change</span></template
               >
             </td>
             <td>
