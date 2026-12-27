@@ -86,3 +86,19 @@ export const setupSchema = z.object({
 });
 export type Setup = z.infer<typeof setupSchema>;
 export const setupsSchema = z.array(setupSchema);
+import { reviewModeSchema } from '../tasks/task.schema.js';
+export const projectPlanSchema = z.strictObject({
+  harnessBuildId: id.nullable(),
+  modelEntryId: id.nullable(),
+  settings: configSettingsSchema,
+  trialsPerTask: planSchema.shape.trialsPerTask,
+  execution: planSchema.shape.execution,
+  analysis: planSchema.shape.analysis,
+});
+export type ProjectPlan = z.infer<typeof projectPlanSchema>;
+export const setDefaultsSchema = projectPlanSchema.extend({ reviewMode: reviewModeSchema });
+export type SetDefaults = z.infer<typeof setDefaultsSchema>;
+export const defaultsSchema = setDefaultsSchema.extend({
+  problems: z.array(z.object({ field: z.string(), reason: z.string() })),
+});
+export type ProjectDefaults = z.infer<typeof defaultsSchema>;

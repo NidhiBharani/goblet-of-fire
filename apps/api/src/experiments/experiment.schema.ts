@@ -204,6 +204,11 @@ export const experimentSchema = experimentSummarySchema.extend({
   review: planReviewSchema,
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,
+  projectDefaults: planSchema
+    .pick({ execution: true, analysis: true, trialsPerTask: true })
+    .strip()
+    .nullable()
+    .optional(),
   /** In a draft, the inputs for estimatePlan, by config version id. */
   trialAverages: z.record(z.string(), averagesSchema).nullable(),
   /** As calculated at lock, or the current estimate for a draft. */

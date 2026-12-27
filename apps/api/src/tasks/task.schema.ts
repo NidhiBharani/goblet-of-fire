@@ -60,7 +60,7 @@ export const newTaskSchema = z.strictObject({
   name: nonempty,
   agentId: z.guid(),
   tags: taskTagsSchema,
-  reviewMode: reviewModeSchema.default('ai_and_human'),
+  reviewMode: reviewModeSchema.optional(),
 });
 export const editTaskSchema = newTaskSchema
   .omit({ key: true, reviewMode: true })
