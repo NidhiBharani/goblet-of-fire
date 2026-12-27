@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ActivityLog from './ActivityLog.vue';
+import {queryClient} from '../api/query-client';
 import {roleAnswer} from '@goblet/api/platform';
 import RolesCard from './RolesCard.vue';
 import { type Person, type ProjectRoleName } from '@goblet/api/account';
@@ -78,11 +80,13 @@ function edit(person: Person) {
   chosen.value = here(person);
   admin.value = person.admin;
 }
+const refreshActivity=()=>queryClient.invalidateQueries({queryKey:['answer','/activity']});
+function rolesChanged(){void refreshRoles();void refreshActivity();}
 async function refresh(id?: string) {
   editing.value = undefined;
   leaving.value = undefined;
   if (id === session.value?.account.id) window.location.replace('/');
-  else await readAgain();
+  else await Promise.all([readAgain(),refreshActivity()]);
 }
 function save(person: Person) {
   return run(async () => {
@@ -176,13 +180,14 @@ function change(person: Person, action: 'activate' | 'decline') {
               </td>
             </tr>
           </tbody>
-          <OpenInvitations v-if="manage" :names="names" @sent="invited = $event" />
+          <OpenInvitations v-if="manage" :names="names" @sent="invited = $event; refreshActivity()" />
         </DataTable>
       </AppCard>
-<RolesCard v-if="available && holds(session,'role.edit')" ref="roleEditor" :roles="available" @changed="refreshRoles()"/>
+<RolesCard v-if="available && holds(session,'role.edit')" ref="roleEditor" :roles="available" @changed="rolesChanged"/>
+<ActivityLog v-if="holds(session,'activity.view')" recent/>
     </div>
     <div v-if="manage" class="column">
-      <InviteCard :roles="projectRoles" :project-id="projectId" @sent="invited = $event" @added="readAgain()" />
+      <InviteCard :roles="projectRoles" :project-id="projectId" @sent="invited = $event; refreshActivity()" @added="refresh()" />
       <PolicyCard v-if="holds(session, 'signup.configure')" />
     </div>
   </div>
