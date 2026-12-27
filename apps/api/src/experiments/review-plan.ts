@@ -27,6 +27,8 @@ export const planReviewSchema = settingsReviewSchema.extend({
   /** The baseline and the compared configs. */
   configCount: z.number(),
   mainTaskCount: z.number(),
+  /** Only these agents have enough main tasks to plan their own verdict. */
+  eligibleAgentIds: z.array(z.string()),
   otherTaskCount: z.number(),
   /** Tasks x configs x trials, with main and other tasks each at their own number of trials. */
   trialCount: z.number(),
@@ -59,12 +61,22 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     ...reviewSettings(plan, parts.tasks),
     configCount,
     mainTaskCount,
+    eligibleAgentIds: eligibleAgents(plan, parts.tasks),
     otherTaskCount,
     trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
     comparisons: comparePlanned(plan, parts.configVersions),
     readiness,
     ready: readiness.every(({ state }) => state !== 'missing'),
   };
+}
+
+export function eligibleAgents(plan: Plan, tasks: PlannableTask[]): string[] {
+  const main = new Set(plan.tasks.filter((task) => task.main).map((task) => task.taskVersionId));
+  const counts = new Map<string, number>();
+  for (const { versionId, agent } of tasks) {
+    if (main.has(versionId)) counts.set(agent.id, (counts.get(agent.id) ?? 0) + 1);
+  }
+  return plan.agentIds.filter((id) => (counts.get(id) ?? 0) >= MAIN_TASKS_FOR_A_VERDICT);
 }
 
 function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedComparison[] {

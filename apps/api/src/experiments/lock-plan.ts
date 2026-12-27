@@ -59,17 +59,17 @@ export async function lockPlan(
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
   });
   await transaction.trial.createMany({ data: trials });
+  const request = designOf(plan, seed);
   await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
       lockedAt: new Date(),
-      plannedComparisons: compared.length,
+      plannedComparisons: request.comparisons,
       seed,
     },
   });
   // Its design is known now. The orchestrator has it worked out, beside the run.
-  const request = designOf(plan, seed);
   await transaction.statisticalCalibration.create({
     data: {
       experimentId,
