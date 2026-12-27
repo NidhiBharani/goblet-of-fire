@@ -224,6 +224,31 @@ const routes: Record<string, Access> = {
     at: inProject(({ agentId }) => 'agents/' + agentId),
     body: ({ profileId }) => ({ name: 'Office', profileId }),
   },
+  'POST /api/projects/:projectId/configs/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ configId }) => 'configs/' + configId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/profiles/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ profileId }) => 'profiles/' + profileId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/skills/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ skillId }) => 'skills/' + skillId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/seed-memories/:id/copy': {
+    permission: 'config.view',
+    at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
+  'POST /api/projects/:projectId/agents/:id/copy': {
+    permission: 'agent.view',
+    at: inProject(({ agentId }) => 'agents/' + agentId + '/copy'),
+    body: ({ id }) => ({ projectId: id }),
+  },
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
     at: inProject(() => 'agents'),
