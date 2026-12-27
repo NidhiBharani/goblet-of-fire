@@ -2,7 +2,7 @@ import { ServerResponse } from 'node:http';
 import { Body, Controller, Headers, Inject, Param, Post, Res } from '@nestjs/common';
 import { z } from 'zod';
 import { sendError, sendPart, sendStream, sendWhole, type Completion } from './completion.js';
-import { chatRequest, readConversation } from './conversation.js';
+import { chatRequest, readConversation, textOf } from './conversation.js';
 import { RateLimits } from './rate-limits.js';
 import type { Fault, Reply, Script } from './scripts.js';
 
@@ -34,7 +34,17 @@ export class ChatController {
       refuse(response, 'unknown_script', `The canned model has no script named "${name}".`);
       return;
     }
-    const { replies, repeat_last } = script.by_model.get(model) ?? script;
+    if (request.data.tools?.some((tool) => script.forbidden_tools?.includes(tool.function.name))) {
+      refuse(response, 'unexpected_tool', 'An excluded tool was offered.');
+      return;
+    }
+    const condition = script.when_system_contains;
+    const matches =
+      condition &&
+      messages.some((m) => m.role === 'system' && textOf(m.content).includes(condition.text));
+    const { replies, repeat_last } = matches
+      ? condition.then
+      : (script.by_model.get(model) ?? script);
     const reply = replies[repliesGiven] ?? (repeat_last && replies.at(-1));
     if (!reply) {
       const count = String(replies.length);
