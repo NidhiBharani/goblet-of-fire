@@ -101,3 +101,4 @@ export interface ReviewDetail extends ReviewSummary, ReviewRecord {
   changes: { part: string; old: unknown; new: unknown }[];
   undecided: string[];
 }
+export * from './label.schema.js';

@@ -273,9 +273,14 @@ async function assignModel() {
     .array(z.object({ modelEntryId: z.string(), name: z.string() }))
     .parse((await admin.call('GET', '/api/judges')).body);
   const modelEntryId = judges.find((j) => j.name === 'qwen4-max')?.modelEntryId;
-  expect((await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId })).status).toBe(
-    200,
-  );
+  expect(
+    (
+      await admin.call('PUT', '/api/model-assignments/judge', {
+        modelEntryId,
+        reason: 'Review tasks',
+      })
+    ).status,
+  ).toBe(200);
 }
 async function scripted(key: string, script: string, mode = 'ai_only') {
   const created = await create(key, mode, {
@@ -343,4 +348,118 @@ test('AI plus human leaves each finding for the reviewer', async () => {
   expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
     review: { label: 'checked by AI, approved by Reviewer' },
   });
+});
+test('author tries a rubric, estimates and tests uploaded and pilot replies, and sends the findings for review', async () => {
+  await assignModel();
+  const rubric = {
+    sessions: [{ prompt: 'Give 42 [canned-model: judge-total]' }],
+    answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
+    reasoning: '40 plus two',
+    criteria: [
+      {
+        id: 'sum',
+        text: 'Give 42',
+        weight: 2,
+        required: true,
+        passExample: '42',
+        failExample: '41',
+      },
+    ],
+  };
+  const { version, versionId, task } = await create('RUBRIC', 'human_only', rubric);
+  expect((await admin.call('GET', version)).body).toMatchObject(rubric);
+  expect(
+    (await admin.call('POST', base + '/rubric-tries', { versionId, reply: '42' })).body,
+  ).toMatchObject({ rubric: { passed: true, marks: [{ met: true, quote: '42' }] } });
+  await validate(version);
+  const replies = task + '/test-replies',
+    tests = version + '/rubric-tests',
+    pilots = version + '/pilot-trials';
+  const add = async (items: object[]) =>
+    (await admin.call('POST', replies, { replies: items })).body;
+  const estimate = () => admin.call('POST', tests + '/estimate', {});
+  await add(['42', '42 is right', '42 or 41', '42.0'].map((reply) => ({ reply, good: true })));
+  expect((await estimate()).status).toBe(400);
+  const configs = z
+    .array(z.object({ name: z.string(), versionId: z.string() }))
+    .parse((await admin.call('GET', base + '/configs')).body);
+  const configVersionId = configs.find((c) => c.name === 'House config')?.versionId;
+  const preview = z.object({ estimateId: z.string(), costUsd: z.number().nullable() });
+  const pilot = preview.parse(
+    (await admin.call('POST', pilots + '/estimate', { configVersionId })).body,
+  );
+  const started = z
+    .array(id.extend({ pilot: z.literal(true) }))
+    .parse(
+      (await admin.call('POST', pilots, { configVersionId, estimateId: pilot.estimateId })).body,
+    );
+  const trialId = started[0]?.id ?? '';
+  expect(await platform.waitForEnd(trialId)).toMatchObject({
+    pilot: true,
+    run: null,
+    attempts: [{ output: { finalAnswer: 'The total is 42.' } }],
+  });
+  const saved = z.object({ replies: z.array(id) }).parse(await add([{ trialId, good: true }]));
+  expect(JSON.stringify((await estimate()).body)).toContain('bad replies');
+  const all = z.object({ replies: z.array(id) }).parse(await add([{ reply: '41', good: false }]));
+  const replyIds = [...saved.replies.slice(1), ...all.replies.slice(-1)].map((r) => r.id);
+  const cost = (await admin.call('POST', tests + '/estimate', { replyIds })).body;
+  expect(cost).toMatchObject({ calls: 15, judgeCalibrated: false });
+  expect((await admin.call('POST', tests, { replyIds, estimateId: 'stale' })).status).toBe(409);
+  expect(
+    (await admin.call('POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId }))
+      .status,
+  ).toBe(201);
+  await expect
+    .poll(
+      async () =>
+        z.array(z.object({ state: z.string() })).parse((await admin.call('GET', tests)).body)[0]
+          ?.state,
+      { timeout: 90000 },
+    )
+    .toBe('completed');
+  const [done] = z
+    .array(
+      z.object({
+        results: z.array(z.object({ replyId: z.string() })),
+        consistency: z.object({ label: z.string(), inconsistent: z.array(z.string()) }),
+      }),
+    )
+    .parse((await admin.call('GET', tests)).body);
+  for (const replyId of replyIds)
+    expect(done?.results.filter((m) => m.replyId === replyId)).toHaveLength(3);
+  expect(done?.consistency).toEqual({ label: '0 of 1 criteria', inconsistent: ['sum'] });
+  expect((await admin.call('GET', version)).body).toMatchObject({
+    consistency: { inconsistent: ['sum'] },
+  });
+  const path = await send(version, await reviewerFor(task));
+  expect((await admin.call('GET', path)).body).toMatchObject({
+    findings: [
+      {
+        check: 'scoring',
+        source: 'platform',
+        reason: 'sum was marked both ways on the same reply.',
+      },
+    ],
+  });
+  const missing = { ...rubric, criteria: [{ id: 'sum', text: 'Give 42' }] };
+  const second = await save(task, missing, versionId);
+  expect(
+    (await admin.call('POST', base + '/rubric-tries', { versionId: second.versionId, reply: '42' }))
+      .body,
+  ).toMatchObject({ warnings: ['sum has no example.'] });
+  await validate(second.version);
+  const other = await send(second.version, await reviewerFor(task));
+  expect((await admin.call('GET', other)).body).toMatchObject({
+    findings: [{ source: 'platform', reason: 'sum has no example.' }],
+  });
+  await admin.call('PUT', task + '/draft', { ...missing, passMark: 0 });
+  expect(
+    (
+      await admin.call('POST', task + '/versions', {
+        note: 'Impossible to fail',
+        basedOnVersionId: second.versionId,
+      })
+    ).status,
+  ).toBe(422);
 });

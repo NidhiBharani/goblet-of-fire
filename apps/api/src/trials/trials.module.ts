@@ -1,3 +1,4 @@
+import { RubricController } from '../reviews/rubric.controller.js';
 import { Module } from '@nestjs/common';
 import { SubscribedRedisConnection } from '../redis/redis-connection.js';
 import { TrialProgress } from './trial-progress.js';
@@ -7,7 +8,7 @@ import { TrialsController } from './trials.controller.js';
 import { Trials } from './trials.js';
 
 @Module({
-  controllers: [TrialsController],
+  controllers: [TrialsController, RubricController],
   providers: [
     Trials,
     TrialQueue,
