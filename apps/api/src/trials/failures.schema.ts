@@ -45,8 +45,12 @@ export const leftOutSchema = z.array(
     value: z.string(),
   }),
 );
-export const filtersSchema = z.object({
+export const trialScoringSchema = z.object({
   scoring: z.enum(['recorded', 'current']).optional(),
+  scoreVersion: z.coerce.number().int().positive().max(2147483647).optional(),
+});
+export type TrialScoring = z.infer<typeof trialScoringSchema>;
+export const filtersSchema = trialScoringSchema.extend({
   config: z.guid().optional(),
   task: z.guid().optional(),
   agent: z.guid().optional(),

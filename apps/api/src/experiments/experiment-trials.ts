@@ -1,7 +1,7 @@
 import { effectiveResult, countsAs, resultFields } from '../trials/effective-result.js';
 import { categorySchema, labelSchema, type TrialFilters } from '../trials/failures.schema.js';
 import { backfill } from '../trials/classify.js';
-import { officialScore, scoringTasks } from '../judge/score-versions.js';
+import { officialScore, scoringTasks, trialScoring } from '../judge/score-versions.js';
 import { readChecks } from '../tasks/task-content.js';
 import type { Plan } from './plan.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -93,8 +93,9 @@ export async function readRunOrder(
   plan?: Plan,
 ): Promise<ExperimentTrial[]> {
   if (!plan && Object.keys(q).length) return [];
-  const recorded = q.scoring === 'recorded';
-  const official = plan && !recorded ? await officialScore(database, experimentId) : null;
+  const { version: official, cutoff } = plan
+    ? await trialScoring(database, experimentId, q)
+    : { version: null, cutoff: false };
   const tasks = plan && official ? await scoringTasks(database, plan, official) : null;
   const main = new Set(plan?.tasks.filter((t) => t.main).map((t) => t.taskVersionId));
 
@@ -132,7 +133,7 @@ export async function readRunOrder(
     where: { run: { experimentId } },
     select: {
       id: true,
-      ...resultFields(official?.number ?? 1, recorded),
+      ...resultFields(official?.number ?? 1, cutoff),
       labels: {
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
       },
@@ -187,6 +188,7 @@ export async function readRunOrder(
     const advice = row.labels.find((l) => l.source === 'suggestion');
     selected.push({
       ...t,
+      scoreVersion: official?.number ?? 1,
       taskName: row.taskVersion.task.name,
       configName: row.configVersion.config.name,
       suggestion: advice ? labelSchema.parse({ ...advice, at: advice.at.toISOString() }) : null,
