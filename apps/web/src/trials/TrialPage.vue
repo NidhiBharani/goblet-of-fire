@@ -14,11 +14,12 @@ import { computed, ref, watch } from 'vue';
 import { networkPolicyNames } from '@goblet/api/task';
 import { RouterLink, useRoute } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
-import { plainWords } from '../ui/words';
+import { configVersionName, plainWords } from '../ui/words';
 import ResultBadge from './ResultBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
@@ -44,6 +45,7 @@ const selection = computed(() => {
 const {
   data: trial,
   failure,
+  retry,
   refused,
   readAgain,
 } = useAnswer(() => address() + selection.value, trialSchema);
@@ -92,7 +94,12 @@ const figures = computed(() => {
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure && !trial" title="Trial" :retry
+    ><template #breadcrumb
+      ><RouterLink :to="`/projects/${projectId}/experiments`">Experiments</RouterLink></template
+    >{{ failure }}</PageFailure
+  >
+  <ErrorNote v-else-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!trial" />
   <template v-if="trial">
     <PageHead :title="`Trial ${trial.index}`">
@@ -239,7 +246,7 @@ const figures = computed(() => {
                 class="link"
                 :to="{ name: 'config', params: { projectId, versionId: trial.config.versionId } }"
               >
-                {{ trial.config.name }}, version {{ trial.config.number }}
+                {{ configVersionName(trial.config) }}
               </RouterLink>
             </dd>
             <dt>Task</dt>

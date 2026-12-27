@@ -11,9 +11,9 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await page.getByLabel('Name').fill('Tuned steps');
   await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = page.getByRole('region', { name: 'Configs' });
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Fewer steps, version 1');
+  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
   await configs.getByLabel('Label').fill('Tuned');
 
   // The unsaved plan goes along to the next tab.
@@ -61,16 +61,16 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await setting('Reason').fill('To see what temperature does with thinking off');
   await save.click();
   await expect(page.getByRole('status')).toHaveText('Saved');
-  await expect(grid.getByRole('columnheader').last()).toContainText('Fewer steps, version 2');
+  await expect(grid.getByRole('columnheader').last()).toContainText('Fewer steps v2');
   await expect(changed).toContainText('Temperature, thinking effort');
 
   await tabs.getByRole('link', { name: 'Plan' }).click();
   await page.reload();
   await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
-    'Fewer steps, version 2',
+    'Fewer steps v2',
   );
   await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
-    'House config, version 1',
+    'House config v1',
   );
   await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toContainText(
     'Temperature, thinking effort',

@@ -25,9 +25,9 @@ test('an engineer follows the statistical calibration of a locked experiment on 
   await expect(page.getByRole('heading', { level: 1, name: 'Calibrated' })).toBeVisible();
   await expect(tabs.getByText('Validity')).toHaveAttribute('aria-disabled', 'true');
   const configs = region('Configs');
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Second model, version 1');
+  await configs.getByLabel('Config version').selectOption('Second model v1');
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('The second model remembers more.');
   await region('Agents').getByLabel('Shop assistant').check();

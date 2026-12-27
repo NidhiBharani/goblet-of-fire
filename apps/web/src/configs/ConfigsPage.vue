@@ -20,7 +20,7 @@ import VersionResult from './VersionResult.vue';
 const props = defineProps<{ projectId: string }>();
 const root = '/projects/' + props.projectId + '/configs';
 const session = useSession();
-const { data, failure } = useCoverage(props.projectId);
+const { data, failure, retry } = useCoverage(props.projectId);
 const selected = ref<string[]>([]);
 const all = ref(false);
 /** The settings by which the matrix can be read, and the values that always have a column. */
@@ -76,7 +76,7 @@ const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' '
       ></template
     ></PageHead
   >
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Configs" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!versions.length" title="No configs yet"
     >A config is what an experiment compares: a harness, a model and their settings.</EmptyState

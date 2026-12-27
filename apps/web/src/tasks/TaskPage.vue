@@ -11,6 +11,7 @@ import StartTrial from '../trials/StartTrial.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import PageTabs from '../ui/PageTabs.vue';
@@ -31,6 +32,7 @@ const session = useSession();
 const {
   data: task,
   failure,
+  retry,
   readAgain,
 } = useAnswer(
   () => `/projects/${props.projectId}/task-versions/${props.versionId}`,
@@ -53,7 +55,11 @@ const limits = computed(() => {
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure && !task" title="Task" :retry
+    ><template #breadcrumb><RouterLink :to="base + '/tasks'">Tasks</RouterLink></template
+    >{{ failure }}</PageFailure
+  >
+  <ErrorNote v-else-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!task" />
   <template v-if="task">
     <PageHead :title="task.name">

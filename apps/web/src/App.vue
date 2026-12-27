@@ -8,7 +8,7 @@ const route = useRoute();
 </script>
 
 <template>
-  <UnavailablePage v-if="unavailable" :reason="unavailable" />
+  <UnavailablePage v-if="unavailable" v-bind="unavailable" />
   <RouterView v-else-if="route.meta.bare" :key="route.path" />
   <AppShell v-else><RouterView :key="String(route.params['projectId'] ?? '')" /></AppShell>
 </template>
