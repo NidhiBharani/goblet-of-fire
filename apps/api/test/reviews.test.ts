@@ -212,7 +212,11 @@ test('human review excludes the saver, requires answers, carries only unaffected
   expect((await reviewer.call('POST', second + '/finish')).body).toMatchObject({
     outcome: 'accepted',
   });
-  expect((await admin.call('GET','/api/activity?action=task_accepted')).body).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({action:'task_accepted',accountId:reviewerId})])});
+  expect((await admin.call('GET', '/api/activity?action=task_accepted')).body).toMatchObject({
+    entries: expect.arrayContaining([
+      expect.objectContaining({ action: 'task_accepted', accountId: reviewerId }),
+    ]),
+  });
   expect((await admin.call('GET', version)).body).toMatchObject({
     state: 'replaced',
     review: { label: 'approved by Reviewer' },

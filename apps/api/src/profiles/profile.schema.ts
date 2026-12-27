@@ -67,7 +67,8 @@ export const profileChangeSchema = z.strictObject({
 export const newProfileSchema = profileChangeSchema.extend({ name });
 export type ProfileChange = z.infer<typeof profileChangeSchema>;
 export type NewProfile = z.infer<typeof newProfileSchema>;
-export const profileSchema = versionSchema.extend({archivedAt:z.iso.datetime().optional(),
+export const profileSchema = versionSchema.extend({
+  archivedAt: z.iso.datetime().optional(),
   instructions: z.string(),
   seedMemoryVersionId: id.nullable(),
   skillVersionIds: id.array(),

@@ -1,4 +1,4 @@
-import {setupAnswer} from '../src/platform/platform.schema.js';
+import { setupAnswer } from '../src/platform/platform.schema.js';
 import type { INestApplication } from '@nestjs/common';
 import { afterAll, afterEach, beforeAll, expect, test } from 'vitest';
 import { newPassword, Platform, usePasswordLink, Visitor, type Answer } from './platform.js';
@@ -123,16 +123,30 @@ test('answers within a few seconds when nothing but PostgreSQL ever replies', as
   await silent.stop();
 });
 
-test('setup names every missing service while grading and the database still answer',async()=>{
- const started=await platform.startApi({env:{GRADING_URL:grading.url,REDIS_URL:'redis://127.0.0.1:'+String(await freePort())}});
- app=started.app;
- const admin=new Visitor(started.origin);
- admin.cookie=adminCookie;
- const {checklist,services}=setupAnswer.parse((await admin.call('GET','/api/setup')).body);
- expect(checklist.map(i=>i.key)).toEqual(['proxy_link','model_assignments','harness_adapters','email','people','task_review']);
- expect(services).toHaveLength(7);
- for(const row of services){
- expect(row.state).toBe(['database','grading_service'].includes(row.key)?'ready':'action_needed');
- if(row.state==='action_needed'){expect(row.fixAt).toMatch(/^\//);expect(row.detail).toBeTruthy();}
- }
+test('setup names every missing service while grading and the database still answer', async () => {
+  const started = await platform.startApi({
+    env: { GRADING_URL: grading.url, REDIS_URL: 'redis://127.0.0.1:' + String(await freePort()) },
+  });
+  app = started.app;
+  const admin = new Visitor(started.origin);
+  admin.cookie = adminCookie;
+  const { checklist, services } = setupAnswer.parse((await admin.call('GET', '/api/setup')).body);
+  expect(checklist.map((i) => i.key)).toEqual([
+    'proxy_link',
+    'model_assignments',
+    'harness_adapters',
+    'email',
+    'people',
+    'task_review',
+  ]);
+  expect(services).toHaveLength(7);
+  for (const row of services) {
+    expect(row.state).toBe(
+      ['database', 'grading_service'].includes(row.key) ? 'ready' : 'action_needed',
+    );
+    if (row.state === 'action_needed') {
+      expect(row.fixAt).toMatch(/^\//);
+      expect(row.detail).toBeTruthy();
+    }
+  }
 });

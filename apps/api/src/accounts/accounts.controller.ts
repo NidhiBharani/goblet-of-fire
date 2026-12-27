@@ -1,4 +1,4 @@
-import {demoId,demoLabel} from '../platform/demo-id.js';
+import { demoId, demoLabel } from '../platform/demo-id.js';
 import {
   BadRequestException,
   Body,
@@ -80,7 +80,7 @@ export class AccountsController {
     const projects = await this.database.project.findMany({
       where: {
         archivedAt: null,
-        ...(admin ? {} : { id: { in: [...roles.map(({ projectId }) => projectId),demoId] } }),
+        ...(admin ? {} : { id: { in: [...roles.map(({ projectId }) => projectId), demoId] } }),
       },
       select: { id: true, name: true },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -90,7 +90,8 @@ export class AccountsController {
       roles: admin ? ['admin'] : [...new Set(roles.map(({ role }) => role))],
       permissions: platformGrants(caller),
       projects: projects.map((project) => ({
-        ...project,...(project.id===demoId?{demo:true,demoSource:demoLabel}:{}),
+        ...project,
+        ...(project.id === demoId ? { demo: true, demoSource: demoLabel } : {}),
         permissions: projectGrants(caller, project.id),
       })),
     };

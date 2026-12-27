@@ -1,5 +1,5 @@
-import {customRoles} from '../platform/roles.js';
-import {recordActivity} from '../platform/activity.js';
+import { customRoles } from '../platform/roles.js';
+import { recordActivity } from '../platform/activity.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { parseCookie } from 'cookie';
 import type { CookieOptions, Request, Response } from 'express';
@@ -35,15 +35,25 @@ export class Sessions {
     const token = newToken();
     await this.removeEndedSessions(account);
     const maxAge = (await this.policy.read()).sessionDays * DAY_MS;
-    await this.database.$transaction(async tx=>{await tx.session.create({
-      data: {
-        tokenHash: sha256(token),
+    await this.database.$transaction(async (tx) => {
+      await tx.session.create({
+        data: {
+          tokenHash: sha256(token),
+          accountId: account.id,
+          passwordVersion: account.passwordVersion,
+          expiresAt: new Date(Date.now() + maxAge),
+        },
+      });
+      await recordActivity(tx, {
         accountId: account.id,
-        passwordVersion: account.passwordVersion,
-        expiresAt: new Date(Date.now() + maxAge),
-      },
+        action: 'signed_in',
+        targetId: account.id,
+        targetKind: 'account',
+        targetName: (
+          await tx.account.findUniqueOrThrow({ where: { id: account.id }, select: { name: true } })
+        ).name,
+      });
     });
-await recordActivity(tx,{accountId:account.id,action:'signed_in',targetId:account.id,targetKind:'account',targetName:(await tx.account.findUniqueOrThrow({where:{id:account.id},select:{name:true}})).name});});
     response.cookie(COOKIE, token, { ...this.cookie, maxAge });
   }
 
@@ -58,7 +68,7 @@ await recordActivity(tx,{accountId:account.id,action:'signed_in',targetId:accoun
     if (session.account.deactivatedAt || !session.account.emailConfirmedAt) return undefined;
     if (session.passwordVersion !== session.account.passwordVersion) return undefined;
     const { id, name, email, admin, roles } = session.account;
-    return { id, name, email, admin, roles,custom:await customRoles(this.database,roles) };
+    return { id, name, email, admin, roles, custom: await customRoles(this.database, roles) };
   }
 
   /** Signs the browser out. */

@@ -22,7 +22,11 @@ CREATE VIEW platform_item AS
  UNION ALL SELECT 'task',id,name,"ownerId","projectId","archivedAt","archivedById" FROM "Task";
 
 CREATE FUNCTION item_dependents(k text, item uuid) RETURNS TABLE(kind text,id uuid,name text)
-LANGUAGE sql STABLE AS $$
+-- Chat tables are installed later on a fresh database. Resolve the query at first use.
+LANGUAGE plpgsql STABLE AS $$
+#variable_conflict use_column
+BEGIN
+ RETURN QUERY
  WITH profiles AS (SELECT v.id FROM "BehaviourProfileVersion" v WHERE k='profile' AND v."profileId"=item),
  configs AS (SELECT c.id FROM "ConfigVersion" c WHERE k='config' AND c."configId"=item),
  tasks AS (SELECT v.id FROM "TaskVersion" v JOIN "Task" t ON t.id=v."taskId"
@@ -37,7 +41,7 @@ LANGUAGE sql STABLE AS $$
    OR r.id IN (SELECT "runId" FROM trials)
  )
  SELECT 'experiment',e.id,e.name FROM "Experiment" e WHERE k='experiment' AND
- (e."repeatedFromId"=item OR to_jsonb(e)->>'followsId'=item::text OR (e.id=item AND e.state IN ('running','paused')))
+ (e."repeatedFromId"=item OR e."followsId"=item OR (e.id=item AND e.state IN ('running','paused')))
  UNION ALL SELECT 'report',e.id,e.name||' report '||v.number FROM "ReportVersion" v
  JOIN "Experiment" e ON e.id=v."experimentId" WHERE (k='experiment' AND e.id=item) OR e.id IN (SELECT "experimentId" FROM runs)
  UNION ALL SELECT 'run',r.id,e.name||' run '||r.number FROM runs r JOIN "Experiment" e ON r."experimentId"=e.id
@@ -49,5 +53,5 @@ LANGUAGE sql STABLE AS $$
  WHERE (k='agent' AND a.id=item) OR v.id IN (SELECT * FROM configs) OR (k='profile' AND (a."profileId"=item OR EXISTS (SELECT FROM profiles p WHERE v.settings::text LIKE '%'||p.id::text||'%')))
  UNION ALL SELECT 'task',t.id,t.name FROM "Task" t WHERE k='agent' AND t."agentId"=item
  UNION ALL SELECT 'config',c.id,c.name FROM "Config" c JOIN "ConfigVersion" v ON v."configId"=c.id
- WHERE k='config' AND c.id<>item AND v."startedFromId" IN (SELECT * FROM configs)
-$$;
+ WHERE k='config' AND c.id<>item AND v."startedFromId" IN (SELECT * FROM configs);
+END $$;

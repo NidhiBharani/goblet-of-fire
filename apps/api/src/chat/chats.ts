@@ -76,7 +76,8 @@ export class Chats {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
       await admitSpend(tx, projectId);
       const { agentId, configVersionId, setup, replayOf } = input;
-      const chosen=await agent(tx,projectId,agentId);if(chosen.archivedAt)missing();
+      const chosen = await agent(tx, projectId, agentId);
+      if (chosen.archivedAt) missing();
       const selected = await this.configs.resolve(tx, projectId, agentId, configVersionId, setup);
       if (app?.session) {
         const open = await tx.chat.findFirst({

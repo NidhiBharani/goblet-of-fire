@@ -1,5 +1,5 @@
-import {recordActivity} from '../platform/activity.js';
-import {CurrentCaller,type Caller} from '../access/caller.js';
+import { recordActivity } from '../platform/activity.js';
+import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Body, Controller, Get, Put, Inject, Param, NotFoundException } from '@nestjs/common';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -22,9 +22,23 @@ export class PolicyController {
   }
   @Put()
   @Needs('policy.edit')
-  async set(@CurrentCaller() caller:Caller,@Param('projectId') id: string, @Body({ schema: policySchema }) data: ReviewPolicy) {
-    await this.db.$transaction(async tx=>{if (!isId(id) || !(await tx.project.updateMany({ where: { id }, data })).count)
-      throw new NotFoundException();
-    await recordActivity(tx,{accountId:caller.id,action:'setting_changed',targetKind:'project',targetId:id,projectId:id,targetName:'Review policy'});});return data;
+  async set(
+    @CurrentCaller() caller: Caller,
+    @Param('projectId') id: string,
+    @Body({ schema: policySchema }) data: ReviewPolicy,
+  ) {
+    await this.db.$transaction(async (tx) => {
+      if (!isId(id) || !(await tx.project.updateMany({ where: { id }, data })).count)
+        throw new NotFoundException();
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'setting_changed',
+        targetKind: 'project',
+        targetId: id,
+        projectId: id,
+        targetName: 'Review policy',
+      });
+    });
+    return data;
   }
 }

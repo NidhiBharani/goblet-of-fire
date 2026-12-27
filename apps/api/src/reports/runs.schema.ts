@@ -18,8 +18,8 @@ export const detailQuery = pair
   .extend({ scoring: z.enum(['current', 'original']).default('original') });
 export type Filters = z.infer<typeof filters>;
 export type Pair = z.infer<typeof pair>;
-type Recorded={demo?:boolean;demoSource?:string};
-export type RunHistory = Awaited<ReturnType<typeof listRuns>>&Recorded;
-export type RunRow = RunHistory['runs'][number]&Recorded;
-export type RunDetail = Awaited<ReturnType<typeof runDetail>>&Recorded;
+type Recorded = { demo?: boolean; demoSource?: string };
+export type RunHistory = Awaited<ReturnType<typeof listRuns>> & Recorded;
+export type RunRow = RunHistory['runs'][number] & Recorded;
+export type RunDetail = Awaited<ReturnType<typeof runDetail>> & Recorded;
 export type RunComparison = ReturnType<typeof compareRuns>;

@@ -1,4 +1,4 @@
-import {optedOut} from './emails.js';
+import { optedOut } from './emails.js';
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import nodemailer from 'nodemailer';
 import { Database } from '../database/database.js';
@@ -39,7 +39,7 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  async send(to: string, subject: string, text: string, verify=false): Promise<Delivery> {
+  async send(to: string, subject: string, text: string, verify = false): Promise<Delivery> {
     const saved = await this.server();
     const { host, port, security, username, from } = mailServerSchema.parse(saved);
     let password = '';
@@ -64,7 +64,8 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
         disableFileAccess: true,
         disableUrlAccess: true,
       });
-      if(verify)await transport.verify();else await transport.sendMail({ from, to, subject, text });
+      if (verify) await transport.verify();
+      else await transport.sendMail({ from, to, subject, text });
       return { success: true };
     } catch (error) {
       let reason = error instanceof Error ? error.message : 'Could not reach the mail server.';
@@ -111,10 +112,10 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
           data: { nextAt },
         });
         if (!count) continue;
-if(isEmailKind(row.kind)&&await optedOut(this.db,row.to,row.kind)){
- await this.db.email.deleteMany({where:{id:row.id,state:'waiting'}});
- continue;
- }
+        if (isEmailKind(row.kind) && (await optedOut(this.db, row.to, row.kind))) {
+          await this.db.email.deleteMany({ where: { id: row.id, state: 'waiting' } });
+          continue;
+        }
         const tries = row.tries + 1;
         const result =
           row.expiresAt && row.expiresAt <= new Date()

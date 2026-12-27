@@ -1,4 +1,4 @@
-import {Emails} from '../email/emails.js';
+import { Emails } from '../email/emails.js';
 import { BadGatewayException } from '@nestjs/common';
 import type { Family } from '../capabilities/capabilities.schema.js';
 import type { Database } from '../database/database.js';
@@ -41,12 +41,13 @@ export async function syncModels(database: Database, settings: Settings) {
       const entries = await families(tx);
       const lastSyncedAt = new Date();
       const names = new Set(models.map((m) => m.name));
-      const missing=await tx.modelEntry.updateManyAndReturn({
-        where: {state:{not:'retired'}, name: { notIn: [...names] } },
+      const missing = await tx.modelEntry.updateManyAndReturn({
+        where: { state: { not: 'retired' }, name: { notIn: [...names] } },
         data: { state: 'retired' },
       });
-      for(const m of missing)await Emails.admins(tx,{kind:'model_change',text:m.name+' was retired.'});
-for (const report of models) {
+      for (const m of missing)
+        await Emails.admins(tx, { kind: 'model_change', text: m.name + ' was retired.' });
+      for (const report of models) {
         const { name } = report;
         const existing = await tx.modelEntry.findUnique({ where: { name } });
         const content = fromReport(entries, report, lastSyncedAt);
@@ -64,8 +65,9 @@ for (const report of models) {
           create: { name, state, ...data },
           update: { state, ...data },
         });
-        if(retired&&existing&&existing.state!=='retired')await Emails.admins(tx,{kind:'model_change',text:name+' was retired.'});
-if (!model.currentVersionId)
+        if (retired && existing && existing.state !== 'retired')
+          await Emails.admins(tx, { kind: 'model_change', text: name + ' was retired.' });
+        if (!model.currentVersionId)
           await addVersion(tx, model, content, 'Discovered on the proxy link');
         else if (report.realModel) await observeRealModel(tx, model.id, report.realModel, content);
       }

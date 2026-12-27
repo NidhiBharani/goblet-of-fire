@@ -1,6 +1,6 @@
-import {CurrentCaller,type Caller} from '../access/caller.js';
-import {roleName} from '../platform/roles.js';
-import {recordActivity} from '../platform/activity.js';
+import { CurrentCaller, type Caller } from '../access/caller.js';
+import { roleName } from '../platform/roles.js';
+import { recordActivity } from '../platform/activity.js';
 import {
   Body,
   ConflictException,
@@ -47,7 +47,8 @@ export class PeopleController {
   @Put('projects/:projectId/people/:accountId')
   @Needs('user.manage')
   @HttpCode(204)
-  async setRoles(@CurrentCaller() caller:Caller,
+  async setRoles(
+    @CurrentCaller() caller: Caller,
     @Param('projectId') projectId: string,
     @Param('accountId') accountId: string,
     @Body({ schema: rolesSchema }) input: { roles: ProjectRoleName[] },
@@ -58,13 +59,21 @@ export class PeopleController {
       const person = await findPerson(tx, accountId);
       if (!person.emailConfirmedAt) throw new ConflictException('Wait for email confirmation.');
       const roles = [...new Set(input.roles)];
-      const previous=person.roles.filter(r=>r.projectId===projectId).map(r=>r.role);
-const names=await Promise.all(roles.map(r=>roleName(tx,r)));
-for(const role of new Set([...previous,...roles])){
- if(previous.includes(role)===roles.includes(role))continue;
- await recordActivity(tx,{accountId:caller.id,action:roles.includes(role)?'role_given':'role_removed',targetKind:'account',targetId:accountId,targetName:person.name,projectId,detail:await roleName(tx,role)});
-}
-await tx.projectRole.deleteMany({ where: { projectId, accountId } });
+      const previous = person.roles.filter((r) => r.projectId === projectId).map((r) => r.role);
+      const names = await Promise.all(roles.map((r) => roleName(tx, r)));
+      for (const role of new Set([...previous, ...roles])) {
+        if (previous.includes(role) === roles.includes(role)) continue;
+        await recordActivity(tx, {
+          accountId: caller.id,
+          action: roles.includes(role) ? 'role_given' : 'role_removed',
+          targetKind: 'account',
+          targetId: accountId,
+          targetName: person.name,
+          projectId,
+          detail: await roleName(tx, role),
+        });
+      }
+      await tx.projectRole.deleteMany({ where: { projectId, accountId } });
       if (roles.length)
         await tx.projectRole.createMany({
           data: roles.map((role) => ({ role, accountId, projectId })),
@@ -87,22 +96,26 @@ await tx.projectRole.deleteMany({ where: { projectId, accountId } });
   @Put('accounts/:accountId/admin')
   @Needs('user.manage')
   @HttpCode(204)
-  admin(@CurrentCaller() caller:Caller,@Param('accountId') id: string, @Body({ schema: adminSchema }) change: { admin: boolean }) {
-    return this.db.$transaction((tx) => changeAccess(tx,caller.id, id, change));
+  admin(
+    @CurrentCaller() caller: Caller,
+    @Param('accountId') id: string,
+    @Body({ schema: adminSchema }) change: { admin: boolean },
+  ) {
+    return this.db.$transaction((tx) => changeAccess(tx, caller.id, id, change));
   }
 
   @Post('accounts/:accountId/deactivate')
   @Needs('user.manage')
   @HttpCode(204)
-  deactivate(@CurrentCaller() caller:Caller,@Param('accountId') id: string) {
-    return this.db.$transaction((tx) => changeAccess(tx,caller.id, id, { deactivate: true }));
+  deactivate(@CurrentCaller() caller: Caller, @Param('accountId') id: string) {
+    return this.db.$transaction((tx) => changeAccess(tx, caller.id, id, { deactivate: true }));
   }
 
   @Post('accounts/:accountId/activate')
   @Needs('user.manage')
   @HttpCode(204)
-  activate(@CurrentCaller() caller:Caller,@Param('accountId') id: string) {
-    return this.db.$transaction((tx) => changeAccess(tx,caller.id, id, { deactivate: false }));
+  activate(@CurrentCaller() caller: Caller, @Param('accountId') id: string) {
+    return this.db.$transaction((tx) => changeAccess(tx, caller.id, id, { deactivate: false }));
   }
 
   @Post('accounts/:accountId/decline')
@@ -135,7 +148,11 @@ await tx.projectRole.deleteMany({ where: { projectId, accountId } });
   @Post('accounts/:accountId/hand-over')
   @Needs('user.manage')
   @HttpCode(204)
-  transfer(@CurrentCaller() caller:Caller,@Param('accountId') id: string, @Body({ schema: handOverSchema }) input: HandOver) {
-    return this.db.$transaction((tx) => handOver(tx,caller.id, id, input));
+  transfer(
+    @CurrentCaller() caller: Caller,
+    @Param('accountId') id: string,
+    @Body({ schema: handOverSchema }) input: HandOver,
+  ) {
+    return this.db.$transaction((tx) => handOver(tx, caller.id, id, input));
   }
 }

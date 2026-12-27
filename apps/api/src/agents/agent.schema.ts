@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 
-export const agentSummarySchema = z.object({archivedAt:z.iso.datetime().optional(),
+export const agentSummarySchema = z.object({
+  archivedAt: z.iso.datetime().optional(),
   id: z.string(),
   name: z.string(),
   profileId: z.string().nullable(),
