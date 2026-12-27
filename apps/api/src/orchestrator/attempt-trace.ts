@@ -1,4 +1,4 @@
-import { observeRealModel } from '../models/versions.js';
+import { observeRealModel, sameRealModel } from '../models/versions.js';
 import { parseTraceEvent, type ModelCall, type TraceEvent } from '@goblet/contracts';
 import type { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
@@ -127,7 +127,7 @@ export class AttemptTrace {
           where: { name: modelAskedFor },
           include: { currentVersion: { select: { realModel: true } } },
         });
-        if (model?.currentVersion && model.currentVersion.realModel !== realModel)
+        if (model?.currentVersion && !sameRealModel(model.currentVersion.realModel, realModel))
           await observeRealModel(tx, model.id, realModel);
       }
     });
