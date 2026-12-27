@@ -2,6 +2,7 @@
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { categoryNames } from './categories';
 import FailureCategory from './FailureCategory.vue';
+import TrialFiles from './TrialFiles.vue';
 import DiagnosisCard from './DiagnosisCard.vue';
 import { nameOfSetting } from '@goblet/api/plan-settings';
 import LongText from './LongText.vue';
@@ -201,11 +202,15 @@ const figures = computed(() => {
           :project-id="projectId"
           @saved="readAgain"
         />
+        <TrialFiles
+          v-if="isOver && trial.result && shown === trial.attempts.at(-1)"
+          :address="address()"
+        />
         <section
-          v-if="shown?.output && !trial.leftOut.some((item) => item.what === 'changed_files')"
+          v-else-if="shown?.output && !trial.leftOut.some((item) => item.what === 'changed_files')"
           class="card stack"
         >
-          <h2>Changed files</h2>
+          <h2>Attempt files</h2>
           <p
             v-if="!shown.output.changedFiles.length && !shown.output.removedFiles.length"
             class="muted"
