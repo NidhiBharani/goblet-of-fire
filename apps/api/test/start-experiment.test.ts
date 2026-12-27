@@ -404,3 +404,19 @@ test('the estimate prices each config and shows the arithmetic for the whole pla
     body: { estimate: { costUsd: null } },
   });
 });
+
+test('a draft gives the inputs for estimates of unsaved choices and the lock keeps the original estimate', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const draft = await engineer.call('GET', address);
+  // There are no earlier finished trials in this project.
+  expect(draft.body).toMatchObject({
+    trialAverages: {},
+    estimate: { tokens: 120000, costUsd: null, seconds: 35.625 },
+  });
+  const locked = await engineer.call('POST', address + '/start');
+  expect(locked.body).toMatchObject({ trialAverages: null });
+  const changed = await engineer.call('PUT', address + '/concurrent-trials', {
+    concurrentTrials: 1,
+  });
+  expect(changed.body).toMatchObject({ estimate: { seconds: 35.625 }, concurrentTrials: 1 });
+});

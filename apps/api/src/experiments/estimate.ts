@@ -9,7 +9,7 @@ export const DEFAULT_TRIAL_AVERAGES = {
   seconds: 71.25,
 };
 
-const averagesSchema = z.object({
+export const averagesSchema = z.object({
   inputTokens: z.number(),
   outputTokens: z.number(),
   seconds: z.number(),
