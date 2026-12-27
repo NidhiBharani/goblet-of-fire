@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { experimentSchema, experimentTrialsSchema } from '@goblet/api/experiment';
+import { experimentProgressSchema } from '@goblet/api/experiment-options';
 import { runEventsSchema } from '@goblet/api/run-event';
 import { computed, watch } from 'vue';
 import { holds, useSession } from '../access/session';
@@ -45,7 +46,37 @@ const {
   failure: noTrials,
   readAgain: readTrialsAgain,
 } = useAnswer(() => `${address()}/trials`, experimentTrialsSchema, follow);
-const readDetailsAgain = () => Promise.all([readEventsAgain(), readTrialsAgain()]);
+const {
+  data: progress,
+  failure: noProgress,
+  readAgain: readProgressAgain,
+} = useAnswer(
+  () => address() + '/progress',
+  experimentProgressSchema,
+  (p) => (isGoing(p?.state) ? 1000 : false),
+);
+const readDetailsAgain = () =>
+  Promise.all([readEventsAgain(), readTrialsAgain(), readProgressAgain()]);
+watch(
+  () => progress.value?.state,
+  (state) => {
+    if (state && state !== experiment.value?.state) void readAgain();
+  },
+);
+const live = computed(() =>
+  progress.value?.state === experiment.value?.state ? progress.value : undefined,
+);
+const budget = computed(() => {
+  const p = live.value;
+  if (!p) return experiment.value?.budget;
+  const used = p.cap?.unit === 'usd' ? p.spendUsd : p.spendTokens;
+  return {
+    cap: p.cap,
+    tokens: p.spendTokens,
+    costUsd: p.spendUsd,
+    shareUsed: p.cap && used !== null ? used / p.cap.amount : null,
+  };
+});
 // What came with the end of the run may be newer than the last reading of it.
 watch(
   () => experiment.value?.state,
@@ -76,14 +107,15 @@ function control(method: 'POST' | 'PUT', name: string, body?: object): Promise<v
 }
 
 const parts = computed(() => {
-  const counts = experiment.value?.lock?.trials;
+  const counts = live.value?.counts ?? experiment.value?.lock?.trials;
   if (!counts) return [];
-  const all = Object.values(counts).reduce((total, count) => total + count, 0);
+  const all =
+    live.value?.counts.total ?? Object.values(counts).reduce((total, count) => total + count, 0);
   const share = counts.notScored > 0 ? ` (${showPercent(counts.notScored / all)})` : '';
   return [
     { name: 'Finished', count: counts.finished, colour: 'var(--accent)' },
     { name: 'Running', count: counts.running, colour: 'var(--warn-solid)' },
-    { name: 'Waiting', count: counts.waiting, colour: 'var(--border-strong)' },
+    { name: 'Queued', count: counts.waiting, colour: 'var(--border-strong)' },
     { name: `Not scored${share}`, count: counts.notScored, colour: 'var(--bad-solid)' },
     ...(counts.cancelled > 0
       ? [{ name: 'Cancelled', count: counts.cancelled, colour: 'var(--neutral-solid)' }]
@@ -97,7 +129,9 @@ const figures = computed(() =>
     colour,
   })),
 );
-const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value ?? noTrials.value);
+const problem = computed(
+  () => refusal.value ?? failure.value ?? noEvents.value ?? noTrials.value ?? noProgress.value,
+);
 </script>
 
 <template>
@@ -107,7 +141,10 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
     <ExperimentHead :project-id="projectId" :experiment="experiment">
       <template v-if="mayControl" #actions>
         <RunControls
-          :at-cap="experiment.pause?.reason === 'spending cap reached'"
+          :at-cap="
+            experiment.pause?.reason === 'spending cap reached' ||
+            experiment.pause?.reason === 'project_budget'
+          "
           :state="experiment.state"
           :busy="busy"
           @control="control('POST', $event)"
@@ -127,12 +164,27 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
         <template v-if="experiment.pause.reason === 'spending cap reached'"
           >Raise the spending cap to resume.</template
         >
+        <template v-if="experiment.pause.reason === 'project_budget'">
+          An admin can raise the monthly budget in
+          <RouterLink
+            v-if="holds(session, 'budget.manage')"
+            class="link"
+            :to="`/projects/${projectId}/settings`"
+            >Project settings</RouterLink
+          >
+          <template v-else>Project settings</template>. Otherwise the run resumes next month.
+        </template>
       </AppNote>
       <AppNote v-if="experiment.state === 'cancelled'">
         The run was cancelled. Finished trials can still be read. There is no verdict.
       </AppNote>
       <FigureStrip :figures="figures" aria-label="Trials"><PartsBar :parts="parts" /></FigureStrip>
-      <RunProgress v-if="trials?.length" :plan="experiment.plan" :trials="trials" />
+      <RunProgress
+        v-if="trials?.length"
+        :plan="experiment.plan"
+        :trials="trials"
+        :progress="live"
+      />
       <AppNote v-if="experiment.state === 'running' || experiment.pause" locked>
         Pass rates are hidden until all trials finish.
       </AppNote>
@@ -140,8 +192,8 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
         <RunEventLog v-if="events" :project-id="projectId" :events="events" />
         <LoadingState v-else />
         <BudgetCard
-          v-if="experiment.budget"
-          :budget="experiment.budget"
+          v-if="budget"
+          :budget
           :concurrent-trials="experiment.concurrentTrials"
           :may-control
           :busy
