@@ -5,28 +5,65 @@ from fastapi.testclient import TestClient
 
 from grading.app import app
 
-RESULTS = {"p": "passed", "f": "failed", "n": "not_scored"}
+RESULTS = {"p": "passed", "f": "failed", "a": "awaiting_diagnosis", "n": "not_scored"}
+
+# What the platform sends when nobody changed the analysis settings.
+DEFAULTS: dict[str, Any] = {
+    "level": 0.95,
+    "minimum_difference": None,
+    "maximum_unscored": 0.05,
+    "awaiting_diagnosis": "count_as_failures",
+    "cancelled": False,
+    "seed": 2208,
+}
 
 
-def task(name: str, baseline: str, config: str, *, main: bool = True) -> dict[str, Any]:
-    """A task and its trials, one letter each: p passed, f failed, n not scored."""
+def trials(letters: str) -> list[dict[str, str]]:
+    return [{"result": RESULTS[letter]} for letter in letters]
+
+
+def task(name: str, baseline: str, *configs: str, main: bool = True) -> dict[str, Any]:
+    """A task and its trials, one letter each: p passed, f failed, a awaiting diagnosis, n not
+    scored. The configs compared with the baseline are config-1, config-2 and so on."""
     return {
         "task": name,
         "main": main,
-        "baseline": [{"result": RESULTS[trial]} for trial in baseline],
-        "config": [{"result": RESULTS[trial]} for trial in config],
+        "groups": [],
+        "baseline": trials(baseline),
+        "configs": [
+            {"config": f"config-{number}", "trials": trials(letters)}
+            for number, letters in enumerate(configs, start=1)
+        ],
     }
 
 
-def compare(*tasks: dict[str, Any], level: float = 0.95, seed: int = 2208) -> dict[str, Any]:
-    request = {"tasks": tasks, "level": level, "seed": seed}
+def experiment(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
+    """The request that compares every config of these tasks with the baseline."""
+    return {
+        "baseline": "baseline",
+        "comparisons": [
+            {"config": side["config"], "planned_groups": []} for side in tasks[0]["configs"]
+        ],
+        "tasks": tasks,
+        **DEFAULTS,
+        **settings,
+    }
+
+
+def answer(request: dict[str, Any]) -> dict[str, Any]:
     response = TestClient(app).post("/compare", json=request)
     assert response.status_code == 200, response.text
     return response.json()
 
 
+def compare(*tasks: dict[str, Any], **settings: object) -> dict[str, Any]:
+    """The only comparison of an experiment with one config beside the baseline."""
+    [comparison] = answer(experiment(*tasks, **settings))["comparisons"]
+    return comparison
+
+
 def test_a_pass_rate_is_passed_trials_divided_by_scored_trials() -> None:
-    result = compare(task("refund-limit", baseline="pfffn", config="ppfpn"))
+    result = compare(task("refund-limit", "pfffn", "ppfpn"))
 
     # Four of the five trials are scored on each side: 1 / 4 = 0.25 and 3 / 4 = 0.75.
     assert result["tasks"] == [
@@ -43,10 +80,10 @@ def test_a_pass_rate_is_passed_trials_divided_by_scored_trials() -> None:
 def test_a_task_with_half_or_fewer_of_its_trials_scored_in_one_config_is_left_out_of_both() -> None:
     result = compare(
         # Two of four scored is half, which is not more than half.
-        task("half-scored", baseline="pppp", config="ppnn"),
+        task("half-scored", "pppp", "ppnn"),
         # Three of five scored is more than half.
-        task("mostly-scored", baseline="ppfnn", config="ppppp"),
-        task("none-scored", baseline="nnnn", config="pppp", main=False),
+        task("mostly-scored", "ppfnn", "ppppp"),
+        task("none-scored", "nnnn", "pppp", main=False),
     )
 
     assert [task["task"] for task in result["tasks"]] == ["mostly-scored"]
@@ -82,7 +119,8 @@ def down(count: int, *, repeats: int = 1) -> list[dict[str, Any]]:
 
 
 def test_a_change_that_luck_explains_often_enough_is_inconclusive() -> None:
-    main = compare(*up(6), *level_with(3), *down(1))["main_tasks"]
+    result = compare(*up(6), *level_with(3), *down(1))
+    main = result["main_tasks"]
 
     # The mean is (6 x 0.5 + 3 x 0 - 0.5) / 10 = +0.25. The three zeros have no sign to flip, which
     # leaves 2^7 = 128 arrangements of the other seven. A sum as far from zero as 2.5 takes seven
@@ -91,30 +129,33 @@ def test_a_change_that_luck_explains_often_enough_is_inconclusive() -> None:
     assert main["difference"] == 0.25
     assert main["points"] == 25
     assert main["p_value"] == 0.125
-    assert main["verdict"] == "inconclusive"
+    assert result["verdict"] == "inconclusive"
+    assert result["stopped_by"] == []
 
 
 def test_ten_tasks_that_all_got_better_are_better() -> None:
-    main = compare(*up(10))["main_tasks"]
+    result = compare(*up(10))
+    main = result["main_tasks"]
 
     # Only all signs up and all signs down are as far from zero: 2 / 1024.
     assert main["difference"] == 0.5
     assert main["p_value"] == 2 / 1024
-    assert main["verdict"] == "better"
+    assert result["verdict"] == "better"
 
 
 def test_ten_tasks_that_all_got_worse_are_worse() -> None:
-    main = compare(*down(10))["main_tasks"]
+    result = compare(*down(10))
+    main = result["main_tasks"]
 
     assert main["difference"] == -0.5
     assert main["p_value"] == 2 / 1024
-    assert main["verdict"] == "worse"
+    assert result["verdict"] == "worse"
 
 
 def test_the_level_asked_for_sets_the_bar_for_a_verdict() -> None:
     # The p-value is 2 / 1024 = 0.00195: below 1 - 0.99 and above 1 - 0.999.
-    assert compare(*up(10), level=0.99)["main_tasks"]["verdict"] == "better"
-    assert compare(*up(10), level=0.999)["main_tasks"]["verdict"] == "inconclusive"
+    assert compare(*up(10), level=0.99)["verdict"] == "better"
+    assert compare(*up(10), level=0.999)["verdict"] == "inconclusive"
 
 
 def test_more_trials_of_the_same_tasks_leave_the_p_value_unchanged() -> None:
@@ -141,26 +182,21 @@ def test_arrangements_that_tie_on_paper_are_counted_as_ties() -> None:
 
 
 def test_twenty_tasks_are_tested_with_every_arrangement() -> None:
-    result = compare(*up(20))
+    main = compare(*up(20))["main_tasks"]
 
-    assert result["main_tasks"]["p_value"] == 2 / 2**20
-    assert result["method"] == {
-        "test": "paired_permutation",
-        "arrangements": 1_048_576,
-        "every_arrangement": True,
-        "resamples": 10_000,
-        "seed": 2208,
-    }
+    assert main["p_value"] == 2 / 2**20
+    assert main["arrangements"] == 1_048_576
+    assert main["every_arrangement"] is True
 
 
 def test_more_than_twenty_tasks_are_tested_with_random_arrangements_and_the_observed_one() -> None:
-    result = compare(*up(40))
+    main = compare(*up(40))["main_tasks"]
 
     # All signs alike come up 2 times in 2^40, so none of 10,000 random arrangements is as far from
     # zero. The observed one still counts: (0 + 1) / (10,000 + 1).
-    assert result["main_tasks"]["p_value"] == 1 / 10_001
-    assert result["method"]["arrangements"] == 10_000
-    assert result["method"]["every_arrangement"] is False
+    assert main["p_value"] == 1 / 10_001
+    assert main["arrangements"] == 10_000
+    assert main["every_arrangement"] is False
 
 
 def test_random_arrangements_come_close_to_the_share_of_all_arrangements() -> None:
@@ -190,7 +226,8 @@ def test_95_against_99_percent_reads_as_4_points_and_five_times_fewer_failures()
 
 
 def test_a_config_with_no_failed_trial_has_no_ratio_of_failures() -> None:
-    main = compare(*up(10))["main_tasks"]
+    result = compare(*up(10))
+    main = result["main_tasks"]
 
     assert main["failed_trials"] == {
         "baseline": {"failed": 10, "scored": 20},
@@ -228,7 +265,7 @@ def test_with_no_main_task_left_there_is_no_headline_and_no_verdict() -> None:
     assert result["main_tasks"] is None
     assert result["other_tasks"]["tasks"] == 1
     assert [task["task"] for task in result["left_out"]] == ["half-scored"]
-    assert result["method"]["arrangements"] == 0
+    assert result["verdict"] == "no_verdict"
 
 
 def interval(*tasks: dict[str, Any], level: float = 0.95, seed: int = 2208) -> dict[str, Any]:
@@ -293,11 +330,12 @@ def test_the_same_request_with_the_same_seed_gives_the_same_result() -> None:
 
 def test_when_no_task_differs_the_limits_are_3_divided_by_the_number_of_tasks() -> None:
     # Resampling 32 tasks that all passed would give 0 to 0. 3 / 32 = 0.09375.
-    main = compare(*[task(f"same-{n}", "ppppp", "ppppp") for n in range(32)])["main_tasks"]
+    result = compare(*[task(f"same-{n}", "ppppp", "ppppp") for n in range(32)])
+    main = result["main_tasks"]
 
     assert main["interval"] == {"level": 0.95, "low": -0.09375, "high": 0.09375}
     assert main["p_value"] == 1
-    assert main["verdict"] == "inconclusive"
+    assert result["verdict"] == "inconclusive"
     assert main["largest_hidden_gap"] == 0.09375
 
 
@@ -312,14 +350,14 @@ def test_inconclusive_carries_the_largest_gap_the_interval_still_allows() -> Non
     same = [task(f"same-{n}", "pp", "pp") for n in range(5)]
 
     # The interval is 0.2 to 0.8, as above. Five signs alike come up 2 times in 32, so p = 0.0625.
-    better_so_far = compare(*gained, *same)["main_tasks"]
+    better_so_far = compare(*gained, *same)
     assert better_so_far["verdict"] == "inconclusive"
-    assert better_so_far["largest_hidden_gap"] == pytest.approx(0.8)
+    assert better_so_far["main_tasks"]["largest_hidden_gap"] == pytest.approx(0.8)
 
     # The same the other way round: -0.8 to -0.2. The gap is a size, whichever way it goes.
-    worse_so_far = compare(*lost, *same)["main_tasks"]
+    worse_so_far = compare(*lost, *same)
     assert worse_so_far["verdict"] == "inconclusive"
-    assert worse_so_far["largest_hidden_gap"] == pytest.approx(0.8)
+    assert worse_so_far["main_tasks"]["largest_hidden_gap"] == pytest.approx(0.8)
 
 
 def test_a_verdict_of_better_or_worse_hides_no_gap() -> None:
@@ -327,18 +365,503 @@ def test_a_verdict_of_better_or_worse_hides_no_gap() -> None:
     assert compare(*down(10))["main_tasks"]["largest_hidden_gap"] is None
 
 
-def test_a_task_named_twice_is_refused() -> None:
-    request = {"tasks": [*up(2), *up(1)], "level": 0.95, "seed": 0}
-    response = TestClient(app).post("/compare", json=request)
+# Ten tasks, and how each of three configs changes them:
+#   config-1  all ten at +1. Only all signs alike are as far from zero: 2 / 1,024 = 0.00195.
+#   config-2  eight at +0.5, one at -0.5 and one at +1, with a sum of 4.5. As far from zero on this
+#             side are the arrangements with no minus, or with one on any of the nine halves: 10.
+#             With the other side 20 / 1,024 = 0.0195.
+#   config-3  eight at +0.5, one at -0.5 and one at 0. The zero leaves 2^9 = 512 arrangements, and
+#             again 1 + 9 on each side: 20 / 512 = 0.0391.
+THREE_CONFIGS = [
+    *[task(f"task-{n}", "ff", "pp", "pf", "pf") for n in range(8)],
+    task("task-8", "pf", "pp", "ff", "ff"),
+    task("task-9", "ff", "pp", "pp", "ff"),
+]
 
-    # Its second set of trials would count as one more task.
+
+def test_several_comparisons_are_corrected_with_the_holm_method() -> None:
+    result = answer(experiment(*THREE_CONFIGS))
+    main = [comparison["main_tasks"] for comparison in result["comparisons"]]
+
+    assert [comparison["config"] for comparison in result["comparisons"]] == [
+        "config-1",
+        "config-2",
+        "config-3",
+    ]
+    assert [figures["p_value"] for figures in main] == [2 / 1024, 20 / 1024, 40 / 1024]
+    # 3 x 0.00195 = 0.00586, 2 x 0.0195 = 0.0391 and 1 x 0.0391.
+    assert [round(figures["corrected_p_value"], 5) for figures in main] == [
+        0.00586,
+        0.03906,
+        0.03906,
+    ]
+    assert result["method"] == {
+        "test": "paired_permutation",
+        "correction": "holm",
+        "comparisons": 3,
+        "resamples": 10_000,
+        "seed": 2208,
+    }
+
+
+def test_each_interval_has_the_level_of_its_holm_step() -> None:
+    comparisons = answer(experiment(*THREE_CONFIGS))["comparisons"]
+
+    # The strictest step first: 1 - 0.05 / 3, 1 - 0.05 / 2 and 1 - 0.05 / 1.
+    levels = [comparison["main_tasks"]["interval"]["level"] for comparison in comparisons]
+    assert levels == pytest.approx([0.983333, 0.975, 0.95], abs=1e-6)
+
+
+def test_the_limits_of_an_interval_are_those_of_its_level() -> None:
+    # config-1 is five tasks at +1 and five at 0, whose limits at 95% and 99% are worked out above.
+    # Four more configs with a larger p-value put it on the strictest of five steps, which is
+    # 1 - 0.05 / 5 = 0.99.
+    tasks = [
+        *[task(f"changed-{n}", "ff", "pp", *["ff"] * 4) for n in range(5)],
+        *[task(f"same-{n}", "pp", "pp", *["pp"] * 4) for n in range(5)],
+    ]
+    first = answer(experiment(*tasks))["comparisons"][0]
+
+    assert first["main_tasks"]["interval"] == {
+        "level": pytest.approx(0.99),
+        "low": pytest.approx(0.1),
+        "high": pytest.approx(0.9),
+    }
+
+
+def test_a_corrected_p_value_is_never_below_that_of_a_smaller_p_value() -> None:
+    # config-1 is nine tasks at +1 and one at -1: 2 x (1 + 10) = 22 of 1,024. config-2 is the same
+    # without one of the nine: 2 x (1 + 9) = 20 of 512, which is 40 of 1,024.
+    tasks = [
+        *[task(f"up-{n}", "ff", "pp", "pp") for n in range(8)],
+        task("up-8", "ff", "pp", "ff"),
+        task("down", "pp", "ff", "ff"),
+    ]
+    main = [comparison["main_tasks"] for comparison in answer(experiment(*tasks))["comparisons"]]
+
+    assert [figures["p_value"] for figures in main] == [22 / 1024, 40 / 1024]
+    # 2 x 22 = 44, and 1 x 40 is raised to it.
+    assert [figures["corrected_p_value"] for figures in main] == [44 / 1024, 44 / 1024]
+
+
+def test_the_corrected_p_value_decides_the_verdict() -> None:
+    # config-1 is 22 of 1,024 = 0.021, as above, and the two that change nothing have 1. Alone it is
+    # below 0.05. As the smallest of three it is 0.064, and the raw one would still be below 0.05.
+    alone = [*[task(f"up-{n}", "ff", "pp") for n in range(9)], task("down", "pp", "ff")]
+    among_three = [
+        *[task(f"up-{n}", "ff", "pp", "ff", "ff") for n in range(9)],
+        task("down", "pp", "ff", "pp", "pp"),
+    ]
+
+    assert compare(*alone)["verdict"] == "better"
+    first = answer(experiment(*among_three))["comparisons"][0]
+    assert first["main_tasks"]["corrected_p_value"] == 66 / 1024
+    assert first["verdict"] == "inconclusive"
+
+
+def test_nine_main_tasks_get_no_verdict() -> None:
+    result = compare(*up(9), task("tag-file", "pp", "pp", main=False))
+
+    # The figures are there all the same. 2 / 512 would have been Better.
+    assert result["main_tasks"]["p_value"] == 2 / 512
+    assert result["verdict"] == "no_verdict"
+    assert result["stopped_by"] == [
+        {
+            "rule": "too_few_main_tasks",
+            "main_tasks": 9,
+            "needed": 10,
+            "fix": "Compare at least 10 main tasks.",
+        }
+    ]
+
+
+def test_a_main_task_left_out_is_not_one_of_the_ten() -> None:
+    # Two of the config's 58 trials are not scored, which is within the 5% allowed.
+    result = compare(*up(9, repeats=3), task("half-scored", "pppp", "ppnn"))
+
+    assert result["stopped_by"] == [
+        {
+            "rule": "too_few_main_tasks",
+            "main_tasks": 9,
+            "needed": 10,
+            "fix": "Compare at least 10 main tasks. 1 more had too few scored trials. "
+            "Run the trials that were not scored again.",
+        }
+    ]
+
+
+def stopped_by(comparison: dict[str, Any]) -> list[str]:
+    assert comparison["verdict"] == "no_verdict"
+    return [rule["rule"] for rule in comparison["stopped_by"]]
+
+
+def test_too_many_trials_not_scored_stop_the_verdict() -> None:
+    # Six of the config's 100 trials are not scored, one on each of six tasks.
+    tasks = [
+        *[task(f"one-missing-{n}", "f" * 10, "p" * 9 + "n") for n in range(6)],
+        *[task(f"all-scored-{n}", "f" * 10, "p" * 10) for n in range(4)],
+    ]
+    result = compare(*tasks)
+
+    assert result["verdict"] == "no_verdict"
+    assert result["stopped_by"] == [
+        {
+            "rule": "too_many_unscored",
+            "config": "config-1",
+            "unscored": 6,
+            "trials": 100,
+            "share": 0.06,
+            "maximum": 0.05,
+            "fix": "At most 5% may be missing. Run the trials that were not scored again.",
+        }
+    ]
+    # With the missing ones as failures six tasks are at +0.9 and four at +1: still 2 / 1,024.
+    assert compare(*tasks, maximum_unscored=0.1)["verdict"] == "better"
+
+
+def test_too_many_trials_of_the_baseline_not_scored_stop_the_verdict_too() -> None:
+    result = compare(
+        *[task(f"one-missing-{n}", "f" * 9 + "n", "p" * 10) for n in range(6)],
+        *[task(f"all-scored-{n}", "f" * 10, "p" * 10) for n in range(4)],
+    )
+
+    assert stopped_by(result) == ["too_many_unscored"]
+    assert result["stopped_by"][0]["config"] == "baseline"
+
+
+def test_exactly_the_maximum_share_not_scored_does_not_stop_the_verdict() -> None:
+    result = compare(
+        *[task(f"one-missing-{n}", "f" * 10, "p" * 9 + "n") for n in range(5)],
+        *[task(f"all-scored-{n}", "f" * 10, "p" * 10) for n in range(5)],
+    )
+
+    assert result["verdict"] == "better"
+
+
+# The baseline passes 19 of 20 trials on every task, which is 0.95. The config passes every scored
+# trial, so all ten tasks are at +0.05 and p = 2 / 1,024: Better. On five tasks one of its trials is
+# not scored. As a failure it makes 19 of 20 there too, five tasks at 0, and p = 2 / 32 = 0.0625:
+# Inconclusive. Five of its 200 trials are missing, 2.5%, which is within the maximum.
+FLIPS = [
+    *[task(f"one-missing-{n}", "p" * 19 + "f", "p" * 19 + "n") for n in range(5)],
+    *[task(f"all-scored-{n}", "p" * 19 + "f", "p" * 20) for n in range(5)],
+]
+
+
+def test_a_verdict_that_would_flip_if_the_missing_trials_were_failures_is_no_verdict() -> None:
+    result = compare(*FLIPS)
+
+    assert result["main_tasks"]["p_value"] == 2 / 1024
+    assert result["verdict"] == "no_verdict"
+    assert result["stopped_by"] == [
+        {
+            "rule": "flips_if_missing_failed",
+            "verdict": "better",
+            "verdict_if_failed": "inconclusive",
+            "fix": "Run the trials that were not scored again.",
+        }
+    ]
+
+
+def test_missing_trials_of_one_config_can_flip_the_verdict_on_another() -> None:
+    # config-2 is the one above: 2 / 1,024, or 0.0625 with its missing trials as failures. config-1
+    # has every trial scored, with eight tasks up, one down and one at 0: 20 / 512 = 0.039. As the
+    # larger of the two it is Better. As the smaller it would be 2 x 0.039 = 0.078: Inconclusive.
+    up_one, level, down_one = "p" * 20, "p" * 19 + "f", "p" * 18 + "ff"
+    first = [*[up_one] * 8, level, down_one]
+    second = ["p" * 19 + "n" if n < 5 else "p" * 20 for n in range(10)]
+    tasks = [task(f"task-{n}", level, first[n], second[n]) for n in range(10)]
+    comparison = answer(experiment(*tasks))["comparisons"][0]
+
+    assert comparison["main_tasks"]["corrected_p_value"] == 20 / 512
+    assert stopped_by(comparison) == ["flips_if_missing_failed"]
+    assert comparison["stopped_by"][0]["fix"] == "Run the trials that were not scored again."
+
+
+def test_a_cancelled_experiment_has_figures_and_no_verdict() -> None:
+    # Cancelled before the config started on the last task.
+    result = compare(*up(10), task("never-started", "pp", ""), cancelled=True)
+
+    assert result["main_tasks"]["difference"] == 0.5
+    assert result["left_out"][0]["config"] == {"scored": 0, "trials": 0}
+    assert result["verdict"] == "no_verdict"
+    assert result["stopped_by"] == [
+        {
+            "rule": "cancelled",
+            "fix": "Run the experiment again: a cancelled one never gets a verdict.",
+        }
+    ]
+
+
+def test_same_needs_a_minimum_difference_with_the_whole_interval_inside_it() -> None:
+    # No task differs, so the limits are plus and minus 3 / 64 = 0.0469: inside 5 points, and not
+    # inside 4.
+    tasks = [task(f"same-{n}", "ppppp", "ppppp") for n in range(64)]
+
+    same = compare(*tasks, minimum_difference=0.05)
+    assert same["main_tasks"]["interval"] == {"level": 0.95, "low": -0.046875, "high": 0.046875}
+    assert same["verdict"] == "same"
+    assert same["main_tasks"]["largest_hidden_gap"] is None
+    assert compare(*tasks)["verdict"] == "inconclusive"
+    assert compare(*tasks, minimum_difference=0.04)["verdict"] == "inconclusive"
+
+
+def test_a_limit_at_the_minimum_difference_is_not_inside_it() -> None:
+    # 3 / 60 = 0.05. A difference of 5 points matters, and the interval still allows one.
+    tasks = [task(f"same-{n}", "ppppp", "ppppp") for n in range(60)]
+
+    assert compare(*tasks, minimum_difference=0.05)["verdict"] == "inconclusive"
+
+
+def test_a_difference_too_small_to_matter_is_same_however_sure_it_is() -> None:
+    # Every task is at +0.1 and p = 2 / 1,024. With no minimum difference every difference counts,
+    # and with one of 50 points this one is known to be smaller.
+    tasks = [task(f"task-{n}", "p" * 9 + "f", "p" * 10) for n in range(10)]
+
+    assert compare(*tasks)["verdict"] == "better"
+    assert compare(*tasks, minimum_difference=0.5)["verdict"] == "same"
+
+
+# Of the config's ten trials on each of ten tasks 8 passed, 1 failed and 1 awaits diagnosis.
+AWAITING = [task(f"task-{n}", "p" * 5 + "f" * 5, "p" * 8 + "fa") for n in range(10)]
+
+
+def test_trials_awaiting_diagnosis_count_as_failures() -> None:
+    result = compare(*AWAITING)
+
+    # 8 / 10, against 5 / 10.
+    assert result["main_tasks"]["config_pass_rate"] == pytest.approx(0.8)
+    assert result["main_tasks"]["failed_trials"]["config"] == {"failed": 20, "scored": 100}
+    assert result["verdict"] == "better"
+
+
+def test_trials_awaiting_diagnosis_that_are_left_out_are_treated_as_not_scored() -> None:
+    result = compare(*AWAITING, awaiting_diagnosis="leave_out")
+
+    # 8 / 9, and 10 of 100 trials are missing: more than 5%.
+    assert result["main_tasks"]["config_pass_rate"] == pytest.approx(8 / 9)
+    assert result["main_tasks"]["failed_trials"]["config"] == {"failed": 10, "scored": 90}
+    assert result["verdict"] == "no_verdict"
+    assert result["stopped_by"] == [
+        {
+            "rule": "too_many_unscored",
+            "config": "config-1",
+            "unscored": 10,
+            "trials": 100,
+            "share": 0.1,
+            "maximum": 0.05,
+            "fix": "At most 5% may be missing. "
+            "Diagnose the trials that await it, or count them as failures.",
+        }
+    ]
+
+
+def test_a_fix_names_both_kinds_of_missing_trials() -> None:
+    tasks = [task(f"task-{n}", "f" * 10, "p" * 8 + "na") for n in range(10)]
+    [rule] = compare(*tasks, awaiting_diagnosis="leave_out")["stopped_by"]
+
+    assert rule["unscored"] == 20
+    assert rule["fix"] == (
+        "At most 5% may be missing. Run the trials that were not scored again. "
+        "Diagnose the trials that await it, or count them as failures."
+    )
+
+
+SHOP = {"grouping": "agent", "group": "shop-assistant"}
+CODE = {"grouping": "agent", "group": "code-helper"}
+
+
+def grouped(tasks: list[dict[str, Any]], *groups: dict[str, str]) -> list[dict[str, Any]]:
+    """The same tasks in these groups, named after the first so that no two groups share a name."""
+    return [
+        {**each, "task": f"{groups[0]['group']}-{each['task']}", "groups": groups} for each in tasks
+    ]
+
+
+def planned_for(group: dict[str, str], *tasks: dict[str, Any]) -> dict[str, Any]:
+    """An experiment whose only config was planned to have a verdict on this group too."""
+    planned = [{"config": "config-1", "planned_groups": [group]}]
+    return answer(experiment(*tasks, comparisons=planned))
+
+
+def test_two_agents_with_eight_main_tasks_have_figures_and_no_verdict() -> None:
+    result = compare(
+        *grouped(up(8), SHOP),
+        *grouped(level_with(8), CODE),
+        *grouped([task("tag-file", "pp", "pf", main=False)], CODE),
+    )
+
+    # The eight at 0 change nothing: 2 / 2^8 over both agents.
+    assert result["verdict"] == "better"
+    shop, code = result["groups"]
+    assert (shop["grouping"], shop["group"]) == ("agent", "shop-assistant")
+    assert (code["grouping"], code["group"]) == ("agent", "code-helper")
+    assert shop["main_tasks"]["tasks"] == code["main_tasks"]["tasks"] == 8
+    assert shop["main_tasks"]["difference"] == 0.5
+    assert code["main_tasks"]["difference"] == 0
+    assert shop["other_tasks"] is None
+    assert code["other_tasks"]["difference"] == -0.5
+    for group in (shop, code):
+        assert stopped_by(group) == ["too_few_main_tasks", "not_planned"]
+        assert group["stopped_by"][0]["main_tasks"] == 8
+
+
+def test_the_config_whose_pass_rate_varies_most_across_the_agents_is_named() -> None:
+    # Mean pass rates on the shop's and the code helper's tasks:
+    #   baseline 0.5 and 0.5, config-1 1 and 0.5, config-2 0.5 and (4 x 1 + 4 x 0.5) / 8 = 0.75.
+    tasks = [
+        *grouped([task(f"{n}", "pf", "pp", "pf") for n in range(8)], SHOP),
+        *grouped([task(f"{n}", "pf", "pf", "pp" if n < 4 else "pf") for n in range(8)], CODE),
+    ]
+
+    assert answer(experiment(*tasks))["variations"] == [
+        {
+            "grouping": "agent",
+            "config": "config-1",
+            "highest": {"group": "shop-assistant", "pass_rate": 1},
+            "lowest": {"group": "code-helper", "pass_rate": 0.5},
+            "difference": 0.5,
+        }
+    ]
+
+
+def test_the_baseline_can_be_the_one_that_varies_most() -> None:
+    tasks = [*grouped([task("a", "pp", "pp")], SHOP), *grouped([task("b", "ff", "pp")], CODE)]
+    [variation] = answer(experiment(*tasks))["variations"]
+
+    assert variation["config"] == "baseline"
+
+
+def test_no_config_is_named_when_none_varies_across_the_groups() -> None:
+    same_on_both = [*grouped(up(2), SHOP), *grouped(up(2), CODE)]
+
+    assert answer(experiment(*same_on_both))["variations"] == []
+    assert answer(experiment(*grouped(up(2), SHOP)))["variations"] == []
+
+
+def test_an_agent_with_a_planned_verdict_gets_one_and_the_correction_counts_it() -> None:
+    result = planned_for(SHOP, *grouped(up(12), SHOP), *grouped(level_with(6) + down(2), CODE))
+    [comparison] = result["comparisons"]
+    shop, code = comparison["groups"]
+
+    assert result["method"]["comparisons"] == 2
+    # The shop's twelve at +0.5: 2 / 4,096, the smaller of the two, so 2 x that at 1 - 0.05 / 2.
+    assert shop["main_tasks"]["p_value"] == 2 / 4096
+    assert shop["main_tasks"]["corrected_p_value"] == 4 / 4096
+    assert shop["main_tasks"]["interval"]["level"] == pytest.approx(0.975)
+    assert shop["verdict"] == "better"
+    assert shop["stopped_by"] == []
+    # All tasks: twelve up and two down are 14 alike in size. At most two minus signs come up in
+    # 1 + 14 + 91 = 106 of 16,384 arrangements, and as many at the other end.
+    assert comparison["main_tasks"]["p_value"] == 212 / 16384
+    assert comparison["main_tasks"]["interval"]["level"] == pytest.approx(0.95)
+    assert comparison["verdict"] == "better"
+    assert stopped_by(code) == ["too_few_main_tasks", "not_planned"]
+
+
+def test_an_agent_with_enough_main_tasks_gets_no_verdict_that_was_not_planned() -> None:
+    result = answer(experiment(*grouped(up(12), SHOP)))
+    [shop] = result["comparisons"][0]["groups"]
+
+    assert result["method"]["comparisons"] == 1
+    assert shop["verdict"] == "no_verdict"
+    assert shop["stopped_by"] == [
+        {
+            "rule": "not_planned",
+            "fix": "Plan a verdict for this group in a new experiment, before it runs.",
+        }
+    ]
+    # No correction counts it, so it has the level asked for and no corrected p-value.
+    assert shop["main_tasks"]["p_value"] == 2 / 4096
+    assert shop["main_tasks"]["corrected_p_value"] is None
+    assert shop["main_tasks"]["interval"]["level"] == 0.95
+
+
+def test_a_planned_verdict_that_a_rule_stops_still_counts_in_the_correction() -> None:
+    result = planned_for(SHOP, *grouped(up(8), SHOP), *grouped(up(4), CODE))
+
+    assert result["method"]["comparisons"] == 2
+    assert stopped_by(result["comparisons"][0]["groups"][0]) == ["too_few_main_tasks"]
+
+
+def test_the_rules_look_at_the_trials_of_the_group() -> None:
+    # Two of the config's trials are missing, both among the 8 x 2 + 2 x 4 = 24 of the shop. That is
+    # 8% there, and 3% of all 24 + 40 = 64.
+    missing = [task(f"missing-{n}", "ffff", "pppn") for n in range(2)]
+    result = planned_for(SHOP, *grouped(up(10, repeats=2), CODE), *grouped(up(8) + missing, SHOP))
+    [comparison] = result["comparisons"]
+
+    assert comparison["verdict"] == "better"
+    assert stopped_by(comparison["groups"][1]) == ["too_many_unscored"]
+
+
+def test_a_task_can_be_in_several_groups_of_several_groupings() -> None:
+    memory = {"grouping": "measures", "group": "memory"}
+    skill = {"grouping": "measures", "group": "skill"}
+    result = compare(*grouped(up(1), SHOP, memory, skill), *grouped(down(1), CODE, skill))
+
+    figures = {
+        (group["grouping"], group["group"]): (
+            group["main_tasks"]["tasks"],
+            group["main_tasks"]["difference"],
+        )
+        for group in result["groups"]
+    }
+    assert figures == {
+        ("agent", "shop-assistant"): (1, 0.5),
+        ("measures", "memory"): (1, 0.5),
+        ("measures", "skill"): (2, 0),
+        ("agent", "code-helper"): (1, -0.5),
+    }
+
+
+def faults(request: dict[str, Any]) -> list[list[str | int]]:
+    response = TestClient(app).post("/compare", json=request)
     assert response.status_code == 422, response.text
-    assert [fault["loc"] for fault in response.json()["detail"]] == [["body", "tasks", 2, "task"]]
+    return [fault["loc"] for fault in response.json()["detail"]]
+
+
+def test_a_task_named_twice_is_refused() -> None:
+    # Its second set of trials would count as one more task.
+    assert faults(experiment(*up(2), *up(1))) == [["body", "tasks", 2, "task"]]
+
+
+def test_a_comparison_planned_twice_is_refused() -> None:
+    # Each would count in the correction.
+    twice = experiment(*up(10))
+    twice["comparisons"] *= 2
+    assert faults(twice) == [["body", "comparisons", 1, "config"]]
+
+
+def test_the_baseline_is_not_compared_with_itself() -> None:
+    request = experiment(*up(10), baseline="config-1")
+    assert faults(request) == [["body", "comparisons", 0, "config"]]
+
+
+def test_a_verdict_planned_for_a_group_must_name_a_group_of_the_tasks_once() -> None:
+    def planned(*groups: dict[str, str]) -> dict[str, Any]:
+        comparisons = [{"config": "config-1", "planned_groups": groups}]
+        return experiment(*grouped(up(12), SHOP), comparisons=comparisons)
+
+    at = ["body", "comparisons", 0, "planned_groups"]
+    assert faults(planned(CODE)) == [[*at, 0]]
+    assert faults(planned(SHOP, SHOP)) == [[*at, 1]]
+
+
+@pytest.mark.parametrize("named", [[], ["config-2"], ["config-1", "config-1"]])
+def test_every_task_needs_the_trials_of_every_config_compared(named: list[str]) -> None:
+    request = experiment(*up(2))
+    request["tasks"][1]["configs"] = [{"config": each, "trials": trials("pp")} for each in named]
+    assert faults(request) == [["body", "tasks", 1, "configs"]]
+
+
+def test_a_config_with_no_trials_on_a_task_is_refused_unless_the_experiment_was_cancelled() -> None:
+    tasks = [*up(9), task("no-baseline", "", "pp"), task("no-config", "pp", "")]
+    assert faults(experiment(*tasks)) == [
+        ["body", "tasks", 9, "baseline"],
+        ["body", "tasks", 10, "configs", 0, "trials"],
+    ]
 
 
 def test_a_request_with_a_field_at_fault_is_refused() -> None:
-    request = {"tasks": up(1), "level": 95, "seed": 0}
-    response = TestClient(app).post("/compare", json=request)
-
-    assert response.status_code == 422
-    assert [fault["loc"] for fault in response.json()["detail"]] == [["body", "level"]]
+    assert faults(experiment(*up(1), level=95)) == [["body", "level"]]
