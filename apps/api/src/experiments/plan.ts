@@ -1,7 +1,20 @@
 import { z } from 'zod';
 import { typedText } from '../typed-text.js';
+import { sampleSizeSchema } from './sample-size.schema.js';
 
 const versionId = z.guid().toLowerCase();
+/**
+ * The number of trials per main task (`request.trials`) that a person took from the sample size
+ * planner: what it was asked then, what it answered, and why they chose it. It says why the
+ * experiment has its size, so it stays as it was when the plan changes afterwards.
+ */
+const chosenSampleSizeSchema = sampleSizeSchema.extend({
+  reason: typedText.pipe(
+    z.string().min(1, 'Write why this number of trials was chosen').max(2_000),
+  ),
+});
+export type ChosenSampleSize = z.infer<typeof chosenSampleSizeSchema>;
+
 const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 trial per task');
 
 export const confidenceLevels = [90, 95, 99] as const;
@@ -58,6 +71,8 @@ export const planSchema = z.strictObject({
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
   analysis: analysisSchema.prefault({}),
+  /** Null until one is chosen, and in a draft from before the planner. */
+  sampleSize: chosenSampleSizeSchema.nullable().default(null),
 });
 export type Plan = z.infer<typeof planSchema>;
 
@@ -70,4 +85,5 @@ export const emptyPlan: Plan = {
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
   analysis: analysisSchema.parse({}),
+  sampleSize: null,
 };
