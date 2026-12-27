@@ -50,7 +50,9 @@ export class ChatWorker implements OnApplicationBootstrap {
           if (this.active.has(chat.id)) continue;
           this.active.add(chat.id);
           void this.run(chat)
-            .catch(() => this.logger.warn('Chat stopped.'))
+            .catch(() => {
+              this.logger.warn('Chat stopped.');
+            })
             .finally(() => this.active.delete(chat.id));
         }
       } catch {

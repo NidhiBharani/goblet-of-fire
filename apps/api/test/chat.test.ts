@@ -6,6 +6,10 @@ import { WholePlatform } from './whole-platform.js';
 import { versionsToRun, type Visitor } from './platform.js';
 import { readMail } from './inbox.js';
 
+const numberValue: unknown = expect.any(Number),
+  arrayValue: unknown = expect.any(Array),
+  stringValue: unknown = expect.any(String),
+  toolsWithCall: unknown = expect.arrayContaining([expect.objectContaining({ type: 'tool_call' })]);
 let platform: WholePlatform;
 let root: string;
 let agentId: string;
@@ -91,10 +95,10 @@ test('saved and unsaved chats have isolated workspaces, private replies and repl
   const b = await start({ setup });
   const details = await message(a, '[canned-model: pi-plant]');
   expect((await admin.call('GET', details)).body).toMatchObject({
-    seconds: expect.any(Number),
+    seconds: numberValue,
     tokens: 2140,
     cost: null,
-    tools: expect.arrayContaining([expect.objectContaining({ type: 'tool_call' })]),
+    tools: toolsWithCall,
   });
   expect(JSON.stringify((await admin.call('GET', a)).body)).toContain('planted.txt');
   await message(b, '[canned-model: chat-turns]');
@@ -175,15 +179,16 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
   });
   await live(saved);
   expect((await admin.call('GET', controls + '/live-config')).body).toMatchObject([
-    { state: 'live', changedById: expect.any(String), createdAt: expect.any(String) },
+    { state: 'live', changedById: stringValue, createdAt: stringValue },
     { state: 'previous', configVersionId: house },
     { state: 'previous', configVersionId: saved },
   ]);
+  const liveVersion: unknown = expect.objectContaining({ configVersionId: saved });
   expect((await admin.call('GET', root + '/live-configs')).body).toEqual(
     expect.arrayContaining([
       expect.objectContaining({
         id: agentId,
-        live: expect.objectContaining({ configVersionId: saved }),
+        live: liveVersion,
         calls: 4,
       }),
       expect.objectContaining({ live: null }),
@@ -210,7 +215,7 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
   const result = await send(app.key, { message: '[canned-model: pi-plant]' });
   expect(result.body).toMatchObject({
     files: ['planted.txt'],
-    steps: expect.any(Array),
+    steps: arrayValue,
     usage: { cost: null, tokens: 2140 },
   });
   const { session } = z.object({ session: z.string() }).parse(result.body);
@@ -224,7 +229,7 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
   expect((await admin.call('GET', url)).body).toMatchObject({
     callsPerMinute: 20,
     dailySpendUsd: 2,
-    unknownReplies: expect.any(Number),
+    unknownReplies: numberValue,
   });
   const trial = await platform.startTrial('Order total');
   for (const [callsPerMinute, dailySpendUsd, code] of [
