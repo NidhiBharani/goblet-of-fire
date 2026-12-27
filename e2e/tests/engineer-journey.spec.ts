@@ -37,7 +37,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   const check = page.getByRole('row').filter({ hasText: 'Total stated' });
   await expect(check).toContainText('Final answer matches');
   await expect(check).toContainText(String.raw`\b42\b`);
-  await expect(valueOf(page, 'Policy')).toHaveText('No internet');
+  await expect(valueOf(page, 'Network policy')).toHaveText('No internet');
 
   // Queued for as long as nothing takes trials.
   compose('pause', 'orchestrator');
