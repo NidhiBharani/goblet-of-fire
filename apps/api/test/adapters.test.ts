@@ -83,6 +83,9 @@ test('the adapters section explains failed and missing checks and neither build 
     for (const section of sections) {
       expect(section.settings.name).toBe(section.name);
       expect(section.settings.label).toBe(section.label);
+      const tools = section.settings.settings.tools;
+      if (tools?.values?.join(',') === 'files,terminal')
+        expect(tools.reason).toMatch(/web search.*code execution/i);
     }
     const builds = sections
       .find((section) => section.builds.length > 1)
