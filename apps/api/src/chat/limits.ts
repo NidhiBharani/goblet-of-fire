@@ -22,9 +22,13 @@ export async function limits(tx: Tx, agentId: string) {
     unknownReplies: unknown.length,
   };
 }
+export function reached({ spentTodayUsd, dailySpendUsd }: Awaited<ReturnType<typeof limits>>) {
+  return spentTodayUsd >= dailySpendUsd;
+}
 export async function admit(tx: Tx, agentId: string, count: number) {
-  const { callsPerMinute, dailySpendUsd, spentTodayUsd } = await limits(tx, agentId);
-  if (spentTodayUsd >= dailySpendUsd)
+  const current = await limits(tx, agentId);
+  const { callsPerMinute } = current;
+  if (reached(current))
     fail(
       429,
       'daily_spend_reached',
@@ -35,8 +39,10 @@ export async function admit(tx: Tx, agentId: string, count: number) {
     orderBy: { createdAt: 'asc' },
     select: { createdAt: true },
   });
-  if (recent.length + count > callsPerMinute) {
-    const first = recent[recent.length + count - callsPerMinute - 1];
+  // A replay longer than the limit would never fit, so it needs a whole free minute instead.
+  const places = Math.min(count, callsPerMinute);
+  if (recent.length + places > callsPerMinute) {
+    const first = recent[recent.length + places - callsPerMinute - 1];
     const retryAfter = Math.max(
       1,
       Math.ceil(((first?.createdAt.getTime() ?? Date.now()) + 60000 - Date.now()) / 1000),

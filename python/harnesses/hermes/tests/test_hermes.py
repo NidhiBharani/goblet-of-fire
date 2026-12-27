@@ -1,5 +1,7 @@
 """Evidence from the real library with the model names in MOD-02."""
 
+import json
+
 import pytest
 
 from adapter_kit import Finished, Harness, Trials, check, read_manifests
@@ -49,3 +51,18 @@ def test_distinguishes_an_opened_skill_from_the_ones_in_the_prompt(
         isinstance(e, MessageEvent) and e.sender == "system" and "- hermes-agent:" in e.text
         for e in events
     )
+
+
+@pytest.mark.parametrize("release", RELEASES, ids=lambda h: h.manifest.version)
+def test_a_chat_reply_reports_only_its_own_tool_calls(release: Harness, trials: Trials) -> None:
+    first = trials.spec(release.script("chat-tools"))
+    first.chat_turn = 1
+    second = trials.spec("Now the other file.")
+    second.chat_turn = 2
+    for reply, path in zip(
+        trials.chat(release.manifest, [first, second]), ["one.txt", "two.txt"], strict=True
+    ):
+        events = [json.loads(line) for line in reply.lines]
+        calls = [e["arguments"]["path"] for e in events if e["type"] == "tool_call"]
+        failed = [e["failed"] for e in events if e["type"] == "tool_result"]
+        assert (calls, failed) == ([path], [False])
