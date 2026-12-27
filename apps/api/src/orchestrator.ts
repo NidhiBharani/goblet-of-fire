@@ -11,6 +11,7 @@ import {
   readOrchestratorSettingsOrExit,
   type OrchestratorSettings,
 } from './orchestrator/orchestrator-settings.js';
+import { StatisticalCalibrator } from './orchestrator/statistical-calibrator.js';
 import { TrialContainers } from './orchestrator/trial-containers.js';
 import { TrialGrader } from './orchestrator/trial-grader.js';
 import { TrialRunner } from './orchestrator/trial-runner.js';
@@ -41,6 +42,7 @@ class OrchestratorModule {
         BlockingRedisConnection,
         Dispatcher,
         TrialWorker,
+        StatisticalCalibrator,
       ],
     };
   }

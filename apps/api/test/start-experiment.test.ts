@@ -147,6 +147,20 @@ test('there is a run for each config, numbered within the project', async () => 
   expect(numbers).toEqual([0, 1, 2, 3, 4].map((more) => lowest + more));
 });
 
+test('a design larger than the grading service takes has no statistical calibration, and a draft has none yet', async () => {
+  // At most 1,000 trials per main task.
+  const trialsPerTask = { main: 1_001, other: 1 };
+  const address = await makeDraft(engineer, project, { ...small, trialsPerTask });
+  const read = async () => engineer.call('GET', `${address}/statistical-calibration`);
+
+  expect(await read()).toMatchObject({
+    status: 409,
+    body: { message: 'The plan is not locked, so its design can still change.' },
+  });
+  await engineer.call('POST', `${address}/start`);
+  expect(await read()).toEqual({ status: 200, body: { state: 'too_large' } });
+});
+
 async function readTrials(address: string) {
   const { status, body } = await engineer.call('GET', `${address}/trials`);
   expect(status).toBe(200);
