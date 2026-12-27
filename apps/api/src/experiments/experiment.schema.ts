@@ -1,3 +1,4 @@
+import { estimateSchema } from './estimate.js';
 import { z } from 'zod';
 import { configChangeSchema } from '../configs/config.schema.js';
 import { trialStateSchema } from '../trials/trial.schema.js';
@@ -87,6 +88,7 @@ const lockSchema = z.object({
 export const experimentSchema = experimentSummarySchema.extend({
   plan: planSchema,
   review: planReviewSchema,
+  estimate: estimateSchema.nullable(),
   /** Null in a draft. */
   lock: lockSchema.nullable(),
   /** The most of its trials that run at once. Null in a draft. */

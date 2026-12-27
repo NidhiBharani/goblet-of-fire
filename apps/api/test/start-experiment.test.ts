@@ -352,3 +352,58 @@ test('a start needs a cap, and without every price only a token cap will do', as
   expect(await save({ unit: 'tokens', amount: 100 })).toMatchObject({ status: 200 });
   expect((await start()).status).toBe(202);
 });
+
+test('the estimate prices each config and shows the arithmetic for the whole plan', async () => {
+  const address = await makeDraft(engineer, project, mixed);
+  const { name, plan } = await readExperiment(engineer, address);
+  const { body } = await engineer.call('GET', '/api/model-entries');
+  const models = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
+  const priceOf = (inputUsdPerMillion: number) => ({ inputUsdPerMillion, outputUsdPerMillion: 5 });
+  const prices = Object.fromEntries(
+    models.map(({ name, id }) => [id, priceOf(name === 'qwen4-max' ? 3 : 1)]),
+  );
+  // Eight trials per config. The two builds of the first model each cost
+  // 8 x (50,000 x 1 + 10,000 x 5)/1M = $0.80. The second model costs $1.60.
+  const execution = { spendingCap: { unit: 'usd', amount: 10 }, concurrentTrials: 2 };
+  const save = async (changes: object) =>
+    engineer.call('PUT', address, { name, plan: { ...plan, execution, prices, ...changes } });
+  expect(await save({})).toMatchObject({
+    status: 200,
+    body: {
+      review: { ready: true },
+      estimate: {
+        configs: [
+          {
+            trials: 8,
+            costUsd: 0.8,
+            formula: '(2 × 3 + 1 × 2) × (50000 × $1 + 10000 × $5) / 1000000',
+          },
+          { trials: 8, costUsd: 1.6 },
+          { trials: 8, costUsd: 0.8 },
+        ],
+        costUsd: 3.2,
+        tokens: 1440000,
+        seconds: 855,
+        costFormula: '$0.8 + $1.6 + $0.8',
+        timeFormula: '(8 × 71.25 + 8 × 71.25 + 8 × 71.25) / 2',
+      },
+    },
+  });
+  // Only the two builds, one task each, one trial each, back to four at once.
+  expect(
+    await save({
+      tasks: plan.tasks.slice(0, 1),
+      compared: plan.compared.slice(1),
+      trialsPerTask: { main: 1, other: 1 },
+      execution: { ...execution, concurrentTrials: 4 },
+      prices: Object.fromEntries(models.map(({ id }) => [id, priceOf(2)])),
+    }),
+  ).toMatchObject({
+    status: 200,
+    body: { estimate: { costUsd: 0.3, seconds: 35.625 } },
+  });
+  expect(await save({ prices: {} })).toMatchObject({
+    status: 200,
+    body: { estimate: { costUsd: null } },
+  });
+});

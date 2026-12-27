@@ -1,3 +1,4 @@
+import { estimatePlan } from './estimate.js';
 import { randomInt } from 'node:crypto';
 import {
   ConflictException,
@@ -123,7 +124,9 @@ export class Experiments {
                 reason: pauseReasons[pauseReason],
               }
             : null;
-        return { ...rest, plan, review: await this.review(transaction, plan), lock, pause };
+        const parts = await this.readParts(transaction, plan);
+        const estimate = estimatePlan(plan, parts.configVersions);
+        return { ...rest, plan, review: reviewPlan(plan, parts), estimate, lock, pause };
       },
       { isolationLevel: 'RepeatableRead' },
     );
