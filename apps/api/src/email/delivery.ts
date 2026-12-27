@@ -2,7 +2,7 @@ import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@ne
 import nodemailer from 'nodemailer';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { decrypt } from '../secrets/secrets.js';
+import { unseal } from '../secrets/secret-box.js';
 import { emailKinds, mailServerSchema, type Delivery, type EmailKind } from './email.schema.js';
 
 function failure(error: string): Delivery {
@@ -44,7 +44,7 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
     let password = '';
     try {
       if (saved.encryptedPassword)
-        password = decrypt(saved.encryptedPassword, this.settings.secretsKey);
+        password = unseal(saved.encryptedPassword, this.settings.secretsKey, 'mail');
     } catch {
       return failure('Check SECRETS_KEY or save the mail password again.');
     }
