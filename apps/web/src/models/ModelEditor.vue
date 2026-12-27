@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { familySchema } from '@goblet/api/capabilities';
+import { familySchema, withOutputLimit } from '@goblet/api/capabilities';
 import {
   editModelSchema,
   modelVersionSchema,
@@ -58,7 +58,9 @@ watch(
 const settings = computed(() => {
   try {
     const result = familySchema.safeParse(JSON.parse(json.value));
-    return result.data?.settings;
+    return result.success
+      ? withOutputLimit(result.data, number('maxOutputTokens')).settings
+      : undefined;
   } catch {
     return undefined;
   }

@@ -186,6 +186,7 @@ test('archiving the open project never points its settings at another project', 
 
 test('roles count active holders separately from invitations', async ({ page }) => {
   await signIn(page, 'admin');
+  await expect(link(page, 'People')).toBeVisible();
   const accounts: unknown = await (await page.request.get('/api/accounts')).json();
   if (!Array.isArray(accounts)) throw new Error('Missing accounts');
   const members: unknown[] = accounts;
