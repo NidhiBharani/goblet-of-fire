@@ -12,6 +12,7 @@ import {
   type OrchestratorSettings,
 } from './orchestrator/orchestrator-settings.js';
 import { ResultsWorker } from './orchestrator/results-worker.js';
+import { StatisticalCalibrator } from './orchestrator/statistical-calibrator.js';
 import { TrialContainers } from './orchestrator/trial-containers.js';
 import { TrialGrader } from './orchestrator/trial-grader.js';
 import { TrialRunner } from './orchestrator/trial-runner.js';
@@ -43,6 +44,7 @@ class OrchestratorModule {
         Dispatcher,
         TrialWorker,
         ResultsWorker,
+        StatisticalCalibrator,
       ],
     };
   }

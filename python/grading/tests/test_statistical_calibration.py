@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from math import sqrt
 from typing import Any
 
@@ -160,3 +161,23 @@ def test_a_request_with_a_field_at_fault_is_refused() -> None:
     assert [fault["loc"] for fault in response.json()["detail"]] == [
         ["body", "effects", 0, "baseline_pass_rate"]
     ]
+
+
+def test_a_pattern_is_graded_the_same_while_a_calibration_goes_on() -> None:
+    # The time a pattern may take is counted in processor time of the whole process. This one takes
+    # about a tenth of what it may, and does not match.
+    request = {
+        "checks": [{"name": "Slow", "type": "final_answer_matches", "pattern": "(a|aa)+$"}],
+        "final_answer": "a" * 26 + "b",
+        "files": [],
+    }
+    client = TestClient(app)
+    with ThreadPoolExecutor() as threads:
+        calibration = threads.submit(calibrate, effect(0.5, 0.5), comparisons=3)
+        outcomes: set[str] = set()
+        while not calibration.done():
+            grade = client.post("/grade", json=request).json()
+            outcomes.add(grade["checks"][0]["outcome"])
+        calibration.result()
+
+    assert outcomes == {"failed"}

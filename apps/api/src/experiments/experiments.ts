@@ -30,6 +30,10 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import {
+  readStoredCalibration,
+  type StatisticalCalibrationAnswer,
+} from './statistical-calibration.schema.js';
 import type { Results } from './results.schema.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
@@ -139,6 +143,24 @@ export class Experiments {
       countedAsFailures: parseComparisonResult(results.countedAsFailures),
       leftOut: parseComparisonResult(results.leftOut),
     };
+  }
+
+  /** How far the statistical calibration of an experiment's design is, and what it says once it is there. */
+  async readStatisticalCalibration(
+    projectId: string,
+    id: string,
+  ): Promise<StatisticalCalibrationAnswer> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { statisticalCalibration: true },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    if (!experiment.statisticalCalibration) {
+      throw new ConflictException('The plan is not locked, so its design can still change.');
+    }
+    return readStoredCalibration(experiment.statisticalCalibration);
   }
 
   private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
