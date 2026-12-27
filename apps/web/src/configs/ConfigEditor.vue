@@ -13,6 +13,7 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
+import { queryClient } from '../api/query-client';
 import { useAction } from '../api/use-action';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormRow from '../ui/FormRow.vue';
@@ -138,7 +139,11 @@ async function saveDraft(publish: boolean) {
   ).id;
   const path = drafts + '/' + draftId;
   await callApi('PUT', path, { answer: draftSchema, body: content.value });
-  if (!publish) return 'Private draft saved';
+
+  if (!publish) {
+    await queryClient.invalidateQueries({ queryKey: ['answer', drafts] });
+    return 'Private draft saved';
+  }
   const review = await callApi('GET', path + '/review', { answer: reviewSchema });
   if (review.newer && newer.value?.version.versionId !== review.newer.version.versionId) {
     newer.value = review.newer;
@@ -150,6 +155,7 @@ async function saveDraft(publish: boolean) {
       answer: z.object({ versionId: z.string() }),
       body: { reason: reason.value, seenVersionId },
     });
+    await queryClient.invalidateQueries({ queryKey: ['answer', root + '/drafts'] });
     await router.push(root + '/configs/' + version.versionId);
   } catch (error) {
     if (error instanceof Refusal && error.status === 409)

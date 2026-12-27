@@ -31,7 +31,7 @@ const authors = computed(() =>
   ),
 );
 function categories(v: CoverageVersion) {
-  if (v.number === 1) return ['Model', 'Harness', 'Settings'];
+  if (v.number === 1) return ['Settings'];
   const parts = changes(v, versions.value).map((d) =>
     d.part === 'model'
       ? 'Model'
