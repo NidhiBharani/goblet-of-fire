@@ -192,7 +192,7 @@ test('the settings of a run are read back from what its trials recorded', async 
   await follow(address);
   const { settings, judge } = await readValidity(address);
   expect(judge).toBeNull();
-  expect(settings).toMatchObject({ scored: 4, matching: 4, withoutEvidence: 0 });
+  expect(settings).toMatchObject({ scored: 4, matching: 4, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs.map(({ settings }) => settings)).toEqual(
     ['deepseek-v4-pro', 'qwen4-max'].map((model) => {
       const all = (value: string | null) => [{ value, trials: 2, matches: true }];
@@ -1225,7 +1225,7 @@ test('memory and the step budget are checked by what each harness loaded and whe
   });
   await follow(checked);
   const { settings } = await readValidity(checked);
-  expect(settings).toMatchObject({ scored: 3, matching: 3, withoutEvidence: 0 });
+  expect(settings).toMatchObject({ scored: 3, matching: 3, modelUnchecked: 0, withoutEvidence: 0 });
   const memoryOf = settings?.configs.map((one) => one.settings.find((s) => s.setting === 'memory'));
   expect(memoryOf).toEqual([
     {

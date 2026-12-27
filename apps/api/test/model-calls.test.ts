@@ -48,6 +48,14 @@ function callsInTraces({ attempts }: TrialAnswer) {
   );
 }
 
+/** The settings evidence of an experiment, which is given once all of it has ended. */
+async function readAppliedSettings(address: string) {
+  const read = async () =>
+    validitySchema.parse((await platform.admin.call('GET', address + '/validity')).body).settings;
+  await expect.poll(read, { timeout: 60_000, interval: 500 }).not.toBeNull();
+  return read();
+}
+
 test('a trial gives the number, the tokens and the cost of its model calls', async () => {
   const trial = await platform.runTrial('Priced calls');
 
@@ -315,25 +323,53 @@ test('a call issued with a different output limit is recorded, excluded from sco
     finished: 1,
     notScored: 1,
   });
-  const { settings } = validitySchema.parse(
-    (await platform.admin.call('GET', draft + '/validity')).body,
-  );
-  expect(settings).toMatchObject({ scored: 1, matching: 1, withoutEvidence: 0 });
+  const settings = await readAppliedSettings(draft);
+  expect(settings).toMatchObject({ scored: 1, matching: 1, modelUnchecked: 0, withoutEvidence: 0 });
   expect(settings?.configs[0]?.settings).toContainEqual({
     setting: 'max_output_tokens',
     requested: null,
     applied: [{ value: 333, trials: 1, matches: false }],
   });
-  expect(settings?.configs.map(({ differing }) => differing)).toEqual([
-    [
-      {
-        trialId: trial?.id,
-        taskName: 'Order total',
-        index: 1,
-        scored: false,
-        settings: ['max_output_tokens'],
-      },
-    ],
-    [],
+  const [house, second] = settings?.configs ?? [];
+  expect(house?.differing).toMatchObject([
+    { trialId: trial?.id, taskName: 'Order total', index: 1, scored: false },
   ]);
+  // An earlier test can have changed the real model of its entry, which then differs too.
+  expect(house?.differing[0]?.settings).toContain('max_output_tokens');
+  expect(second?.differing).toEqual([]);
+});
+
+test('a served model that nothing can be compared with is counted, never taken for a match', async () => {
+  const { admin, project } = platform;
+  const draft = await makeDraft(admin, project, {
+    baseline: 'Second model',
+    compared: ['House config'],
+    main: ['Priced calls'],
+  });
+  const { plan } = await readExperiment(admin, draft);
+  const baseline = configVersionSchema.parse(
+    (await admin.call('GET', `/api/projects/${project}/config-versions/${plan.baselineId ?? ''}`))
+      .body,
+  );
+  const path = '/api/model-entries/' + baseline.modelEntryId;
+  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
+  const forgotten = await admin.call('POST', path + '/versions', {
+    reason: 'The real model is not known',
+    content: { ...currentVersion.content, realModel: null },
+    baseVersionId: currentVersion.id,
+  });
+  expect(forgotten.status).toBe(201);
+  expect((await admin.call('POST', draft + '/start')).status).toBe(202);
+  const ids = experimentTrialsSchema.parse((await admin.call('GET', draft + '/trials')).body);
+  await Promise.all(ids.map((item) => platform.waitForEnd(item.id)));
+  const settings = await readAppliedSettings(draft);
+  const unchecked = settings?.configs.filter(({ settings }) =>
+    settings.some(({ applied }) => applied.some(({ matches }) => matches === null)),
+  );
+  expect(settings?.modelUnchecked).toBe(unchecked?.length);
+  expect(settings?.configs[0]?.settings).toContainEqual({
+    setting: 'model',
+    requested: 'qwen4-max',
+    applied: [{ value: 'canned-1201', trials: 1, matches: null }],
+  });
 });

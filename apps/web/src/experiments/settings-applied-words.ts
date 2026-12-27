@@ -54,12 +54,19 @@ export function settingRows(config: CheckedConfig): SettingRow[] {
 
 /** How many scored trials match, of every config. */
 export function matchWords(settings: NonNullable<Validity['settings']>): string {
-  const { scored, matching, withoutEvidence, configs } = settings;
+  const { scored, matching, modelUnchecked, withoutEvidence, configs } = settings;
   if (!scored) return 'No trial has a score.';
   const match = `${matching.toLocaleString('en')} of ${counted(scored, 'scored trial')} match across ${counted(configs.length, 'config')}`;
-  return withoutEvidence
-    ? `${match}. ${counted(withoutEvidence, 'scored trial')} made no model call, so nothing shows the settings.`
-    : match;
+  return [
+    match,
+    modelUnchecked &&
+      `In ${counted(modelUnchecked, 'of these', 'of these')} the model served could not be compared, because the real model was unknown when the plan was locked`,
+    withoutEvidence &&
+      `${counted(withoutEvidence, 'scored trial')} made no model call, so nothing shows the settings`,
+  ]
+    .filter(Boolean)
+    .map((sentence) => `${String(sentence)}.`)
+    .join(' ');
 }
 
 function requestedWords({ setting, requested }: Evidence, config: CheckedConfig): string {

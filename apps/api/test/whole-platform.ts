@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -307,17 +308,20 @@ export class WholePlatform {
     }));
   }
 
-  /** Takes the database back to before the table of model calls, and then brings it up to date. */
+  /**
+   * Fills the table of model calls from the traces, as its migration does. Only that statement runs
+   * again: later migrations have added to the tables and types that the rest of it makes.
+   */
   async migrateModelCallsAgain(): Promise<void> {
+    const file = '../prisma/migrations/20261227110000_model_calls/migration.sql';
+    const migration = await readFile(resolve(import.meta.dirname, file), 'utf8');
+    const fill = migration.slice(migration.indexOf('INSERT INTO "ModelCall"'));
     await this.useDatabase(async (database) =>
       database.$transaction([
-        database.$executeRaw`DROP TABLE "ModelCall", "PlatformModelCall"`,
-        database.$executeRaw`DROP TYPE "ModelCallPurpose", "ModelCallEnding"`,
-        database.$executeRaw`
-          DELETE FROM "_prisma_migrations" WHERE "migration_name" IN ('20261227110000_model_calls','20261228006805_platform_calls')`,
+        database.$executeRaw`TRUNCATE "ModelCall"`,
+        database.$executeRawUnsafe(fill),
       ]),
     );
-    await this.compose('run', '--rm', '--no-deps', 'migrate');
   }
 
   /** Puts experiment limits in force that differ from those now only in what is given. */

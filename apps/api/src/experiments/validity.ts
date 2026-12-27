@@ -133,6 +133,10 @@ async function readSettings(
   return {
     scored: scored.length,
     matching: scored.filter(({ steps, differs }) => steps && !differs.length).length,
+    modelUnchecked: scored.filter(
+      ({ differs, values }) =>
+        !differs.length && values.model.some(({ matches }) => matches === null),
+    ).length,
     withoutEvidence: scored.filter(({ steps }) => !steps).length,
     configs: configIds.flatMap((configVersionId) => {
       const trials = checked.filter(({ trial }) => trial.configVersionId === configVersionId);
