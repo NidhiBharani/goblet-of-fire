@@ -388,7 +388,7 @@ test('AI suggestions edit only a private draft and dismissal reasons follow acce
 });
 test('AI plus human leaves each finding for the reviewer', async () => {
   await assignModel();
-  const { version, task } = await scripted('BOTH', 'problem', 'ai_and_human');
+  const { version, task, versionId } = await scripted('BOTH', 'problem', 'ai_and_human');
   const path = await send(version, await reviewerFor(task));
   const review = await wait(path, 'open');
   const reviewer = await platform.reviewer();
@@ -399,6 +399,23 @@ test('AI plus human leaves each finding for the reviewer', async () => {
   await reviewer.call('PUT', path + '/findings/' + finding, keep);
   expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
     review: { label: 'checked by AI, approved by Reviewer' },
+  });
+  const next = await save(
+    task,
+    {
+      ...content,
+      sessions: [{ prompt: 'Give 42 [canned-model: review-problem]' }],
+      reasoning: 'Use the new total',
+    },
+    versionId,
+  );
+  await validate(next.version);
+  const again = await send(next.version, await reviewerFor(task));
+  expect(await wait(again, 'open')).toMatchObject({
+    findings: [{ reason: 'Specify units', decision: 'keep' }],
+  });
+  expect((await reviewer.call('POST', again + '/finish')).body).toMatchObject({
+    undecided: ['scoring'],
   });
 });
 test('author tries a rubric, estimates and tests uploaded and pilot replies, and sends the findings for review', async () => {

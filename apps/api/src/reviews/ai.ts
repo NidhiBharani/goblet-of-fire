@@ -76,8 +76,36 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
       record.ai.answers = { prompt, scoring, alignment: answer };
       alignment(content, record, result);
       record.originalEvidence = { links: record.links, requests: record.requests };
-      for (const f of findings)
-        record.findings.push({ ...f, id: randomUUID(), source: 'ai', decision: null });
+      // A carried answer covers an identical AI finding, never a new suggestion.
+      const prior =
+        r.previousId && record.carried.length
+          ? await tx.taskReview.findFirst({
+              where: { versionId: r.previousId, outcome: 'accepted' },
+              select: { record: true },
+            })
+          : null;
+      const accepted = prior ? recordSchema.parse(prior.record).findings : [];
+      for (const f of findings) {
+        const kept =
+          record.carried.some((a) => a.check === f.check) &&
+          accepted.find(
+            (old) =>
+              old.source === 'ai' &&
+              old.check === f.check &&
+              old.decision === 'keep' &&
+              old.reason === f.reason &&
+              old.suggestion?.part === f.suggestion.part &&
+              old.suggestion.old === f.suggestion.old &&
+              old.suggestion.new === f.suggestion.new,
+          );
+        record.findings.push({
+          ...f,
+          id: randomUUID(),
+          source: 'ai',
+          decision: kept ? 'keep' : null,
+          ...(kept && kept.decisionReason ? { decisionReason: kept.decisionReason } : {}),
+        });
+      }
       if (r.mode === 'ai_only') await finish(tx, url, r, record);
       else if (r.reviewerId) r.state = 'open';
       else {
