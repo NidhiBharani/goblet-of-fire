@@ -5,9 +5,9 @@ import sys
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
-from contracts import TrialSpec
+from contracts import GatewayError, TrialSpec
 from runner.adapter import (
     Capability,
     Failed,
@@ -18,16 +18,19 @@ from runner.adapter import (
     SettingName,
     Usage,
 )
+from runner.gateway import MODEL_CALL, ending_after
 from runner.process import HarnessProcess
 
 
 class _Stamp(BaseModel):
-    baseVersion: str
+    base_version: str = Field(alias="baseVersion")
 
 
 class _Done(BaseModel):
     usage: Usage
-    answer: str
+    answer: str | None
+    gateway_error: GatewayError | None = None
+    provider_fault: str | None = None
 
 
 _LINE = TypeAdapter[SessionEvent | _Done](SessionEvent | _Done)
@@ -58,7 +61,7 @@ class Adapter(HarnessAdapter):
         self._home.mkdir(exist_ok=True)
         return _Stamp.model_validate_json(
             Path("/opt/hermes/install-stamp.json").read_bytes()
-        ).baseVersion
+        ).base_version
 
     def run_session(self, question: str) -> Iterator[SessionEvent]:
         if self._spec is None:
@@ -88,6 +91,12 @@ class Adapter(HarnessAdapter):
 
     def report(self) -> Report:
         if self._done and self._process.exit_status == 0:
+            if self._done.gateway_error:
+                return Report(ending_after(self._done.gateway_error), self._done.usage)
+            if self._done.provider_fault:
+                return Report(
+                    Failed("provider", MODEL_CALL, self._done.provider_fault), self._done.usage
+                )
             return Report(Finished(), self._done.usage)
         return Report(
             Failed(

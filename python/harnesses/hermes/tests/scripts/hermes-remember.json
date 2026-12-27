@@ -1,0 +1,117 @@
+{
+  "replies": [
+    {
+      "text": "Unexpected model.",
+      "usage": {
+        "prompt_tokens": 930,
+        "completion_tokens": 12
+      }
+    }
+  ],
+  "by_model": {
+    "mistral-large-4": {
+      "replies": [
+        {
+          "tool_calls": [
+            {
+              "name": "memory",
+              "arguments": {
+                "target": "memory",
+                "operations": [
+                  {
+                    "action": "add",
+                    "content": "Reference is red."
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 30
+          }
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "memory",
+              "arguments": {
+                "target": "memory",
+                "operations": [
+                  {
+                    "action": "patch",
+                    "old_text": "red",
+                    "content": "blue"
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 30
+          }
+        },
+        {
+          "text": "The reference is blue.",
+          "usage": {
+            "prompt_tokens": 930,
+            "completion_tokens": 12
+          }
+        }
+      ]
+    },
+    "deepseek-v4-pro": {
+      "replies": [
+        {
+          "tool_calls": [
+            {
+              "name": "memory",
+              "arguments": {
+                "target": "memory",
+                "operations": [
+                  {
+                    "action": "add",
+                    "content": "Reference is red."
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 30
+          }
+        },
+        {
+          "tool_calls": [
+            {
+              "name": "memory",
+              "arguments": {
+                "target": "memory",
+                "operations": [
+                  {
+                    "action": "patch",
+                    "old_text": "red",
+                    "content": "blue"
+                  }
+                ]
+              }
+            }
+          ],
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 30
+          }
+        },
+        {
+          "text": "The reference is blue.",
+          "usage": {
+            "prompt_tokens": 930,
+            "completion_tokens": 12
+          }
+        }
+      ]
+    }
+  }
+}
