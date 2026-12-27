@@ -54,8 +54,8 @@ defineProps<{
 }
 
 dl {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   margin: 0;
   background: var(--border);
@@ -79,7 +79,10 @@ i {
   border-radius: 50%;
 }
 
+/* The figures of a last row that is not full share its width, so that no cell is left empty. */
 div {
+  flex: 1 1 150px;
+  min-width: 0;
   padding: 11px 14px 12px;
   background: var(--surface);
 }

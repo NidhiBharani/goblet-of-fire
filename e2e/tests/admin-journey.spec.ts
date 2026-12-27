@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { manifests, setupLog } from '../compose.js';
+import { harnessLabel, manifests, setupLog } from '../compose.js';
 import { readPassedOrderTotal, valueOf } from '../trial-page.js';
 
 /** A real trial. */
@@ -50,10 +50,7 @@ test('the admin sets a password from the setup log, signs in, and runs and reads
   await page.goto('/');
   await page.getByRole('link', { name: 'Configs' }).click();
   await page.getByRole('link', { name: 'House config' }).click();
-  await expect(valueOf(page, 'Harness')).toHaveText(
-    manifests().find((manifest) => manifest.default)?.name ?? '',
-    { ignoreCase: true },
-  );
+  await expect(valueOf(page, 'Harness')).toHaveText(harnessLabel(manifests()[0].name));
   await page.getByRole('link', { name: 'Tasks' }).click();
   await page.getByRole('link', { name: 'Order total' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();

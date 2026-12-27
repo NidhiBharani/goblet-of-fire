@@ -24,7 +24,7 @@ import { cost, estimateSchema, pending, useJudges } from './judges';
 const MINIMUM = 80;
 const session = useSession();
 const projectId = ref(session.value?.projects.find((p) => !p.demo)?.id);
-const { data: judges, failure, readAgain } = useJudges();
+const { data: judges, failure, retry, readAgain } = useJudges();
 type Judge = NonNullable<typeof judges.value>[number];
 const { run, busy, failure: problem } = useAction();
 const selected = ref('');
@@ -98,7 +98,7 @@ function calibrate() {
     ><RouterLink to="/models">Models</RouterLink
     ><RouterLink to="/judge-calibration">Judge calibration</RouterLink></PageTabs
   >
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Judge calibration" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!judges" />
   <div v-if="judges" class="columns">
     <div class="column">

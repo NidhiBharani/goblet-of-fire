@@ -21,7 +21,12 @@ const role = computed(() =>
     .map((name) => roles[name] ?? session.value?.customRoleNames?.[name] ?? 'Custom role')
     .join(', '),
 );
-const { data: profile, failure: loadError, readAgain } = useAnswer(() => '/account', account);
+const {
+  data: profile,
+  failure: loadError,
+  retry,
+  readAgain,
+} = useAnswer(() => '/account', account);
 const { data: policy } = useAnswer(() => '/sign-up', signup);
 const naming = useAction();
 const moving = useAction();
@@ -72,7 +77,7 @@ function changePassword() {
   <PageHead title="Account">
     <span v-if="session" class="muted">{{ session.account.name }}, {{ role }}</span>
   </PageHead>
-  <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+  <ErrorNote v-if="loadError" what="Account" :retry>{{ loadError }}</ErrorNote>
   <LoadingState v-else-if="!profile" />
   <div v-if="profile" class="columns even">
     <EmailChoices />

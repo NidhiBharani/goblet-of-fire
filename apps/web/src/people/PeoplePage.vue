@@ -35,6 +35,7 @@ const roleEditor = useTemplateRef('roleEditor');
 const {
   data: available,
   failure: roleError,
+  retry: retryRoles,
   readAgain: refreshRoles,
 } = useAnswer(() => '/roles', roleAnswer.array());
 const projectRoles = computed(() => available.value?.filter((r) => r.id !== 'admin') ?? []);
@@ -47,6 +48,7 @@ const path = '/projects/' + props.projectId + '/people';
 const {
   data: accounts,
   failure: loadError,
+  retry,
   readAgain,
 } = useAnswer(() => (manage.value ? '/accounts' : path), people);
 const { run, busy, failure, notice } = useAction();
@@ -144,7 +146,9 @@ function change(person: Person, action: 'activate' | 'decline') {
   </PageHead>
   <div :class="manage ? 'columns' : 'column'">
     <div class="column">
-      <ErrorNote v-if="loadError || roleError">{{ loadError || roleError }}</ErrorNote>
+      <ErrorNote v-if="loadError || roleError" what="People" :retry="[retry, retryRoles]">{{
+        loadError || roleError
+      }}</ErrorNote>
       <ActionNote v-if="!editing" :failure="failure" :notice="notice" />
       <ul v-if="manage && waiting.length" class="requests" aria-label="Access requests">
         <li v-for="person in waiting" :key="person.id">

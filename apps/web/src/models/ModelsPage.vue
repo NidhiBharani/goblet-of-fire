@@ -29,7 +29,12 @@ const session = useSession();
 const manage = computed(() => holds(session.value, 'model.manage'));
 const router = useRouter();
 const path = '/model-entries';
-const { data: models, failure, readAgain: refetch } = useAnswer(() => path, modelSchema.array());
+const {
+  data: models,
+  failure,
+  retry,
+  readAgain: refetch,
+} = useAnswer(() => path, modelSchema.array());
 const approved = computed(() => models.value?.filter((m) => m.state === 'approved') ?? []);
 const synced = computed(() => models.value?.[0]?.lastSyncedAt);
 const { busy: pending, failure: error, run } = useAction();
@@ -139,7 +144,7 @@ function openAdding(open: boolean) {
       </div>
     </form>
   </ModalDialog>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Models" :retry>{{ failure }}</ErrorNote>
   <ErrorNote v-if="error && !adding">{{ error }}</ErrorNote>
   <LoadingState v-if="!models && !failure" />
   <template v-if="models">

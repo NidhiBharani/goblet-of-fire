@@ -27,7 +27,7 @@ async function newDraft(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
   const configs = page.getByRole('region', { name: 'Configs' });
   await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Fewer steps, version 1');
+  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
 }
 
 test('an engineer sizes a plan, takes the number of trials with a reason, and finds it after a reload', async ({
@@ -60,7 +60,7 @@ test('an engineer sizes a plan, takes the number of trials with a reason, and fi
     .getByRole('button', { name: /^Remove/ })
     .last()
     .click();
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
 
   // Enough main tasks, then too few.
   await page.getByRole('region', { name: 'Agents' }).getByLabel('Platform tester').check();

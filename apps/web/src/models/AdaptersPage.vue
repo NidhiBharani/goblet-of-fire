@@ -29,10 +29,16 @@ import { values } from './setting';
 const session = useSession();
 const project = useProject();
 const manage = computed(() => holds(session.value, 'adapter.manage'));
-const { data: adapters, failure, readAgain } = useAnswer(() => '/adapters', adapterListSchema);
+const {
+  data: adapters,
+  failure,
+  retry,
+  readAgain,
+} = useAnswer(() => '/adapters', adapterListSchema);
 const {
   data: entries,
   failure: mapFailure,
+  retry: retryMap,
   readAgain: refreshMap,
 } = useAnswer(() => '/capability-entries', capabilityVersionSchema.array());
 const { busy: pending, failure: error, run } = useAction();
@@ -148,7 +154,9 @@ function change(id: string, action: 'install' | 'remove') {
     </template>
   </PageHead>
   <AppNote v-if="notice" tone="good">{{ notice }}</AppNote>
-  <ErrorNote v-if="failure || mapFailure">{{ failure || mapFailure }}</ErrorNote>
+  <ErrorNote v-if="failure || mapFailure" what="Harness adapters" :retry="[retry, retryMap]">{{
+    failure || mapFailure
+  }}</ErrorNote>
   <ErrorNote v-if="error && !editing && !install && !removing">{{ error }}</ErrorNote>
   <LoadingState v-if="(!entries || !adapters) && !failure && !mapFailure" />
   <EmptyState v-else-if="adapters && !adapters.length" title="No adapters installed" />

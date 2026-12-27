@@ -35,7 +35,7 @@ const props = defineProps<{ id: string }>();
 const path = computed(() => '/model-entries/' + props.id);
 const session = useSession();
 const router = useRouter();
-const { data: model, failure, readAgain } = useAnswer(() => path.value, modelDetailSchema);
+const { data: model, failure, retry, readAgain } = useAnswer(() => path.value, modelDetailSchema);
 const {
   data: versions,
   failure: historyFailure,
@@ -173,7 +173,7 @@ const actions = { disable, restore, web: draft };
       ><RouterLink to="/models">Models</RouterLink> / Model entry</template
     ></PageHead
   >
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!model" />
   <template v-if="model">
     <PageHead :title="model.name">

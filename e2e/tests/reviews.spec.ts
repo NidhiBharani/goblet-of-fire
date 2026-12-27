@@ -383,9 +383,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await page.goto(base + '/tasks/' + dismiss.versionId);
   await expect(page.getByRole('link', { name: label })).toBeVisible();
   await expect(button(page, 'Send for review')).toHaveCount(0);
-  await page
-    .getByLabel('Config', { exact: true })
-    .selectOption({ label: 'House config, version 1' });
+  await page.getByLabel('Config', { exact: true }).selectOption({ label: 'House config v1' });
   await button(page, 'Start trial').click();
   await expect(page.getByRole('heading', { name: /Trial \d+/ })).toBeVisible();
   await expect(page.getByRole('link', { name: label })).toBeVisible();

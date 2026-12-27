@@ -27,7 +27,7 @@ const pair = computed(() => !props.runId && !!route.query.a && !!route.query.b);
 const list = computed(() => !props.runId && !pair.value);
 const root = computed(() => '/projects/' + props.projectId);
 const filters = ['config', 'model', 'harness', 'agent', 'config-version'];
-const { data, failure } = useAnswer(() => {
+const { data, failure, retry } = useAnswer(() => {
   const params = new URLSearchParams({
     scoring: scoring.value,
     'awaiting-diagnosis': choice.value,
@@ -164,7 +164,9 @@ function setFilter(key: string, event: Event) {
       >
     </div>
   </AppCard>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState v-else-if="!data" />
+  <ErrorNote v-if="failure" what="Runs" :retry>{{ failure }}</ErrorNote><LoadingState
+    v-else-if="!data"
+  />
   <EmptyState v-else-if="!runs.length" :title="filtered ? 'No matching runs' : 'No runs yet'">
     {{
       filtered

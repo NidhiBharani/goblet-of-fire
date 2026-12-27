@@ -27,6 +27,7 @@ const project = useProject();
 const {
   data: projects,
   failure: readFailure,
+  retry,
   readAgain,
 } = useAnswer(() => '/projects?archived=true', projectListSchema);
 const route = useRoute();
@@ -100,7 +101,9 @@ function archive({ id, name }: { id: string; name: string }, restore: boolean) {
   <ExperimentLimitsCard v-if="holds(session, 'limits.configure') && project && !project.demo" />
   <ArchiveCard v-if="project && !project.demo" :project-id="project.id" />
   <AppCard v-if="holds(session, 'project.manage')" title="Projects">
-    <ErrorNote v-if="readFailure || (!editing && failure)">{{ readFailure || failure }}</ErrorNote>
+    <ErrorNote v-if="readFailure || (!editing && failure)" :retry>{{
+      readFailure || failure
+    }}</ErrorNote>
     <LoadingState v-if="!projects && !readFailure" />
     <DataTable v-if="projects">
       <thead>
