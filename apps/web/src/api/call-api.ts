@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 const ANSWER_LIMIT_MS = 10_000;
+const settingRefusals = z.array(
+  z.object({ setting: z.string(), reason: z.string(), instead: z.string() }),
+);
 const refusalSchema = z.object({
+  refusals: settingRefusals.optional().catch(undefined),
   code: z.string().optional().catch(undefined),
   omitted: z.array(z.string()).optional().catch(undefined),
   retryAfter: z.number().optional().catch(undefined),
@@ -22,6 +26,7 @@ export class Refusal extends Error {
     message: string,
     readonly notReachable: string | undefined,
     readonly omitted?: string[],
+    readonly refusals: z.infer<typeof settingRefusals> = [],
   ) {
     super(message);
   }
@@ -45,7 +50,7 @@ export async function callApi<T extends z.ZodType>(
   });
   if (!response.ok) {
     const answer: unknown = await response.json().catch(() => ({}));
-    const { message, notReachable, code, omitted, retryAfter } = refusalSchema
+    const { message, notReachable, code, omitted, retryAfter, refusals } = refusalSchema
       .catch({})
       .parse(answer);
     // A fault inside the platform has no message for the person.
@@ -61,6 +66,7 @@ export async function callApi<T extends z.ZodType>(
       (words ?? noAnswer) + (retryAfter ? ' Try again in ' + String(retryAfter) + ' seconds.' : ''),
       notReachable,
       code === 'profile_left_out' ? omitted : undefined,
+      refusals,
     );
   }
   const content = await response.text();
