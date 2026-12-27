@@ -1,3 +1,5 @@
+import { failuresSchema } from '../src/trials/failures.schema.js';
+import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import type { ComparisonOutcome } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -218,8 +220,9 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   expect((await explore(one.configVersionId, outside.plan.baselineId ?? '')).status).toBe(400);
 
   // What was stored is what is read, each time.
-  expect(await waitForResults(address)).toEqual({
+  expect(await waitForResults(address)).toMatchObject({
     state: 'worked out',
+    revised: null,
     taskSetVersionId: plan.taskSetVersionId,
     taskSetName: 'Project tasks',
     taskSetNumber: anyNumberValue,
@@ -628,4 +631,108 @@ test('review counts saved replies and saving leaves trial scores, results and re
   ).toBe(201);
   expect(await evidence()).toEqual(before);
   expect(await readResults(address)).toEqual(results);
+});
+
+test('drill-down, labels and corrections use the same failures, preserving recorded results', async () => {
+  const { admin, engineer, project } = platform;
+  const address = await start({ main: ['Recall 01, second model only'], other: ['Slow check'] });
+  const original = await waitForResults(address);
+  const { plan } = await readExperiment(admin, address);
+  const list = async (q: string) =>
+    experimentTrialsSchema.parse((await admin.call('GET', address + '/trials?' + q)).body);
+  const pending = await list('awaiting-diagnosis=only');
+  expect(pending).toHaveLength(2);
+  expect(await list('awaiting-diagnosis=left-out&counts-as=not-scored')).toHaveLength(2);
+  expect(await list('counts-as=failed&main=true')).toHaveLength(1);
+  expect(await list('counts-as=passed')).toHaveLength(1);
+  const trial = pending[0];
+  if (!trial) throw new Error('Missing slow check');
+  const filter =
+    'config=' +
+    trial.configVersionId +
+    '&task=' +
+    trial.taskVersionId +
+    '&agent=' +
+    String(trial.agentId) +
+    '&main=false&counts-as=failed&category=unknown';
+  expect(await list(filter)).toEqual([trial]);
+  const root = '/api/projects/' + project;
+  const path = root + '/trials/' + trial.id;
+  for (const category of ['wrong_tool', 'loop'])
+    expect((await engineer.call('PUT', path + '/category', { category })).status).toBe(200);
+  const labelled = await platform.readTrial(trial.id);
+  expect(labelled.category).toBe('loop');
+  expect(labelled.labels.map((l) => l.category)).toEqual(['loop', 'wrong_tool', 'unknown']);
+  const failures = async () =>
+    failuresSchema.parse((await admin.call('GET', address + '/failures')).body);
+  const diff = trial.configVersionId === plan.baselineId ? -1 : 1;
+  expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(diff);
+  expect(await list(filter)).toHaveLength(0);
+  for (const cause of ['model', 'config', 'harness', 'platform', 'task']) {
+    expect(
+      (await engineer.call('POST', path + '/diagnoses', { cause, note: 'Evidence for ' + cause }))
+        .status,
+    ).toBe(201);
+    const read = await platform.readTrial(trial.id);
+    expect(read.attempts[0]?.ending).toBe('failed_awaiting_diagnosis');
+    expect(read.effectiveResult).toBe(
+      cause === 'task' || cause === 'platform'
+        ? 'not_scored_' + cause + '_fault'
+        : 'failed_diagnosed',
+    );
+  }
+  const trail = await admin.call('GET', root + '/trail?kind=diagnosis&itemId=' + trial.id);
+  expect(trail.body).toMatchObject({ total: 5 });
+  expect(JSON.stringify(trail.body)).toContain('"before":"platform"');
+  expect(JSON.stringify(trail.body)).toContain('"after":"task"');
+  const current = await waitFor('revised results', async () => {
+    const r = await readResults(address);
+    return r.state === 'worked out' && r.revised?.why === 'Evidence for task' ? r : undefined;
+  });
+  expect(current.countedAsFailures).toEqual(original.countedAsFailures);
+  expect(current.revised?.awaitingDiagnosis).toBe(1);
+  expect(current.revised?.countedAsFailures.method.seed).toBe(7);
+  expect(await list('counts-as=not-scored')).toHaveLength(1);
+  expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(0);
+});
+
+test('only a person can cross-check a failure after its estimate, with no effect on the experiment', async () => {
+  const { admin, project } = platform;
+  const address = await start({ main: ['Recall 01, second model only'] });
+  const before = await waitForResults(address);
+  const read = async (path: string) => (await admin.call('GET', path)).body;
+  const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+  const failed = trials.find((t) => t.countsAs === 'failed'),
+    passed = trials.find((t) => t.countsAs === 'passed');
+  if (!failed || !passed) throw new Error('Missing pair');
+  const trial = await platform.readTrial(failed.id);
+  expect(trial.crossChecks).toEqual([]);
+  const spend = await read(address + '/results/spend');
+  const path = (id: string) => '/api/projects/' + project + '/trials/' + id + '/cross-checks';
+  const choice = { configVersionIds: [passed.configVersionId], trialsPerConfig: 1 };
+  const input = { ...choice, hypothesis: 'Another model may pass' };
+  expect((await admin.call('POST', path(passed.id) + '/estimate', choice)).status).toBe(409);
+  expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
+  const preview = await admin.call('POST', path(failed.id) + '/estimate', choice);
+  expect(preview.body).toMatchObject({ costUsd: null });
+  expect(JSON.stringify(preview.body)).toContain('1000000');
+  const { id } = z
+    .object({ id: z.string() })
+    .parse((await admin.call('POST', path(failed.id), input)).body);
+  const grid = () => read(path(failed.id) + '/' + id).then((v) => crossCheckSchema.parse(v));
+  const member = (await grid()).rows[0]?.trials[0];
+  if (!member) throw new Error('Missing cross-check trial');
+  const other = await platform.waitForEnd(member.trialId);
+  expect(other).toMatchObject({
+    run: null,
+    crossCheckId: id,
+    terms: trial.terms,
+    task: trial.task,
+    result: 'passed',
+  });
+  expect((await grid()).rows[0]?.differsIn).toContain('model');
+  expect((await grid()).hint).toContain('passed');
+  expect(await readResults(address)).toEqual(before);
+  expect(await read(address + '/results/spend')).toEqual(spend);
+  expect(experimentTrialsSchema.parse(await read(address + '/trials'))).toEqual(trials);
 });
