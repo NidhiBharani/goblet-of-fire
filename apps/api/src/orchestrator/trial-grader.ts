@@ -11,7 +11,9 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import type { Attempt, TaskVersion, TrialResult } from '../generated/prisma/client.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { readTaskParts } from '../tasks/task-content.js';
+import { readContent } from '../tasks/versions.js';
+import { TrialContainers } from './trial-containers.js';
+import { limitsUnder } from './attempt-limits.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import { callInternal, PlatformFault } from './internal-call.js';
@@ -26,6 +28,7 @@ export class TrialGrader {
   private readonly logger = new Logger(TrialGrader.name);
 
   constructor(
+    @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(Database) private readonly database: Database,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(SETTINGS) private readonly settings: Settings,
@@ -36,23 +39,20 @@ export class TrialGrader {
    * together. When the grading service gives no grade, in as many retries as the terms allow, the
    * trial ends without one. It throws only when the database fails, and can then be called again.
    */
-  async grade(
-    attempt: Attempt,
-    taskVersion: TaskVersion,
-    { platformFaultRetries }: TrialTerms,
-  ): Promise<void> {
-    const { startingFiles, checks } = readTaskParts(taskVersion);
-    const request = { checks, ...leftBehind(attempt.output, startingFiles) };
-    const grade = await this.askAgain(request, platformFaultRetries);
+  async grade(attempt: Attempt, taskVersion: TaskVersion, terms: TrialTerms): Promise<void> {
+    const grade = await this.evaluate(taskVersion, attempt.output, terms);
     const { ending, reason } = decideResult(attempt, grade);
     const { trialId } = attempt;
     await this.database.$transaction([
-      this.database.checkResult.createMany({
-        data: checksOf(grade).map((result, index) => ({
+      this.database.trialScore.create({
+        data: {
           trialId,
-          position: index + 1,
-          result: toJson(result),
-        })),
+          number: 1,
+          taskVersionId: taskVersion.id,
+          ending,
+          reason,
+          ...(grade instanceof PlatformFault ? {} : { grade: toJson(grade) }),
+        },
       }),
       this.database.attempt.update({
         where: { id: attempt.id },
@@ -63,6 +63,18 @@ export class TrialGrader {
     await this.states.publish(trialId, 'graded');
   }
 
+  async evaluate(version: TaskVersion, output: unknown, terms: TrialTerms) {
+    const { startingFiles, checks, scoring } = readContent(version);
+    const left = leftBehind(output, startingFiles);
+    const runs = [];
+    for (const check of checks)
+      if (check.type === 'unit_tests')
+        runs.push(await this.containers.tests(check, left.files, limitsUnder(terms)));
+    return this.askAgain(
+      { checks, ...left, starting_files: startingFiles, scoring, test_runs: runs },
+      terms.platformFaultRetries,
+    );
+  }
   /** The grade, or the fault of the last try when none gave one. */
   private async askAgain(
     request: GradeRequest,
@@ -110,10 +122,6 @@ async function readGrade(answer: Response): Promise<GradeResult> {
   } catch (error) {
     throw new PlatformFault(`The grading service gave no valid answer: ${String(error)}`);
   }
-}
-
-function checksOf(grade: GradeResult | PlatformFault): GradeResult['checks'] {
-  return grade instanceof PlatformFault ? [] : grade.checks;
 }
 
 /** The final answer and the workspace as the agent left it. Nothing when none of it could be read. */

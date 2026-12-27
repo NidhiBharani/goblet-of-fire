@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { TaskWork } from './orchestrator/task-work.js';
 import { Module, type DynamicModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DatabaseModule } from './database/database.module.js';
@@ -40,6 +41,7 @@ class OrchestratorModule {
         // Here and not in RedisModule, since the API takes no jobs.
         BlockingRedisConnection,
         Dispatcher,
+        TaskWork,
         TrialWorker,
       ],
     };

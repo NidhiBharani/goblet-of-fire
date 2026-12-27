@@ -1,3 +1,6 @@
+import { taskTerms } from '../tasks/task-limits.js';
+import { isGradeResult } from '@goblet/contracts';
+import { z } from 'zod';
 import {
   ConflictException,
   HttpStatus,
@@ -41,8 +44,8 @@ export class Trials {
 
   /** Makes a trial of two versions of the project and queues it. Throws the reason when it cannot. */
   async start(projectId: string, versions: NewTrial, startedById: string): Promise<{ id: string }> {
-    await this.checkVersions(projectId, versions);
-    const { id } = await this.plan(projectId, versions, startedById);
+    const terms = await this.checkVersions(projectId, versions);
+    const { id } = await this.plan(projectId, versions, startedById, terms);
     try {
       await this.queue.add(id);
     } catch (error) {
@@ -60,10 +63,7 @@ export class Trials {
     return { id };
   }
 
-  private async checkVersions(
-    projectId: string,
-    { configVersionId, taskVersionId }: NewTrial,
-  ): Promise<void> {
+  private async checkVersions(projectId: string, { configVersionId, taskVersionId }: NewTrial) {
     const [config, task] = await Promise.all([
       this.database.configVersion.findUnique({
         where: { id: configVersionId, config: { projectId } },
@@ -71,22 +71,28 @@ export class Trials {
       }),
       this.database.taskVersion.findUnique({
         where: { id: taskVersionId, task: { projectId } },
-        select: { networkPolicy: true },
+        select: { networkPolicy: true, limits: true, sessions: true, state: true },
       }),
     ]);
     if (!config) throw new NotFoundException('This project has no such config version.');
     if (!task) throw new NotFoundException('This project has no such task version.');
 
+    if (Array.isArray(task.sessions) && task.sessions.length > 1)
+      throw new ConflictException('Running several sessions needs TSK-03.');
+    if (!['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
+      throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
     if (reason !== undefined) {
       throw new ConflictException(`The trial was not started: the task ${reason}`);
     }
+    return taskTerms(this.settings.defaultTrialTerms, task.limits);
   }
 
   private async plan(
     projectId: string,
     { configVersionId, taskVersionId }: NewTrial,
     createdById: string,
+    terms: Settings['defaultTrialTerms'],
   ): Promise<{ id: string }> {
     return this.database.$transaction(async (transaction) => {
       // Starts of the same task version take turns, so no two get the same index.
@@ -103,7 +109,7 @@ export class Trials {
           configVersionId,
           taskVersionId,
           index,
-          terms: this.settings.defaultTrialTerms,
+          terms,
           createdById,
         },
         select: { id: true },
@@ -111,7 +117,7 @@ export class Trials {
     });
   }
 
-  async read(projectId: string, id: string): Promise<TrialAnswer> {
+  async read(projectId: string, id: string, answers = false): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
     const { trial, totals } = await this.atOneMoment(async (transaction) => ({
       trial: await transaction.trial.findUnique({
@@ -124,14 +130,29 @@ export class Trials {
             include: { trace: { orderBy: { position: 'asc' } } },
             orderBy: { number: 'asc' },
           },
-          checkResults: { orderBy: { position: 'asc' } },
+          scores: { where: { number: 1 } },
         },
       }),
       totals: await readCallTotals(transaction, id),
     }));
     if (!trial) throw noSuchTrial();
-    const { index, state, run, place, configVersion, taskVersion, attempts, checkResults } = trial;
+    const { index, state, run, place, configVersion, taskVersion, attempts, scores } = trial;
     const checks = readChecks(taskVersion.checks);
+    const stored = scores[0]?.grade;
+    const results = stored ? z.object({ checks: z.array(z.unknown()) }).parse(stored).checks : [];
+    const checkResults = results.flatMap((r, i) => {
+      const check = checks[i];
+      const result = parseCheckResult(r);
+      if (!answers && check?.type === 'unit_tests') result.found = null;
+      return check ? [{ ...result, type: check.type }] : [];
+    });
+    const grade = isGradeResult(stored)
+      ? {
+          ...stored,
+          checks: checkResults.map(({ type: _, ...r }) => r),
+          test_runs: stored.test_runs.map((run) => (answers ? run : { ...run, output: '' })),
+        }
+      : undefined;
     return {
       id,
       run: run && { number: run.number, place, experiment: run.experiment },
@@ -163,10 +184,8 @@ export class Trials {
         totals: totals.ofAttempt(attempt.id),
         trace: attempt.trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
-      checkResults: checkResults.flatMap(({ position, result }) => {
-        const check = checks[position - 1];
-        return check ? [{ ...parseCheckResult(result), type: check.type }] : [];
-      }),
+      checkResults,
+      ...(grade ? { grade } : {}),
     };
   }
 
