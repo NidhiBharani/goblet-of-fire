@@ -1,3 +1,4 @@
+import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
@@ -294,6 +295,24 @@ export class Experiments {
         const parts = await this.planParts(transaction, projectId, plan, {
           isDraft: lock === null,
         });
+        const review = reviewPlan(plan, parts);
+        if (!lock) {
+          const { required, judge, limitations } = await planJudge(transaction, plan);
+          for (const text of limitations) review.readiness.push({ state: 'warning', text });
+          review.limitations.push(...limitations);
+          if (required && !judge?.eligible) {
+            review.ready = false;
+            review.readiness.push({
+              state: 'blocked',
+              text: 'A rubric needs an eligible, calibrated judge.',
+            });
+          }
+        } else {
+          const locked = await transaction.scoreVersion.findUnique({
+            where: { experimentId_number: { experimentId: id, number: 1 } },
+          });
+          review.limitations.push(...(locked?.limitations ?? []));
+        }
         const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
         const estimate = trialAverages
           ? estimatePlan(plan, parts.configVersions, trialAverages)
@@ -302,7 +321,7 @@ export class Experiments {
           ...rest,
           plan,
           taskSetVersion,
-          review: reviewPlan(plan, parts),
+          review,
           executionDefaults: this.executionDefaults,
           estimate,
           trialAverages,

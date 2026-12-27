@@ -41,6 +41,7 @@ export const trialResultSchema = z.enum([
   'not_scored_provider_fault',
   'not_scored_container_fault',
   'not_scored_settings_mismatch',
+  'not_scored_judge_fault',
 ]);
 export type TrialResult = z.infer<typeof trialResultSchema>;
 
@@ -171,6 +172,8 @@ export const trialSchema = z.object({
   attempts: z.array(attemptSchema),
   /** In the order of the task version's checks. Empty until the trial is graded. */
   checkResults: z.array(checkResultSchema),
+  judgeModelEntryId: z.string().optional(),
+  realModel: z.string().nullable().optional(),
   grade: z.custom<GradeResult>(isGradeResult).optional(),
 });
 export type TrialAnswer = z.infer<typeof trialSchema>;

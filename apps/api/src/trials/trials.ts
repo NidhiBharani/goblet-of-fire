@@ -1,3 +1,4 @@
+import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
@@ -74,12 +75,14 @@ export class Trials {
       }),
       this.database.taskVersion.findUnique({
         where: { id: taskVersionId, task: { projectId } },
-        select: { networkPolicy: true, limits: true, sessions: true, state: true },
+        select: { criteria: true, networkPolicy: true, limits: true, sessions: true, state: true },
       }),
     ]);
     if (!config) throw new NotFoundException('This project has no such config version.');
     if (!task) throw new NotFoundException('This project has no such task version.');
 
+    if (Array.isArray(task.criteria) && task.criteria.length)
+      requireJudge(await judgeChoice(this.database));
     if (Array.isArray(task.sessions) && task.sessions.length > 1)
       throw new ConflictException('Running several sessions needs TSK-03.');
     if (!['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
@@ -206,6 +209,9 @@ export class Trials {
         trace: attempt.trace.map(({ event }) => ({ ...parseTraceEvent(event) })),
       })),
       checkResults,
+      ...(scores[0]?.judgeModelEntryId
+        ? { judgeModelEntryId: scores[0].judgeModelEntryId, realModel: scores[0].realModel }
+        : {}),
       ...(grade ? { grade } : {}),
     };
   }
