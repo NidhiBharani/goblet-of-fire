@@ -102,6 +102,7 @@ function save(publish: boolean) {
       ><RouterLink :to="'/projects/' + projectId + '/experiments'">Experiments</RouterLink> /
       Report</template
     >
+    <StateBadge v-if="experiment?.demo" tone="neutral" sign="locked">Demo · canned model</StateBadge>
     <template v-if="report"
       ><StateBadge v-if="report.number" tone="neutral" sign="locked"
         >Published · version {{ report.number }}</StateBadge

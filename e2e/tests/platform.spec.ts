@@ -63,3 +63,28 @@ await page.getByLabel('From (UTC)').fill(new Date().toISOString().slice(0,10));
 await expect(row('Role given').filter({hasText:role})).toBeVisible();
 await expect(row('Role saved')).toHaveCount(0);
 });
+
+test('Setup leads from a recorded verdict to a failed trial without a proxy key',async({page})=>{
+await signIn(page,'admin');
+const checklist=page.getByRole('region',{name:'Setup checklist'});
+await expect(checklist.getByRole('rowheader')).toHaveCount(6);
+await expect(page.getByRole('region',{name:'Services'}).getByRole('rowheader')).toHaveCount(8);
+await expect(page.getByText(/items? needs? action/)).toBeVisible();
+await checklist.getByRole('row').filter({hasText:'Email'}).getByRole('button',{name:'Configure'}).click();
+await expect(page.getByLabel('Server',{exact:true})).toBeFocused();
+await expect(page.getByRole('heading',{name:'LiteLLM proxy'})).toBeVisible();
+await link(page,'Open demo experiment').click();
+await expect(page.getByText('Better',{exact:true}).first()).toBeVisible();
+await link(page,'Report').click();
+await expect(page.getByText('Demo · canned model',{exact:true})).toBeVisible();
+await expect(page.getByText(/Published · version/)).toBeVisible();
+await expect(link(page,'Edit draft')).toHaveCount(0);
+await link(page,'Results').click();
+await link(page,'Failed trials').click();
+const failed=page.getByRole('row').filter({hasText:'Failed'}).first();
+await expect(failed).toContainText('Demo');
+await failed.getByRole('link',{name:/Trial \d+/}).click();
+await expect(page.getByRole('region',{name:'Outcome'})).toContainText('Failed');
+await expect(page.getByText(/Recorded with a real harness and the canned model\. Read-only/)).toBeVisible();
+await expect(button(page,'Share')).toHaveCount(0);
+});

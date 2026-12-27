@@ -30,7 +30,7 @@ import PolicyCard from './PolicyCard.vue';
 
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
-const manage = computed(() => holds(session.value, 'user.manage'));
+const manage = computed(() => holds(session.value, 'user.manage',props.projectId));
 const roleEditor=ref<InstanceType<typeof RolesCard>>();
 const {data:available,failure:roleError,readAgain:refreshRoles}=useAnswer(()=>'/roles',roleAnswer.array());
 const projectRoles=computed(()=>available.value?.filter(r=>r.id!=='admin')??[]);
@@ -119,7 +119,7 @@ function change(person: Person, action: 'activate' | 'decline') {
 </script>
 <template>
   <PageHead title="People">
-<template v-if="holds(session,'role.edit')" #actions><button class="button primary" :disabled="!available" @click="roleEditor?.create()">Create role</button></template>
+<template v-if="holds(session,'role.edit',projectId)" #actions><button class="button primary" :disabled="!available" @click="roleEditor?.create()">Create role</button></template>
     <span v-if="accounts" class="muted">{{ count }}</span>
   </PageHead>
   <div :class="manage ? 'columns' : 'column'">
@@ -183,7 +183,7 @@ function change(person: Person, action: 'activate' | 'decline') {
           <OpenInvitations v-if="manage" :names="names" @sent="invited = $event; refreshActivity()" />
         </DataTable>
       </AppCard>
-<RolesCard v-if="available && holds(session,'role.edit')" ref="roleEditor" :roles="available" @changed="rolesChanged"/>
+<RolesCard v-if="available && holds(session,'role.edit',projectId)" ref="roleEditor" :roles="available" @changed="rolesChanged"/>
 <ActivityLog v-if="holds(session,'activity.view')" recent/>
     </div>
     <div v-if="manage" class="column">

@@ -39,6 +39,7 @@ const { data, failure: problem } = useAnswer(
 const rows = computed(() =>
   data.value?.filter((t) => {
     const { pair, only } = route.query;
+ if(t.demo && route.query['counts-as'] && t.countsAs!==route.query['counts-as'])return false;
     if (typeof pair === 'string' && !pair.split(',').includes(t.configVersionId)) return false;
     return only !== 'faults' || t.result?.startsWith('not_scored_');
   }),
@@ -82,7 +83,7 @@ const rows = computed(() =>
         </thead>
         <tbody>
           <tr v-for="trial in rows" :key="trial.id">
-            <th scope="row">{{ trial.taskName }} · {{ trial.main ? 'Main' : 'Other' }}</th>
+            <th scope="row"><b v-if="trial.demo">Demo · </b>{{ trial.taskName }} · {{ trial.main ? 'Main' : 'Other' }}</th>
             <td>{{ trial.configName }} · Run {{ trial.runNumber }}</td>
             <td>
               <RouterLink
