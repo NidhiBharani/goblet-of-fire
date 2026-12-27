@@ -121,6 +121,7 @@ function draft() {
     const result = await callApi('POST', path.value + '/web-drafts', {
       answer: draftAnswerSchema,
       body: parsed.data,
+      showGatewayError: true,
       limitMs: 270000,
     });
     if ('template' in result) {

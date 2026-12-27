@@ -39,7 +39,11 @@ test('an admin tests the proxy link and registers a model for a config', async (
   const dated = await page.getByText(/Last synced/).innerText();
   await page.route(
     '**/api/model-entries/sync',
-    (route) => route.fulfill({ status: 502, json: {} }),
+    (route) =>
+      route.fulfill({
+        status: 502,
+        json: { message: 'Could not read the proxy link. The previous list is unchanged.' },
+      }),
     { times: 1 },
   );
   await button('Sync models').click();
@@ -54,6 +58,16 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await page.getByLabel(/Documentation pages/).fill('http://example.test');
   await button('Create web draft').click();
   await expect(page.getByRole('alert')).toContainText('HTTPS');
+  await page.route(
+    '**/api/model-entries/*/web-drafts',
+    (route) => route.fulfill({ status: 502, json: { message: 'The gateway did not answer.' } }),
+    { times: 1 },
+  );
+  await page.getByLabel(/Documentation pages/).fill('https://example.test/model');
+  await button('Create web draft').click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(
+    'The gateway did not answer.',
+  );
   await button('Cancel').click();
   const original = await json.inputValue();
   await json.fill('{"kind":,}');

@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { reasonOf, Refusal } from '../api/call-api';
+import { reasonOf } from '../api/call-api';
 
 export function useAction() {
   const pending = ref(false);
@@ -11,10 +11,7 @@ export function useAction() {
     try {
       await action();
     } catch (e) {
-      error.value =
-        e instanceof Refusal && e.status === 502
-          ? 'Could not read the proxy link. The previous list is unchanged.'
-          : reasonOf(e);
+      error.value = reasonOf(e);
     } finally {
       pending.value = false;
     }

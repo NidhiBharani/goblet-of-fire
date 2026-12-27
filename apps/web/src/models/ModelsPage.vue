@@ -40,7 +40,11 @@ function add() {
 }
 function sync() {
   return run(async () => {
-    await callApi('POST', path + '/sync', { answer: modelSchema.array(), limitMs: 45000 });
+    await callApi('POST', path + '/sync', {
+      answer: modelSchema.array(),
+      showGatewayError: true,
+      limitMs: 45000,
+    });
     await refetch();
   });
 }
