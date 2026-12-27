@@ -74,6 +74,7 @@ export const configListSchema = z.array(configSummarySchema);
 export const configVersionSchema = configSummarySchema.extend({
   /** Why the version was made. */
   note: z.string(),
+  warning: z.string().nullable(),
   startedFromId: id.nullable(),
   savedById: id.nullable(),
   createdAt: z.iso.datetime(),
@@ -121,6 +122,7 @@ export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }
   settings: configChangeSchema.shape.settings
     .extend({
       temperature: configSettingsSchema.shape.temperature.default(null),
+      memoryMode: configSettingsSchema.shape.memoryMode.removeDefault().optional(),
       thinkingEffort: configChangeSchema.shape.settings.shape.thinkingEffort.default(null),
       maxOutputTokens: configSettingsSchema.shape.maxOutputTokens.default(null),
       stepBudget: countOf('stepBudget').default(30),

@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { AdapterSettings } from './configs/adapter-settings.js';
 import {
   Module,
   StandardSchemaValidationPipe,
@@ -30,6 +31,7 @@ class AppModule {
   static with(settings: Settings, controllers: Type[]): DynamicModule {
     return {
       module: AppModule,
+      providers: [AdapterSettings],
       imports: [
         SettingsModule.with(settings),
         DatabaseModule,

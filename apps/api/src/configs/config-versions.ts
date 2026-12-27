@@ -18,17 +18,24 @@ export async function readConfigVersions(
     include: versionParts,
     orderBy: [{ config: { createdAt: 'asc' } }, { configId: 'asc' }, { number: 'desc' }],
   });
-  return versions.map((version) => ({
-    ...describeVersion(version),
-    note: version.note,
-    startedFromId: version.startedFromId,
-    savedById: version.savedById,
-    createdAt: version.createdAt.toISOString(),
-    contentHash: version.contentHash,
-    harnessBuildId: version.harnessBuildId,
-    modelEntryId: version.modelEntryId,
-    settings: configSettingsSchema.parse(version.settings),
-  }));
+  return versions.map((version) => {
+    const settings = configSettingsSchema.parse(version.settings);
+    return {
+      warning:
+        settings.memoryMode === 'shared'
+          ? 'Shared memory carries over between trials. There will be no verdict.'
+          : null,
+      ...describeVersion(version),
+      note: version.note,
+      startedFromId: version.startedFromId,
+      savedById: version.savedById,
+      createdAt: version.createdAt.toISOString(),
+      contentHash: version.contentHash,
+      harnessBuildId: version.harnessBuildId,
+      modelEntryId: version.modelEntryId,
+      settings,
+    };
+  });
 }
 
 export function describeVersion(version: Version): ConfigSummary {

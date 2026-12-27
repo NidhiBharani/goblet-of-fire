@@ -1,3 +1,4 @@
+import type { AdapterSettings } from './adapter-settings.js';
 import { contentHash } from '../content-hash.js';
 import type { HarnessBuild, ModelEntry, Prisma } from '../generated/prisma/client.js';
 import { lockProfiles } from './lock-profiles.js';
@@ -14,6 +15,7 @@ interface NewVersion {
 
 interface NewConfig extends NewVersion {
   projectId: string;
+  adapters?: AdapterSettings;
   createdById: string;
   savedById?: string | null;
   name: string;
@@ -22,10 +24,16 @@ interface NewConfig extends NewVersion {
 /** Makes a config with its first version. */
 export async function createConfig(
   database: Prisma.TransactionClient,
-  { projectId, createdById, savedById = null, name, ...version }: NewConfig,
+  { projectId, createdById, savedById = null, name, adapters, ...version }: NewConfig,
 ) {
   const settings = configSettingsSchema.parse(version.settings);
   settings.profiles = await lockProfiles(database, projectId, settings.profiles);
+  if (adapters && version.settings.memoryMode === undefined)
+    settings.memoryMode = await adapters.defaultMemory(
+      database,
+      version.harnessBuild,
+      settings.profiles,
+    );
   return database.config.create({
     data: {
       projectId,
