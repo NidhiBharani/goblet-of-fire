@@ -1,4 +1,4 @@
-import type { ReviewSummary } from '@goblet/api/reviews';
+import { aiFailed, type ReviewSummary } from '@goblet/api/reviews';
 import type { TaskSummary } from '@goblet/api/task';
 import { inWords } from '../ui/words';
 
@@ -22,11 +22,18 @@ export function versionState(state: string): Badge {
   return versions[state] ?? { tone: 'neutral', text: inWords(state) };
 }
 
-/** Whether a task can be used at its newest version. How it was reviewed is another matter. */
-export function taskState({ state, versionId, inUseVersionId }: TaskSummary): Badge {
-  return versionId && versionId === inUseVersionId
-    ? { tone: 'good', text: 'Ready' }
+/** The state of a task version, which says so when its AI review failed and waits for its author. */
+export function standing({ state, review }: Pick<TaskSummary, 'state' | 'review'>): Badge {
+  return state === 'in_review' && review.label === aiFailed
+    ? reviewState({ state: 'ai_failed', outcome: null })
     : versionState(state);
+}
+
+/** Whether a task can be used at its newest version. How it was reviewed is another matter. */
+export function taskState(task: TaskSummary): Badge {
+  return task.versionId && task.versionId === task.inUseVersionId
+    ? { tone: 'good', text: 'Ready' }
+    : standing(task);
 }
 
 const reviews: Record<string, Badge> = {

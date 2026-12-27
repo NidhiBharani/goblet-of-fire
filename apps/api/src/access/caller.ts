@@ -51,6 +51,14 @@ export function projectGrants(caller: Caller, projectId: string): Grants {
   );
 }
 
+// A conditional grant is insufficient for a project-wide read without an owner.
+export function canViewAnswers(caller: Caller, projectId: string) {
+  return (
+    (platformGrants(caller)['answer.view'] ?? projectGrants(caller, projectId)['answer.view']) ===
+    'yes'
+  );
+}
+
 const callers = new WeakMap<Request, Caller>();
 
 export function rememberCaller(request: Request, caller: Caller): void {

@@ -1,6 +1,6 @@
 import { configSettingsSchema, type ConfigSettings } from '@goblet/api/config';
 import { refusals } from '@goblet/api/allowed-options';
-import { harnessText, plainWords } from '../ui/words';
+import { composition, harnessText } from '../ui/words';
 import type { Choices } from './answers';
 
 export interface Selection {
@@ -11,13 +11,7 @@ export interface Selection {
 }
 /** What answers in a chat or the API, in one line. */
 export function madeOf(config: { harness: string; model: string; settings: ConfigSettings }) {
-  return (
-    harnessText(config.harness) +
-    ' × ' +
-    config.model +
-    ' × memory ' +
-    plainWords(config.settings.memoryMode)
-  );
+  return composition(harnessText(config.harness), config.model, config.settings.memoryMode);
 }
 export function selection(options: Choices, id: string): Selection {
   const saved = options.configs.find((c) => c.configVersionId === id);

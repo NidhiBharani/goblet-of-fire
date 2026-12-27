@@ -339,6 +339,14 @@ td:not(.side) {
   overflow-wrap: anywhere;
 }
 
+/* Covers what scrolls by in the margin of the box. */
+.side::before {
+  position: absolute;
+  inset: 0 100% 0 -4px;
+  background: var(--surface);
+  content: '';
+}
+
 thead tr:first-child > * {
   border: 0;
 }

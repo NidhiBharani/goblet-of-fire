@@ -228,6 +228,18 @@ test('human review excludes the saver, requires answers, carries only unaffected
     undecided: ['scoring'],
   });
   expect((await admin.call('GET', next.version)).body).toMatchObject({ inUseVersionId: versionId });
+  const preview = async () => {
+    const response = await admin.call('GET', base + '/task-sets/' + platform.project + '/changes');
+    return z
+      .object({ taskVersionIds: z.array(z.guid()), incompleteReviewIds: z.array(z.guid()) })
+      .parse(response.body);
+  };
+  expect((await preview()).incompleteReviewIds).toContain(next.versionId);
+  await policy('block');
+  const blocked = await preview();
+  expect(blocked.taskVersionIds).toContain(versionId);
+  expect(blocked.taskVersionIds).not.toContain(next.versionId);
+  await policy('record');
   await reviewer.call('PUT', second + '/answers/scoring', keep);
   expect((await reviewer.call('POST', second + '/finish')).body).toMatchObject({
     outcome: 'accepted',
@@ -388,7 +400,11 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
       failure: 'The model did not answer in the form a review needs. Trying again may help.',
     },
   });
-  expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
+  expect((await admin.call('GET', retry.version)).body).toMatchObject({
+    inUseVersionId: null,
+    state: 'in_review',
+    review: { label: 'AI review failed' },
+  });
   expect(await wait(await send(retry.version), 'finished')).toMatchObject({ outcome: 'accepted' });
 });
 const firstFinding = (body: unknown) =>
@@ -572,13 +588,14 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   });
   await admin.call('PUT', task + '/draft', { ...missing, passMark: 0 });
   expect(
-    (
-      await admin.call('POST', task + '/versions', {
-        note: 'Impossible to fail',
-        basedOnVersionId: second.versionId,
-      })
-    ).status,
-  ).toBe(422);
+    await admin.call('POST', task + '/versions', {
+      note: 'Impossible to fail',
+      basedOnVersionId: second.versionId,
+    }),
+  ).toMatchObject({
+    status: 422,
+    body: { problems: [{ field: 'passMark', message: 'Use more than 0.' }] },
+  });
 });
 
 test('an admin who wrote an inherited part is excluded until all five parts are replaced, including after a restore', async () => {

@@ -180,6 +180,9 @@ export class TaskWork implements OnApplicationBootstrap {
       workId: versionId,
     };
     const terms = taskTerms(this.settings.defaultTrialTerms, version.limits);
+    const judgeUnavailable = judge
+      ? 'The judge returned no usable marks.'
+      : 'Choose an approved judge.';
     const checks: TaskValidationAnswer['checks'] = [];
     if (rules.length || criteria.length) {
       for (const reference of [true, false]) {
@@ -210,13 +213,7 @@ export class TaskWork implements OnApplicationBootstrap {
                 marking?.rubric,
               );
         const unavailable =
-          result instanceof PlatformFault
-            ? result.message
-            : !result
-              ? judge
-                ? 'The judge returned no usable marks.'
-                : 'Choose an approved judge.'
-              : null;
+          result instanceof PlatformFault ? result.message : !result ? judgeUnavailable : null;
         const grade = result instanceof PlatformFault ? null : result;
         const passed =
           grade &&
@@ -245,15 +242,19 @@ export class TaskWork implements OnApplicationBootstrap {
             judge ? await mark(this.db, this.settings, judge, context, content, reply) : null,
           );
         }
+        const unmarked = results.some((r) => !r?.rubric);
         const passed = results.length > 0 && results.every((r) => r?.rubric?.passed === good);
         checks.push({
           name,
-          outcome: passed ? 'passed' : 'failed',
-          detail: !judge
-            ? 'Choose an approved judge.'
-            : good
-              ? 'Give at least one good reply. All must pass.'
-              : 'Give at least one bad reply. All must fail.',
+          outcome: unmarked ? 'not_run' : passed ? 'passed' : 'failed',
+          detail:
+            unmarked || !judge
+              ? judgeUnavailable
+              : passed
+                ? `Every ${good ? 'good reply passed' : 'bad reply failed'}.`
+                : good
+                  ? 'Give at least one good reply. All must pass.'
+                  : 'Give at least one bad reply. All must fail.',
           grade: null,
           judgeCalibrated: !!judge?.eligible && results.every((r) => r?.judgeCalibrated),
         });

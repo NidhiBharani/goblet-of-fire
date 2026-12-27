@@ -47,9 +47,14 @@ function publish(confirmed = false) {
   <button class="button" type="button" :disabled="busy || disabled" @click="publish()">
     {{ restore ? 'Restore' : 'Make live' }}
   </button>
-  <ModalDialog v-if="omitted" title="Behaviour profile" @close="omitted = undefined">
+  <ModalDialog
+    v-if="omitted"
+    :title="restore ? 'Restore config' : 'Make config live'"
+    @close="omitted = undefined"
+  >
     <p>
-      The harness will leave out {{ omitted.join(', ') }}. This change applies to both chat and API.
+      The harness will leave out {{ omitted.join(', ') }} of the behaviour profile. This change
+      applies to both chat and API.
     </p>
     <template #actions="{ close }">
       <button class="button primary" @click="publish(true)">Confirm and make live</button>
