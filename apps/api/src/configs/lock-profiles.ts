@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { byCreation, newest } from '../profiles/versions.js';
-import type { ConfigSettings } from './config.schema.js';
+import { configSettingsSchema, type ConfigSettings } from './config.schema.js';
 
 /** A named version stays as chosen. Each agent's own is resolved afresh at every save. */
 export async function lockProfiles(
@@ -27,4 +27,50 @@ export async function lockProfiles(
       profile?.versions.map(({ id: profileVersionId }) => ({ agentId, profileVersionId })) ?? [],
   );
   return { mode: 'each_agents_own', versions };
+}
+
+/** Resolve once at the start, so every repetition and retry uses the same profile. */
+export async function trialProfiles(
+  database: Prisma.TransactionClient,
+  projectId: string,
+  configVersionIds: string[],
+  taskVersionIds: string[],
+) {
+  const configs = await database.configVersion.findMany({
+    where: { id: { in: configVersionIds }, config: { projectId } },
+    select: { id: true, settings: true },
+  });
+  const tasks = await database.taskVersion.findMany({
+    where: { id: { in: taskVersionIds }, task: { projectId } },
+    select: { id: true, task: { select: { agentId: true } } },
+  });
+  const current = await lockProfiles(database, projectId, {
+    mode: 'each_agents_own',
+    versions: [],
+  });
+  const latest = new Map(
+    current.mode === 'each_agents_own'
+      ? current.versions.map((v) => [v.agentId, v.profileVersionId])
+      : [],
+  );
+  const agents = new Map(tasks.map(({ id, task }) => [id, task.agentId]));
+  const versions = new Map(
+    configs.map(({ id, settings }) => {
+      const { profiles } = configSettingsSchema.parse(settings);
+      return [
+        id,
+        profiles.mode === 'named'
+          ? profiles.profileVersionId
+          : new Map(profiles.versions.map((v) => [v.agentId, v.profileVersionId])),
+      ];
+    }),
+  );
+  return (configVersionId: string, taskVersionId: string) => {
+    const selected = versions.get(configVersionId);
+    const agent = agents.get(taskVersionId);
+    if (!selected || !agent)
+      throw new BadRequestException('This project has no such config or task version.');
+    if (typeof selected === 'string') return selected;
+    return selected.get(agent) ?? latest.get(agent) ?? null;
+  };
 }
