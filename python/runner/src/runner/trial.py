@@ -89,13 +89,7 @@ class Trial:
         try:
             if self._session > 1:
                 self._adapter = type(self._adapter)()
-                for root in (workspace, home):
-                    for child in root.iterdir():
-                        if not child.is_symlink() and child.is_dir():
-                            shutil.rmtree(child)
-                        else:
-                            child.unlink()
-                (home / "tmp").mkdir()
+                reset_session(home, workspace)
             files.write_starting_files()
             version = self._adapter.prepare(
                 self._spec.model_copy(update={"question": question, "later_sessions": []}),
@@ -193,3 +187,13 @@ def _failure(error: Exception, where: str) -> Failed:
 def _print(event: SessionEvent | SessionStarted | SessionEnded | LimitReached | ErrorEvent) -> None:
     sys.stdout.write(event.model_dump_json() + "\n")
     sys.stdout.flush()
+
+
+def reset_session(home: Path, workspace: Path) -> None:
+    for root in (workspace, home):
+        for child in root.iterdir():
+            if not child.is_symlink() and child.is_dir():
+                shutil.rmtree(child)
+            else:
+                child.unlink()
+    (home / "tmp").mkdir()

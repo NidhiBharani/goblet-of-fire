@@ -161,7 +161,7 @@ export class AttemptTrace {
   }
 }
 
-function readEvent(line: string): TraceEvent | undefined {
+export function readEvent(line: string): TraceEvent | undefined {
   try {
     const event = parseTraceEvent(JSON.parse(line));
     // Only the platform reports these, so one from inside the container is made up.
@@ -172,7 +172,7 @@ function readEvent(line: string): TraceEvent | undefined {
 }
 
 /** What the row of an agent's model call holds, beside its place (ADR-0012). */
-function describeCall(call: ModelCall) {
+export function describeCall(call: ModelCall) {
   return {
     purpose: 'agent',
     modelAskedFor: call.settings_sent.model,
@@ -195,7 +195,7 @@ function isTimeLimit(event: TraceEvent): boolean {
  * Puts each call before the first event that is later than its beginning. Events were printed in
  * the order they happened, and their times may be late: none is later than the one after it.
  */
-function inOrder(events: TraceEvent[], calls: ModelCall[]): TraceEvent[] {
+export function inOrder(events: TraceEvent[], calls: ModelCall[]): TraceEvent[] {
   const left = [...calls].sort((one, other) => Date.parse(one.time) - Date.parse(other.time));
   const latest = events.map(({ time }) => Date.parse(time));
   for (let index = latest.length - 2; index >= 0; index -= 1) {

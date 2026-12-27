@@ -1,3 +1,4 @@
+import { ChatWorker } from './orchestrator/chat-worker.js';
 import 'reflect-metadata';
 import { TaskWork } from './orchestrator/task-work.js';
 import { Module, type DynamicModule } from '@nestjs/common';
@@ -45,6 +46,7 @@ class OrchestratorModule {
         Dispatcher,
         TaskWork,
         TrialWorker,
+        ChatWorker,
         ResultsWorker,
         StatisticalCalibrator,
       ],

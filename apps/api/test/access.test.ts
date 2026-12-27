@@ -43,6 +43,7 @@ const emptyPlan = {
 type Access =
   /** Open to anyone, signed in or not. */
   | 'open'
+  | 'key'
   /** Any account, even one with no role. */
   | 'any account'
   /**
@@ -90,6 +91,90 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'POST /v1/agents/:agentSlug/chat': 'key',
+  'GET /v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
+  'GET /api/projects/:projectId/chat-options': {
+    permission: 'chat.use',
+    at: inProject(() => `chat-options`),
+  },
+  'GET /api/projects/:projectId/chats': { permission: 'chat.use', at: inProject(() => `chats`) },
+  'POST /api/projects/:projectId/chats': {
+    permission: 'chat.use',
+    at: inProject(() => `chats`),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/chats/:chatId': {
+    permission: 'chat.use',
+    at: inProject(() => `chats/:chatId`),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/chats/:chatId/messages': {
+    permission: 'chat.use',
+    at: inProject(() => `chats/:chatId/messages`),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'POST /api/projects/:projectId/chats/:chatId/end': {
+    permission: 'chat.use',
+    at: inProject(() => `chats/:chatId/end`),
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/chats/:chatId/sessions': {
+    permission: 'chat.use',
+    at: inProject(() => `chats/:chatId/sessions`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/chats/:chatId/progress': {
+    permission: 'chat.use',
+    at: inProject(() => `chats/:chatId/progress`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/chats/:chatId/replies/:replyId/details': {
+    permission: 'chat.details',
+    at: inProject(() => `chats/:chatId/replies/:replyId/details`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/live-configs': {
+    permission: 'agent.view',
+    at: inProject(() => `live-configs`),
+  },
+  'GET /api/projects/:projectId/agents/:agentId/live-config': {
+    permission: 'agent.view',
+    at: inProject(({ agentId }) => `agents/${agentId}/live-config`),
+  },
+  'POST /api/projects/:projectId/agents/:agentId/live-config': {
+    permission: 'config.live',
+    at: inProject(({ agentId }) => `agents/${agentId}/live-config`),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'GET /api/projects/:projectId/agents/:agentId/api-keys': {
+    permission: 'api.manage',
+    at: inProject(({ agentId }) => `agents/${agentId}/api-keys`),
+  },
+  'POST /api/projects/:projectId/agents/:agentId/api-keys': {
+    permission: 'api.manage',
+    at: inProject(({ agentId }) => `agents/${agentId}/api-keys`),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+  'DELETE /api/projects/:projectId/agents/:agentId/api-keys/:keyId': {
+    permission: 'api.manage',
+    at: inProject(({ agentId }) => `agents/${agentId}/api-keys/:keyId`),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/agents/:agentId/api-limits': {
+    permission: 'agent.view',
+    at: inProject(({ agentId }) => `agents/${agentId}/api-limits`),
+  },
+  'PUT /api/projects/:projectId/agents/:agentId/api-limits': {
+    permission: 'api.manage',
+    at: inProject(({ agentId }) => `agents/${agentId}/api-limits`),
+    refusedWith: 400,
+    body: () => ({}),
+  },
+
   'GET /api/sign-up': 'open',
   'POST /api/sign-up': 'open',
   'POST /api/email-confirmation/send': 'open',
@@ -754,6 +839,12 @@ test('every route allows and refuses each role as its row says', async () => {
     const [method = '', pattern = ''] = route.split(' ');
     const signedOut = new Visitor(origin);
 
+    if (access === 'key') {
+      for (const who of [signedOut, admin, ...visitors.values()]) {
+        expect((await who.call(method, pattern)).status, route).toBe(401);
+      }
+      continue;
+    }
     if (access === 'open') {
       // These answer about what was sent, never about who sent it.
       const { status } = await signedOut.call(method, pattern, method === 'GET' ? undefined : {});

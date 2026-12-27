@@ -174,6 +174,7 @@ model ModelEntry {
 }
 
 model Config {
+  slug        String          @default(dbgenerated())
   id          String          @id @default(uuid(7)) @db.Uuid
   ownerId     String          @db.Uuid
   owner       Account         @relation("ownerConfig", fields: [ownerId], references: [id])
@@ -185,6 +186,7 @@ model Config {
   createdAt   DateTime        @default(now()) @db.Timestamptz(3)
   versions    ConfigVersion[]
 
+  @@unique([projectId, slug])
   @@index([projectId])
 }
 
@@ -218,6 +220,7 @@ model ConfigVersion {
 
 /// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
 model Agent {
+  slug        String            @default(dbgenerated())
   id          String            @id @default(uuid(7)) @db.Uuid
   ownerId     String            @db.Uuid
   owner       Account           @relation("ownerAgent", fields: [ownerId], references: [id])
@@ -231,6 +234,7 @@ model Agent {
   profile     BehaviourProfile? @relation(fields: [profileId, projectId], references: [id, projectId], onDelete: Restrict)
   tasks       Task[]
 
+  @@unique([projectId, slug])
   @@unique([projectId, name])
   /// For `Task.agent`, which must be of the task's own project.
   @@unique([id, projectId])
@@ -977,4 +981,106 @@ model BehaviourProfileVersion {
   skillVersionIds     String[]                  @db.Uuid
 
   @@unique([profileId, number])
+}
+
+model LiveConfig {
+  id              Int      @id @default(autoincrement())
+  agentId         String   @db.Uuid
+  configVersionId String   @db.Uuid
+  changedById     String   @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([agentId, id])
+}
+
+model ApiKey {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  agentId   String    @db.Uuid
+  name      String
+  hash      String    @unique
+  details   Boolean
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+}
+
+model ApiLimits {
+  agentId        String  @id @db.Uuid
+  callsPerMinute Int     @default(20)
+  dailySpendUsd  Decimal @default(2)
+}
+
+model Chat {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  projectId       String        @db.Uuid
+  agentId         String        @db.Uuid
+  accountId       String?       @db.Uuid
+  keyId           String?       @db.Uuid
+  session         String?
+  oneShot         Boolean       @default(false)
+  configVersionId String?       @db.Uuid
+  config          Json          @db.Json
+  state           String        @default("starting")
+  reason          String?
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+  sessions        ChatSession[]
+
+  @@index([state])
+  @@index([agentId, createdAt])
+}
+
+model ChatSession {
+  id      String      @id @default(uuid(7)) @db.Uuid
+  chatId  String      @db.Uuid
+  chat    Chat        @relation(fields: [chatId], references: [id])
+  number  Int
+  replies ChatReply[]
+
+  @@unique([chatId, number])
+}
+
+model ChatReply {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  sessionId String           @db.Uuid
+  session   ChatSession      @relation(fields: [sessionId], references: [id])
+  agentId   String           @db.Uuid
+  number    Int
+  text      String
+  answer    String?          @db.Text
+  files     Json             @default("[]") @db.Json
+  seconds   Float?
+  failed    Boolean          @default(false)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  events    ChatTraceEvent[]
+  calls     ChatModelCall[]
+
+  @@unique([sessionId, number])
+  @@index([agentId, createdAt])
+}
+
+model ChatTraceEvent {
+  replyId  String    @db.Uuid
+  reply    ChatReply @relation(fields: [replyId], references: [id])
+  position Int
+  event    Json      @db.Json
+
+  @@id([replyId, position])
+}
+
+model ChatModelCall {
+  replyId         String          @db.Uuid
+  reply           ChatReply       @relation(fields: [replyId], references: [id])
+  position        Int
+  purpose         String
+  modelAskedFor   String
+  realModel       String?
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal?
+  durationMs      Int
+  rateLimitWaitMs Int
+  retries         Int
+  ending          String
+
+  @@id([replyId, position])
 }
