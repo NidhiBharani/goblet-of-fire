@@ -135,6 +135,13 @@ def test_declares_every_setting(harness: Harness, trials: Trials) -> None:
 
     assert set(declared) == set(get_args(SettingName.__value__))
     assert all(setting["reason"] for setting in declared.values())
+    file = HARNESSES / harness.manifest.name / "capabilities.json"
+    settings = json.loads(file.read_text())["settings"]
+    assert set(settings) == set(declared)
+    for name, setting in settings.items():
+        assert declared[name]["supported"] == (setting["support"] == "yes"), name
+        assert declared[name]["applied_by"] == setting.get("applied_by"), name
+        assert declared[name].get("max_characters") == setting.get("max_characters"), name
 
 
 def test_can_write_only_in_its_home_and_workspace(harness: Harness, trials: Trials) -> None:

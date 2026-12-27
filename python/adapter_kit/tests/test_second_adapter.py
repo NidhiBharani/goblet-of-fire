@@ -31,6 +31,7 @@ def second() -> Iterator[Harness]:
     try:
         shutil.copytree(HARNESSES / first.name, folder)
         (folder / "manifest.json").write_text(json.dumps(manifest.model_dump()))
+        (folder / "kit-results.json").unlink(missing_ok=True)
         entry = folder / "capabilities.json"
         entry.write_text(json.dumps({**json.loads(entry.read_text()), "name": name}))
         for script in list(folder.rglob(f"{first.name}-*.json")):
@@ -52,8 +53,11 @@ def test_a_harness_is_one_folder_and_no_other_edit(second: Harness) -> None:
     code, printed = run_kit(second.manifest.name)
 
     assert code == 0, printed
+    results = json.loads((folder / "kit-results.json").read_text())
     for version in [second.manifest.version, *(v.root for v in second.manifest.other_versions)]:
         assert f"test_finishes_with_its_answer[{second.manifest.name}-{version}] PASSED" in printed
+        assert results[version]["passed"] == results[version]["total"] > 0
+        assert results[version]["failures"] == []
     after = files_outside(folder)
     assert {file for file in before | after if before.get(file) != after.get(file)} == set()
     assert images_of(second.manifest.image) == []
