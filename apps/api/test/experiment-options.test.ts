@@ -66,3 +66,21 @@ test('a grid previews without writing, excludes the baseline and invalid values 
     (await readExperiment(engineer, address)).plan.compared.map((c) => c.configVersionId),
   ).toEqual(made.configs.map((c) => c.configVersionId));
 });
+test('the same stream follows a start and cancellation without disclosing outcomes', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const stream = engineer.follow(address + '/progress/stream');
+  expect((await stream.next()).value?.data).toMatchObject({ state: 'draft' });
+  await engineer.call('POST', address + '/start', {});
+  const progress = (await engineer.call('GET', address + '/progress')).body;
+  expect(progress).toMatchObject({
+    state: 'running',
+    counts: { finished: 0, running: 0, waiting: 2, notScored: 0, total: 2 },
+    spendUsd: 0,
+    spendTokens: 0,
+  });
+  expect(JSON.stringify(progress)).not.toMatch(/pass|fail/i);
+  expect((await stream.next()).value?.data).toEqual(progress);
+  await engineer.call('POST', address + '/cancel', {});
+  expect((await stream.next()).value?.data).toMatchObject({ state: 'cancelled' });
+  expect((await stream.next()).done).toBe(true);
+});

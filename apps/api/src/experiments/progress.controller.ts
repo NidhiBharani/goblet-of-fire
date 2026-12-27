@@ -1,0 +1,110 @@
+import {
+  Controller,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Sse,
+  type OnModuleDestroy,
+  type MessageEvent,
+} from '@nestjs/common';
+import {
+  concat,
+  of,
+  interval,
+  exhaustMap,
+  takeWhile,
+  takeUntil,
+  Subject,
+  type Observable,
+} from 'rxjs';
+import { Needs } from '../access/needs.js';
+import { Database } from '../database/database.js';
+import { projectInAddress } from '../projects/projects.controller.js';
+import { unfinished, notScored } from '../trials/unfinished.js';
+import { countTrials } from './experiment-trials.js';
+import { noSuchExperiment } from './no-such-experiment.js';
+import { planSchema, spendingCapSchema } from './plan.js';
+import { estimateSchema } from './estimate.js';
+import { readSpend } from './spend.js';
+import type { ExperimentProgress } from './options.schema.js';
+
+@Controller('projects/:projectId/experiments/:experimentId/progress')
+export class ProgressController implements OnModuleDestroy {
+  private readonly stopped = new Subject<void>();
+  constructor(@Inject(Database) private readonly db: Database) {}
+  onModuleDestroy() {
+    this.stopped.next();
+  }
+
+  @Get()
+  @Needs('experiment.view', projectInAddress)
+  read(
+    @Param('projectId') projectId: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+  ): Promise<ExperimentProgress> {
+    return this.db.$transaction(
+      async (tx) => {
+        const experiment = await tx.experiment.findUnique({
+          where: { id, projectId },
+          include: {
+            runs: {
+              orderBy: { number: 'asc' },
+              select: { configVersionId: true, _count: { select: { trials: true } } },
+            },
+          },
+        });
+        if (!experiment) throw noSuchExperiment();
+        const { state } = experiment;
+        const plan = planSchema.parse(experiment.plan);
+        const counts = await countTrials(tx, id);
+        const finished = await tx.trial.groupBy({
+          by: ['configVersionId'],
+          where: {
+            run: { experimentId: id },
+            NOT: [unfinished, notScored, { state: 'cancelled' }],
+          },
+          _count: true,
+        });
+        const runs = experiment.runs.map(({ configVersionId, _count }) => ({
+          configVersionId,
+          label:
+            plan.compared.find((c) => c.configVersionId === configVersionId)?.label ?? 'Baseline',
+          total: _count.trials,
+          finished: finished.find((c) => c.configVersionId === configVersionId)?._count ?? 0,
+        }));
+        const total = runs.reduce((n, r) => n + r.total, 0);
+        const cap = spendingCapSchema.nullable().parse(experiment.spendingCap);
+        const { costUsd, tokens } = (await readSpend(tx, id)).budget(cap);
+        const estimate = estimateSchema.nullable().parse(experiment.estimate);
+        const remainingMs =
+          estimate && total
+            ? Math.round((1000 * estimate.seconds * (counts.waiting + counts.running)) / total)
+            : null;
+        return {
+          state,
+          counts: { ...counts, total },
+          runs,
+          spendUsd: costUsd,
+          spendTokens: tokens,
+          cap,
+          remainingMs,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+
+  @Sse('stream')
+  @Needs('experiment.view', projectInAddress)
+  async follow(
+    @Param('projectId') project: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+  ): Promise<Observable<MessageEvent>> {
+    const read = async () => ({ data: await this.read(project, id) });
+    return concat(of(await read()), interval(1000).pipe(exhaustMap(read))).pipe(
+      takeWhile(({ data }) => data.state !== 'completed' && data.state !== 'cancelled', true),
+      takeUntil(this.stopped),
+    );
+  }
+}
