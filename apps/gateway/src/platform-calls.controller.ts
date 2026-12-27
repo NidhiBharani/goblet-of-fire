@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Body, Controller, Inject, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Headers,
+  UnauthorizedException,
+  Controller,
+  Inject,
+  Post,
+} from '@nestjs/common';
 import { z } from 'zod';
 import { noReply, OpenCall } from './attempts.js';
 import { applySettings } from './issued-settings.js';
@@ -23,6 +31,50 @@ const platformCall = z.object({
 @Controller('platform-calls')
 export class PlatformCallsController {
   constructor(@Inject(SETTINGS) private readonly settings: Settings) {}
+  private readonly tickets = new Map<
+    string,
+    {
+      model: string;
+      link: z.infer<typeof linkSchema> | undefined;
+      remaining: number;
+      calls: unknown[];
+    }
+  >();
+
+  @Post('issue')
+  issue(@Body() body: unknown) {
+    const parsed = platformCall.omit({ request: true }).safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const token = randomUUID();
+    const { model, link } = parsed.data;
+    this.tickets.set(token, { model, link, remaining: 4, calls: [] });
+    setTimeout(() => this.tickets.delete(token), 20 * 60_000).unref();
+    return { token };
+  }
+
+  @Post('complete')
+  async complete(@Headers('authorization') auth: string | undefined, @Body() request: unknown) {
+    const ticket = this.tickets.get(auth?.replace(/^Bearer /, '') ?? '');
+    if (!ticket || ticket.remaining <= 0) throw new UnauthorizedException();
+    ticket.remaining--;
+    const { call, response } = await this.answer({
+      model: ticket.model,
+      link: ticket.link,
+      request,
+    });
+    ticket.calls.push(call);
+    return response;
+  }
+
+  @Post('records')
+  records(@Headers('authorization') auth: string | undefined) {
+    const token = auth?.replace(/^Bearer /, '') ?? '';
+    const ticket = this.tickets.get(token);
+    if (!ticket) throw new UnauthorizedException();
+    this.tickets.delete(token);
+    return ticket.calls;
+  }
+
   @Post()
   async answer(@Body() body: unknown) {
     const parsed = platformCall.safeParse(body);
