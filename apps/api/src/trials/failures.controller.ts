@@ -1,3 +1,4 @@
+import { trialTarget } from './trial-target.js';
 import { suggestions } from './suggestions.js';
 import { toJson } from '../database/to-json.js';
 import {
@@ -76,7 +77,7 @@ export async function failedTrial(
 export class FailuresController {
   constructor(@Inject(Database) private readonly db: Database) {}
   @Put('trials/:trialId/category')
-  @Needs('trial.label', projectInAddress)
+  @Needs('trial.label', trialTarget)
   async label(
     @Param('projectId') projectId: string,
     @Param('trialId') trialId: string,
@@ -97,13 +98,13 @@ export class FailuresController {
   }
 
   @Get('trials/:trialId/suggestions')
-  @Needs('experiment.view', projectInAddress)
+  @Needs('experiment.view', trialTarget)
   async offers(@Param('projectId') projectId: string, @Param('trialId') id: string) {
     const target = await failedTrial(this.db, projectId, id, true);
     return suggestions(this.db, projectId, id, target.score?.number ?? 1, !!target.previous);
   }
   @Post('trials/:trialId/suggestions/:id/accept')
-  @Needs('trial.label', projectInAddress)
+  @Needs('trial.label', trialTarget)
   accept(
     @Param() p: { projectId: string; trialId: string; id: string },
     @Body({ schema: acceptSuggestion }) body: z.infer<typeof acceptSuggestion>,
@@ -112,7 +113,7 @@ export class FailuresController {
     return this.record(p.projectId, p.trialId, caller, { id: p.id, ...body });
   }
   @Post('trials/:trialId/suggestions/:id/reject')
-  @Needs('trial.label', projectInAddress)
+  @Needs('trial.label', trialTarget)
   reject(
     @Param() p: { projectId: string; trialId: string; id: string },
     @Body({ schema: rejectSuggestion }) body: z.infer<typeof rejectSuggestion>,
@@ -122,7 +123,7 @@ export class FailuresController {
   }
 
   @Post('trials/:trialId/diagnoses')
-  @Needs('trial.label', projectInAddress)
+  @Needs('trial.label', trialTarget)
   async diagnose(
     @Param('projectId') projectId: string,
     @Param('trialId') trialId: string,

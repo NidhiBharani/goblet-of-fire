@@ -163,9 +163,14 @@ export class ReviewsController {
   @Get('reviews')
   @Needs('rubric.view', projectInAddress)
   async list(@Param('projectId') projectId: string, @CurrentCaller() caller: Caller) {
+    const archived = await this.db.task.findMany({
+      where: { projectId, archivedAt: { not: null } },
+      select: { id: true },
+    });
     const rows = await this.db.taskReview.findMany({
       where: {
         projectId,
+        taskId: { notIn: archived.map((task) => task.id) },
         state: { in: ['open', 'declined', 'ai_running', 'ai_failed'] },
         OR: [
           { reviewerId: caller.id, state: { in: ['open', 'ai_running'] } },
