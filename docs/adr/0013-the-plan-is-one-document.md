@@ -16,4 +16,4 @@ There is one list of tasks and one pair of trial counts in the document, so no p
 
 The document holds the value of every setting, also one that has its default, not only those that differ. So a default that changes later changes no saved or locked plan. Where a value comes from is not stored: a value equal to that of the level above has that level's source, and any other is the experiment's own.
 
-The execution settings in the document are what an experiment runs under. Locking copies all but the concurrent trials to every trial as its terms, so nothing that changes later reaches them. The concurrent trials are the one part of a locked document that can still change, by a route of their own, and the dispatcher reads them from there.
+The execution settings in the document are what an experiment runs under. Locking copies all but the concurrent trials to every trial as its terms, so nothing that changes later reaches them. Only the spending cap and concurrent trials can change after locking. The dispatcher reads concurrent trials from the plan each time it fills places.

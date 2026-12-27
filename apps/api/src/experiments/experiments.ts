@@ -267,11 +267,11 @@ export class Experiments {
     if (!experiment?.lockedAt) return noSuchExperiment();
     const at = experiment.lockedAt.toISOString();
     return new ConflictException(
-      `The plan was locked at ${at}, when the run started. Only the concurrent trials can still change. Copy the experiment to change anything else.`,
+      `The plan was locked at ${at}, when the run started. Only the spending cap and concurrent trials can still change. Copy the experiment to change anything else.`,
     );
   }
 
-  /** The one setting that a running experiment takes. It holds from the next trial that starts. */
+  /** A change in concurrent trials applies from the next trial that starts. */
   async changeConcurrentTrials(
     projectId: string,
     id: string,
