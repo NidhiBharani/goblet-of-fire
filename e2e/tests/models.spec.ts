@@ -95,6 +95,15 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await button('Restore as new version').click();
   await expect(page.getByText(/Version 4 ·/)).toBeVisible();
   await expect(page.getByLabel('Max output tokens', { exact: true })).toHaveValue('1024');
+  const probes = page.getByRole('region', { name: 'Capability test' });
+  await probes.getByRole('button', { name: /Run .* test calls .*cost unknown/ }).click();
+  await expect(probes.getByRole('row').filter({ hasText: 'Tool calls' })).toContainText('Differs');
+  await expect(probes).toContainText('Not supported');
+  await expect(page.getByText(/Version 5 ·/)).toHaveCount(0);
+  await probes.getByRole('checkbox', { name: 'Thinking effort' }).check();
+  await button('Approve corrections').click();
+  await expect(page.getByText(/Version 5 ·/)).toBeVisible();
+  await expect(probes.getByRole('button', { name: 'Approve corrections' })).toBeHidden();
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('link', { name: 'Models' }).click();
   for (const job of ['Judge', 'AI reviewer', 'Default model']) {

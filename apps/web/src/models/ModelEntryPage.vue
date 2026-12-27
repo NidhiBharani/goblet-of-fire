@@ -26,6 +26,7 @@ import PageHead from '../ui/PageHead.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { inWords } from '../ui/words';
+import CapabilityTests from './CapabilityTests.vue';
 import ModelEditor from './ModelEditor.vue';
 
 const props = defineProps<{ id: string }>();
@@ -224,6 +225,15 @@ const actions = { disable, restore, web: draft };
       Save the version before approval.
     </p>
     <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
+    <CapabilityTests
+      v-if="editable"
+      :key="model.currentVersion.id"
+      v-model="projectId"
+      :path
+      :version-id="model.currentVersion.id"
+      :dirty
+      @approved="refresh"
+    />
     <ModelEditor
       :key="model.currentVersion.id + String(revision)"
       :initial="template ?? model.currentVersion.content"

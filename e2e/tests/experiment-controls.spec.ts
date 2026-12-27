@@ -7,6 +7,7 @@ test.setTimeout(240_000);
 
 test('an engineer pauses a run, resumes it and cancels it, and nobody else is offered to', async ({
   page,
+  browser,
 }) => {
   const main = page.getByRole('main');
   const region = (name: string) => page.getByRole('region', { name, exact: true });
@@ -16,10 +17,9 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     const one = region('Trials').locator('dl > div').filter({ hasText: name });
     return Number(await one.getByRole('definition').textContent());
   };
-  /** Sooner than the Run tab follows the trials by itself. */
-  const reloadUntil = async (check: () => Promise<void>) => {
+
+  const waitUntil = async (check: () => Promise<void>) => {
     await expect(async () => {
-      await page.reload();
       await expect(region('Trials')).toBeVisible({ timeout: 2_000 });
       await check();
     }).toPass({ timeout: 90_000, intervals: [500] });
@@ -58,22 +58,49 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     await concurrent.getByLabel('Concurrent trials').fill('1');
     await concurrent.getByRole('button', { name: 'Update' }).click();
     await expect(region('Event log').getByRole('row').nth(1)).toContainText('From 4 to 1');
+    const admin = await browser.newPage();
+    try {
+      await signIn(admin, 'admin');
+      await admin.getByRole('link', { name: 'Project settings' }).click();
+      const amount = admin.getByLabel('Monthly budget in dollars');
+      await amount.fill('0');
+      await admin.getByRole('button', { name: 'Save budget' }).click();
+      try {
+        await expect(main).toContainText('project budget reached');
+        await expect(main).toContainText('raise the monthly budget in Project settings');
+        await expect(button('Resume')).toHaveCount(0);
+      } finally {
+        await amount.clear();
+        await admin.getByRole('button', { name: 'Save budget' }).click();
+        await expect(admin.getByRole('region', { name: 'Budget', exact: true })).toContainText(
+          'No budget set',
+        );
+      }
+      await expect(badge('Running')).toBeVisible();
+    } finally {
+      await admin.close();
+    }
   } finally {
     compose('unpause', 'orchestrator');
   }
 
-  await reloadUntil(async () => {
+  await waitUntil(async () => {
     expect(await count('Running')).toBe(1);
   });
+  await expect(region('Progress')).toContainText('Second model');
+  await expect(main).toContainText('Pass rates are hidden until all trials finish.');
+  await expect(main).not.toContainText(/passed|failed trials/i);
   await button('Pause').click();
   await expect(badge('Paused')).toBeVisible();
   await expect(main.getByText(/Paused by Engineer, /)).toBeVisible();
   await expect(button('Pause')).toBeHidden();
-  await reloadUntil(async () => {
+  await waitUntil(async () => {
     expect(await count('Running')).toBe(0);
   });
   expect(await count('Finished')).toBe(1);
-  expect(await count('Waiting')).toBe(3);
+  expect(await count('Queued')).toBe(3);
+  await expect(region('Progress')).toContainText('1 of 2');
+  await expect(region('Budget')).toContainText('tokens');
   const address = page.url();
 
   await button('Sign out').click();
@@ -95,7 +122,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
 
   await button('Resume').click();
   await expect(badge('Running')).toBeVisible();
-  await reloadUntil(async () => {
+  await waitUntil(async () => {
     expect(await count('Running')).toBe(1);
   });
 
@@ -116,6 +143,8 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   await expect(region('Event log').getByRole('row')).toHaveText([
     /^Time/,
     /Cancelled/,
+    /Resumed/,
+    /Paused/,
     /Resumed/,
     /Paused/,
     /Concurrent trials changed/,
