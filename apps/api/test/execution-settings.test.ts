@@ -407,7 +407,7 @@ test('even where Internet is available a task cannot open more than an experimen
   }
 });
 
-test('once the run has started only the concurrent trials change, and the rest needs a copy', async () => {
+test('once the run has started changes outside the spending cap and concurrent trials need a copy', async () => {
   const address = await makeDraft(engineer, project, small);
   const concurrent = `${address}/concurrent-trials`;
   expect(await engineer.call('PUT', concurrent, { concurrentTrials: 2 })).toMatchObject({
@@ -421,7 +421,7 @@ test('once the run has started only the concurrent trials change, and the rest n
     expect(await change(engineer, address, execution)).toMatchObject({
       status: 409,
       body: {
-        message: `The plan was locked at ${locked.lock?.at ?? ''}, when the run started. Only the concurrent trials can still change. Copy the experiment to change anything else.`,
+        message: `The plan was locked at ${locked.lock?.at ?? ''}, when the run started. Only the spending cap and concurrent trials can still change. Copy the experiment to change anything else.`,
       },
     });
   }
