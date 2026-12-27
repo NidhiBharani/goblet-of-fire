@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import DataTable from '../ui/DataTable.vue';
-import {
-  settingNames,
-  thinkingEfforts,
-  type ConfigChange,
-  type ConfigSettings,
-} from '@goblet/api/config';
+import { settingNames, type ConfigChange } from '@goblet/api/config';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import type { Plan } from '@goblet/api/plan';
 import type { PlannedComparison } from '@goblet/api/plan-review';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { useAnswer } from '../api/use-answer';
 import BaselineDifference from './BaselineDifference.vue';
 import { changesAnything, type ConfigParts } from './config-changes';
-import NumberSetting from './NumberSetting.vue';
+import type { Options } from '@goblet/api/allowed-options';
+import PairSupport from '../configs/PairSupport.vue';
+import SettingControl from '../configs/SettingControl.vue';
+import { compatible, fields } from '../configs/options';
+import { useCoverage } from '../configs/coverage';
 
 /** The configs of a plan side by side, to change without leaving it. */
-const props = defineProps<{ plan: Plan; parts: ConfigParts; comparisons: PlannedComparison[] }>();
+const props = defineProps<{
+  projectId: string;
+  plan: Plan;
+  parts: ConfigParts;
+  comparisons: PlannedComparison[];
+}>();
 const changes = defineModel<ConfigChange[]>('changes', { required: true });
 
 const { data: limits } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
@@ -61,8 +65,19 @@ function change(now: ConfigChange, to: Partial<Omit<ConfigChange, 'configVersion
   changes.value = changesAnything(props.parts, next) ? [...others, next] : others;
 }
 
-function set(now: ConfigChange, to: Partial<ConfigSettings>): void {
-  change(now, { settings: { ...now.settings, ...to } });
+const { data: coverage } = useCoverage(props.projectId);
+const options = ref<Record<string, Options | undefined>>({});
+function support(now: ConfigChange, allowed: Options | undefined) {
+  options.value[now.configVersionId] = allowed;
+  const original = props.parts.configVersions.find((v) => v.versionId === now.configVersionId);
+  if (
+    allowed &&
+    original &&
+    (original.harnessBuildId !== now.harnessBuildId || original.modelEntryId !== now.modelEntryId)
+  ) {
+    const settings = compatible(allowed, now.settings);
+    if (JSON.stringify(settings) !== JSON.stringify(now.settings)) change(now, { settings });
+  }
 }
 
 function valueOf({ target }: Event): string {
@@ -76,7 +91,10 @@ function valueOf({ target }: Event): string {
   <section class="card stack" aria-labelledby="configs-under-test">
     <div>
       <h2 id="configs-under-test">Configs under test</h2>
-      <p class="muted">A changed config is saved with the plan, as its next version.</p>
+      <p class="muted">
+        A changed config is saved with the plan as its next version. It needs its own runs. Earlier
+        results stay unchanged.
+      </p>
     </div>
     <p v-if="columns.length === 0">No config in the plan yet. The Plan tab adds them.</p>
     <DataTable v-else fixed :min-width="150 + 180 * columns.length">
@@ -124,72 +142,21 @@ function valueOf({ target }: Event): string {
                 }}
               </option>
             </select>
+            <PairSupport :pair="now" @loaded="support(now, $event)" />
           </td>
         </tr>
-        <tr>
-          <th scope="row">{{ settingNames.thinkingEffort }}</th>
-          <td v-for="{ now, label } in columns" :key="now.configVersionId">
-            <select
-              :aria-label="`${settingNames.thinkingEffort}, ${label}`"
-              :value="now.settings.thinkingEffort ?? ''"
-              @change="set(now, { thinkingEffort: valueOf($event) || null })"
-            >
-              <option value="">Model default</option>
-              <option v-for="effort in thinkingEfforts" :key="effort">{{ effort }}</option>
-            </select>
-          </td>
-        </tr>
-        <tr>
-          <th scope="row">{{ settingNames.temperature }}</th>
-          <td v-for="{ now, label } in columns" :key="now.configVersionId">
-            <NumberSetting
-              :aria-label="`${settingNames.temperature}, ${label}`"
-              :model-value="now.settings.temperature"
-              has-default
-              min="0"
-              step="any"
-              @update:model-value="set(now, { temperature: $event })"
-            />
-          </td>
-        </tr>
-        <tr>
-          <th scope="row">{{ settingNames.maxOutputTokens }}</th>
-          <td v-for="{ now, label } in columns" :key="now.configVersionId">
-            <NumberSetting
-              :aria-label="`${settingNames.maxOutputTokens}, ${label}`"
-              :model-value="now.settings.maxOutputTokens"
-              has-default
-              min="1"
-              @update:model-value="set(now, { maxOutputTokens: $event })"
-            />
-          </td>
-        </tr>
-        <tr>
-          <th scope="row">{{ settingNames.stepBudget }}</th>
-          <td v-for="{ now, label } in columns" :key="now.configVersionId">
-            <NumberSetting
-              :aria-label="`${settingNames.stepBudget}, ${label}`"
-              :model-value="now.settings.stepBudget"
-              min="1"
-              @update:model-value="set(now, { stepBudget: $event ?? NaN })"
-            />
-          </td>
-        </tr>
-        <tr>
-          <th scope="row">
-            {{ settingNames.tokenBudget }}
-            <span v-if="mostTokens" class="muted limit">
-              At most {{ mostTokens.toLocaleString('en') }}
-            </span>
-          </th>
+        <tr v-for="field in fields" :key="field">
+          <th scope="row">{{ settingNames[field] }}</th>
           <td v-for="{ now, label, isChanged } in columns" :key="now.configVersionId">
-            <!-- A version from before the limit was lowered stays in the plan as it is. -->
-            <NumberSetting
-              :aria-label="`${settingNames.tokenBudget}, ${label}`"
-              :model-value="now.settings.tokenBudget"
-              min="1"
-              :max="isChanged ? mostTokens : undefined"
-              @update:model-value="set(now, { tokenBudget: $event ?? NaN })"
+            <SettingControl
+              v-if="options[now.configVersionId]"
+              :field="field"
+              :options="options[now.configVersionId] ?? {}"
+              :settings="now.settings"
+              :profiles="coverage?.profiles ?? []"
+              :column="label"
+              :limit="isChanged ? mostTokens : undefined"
+              @change="change(now, { settings: $event })"
             />
           </td>
         </tr>

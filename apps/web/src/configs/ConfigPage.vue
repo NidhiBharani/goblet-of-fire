@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
-import { configVersionSchema } from '@goblet/api/config';
 import SettingsList from './SettingsList.vue';
+import { configVersionSchema } from '@goblet/api/config';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
@@ -12,6 +13,15 @@ const { data: config, failure } = useAnswer(
   () => `/projects/${props.projectId}/config-versions/${props.versionId}`,
   configVersionSchema,
 );
+
+import { shown, useCoverage } from './coverage';
+import { holds, useSession } from '../access/session';
+import PageTabs from '../ui/PageTabs.vue';
+import StateBadge from '../ui/StateBadge.vue';
+const session = useSession();
+const { data } = useCoverage(props.projectId);
+const path = computed(() => '/projects/' + props.projectId + '/configs/' + props.versionId);
+const version = computed(() => data.value?.versions.find((v) => v.versionId === props.versionId));
 </script>
 
 <template>
@@ -24,7 +34,19 @@ const { data: config, failure } = useAnswer(
       </template>
 
       <span class="muted">Version {{ config.number }}. {{ config.note }}.</span>
+      <template #actions
+        ><div v-if="holds(session, 'config.edit', projectId) && version" class="page-actions">
+          <StateBadge v-if="version.modelState !== 'approved'" tone="warn"
+            >{{ version.model }} is {{ version.modelState }}</StateBadge
+          ><RouterLink class="button primary" :to="path + '/edit'">New version</RouterLink>
+        </div></template
+      >
     </PageHead>
+    <PageTabs label="Config"
+      ><RouterLink :to="path">Settings</RouterLink
+      ><RouterLink :to="path + '/versions'">Versions</RouterLink></PageTabs
+    >
+    <StateBadge v-if="config.warning" tone="warn">{{ config.warning }}</StateBadge>
     <div class="columns">
       <section class="card stack" aria-labelledby="runs-on">
         <h2 id="runs-on">Harness and model</h2>
@@ -39,7 +61,10 @@ const { data: config, failure } = useAnswer(
       </section>
       <section class="card stack" aria-labelledby="settings">
         <h2 id="settings">Settings</h2>
-        <SettingsList :settings="config.settings" />
+        <SettingsList
+          :settings="config.settings"
+          :profile="shown('profiles', config.settings.profiles, data?.profiles ?? [])"
+        />
       </section>
     </div>
   </template>
