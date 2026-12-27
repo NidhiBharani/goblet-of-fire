@@ -71,6 +71,7 @@ const showTime = (at: string) =>
 /** The page of a version, for the kinds that have one. */
 function pageOf(e: TrailEntry) {
   if (e.kind === 'config' || e.kind === 'task') return `${root.value}/${e.kind}s/${e.versionId}`;
+  if (e.kind === 'adapter_map') return '/adapters';
   return e.kind === 'model_entry' ? '/models/' + e.itemId : undefined;
 }
 /** Whether a version is the first of its item, which has nothing to differ from. */

@@ -167,6 +167,11 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   await json.fill(before.replace(/^{/, '{"note":"Settings reviewed",'));
   await dialog.getByRole('button', { name: 'Save version' }).click();
   await expect(header).toContainText('v2');
+  await header.getByRole('button', { name: 'History' }).click();
+  await dialog.getByText(/Version 2 · Mara/).click();
+  await expect(dialog).toContainText('Document the supported settings');
+  await expect(dialog).toContainText('Version 1 · Platform');
+  await dialog.getByRole('button', { name: 'Close' }).click();
   const row = page.getByRole('row');
   await expect(
     row.filter({ hasText: 'House config' }).getByRole('button', { name: 'Remove' }).first(),

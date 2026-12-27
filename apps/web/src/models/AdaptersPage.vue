@@ -60,6 +60,17 @@ const removing = ref<{ id: string; label: string; version: string }>();
 const notice = ref('');
 const install = ref(false);
 const buildId = ref('');
+const history = ref<{ label: string; versions: CapabilityVersion[] }>();
+function openHistory(name: string, label: string) {
+  return run(async () => {
+    const versions = await callApi(
+      'GET',
+      '/capability-entries/adapter/' + encodeURIComponent(name) + '/versions',
+      { answer: capabilityVersionSchema.array() },
+    );
+    history.value = { label, versions };
+  });
+}
 const editing = ref<CapabilityVersion>();
 const json = ref('');
 const reason = ref('');
@@ -71,6 +82,7 @@ function openInstall() {
   install.value = true;
 }
 function close() {
+  history.value = undefined;
   removing.value = undefined;
   editing.value = undefined;
   install.value = false;
@@ -151,6 +163,13 @@ function change(id: string, action: 'install' | 'remove') {
                 {{ entry.label }}
                 <template v-if="current"
                   >v{{ current.number }}
+                  <button
+                    class="link"
+                    :disabled="pending"
+                    @click="openHistory(entry.name, entry.label)"
+                  >
+                    History
+                  </button>
                   <button v-if="manage" class="link" @click="edit(current)">Edit JSON</button>
                 </template>
               </span>
@@ -280,6 +299,21 @@ function change(id: string, action: 'install' | 'remove') {
       </div>
     </form>
   </ModalDialog>
+  <ModalDialog v-if="history" :title="'Version history, ' + history.label" @close="close">
+    <div class="rows">
+      <details v-for="version in history.versions" :key="version.id">
+        <summary>
+          Version {{ version.number }} · {{ version.savedBy?.name ?? 'Platform' }} ·
+          {{ new Date(version.createdAt).toLocaleDateString('en-GB') }}
+        </summary>
+        <p>{{ version.note }}</p>
+        <pre class="mono">{{ JSON.stringify(version.entry, null, 2) }}</pre>
+      </details>
+    </div>
+    <template #actions="{ close: dismiss }"
+      ><button class="button" @click="dismiss">Close</button></template
+    >
+  </ModalDialog>
   <ModalDialog v-if="removing" title="Remove harness version" @close="close">
     <p>
       Remove {{ removing.label }} {{ removing.version }} for all projects? You can install this
@@ -320,6 +354,10 @@ function change(id: string, action: 'install' | 'remove') {
   </ModalDialog>
 </template>
 <style scoped>
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 td,
 th {
   overflow-wrap: anywhere;
