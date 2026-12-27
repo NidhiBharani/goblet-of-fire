@@ -1,0 +1,19 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": {
+            "command": "printf '\\377' > binary.dat; echo done > result.txt"
+          }
+        }
+      ],
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
+    },
+    {
+      "text": "Both files written.",
+      "usage": { "prompt_tokens": 1100, "completion_tokens": 10 }
+    }
+  ]
+}

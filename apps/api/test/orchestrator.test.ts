@@ -830,6 +830,22 @@ checks:
     });
     await platform.waitUntilClean();
   });
+  test('binary output stays in trial evidence but does not prevent the suite grading text', async () => {
+    const name = await platform.addTask({
+      question: 'Write both files. [canned-model: pi-binary-output]',
+      checks: [suite('test ! -e binary.dat && grep -qx done result.txt && pytest -q')],
+    });
+    const trial = await platform.runTrial(name);
+    expect(lastAttempt(trial).output?.changedFiles).toContainEqual({
+      path: 'binary.dat',
+      content: null,
+    });
+    expect(trial).toMatchObject({
+      result: 'passed',
+      grade: { test_runs: [{ exit_code: 0, passed: 1 }] },
+    });
+    await platform.waitUntilClean();
+  });
   test.each(['no-such-command', 'sleep 300'])(
     'unavailable or stuck command %s awaits diagnosis',
     async (command) => {
