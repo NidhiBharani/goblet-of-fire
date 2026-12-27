@@ -41,12 +41,11 @@ test(
           settings: { memoryMode: 'on' },
           reason: 'Check memory support',
         });
+        const memoryReason: unknown = expect.stringMatching(/memory/i);
         expect(refused).toMatchObject({
           status: 400,
           body: {
-            refusals: [
-              { setting: 'memoryMode', reason: expect.stringMatching(/memory/i) as unknown },
-            ],
+            refusals: [{ setting: 'memoryMode', reason: memoryReason }],
           },
         });
         const created = await platform.admin.call('POST', `${project}/configs`, {
