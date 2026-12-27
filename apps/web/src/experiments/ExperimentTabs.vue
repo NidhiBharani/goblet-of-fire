@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PageTabs from '../ui/PageTabs.vue';
+import ReportHistory from './ReportHistory.vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
@@ -32,4 +33,5 @@ const tabs = computed((): { label: string; page?: string }[] => [
       <span v-else aria-disabled="true" title="Not available yet">{{ label }}</span>
     </template>
   </PageTabs>
+  <ReportHistory v-if="$route.name === 'experiment-report'" :project-id :experiment-id />
 </template>
