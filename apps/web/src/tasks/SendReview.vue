@@ -8,6 +8,7 @@ import { useAction } from '../api/use-action';
 import { callApi } from '../api/call-api';
 import { useSession } from '../access/session';
 import ErrorNote from '../ui/ErrorNote.vue';
+import { summarySchema as summary } from '@goblet/api/reviews';
 import { modes } from './modes';
 const props = defineProps<{ base: string; task: TaskVersionAnswer }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -20,13 +21,6 @@ const { data: people, failure: peopleError } = useAnswer(
     message: z.string().nullable(),
   }),
 );
-const summary = z.object({
-  id: z.string(),
-  versionId: z.string(),
-  reviewerId: z.string().nullable(),
-  state: z.string(),
-  reviewer: z.string().nullable(),
-});
 const {
   data: list,
   readAgain,
@@ -86,12 +80,12 @@ function act(action: 'send' | 'withdraw' | 'reviewer') {
     </template>
     <div class="page-actions">
       <button
-        v-if="!active || active.state === 'ai_failed'"
+        v-if="(!active && task.state === 'draft') || active?.state === 'ai_failed'"
         class="button primary"
-        :disabled="busy || !list || (human && !reviewer)"
+        :disabled="busy || !list || (human && !reviewer && active?.state !== 'ai_failed')"
         @click="act('send')"
       >
-        Send for review
+        {{ active?.state === 'ai_failed' ? 'Retry AI review' : 'Send for review' }}
       </button>
       <button
         v-if="active && human"
