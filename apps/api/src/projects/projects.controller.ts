@@ -1,3 +1,4 @@
+import { addStarters } from '../profiles/starters.js';
 import {
   Body,
   Query,
@@ -63,8 +64,15 @@ export class ProjectsController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: projectNameSchema }) { name }: ProjectName,
   ): Promise<ProjectAnswer> {
-    return this.database.project
-      .create({ data: { name, createdById: caller.id }, select: summary })
+    return this.database
+      .$transaction(async (tx) => {
+        const project = await tx.project.create({
+          data: { name, createdById: caller.id },
+          select: summary,
+        });
+        await addStarters(tx, project.id, caller.id);
+        return project;
+      })
       .then(describe)
       .catch(explainSaveError);
   }

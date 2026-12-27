@@ -79,7 +79,9 @@ test.each([
       networkPolicy: 'no_internet',
     };
 
-    expect(await read('agents')).toEqual([{ ...agent, taskCount: 1 }]);
+    expect(await read('agents')).toContainEqual(
+      expect.objectContaining({ ...agent, profileId: anyId, taskCount: 1 }),
+    );
     expect(await read('tasks')).toEqual([{ ...task, checkTypes: ['final_answer_matches'] }]);
     expect(await read(`task-versions/${taskVersionId}`)).toEqual({
       ...task,

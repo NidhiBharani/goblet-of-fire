@@ -206,3 +206,38 @@ test('a profile keeps the skill and seed memory versions it named, all in its pr
     expect((await admin.call('GET', other + '/' + kind + '/' + item.id)).status).toBe(404);
   }
 });
+test('the sample and each new project have their own four starter profiles and agents', async () => {
+  const starters = [
+    ['File analyst', 'File analysis', 'report'],
+    ['Shop assistant', 'Focused business', 'tone'],
+    ['Office assistant', 'Mixed use', 'minutes'],
+    ['Code helper', 'Coding', 'release'],
+  ] as const;
+  const ids = new Set<string>();
+  const created = projects + '/' + named.parse(await make(projects, { name: 'Fresh team' })).id;
+  for (const path of [sample, created]) {
+    const agents = named
+      .extend({ profileId: z.string() })
+      .array()
+      .parse(await read(path + '/agents'));
+    const profiles = saved
+      .extend({
+        instructions: z.string().min(1),
+        skills: saved.array().length(1),
+        seedMemory: saved.extend({ text: z.string().min(1) }),
+      })
+      .array()
+      .parse(await read(path + '/profiles'));
+    for (const [agent, name, skill] of starters) {
+      const profile = profiles.find((p) => p.name === name);
+      if (!profile) throw new Error('Missing ' + name);
+      expect(agents.find((a) => a.name === agent)?.profileId).toBe(profile.id);
+      expect(profile.skills[0]?.name).toContain(skill);
+      ids
+        .add(profile.versionId)
+        .add(profile.seedMemory.versionId)
+        .add(profile.skills[0]?.versionId ?? '');
+    }
+  }
+  expect(ids.size).toBe(24);
+});
