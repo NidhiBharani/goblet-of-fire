@@ -148,6 +148,15 @@ function checkNetwork(plan: Plan, { tasks, limits }: PlanParts): ReadinessItem[]
     .flatMap(({ name, networkPolicy, allowedDomains }): ReadinessItem[] => {
       const tooWide = limits && reasonTooWide(networkPolicy, limits.widestNetworkPolicy);
       if (tooWide) return [{ state: 'blocked', text: `${name} ${tooWide}` }];
+      // Internet requires all public destinations. An experiment can grant only listed domains.
+      if (limits && networkPolicy === 'internet') {
+        return [
+          {
+            state: 'blocked',
+            text: `${name} needs Internet, which exceeds the list of outside addresses`,
+          },
+        ];
+      }
       const lacking = allowedDomains.filter((domain) => !opens(plan.execution, domain));
       if (lacking.length === 0) return [];
       const are = lacking.length === 1 ? 'is' : 'are';

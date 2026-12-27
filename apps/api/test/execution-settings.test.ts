@@ -386,6 +386,27 @@ test('a task whose network policy is wider than the platform allows is in the re
   ]);
 });
 
+test('even where Internet is available a task cannot open more than an experiment lists', async () => {
+  const other = await platform.startApi({ env: { WIDEST_NETWORK_POLICY: 'internet' } });
+  try {
+    const visitor = new Visitor(other.origin);
+    visitor.cookie = engineer.cookie;
+    const draft = await makeDraft(visitor, project, { main: ['Address probe, internet'] });
+    const text =
+      'Address probe, internet needs Internet, which exceeds the list of outside addresses';
+    expect((await readExperiment(visitor, draft)).review.readiness).toContainEqual({
+      state: 'blocked',
+      text,
+    });
+    expect(await visitor.call('POST', `${draft}/start`)).toMatchObject({
+      status: 409,
+      body: { message: `The plan is not ready. ${text}.` },
+    });
+  } finally {
+    await other.app.close();
+  }
+});
+
 test('once the run has started only the concurrent trials change, and the rest needs a copy', async () => {
   const address = await makeDraft(engineer, project, small);
   const concurrent = `${address}/concurrent-trials`;
