@@ -6,6 +6,7 @@ import { resultsSchema } from '@goblet/api/results';
 import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import CostAndSpend from './CostAndSpend.vue';
+import GroupResults from './GroupResults.vue';
 import TaskChanges from './TaskChanges.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
@@ -105,6 +106,12 @@ function nameOf(config: string): string {
             :overrides="experiment.review.overrides"
           /></div
       ></ListDetail>
+      <GroupResults
+        :project-id="projectId"
+        :plan="experiment.plan"
+        :result="shown"
+        :name-of="nameOf"
+      />
       <TaskChanges
         v-if="experiment.state === 'completed' && experiment.plan.baselineId"
         :address="address()"

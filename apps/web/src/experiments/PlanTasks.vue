@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import DataTable from '../ui/DataTable.vue';
 import type { AgentSummary } from '@goblet/api/agent';
-import type { Plan } from '@goblet/api/plan';
+import { plannedComparisons, type Plan } from '@goblet/api/plan';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { measureNames, type TaskVersionSummary } from '@goblet/api/task';
 import { computed, ref } from 'vue';
@@ -90,6 +90,13 @@ function checkedOf(event: Event): boolean {
   return event.target instanceof HTMLInputElement && event.target.checked;
 }
 
+function requestFor(config: Plan['compared'][number], id: string, event: Event) {
+  const others = (config.verdictAgentIds ?? []).filter((agent) => agent !== id);
+  config.verdictAgentIds = checkedOf(event) ? [...others, id] : others;
+}
+const eligible = computed(() =>
+  props.agents.filter((agent) => props.review.eligibleAgentIds.includes(agent.id)),
+);
 const size = computed(() => {
   const { configCount, mainTaskCount, otherTaskCount, trialCount } = props.review;
   const { main, other } = plan.value.trialsPerTask;
@@ -114,6 +121,23 @@ const size = computed(() => {
         <span class="muted">{{ taskCount }} {{ taskCount === 1 ? 'task' : 'tasks' }}</span>
       </label>
     </div>
+    <template v-if="plan.compared.length">
+      <h3>Separate verdicts by agent</h3>
+      <p class="muted">
+        Each needs at least 10 main tasks and adds one comparison to the Holm correction. Planned
+        comparisons · {{ plannedComparisons(plan) }}
+      </p>
+      <div v-for="agent in eligible" :key="agent.id" class="agents">
+        <label v-for="config in plan.compared" :key="config.configVersionId" class="pick">
+          <input
+            type="checkbox"
+            :checked="config.verdictAgentIds?.includes(agent.id) ?? false"
+            @change="requestFor(config, agent.id, $event)"
+          />
+          {{ agent.name }} · {{ config.label }}</label
+        >
+      </div>
+    </template>
   </section>
   <section class="card stack" aria-labelledby="tasks">
     <h2 id="tasks">Tasks</h2>
