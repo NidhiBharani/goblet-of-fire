@@ -94,6 +94,14 @@ _Avoid_: matchup, contrast
 The most any **Experiment** may use of one thing: time, tokens, **Trials** at once, container size or outside addresses. An admin sets it for the whole platform.
 _Avoid_: quota, budget, cap
 
+**Override**:
+A setting of one **Experiment** whose value differs from its default. It is listed with the default beside it, and changes nothing outside that **Experiment**.
+_Avoid_: customisation, tweak
+
+**Limitation**:
+What a reader of a **Verdict** has to know about how it was reached, such as an analysis setting that is looser than its default.
+_Avoid_: caveat, disclaimer
+
 **Run**:
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch

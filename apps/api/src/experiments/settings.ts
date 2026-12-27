@@ -34,7 +34,14 @@ export type SettingName = keyof Settings;
 export const settingsReviewSchema = z.object({
   settings: settingsSchema,
   /** Every setting that differs from its default, in words. */
-  overrides: z.array(z.object({ setting: z.string(), value: z.string(), default: z.string() })),
+  overrides: z.array(
+    z.object({
+      setting: settingsSchema.keyof(),
+      name: z.string(),
+      value: z.string(),
+      default: z.string(),
+    }),
+  ),
   /** What a reader has to know: each setting that is looser than its default. */
   limitations: z.array(z.string()),
 });
@@ -146,7 +153,7 @@ export function reviewSettings(plan: Plan, tasks: PlannableTask[]): SettingsRevi
     const above = read(reset(plan, tasks), tasks);
     const isOwn = JSON.stringify(value) !== JSON.stringify(above);
     if (isOwn) {
-      overrides.push({ setting: name, value: say(value, above), default: say(above, above) });
+      overrides.push({ setting, name, value: say(value, above), default: say(above, above) });
     }
     return {
       value,

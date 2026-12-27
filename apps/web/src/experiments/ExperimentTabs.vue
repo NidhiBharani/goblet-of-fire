@@ -6,7 +6,7 @@ defineProps<{ projectId: string; experimentId: string }>();
 
 const tabs = [
   { label: 'Plan', page: 'experiment-plan' },
-  { label: 'Settings' },
+  { label: 'Settings', page: 'experiment-settings' },
   { label: 'Run' },
   { label: 'Results' },
   { label: 'Failures' },
