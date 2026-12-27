@@ -19,17 +19,20 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `PageHead` | The top of a page: breadcrumb, title, state, one line of context, actions. One primary action at most. |
 | `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
-| `DataTable` | A table that scrolls inside its card. Figures get `class="number"` on both the heading and the cell. |
+| `DataTable` | A table that scrolls inside its card. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
 | `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>` |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
 | `ChoiceButtons` | One of a few short choices, all in view. |
-| `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. |
+| `OptionCards` | One of a few choices that each need a line of explanation, or a reason why they are locked. Each option can say itself that it is `pressed`. |
+| `CheckOption` | Several of a few things, each a checkbox with a name and a note. |
+| `FileButton` | A button that opens the file chooser. |
 | `ListDetail` | Choose one of many things and show it below. |
 | `FilterPills` | Filter by named choices with counts. |
-| `LockedOption` | A control that cannot be used, and why. |
+| `LockedOption` | A control that cannot be used, and why. `wide` for a control as wide as its column. |
 | `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over. |
+| `StateLine` | A checked thing in a list or a cell: a state as an icon, then a sentence. |
 | `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did. |
-| `ErrorNote` | A failure with its reason, announced. |
+| `ErrorNote` | A failure with its reason, announced, with `actions` such as trying again. |
 | `EmptyState` | What would be here, and the action that fills it. |
 | `LoadingState` | A pending read. |
 | `ModalDialog` | A modal with `title` and `actions`. Remove it on `close`. Escape dismisses it. |
@@ -38,6 +41,8 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ValueChange` | An old value and the new one. |
 | `CodeBlock` | Code, a command or a file as it is. |
 | `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. |
+
+`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `inWords` for a value such as `own_and_profile`, and `counted` for "1 task" and "2 tasks".
 
 ## Charts in `src/ui/charts/`
 
