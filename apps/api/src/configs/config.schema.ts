@@ -133,7 +133,13 @@ export type NewConfig = z.infer<typeof newConfigSchema>;
 export const coverageSchema = z.object({
   awaitingDiagnosis: z.number(),
   profiles: z.array(
-    z.object({ id: z.string(), name: z.string(), number: z.number(), seeded: z.boolean() }),
+    z.object({
+      id: z.string(),
+      profileId: z.string(),
+      name: z.string(),
+      number: z.number(),
+      seeded: z.boolean(),
+    }),
   ),
   versions: z.array(
     configVersionSchema.extend({

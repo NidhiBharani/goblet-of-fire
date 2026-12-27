@@ -1,12 +1,7 @@
 <script setup lang="ts">
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
-import {
-  configSettingsSchema,
-  configVersionSchema,
-  settingNames,
-  type ConfigSettings,
-} from '@goblet/api/config';
+import { configSettingsSchema, configVersionSchema, settingNames } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -18,21 +13,21 @@ const { data: config, failure } = useAnswer(
   configVersionSchema,
 );
 
-function shown(setting: keyof ConfigSettings, value: ConfigSettings[keyof ConfigSettings]): string {
-  if (setting === 'tools' && value === null) return 'Harness defaults without web';
-  if (value === null) return 'Model default';
-  if (Array.isArray(value)) return value.join(', ').replaceAll('_', ' ') || 'None';
-  if (typeof value === 'object')
-    return value.mode === 'named' ? value.profileVersionId : 'Each agent’s own';
-  return typeof value === 'number' ? value.toLocaleString('en') : value.replaceAll('_', ' ');
-}
+import { shown, useCoverage } from './coverage';
+import { holds, useSession } from '../access/session';
+import PageTabs from '../ui/PageTabs.vue';
+import StateBadge from '../ui/StateBadge.vue';
+const session = useSession();
+const { data } = useCoverage(props.projectId);
+const path = computed(() => '/projects/' + props.projectId + '/configs/' + props.versionId);
+const version = computed(() => data.value?.versions.find((v) => v.versionId === props.versionId));
 
 const settings = computed(() => {
   if (!config.value) return [];
   const { settings } = config.value;
   return configSettingsSchema.keyof().options.map((setting) => ({
     name: settingNames[setting],
-    value: shown(setting, settings[setting]),
+    value: shown(setting, settings[setting], data.value?.profiles ?? []),
   }));
 });
 </script>
@@ -47,7 +42,19 @@ const settings = computed(() => {
       </template>
 
       <span class="muted">Version {{ config.number }}. {{ config.note }}.</span>
+      <template #actions
+        ><div v-if="holds(session, 'config.edit', projectId) && version" class="page-actions">
+          <StateBadge v-if="version.modelState !== 'approved'" tone="warn"
+            >{{ version.model }} is {{ version.modelState }}</StateBadge
+          ><RouterLink class="button primary" :to="path + '/edit'">New version</RouterLink>
+        </div></template
+      >
     </PageHead>
+    <PageTabs label="Config"
+      ><RouterLink :to="path">Settings</RouterLink
+      ><RouterLink :to="path + '/versions'">Versions</RouterLink></PageTabs
+    >
+    <StateBadge v-if="config.warning" tone="warn">{{ config.warning }}</StateBadge>
     <div class="columns">
       <section class="card stack" aria-labelledby="runs-on">
         <h2 id="runs-on">Harness and model</h2>

@@ -129,6 +129,24 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
+      path: '/projects/:projectId/configs/new',
+      component: () => import('./configs/EditPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'config.edit' } },
+    },
+    {
+      path: '/projects/:projectId/configs/:versionId/edit',
+      component: () => import('./configs/EditPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'config.edit' } },
+    },
+    {
+      path: '/projects/:projectId/configs/:versionId/versions',
+      component: () => import('./configs/VersionsPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'config.view' } },
+    },
+    {
       path: '/projects/:projectId/configs/:versionId',
       name: 'config',
       component: () => import('./configs/ConfigPage.vue'),
