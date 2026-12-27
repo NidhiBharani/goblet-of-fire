@@ -46,11 +46,36 @@ const analysisSchema = z.strictObject({
     .default('agent'),
 });
 
+export const presetSchema = z.enum([
+  'model comparison',
+  'harness comparison',
+  'harness upgrade',
+  'skill impact',
+  'memory impact',
+]);
+export type Preset = z.infer<typeof presetSchema>;
+
+const combinable: Preset[] = ['memory impact', 'harness comparison', 'model comparison'];
+
+/** Whether one experiment can have these presets, on one baseline. */
+export function canCombine(presets: Preset[]): boolean {
+  if (new Set(presets).size < presets.length) return false;
+  return presets.length < 2 || presets.every((preset) => combinable.includes(preset));
+}
+
 /**
  * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
  */
 export const planSchema = z.strictObject({
+  /** What the experiment varies. Empty in one planned by hand, and in a draft from before presets. */
+  presets: z
+    .array(presetSchema)
+    .refine(
+      canCombine,
+      'Only memory impact, harness comparison and model comparison can be combined, each once',
+    )
+    .default([]),
   /** The config version the others are compared with. */
   baselineId: versionId.nullable(),
   compared: z.array(
@@ -78,6 +103,7 @@ export type Plan = z.infer<typeof planSchema>;
 
 /** The plan of a new experiment, with the defaults of the Settings sheet. */
 export const emptyPlan: Plan = {
+  presets: [],
   baselineId: null,
   compared: [],
   hypothesis: '',
