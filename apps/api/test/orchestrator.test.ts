@@ -44,6 +44,7 @@ describe('with the default limits', () => {
     const trial = await platform.runTrial('Order total');
 
     expect(trial).toMatchObject({
+      memoryUnavailable: 'Pi has no persistent memory tool.',
       state: 'graded',
       result: 'passed',
       networkPolicy: 'no_internet',

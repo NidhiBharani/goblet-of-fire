@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import { exploratoryResultsSchema, type ExploratoryPair } from '@goblet/api/results';
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
@@ -29,6 +30,7 @@ const leavesOut = computed(
 const outcome = computed(
   () => (leavesOut.value ? data.value?.leftOut : data.value?.countedAsFailures)?.comparisons[0],
 );
+const pairFilter = computed(() => [props.pair.baselineId, props.pair.configVersionId].join(','));
 const main = computed(() => outcome.value?.main_tasks);
 </script>
 <template>
@@ -40,24 +42,46 @@ const main = computed(() => outcome.value?.main_tasks);
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data || !outcome" />
   <template v-else>
-    <AwaitingDiagnosisFilter :count="data.awaitingDiagnosis" />
+    <AwaitingDiagnosisFilter link-trials :count="data.awaitingDiagnosis" />
     <section class="card stack" aria-label="Exploratory comparison">
       <h2>Exploratory · {{ nameOf(outcome.config) }} against {{ nameOf(data.baselineId) }}</h2>
       <p>This pair was not planned and carries no verdict.</p>
       <ComparisonAxis :comparison="data.comparison" />
       <dl v-if="main" class="values">
         <dt>Main tasks</dt>
-        <dd>{{ main.tasks }}</dd>
-        <dt>{{ nameOf(data.baselineId) }}</dt>
-        <dd>{{ showPercent(main.baseline_pass_rate) }}</dd>
-        <dt>{{ nameOf(outcome.config) }}</dt>
-        <dd>{{ showPercent(main.config_pass_rate) }}</dd>
-        <dt>Change</dt>
-        <dd>{{ showPoints(main.points) }} points</dd>
-        <dt>{{ showPercent(main.interval.level) }} interval</dt>
         <dd>
-          {{ showPoints(100 * main.interval.low) }} to
-          {{ showPoints(100 * main.interval.high) }} points
+          <TrialsLink :filters="{ pair: pairFilter, main: 'true', 'counts-as': 'scored' }">{{
+            main.tasks
+          }}</TrialsLink>
+        </dd>
+        <dt>{{ nameOf(data.baselineId) }}</dt>
+        <dd>
+          <TrialsLink :filters="{ config: data.baselineId, main: 'true', 'counts-as': 'scored' }">{{
+            showPercent(main.baseline_pass_rate)
+          }}</TrialsLink>
+        </dd>
+        <dt>{{ nameOf(outcome.config) }}</dt>
+        <dd>
+          <TrialsLink :filters="{ config: outcome.config, main: 'true', 'counts-as': 'scored' }">{{
+            showPercent(main.config_pass_rate)
+          }}</TrialsLink>
+        </dd>
+        <dt>Change</dt>
+        <dd>
+          <TrialsLink :filters="{ pair: pairFilter, main: 'true', 'counts-as': 'scored' }"
+            >{{ showPoints(main.points) }} points</TrialsLink
+          >
+        </dd>
+        <dt>
+          <TrialsLink :filters="{ pair: pairFilter, main: 'true', 'counts-as': 'scored' }"
+            >{{ showPercent(main.interval.level) }} interval</TrialsLink
+          >
+        </dt>
+        <dd>
+          <TrialsLink :filters="{ pair: pairFilter, main: 'true', 'counts-as': 'scored' }"
+            >{{ showPoints(100 * main.interval.low) }} to
+            {{ showPoints(100 * main.interval.high) }} points</TrialsLink
+          >
         </dd>
       </dl>
       <p v-else>No main task had enough scored trials to compare.</p>
