@@ -187,8 +187,8 @@ function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): Atte
         thinking_effort: settings.thinkingEffort,
         max_output_tokens: settings.maxOutputTokens,
       },
-      step_budget: settings.stepBudget,
-      token_budget: settings.tokenBudget,
+      step_budget: terms.stepBudget ?? settings.stepBudget,
+      token_budget: terms.tokenBudget ?? settings.tokenBudget,
     },
   };
 }

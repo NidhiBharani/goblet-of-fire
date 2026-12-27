@@ -1,3 +1,4 @@
+import { configSettingsSchema } from '../configs/config.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { trialTermsSchema } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
@@ -43,13 +44,22 @@ export async function lockPlan(
   });
   const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
 
-  // All the execution settings but the concurrent trials, which are the experiment's own.
-  const terms = trialTermsSchema.parse(plan.execution);
+  const configs = await transaction.configVersion.findMany({
+    where: { id: { in: configVersionIds } },
+    select: { id: true, settings: true },
+  });
+  const termsOf = new Map(
+    configs.map(({ id, settings }) => {
+      const { stepBudget, tokenBudget } = configSettingsSchema.parse(settings);
+      return [id, trialTermsSchema.parse({ ...plan.execution, stepBudget, tokenBudget })];
+    }),
+  );
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
     const configVersionId = configVersionIds[config];
     const runId = runOf.get(configVersionId ?? '');
     const taskVersionId = tasks[task]?.taskVersionId;
-    if (configVersionId === undefined || runId === undefined || taskVersionId === undefined) {
+    const terms = termsOf.get(configVersionId ?? '');
+    if (!configVersionId || !runId || !taskVersionId || !terms) {
       throw new Error('The run order names a config or a task that the plan does not have');
     }
     const place = before + 1;
