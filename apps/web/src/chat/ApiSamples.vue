@@ -9,6 +9,9 @@ const languages = ['curl', 'JavaScript', 'Python'] as const;
 const language = ref<(typeof languages)[number]>('curl');
 const detailed = ref(true);
 const selected = ref('');
+function choose(event: Event) {
+  if (event.target instanceof HTMLSelectElement) selected.value = event.target.value;
+}
 const configs = computed(() => props.options.configs.filter((c) => !c.reason));
 const config = computed(
   () =>
@@ -100,11 +103,7 @@ const response = computed(() => {
       />
       <div class="page-actions">
         <label for="sample-version">Config</label>
-        <select
-          id="sample-version"
-          :value="config.configVersionId"
-          @change="if ($event.target instanceof HTMLSelectElement) selected = $event.target.value;"
-        >
+        <select id="sample-version" :value="config.configVersionId" @change="choose">
           <option v-for="c in configs" :key="c.configVersionId" :value="c.configVersionId">
             {{ c.name }} v{{ c.version }}
           </option></select

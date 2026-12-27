@@ -124,3 +124,98 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   await expect(page.getByText('Model retired.').first()).toBeVisible();
   await expect(button(page, 'Restore')).toHaveCount(0);
 });
+
+const message = (page: Page) => page.getByRole('textbox', { name: 'Message' });
+const agentSelect = (page: Page) => page.getByRole('combobox', { name: 'Agent', exact: true });
+const saved = (page: Page) => page.getByRole('combobox', { name: 'Saved config' });
+const waitForReply = { timeout: 60000 };
+
+test('a Decision maker opens a report selection, inspects a reply and makes the config live', async ({
+  page,
+}) => {
+  await signIn(page, 'decision maker');
+  const version = await configId(page, 'Script tools');
+  await link(page, 'Chat and API').press('Enter');
+  await agentSelect(page).selectOption({ label: 'File analyst' });
+  const agent = await agentSelect(page).inputValue();
+  await page.goto(new URL(page.url()).pathname + '?agent=' + agent + '&config=' + version);
+  await expect(saved(page)).toHaveValue(version);
+  await expect(agentSelect(page)).toHaveValue(agent);
+  await expect(page.getByText(/Pi has no persistent memory tool/)).toBeVisible();
+  await message(page).fill('[canned-model: chat-turns]');
+  await message(page).press('Enter');
+  await expect(page.getByText('Reply in progress…')).toBeVisible();
+  await expect(page.getByText('First reply.', { exact: true }).first()).toBeVisible(waitForReply);
+  const details = page.getByRole('region', { name: 'Reply details' });
+  await expect(details).toContainText('Model call');
+  for (const label of ['Time', 'Tokens', 'Cost', 'Steps'])
+    await expect(details).toContainText(label);
+  await message(page).fill('Continue');
+  await button(page, 'Send').click();
+  await expect(details).toContainText('Reply 2 of 2', waitForReply);
+  await button(page, 'View details').press('Enter');
+  await expect(details).toContainText('Reply 1 of 2');
+  await button(page, 'Make live').click();
+  await expect(page.getByRole('dialog')).toContainText('seed memory');
+  await button(page, 'Confirm and make live').click();
+  await expect(page.getByText(/is live in chat and API/)).toBeVisible();
+  await button(page, 'New session').click();
+  await expect(page.getByText(/Session 2/)).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'More settings' }).click();
+  await page.getByLabel('Step budget', { exact: true }).fill('19');
+  await button(page, 'Apply and replay').click();
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText('Unsaved');
+  await expect(details).toContainText('Reply 2 of 2', waitForReply);
+  await expect(page.getByRole('log')).toContainText('Second reply.');
+  await expect(page.getByRole('log')).toContainText('Session 2');
+  await button(page, 'End chat').click();
+  await expect(page.getByText(/Chat ended/)).toBeVisible();
+  await button(page, 'New chat').click();
+  await expect(page.getByRole('log')).not.toContainText('First reply.');
+  await link(page, 'API').click();
+  await expect(page.getByRole('row').filter({ hasText: 'Script tools' })).toContainText('Live');
+  await expect(button(page, 'Create key')).toHaveCount(0);
+  await expect(page.getByLabel('Calls per minute')).toHaveAttribute('readonly', '');
+});
+
+test('a Reviewer chats, sees the config, requests access and sees refusals without reply details', async ({
+  page,
+}) => {
+  await signIn(page, 'reviewer');
+  let detailsRead = false;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/details')) detailsRead = true;
+  });
+  await link(page, 'Chat and API').click();
+  await agentSelect(page).selectOption({ label: 'Code helper' });
+  await saved(page).selectOption({ label: 'Script tools v1' });
+  const config = page.getByRole('region', { name: 'Active config' });
+  for (const name of ['Harness', 'deepseek-v4-pro', 'Step budget'])
+    await expect(config).toContainText(name);
+  await expect(button(page, 'Make live')).toHaveCount(0);
+  await expect(link(page, 'API')).toHaveCount(0);
+  await page.route(
+    '**/chats/*/messages',
+    (route) =>
+      route.fulfill({
+        status: 429,
+        json: { message: 'This agent reached its calls per minute limit.', retryAfter: 10 },
+      }),
+    { times: 1 },
+  );
+  await message(page).fill('[canned-model: chat-turns]');
+  await button(page, 'Send').click();
+  await expect(page.getByRole('alert')).toContainText('Try again in 10 seconds.');
+  await button(page, 'Send').click();
+  await expect(page.getByRole('log')).toContainText('First reply.', waitForReply);
+  await expect(button(page, 'Details shown')).toHaveCount(0);
+  await expect(page.getByText(/requires permission/)).toBeVisible();
+  await button(page, 'Request access').press('Enter');
+  await expect(page.getByText(/Access requested/)).toBeVisible();
+  await button(page, 'New chat').click();
+  await expect(page.getByRole('log')).toContainText('Send a message');
+  await message(page).fill('[canned-model: refusal]');
+  await button(page, 'Send').click();
+  await expect(page.getByRole('log')).toContainText('Reply failed', waitForReply);
+  expect(detailsRead).toBe(false);
+});
