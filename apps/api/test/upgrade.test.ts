@@ -25,7 +25,10 @@ let app: NestExpressApplication;
 let admin: Visitor;
 
 beforeAll(async () => {
-  platform = await Platform.start({}, prepareMilestone1);
+  platform = await Platform.start({}, (url) => {
+    prepare(url, LAST, 'milestone-1.sql');
+    prepare(url, '20261227400000_runs', 'milestone-2.sql');
+  });
   const started = await platform.startApi();
   ({ app } = started);
   admin = new Visitor(started.origin);
@@ -37,14 +40,14 @@ afterAll(async () => {
   await platform.stop();
 });
 
-/** Leaves the database as a platform of milestone 1 did: its migrations, and what its setup wrote. */
-function prepareMilestone1(databaseUrl: string): void {
+/** Install only the migrations available at each step and load its saved state. */
+function prepare(databaseUrl: string, last: string, file: string): void {
   const prisma = resolve(import.meta.dirname, '../prisma');
   const folder = mkdtempSync(join(tmpdir(), 'goblet-milestone-1-'));
   try {
     cpSync(join(prisma, 'migrations'), join(folder, 'migrations'), {
       recursive: true,
-      filter: (path) => !/^\d+_/.test(basename(path)) || basename(path) <= LAST,
+      filter: (path) => !/^\d+_/.test(basename(path)) || basename(path) <= last,
     });
     const config = join(folder, 'prisma.config.mjs');
     const content = {
@@ -57,7 +60,7 @@ function prepareMilestone1(databaseUrl: string): void {
   } finally {
     rmSync(folder, { recursive: true });
   }
-  const data = resolve(import.meta.dirname, 'data/milestone-1.sql');
+  const data = resolve(import.meta.dirname, 'data', file);
   runPrisma(databaseUrl, 'db', 'execute', '--file', data);
 }
 
@@ -79,7 +82,9 @@ test.each([
       networkPolicy: 'no_internet',
     };
 
-    expect(await read('agents')).toEqual([{ ...agent, taskCount: 1 }]);
+    expect(await read('agents')).toContainEqual(
+      expect.objectContaining({ ...agent, profileId: anyId, taskCount: 1 }),
+    );
     expect(await read('task-sets/' + id + '/versions')).toMatchObject([
       { number: 1, taskVersionIds: [taskVersionId] },
     ]);
@@ -103,7 +108,57 @@ test.each([
     });
   },
 );
+test('a config from before profiles has the same hash and starts without a locked profile', async () => {
+  const path = '/api/projects/' + sampleProject.id;
+  const configVersionId = '01a2b457-dc28-736c-b3ce-d30c7acc33bb';
+  const before = await admin.call('GET', path + '/config-versions/' + configVersionId);
+  expect(before.body).toMatchObject({
+    contentHash: '6d0198621794190f56887a3584b27be4ee81d236ba4bc8d096b60a5f9bbe8ff9',
+    settings: {
+      memoryMode: 'off',
+      skills: 'own_and_profile',
+      tools: null,
+      profiles: { mode: 'each_agents_own', versions: [] },
+    },
+  });
+  expect(
+    (
+      await admin.call('POST', path + '/trials', {
+        configVersionId,
+        taskVersionId: sampleProject.taskVersionId,
+      })
+    ).status,
+  ).toBeLessThan(300);
+  expect(await admin.call('GET', path + '/config-versions/' + configVersionId)).toEqual(before);
+});
 
+test('an earlier run still opens and a saved plan starts with the same config versions', async () => {
+  const path = '/api/projects/' + sampleProject.id + '/experiments/';
+  const draft = path + '00000000-0000-7000-8000-000000000003';
+  const running = path + '00000000-0000-7000-8000-000000000004';
+  const baselineId = '01a2b457-dc28-736c-b3ce-d30c7acc33bb';
+  const compared = '00000000-0000-7000-8000-000000000002';
+  const plan = { baselineId, compared: [{ configVersionId: compared }] };
+  expect((await admin.call('GET', running)).body).toMatchObject({
+    state: 'running',
+    plan,
+    lock: { trials: { waiting: 2 } },
+  });
+  expect((await admin.call('GET', running + '/trials')).body).toMatchObject([
+    { configVersionId: baselineId, profileVersionId: null },
+    { configVersionId: compared, profileVersionId: null },
+  ]);
+  expect((await admin.call('GET', draft)).body).toMatchObject({
+    state: 'draft',
+    plan,
+    review: { comparisons: [{ finding: 'matches' }] },
+  });
+  expect((await admin.call('POST', draft + '/start')).body).toMatchObject({
+    state: 'running',
+    plan,
+    lock: { trials: { waiting: 2 } },
+  });
+});
 test('earlier trials still have their check evidence', async () => {
   const base = '/api/projects/' + sampleProject.id;
   expect(

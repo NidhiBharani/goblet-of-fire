@@ -1,33 +1,62 @@
+import type { AdapterSettings } from './adapter-settings.js';
 import { contentHash } from '../content-hash.js';
 import type { HarnessBuild, ModelEntry, Prisma } from '../generated/prisma/client.js';
-import type { ConfigSettings } from './config.schema.js';
+import { lockProfiles } from './lock-profiles.js';
+import type { z } from 'zod';
+import { configSettingsSchema } from './config.schema.js';
 
 interface NewVersion {
   /** Why it is made. */
   note: string;
   harnessBuild: HarnessBuild;
   modelEntry: ModelEntry;
-  settings: ConfigSettings;
+  settings: z.input<typeof configSettingsSchema>;
 }
 
 interface NewConfig extends NewVersion {
   projectId: string;
+  adapters?: AdapterSettings;
   createdById: string;
+  savedById?: string | null;
   name: string;
 }
 
 /** Makes a config with its first version. */
 export async function createConfig(
   database: Prisma.TransactionClient,
-  { projectId, createdById, name, ...version }: NewConfig,
-): Promise<void> {
-  await database.config.create({
+  { projectId, createdById, savedById = null, name, adapters, ...version }: NewConfig,
+) {
+  const settings = configSettingsSchema.parse(version.settings);
+  settings.profiles = await lockProfiles(database, projectId, settings.profiles);
+  if (adapters && version.settings.memoryMode === undefined)
+    settings.memoryMode = await adapters.defaultMemory(
+      database,
+      version.harnessBuild,
+      settings.profiles,
+    );
+  return storeLockedConfig(database, {
+    projectId,
+    createdById,
+    savedById,
+    name,
+    ...version,
+    settings,
+  });
+}
+
+/** A copy already has its own agent ids and exact profile versions in the destination. */
+export function storeLockedConfig(
+  database: Prisma.TransactionClient,
+  { projectId, createdById, savedById = null, name, ...version }: NewConfig,
+) {
+  return database.config.create({
     data: {
       projectId,
       createdById,
       name,
-      versions: { create: { number: 1, ...versionContent(version) } },
+      versions: { create: { number: 1, savedById, ...versionContent(version) } },
     },
+    select: { id: true },
   });
 }
 
@@ -38,7 +67,7 @@ export function versionContent({ note, harnessBuild, modelEntry, settings }: New
     note,
     harnessBuildId: harnessBuild.id,
     modelEntryId: modelEntry.id,
-    settings,
+    settings: configSettingsSchema.parse(settings),
     contentHash: contentHash({
       harness: { name, version, image },
       model: modelEntry.name,

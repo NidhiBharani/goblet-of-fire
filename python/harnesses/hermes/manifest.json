@@ -1,0 +1,6 @@
+{
+  "name": "hermes",
+  "version": "1.1.1",
+  "image": "goblet-runner-hermes",
+  "other_versions": ["1.1.0"]
+}

@@ -7,8 +7,10 @@ import {
 } from '@goblet/api/config';
 import { experimentSchema } from '@goblet/api/experiment';
 import { reviewPlan } from '@goblet/api/plan-review';
+import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import type { Permission } from '@goblet/api/permissions';
-import { taskListSchema } from '@goblet/api/task';
+import { tasksToPlan } from '@goblet/api/plan-settings';
+import { taskVersionListSchema } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
@@ -45,15 +47,25 @@ const { data: modelEntries, failure: noModels } = useAnswer(
   modelEntryListSchema,
 );
 const { data: agents, failure: noAgents } = useAnswer(() => inProject('agents'), agentListSchema);
-const { data: tasks, failure: noTasks } = useAnswer(
+const { data: taskVersions, failure: noTasks } = useAnswer(
   () =>
     inProject(
-      'tasks' +
+      'task-versions' +
         (experiment.value?.plan.taskSetVersionId
           ? '?taskSetVersionId=' + experiment.value.plan.taskSetVersionId
           : ''),
     ),
-  taskListSchema,
+  taskVersionListSchema,
+);
+const { data: limits, failure: noLimits } = useAnswer(
+  () => '/experiment-limits',
+  limitsInForceSchema,
+);
+/** By the saved plan, so that a task taken out and put back keeps its version. */
+const tasks = computed(() =>
+  experiment.value && taskVersions.value
+    ? tasksToPlan(experiment.value.plan, taskVersions.value)
+    : undefined,
 );
 
 watch(
@@ -92,7 +104,11 @@ const changedVersions = computed(() =>
 );
 const review = computed(() =>
   draft.value && parts.value
-    ? reviewPlan(draft.value.plan, { ...parts.value, configVersions: changedVersions.value })
+    ? reviewPlan(draft.value.plan, {
+        ...parts.value,
+        configVersions: changedVersions.value,
+        limits: isDraft.value ? (limits.value ?? null) : null,
+      })
     : undefined,
 );
 
@@ -139,7 +155,7 @@ async function attempt(action: () => Promise<void>): Promise<void> {
 }
 
 const problem = computed(() =>
-  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks]
+  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits]
     .map(({ value }) => value)
     .find((reason) => reason !== undefined),
 );

@@ -972,6 +972,7 @@
         "maximum_unscored",
         "awaiting_diagnosis",
         "cancelled",
+        "exploratory",
         "seed"
       ],
       "properties": {
@@ -981,7 +982,7 @@
           "minLength": 1
         },
         "comparisons": {
-          "description": "The comparisons planned before the run, each config once. The correction counts them all.",
+          "description": "The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -1021,6 +1022,10 @@
         },
         "cancelled": {
           "description": "Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.",
+          "type": "boolean"
+        },
+        "exploratory": {
+          "description": "Whether these comparisons were not planned before the run. Their figures are worked out, uncorrected and at the level asked for, but none has a verdict.",
           "type": "boolean"
         },
         "seed": {
@@ -1170,7 +1175,7 @@
           }
         },
         "configs": {
-          "description": "The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.",
+          "description": "The pass rate and the secondary figures of each config on its own: the baseline, then the others in the order of the request. They never change a verdict.",
           "type": "array",
           "minItems": 2,
           "items": {
@@ -1244,7 +1249,7 @@
           ]
         },
         "tasks": {
-          "description": "The tasks that were compared, main and other, in the order of the request.",
+          "description": "The tasks that were compared, main and other, sorted by their change with the largest drop first. Equal ones are in the order of the request.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/TaskDifference"
@@ -1459,7 +1464,7 @@
       }
     },
     "GroupNotPlanned": {
-      "description": "No verdict was planned for this group before the run.",
+      "description": "No verdict was planned for this group, or for the whole comparison, before the run.",
       "type": "object",
       "additionalProperties": false,
       "required": ["rule", "fix"],
@@ -1536,7 +1541,7 @@
           "maximum": 1
         },
         "corrected_p_value": {
-          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group with no planned verdict.",
+          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.",
           "type": ["number", "null"],
           "exclusiveMinimum": 0,
           "maximum": 1
@@ -1747,18 +1752,46 @@
       }
     },
     "ConfigFigures": {
-      "description": "What one config's trials cost and took, over all the tasks and over each group of them.",
+      "description": "What one config's trials passed, cost and took, over all the tasks and over each group of them.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["config", "figures", "groups"],
+      "required": [
+        "config",
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "figures",
+        "changes",
+        "groups"
+      ],
       "properties": {
         "config": {
           "description": "The config's id, which can be the baseline's.",
           "type": "string",
           "minLength": 1
         },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "main_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "other_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
         "figures": {
           "$ref": "#/$defs/SecondaryFigures"
+        },
+        "changes": {
+          "description": "The change from the baseline. Null for the baseline itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangesFromBaseline"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "groups": {
           "description": "The same figures for each group of tasks, in the order the request first names them.",
@@ -1769,11 +1802,69 @@
         }
       }
     },
-    "GroupFigures": {
-      "description": "What one config's trials on one group of tasks cost and took.",
+    "ChangesFromBaseline": {
+      "description": "One config's figures minus the baseline's on the same tasks, each as it is given. Null when either is missing.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["grouping", "group", "figures"],
+      "required": [
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "cost_per_trial_usd",
+        "cost_per_passed_task_usd",
+        "median_duration_ms",
+        "tokens_per_trial"
+      ],
+      "properties": {
+        "pass_rate": {
+          "description": "Of the pass rate over all the tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "main_pass_rate": {
+          "description": "Of the pass rate over the main tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "other_pass_rate": {
+          "description": "Of the pass rate over the other tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "cost_per_trial_usd": {
+          "description": "Of the cost per trial.",
+          "type": ["number", "null"]
+        },
+        "cost_per_passed_task_usd": {
+          "description": "Of the cost per passed task.",
+          "type": ["number", "null"]
+        },
+        "median_duration_ms": {
+          "description": "Of the median time.",
+          "type": ["number", "null"]
+        },
+        "tokens_per_trial": {
+          "description": "Of the tokens per trial.",
+          "type": ["number", "null"]
+        }
+      }
+    },
+    "GroupFigures": {
+      "description": "What one config's trials on one group of tasks passed, cost and took.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grouping",
+        "group",
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "figures",
+        "changes"
+      ],
       "properties": {
         "grouping": {
           "description": "What the tasks are grouped by.",
@@ -1785,8 +1876,108 @@
           "type": "string",
           "minLength": 1
         },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "main_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "other_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
         "figures": {
           "$ref": "#/$defs/SecondaryFigures"
+        },
+        "changes": {
+          "description": "The change from the baseline. Null for the baseline itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangesFromBaseline"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MeanPassRate": {
+      "description": "One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.",
+      "type": "object",
+      "required": ["state"],
+      "discriminator": {
+        "propertyName": "state"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KnownPassRate"
+        },
+        {
+          "$ref": "#/$defs/MissingPassRate"
+        }
+      ]
+    },
+    "KnownPassRate": {
+      "description": "A pass rate that could be worked out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value", "interval"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "known"
+        },
+        "value": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interval": {
+          "$ref": "#/$defs/PassRateInterval"
+        }
+      }
+    },
+    "PassRateInterval": {
+      "description": "The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level asked for. No correction applies, because this pass rate decides nothing.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "high": {
+          "description": "The upper limit.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "MissingPassRate": {
+      "description": "A pass rate that cannot be given. It is not zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "missing"
+        },
+        "reason": {
+          "description": "No task has more than half of the config's trials scored.",
+          "type": "string",
+          "const": "no_task_mostly_scored"
         }
       }
     },
@@ -1899,7 +2090,7 @@
       }
     },
     "GroupVariation": {
-      "description": "The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.",
+      "description": "The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.",
       "type": "object",
       "additionalProperties": false,
       "required": ["grouping", "config", "highest", "lowest", "difference"],
@@ -1964,9 +2155,9 @@
           "const": "holm"
         },
         "comparisons": {
-          "description": "How many planned comparisons the correction counts, those of one group included.",
+          "description": "How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.",
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         },
         "resamples": {
           "description": "How many resamples of tasks, then of trials within each task, the interval comes from.",
@@ -2491,6 +2682,18 @@
           "description": "The exact version its image installs.",
           "type": "string",
           "minLength": 1
+        },
+        "default": {
+          "description": "Use this harness for the sample config.",
+          "default": false,
+          "type": "boolean"
+        },
+        "other_versions": {
+          "description": "Older releases installed beside the newest.",
+          "default": [],
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
         },
         "image": {
           "description": "Its runner image, without a tag.",

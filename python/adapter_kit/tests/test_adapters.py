@@ -7,8 +7,10 @@ import json
 from typing import Literal, get_args
 
 import pytest
+from jsonschema import validate
 
 from adapter_kit import Budget, Cancelled, Fault, Finished, Harness, Trials, check, docker, marker
+from adapter_kit.trials import HARNESSES, REPO
 from contracts import ErrorEvent, LimitReached, MessageEvent, ToolCall, ToolResult
 from runner import HOME, WORKSPACE
 from runner.adapter import SettingName
@@ -118,11 +120,28 @@ def test_says_so_when_the_gateway_is_not_there(harness: Harness, trials: Trials)
     assert [e.where for e in events if isinstance(e, ErrorEvent)] == ["a model call"]
 
 
+def test_capability_entry(harness: Harness) -> None:
+    folder = HARNESSES / harness.manifest.name
+    entry = json.loads((folder / "capabilities.json").read_text())
+    schema = REPO / "docs/reference/capability-map/capability.schema.json"
+    validate(entry, json.loads(schema.read_text()))
+    assert entry["kind"] == "adapter"
+    assert entry["name"] == harness.manifest.name
+    assert harness.manifest.version in entry["harness_versions"]
+
+
 def test_declares_every_setting(harness: Harness, trials: Trials) -> None:
     declared = json.loads(trials.start(harness.manifest, "--capabilities"))
 
     assert set(declared) == set(get_args(SettingName.__value__))
     assert all(setting["reason"] for setting in declared.values())
+    file = HARNESSES / harness.manifest.name / "capabilities.json"
+    settings = json.loads(file.read_text())["settings"]
+    assert set(settings) == set(declared)
+    for name, setting in settings.items():
+        assert declared[name]["supported"] == (setting["support"] == "yes"), name
+        assert declared[name]["applied_by"] == setting.get("applied_by"), name
+        assert declared[name].get("max_characters") == setting.get("max_characters"), name
 
 
 def test_can_write_only_in_its_home_and_workspace(harness: Harness, trials: Trials) -> None:

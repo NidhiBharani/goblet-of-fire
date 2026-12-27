@@ -49,21 +49,6 @@
           },
           "tasks": [
             {
-              "task": "order-total",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 0.5
-            },
-            {
               "task": "refund-limit",
               "main": true,
               "baseline": {
@@ -107,6 +92,21 @@
                 "pass_rate": 0.5
               },
               "difference": -0.5
+            },
+            {
+              "task": "order-total",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 2,
+                "scored": 2,
+                "pass_rate": 1.0
+              },
+              "difference": 0.5
             }
           ],
           "left_out": [],
@@ -600,6 +600,33 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.875,
+            "interval": {
+              "level": 0.95,
+              "low": 0.5,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.8333333333333334,
+            "interval": {
+              "level": 0.95,
+              "low": 0.3333333333333333,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
           "figures": {
             "trials": 8,
             "cost_per_trial_usd": {
@@ -617,7 +644,7 @@
               "interval": {
                 "level": 0.95,
                 "low": 0.01075,
-                "high": 0.024
+                "high": 0.023999999999999997
               }
             },
             "median_duration_ms": {
@@ -639,10 +666,33 @@
               }
             }
           },
+          "changes": null,
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.75,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.75,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -660,7 +710,7 @@
                   "interval": {
                     "level": 0.95,
                     "low": 0.010499999999999999,
-                    "high": 0.05
+                    "high": 0.049999999999999996
                   }
                 },
                 "median_duration_ms": {
@@ -681,11 +731,34 @@
                     "high": 64500.0
                   }
                 }
-              }
+              },
+              "changes": null
             },
             {
               "grouping": "measures",
               "group": "skill",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 2,
                 "cost_per_trial_usd": {
@@ -724,11 +797,34 @@
                     "high": 63000.0
                   }
                 }
-              }
+              },
+              "changes": null
             },
             {
               "grouping": "measures",
               "group": "memory",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -767,11 +863,39 @@
                     "high": 66000.0
                   }
                 }
-              }
+              },
+              "changes": null
             },
             {
               "grouping": "agent",
               "group": "code-helper",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -810,12 +934,40 @@
                     "high": 64750.0
                   }
                 }
-              }
+              },
+              "changes": null
             }
           ]
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.125,
+              "high": 0.875
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
           "figures": {
             "trials": 8,
             "cost_per_trial_usd": {
@@ -845,10 +997,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": -0.375,
+            "main_pass_rate": -0.33333333333333337,
+            "other_pass_rate": -0.5,
+            "cost_per_trial_usd": null,
+            "cost_per_passed_task_usd": null,
+            "median_duration_ms": 3500.0,
+            "tokens_per_trial": -500.0
+          },
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -887,11 +1070,42 @@
                     "high": 64750.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": -0.25,
+                "main_pass_rate": -0.25,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": 0.0,
+                "cost_per_passed_task_usd": 0.007666666666666667,
+                "median_duration_ms": 3500.0,
+                "tokens_per_trial": -250.0
               }
             },
             {
               "grouping": "measures",
               "group": "skill",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 2,
                 "cost_per_trial_usd": {
@@ -930,11 +1144,42 @@
                     "high": 66000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 0.5,
+                "main_pass_rate": 0.5,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": -0.0010000000000000009,
+                "cost_per_passed_task_usd": -0.013000000000000001,
+                "median_duration_ms": 3500.0,
+                "tokens_per_trial": 2500.0
               }
             },
             {
               "grouping": "measures",
               "group": "memory",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.25,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 0.75
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.25,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 0.75
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -963,11 +1208,47 @@
                     "high": 62000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": -0.75,
+                "main_pass_rate": -0.75,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": null,
+                "cost_per_passed_task_usd": null,
+                "median_duration_ms": 3500.0,
+                "tokens_per_trial": -3000.0
               }
             },
             {
               "grouping": "agent",
               "group": "code-helper",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -996,17 +1277,53 @@
                     "high": 63000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": -0.5,
+                "main_pass_rate": -0.5,
+                "other_pass_rate": -0.5,
+                "cost_per_trial_usd": null,
+                "cost_per_passed_task_usd": null,
+                "median_duration_ms": 3500.0,
+                "tokens_per_trial": -750.0
               }
             }
           ]
         },
         {
           "config": "opencode-v2",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.8333333333333334,
+            "interval": {
+              "level": 0.95,
+              "low": 0.3333333333333333,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.75,
+            "interval": {
+              "level": 0.95,
+              "low": 0.25,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
           "figures": {
             "trials": 7,
             "cost_per_trial_usd": {
               "state": "known",
-              "value": 0.011285714285714284,
+              "value": 0.011285714285714286,
               "interval": {
                 "level": 0.95,
                 "low": 0.010499999999999999,
@@ -1015,11 +1332,11 @@
             },
             "cost_per_passed_task_usd": {
               "state": "known",
-              "value": 0.013166666666666665,
+              "value": 0.013166666666666667,
               "interval": {
                 "level": 0.95,
                 "low": 0.010499999999999999,
-                "high": 0.024000000000000004
+                "high": 0.024
               }
             },
             "median_duration_ms": {
@@ -1041,10 +1358,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": -0.04166666666666663,
+            "main_pass_rate": -0.08333333333333337,
+            "other_pass_rate": 0.0,
+            "cost_per_trial_usd": -0.00021428571428571373,
+            "cost_per_passed_task_usd": 2.3809523809524905e-5,
+            "median_duration_ms": -2000.0,
+            "tokens_per_trial": -339.2857142857174
+          },
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.75,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.75,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 4,
                 "cost_per_trial_usd": {
@@ -1062,7 +1410,7 @@
                   "interval": {
                     "level": 0.95,
                     "low": 0.010499999999999999,
-                    "high": 0.05
+                    "high": 0.049999999999999996
                   }
                 },
                 "median_duration_ms": {
@@ -1083,11 +1431,42 @@
                     "high": 63000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 0.0,
+                "main_pass_rate": 0.0,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": 0.0,
+                "cost_per_passed_task_usd": 0.0,
+                "median_duration_ms": 1500.0,
+                "tokens_per_trial": -1000.0
               }
             },
             {
               "grouping": "measures",
               "group": "skill",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 2,
                 "cost_per_trial_usd": {
@@ -1126,11 +1505,42 @@
                     "high": 63000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 0.0,
+                "main_pass_rate": 0.0,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": 0.0,
+                "cost_per_passed_task_usd": 0.0,
+                "median_duration_ms": 1500.0,
+                "tokens_per_trial": -500.0
               }
             },
             {
               "grouping": "measures",
               "group": "memory",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 3,
                 "cost_per_trial_usd": {
@@ -1169,11 +1579,42 @@
                     "high": 62000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 0.0,
+                "main_pass_rate": 0.0,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": -0.0004999999999999987,
+                "cost_per_passed_task_usd": -0.0004999999999999987,
+                "median_duration_ms": -2000.0,
+                "tokens_per_trial": -2666.6666666666642
               }
             },
             {
               "grouping": "agent",
               "group": "code-helper",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
+              "other_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 1.0
+                }
+              },
               "figures": {
                 "trials": 3,
                 "cost_per_trial_usd": {
@@ -1212,6 +1653,15 @@
                     "high": 64750.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 0.0,
+                "main_pass_rate": null,
+                "other_pass_rate": 0.0,
+                "cost_per_trial_usd": -0.0004999999999999987,
+                "cost_per_passed_task_usd": -0.0004999999999999987,
+                "median_duration_ms": -2000.0,
+                "tokens_per_trial": 500.0
               }
             }
           ]
@@ -1290,6 +1740,21 @@
           "other_tasks": null,
           "tasks": [
             {
+              "task": "task-9",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 2,
+                "scored": 2,
+                "pass_rate": 1.0
+              },
+              "difference": 0.5
+            },
+            {
               "task": "task-1",
               "main": true,
               "baseline": {
@@ -1408,21 +1873,6 @@
                 "pass_rate": 1.0
               },
               "difference": 1.0
-            },
-            {
-              "task": "task-9",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 2,
-                "scored": 2,
-                "pass_rate": 1.0
-              },
-              "difference": 0.5
             },
             {
               "task": "task-10",
@@ -1478,6 +1928,21 @@
           "other_tasks": null,
           "tasks": [
             {
+              "task": "task-9",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 0,
+                "scored": 2,
+                "pass_rate": 0.0
+              },
+              "difference": -0.5
+            },
+            {
               "task": "task-1",
               "main": true,
               "baseline": {
@@ -1596,21 +2061,6 @@
                 "pass_rate": 0.5
               },
               "difference": 0.5
-            },
-            {
-              "task": "task-9",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "difference": -0.5
             },
             {
               "task": "task-10",
@@ -1666,6 +2116,36 @@
           "other_tasks": null,
           "tasks": [
             {
+              "task": "task-9",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 0,
+                "scored": 2,
+                "pass_rate": 0.0
+              },
+              "difference": -0.5
+            },
+            {
+              "task": "task-10",
+              "main": true,
+              "baseline": {
+                "passed": 0,
+                "scored": 2,
+                "pass_rate": 0.0
+              },
+              "config": {
+                "passed": 0,
+                "scored": 2,
+                "pass_rate": 0.0
+              },
+              "difference": 0.0
+            },
+            {
               "task": "task-1",
               "main": true,
               "baseline": {
@@ -1784,36 +2264,6 @@
                 "pass_rate": 0.5
               },
               "difference": 0.5
-            },
-            {
-              "task": "task-9",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "difference": -0.5
-            },
-            {
-              "task": "task-10",
-              "main": true,
-              "baseline": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "config": {
-                "passed": 0,
-                "scored": 2,
-                "pass_rate": 0.0
-              },
-              "difference": 0.0
             }
           ],
           "left_out": [],
@@ -1823,6 +2273,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.05,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.2
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.05,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.2
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -1862,10 +2334,33 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -1905,10 +2400,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": 0.95,
+            "main_pass_rate": 0.95,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": -0.22800000000000004,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
+          },
           "groups": []
         },
         {
           "config": "opencode-v2",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.25,
+              "high": 0.75
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.25,
+              "high": 0.75
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -1948,10 +2474,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": 0.45,
+            "main_pass_rate": 0.45,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": -0.21600000000000005,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
+          },
           "groups": []
         },
         {
           "config": "mistral-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.4,
+            "interval": {
+              "level": 0.95,
+              "low": 0.15,
+              "high": 0.65
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.4,
+            "interval": {
+              "level": 0.95,
+              "low": 0.15,
+              "high": 0.65
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -1990,6 +2547,15 @@
                 "high": 61800.0
               }
             }
+          },
+          "changes": {
+            "pass_rate": 0.35000000000000003,
+            "main_pass_rate": 0.35000000000000003,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": -0.21000000000000005,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
           },
           "groups": []
         }
@@ -2385,6 +2951,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -2424,10 +3012,33 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.3
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.3
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -2462,10 +3073,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": -1.0,
+            "main_pass_rate": -1.0,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": null,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
+          },
           "groups": []
         },
         {
           "config": "opencode-v2",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.95,
+            "interval": {
+              "level": 0.95,
+              "low": 0.8,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.95,
+            "interval": {
+              "level": 0.95,
+              "low": 0.8,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -2504,6 +3146,15 @@
                 "high": 61800.0
               }
             }
+          },
+          "changes": {
+            "pass_rate": -0.050000000000000044,
+            "main_pass_rate": -0.050000000000000044,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": 0.0006315789473684223,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
           },
           "groups": []
         }
@@ -2711,6 +3362,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.9,
+            "interval": {
+              "level": 0.95,
+              "low": 0.8400000000000001,
+              "high": 0.96
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.9,
+            "interval": {
+              "level": 0.95,
+              "low": 0.8400000000000001,
+              "high": 0.96
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 100,
             "cost_per_trial_usd": {
@@ -2750,10 +3423,33 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 100,
             "cost_per_trial_usd": {
@@ -2792,6 +3488,15 @@
                 "high": 61960.0
               }
             }
+          },
+          "changes": {
+            "pass_rate": 0.09999999999999998,
+            "main_pass_rate": 0.09999999999999998,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": -0.001288888888888888,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
           },
           "groups": []
         }
@@ -3009,6 +3714,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.3
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.3
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 100,
             "cost_per_trial_usd": {
@@ -3043,10 +3770,33 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 94,
             "cost_per_trial_usd": {
@@ -3085,6 +3835,15 @@
                 "high": 62204.35659186536
               }
             }
+          },
+          "changes": {
+            "pass_rate": 1.0,
+            "main_pass_rate": 1.0,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": -8.936170212766291e-5,
+            "cost_per_passed_task_usd": null,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 217.02127659574762
           },
           "groups": []
         }
@@ -3299,6 +4058,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.95,
+            "interval": {
+              "level": 0.95,
+              "low": 0.9199999999999999,
+              "high": 0.9799999999999999
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.95,
+            "interval": {
+              "level": 0.95,
+              "low": 0.9199999999999999,
+              "high": 0.9799999999999999
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 200,
             "cost_per_trial_usd": {
@@ -3338,10 +4119,33 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 195,
             "cost_per_trial_usd": {
@@ -3380,6 +4184,15 @@
                 "high": 61893.401015228425
               }
             }
+          },
+          "changes": {
+            "pass_rate": 0.050000000000000044,
+            "main_pass_rate": 0.050000000000000044,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": -1.2820512820513677e-5,
+            "cost_per_passed_task_usd": -0.0006180836707152509,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 87.17948717948457
           },
           "groups": []
         }
@@ -3597,6 +4410,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.4,
+              "high": 0.6
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.5,
+            "interval": {
+              "level": 0.95,
+              "low": 0.4,
+              "high": 0.6
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 100,
             "cost_per_trial_usd": {
@@ -3636,10 +4471,33 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.888888888888889,
+            "interval": {
+              "level": 0.95,
+              "low": 0.8222222222222222,
+              "high": 0.9555555555555555
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.888888888888889,
+            "interval": {
+              "level": 0.95,
+              "low": 0.8222222222222222,
+              "high": 0.9555555555555555
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 90,
             "cost_per_trial_usd": {
@@ -3678,6 +4536,15 @@
                 "high": 62355.555555555555
               }
             }
+          },
+          "changes": {
+            "pass_rate": 0.38888888888888895,
+            "main_pass_rate": 0.38888888888888895,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": -0.00015555555555555635,
+            "cost_per_passed_task_usd": -0.010325,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 377.777777777781
           },
           "groups": []
         }
@@ -3725,6 +4592,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 2,
             "cost_per_trial_usd": {
@@ -3759,10 +4648,23 @@
               }
             }
           },
+          "changes": null,
           "groups": []
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
+          "main_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 0,
             "cost_per_trial_usd": {
@@ -3781,6 +4683,15 @@
               "state": "missing",
               "reason": "no_scored_trial"
             }
+          },
+          "changes": {
+            "pass_rate": null,
+            "main_pass_rate": null,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": null,
+            "cost_per_passed_task_usd": null,
+            "median_duration_ms": null,
+            "tokens_per_trial": null
           },
           "groups": []
         }
@@ -3830,6 +4741,126 @@
           },
           "other_tasks": null,
           "tasks": [
+            {
+              "task": "code-1",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-2",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-3",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-4",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-5",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-6",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-7",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "code-8",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
             {
               "task": "task-1",
               "main": true,
@@ -4009,126 +5040,6 @@
                 "pass_rate": 1.0
               },
               "difference": 1.0
-            },
-            {
-              "task": "code-1",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-2",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-3",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-4",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-5",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-6",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-7",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
-            },
-            {
-              "task": "code-8",
-              "main": true,
-              "baseline": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "config": {
-                "passed": 1,
-                "scored": 2,
-                "pass_rate": 0.5
-              },
-              "difference": 0.0
             }
           ],
           "left_out": [],
@@ -4220,6 +5131,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.2,
+            "interval": {
+              "level": 0.95,
+              "low": 0.075,
+              "high": 0.35
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.2,
+            "interval": {
+              "level": 0.95,
+              "low": 0.075,
+              "high": 0.35
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 40,
             "cost_per_trial_usd": {
@@ -4259,10 +5192,33 @@
               }
             }
           },
+          "changes": null,
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 0.25
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 0.25
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 24,
                 "cost_per_trial_usd": {
@@ -4296,11 +5252,34 @@
                     "high": 61833.333333333336
                   }
                 }
-              }
+              },
+              "changes": null
             },
             {
               "grouping": "agent",
               "group": "code-helper",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 0.75
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 0.75
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 16,
                 "cost_per_trial_usd": {
@@ -4339,12 +5318,35 @@
                     "high": 62000.0
                   }
                 }
-              }
+              },
+              "changes": null
             }
           ]
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.8,
+            "interval": {
+              "level": 0.95,
+              "low": 0.65,
+              "high": 0.925
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.8,
+            "interval": {
+              "level": 0.95,
+              "low": 0.65,
+              "high": 0.925
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 40,
             "cost_per_trial_usd": {
@@ -4384,10 +5386,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": 0.6000000000000001,
+            "main_pass_rate": 0.6000000000000001,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": -0.045,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
+          },
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.75,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.75,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 24,
                 "cost_per_trial_usd": {
@@ -4426,11 +5459,42 @@
                     "high": 61833.333333333336
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 1.0,
+                "main_pass_rate": 1.0,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": 0.0,
+                "cost_per_passed_task_usd": null,
+                "median_duration_ms": 0.0,
+                "tokens_per_trial": 0.0
               }
             },
             {
               "grouping": "agent",
               "group": "code-helper",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 0.75
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.5,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.25,
+                  "high": 0.75
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 16,
                 "cost_per_trial_usd": {
@@ -4469,6 +5533,15 @@
                     "high": 62000.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 0.0,
+                "main_pass_rate": 0.0,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": 0.0,
+                "cost_per_passed_task_usd": 0.0,
+                "median_duration_ms": 0.0,
+                "tokens_per_trial": 0.0
               }
             }
           ]
@@ -4732,6 +5805,28 @@
       "configs": [
         {
           "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.3
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 0.3
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -4766,10 +5861,33 @@
               }
             }
           },
+          "changes": null,
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 0.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 0.3
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 0.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.0,
+                  "high": 0.3
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 20,
                 "cost_per_trial_usd": {
@@ -4803,12 +5921,35 @@
                     "high": 61800.0
                   }
                 }
-              }
+              },
+              "changes": null
             }
           ]
         },
         {
           "config": "memory-off-v1",
+          "pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.7,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "missing",
+            "reason": "no_task_mostly_scored"
+          },
           "figures": {
             "trials": 20,
             "cost_per_trial_usd": {
@@ -4848,10 +5989,41 @@
               }
             }
           },
+          "changes": {
+            "pass_rate": 1.0,
+            "main_pass_rate": 1.0,
+            "other_pass_rate": null,
+            "cost_per_trial_usd": 0.0,
+            "cost_per_passed_task_usd": null,
+            "median_duration_ms": 0.0,
+            "tokens_per_trial": 0.0
+          },
           "groups": [
             {
               "grouping": "agent",
               "group": "shop-assistant",
+              "pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.7,
+                  "high": 1.0
+                }
+              },
+              "main_pass_rate": {
+                "state": "known",
+                "value": 1.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.7,
+                  "high": 1.0
+                }
+              },
+              "other_pass_rate": {
+                "state": "missing",
+                "reason": "no_task_mostly_scored"
+              },
               "figures": {
                 "trials": 20,
                 "cost_per_trial_usd": {
@@ -4890,6 +6062,15 @@
                     "high": 61800.0
                   }
                 }
+              },
+              "changes": {
+                "pass_rate": 1.0,
+                "main_pass_rate": 1.0,
+                "other_pass_rate": null,
+                "cost_per_trial_usd": 0.0,
+                "cost_per_passed_task_usd": null,
+                "median_duration_ms": 0.0,
+                "tokens_per_trial": 0.0
               }
             }
           ]
@@ -4900,6 +6081,291 @@
         "test": "paired_permutation",
         "correction": "holm",
         "comparisons": 1,
+        "resamples": 10000,
+        "seed": 2208
+      }
+    },
+    "an exploratory pair, with no verdict": {
+      "comparisons": [
+        {
+          "config": "opencode-v2",
+          "verdict": "no_verdict",
+          "stopped_by": [
+            {
+              "rule": "too_few_main_tasks",
+              "main_tasks": 2,
+              "needed": 10,
+              "fix": "Compare at least 10 main tasks. 1 more had too few scored trials. Run the trials that were not scored again."
+            },
+            {
+              "rule": "too_many_unscored",
+              "config": "opencode-v2",
+              "unscored": 1,
+              "trials": 8,
+              "share": 0.125,
+              "maximum": 0.05,
+              "fix": "At most 5% may be missing. Run the trials that were not scored again."
+            },
+            {
+              "rule": "not_planned",
+              "fix": "Plan this comparison in a new experiment, before it runs."
+            }
+          ],
+          "main_tasks": {
+            "tasks": 2,
+            "baseline_pass_rate": 0.75,
+            "config_pass_rate": 0.75,
+            "difference": 0.0,
+            "points": 0.0,
+            "failed_trials": {
+              "baseline": {
+                "failed": 1,
+                "scored": 4
+              },
+              "config": {
+                "failed": 1,
+                "scored": 4
+              },
+              "ratio": 1.0
+            },
+            "interval": {
+              "level": 0.95,
+              "low": -1.0,
+              "high": 1.0
+            },
+            "p_value": 1.0,
+            "corrected_p_value": null,
+            "arrangements": 4,
+            "every_arrangement": true,
+            "largest_hidden_gap": null
+          },
+          "other_tasks": {
+            "tasks": 1,
+            "baseline_pass_rate": 1.0,
+            "config_pass_rate": 1.0,
+            "difference": 0.0
+          },
+          "tasks": [
+            {
+              "task": "order-total",
+              "main": true,
+              "baseline": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "config": {
+                "passed": 1,
+                "scored": 2,
+                "pass_rate": 0.5
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "refund-limit",
+              "main": true,
+              "baseline": {
+                "passed": 2,
+                "scored": 2,
+                "pass_rate": 1.0
+              },
+              "config": {
+                "passed": 2,
+                "scored": 2,
+                "pass_rate": 1.0
+              },
+              "difference": 0.0
+            },
+            {
+              "task": "tag-file",
+              "main": false,
+              "baseline": {
+                "passed": 2,
+                "scored": 2,
+                "pass_rate": 1.0
+              },
+              "config": {
+                "passed": 2,
+                "scored": 2,
+                "pass_rate": 1.0
+              },
+              "difference": 0.0
+            }
+          ],
+          "left_out": [
+            {
+              "task": "due-date",
+              "main": true,
+              "baseline": {
+                "scored": 2,
+                "trials": 2
+              },
+              "config": {
+                "scored": 1,
+                "trials": 2
+              }
+            }
+          ],
+          "groups": []
+        }
+      ],
+      "configs": [
+        {
+          "config": "house-v4",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.875,
+            "interval": {
+              "level": 0.95,
+              "low": 0.5,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.8333333333333334,
+            "interval": {
+              "level": 0.95,
+              "low": 0.3333333333333333,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
+          "figures": {
+            "trials": 8,
+            "cost_per_trial_usd": {
+              "state": "known",
+              "value": 0.0115,
+              "interval": {
+                "level": 0.95,
+                "low": 0.01075,
+                "high": 0.01225
+              }
+            },
+            "cost_per_passed_task_usd": {
+              "state": "known",
+              "value": 0.013142857142857142,
+              "interval": {
+                "level": 0.95,
+                "low": 0.01075,
+                "high": 0.023999999999999997
+              }
+            },
+            "median_duration_ms": {
+              "state": "known",
+              "value": 71000.0,
+              "interval": {
+                "level": 0.95,
+                "low": 69000.0,
+                "high": 73000.0
+              }
+            },
+            "tokens_per_trial": {
+              "state": "known",
+              "value": 61625.0,
+              "interval": {
+                "level": 0.95,
+                "low": 59500.0,
+                "high": 63878.124999999956
+              }
+            }
+          },
+          "changes": null,
+          "groups": []
+        },
+        {
+          "config": "opencode-v2",
+          "pass_rate": {
+            "state": "known",
+            "value": 0.8333333333333334,
+            "interval": {
+              "level": 0.95,
+              "low": 0.3333333333333333,
+              "high": 1.0
+            }
+          },
+          "main_pass_rate": {
+            "state": "known",
+            "value": 0.75,
+            "interval": {
+              "level": 0.95,
+              "low": 0.25,
+              "high": 1.0
+            }
+          },
+          "other_pass_rate": {
+            "state": "known",
+            "value": 1.0,
+            "interval": {
+              "level": 0.95,
+              "low": 0.0,
+              "high": 1.0
+            }
+          },
+          "figures": {
+            "trials": 7,
+            "cost_per_trial_usd": {
+              "state": "known",
+              "value": 0.011285714285714286,
+              "interval": {
+                "level": 0.95,
+                "low": 0.010499999999999999,
+                "high": 0.012142857142857141
+              }
+            },
+            "cost_per_passed_task_usd": {
+              "state": "known",
+              "value": 0.013166666666666667,
+              "interval": {
+                "level": 0.95,
+                "low": 0.010499999999999999,
+                "high": 0.024
+              }
+            },
+            "median_duration_ms": {
+              "state": "known",
+              "value": 69000.0,
+              "interval": {
+                "level": 0.95,
+                "low": 69000.0,
+                "high": 76000.0
+              }
+            },
+            "tokens_per_trial": {
+              "state": "known",
+              "value": 61285.71428571428,
+              "interval": {
+                "level": 0.95,
+                "low": 59142.857142857145,
+                "high": 63428.57142857143
+              }
+            }
+          },
+          "changes": {
+            "pass_rate": -0.04166666666666663,
+            "main_pass_rate": -0.08333333333333337,
+            "other_pass_rate": 0.0,
+            "cost_per_trial_usd": -0.00021428571428571373,
+            "cost_per_passed_task_usd": 2.3809523809524905e-5,
+            "median_duration_ms": -2000.0,
+            "tokens_per_trial": -339.2857142857174
+          },
+          "groups": []
+        }
+      ],
+      "variations": [],
+      "method": {
+        "test": "paired_permutation",
+        "correction": "holm",
+        "comparisons": 0,
         "resamples": 10000,
         "seed": 2208
       }
@@ -6694,6 +8160,28 @@
         "configs": [
           {
             "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -6732,10 +8220,33 @@
                   "high": 63878.124999999956
                 }
               }
-            }
+            },
+            "changes": null
           },
           {
             "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -6765,10 +8276,41 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
             "groups": []
           },
           {
             "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 7,
               "cost_per_trial_usd": {
@@ -6807,6 +8349,15 @@
                   "high": 63428.57142857143
                 }
               }
+            },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
             },
             "groups": []
           }
@@ -6819,6 +8370,28 @@
         "configs": [
           {
             "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -6858,15 +8431,47 @@
                 }
               }
             },
+            "changes": null,
             "groups": [
               {
                 "grouping": "agent",
-                "group": "shop-assistant"
+                "group": "shop-assistant",
+                "pass_rate": {
+                  "state": "known",
+                  "value": 0.75,
+                  "interval": {
+                    "level": 0.95,
+                    "low": 0.25,
+                    "high": 1.0
+                  }
+                }
               }
             ]
           },
           {
             "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -6896,10 +8501,41 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
             "groups": []
           },
           {
             "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 7,
               "cost_per_trial_usd": {
@@ -6939,6 +8575,15 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
             "groups": []
           }
         ]
@@ -6950,6 +8595,28 @@
         "configs": [
           {
             "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -6984,10 +8651,33 @@
                 }
               }
             },
+            "changes": null,
             "groups": []
           },
           {
             "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -7017,10 +8707,41 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
             "groups": []
           },
           {
             "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 7,
               "cost_per_trial_usd": {
@@ -7060,6 +8781,15 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
             "groups": []
           }
         ]
@@ -7071,6 +8801,28 @@
         "configs": [
           {
             "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -7105,10 +8857,33 @@
                 }
               }
             },
+            "changes": null,
             "groups": []
           },
           {
             "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -7138,10 +8913,41 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
             "groups": []
           },
           {
             "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 7,
               "cost_per_trial_usd": {
@@ -7181,6 +8987,15 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
             "groups": []
           }
         ]
@@ -7192,6 +9007,28 @@
         "configs": [
           {
             "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -7223,10 +9060,33 @@
               },
               "tokens_per_trial": null
             },
+            "changes": null,
             "groups": []
           },
           {
             "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 8,
               "cost_per_trial_usd": {
@@ -7256,10 +9116,41 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": null
+            },
             "groups": []
           },
           {
             "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
             "figures": {
               "trials": 7,
               "cost_per_trial_usd": {
@@ -7299,11 +9190,1307 @@
                 }
               }
             },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": null
+            },
             "groups": []
           }
         ]
       },
       "fault": "tokens_per_trial"
+    },
+    "a config with no pass rate of its own": {
+      "change": {
+        "configs": [
+          {
+            "config": "house-v4",
+            "main_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.0115,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.01225
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013142857142857142,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.024
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 71000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 73000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61625.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59500.0,
+                  "high": 63878.124999999956
+                }
+              }
+            },
+            "changes": null,
+            "groups": []
+          },
+          {
+            "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "cost_per_passed_task_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 74500.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 73000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61125.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59250.0,
+                  "high": 63253.124999999956
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": null,
+              "main_pass_rate": null,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
+            "groups": []
+          },
+          {
+            "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 7,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.011285714285714284,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.012142857142857141
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013166666666666665,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.024000000000000004
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 69000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61285.71428571428,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59142.857142857145,
+                  "high": 63428.57142857143
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": null,
+              "main_pass_rate": null,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
+            "groups": []
+          }
+        ]
+      },
+      "fault": "pass_rate"
+    },
+    "a config's pass rate with no interval": {
+      "change": {
+        "configs": [
+          {
+            "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875
+            },
+            "main_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.0115,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.01225
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013142857142857142,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.024
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 71000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 73000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61625.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59500.0,
+                  "high": 63878.124999999956
+                }
+              }
+            },
+            "changes": null,
+            "groups": []
+          },
+          {
+            "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "cost_per_passed_task_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 74500.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 73000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61125.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59250.0,
+                  "high": 63253.124999999956
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
+            "groups": []
+          },
+          {
+            "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 7,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.011285714285714284,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.012142857142857141
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013166666666666665,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.024000000000000004
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 69000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61285.71428571428,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59142.857142857145,
+                  "high": 63428.57142857143
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
+            "groups": []
+          }
+        ]
+      },
+      "fault": "interval"
+    },
+    "a config's pass rate of 88 in place of 0.88": {
+      "change": {
+        "configs": [
+          {
+            "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 88,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.0115,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.01225
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013142857142857142,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.024
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 71000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 73000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61625.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59500.0,
+                  "high": 63878.124999999956
+                }
+              }
+            },
+            "changes": null,
+            "groups": []
+          },
+          {
+            "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "cost_per_passed_task_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 74500.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 73000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61125.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59250.0,
+                  "high": 63253.124999999956
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -87.5,
+              "main_pass_rate": -87.5,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
+            "groups": []
+          },
+          {
+            "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 7,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.011285714285714284,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.012142857142857141
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013166666666666665,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.024000000000000004
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 69000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61285.71428571428,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59142.857142857145,
+                  "high": 63428.57142857143
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -87.16666666666667,
+              "main_pass_rate": -87.16666666666667,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
+            "groups": []
+          }
+        ]
+      },
+      "fault": "value"
+    },
+    "a pass rate's lower limit below 0": {
+      "change": {
+        "configs": [
+          {
+            "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": -0.1,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.0115,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.01225
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013142857142857142,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.024
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 71000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 73000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61625.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59500.0,
+                  "high": 63878.124999999956
+                }
+              }
+            },
+            "changes": null,
+            "groups": []
+          },
+          {
+            "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "cost_per_passed_task_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 74500.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 73000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61125.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59250.0,
+                  "high": 63253.124999999956
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
+            "groups": []
+          },
+          {
+            "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 7,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.011285714285714284,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.012142857142857141
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013166666666666665,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.024000000000000004
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 69000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61285.71428571428,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59142.857142857145,
+                  "high": 63428.57142857143
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
+            "groups": []
+          }
+        ]
+      },
+      "fault": "low"
+    },
+    "a config's pass rate missing with no reason": {
+      "change": {
+        "configs": [
+          {
+            "config": "house-v4",
+            "pass_rate": {
+              "state": "missing"
+            },
+            "main_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.0115,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.01225
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013142857142857142,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.024
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 71000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 73000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61625.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59500.0,
+                  "high": 63878.124999999956
+                }
+              }
+            },
+            "changes": null,
+            "groups": []
+          },
+          {
+            "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "cost_per_passed_task_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 74500.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 73000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61125.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59250.0,
+                  "high": 63253.124999999956
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": null,
+              "main_pass_rate": null,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
+            "groups": []
+          },
+          {
+            "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 7,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.011285714285714284,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.012142857142857141
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013166666666666665,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.024000000000000004
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 69000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61285.71428571428,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59142.857142857145,
+                  "high": 63428.57142857143
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": null,
+              "main_pass_rate": null,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
+            "groups": []
+          }
+        ]
+      },
+      "fault": "reason"
+    },
+    "a group that does not say its change from the baseline": {
+      "change": {
+        "configs": [
+          {
+            "config": "house-v4",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.875,
+              "interval": {
+                "level": 0.95,
+                "low": 0.5,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.0115,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.01225
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013142857142857142,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.01075,
+                  "high": 0.024
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 71000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 73000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61625.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59500.0,
+                  "high": 63878.124999999956
+                }
+              }
+            },
+            "changes": null,
+            "groups": [
+              {
+                "grouping": "agent",
+                "group": "shop-assistant",
+                "pass_rate": {
+                  "state": "known",
+                  "value": 0.75,
+                  "interval": {
+                    "level": 0.95,
+                    "low": 0.25,
+                    "high": 1.0
+                  }
+                },
+                "main_pass_rate": {
+                  "state": "known",
+                  "value": 0.75,
+                  "interval": {
+                    "level": 0.95,
+                    "low": 0.25,
+                    "high": 1.0
+                  }
+                },
+                "other_pass_rate": {
+                  "state": "missing",
+                  "reason": "no_task_mostly_scored"
+                },
+                "figures": {
+                  "trials": 4,
+                  "cost_per_trial_usd": {
+                    "state": "known",
+                    "value": 0.0115,
+                    "interval": {
+                      "level": 0.95,
+                      "low": 0.010499999999999999,
+                      "high": 0.0125
+                    }
+                  },
+                  "cost_per_passed_task_usd": {
+                    "state": "known",
+                    "value": 0.015333333333333332,
+                    "interval": {
+                      "level": 0.95,
+                      "low": 0.010499999999999999,
+                      "high": 0.05
+                    }
+                  },
+                  "median_duration_ms": {
+                    "state": "known",
+                    "value": 71000.0,
+                    "interval": {
+                      "level": 0.95,
+                      "low": 69000.0,
+                      "high": 73000.0
+                    }
+                  },
+                  "tokens_per_trial": {
+                    "state": "known",
+                    "value": 61750.0,
+                    "interval": {
+                      "level": 0.95,
+                      "low": 59000.0,
+                      "high": 64500.0
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "config": "memory-off-v1",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.5,
+              "interval": {
+                "level": 0.95,
+                "low": 0.125,
+                "high": 0.875
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 8,
+              "cost_per_trial_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "cost_per_passed_task_usd": {
+                "state": "missing",
+                "reason": "unknown"
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 74500.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 73000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61125.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59250.0,
+                  "high": 63253.124999999956
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -0.375,
+              "main_pass_rate": -0.375,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": null,
+              "cost_per_passed_task_usd": null,
+              "median_duration_ms": 3500.0,
+              "tokens_per_trial": -500.0
+            },
+            "groups": []
+          },
+          {
+            "config": "opencode-v2",
+            "pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "main_pass_rate": {
+              "state": "known",
+              "value": 0.8333333333333334,
+              "interval": {
+                "level": 0.95,
+                "low": 0.3333333333333333,
+                "high": 1.0
+              }
+            },
+            "other_pass_rate": {
+              "state": "missing",
+              "reason": "no_task_mostly_scored"
+            },
+            "figures": {
+              "trials": 7,
+              "cost_per_trial_usd": {
+                "state": "known",
+                "value": 0.011285714285714284,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.012142857142857141
+                }
+              },
+              "cost_per_passed_task_usd": {
+                "state": "known",
+                "value": 0.013166666666666665,
+                "interval": {
+                  "level": 0.95,
+                  "low": 0.010499999999999999,
+                  "high": 0.024000000000000004
+                }
+              },
+              "median_duration_ms": {
+                "state": "known",
+                "value": 69000.0,
+                "interval": {
+                  "level": 0.95,
+                  "low": 69000.0,
+                  "high": 76000.0
+                }
+              },
+              "tokens_per_trial": {
+                "state": "known",
+                "value": 61285.71428571428,
+                "interval": {
+                  "level": 0.95,
+                  "low": 59142.857142857145,
+                  "high": 63428.57142857143
+                }
+              }
+            },
+            "changes": {
+              "pass_rate": -0.04166666666666663,
+              "main_pass_rate": -0.04166666666666663,
+              "other_pass_rate": null,
+              "cost_per_trial_usd": -0.00021428571428571547,
+              "cost_per_passed_task_usd": 2.380952380952317e-5,
+              "median_duration_ms": -2000.0,
+              "tokens_per_trial": -339.2857142857174
+            },
+            "groups": []
+          }
+        ]
+      },
+      "fault": "changes"
     }
   }
 }

@@ -1,6 +1,7 @@
 import { ImportsController } from './tasks/imports.controller.js';
 import { SetsController } from './tasks/sets.controller.js';
 import 'reflect-metadata';
+import { AdapterSettings } from './configs/adapter-settings.js';
 import {
   Module,
   StandardSchemaValidationPipe,
@@ -11,12 +12,17 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AccountsModule } from './accounts/accounts.module.js';
 import { AgentsController } from './agents/agents.controller.js';
+import { AdaptersController } from './adapters/adapters.controller.js';
 import { ConfigPartsController } from './configs/config-parts.controller.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
 import { ExperimentLimitsModule } from './experiment-limits/experiment-limits.module.js';
 import { ExperimentsModule } from './experiments/experiments.module.js';
 import { HealthController } from './health.controller.js';
+import { SkillsController } from './profiles/skills.controller.js';
+import { SeedMemoriesController } from './profiles/seed-memories.controller.js';
+import { ProfilesController } from './profiles/profiles.controller.js';
+import { CopiesController } from './projects/copies.controller.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { RedisModule } from './redis/redis.module.js';
 import { SettingsModule, type Settings } from './settings.js';
@@ -29,6 +35,7 @@ class AppModule {
   static with(settings: Settings, controllers: Type[]): DynamicModule {
     return {
       module: AppModule,
+      providers: [AdapterSettings],
       imports: [
         SettingsModule.with(settings),
         DatabaseModule,
@@ -42,9 +49,14 @@ class AppModule {
       controllers: [
         HealthController,
         ProjectsController,
+        CopiesController,
+        ProfilesController,
+        SeedMemoriesController,
+        SkillsController,
         AgentsController,
         ConfigsController,
         ConfigPartsController,
+        AdaptersController,
         TasksController,
         ImportsController,
         SetsController,

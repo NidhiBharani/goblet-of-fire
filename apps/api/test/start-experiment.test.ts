@@ -147,6 +147,20 @@ test('there is a run for each config, numbered within the project', async () => 
   expect(numbers).toEqual([0, 1, 2, 3, 4].map((more) => lowest + more));
 });
 
+test('a design larger than the grading service takes has no statistical calibration, and a draft has none yet', async () => {
+  // At most 1,000 trials per main task.
+  const trialsPerTask = { main: 1_001, other: 1 };
+  const address = await makeDraft(engineer, project, { ...small, trialsPerTask });
+  const read = async () => engineer.call('GET', `${address}/statistical-calibration`);
+
+  expect(await read()).toMatchObject({
+    status: 409,
+    body: { message: 'The plan is not locked, so its design can still change.' },
+  });
+  await engineer.call('POST', `${address}/start`);
+  expect(await read()).toEqual({ status: 200, body: { state: 'too_large' } });
+});
+
 async function readTrials(address: string) {
   const { status, body } = await engineer.call('GET', `${address}/trials`);
   expect(status).toBe(200);
@@ -277,7 +291,11 @@ test('a task that needs a wider network than the platform allows keeps the plan 
         'The plan is not ready. Address probe, limited needs the network policy Limited, and the widest this platform allows is No internet.',
     },
   });
-  expect(await readExperiment(engineer, address)).toMatchObject({ state: 'draft' });
+  // The plan says so before anyone tries.
+  expect(await readExperiment(engineer, address)).toMatchObject({
+    state: 'draft',
+    review: { ready: false },
+  });
 });
 
 test('a plan with more trials than can be written at once is refused', async () => {
@@ -293,6 +311,112 @@ test('a plan with more trials than can be written at once is refused', async () 
   });
 });
 
+test('a verdict for one agent needs ten of its own main tasks and adds one comparison at lock', async () => {
+  const main = Array.from(
+    { length: 10 },
+    (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
+  );
+  const address = await makeDraft(engineer, project, {
+    main: [...main, 'Report 12, neither model'],
+    other: ['Recall 11, both models'],
+  });
+  const { name, plan, review } = await readExperiment(engineer, address);
+  const [shop, code] = plan.agentIds;
+  expect(review).toMatchObject({ eligibleAgentIds: [shop] });
+  const save = (verdictAgentIds: (string | undefined)[], tasks = plan.tasks) =>
+    engineer.call('PUT', address, {
+      name,
+      plan: {
+        ...plan,
+        tasks,
+        compared: plan.compared.map((one) => ({ ...one, verdictAgentIds })),
+      },
+    });
+  const nine = plan.tasks.slice(1);
+  expect((await save([shop], nine)).status).toBe(400);
+  expect((await save([code])).status).toBe(400);
+  expect((await save([shop, shop])).status).toBe(400);
+  expect((await save([shop])).status).toBe(200);
+  expect(await engineer.call('POST', `${address}/start`)).toMatchObject({
+    status: 202,
+    body: {
+      plan: { compared: [{ verdictAgentIds: [shop] }] },
+      lock: { plannedComparisons: 2 },
+    },
+  });
+  expect((await save([])).status).toBe(409);
+});
+
+test('locked comparisons name what changed, what was held constant and when the cause cannot be isolated', async () => {
+  const address = await makeDraft(engineer, project, {
+    ...small,
+    compared: ['Second model', 'Second model and build'],
+  });
+  await engineer.call('POST', `${address}/start`);
+  const { review } = await readExperiment(engineer, address);
+  const settings = [
+    'temperature',
+    'thinkingEffort',
+    'maxOutputTokens',
+    'stepBudget',
+    'tokenBudget',
+  ];
+  expect(review.comparisons).toMatchObject([
+    {
+      differences: ['model'],
+      heldConstant: ['harness', 'harnessVersion', ...settings],
+      warning: null,
+    },
+    {
+      differences: ['harnessVersion', 'model'],
+      heldConstant: ['harness', ...settings],
+      warning: 'Several things changed, so the cause cannot be isolated.',
+    },
+  ]);
+});
+
+test('an exploratory pair gives no figures before completion and accepts no instructions to award a verdict', async () => {
+  const address = await makeDraft(engineer, project, {
+    ...small,
+    compared: ['Second model', 'Second build'],
+  });
+  const { plan } = await readExperiment(engineer, address);
+  const [one, two] = plan.compared.map(({ configVersionId }) => configVersionId);
+  const pair = `${address}/results/exploratory?baselineId=${one ?? ''}&configVersionId=${two ?? ''}`;
+  expect((await engineer.call('GET', pair)).status).toBe(409);
+  await engineer.call('POST', `${address}/start`);
+  expect((await engineer.call('GET', pair)).status).toBe(409);
+  expect((await engineer.call('GET', `${pair}&exploratory=false`)).status).toBe(400);
+});
+
+test('the locked grid counts tasks by agent, by distinct grader or by what each task measures', async () => {
+  for (const groupBy of ['agent', 'grader', 'measure', 'off'] as const) {
+    const address = await makeDraft(engineer, project, {
+      main: ['Slow check', 'Missing price'],
+      other: ['Recall 11, both models'],
+      analysis: { groupBy },
+    });
+    await engineer.call('POST', `${address}/start`);
+    const { plan, lock } = await readExperiment(engineer, address);
+    const [tester, shop] = plan.agentIds;
+    const expected = {
+      agent: [
+        { group: tester, tasks: 2, mainTasks: 2 },
+        { group: shop, tasks: 1, mainTasks: 0 },
+      ],
+      measure: [
+        { group: 'control', tasks: 2, mainTasks: 2 },
+        { group: 'memory', tasks: 1, mainTasks: 0 },
+      ],
+      // Slow check has two checks of this type, but is still one task.
+      grader: [{ group: 'final_answer_matches', tasks: 3, mainTasks: 2 }],
+      off: [],
+    };
+    expect(lock).toMatchObject({
+      groups: expected[groupBy].map((one) => ({ ...one, grouping: groupBy })),
+    });
+  }
+});
 test('publishing a smaller set leaves a run pinned and excludes outside versions from new plans', async () => {
   const running = await makeDraft(admin, project, small);
   await admin.call('POST', running + '/start');

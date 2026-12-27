@@ -3,6 +3,7 @@ import ExperimentDraft from './ExperimentDraft.vue';
 import OverridesCard from './OverridesCard.vue';
 import PlanConfigs from './PlanConfigs.vue';
 import PlanTasks from './PlanTasks.vue';
+import PresetCard from './PresetCard.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
 import SampleSizeCard from './SampleSizeCard.vue';
 
@@ -22,6 +23,7 @@ defineProps<{ projectId: string; experimentId: string }>();
           autocomplete="off"
         />
       </section>
+      <PresetCard v-model:plan="draft.plan" :review="review" />
       <PlanConfigs
         v-model:plan="draft.plan"
         :versions="changedVersions"
