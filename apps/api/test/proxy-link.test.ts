@@ -234,7 +234,9 @@ test('registration uses the proxy template, requires approval for every assignme
     warning: changeWarning,
     currentVersion: { savedById: null, number: 3, content: { realModel: 'acme-large-3' } },
   });
-  expect((await admin.call('GET','/api/emails')).body).toContainEqual(expect.objectContaining({kind:'model_change'}));
+  expect((await admin.call('GET', '/api/emails')).body).toContainEqual(
+    expect.objectContaining({ kind: 'model_change' }),
+  );
   const trail = await admin.call(
     'GET',
     '/api/projects/' + (await sampleProject(admin)) + '/trail?kind=model_entry&itemId=' + model.id,

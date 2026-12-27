@@ -1,5 +1,5 @@
-import {demoId,demoLabel} from '../platform/demo-id.js';
-import {recordActivity} from '../platform/activity.js';
+import { demoId, demoLabel } from '../platform/demo-id.js';
+import { recordActivity } from '../platform/activity.js';
 import { addStarters } from '../profiles/starters.js';
 import {
   Body,
@@ -26,12 +26,17 @@ export const projectInAddress: FindTarget = async ({ projectId }, database) => {
   return project ? { projectId: project.id, ownerId: project.createdById } : undefined;
 };
 
-const summary = {demo:true, id: true, name: true, archivedAt: true, archivedById: true } as const;
+const summary = { demo: true, id: true, name: true, archivedAt: true, archivedById: true } as const;
 function describe({
-  archivedAt,demo,
+  archivedAt,
+  demo,
   ...rest
 }: Omit<ProjectAnswer, 'archivedAt'> & { archivedAt: Date | null }): ProjectAnswer {
-  return { ...rest,...(demo?{demo:true,demoSource:demoLabel}:{}), archivedAt: archivedAt?.toISOString() ?? null };
+  return {
+    ...rest,
+    ...(demo ? { demo: true, demoSource: demoLabel } : {}),
+    archivedAt: archivedAt?.toISOString() ?? null,
+  };
 }
 
 @Controller('projects')
@@ -51,7 +56,7 @@ export class ProjectsController {
     return this.database.project
       .findMany({
         where: {
-          ...(all ? {} : { id: { in: ids.length?[...ids,demoId]:[] } }),
+          ...(all ? {} : { id: { in: ids.length ? [...ids, demoId] : [] } }),
           ...(archived === 'true' ? {} : { archivedAt: null }),
         },
         select: summary,
@@ -98,22 +103,41 @@ export class ProjectsController {
     @Param('projectId') id: string,
     @CurrentCaller() caller: Caller,
   ): Promise<ProjectAnswer> {
-    return this.setArchived(id,caller.id,caller.id);
+    return this.setArchived(id, caller.id, caller.id);
   }
 
   @Post(':projectId/restore')
   @Needs('project.manage')
-  async restore(@CurrentCaller() caller:Caller,@Param('projectId') id: string): Promise<ProjectAnswer> {
-    return this.setArchived(id,caller.id,null);
+  async restore(
+    @CurrentCaller() caller: Caller,
+    @Param('projectId') id: string,
+  ): Promise<ProjectAnswer> {
+    return this.setArchived(id, caller.id, null);
   }
 
-  private async setArchived(id: string,accountId:string, archivedById: string | null): Promise<ProjectAnswer> {
+  private async setArchived(
+    id: string,
+    accountId: string,
+    archivedById: string | null,
+  ): Promise<ProjectAnswer> {
     if (!isId(id)) throw new NotFoundException();
-    return this.database.$transaction(async tx=>{const project=await tx.project.update({
-        where: { id },
-        data: { archivedAt: archivedById ? new Date() : null, archivedById },
-        select: summary,
-      });await recordActivity(tx,{accountId,action:archivedById?'item_archived':'item_restored',projectId:id,targetId:id,targetKind:'project',targetName:project.name});return project;})
+    return this.database
+      .$transaction(async (tx) => {
+        const project = await tx.project.update({
+          where: { id },
+          data: { archivedAt: archivedById ? new Date() : null, archivedById },
+          select: summary,
+        });
+        await recordActivity(tx, {
+          accountId,
+          action: archivedById ? 'item_archived' : 'item_restored',
+          projectId: id,
+          targetId: id,
+          targetKind: 'project',
+          targetName: project.name,
+        });
+        return project;
+      })
       .then(describe)
       .catch(explainSaveError);
   }

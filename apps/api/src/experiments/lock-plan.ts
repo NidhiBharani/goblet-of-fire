@@ -1,4 +1,4 @@
-import {recordActivity} from '../platform/activity.js';
+import { recordActivity } from '../platform/activity.js';
 import { admitSpend, checkCap } from './project-budget.js';
 import { ConflictException } from '@nestjs/common';
 import { planReviews } from '../reviews/labels.js';
@@ -62,6 +62,12 @@ export async function lockPlan(
     SELECT 1 FROM "Project" WHERE "id" = ${projectId}::uuid FOR NO KEY UPDATE`;
   await admitSpend(transaction, projectId);
   await checkCap(transaction, projectId, plan.execution.spendingCap);
+  if (
+    !(await transaction.experiment.findFirst({
+      where: { id: experimentId, archivedAt: null, project: { archivedAt: null, demo: false } },
+    }))
+  )
+    throw new ConflictException('Restore this experiment and its project before starting.');
   const { _max: last } = await transaction.run.aggregate({
     where: { projectId },
     _max: { number: true },
@@ -162,7 +168,7 @@ export async function lockPlan(
   await transaction.runEvent.create({
     data: { experimentId, type: 'started', at, byId: startedById },
   });
-  const started=await transaction.experiment.update({
+  const started = await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
@@ -176,7 +182,14 @@ export async function lockPlan(
       ...(plan.execution.spendingCap && { spendingCap: plan.execution.spendingCap }),
     },
   });
-await recordActivity(transaction,{accountId:startedById,action:'experiment_started',projectId,targetKind:'experiment',targetId:experimentId,targetName:started.name});
+  await recordActivity(transaction, {
+    accountId: startedById,
+    action: 'experiment_started',
+    projectId,
+    targetKind: 'experiment',
+    targetId: experimentId,
+    targetName: started.name,
+  });
   // Its design is known now. The orchestrator has it worked out, beside the run.
   await transaction.statisticalCalibration.create({
     data: {

@@ -131,7 +131,8 @@ export class Experiments {
     const experiments = await this.database.experiment.findMany({
       where: {
         projectId,
-        archivedAt:null,...(status && { state: status }),
+        archivedAt: null,
+        ...(status && { state: status }),
         ...(ownerId && { ownerId }),
         ...(search && { OR: [{ name: match }, { variable: match }] }),
       },
@@ -221,7 +222,7 @@ export class Experiments {
       const plan = { ...setupSchema.parse(setup).plan, hypothesis: '' };
       const limits = await this.limits.read();
       const parts = {
-        ...(await readParts(this.database, projectId)),
+        ...(await readParts(this.database, projectId, false)),
         executionDefaults: this.executionDefaults,
         limits,
       };
@@ -413,7 +414,8 @@ export class Experiments {
         const experiment = await transaction.experiment.findUnique({
           where: { id, projectId },
           select: {
-            ...summary,archivedAt:true,
+            ...summary,
+            archivedAt: true,
             plan: true,
             lockedAt: true,
             plannedComparisons: true,
@@ -447,7 +449,8 @@ export class Experiments {
         });
         if (!experiment) throw noSuchExperiment();
         const {
-          archivedAt,lockedAt,
+          archivedAt,
+          lockedAt,
           plannedComparisons,
           seed,
           runs,
@@ -527,7 +530,8 @@ export class Experiments {
           ? estimatePlan(plan, parts.configVersions, trialAverages)
           : estimateSchema.nullable().parse(original);
         return {
-          ...rest,...(archivedAt?{archivedAt:archivedAt.toISOString()}:{}),
+          ...rest,
+          ...(archivedAt ? { archivedAt: archivedAt.toISOString() } : {}),
           plan,
           taskSetVersion,
           earlierExperiments: await earlierExperiments(transaction, projectId, followsId),
@@ -745,7 +749,7 @@ export class Experiments {
     { isDraft }: { isDraft: boolean },
   ): Promise<PlanParts> {
     const [{ taskVersions, ...parts }, limits] = await Promise.all([
-      readParts(database, projectId,isDraft),
+      readParts(database, projectId, isDraft),
       isDraft ? this.limits.read(database) : null,
     ]);
     const set = plan.taskSetVersionId
@@ -931,7 +935,8 @@ export class Experiments {
 }
 
 /** All that a plan of a project can name, with every version of every task. */
-async function readParts(database: Prisma.TransactionClient, projectId: string,active=true) {const scope={projectId,...(active?{archivedAt:null}:{})};
+async function readParts(database: Prisma.TransactionClient, projectId: string, active = true) {
+  const scope = { projectId, ...(active ? { archivedAt: null } : {}) };
   const [configVersions, harnessBuilds, modelEntries, agents, taskVersions] = await Promise.all([
     readConfigVersions(database, { config: scope }),
     readHarnessBuilds(database),

@@ -1,5 +1,5 @@
-import {recordActivity} from '../platform/activity.js';
-import {CurrentCaller,type Caller} from '../access/caller.js';
+import { recordActivity } from '../platform/activity.js';
+import { CurrentCaller, type Caller } from '../access/caller.js';
 import {
   Body,
   ConflictException,
@@ -44,7 +44,10 @@ export class MailController {
   }
   @Put('mail-server')
   @Needs('email.configure')
-  async save(@CurrentCaller() caller:Caller,@Body({ schema: mailServerSchema }) { password, ...fields }: MailServerInput) {
+  async save(
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: mailServerSchema }) { password, ...fields }: MailServerInput,
+  ) {
     const current = await this.delivery.server();
     // Do not forward a stored password to a replacement server.
     const same =
@@ -58,8 +61,17 @@ export class MailController {
         ? current.encryptedPassword
         : null;
     const data = { ...fields, encryptedPassword };
-    await this.db.$transaction(async tx=>{await tx.mailServer.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
-    await recordActivity(tx,{accountId:caller.id,action:'setting_changed',targetKind:'settings',targetId:null,targetName:'Mail server'});});return this.server();
+    await this.db.$transaction(async (tx) => {
+      await tx.mailServer.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'setting_changed',
+        targetKind: 'settings',
+        targetId: null,
+        targetName: 'Mail server',
+      });
+    });
+    return this.server();
   }
   @Post('mail-server/test')
   @Needs('email.configure')

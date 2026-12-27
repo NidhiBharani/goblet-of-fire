@@ -104,8 +104,13 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     analysis: { minimumDifference: 30 },
   });
   expect(await listed(address)).toMatchObject({ state: 'running', verdicts: [], endedAt: null });
-  expect((await platform.admin.call('GET','/api/activity?action=experiment_started')).body).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({action:'experiment_started'})])});
-  const item=address.replace('/experiments/','/items/experiment/');expect((await platform.admin.call('POST',item+'/archive')).status).toBe(409);
+  expect(
+    (await platform.admin.call('GET', '/api/activity?action=experiment_started')).body,
+  ).toMatchObject({
+    entries: expect.arrayContaining([expect.objectContaining({ action: 'experiment_started' })]),
+  });
+  const item = address.replace('/experiments/', '/items/experiment/');
+  expect((await platform.admin.call('POST', item + '/archive')).status).toBe(409);
   const runs = '/api/projects/' + platform.project + '/runs';
   const get = async (path: string) => (await platform.admin.call('GET', path)).body;
   expect(await get(runs)).toMatchObject({
@@ -161,7 +166,10 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     comparison: countedAsFailures,
   });
   expect((await platform.engineer.call('GET', report)).body).toEqual(first);
-  expect(await platform.admin.call('DELETE',item)).toMatchObject({status:409,body:{dependents:expect.arrayContaining([expect.objectContaining({kind:'report'})])}});
+  expect(await platform.admin.call('DELETE', item)).toMatchObject({
+    status: 409,
+    body: { dependents: expect.arrayContaining([expect.objectContaining({ kind: 'report' })]) },
+  });
   const parsed = z
     .object({
       resultsByAgent: z.array(z.unknown()),
@@ -1256,11 +1264,24 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
   });
 });
 
-test('an unpublished experiment can be deleted with its runs, traces and trials',async()=>{
- const address=await start({main:recall});
- await waitForResults(address);
- const trials=experimentTrialsSchema.parse((await platform.admin.call('GET',address+'/trials')).body);
- expect(trials.length).toBeGreaterThan(0);
- expect((await platform.admin.call('DELETE',address.replace('/experiments/','/items/experiment/'))).status).toBe(204);
- for(const trial of trials)expect((await platform.admin.call('GET','/api/projects/'+platform.project+'/trials/'+trial.id)).status).toBe(404);
+test('an unpublished experiment can be deleted with its runs, traces and trials', async () => {
+  const address = await start({ main: recall });
+  await waitForResults(address);
+  const trials = experimentTrialsSchema.parse(
+    (await platform.admin.call('GET', address + '/trials')).body,
+  );
+  expect(trials.length).toBeGreaterThan(0);
+  expect(
+    (await platform.admin.call('DELETE', address.replace('/experiments/', '/items/experiment/')))
+      .status,
+  ).toBe(204);
+  for (const trial of trials)
+    expect(
+      (
+        await platform.admin.call(
+          'GET',
+          '/api/projects/' + platform.project + '/trials/' + trial.id,
+        )
+      ).status,
+    ).toBe(404);
 });

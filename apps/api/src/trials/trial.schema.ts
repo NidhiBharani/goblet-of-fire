@@ -150,7 +150,9 @@ const checkResultSchema = z
 
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
 import { labelSchema as reviewLabelSchema } from '../reviews/label.schema.js';
-export const trialSchema = z.object({demo:z.boolean().optional(),demoSource:z.string().optional(),
+export const trialSchema = z.object({
+  demo: z.boolean().optional(),
+  demoSource: z.string().optional(),
   review: reviewLabelSchema,
   pilot: z.boolean(),
   modelEntryVersionId: z.string().nullable(),

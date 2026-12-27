@@ -50,7 +50,9 @@ export const madeExperimentSchema = z.object({
 });
 export type MadeExperiment = z.infer<typeof madeExperimentSchema>;
 
-const experimentSummarySchema = z.object({demo:z.boolean().optional(),demoSource:z.string().optional(),
+const experimentSummarySchema = z.object({
+  demo: z.boolean().optional(),
+  demoSource: z.string().optional(),
   id: z.string(),
   name: z.string(),
   state: experimentStateSchema,
@@ -186,7 +188,8 @@ const lockSchema = z.object({
 });
 
 /** What the routes of one experiment answer. No part of it says how many trials passed. */
-export const experimentSchema = experimentSummarySchema.extend({archivedAt:z.iso.datetime().optional(),
+export const experimentSchema = experimentSummarySchema.extend({
+  archivedAt: z.iso.datetime().optional(),
   follows: z.object({ id: z.string(), name: z.string() }).nullable(),
   earlierExperiments: z.array(
     z.object({
@@ -265,7 +268,9 @@ export const concurrentTrialsSchema = z.strictObject({
 });
 export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
 
-const experimentTrialSchema = z.object({demo:z.boolean().optional(),demoSource:z.string().optional(),
+const experimentTrialSchema = z.object({
+  demo: z.boolean().optional(),
+  demoSource: z.string().optional(),
   scoreVersion: z.number().optional(),
   taskName: z.string().optional(),
   configName: z.string().optional(),

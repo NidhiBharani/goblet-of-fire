@@ -39,7 +39,10 @@ export class ImportsController {
   ) {
     const problems: Problem[] = [];
     const agents = new Map(
-      (await this.db.agent.findMany({ where: { projectId,archivedAt:null } })).map((a) => [a.name, a.id]),
+      (await this.db.agent.findMany({ where: { projectId, archivedAt: null } })).map((a) => [
+        a.name,
+        a.id,
+      ]),
     );
     const parsed: NonNullable<Awaited<ReturnType<typeof readTaskFolder>>>[] = [];
     const groups = folders(files, problems);

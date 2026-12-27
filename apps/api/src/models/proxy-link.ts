@@ -1,5 +1,5 @@
-import {recordActivity} from '../platform/activity.js';
-import {CurrentCaller,type Caller} from '../access/caller.js';
+import { recordActivity } from '../platform/activity.js';
+import { CurrentCaller, type Caller } from '../access/caller.js';
 import {
   BadRequestException,
   Body,
@@ -112,7 +112,10 @@ export class ProxyLinkController {
 
   @Put()
   @Needs('proxy.configure')
-  async save(@CurrentCaller() caller:Caller,@Body({ schema: proxyChange }) change: z.infer<typeof proxyChange>) {
+  async save(
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: proxyChange }) change: z.infer<typeof proxyChange>,
+  ) {
     const link = await controlLink(this.database, this.settings, change);
     if (!link?.key) throw new BadRequestException('Give the key for this proxy address.');
     if (!change.confirmed && (await this.database.trial.count({ where: { state: 'running' } })))
@@ -121,8 +124,17 @@ export class ProxyLinkController {
       address: link.address,
       encryptedKey: seal(link.key, this.settings.secretsKey, 'proxy:' + link.address),
     };
-    await this.database.$transaction(async tx=>{await tx.proxyLink.upsert({ where: { id: 1 }, create: data, update: data });
-    await recordActivity(tx,{accountId:caller.id,action:'setting_changed',targetKind:'settings',targetId:null,targetName:'Proxy link'});});return this.read();
+    await this.database.$transaction(async (tx) => {
+      await tx.proxyLink.upsert({ where: { id: 1 }, create: data, update: data });
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'setting_changed',
+        targetKind: 'settings',
+        targetId: null,
+        targetName: 'Proxy link',
+      });
+    });
+    return this.read();
   }
 
   @Post('test')

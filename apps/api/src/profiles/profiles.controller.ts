@@ -25,7 +25,7 @@ export class ProfilesController {
   @Needs('config.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<ProfileAnswer[]> {
     const items = await this.database.behaviourProfile.findMany({
-      where: { projectId,archivedAt:null },
+      where: { projectId, archivedAt: null },
       include: { versions: newest },
       orderBy: byCreation,
     });

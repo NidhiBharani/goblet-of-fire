@@ -101,6 +101,9 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   const { name, plan } = await readExperiment(engineer, draft);
   plan.execution.spendingCap = { unit: 'usd', amount: 10 };
   expect((await set(8)).body).toMatchObject({ leftUsd: 8, alertAtUsd: 6.4 });
+  expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
+    entries: expect.arrayContaining([expect.objectContaining({ targetName: 'Project budget' })]),
+  });
   expect((await engineer.call('PUT', draft, { name, plan })).status).toBe(409);
   await set(10);
   expect((await engineer.call('PUT', draft, { name, plan })).status).toBe(200);
@@ -178,6 +181,9 @@ test('project values become reset targets, task review starts there and a disabl
   };
   expect((await engineer.call('PUT', url, input)).status).toBe(403);
   expect((await admin.call('PUT', url, input)).body).toMatchObject({ problems: [] });
+  expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
+    entries: expect.arrayContaining([expect.objectContaining({ targetName: 'Project defaults' })]),
+  });
   expect((await admin.call('GET', path() + '/review-policy')).body).toMatchObject({
     startingMode: 'human_only',
   });

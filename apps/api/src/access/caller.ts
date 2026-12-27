@@ -1,8 +1,8 @@
-import {demoId} from '../platform/demo-id.js';
+import { demoId } from '../platform/demo-id.js';
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 
-import { permissionNames,grantsOf, type Grants } from './permissions.js';
+import { permissionNames, grantsOf, type Grants } from './permissions.js';
 
 /** The signed-in person making a request. */
 export interface Caller {
@@ -12,7 +12,8 @@ export interface Caller {
   /** An admin covers the whole platform, every project included. */
   admin: boolean;
   /** Every other role is given in one project. */
-  roles: { projectId: string; role: string }[]; custom?:ReadonlyMap<string,Grants>;
+  roles: { projectId: string; role: string }[];
+  custom?: ReadonlyMap<string, Grants>;
 }
 
 /** What the caller holds wherever they are. */
@@ -22,21 +23,28 @@ export function platformGrants(caller: Caller): Grants {
   }
   return grantsOf(
     caller.roles.map(({ role }) => role),
-    'everywhere',caller.custom,
+    'everywhere',
+    caller.custom,
   );
 }
 
 /** What the caller's roles in one project add to that. */
 export function projectGrants(caller: Caller, projectId: string): Grants {
-  if(projectId===demoId){
- const grants=grantsOf(caller.roles.map(r=>r.role),'their-projects',caller.custom);
- for(const permission of permissionNames)if(!permission.endsWith('.view'))delete grants[permission];
- return grants;
- }
+  if (projectId.toLowerCase() === demoId) {
+    const grants = grantsOf(
+      caller.roles.map((r) => r.role),
+      'their-projects',
+      caller.custom,
+    );
+    for (const permission of permissionNames)
+      if (!permission.endsWith('.view')) delete grants[permission];
+    return grants;
+  }
   const there = caller.roles.filter((role) => role.projectId === projectId);
   return grantsOf(
     there.map(({ role }) => role),
-    'their-projects',caller.custom,
+    'their-projects',
+    caller.custom,
   );
 }
 

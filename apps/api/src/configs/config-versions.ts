@@ -42,7 +42,8 @@ export function describeVersion(version: Version): ConfigSummary {
   const { id, number, config, harnessBuild, modelEntry } = version;
   return {
     versionId: id,
-    configId: config.id,...(config.archivedAt?{archivedAt:config.archivedAt.toISOString()}:{}),
+    configId: config.id,
+    ...(config.archivedAt ? { archivedAt: config.archivedAt.toISOString() } : {}),
     name: config.name,
     number,
     harness: { name: harnessBuild.name, version: harnessBuild.version },

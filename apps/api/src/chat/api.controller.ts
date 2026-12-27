@@ -75,7 +75,16 @@ export class ApiController {
     const key = token
       ? await this.db.apiKey.findUnique({ where: { hash: digest(token), revokedAt: null } })
       : null;
-    const agent = key ? await this.db.agent.findFirst({ where: { id: key.agentId, slug,archivedAt:null,project:{archivedAt:null,demo:false} } }) : null;
+    const agent = key
+      ? await this.db.agent.findFirst({
+          where: {
+            id: key.agentId,
+            slug,
+            archivedAt: null,
+            project: { archivedAt: null, demo: false },
+          },
+        })
+      : null;
     if (!key || !agent) fail(401, 'invalid_key', 'Supply an active key for this agent.');
     return { key, agent };
   }

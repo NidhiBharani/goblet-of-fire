@@ -1,4 +1,4 @@
-import {recordActivity} from '../platform/activity.js';
+import { recordActivity } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Emails } from '../email/emails.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -62,7 +62,8 @@ export async function people(tx: Tx, projectId?: string): Promise<Person[]> {
 }
 
 export async function changeAccess(
-  tx: Tx,accountId:string,
+  tx: Tx,
+  accountId: string,
   id: string,
   change: { admin: boolean } | { deactivate: boolean },
 ) {
@@ -79,7 +80,16 @@ export async function changeAccess(
       code: 'last_admin',
       message: 'The last active admin must keep access.',
     });
-  if('admin' in change?person.admin!==change.admin:change.deactivate)await recordActivity(tx,{accountId,action:'admin' in change?(change.admin?'role_given':'role_removed'):'account_deactivated',targetKind:'account',targetId:id,targetName:person.name,detail:'admin' in change?'Admin':''});
+  if ('admin' in change ? person.admin !== change.admin : change.deactivate)
+    await recordActivity(tx, {
+      accountId,
+      action:
+        'admin' in change ? (change.admin ? 'role_given' : 'role_removed') : 'account_deactivated',
+      targetKind: 'account',
+      targetId: id,
+      targetName: person.name,
+      detail: 'admin' in change ? 'Admin' : '',
+    });
   if ('admin' in change) {
     await tx.account.update({ where: { id }, data: change });
   } else {
@@ -134,11 +144,23 @@ export async function owned(tx: Tx, ownerId: string): Promise<OwnedAnswer> {
   return { items, openReviews: [] };
 }
 
-export async function handOver(tx: Tx,accountId:string, ownerId: string, { toAccountId, items }: HandOver) {
+export async function handOver(
+  tx: Tx,
+  accountId: string,
+  ownerId: string,
+  { toAccountId, items }: HandOver,
+) {
   await lockPeople(tx);
   const receiver = await findPerson(tx, toAccountId);
-  await recordActivity(tx,{accountId,action:'items_transferred',targetKind:'account',targetId:receiver.id,targetName:receiver.name,detail:String(items.length)});
-const held = await owned(tx, ownerId);
+  await recordActivity(tx, {
+    accountId,
+    action: 'items_transferred',
+    targetKind: 'account',
+    targetId: receiver.id,
+    targetName: receiver.name,
+    detail: String(items.length),
+  });
+  const held = await owned(tx, ownerId);
   for (const { kind, id } of items) {
     const item = held.items.find((row) => row.kind === kind && row.id === id);
     if (!item) throw new ConflictException('This account does not own that item.');

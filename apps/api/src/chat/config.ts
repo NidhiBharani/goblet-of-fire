@@ -83,7 +83,7 @@ export class ChatConfigs {
     if (!id && !setup) fail(409, 'no_live_config', 'This agent has no live config.');
     const saved = id
       ? ((await tx.configVersion.findFirst({
-          where: { id, config: { projectId,archivedAt:null } },
+          where: { id, config: { projectId, archivedAt: null } },
           include: { config: true },
         })) ?? missing())
       : null;
@@ -112,7 +112,13 @@ export class ChatConfigs {
             })
           )?.profile?.versions[0]?.id ??
           null);
-if(profileVersionId&&!await tx.behaviourProfileVersion.findFirst({where:{id:profileVersionId,profile:{projectId,archivedAt:null}}}))missing();
+    if (
+      profileVersionId &&
+      !(await tx.behaviourProfileVersion.findFirst({
+        where: { id: profileVersionId, profile: { projectId, archivedAt: null } },
+      }))
+    )
+      missing();
     const build = await tx.harnessBuild.findUniqueOrThrow({ where: { id: input.harnessBuildId } });
     const { model, modelEntryVersionId, pairEntryId } = await configOptions(tx, input);
     return {

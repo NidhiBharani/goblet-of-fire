@@ -11,7 +11,7 @@ import {
   Query,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import {customRoles} from '../platform/roles.js';
+import { customRoles } from '../platform/roles.js';
 import { z } from 'zod';
 import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
@@ -76,12 +76,16 @@ async function recipients(
     },
     orderBy: { name: 'asc' },
   });
-  const custom=await customRoles(tx,people.flatMap(p=>p.roles));return people
+  const custom = await customRoles(
+    tx,
+    people.flatMap((p) => p.roles),
+  );
+  return people
     .filter((p) => !engineersOnly || p.roles.some((r) => r.role === 'engineer'))
     .filter(
       (person) =>
         platformGrants(person)[permission] === 'yes' ||
-        projectGrants({...person,custom}, projectId)[permission] === 'yes',
+        projectGrants({ ...person, custom }, projectId)[permission] === 'yes',
     )
     .map(({ id, name, email }) => ({ id, name, email }));
 }
@@ -118,15 +122,15 @@ export class SharesController {
       if (!to) throw new UnprocessableEntityException('Choose a person who can open this page.');
       const path = '/projects/' + projectId + '/' + pages[input.type].path(input.id);
       const link = new URL(path, this.settings.publicUrl);
-      const queued=await Emails.queue(tx, {
+      const queued = await Emails.queue(tx, {
         kind: 'shared_page',
         projectId,
         senderId: caller.id,
         to: to.email,
         text: `${caller.name} shared a ${input.type} with you.\n${input.message}\n${link.href}`,
       });
- if(!queued.id)throw new UnprocessableEntityException();
- return {id:queued.id};
+      if (!queued.id) throw new UnprocessableEntityException();
+      return { id: queued.id };
     });
   }
 

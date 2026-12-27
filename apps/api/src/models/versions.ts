@@ -1,4 +1,4 @@
-import {Emails,resultsAffected} from '../email/emails.js';
+import { Emails, resultsAffected } from '../email/emails.js';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { familySchema, type Family } from '../capabilities/capabilities.schema.js';
 import { checkedEntry, reference } from '../capabilities/entries.js';
@@ -97,7 +97,21 @@ export async function addVersion(
     },
   });
   await tx.modelEntry.update({ where: { id: model.id }, data: { currentVersionId: row.id } });
-if(last)await resultsAffected(tx,{runs:{some:{OR:[{configVersion:{modelEntryId:model.id}},{trials:{some:{scores:{some:{judgeModelEntryId:model.id}}}}}]}}},'A model used in this experiment has a new version.');
+  if (last)
+    await resultsAffected(
+      tx,
+      {
+        runs: {
+          some: {
+            OR: [
+              { configVersion: { modelEntryId: model.id } },
+              { trials: { some: { scores: { some: { judgeModelEntryId: model.id } } } } },
+            ],
+          },
+        },
+      },
+      'A model used in this experiment has a new version.',
+    );
   return describeVersion(row);
 }
 
@@ -195,7 +209,11 @@ export async function observeRealModel(
     ? 'The proxy link changed from ' + String(previous.realModel) + ' to ' + realModel + '.'
     : 'The proxy link reported ' + realModel + '.';
   await addVersion(tx, model, content, note);
-if(changed)await Emails.admins(tx,{kind:'model_change',text:model.name+' now points to a different model.'});
+  if (changed)
+    await Emails.admins(tx, {
+      kind: 'model_change',
+      text: model.name + ' now points to a different model.',
+    });
   if (changed) await tx.modelEntry.update({ where: { id }, data: { warning: note } });
 }
 

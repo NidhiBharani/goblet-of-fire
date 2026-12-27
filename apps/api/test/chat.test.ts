@@ -200,7 +200,9 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     config: { name: 'Script tools' },
   });
   await live(saved);
-  expect((await admin.call('GET','/api/activity?action=config_made_live')).body).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({action:'config_made_live'})])});
+  expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
+    entries: expect.arrayContaining([expect.objectContaining({ action: 'config_made_live' })]),
+  });
   expect((await admin.call('GET', controls + '/live-config')).body).toMatchObject([
     { state: 'live', changedById: stringValue, createdAt: stringValue },
     { state: 'previous', configVersionId: house },
