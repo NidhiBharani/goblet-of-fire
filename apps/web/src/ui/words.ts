@@ -29,6 +29,20 @@ export function configVersionName({ name, number }: { name: string; number: numb
   return `${name} v${String(number)}`;
 }
 
+/** What a config is made of, in one line: "Hermes Agent 1.1.1 × qwen4-max × memory on". */
+export function composition(harness: string, model: string, memoryMode: string): string {
+  return `${harness} × ${model} × memory ${plainWords(memoryMode)}`;
+}
+
+/** The same of a saved version of a config. */
+export function madeOfVersion(config: {
+  harness: { name: string; version: string };
+  model: string;
+  settings: { memoryMode: string };
+}): string {
+  return composition(harnessBuild(config.harness), config.model, config.settings.memoryMode);
+}
+
 /** A stored value as words inside a sentence: "on_from_seed" is "on from seed". */
 export function plainWords(value: string): string {
   return value.replaceAll('_', ' ');

@@ -1,4 +1,5 @@
 import { networkPolicyNames, type TaskVersionAnswer } from '@goblet/api/task';
+import { inWords } from '../ui/words';
 import { checkTypeNames } from './check-types';
 import type { Editor } from './draft';
 
@@ -7,6 +8,26 @@ export type Part = (typeof parts)[number];
 type Content = TaskVersionAnswer | Editor;
 
 const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' } as const;
+
+const places: Record<string, [all: string, one?: string]> = {
+  sessions: ['Prompt', 'Session'],
+  checks: ['Graders', 'Grader'],
+  criteria: ['Criteria', 'Criterion'],
+  answer: ['Reference solution'],
+  scoring: ['Pass condition'],
+};
+/** The place of a problem as the editor names it: "checks.1.name" is "Grader 2, name". */
+export function placeOf(field: string): string {
+  const [first = '', ...rest] = field.split('.');
+  const words = (key: string) => key.replace(/[A-Z]/g, ' $&').replaceAll('_', ' ').toLowerCase();
+  const [all, one] = places[first] ?? [inWords(words(first))];
+  const numbered = one !== undefined && /^\d+$/.test(rest[0] ?? '');
+  const start = numbered ? `${one} ${String(Number(rest.shift()) + 1)}` : all;
+  return [
+    start,
+    ...rest.map((key) => (/^\d+$/.test(key) ? String(Number(key) + 1) : words(key))),
+  ].join(', ');
+}
 
 function files(items: { path: string; content: string }[]): string[] {
   return items.map((f) => f.path + '\n' + f.content.trimEnd());

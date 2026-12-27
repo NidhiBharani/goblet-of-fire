@@ -36,7 +36,10 @@ const {
 const agent = computed(() => options.value?.agents.find((a) => a.id === props.agentId));
 const address = computed(
   () =>
-    window.location.origin + '/v1/agents/' + encodeURIComponent(agent.value?.slug ?? '') + '/chat',
+    window.location.origin +
+    '/api/v1/agents/' +
+    encodeURIComponent(agent.value?.slug ?? '') +
+    '/chat',
 );
 const {
   data: rows,
@@ -77,7 +80,13 @@ async function restored(notice: string) {
     <div :key="path" :class="manage ? 'columns' : 'column'">
       <div v-if="manage" class="column"><ApiSamples :address="address" :options="options" /></div>
       <div class="column">
-        <ApiAccess v-if="manage" v-model="create" :root="root" :path="path" />
+        <ApiAccess
+          v-if="manage"
+          v-model="create"
+          :root="root"
+          :path="path"
+          :may-detail="holds(session, 'chat.details', projectId)"
+        />
         <ApiLimits :path="path" :manage="manage" />
       </div>
     </div>

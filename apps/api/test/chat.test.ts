@@ -43,7 +43,7 @@ beforeAll(async () => {
   if (!a) throw new Error('Missing sample agent');
   agentId = a.id;
   controls = root + '/agents/' + agentId;
-  api = 'http://' + (await platform.address('api', 3000)) + '/v1/agents/' + a.slug;
+  api = 'http://' + (await platform.address('api', 3000)) + '/api/v1/agents/' + a.slug;
   saved = (await versionsToRun(admin, platform.project, 'Order total', 'Script tools'))
     .configVersionId;
   house = (await versionsToRun(admin, platform.project)).configVersionId;
@@ -268,6 +268,7 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
 });
 
 test('a details key gets steps, usage and files, and chat limits leave trials alone', async () => {
+  expect((await live(saved)).status).toBe(201);
   const app = await issue(true);
   const result = await send(app.key, {
     message: '[canned-model: ' + scriptHarness().manifest.name + '-plant]',
@@ -385,6 +386,7 @@ test('the project budget covers chat and keyed calls including new replies', asy
 });
 
 test('the fifth concurrent chat is refused until a place opens', async () => {
+  expect((await live(saved)).status).toBe(201);
   const paths = await Promise.all(Array.from({ length: 4 }, () => start({})));
   expect(await admin.call('POST', root + '/chats', { agentId })).toMatchObject({
     status: 503,
@@ -430,6 +432,7 @@ async function duringReply(chatId?: string) {
 }
 
 test('revoking a key during a reply keeps its spend and refuses the next call', async () => {
+  expect((await live(saved)).status).toBe(201);
   const app = await issue(false);
   const before = await spend();
   const reply = send(app.key, { message: slow });

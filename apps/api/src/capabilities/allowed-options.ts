@@ -143,9 +143,9 @@ export function refusals(options: Options, settings: Record<string, unknown>): R
     }
     if (typeof value === 'number') {
       if (min !== null && value < min)
-        refuse('Below the minimum.', 'Use at least ' + String(min) + '.');
+        refuse('Below the minimum.', 'Use at least ' + min.toLocaleString('en') + '.');
       if (max !== null && value > max)
-        refuse('Above the maximum.', 'Use at most ' + String(max) + '.');
+        refuse('Above the maximum.', 'Use at most ' + max.toLocaleString('en') + '.');
     }
   }
   return refused;

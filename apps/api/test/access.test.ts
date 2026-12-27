@@ -1,4 +1,3 @@
-import { METHODS } from 'node:http';
 import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -171,6 +170,11 @@ const routes: Record<string, Access> = {
     missingTarget: true,
     refusedWith: 404,
   },
+  'POST /api/projects/:projectId/reviews/:reviewId/links': {
+    permission: 'task.review',
+    missingTarget: true,
+    refusedWith: 404,
+  },
   'POST /api/projects/:projectId/reviews/:reviewId/findings': {
     permission: 'task.review',
     missingTarget: true,
@@ -198,11 +202,13 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/reviews/:reviewId/findings/:findingId/apply': {
     permission: 'task.edit',
+    also: 'answer.view',
     missingTarget: true,
     refusedWith: 404,
   },
   'POST /api/projects/:projectId/reviews/:reviewId/answers/:check/apply': {
     permission: 'task.edit',
+    also: 'answer.view',
     missingTarget: true,
     refusedWith: 404,
   },
@@ -305,8 +311,8 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject((p) => 'configs/' + p.configId + '/versions'),
   },
-  'POST /v1/agents/:agentSlug/chat': 'key',
-  'GET /v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
+  'POST /api/v1/agents/:agentSlug/chat': 'key',
+  'GET /api/v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
     permission: 'chat.use',
     at: inProject(() => `chat-options`),
@@ -775,11 +781,13 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
+    also: 'answer.view',
     at: inProject((p) => `tasks/${p.taskId}/draft`),
     body: (p) => ({ fromVersionId: p.taskVersionId }),
   },
   'GET /api/projects/:projectId/tasks/:taskId/draft': {
     permission: 'task.edit',
+    also: 'answer.view',
     at: inProject((p) => `tasks/${p.taskId}/draft`),
   },
   'PUT /api/projects/:projectId/tasks/:taskId/draft': {
@@ -1416,15 +1424,13 @@ test('a second engineer holds the same in the same project, as another person', 
 });
 
 test('every route is listed with its row of the sheet', () => {
-  // Nest mounts the prefix exclusion for every verb. It is middleware, with no controller.
-  const excluded = METHODS.map((method) => method + ' /v1/*path');
-  expect(routesOf(app).sort()).toEqual([...Object.keys(routes), ...excluded].sort());
+  expect(routesOf(app).sort()).toEqual(Object.keys(routes).sort());
 });
 
 test('the v1 prefix grants no API access to an unknown path', async () => {
   for (const who of [new Visitor(origin), admin, ...visitors.values()]) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
-      expect((await who.call(method, '/v1/unmatched')).status).toBe(404);
+      expect((await who.call(method, '/api/v1/unmatched')).status).toBe(404);
   }
 });
 
@@ -1773,6 +1779,57 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   ).toBe(409);
 });
 const anyStringValue: unknown = expect.any(String);
+
+test('losing answer.view closes both ways to copy and read a task draft', async () => {
+  const { id, taskId, taskVersionId } = engineersProject;
+  const base = '/api/projects/' + id;
+  const person = base + '/people/' + (await sessionOf(secondEngineer)).account.id;
+  const direct = base + '/tasks/' + taskId + '/draft';
+  const drafts = base + '/drafts';
+  const from = { fromVersionId: taskVersionId };
+  const role = z.object({ id: z.guid() }).parse(
+    (
+      await admin.call('POST', '/api/roles', {
+        name: 'Task metadata editor',
+        grants: {
+          'task.edit': 'yes',
+          'task.view': 'yes',
+          'answer.view': 'own',
+          'experiment.view': 'yes',
+        },
+      })
+    ).body,
+  );
+  const assign = async (name: string) => {
+    expect((await admin.call('PUT', person, { roles: [name] })).status).toBe(204);
+  };
+  try {
+    await assign('author');
+    const saved = await secondEngineer.call('POST', direct, from);
+    expect(saved.status).toBe(201);
+    const draft = z.object({ id: z.guid() }).parse(saved.body);
+    await assign(role.id);
+    const denied = { status: 403, body: { permission: 'answer.view' } };
+    const version = await secondEngineer.call('GET', base + '/task-versions/' + taskVersionId);
+    expect(version.body).toMatchObject({ answersHidden: true });
+    expect(version.body).not.toHaveProperty('answer');
+    const trial = await secondEngineer.call('GET', base + '/trials/' + engineersProject.trialId);
+    expect(trial.status).toBe(200);
+    expect(trial.body).not.toHaveProperty('grading.answer');
+    expect(await secondEngineer.call('GET', direct)).toMatchObject(denied);
+    expect(await secondEngineer.call('GET', drafts + '/' + draft.id)).toMatchObject(denied);
+    expect((await secondEngineer.call('GET', drafts)).body).toEqual([]);
+    expect(await secondEngineer.call('POST', direct, from)).toMatchObject(denied);
+    expect(await secondEngineer.call('POST', drafts, { ...from, kind: 'task' })).toMatchObject(
+      denied,
+    );
+  } finally {
+    await assign('author');
+    await secondEngineer.call('DELETE', direct);
+    await assign('engineer');
+    await admin.call('DELETE', '/api/roles/' + role.id);
+  }
+});
 
 test('a custom role grants every permitted row, including only own and never self-review', async () => {
   const project = engineersProject.id;

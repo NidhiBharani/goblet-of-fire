@@ -52,12 +52,15 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
-  await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off/);
+  await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off\. .*\. \d/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });
   await expect(graders).toContainText('all graders must pass');
   await expect(graders).toContainText('Score 100');
   await expect(graders).not.toContainText('Reference solution');
+  await expect(page.getByRole('region', { name: 'Changed files' })).toContainText(
+    'planted.txt Created',
+  );
   const rows = rowsOf(page);
   const kinds = [
     'Session 1 started',
@@ -82,8 +85,11 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   // What is folded stays in the page, for the browser's own search.
   const end = rows.nth(1).getByText('</cwd>');
   await expect(end).toBeHidden();
+  const ellipsis = rows.nth(1).getByText('…', { exact: true });
+  await expect(ellipsis).toBeVisible();
   await rows.nth(1).getByRole('button', { name: 'Show all' }).click();
   await expect(end).toBeVisible();
+  await expect(ellipsis).toHaveCount(0);
   await rows.nth(1).getByRole('button', { name: 'Show less' }).click();
   await expect(end).toBeHidden();
   await expect(rows.nth(3)).toContainText('Write planted.txt in the workspace, and a memory.');
@@ -130,7 +136,7 @@ test('a trial shows what its model calls add up to', async ({ page }) => {
   const calls = page.getByRole('region', { name: 'Model calls' });
   await expect(calls.getByRole('row')).toHaveText([
     /^\s*Calls\s*Tokens in\s*Tokens out\s*Cost\s*$/,
-    /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.300\s*$/,
+    /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.30\s*$/,
   ]);
   await expect(page.locator('.page-head')).toContainText('2,130 tokens, $0.30');
 });
@@ -231,8 +237,12 @@ function isExamples(content: unknown): content is { valid: Record<string, unknow
 }
 
 /** An answer of the API with a trial, as far as it is changed here. */
-function hasAttempts(answer: unknown): answer is { attempts: { trace: unknown[] }[] } {
-  return typeof answer === 'object' && answer !== null && 'attempts' in answer;
+function hasAttempts(
+  answer: unknown,
+): answer is { attempts: { trace: unknown[] }[]; grading: object } {
+  return (
+    typeof answer === 'object' && answer !== null && 'attempts' in answer && 'grading' in answer
+  );
 }
 
 test('a settings mismatch names the differing setting beside the trial result', async ({
@@ -248,14 +258,18 @@ test('a settings mismatch names the differing setting beside the trial result', 
     const last = trial.attempts.at(-1);
     if (!last) throw new Error('The trial has no attempt');
     const result = 'not_scored_settings_mismatch';
-    Object.assign(last, {
-      state: 'fault',
-      ending: result,
-      reason: 'The recorded maxOutputTokens differs from the config.',
-    });
+    const reason = 'The recorded maxOutputTokens differs from the config.';
+    Object.assign(last, { state: 'fault', ending: result, reason });
     await route.fulfill({
       response,
-      json: { ...trial, state: 'fault', result, checkResults: [], grade: undefined },
+      json: {
+        ...trial,
+        state: 'fault',
+        result,
+        checkResults: [],
+        grade: undefined,
+        grading: { ...trial.grading, checks: [], fault: reason, reason },
+      },
     });
   });
   await page.reload();
@@ -362,8 +376,8 @@ test('a stopped trial shows before and after, with sizes alone for binary conten
   await expect(page.getByText('1 minute', { exact: true })).toBeVisible();
   await waitForEnd(page, 'Failed: out of steps, tokens or time');
   const files = page.getByRole('region', { name: 'Changed files' });
-  await expect(files).toContainText(/folder\/new\.txt\s*Created/);
-  await expect(files).toContainText(/removed\.txt\s*Deleted/);
+  await expect(files).toContainText(/folder\/new\.txt Created/);
+  await expect(files).toContainText(/removed\.txt Deleted/);
   await expect(files).toContainText(/binary\.dat.*Not text, 1 byte, before 10 bytes/s);
   await expect(files).not.toContainText('plain text');
   const changed = files.locator('details').filter({ hasText: 'changed.txt' });

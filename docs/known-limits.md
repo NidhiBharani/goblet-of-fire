@@ -1,6 +1,6 @@
 # Known limits
 
-This inventory covers the code integrated through `0cbe128` on build/v1. It distinguishes code present from behaviour observed. The development check excludes tests, so the examples and browser journeys still need a running-platform walk.
+The observations below use real harnesses with the canned model. Scripted replies can verify the workflow but cannot measure model quality.
 
 ## What can be inferred
 
@@ -20,12 +20,12 @@ This inventory covers the code integrated through `0cbe128` on build/v1. It dist
 
 ## Coverage gaps against the [feature list](prd/features.md)
 
-- **HAR-05/06, PLT-01** — Install restores an existing release. A new release needs a folder update and image build. This checkout has no generated kit results. New config selection requires installed releases with passing records. The [setup guide](../README.md#set-up) includes that preparation.
+- **HAR-05/06, PLT-01** — Install restores an existing release. A new release needs a folder update and image build. The shipped harness folders include kit results. Run the adapter kit again when changing an adapter or release. New config selection requires installed releases with passing records. The [setup guide](../README.md#set-up) includes that preparation.
 - **TSK-04, GRD-06** — Shipped versions carry “came with the platform” and their review mode. They have no fabricated reviewer approval. The initial calibration set has no human labels supplied. Plans needing a judge require an eligible one.
-- **INS-05/06, TSK-06, GRD-07, REP-04/07 and diagnosis suggestions** — Backend support for changed files, side-by-side trials, low-signal tasks, additional calibration replies, dashboard figures, decisions and history-based suggestions has landed. The corresponding insight screens are outside this snapshot. Older omitted file bodies cannot recover their sizes or reasons.
-- **ACC-07/08/09, PLT-09/10** — The API supports custom roles, personal notification choices, the activity log, archive and deletion, and Setup probes for workers and storage. The corresponding expanded screens are outside this snapshot.
-- **PLT-06** — No recorded demo experiment is available. The sample tasks and canned scripts do not supply a finished experiment.
-- **PLT-04/05/07** — The full no-key gate, language split tests and live walkthroughs of all four guides await the testing phase. Source review cannot establish their runtime results.
+- **INS-05/06** — File comparisons can show only the evidence retained for a trial. Older omitted file bodies cannot recover their sizes or reasons.
+- **PLT-10** — Archive hides an item and keeps its history. Delete can be refused even before a trial runs. A draft experiment can depend on a config and a published task set can depend on a task.
+- **PLT-06** — Setup installs a [recorded demo](../apps/api/demo/recording.json). It replays a finished comparison with scripted replies. Its verdict describes the recording only. The demo is read-only and does not contribute to project spend.
+- **PLT-04/05/07** — On `589fa8f` the setup and imported arithmetic trials both passed with House config. Model registration used the canned catalogue. The [adapter kit](../python/adapter_kit) passed all 125 selected cases for the README exercise, including the language split checks. Both copied Hermes releases passed 22 of 22 adapter cases. These checks cover a subset of the no-key suite.
 - **Explicit exclusions** — No single sign-on or second factor (ACC-10), planned early stopping (RUN-10), automatic release gate (REP-05), production monitoring (REP-06) or multi-machine execution (PLT-08). The dispatcher assumes one orchestrator. Running trials can finish after a spending pause. See [cost and missing usage](cost-estimate.md).
 
 ## What remains unverified with real models

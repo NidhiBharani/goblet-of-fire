@@ -148,7 +148,7 @@ async function approve(page: Page) {
     await expect(choice).toHaveAttribute('aria-pressed', 'true');
   }
 }
-test('reviewer decides each item, carries earlier answers, declines and sees withdrawal', async ({
+test('a Reviewer decides each item, carries answers into a revision and declines it', async ({
   page,
   browser,
 }) => {
@@ -207,6 +207,21 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await page.getByLabel('Reason for declining').fill('Away');
     await button(page, 'Confirm decline').click();
     await expect(page.getByText(/Declined\. Away/)).toBeVisible();
+  } finally {
+    await admin.close();
+  }
+});
+
+test('a Reviewer requests two changes and the Author replies and submits the revision', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300000);
+  const admin = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
+  try {
+    await signIn(page, 'reviewer');
+    const { send, create } = await setup(admin);
+    const human = await send(await create('REVIEW-HUMAN', 'human_only'), '');
     await page.goto(human.url);
     await expect(page.getByText(/Submitted by .+ Review mode: human only\./)).toBeVisible();
 
@@ -271,6 +286,20 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
       'Check the total in USD',
     );
     await expect(admin.getByText(/Review mode: human only\./)).toBeVisible();
+  } finally {
+    await admin.close();
+  }
+});
+
+test('a Reviewer links missing rubric evidence and sees the Author withdraw the review', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300000);
+  const admin = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
+  try {
+    await signIn(page, 'reviewer');
+    const { send, create, base } = await setup(admin);
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
       'judge-total',
@@ -325,11 +354,9 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
   }
 });
 
-test('admin author selects policy, retries AI and either revises a draft or records a dismissal on results', async ({
-  page,
-}) => {
+test('an admin saves the starting review mode and incomplete review policy', async ({ page }) => {
   test.setTimeout(240000);
-  const { send, create, base } = await setup(page);
+  const { base } = await setup(page);
   await page.goto(base + '/settings');
   const card = page.getByRole('region', { name: 'Review', exact: true });
   const mode = card.getByRole('combobox', { name: 'Starting mode', exact: true });
@@ -353,11 +380,26 @@ test('admin author selects policy, retries AI and either revises a draft or reco
       data: { startingMode: prior, incompleteReview: incomplete },
     });
   }
+});
+
+test('an Author retries a failed AI review', async ({ page }) => {
+  test.setTimeout(240000);
+  const { send, create } = await setup(page);
   const failed = await send(await create('REVIEW-RETRY', 'ai_only'), 'review-retry');
   await page.goto(failed.url);
   await expect(page.getByText(/did not answer in the form a review needs/)).toBeVisible();
+  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click();
+  await expect(page.getByRole('row', { name: /REVIEW-RETRY/ })).toContainText('AI review failed');
+  await page.goBack();
   await button(page, 'Retry AI review').click();
   await expect(page.getByText(/Version 1 accepted, checked by AI/)).toBeVisible();
+});
+
+test('an Author applies an AI suggestion to a private draft and submits version 2', async ({
+  page,
+}) => {
+  test.setTimeout(240000);
+  const { send, create } = await setup(page);
   const fix = await send(await create('REVIEW-APPLY', 'ai_only'), 'review-problem');
   await page.goto(fix.url);
   await expect(page.getByText('1 issue found', { exact: true })).toBeVisible();
@@ -384,6 +426,11 @@ test('admin author selects policy, retries AI and either revises a draft or reco
     { timeout: 90000 },
   );
   await expect(page.getByText(/Review mode: AI only\./)).toBeVisible();
+});
+
+test('an Author fixes an unlinked grader manually and submits version 2', async ({ page }) => {
+  test.setTimeout(240000);
+  const { send, create } = await setup(page);
   const manual = await send(await create('REVIEW-MANUAL', 'ai_only'), 'review-clear');
   await page.goto(manual.url);
   await expect(page.getByText('Unlinked grader')).toBeVisible();
@@ -397,6 +444,11 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await expect(page.getByText(/Version 2 accepted, checked by AI/)).toBeVisible({
     timeout: 90000,
   });
+});
+
+test('a dismissed AI issue keeps its reason on the task and trial', async ({ page }) => {
+  test.setTimeout(240000);
+  const { send, create, base } = await setup(page);
   const dismiss = await send(await create('REVIEW-DISMISS', 'ai_only'), 'review-problem');
   await page.goto(dismiss.url);
   await button(page, 'Dismiss issue').click();
