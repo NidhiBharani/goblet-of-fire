@@ -39,6 +39,46 @@ export const router = createRouter({
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
+      path: '/account',
+      component: () => import('./access/AccountPage.vue'),
+    },
+    {
+      path: '/projects/:projectId/people',
+      component: () => import('./people/PeoplePage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'user.view' } },
+    },
+    {
+      path: '/sign-up',
+      component: () => import('./access/RequestPage.vue'),
+      props: { kind: 'signup' },
+      meta: { opensTo: 'signed-out', bare: true },
+    },
+    {
+      path: '/forgot-password',
+      component: () => import('./access/RequestPage.vue'),
+      props: { kind: 'forgot' },
+      meta: { opensTo: 'signed-out', bare: true },
+    },
+    {
+      path: '/confirm-email/:token',
+      component: () => import('./access/RequestPage.vue'),
+      props: ({ params }) => ({ ...params, kind: 'confirm' }),
+      meta: { opensTo: 'signed-out', bare: true },
+    },
+    {
+      path: '/reset-password/:token',
+      component: () => import('./access/SetPasswordPage.vue'),
+      props: ({ params }) => ({ ...params, reset: true }),
+      meta: { opensTo: 'signed-out', bare: true },
+    },
+    {
+      path: '/invitation/:token',
+      component: () => import('./access/SetPasswordPage.vue'),
+      props: ({ params }) => ({ ...params, invited: true }),
+      meta: { opensTo: 'signed-out', bare: true },
+    },
+    {
       path: '/start/:token',
       component: () => import('./access/SetPasswordPage.vue'),
       props: true,
@@ -187,7 +227,10 @@ router.beforeEach(async (to) => {
     const session = await readSession();
     if (opensTo === 'no-role' || to.name === 'home') return homeOf(session);
     if (opensTo && !holds(session, opensTo.permission, projectIn(to))) {
-      return { name: 'permission-required' };
+      return {
+        name: 'permission-required',
+        query: { permission: opensTo.permission, projectId: projectIn(to) },
+      };
     }
     return true;
   } catch (error) {

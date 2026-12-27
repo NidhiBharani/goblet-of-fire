@@ -19,8 +19,8 @@ const nothing = z.undefined();
 const sessionQuery = queryOptions({
   queryKey: ['session'],
   queryFn: () => callApi('GET', '/session', { answer: sessionSchema }),
-  // It changes only when someone signs in or out here, or when the API refuses a call.
-  staleTime: Infinity,
+  // An admin may have changed access since the last navigation.
+  staleTime: 0,
   gcTime: Infinity,
   retry: false,
   networkMode: 'always',
@@ -33,7 +33,7 @@ export function readSession(): Promise<SessionAnswer> {
 
 /** The signed-in person, for a screen that is already open. */
 export function useSession(): Ref<SessionAnswer | undefined> {
-  return useQuery(sessionQuery).data;
+  return useQuery({ ...sessionQuery, staleTime: Infinity }).data;
 }
 
 /**
