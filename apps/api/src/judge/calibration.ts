@@ -10,7 +10,7 @@ import type { Settings } from '../settings.js';
 import { postForLong } from '../orchestrator/internal-call.js';
 import { sameRealModel } from '../models/versions.js';
 import { judgeChoice } from './judge-choice.js';
-import { labelSchema } from './judge.schema.js';
+import { replyEvidence, humanMarks } from './judge.schema.js';
 import { mark } from './mark.js';
 import { replies } from './replies.js';
 
@@ -23,7 +23,31 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
     db.judgeCalibration.update({ where: { id }, data: { state: 'failed', error } });
   const judge = await judgeChoice(db, job.modelEntryId);
   if (!judge) return fail('Choose an approved judge.');
-  const labels = z.array(z.object({ number: z.number(), labels: labelSchema })).parse(job.labels);
+  const labels = z.array(z.object({ number: z.number(), labels: humanMarks })).parse(job.labels);
+  const extra = await db.addedReply.findMany({
+    where: { number: { in: labels.map((l) => l.number) }, state: 'labelled' },
+    orderBy: { number: 'asc' },
+  });
+  const entries = [
+    ...replies.map((entry) => ({
+      ...entry,
+      files: [],
+      content: {
+        sessions: [{ prompt: entry.question }],
+        startingFiles: [],
+        reasoning: '',
+        answer: { finalAnswer: null, files: [], removedFiles: [], goodReplies: [], badReplies: [] },
+        criteria: entry.criteria,
+        passMark: 80,
+      },
+    })),
+    ...extra.map(({ number, knownBad, evidence }) => ({
+      number,
+      knownBad,
+      ...replyEvidence.parse(evidence),
+    })),
+  ];
+  if (entries.length !== labels.length) return fail('A labelled reply is missing.');
   const marks = z
     .array(
       z.object({
@@ -34,21 +58,15 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
     .parse(job.marks);
   let realModel = job.realModel;
   await db.judgeCalibration.update({ where: { id }, data: { state: 'running' } });
-  for (const entry of replies.slice(marks.length)) {
+  for (const entry of entries.slice(marks.length)) {
     const { rubric, realModel: actual } = await mark(
       db,
       settings,
       judge,
       { projectId: null, purpose: 'calibration', workId: id },
-      {
-        sessions: [{ prompt: entry.question }],
-        startingFiles: [],
-        reasoning: '',
-        answer: { finalAnswer: null, files: [], removedFiles: [], goodReplies: [], badReplies: [] },
-        criteria: entry.criteria,
-        passMark: 80,
-      },
+      entry.content,
       entry.reply,
+      entry.files,
     );
     if (!rubric || !actual) return fail('The judge gave no usable marks.');
     if (realModel && !sameRealModel(realModel, actual))
@@ -61,7 +79,7 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
     });
   }
   const request: JudgeAgreementRequest = {
-    replies: replies.map(({ number, knownBad }) => {
+    replies: entries.map(({ number, knownBad }) => {
       const human = labels.find((l) => l.number === number);
       const result = marks.find((m) => m.number === number)?.rubric;
       if (!result || !human) throw new Error('Missing marks.');

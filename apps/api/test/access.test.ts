@@ -512,6 +512,24 @@ const routes: Record<string, Access> = {
   'POST /api/harness-builds/:id/install': { permission: 'adapter.manage', refusedWith: 404 },
   'POST /api/harness-builds/:id/remove': { permission: 'adapter.manage', refusedWith: 404 },
   'GET /api/adapters': { permission: 'adapter.view' },
+  'GET /api/calibration-replies/candidates': { permission: 'model.assign' },
+  'GET /api/calibration-replies/replies': { permission: 'model.assign' },
+  'POST /api/calibration-replies/replies': {
+    permission: 'model.assign',
+    body: (p) => ({ trialId: p.trialId, knownBad: false }),
+    refusedWith: 404,
+  },
+  'PUT /api/calibration-replies/replies/:id/marks': {
+    permission: 'model.assign',
+    at: (p) => '/api/calibration-replies/replies/' + p.trialId + '/marks',
+    body: () => [{ id: '1', met: true, note: 'Read' }],
+    refusedWith: 404,
+  },
+  'POST /api/calibration-replies/replies/:id/finish': {
+    permission: 'model.assign',
+    at: (p) => '/api/calibration-replies/replies/' + p.trialId + '/finish',
+    refusedWith: 404,
+  },
   'GET /api/calibration-replies': { permission: 'model.assign' },
   'PUT /api/calibration-replies/:number/labels': {
     permission: 'model.assign',

@@ -505,6 +505,60 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('POST', versions + '/1/official')).status).toBe(201);
   expect((await admin.call('GET', address + '/results')).body).toEqual(worked);
   await checkCoverage(1, worked);
+  expect(
+    (
+      await admin.call(
+        'PUT',
+        collection + '/1/labels',
+        labels.map((m) => ({ ...m, met: true })),
+      )
+    ).status,
+  ).toBe(409);
+  const candidates = z
+    .array(z.looseObject({ trialId: z.string() }))
+    .parse((await admin.call('GET', collection + '/candidates')).body);
+  const candidate = candidates.find((r) => r.trialId === trial.id);
+  expect(candidate).toMatchObject({ hidden: true });
+  expect(candidate).not.toHaveProperty('judge');
+  expect(candidate).not.toHaveProperty('configVersionId');
+  const added = collection + '/replies';
+  const add = async (trialId: string) =>
+    z
+      .looseObject({ id: z.string(), hidden: z.literal(true), state: z.literal('marking') })
+      .parse((await admin.call('POST', added, { trialId, knownBad: false })).body);
+  const reply = await add(trial.id);
+  expect(reply).not.toHaveProperty('judge');
+  const item = added + '/' + reply.id;
+  expect((await admin.call('POST', item + '/finish')).status).toBe(409);
+  const human = [{ id: 'sum', met: true, note: 'Correct total' }];
+  expect((await admin.call('PUT', item + '/marks', human)).status).toBe(200);
+  const resumed = (await admin.call('GET', added)).body;
+  expect(resumed).toMatchObject([{ marks: human, hidden: true }]);
+  expect(resumed).not.toHaveProperty('0.judge');
+  expect(resumed).not.toHaveProperty('0.configVersionId');
+  expect((await admin.call('POST', item + '/finish')).body).toMatchObject({
+    state: 'labelled',
+    hidden: false,
+    configVersionId: trial.config.versionId,
+    judge: { marks: [{ met: true }] },
+  });
+  const another = candidates.find((r) => r.trialId !== trial.id);
+  if (!another) throw new Error('No experiment reply');
+  await add(another.trialId);
+  expect((await admin.call('POST', path + '/calibrations/estimate')).body).toMatchObject({
+    calls: 31,
+  });
+  expect((await admin.call('POST', path + '/calibrations')).status).toBe(201);
+  await waitFor(
+    path,
+    (v) =>
+      z
+        .object({
+          calibrations: z.array(z.object({ completed: z.number(), figures: z.unknown() })),
+        })
+        .safeParse(v)
+        .data?.calibrations.some((c) => c.completed === 31 && !!c.figures) ?? false,
+  );
   await admin.call('POST', task + '/draft', { fromVersionId: question });
   await admin.call('PUT', task + '/draft', {
     ...content,
