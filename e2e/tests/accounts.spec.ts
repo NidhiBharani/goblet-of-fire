@@ -78,6 +78,8 @@ test('confirmed sign-up waits for approval, then changes personal details and re
   await expect(page.getByRole('status')).toContainText('Check your email');
   const path = await mailPath(email, 'Email confirmation', 'confirm-email');
   await page.goto(path);
+  await page.getByLabel('Password').fill(original);
+  await button(page, 'Confirm email').click();
   await expect(heading(page, 'Access pending')).toBeVisible();
   await expect(page.getByText(/Awaiting approval since/)).toBeVisible();
   await expect(page.getByText(/Admins notified/)).toContainText('Mara');
@@ -345,12 +347,15 @@ test('an admin edits roles and hands an experiment over before deactivation', as
 
 test('an admin can decline a pending request', async ({ page }) => {
   const email = 'declined@test.example';
+  const original = password();
   await page.goto('/sign-up');
   await page.getByLabel('Name').fill('Lee');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password());
+  await page.getByLabel('Password').fill(original);
   await button(page, 'Create account').click();
   await page.goto(await mailPath(email, 'Email confirmation', 'confirm-email'));
+  await page.getByLabel('Password').fill(original);
+  await button(page, 'Confirm email').click();
   await button(page, 'Sign out').click();
   await expect(heading(page, 'Sign in')).toBeVisible();
   await openPeople(page);

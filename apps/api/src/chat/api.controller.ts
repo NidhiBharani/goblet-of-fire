@@ -14,7 +14,7 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
-import type { Response, Request } from 'express';
+import type { NextFunction, Response, Request } from 'express';
 import { z } from 'zod';
 import { NeedsNoSignIn } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -34,6 +34,16 @@ const call = z.strictObject({
     .regex(/^[a-z0-9-]+@[1-9]\d{0,8}$/)
     .optional(),
 });
+
+export function chatBodyError(error: unknown, _req: Request, res: Response, next: NextFunction) {
+  const parsed = z.object({ type: z.string() }).safeParse(error);
+  if (parsed.success && parsed.data.type === 'entity.parse.failed')
+    res.status(400).json({ error: { code: 'invalid_json', message: 'Send valid JSON.' } });
+  else if (parsed.success && parsed.data.type === 'entity.too.large')
+    res.status(413).json({ error: { code: 'body_too_large', message: 'Request body too large.' } });
+  else next(error);
+}
+
 @Catch(HttpException)
 export class ChatErrors implements ExceptionFilter {
   catch(error: HttpException, host: ArgumentsHost) {
