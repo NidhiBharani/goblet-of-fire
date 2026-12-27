@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { configParts, differencesBetween } from '../configs/config-difference.js';
+import { configParts, differencesBetween, findingFor } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { Plan } from './plan.js';
 import { reviewSettings, settingsReviewSchema, type PlannableTask } from './settings.js';
@@ -75,12 +75,7 @@ function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedCom
     const version = byId.get(configVersionId);
     if (!version) return [];
     const differences = differencesBetween(baseline, version);
-    const finding =
-      differences.length === 0
-        ? 'matches'
-        : differences.length === 1
-          ? 'one difference'
-          : 'several differences';
+    const finding = findingFor(differences);
     return [{ configVersionId, finding, differences }];
   });
 }

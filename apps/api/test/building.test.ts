@@ -386,3 +386,46 @@ test('a config change needs a reason and records its author and starting version
     ).status,
   ).toBe(404);
 });
+test('the difference check counts a profile version once and warns about several changes', async () => {
+  const profiles = sample + '/profiles';
+  const original = saved.parse(
+    await make(profiles, { name: 'Support', instructions: 'Assist', reason }),
+  );
+  const latest = saved.parse(
+    await make(profiles + '/' + original.id + '/versions', { instructions: 'Advise', reason }),
+  );
+  const profile = (profileVersionId: string) => ({ mode: 'named', profileVersionId });
+  const create = async (name: string, versionId: string, stepBudget = 30) =>
+    config.parse(
+      await make(sample + '/configs', {
+        name,
+        ...(await parts()),
+        reason,
+        settings: { profiles: profile(versionId), stepBudget },
+      }),
+    );
+  const from = await create('Before', original.versionId);
+  const after = await create('After', latest.versionId);
+  const several = await create('Two changes', latest.versionId, 15);
+  const path = sample + '/config-differences?from=' + from.versionId + '&to=';
+  expect(await read(path + from.versionId)).toMatchObject({ finding: 'matches', differences: [] });
+  const changed = {
+    part: 'profiles',
+    name: 'Behaviour profile',
+    from: profile(original.versionId),
+    to: profile(latest.versionId),
+    forced: null,
+  };
+  expect(await read(path + after.versionId)).toMatchObject({
+    finding: 'one difference',
+    differences: [changed],
+  });
+  expect(await read(path + several.versionId)).toMatchObject({
+    finding: 'several differences',
+    warning: expect.stringMatching(/cannot be isolated/),
+    differences: [
+      { part: 'stepBudget', name: 'Step budget', from: 30, to: 15, forced: null },
+      changed,
+    ],
+  });
+});

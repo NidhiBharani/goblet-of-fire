@@ -1,6 +1,8 @@
+import { compareConfigs } from './config-difference.js';
 import { saveConfigChanges } from './save-config-changes.js';
 import {
   Body,
+  Query,
   BadRequestException,
   Post,
   Controller,
@@ -117,6 +119,18 @@ export class ConfigsController {
       : [];
     if (!version) throw new NotFoundException('This project has no such config.');
     return version;
+  }
+
+  @Get('config-differences')
+  @Needs('config.view', projectInAddress)
+  async compare(
+    @Param('projectId') projectId: string,
+    @Query('from') from: unknown,
+    @Query('to') to: unknown,
+  ) {
+    if (!isId(from) || !isId(to)) throw new BadRequestException('Choose two config versions.');
+    const [one, other] = await Promise.all([this.read(projectId, from), this.read(projectId, to)]);
+    return compareConfigs(one, other);
   }
 
   @Get('config-versions')
