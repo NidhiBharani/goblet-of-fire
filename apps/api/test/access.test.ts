@@ -624,6 +624,42 @@ const routes: Record<string, Access> = {
     at: inProject(() => 'trials'),
     body: ({ configVersionId, taskVersionId }) => ({ configVersionId, taskVersionId }),
   },
+  'PUT /api/projects/:projectId/trials/:trialId/category': {
+    permission: 'trial.label',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/category'),
+    body: () => ({ category: 'loop' }),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/trials/:trialId/diagnoses': {
+    permission: 'trial.label',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/diagnoses'),
+    body: () => ({ cause: 'model', note: 'Evidence' }),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/failures': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/failures'),
+  },
+  'POST /api/projects/:projectId/trials/:trialId/cross-checks/estimate': {
+    permission: 'experiment.run',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks/estimate'),
+    body: ({ configVersionId }) => ({ configVersionIds: [configVersionId] }),
+    refusedWith: 409,
+  },
+  'POST /api/projects/:projectId/trials/:trialId/cross-checks': {
+    permission: 'experiment.run',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks'),
+    body: ({ configVersionId }) => ({
+      configVersionIds: [configVersionId],
+      hypothesis: 'Try again',
+    }),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/trials/:trialId/cross-checks/:crossCheckId': {
+    permission: 'experiment.view',
+    at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks/' + trialId),
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/trials/:trialId': {
     permission: 'experiment.view',
     at: inProject(({ trialId }) => `trials/${trialId}`),

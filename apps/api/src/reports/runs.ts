@@ -109,7 +109,7 @@ export async function listRuns(
   const scores = await db.scoreVersion.findMany({
     where: {
       experimentId: { in: rows.map((r) => r.experimentId) },
-      number: 1,
+      OR: [{ number: 1 }, { official: true }],
     },
     select: {
       id: true,
@@ -153,13 +153,14 @@ export async function listRuns(
     const configVersion = configs.find((c) => c.versionId === r.configVersionId);
     if (!configVersion) throw new NotFoundException();
     const plan = planSchema.parse(e.plan);
-    const original = scores.find((s) => s.experimentId === e.id && s.number === 1);
+
     const scoring = official?.get(e.id);
     const number = scoring?.number ?? 1;
-    const results = scoring?.results ?? e.results;
+    const selected = scores.find((s) => s.experimentId === e.id && s.number === number);
+    const results = scoring?.recorded ?? e.results;
     const ended = endedStates.includes(e.state);
     if (ended && !loaded.has(e.id)) {
-      await readTrials(db, e.id, number, undefined, trials);
+      await readTrials(db, e.id, number, scoring?.cutoff ?? true, undefined, trials);
       loaded.add(e.id);
     }
     const role =
@@ -169,6 +170,14 @@ export async function listRuns(
         ? parseComparisonResult(
             q['awaiting-diagnosis'] === 'left-out' ? results.leftOut : results.countedAsFailures,
           )
+        : null;
+    const revised =
+      ended && scoring?.revised
+        ? parseComparisonResult(
+            q['awaiting-diagnosis'] === 'left-out'
+              ? scoring.results.leftOut
+              : scoring.results.countedAsFailures,
+          ).comparisons.find((c) => c.config === r.configVersionId)
         : null;
     const outcome = form?.comparisons.find((c) => c.config === r.configVersionId);
     const verdict: ComparisonOutcome['verdict'] | null =
@@ -186,10 +195,11 @@ export async function listRuns(
       role,
       ended,
       configVersion,
-      original,
+      selected,
       number,
       tasks,
       verdict,
+      revised,
       outcome,
     });
   }
@@ -201,7 +211,7 @@ export async function listRuns(
     let why = '',
       rescore = false;
     const pending = [];
-    for (const { r, ended, number, tasks, plan, original } of prepared) {
+    for (const { r, ended, number, tasks, plan, selected } of prepared) {
       const used = tasks.get(taskId);
       if (!used || !first) {
         why = 'Not in every run.';
@@ -228,6 +238,7 @@ export async function listRuns(
         const score = t.scores.find((s) => s.number === number);
         if (
           !score ||
+          trial.result !== countsAs(score.ending) ||
           ![
             'passed',
             'failed_wrong_result',
@@ -241,10 +252,10 @@ export async function listRuns(
           marked?.hash.criteria !== target.hash.criteria ||
           marked?.hash.reasoning !== target.hash.reasoning ||
           marked?.hash.answer !== target.hash.answer;
-        const choice = judge ?? original;
+        const choice = judge ?? selected;
         const model = choice?.realModel;
         const differentJudge =
-          score.judgeModelEntryId !== (judge?.modelEntryId ?? original?.judgeModelEntryId) ||
+          score.judgeModelEntryId !== (judge?.modelEntryId ?? selected?.judgeModelEntryId) ||
           !model ||
           !sameRealModel(score.realModel, model);
         if (
@@ -280,9 +291,10 @@ export async function listRuns(
     ended,
     configVersion,
     number,
-    original,
+    selected,
     tasks,
     verdict,
+    revised,
     outcome,
   } of prepared) {
     const result =
@@ -314,14 +326,15 @@ export async function listRuns(
       byAgent: result?.by_agent.map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
       byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
       scoreVersion: number,
+      revised: revised ?? null,
       recorded: outcome ?? null,
       taskSetVersionId: plan.taskSetVersionId,
       modelEntryVersionId: r.trials[0]?.modelEntryVersionId ?? null,
-      judge: original?.judgeModelEntryId
+      judge: selected?.judgeModelEntryId
         ? {
-            scoreVersionId: original.id,
-            modelEntryId: original.judgeModelEntryId,
-            realModel: original.realModel,
+            scoreVersionId: selected.id,
+            modelEntryId: selected.judgeModelEntryId,
+            realModel: selected.realModel,
           }
         : null,
       taskVersions: [...tasks.values()].map((v) => ({

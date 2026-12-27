@@ -50,6 +50,39 @@ export class ResultsWorker implements OnApplicationBootstrap {
           this.logger.warn(`Experiment ${id} has no results yet: ${String(error)}`);
         }
       }
+      const pending = await this.database.$queryRaw<
+        { experimentId: string; diagnosisId: string; at: Date; scoreNumber: number }[]
+      >`
+ SELECT r."experimentId",d.id AS "diagnosisId",d.at,COALESCE(s.number,1) AS "scoreNumber"
+ FROM "Diagnosis" d JOIN "Trial" t ON t.id=d."trialId"
+ JOIN "Run" r ON r.id=t."runId" JOIN "ExperimentResults" e ON e."experimentId"=r."experimentId"
+ LEFT JOIN "ScoreVersion" s ON s."experimentId"=r."experimentId" AND s.official
+ WHERE d."afterCompletion" AND NOT EXISTS(SELECT FROM "RevisedResults" rr WHERE rr."diagnosisId"=d.id AND rr."scoreNumber"=COALESCE(s.number,1))
+ ORDER BY d.at,d.id LIMIT 25`;
+      for (const { experimentId, diagnosisId, scoreNumber, at } of pending) {
+        const version = await this.database.scoreVersion.findUnique({
+          where: { experimentId_number: { experimentId, number: scoreNumber } },
+        });
+        const request = await readComparisonRequest(
+          this.database,
+          experimentId,
+          undefined,
+          version ?? undefined,
+          at,
+        );
+        const results = await workOutResults(this.settings.gradingUrl, request);
+        await this.database.revisedResults.create({
+          data: {
+            experimentId,
+            diagnosisId,
+            scoreNumber,
+            results: toJson({
+              ...results,
+              request: { ...request, awaiting_diagnosis: 'count_as_failures' },
+            }),
+          },
+        });
+      }
     } catch (error) {
       allDone = false;
       this.logger.warn(`Cannot look for completed experiments: ${String(error)}`);
@@ -59,7 +92,13 @@ export class ResultsWorker implements OnApplicationBootstrap {
 
   /** Both forms are stored together, so that no view has to work one out (ADR-0011). */
   private async workOut(experimentId: string): Promise<void> {
-    const request = await readComparisonRequest(this.database, experimentId);
+    const request = await readComparisonRequest(
+      this.database,
+      experimentId,
+      undefined,
+      undefined,
+      true,
+    );
     const { awaitingDiagnosis, countedAsFailures, leftOut } = await workOutResults(
       this.settings.gradingUrl,
       request,

@@ -1,3 +1,4 @@
+import { Inspection } from './inspection.js';
 import { Database } from '../database/database.js';
 import { planSchema } from '../experiments/plan.js';
 import { judgeChoice } from '../judge/judge-choice.js';
@@ -34,6 +35,7 @@ export class TrialGrader {
   private readonly logger = new Logger(TrialGrader.name);
 
   constructor(
+    @Inject(Inspection) private readonly inspection: Inspection,
     @Inject(Database) private readonly db: Database,
     @Inject(TrialContainers) private readonly containers: TrialContainers,
     @Inject(TrialStates) private readonly states: TrialStates,
@@ -72,12 +74,19 @@ export class TrialGrader {
       passMark,
     );
     const { ending, reason } = score;
+    const inspect = await this.inspection.prepare(
+      trialId,
+      ending,
+      'grade' in score ? score.grade : null,
+      attempt.output,
+    );
     await this.states.moveWith(trialId, 'graded', async (transaction) => {
       await transaction.trialScore.create({ data: score });
       await transaction.attempt.update({
         where: { id: attempt.id },
         data: { state: 'graded', ending, reason },
       });
+      await inspect(transaction);
     });
   }
 

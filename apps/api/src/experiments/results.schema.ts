@@ -29,6 +29,7 @@ export const resultsSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('being worked out') }),
   z.strictObject({
     state: z.literal('worked out'),
+    revised: z.object({ why: z.string(), at: z.string().nullable(), ...forms }).nullable(),
     scoreVersion: z.number().optional(),
     excluded: excludedSchema.optional(),
     changes: changesSchema.optional(),
@@ -104,6 +105,7 @@ export function costAndLatency(results: ResultsWorkedOut, form: 'countedAsFailur
 
 export const spendReportSchema = z.object({
   estimate: estimateSchema.nullable(),
+  failureSuggestions: z.object({ actualUsd: z.number().nullable() }),
   agentCostOnly: z.boolean(),
   judge: z.object({ actualUsd: z.number().nullable() }),
   agents: z.object({ estimatedUsd: z.number().nullable(), actualUsd: z.number().nullable() }),
