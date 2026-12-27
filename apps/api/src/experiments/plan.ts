@@ -123,6 +123,14 @@ export type Execution = z.infer<typeof executionSchema>;
  * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
  */
+export const inspectionSchema = z.strictObject({
+  traceDetail: z.enum(['full', 'without_tool_output']).default('full'),
+  retainedFiles: z
+    .enum(['every_changed_file', 'failed_trials', 'none'])
+    .default('every_changed_file'),
+  suggestFailureCauses: z.boolean().default(false),
+});
+
 export const planSchema = z.strictObject({
   taskSetVersionId: versionId.nullable().default(null),
   /** What the experiment varies. Empty in one planned by hand, and in a draft from before presets. */
@@ -156,6 +164,7 @@ export const planSchema = z.strictObject({
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
   /** By model entry id. An absent price is unknown, even for a model used more than once. */
   prices: z.record(versionId, priceSchema).default({}),
+  inspection: inspectionSchema.prefault({}),
   execution: executionSchema.prefault({}),
   analysis: analysisSchema.prefault({}),
   /** Null until one is chosen, and in a draft from before the planner. */
@@ -188,6 +197,7 @@ export const emptyPlan: Plan = {
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
   prices: {},
+  inspection: inspectionSchema.parse({}),
   execution: executionSchema.parse({}),
   analysis: analysisSchema.parse({}),
   sampleSize: null,

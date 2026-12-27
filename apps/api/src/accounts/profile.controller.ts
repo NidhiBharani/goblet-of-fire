@@ -23,7 +23,7 @@ import {
   addressSchema,
   changePasswordSchema,
   nameSchema,
-  passwordLinkSchema,
+  confirmationSchema,
   policyFields,
   signUpSchema,
   type AccessContact,
@@ -31,7 +31,7 @@ import {
   type AccountAnswer,
   type AccountSettings,
   type ChangePassword,
-  type PasswordLink,
+  type Confirmation,
   type SignUp,
   type SignUpSettings,
 } from './account.schema.js';
@@ -95,10 +95,10 @@ export class ProfileController {
   @NeedsNoSignIn()
   @HttpCode(204)
   async confirm(
-    @Body({ schema: passwordLinkSchema }) { token }: PasswordLink,
+    @Body({ schema: confirmationSchema }) input: Confirmation,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const account = await this.registration.confirm(token);
+    const account = await this.registration.confirm(input);
     if (account) await this.sessions.start(account, response);
   }
 

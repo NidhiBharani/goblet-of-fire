@@ -1,3 +1,5 @@
+import { Inspection } from './orchestrator/inspection.js';
+import { PlatformCalls } from './models/platform-calls.js';
 import { ChatWorker } from './orchestrator/chat-worker.js';
 import 'reflect-metadata';
 import { TaskWork } from './orchestrator/task-work.js';
@@ -38,6 +40,8 @@ class OrchestratorModule {
         EgressProxy,
         AttemptRunner,
         TrialStates,
+        Inspection,
+        PlatformCalls,
         TrialGrader,
         TrialRunner,
         TrialQueue,

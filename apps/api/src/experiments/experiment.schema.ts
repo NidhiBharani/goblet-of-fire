@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { configChangeSchema, configSummarySchema } from '../configs/config.schema.js';
-import { trialStateSchema } from '../trials/trial.schema.js';
+import { categorySchema } from '../trials/failures.schema.js';
+import { trialResultSchema, trialStateSchema } from '../trials/trial.schema.js';
 import { typedText } from '../typed-text.js';
 import { averagesSchema, estimateSchema } from './estimate.js';
 import { executionSchema, planSchema, spendingCapSchema } from './plan.js';
@@ -55,6 +56,7 @@ export const experimentFiltersSchema = z.strictObject({
   search: typedText.optional(),
   status: experimentStateSchema.optional(),
   ownerId: z.guid().toLowerCase().optional(),
+  'awaiting-diagnosis': z.enum(['counted-as-failures', 'left-out']).optional(),
   awaitingDiagnosis: z.enum(['countedAsFailures', 'leftOut']).optional(),
 });
 export type ExperimentFilters = z.infer<typeof experimentFiltersSchema>;
@@ -242,6 +244,12 @@ export const concurrentTrialsSchema = z.strictObject({
 export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
 
 const experimentTrialSchema = z.object({
+  agentId: z.string().optional(),
+  taskId: z.string().optional(),
+  main: z.boolean().optional(),
+  result: trialResultSchema.nullable().optional(),
+  countsAs: z.enum(['passed', 'failed', 'not-scored']).nullable().optional(),
+  category: categorySchema.nullable().optional(),
   id: z.string(),
   /** Its place in the run order, from 1. */
   place: z.number(),

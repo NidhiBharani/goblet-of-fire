@@ -6,6 +6,8 @@ import { z } from 'zod';
 export const termsSchema = z.strictObject({
   /** Names the attempt from here on. A retried trial needs a new one, with its own budgets. */
   attempt: z.string().regex(/^[\w.:-]{1,200}$/),
+  /** A chat uses one network for successive replies. */
+  replyId: z.guid().optional(),
   /** The attempt's own network, as Docker gives its subnet. The token works from nowhere else. */
   network: z.union([z.cidrv4(), z.cidrv6()]),
   settings: z.custom<Settings>(isSettings, 'Not valid Settings'),
@@ -35,6 +37,7 @@ export type Terms = z.infer<typeof termsSchema>;
 
 /** What `GET /attempts/:attempt` answers, while the attempt runs and after. */
 export interface AttemptRecord {
+  replyId?: string;
   /** Model calls made. One refused over a budget is not made. */
   steps: number;
   tokens: number;

@@ -510,6 +510,12 @@ enum TrialState {
 }
 
 model Trial {
+  labels FailureLabel[]
+  diagnoses Diagnosis[]
+  crossCheckId String? @db.Uuid
+  crossCheck CrossCheck? @relation("members", fields: [crossCheckId], references: [id])
+  crossChecks CrossCheck[] @relation("original")
+  leftOut Json @default("[]")
   id               String                   @id @default(uuid(7)) @db.Uuid
   projectId        String                   @db.Uuid
   project          Project                  @relation(fields: [projectId], references: [id])
@@ -623,6 +629,7 @@ model TraceEvent {
 
 /// What a model call was made for.
 enum ModelCallPurpose {
+  failure_suggestion
   judge
   calibration
   rubric_test
@@ -1151,6 +1158,7 @@ model JudgeCalibration {
 }
 
 model ScoreVersion {
+  scoredAt DateTime? @db.Timestamptz(3)
   id String @id @default(uuid(7)) @db.Uuid
   experimentId String @db.Uuid
   number Int
@@ -1165,4 +1173,59 @@ model ScoreVersion {
   results Json? @db.Json
   error String?
   @@unique([experimentId, number])
+}
+
+model FailureLabel {
+  id String @id @default(uuid(7)) @db.Uuid
+  trialId String @db.Uuid
+  trial Trial @relation(fields: [trialId], references: [id])
+  category String
+  source String
+  evidence Json @db.Json
+  note String?
+  byId String? @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([trialId, at])
+}
+
+model Diagnosis {
+  id String @id @default(uuid(7)) @db.Uuid
+  trialId String @db.Uuid
+  trial Trial @relation(fields: [trialId], references: [id])
+  number Int
+  cause String
+  note String
+  byId String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  crossCheckId String? @db.Uuid
+  taskVersionId String @db.Uuid
+  afterCompletion Boolean
+  @@unique([trialId, number])
+}
+
+model RevisedResults {
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  scoreNumber Int
+  diagnosisId String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  results Json @db.Json
+  @@unique([experimentId, scoreNumber, diagnosisId])
+}
+
+model CrossCheck {
+  id String @id @default(uuid(7)) @db.Uuid
+  trialId String @db.Uuid
+  original Trial @relation("original", fields: [trialId], references: [id])
+  hypothesis String
+  startedById String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  trials Trial[] @relation("members")
+}
+
+model CrossCheckEstimate {
+  trialId String @db.Uuid
+  byId String @db.Uuid
+  selection String
+  @@id([trialId, byId])
 }

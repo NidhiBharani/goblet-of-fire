@@ -1,0 +1,20 @@
+{
+  "replies": [
+    {
+      "text": "The total is 41.",
+      "cost_usd": 0.01,
+      "usage": { "prompt_tokens": 100, "completion_tokens": 30 }
+    }
+  ],
+  "by_model": {
+    "qwen4-max": {
+      "replies": [
+        {
+          "text": "{\"category\": \"wrong_tool\", \"evidence\": [{\"position\": 4, \"quote\": \"Never in the prompt\"}]}",
+          "cost_usd": 0.01,
+          "usage": { "prompt_tokens": 100, "completion_tokens": 30 }
+        }
+      ]
+    }
+  }
+}

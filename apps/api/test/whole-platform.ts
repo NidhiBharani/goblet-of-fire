@@ -62,6 +62,12 @@ export class WholePlatform {
     return platform;
   }
 
+  async decisionMaker() {
+    const visitor = await this.newVisitor();
+    await visitor.signIn('decision-maker@test.example', this.testAccountsPassword);
+    return visitor;
+  }
+
   async reviewer() {
     const visitor = await this.newVisitor();
     await visitor.signIn('reviewer@test.example', this.testAccountsPassword);
