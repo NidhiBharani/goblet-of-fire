@@ -103,7 +103,7 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
   await page.route('**/api/projects/review/tasks', (route) => route.fulfill({ json: [] }));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
-  ('Rubrics', await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer'));
+  await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav.getByText('Reviews', { exact: true })).toHaveAttribute('aria-disabled', 'true');
   await expect(nav.getByText('Change history')).toBeVisible();
