@@ -420,3 +420,14 @@ test('a draft gives the inputs for estimates of unsaved choices and the lock kee
   });
   expect(changed.body).toMatchObject({ estimate: { seconds: 35.625 }, concurrentTrials: 1 });
 });
+
+test('starting with more concurrent trials than the admin allows is refused too', async () => {
+  const address = await makeDraft(engineer, project, { ...small, concurrentTrials: 9 });
+  const answer = await engineer.call('POST', address + '/start');
+  expect(answer.status).toBe(409);
+  expect(answer.body).toHaveProperty(
+    'message',
+    expect.stringContaining('Concurrent trials: 9 asked for, at most 8, set by the platform.'),
+  );
+  expect((await readExperiment(engineer, address)).state).toBe('draft');
+});
