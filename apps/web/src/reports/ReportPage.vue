@@ -316,6 +316,7 @@ const publish = () =>
           v-if="report.number && !report.demo"
           :key="base + report.number"
           :report
+          :labels
           :project-id
           :base
           @saved="readAgain"

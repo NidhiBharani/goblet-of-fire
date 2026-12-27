@@ -1,4 +1,3 @@
-import { METHODS } from 'node:http';
 import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -312,8 +311,8 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject((p) => 'configs/' + p.configId + '/versions'),
   },
-  'POST /v1/agents/:agentSlug/chat': 'key',
-  'GET /v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
+  'POST /api/v1/agents/:agentSlug/chat': 'key',
+  'GET /api/v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
     permission: 'chat.use',
     at: inProject(() => `chat-options`),
@@ -1425,15 +1424,13 @@ test('a second engineer holds the same in the same project, as another person', 
 });
 
 test('every route is listed with its row of the sheet', () => {
-  // Nest mounts the prefix exclusion for every verb. It is middleware, with no controller.
-  const excluded = METHODS.map((method) => method + ' /v1/*path');
-  expect(routesOf(app).sort()).toEqual([...Object.keys(routes), ...excluded].sort());
+  expect(routesOf(app).sort()).toEqual(Object.keys(routes).sort());
 });
 
 test('the v1 prefix grants no API access to an unknown path', async () => {
   for (const who of [new Visitor(origin), admin, ...visitors.values()]) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
-      expect((await who.call(method, '/v1/unmatched')).status).toBe(404);
+      expect((await who.call(method, '/api/v1/unmatched')).status).toBe(404);
   }
 });
 
@@ -1982,4 +1979,24 @@ test('deleting an unused profile removes every version and an author cannot dele
   expect((await member('author').call('DELETE', remove)).status).toBe(403);
   expect((await admin.call('DELETE', remove)).status).toBe(204);
   expect((await admin.call('GET', path)).status).toBe(404);
+});
+
+test('model and adapter usage only names configs in projects with config.view', async () => {
+  const path =
+    '/api/projects/' + otherProject.id + '/people/' + (await sessionOf(secondEngineer)).account.id;
+  expect((await admin.call('PUT', path, { roles: ['reviewer'] })).status).toBe(204);
+  try {
+    const use = z.object({ projectId: z.string() });
+    const adapters = z.array(z.object({ builds: z.array(z.object({ usedBy: use.array() })) }));
+    const model = z.object({ configs: use.array() });
+    const detail = model.parse(
+      (await secondEngineer.call('GET', '/api/model-entries/' + engineersProject.modelEntryId))
+        .body,
+    );
+    const sections = adapters.parse((await secondEngineer.call('GET', '/api/adapters')).body);
+    for (const rows of [detail.configs, sections.flatMap((s) => s.builds.flatMap((b) => b.usedBy))])
+      expect(new Set(rows.map((r) => r.projectId))).toEqual(new Set([engineersProject.id]));
+  } finally {
+    await admin.call('PUT', path, { roles: [] });
+  }
 });

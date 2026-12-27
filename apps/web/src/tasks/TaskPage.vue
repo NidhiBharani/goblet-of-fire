@@ -23,7 +23,7 @@ import { maySend } from './may-send';
 import { explanation, modes } from './modes';
 import RubricTests from './RubricTests.vue';
 import SendReview from './SendReview.vue';
-import { versionState } from './states';
+import { standing } from './states';
 import StateTag from './StateTag.vue';
 import TaskValidation from './TaskValidation.vue';
 
@@ -74,7 +74,7 @@ const limits = computed(() => {
         <RouterLink :to="base + '/tasks'">Tasks</RouterLink> / {{ task.key }}
       </template>
       <template #state
-        ><StateTag :state="versionState(task.state)" /><StateBadge
+        ><StateTag :state="standing(task)" /><StateBadge
           v-if="task.archivedAt"
           tone="neutral"
           sign="over"

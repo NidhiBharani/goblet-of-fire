@@ -250,9 +250,11 @@ export class TaskWork implements OnApplicationBootstrap {
           detail:
             unmarked || !judge
               ? judgeUnavailable
-              : good
-                ? 'Give at least one good reply. All must pass.'
-                : 'Give at least one bad reply. All must fail.',
+              : passed
+                ? `Every ${good ? 'good reply passed' : 'bad reply failed'}.`
+                : good
+                  ? 'Give at least one good reply. All must pass.'
+                  : 'Give at least one bad reply. All must fail.',
           grade: null,
           judgeCalibrated: !!judge?.eligible && results.every((r) => r?.judgeCalibrated),
         });

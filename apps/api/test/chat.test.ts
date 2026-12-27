@@ -43,7 +43,7 @@ beforeAll(async () => {
   if (!a) throw new Error('Missing sample agent');
   agentId = a.id;
   controls = root + '/agents/' + agentId;
-  api = 'http://' + (await platform.address('api', 3000)) + '/v1/agents/' + a.slug;
+  api = 'http://' + (await platform.address('api', 3000)) + '/api/v1/agents/' + a.slug;
   saved = (await versionsToRun(admin, platform.project, 'Order total', 'Script tools'))
     .configVersionId;
   house = (await versionsToRun(admin, platform.project)).configVersionId;

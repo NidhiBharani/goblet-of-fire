@@ -142,9 +142,14 @@ export async function setBudget(
 
 // Preserve the price in effect at the call. A later registry edit must not
 // reprice earlier work. Trial and chat versions are pinned before the call.
+// A join lets PostgreSQL push the month filter down to unrelated trace events.
+// Look up only the call by its primary key: a tool event can contain a NUL (ADR-0009).
 function projectCharges(projectId: string) {
   return Prisma.sql`
- SELECT t.id AS trial, COALESCE((trace.event->>'time')::timestamptz,a."startedAt") AS at,
+ SELECT t.id AS trial, COALESCE((
+   SELECT (trace.event->>'time')::timestamptz FROM "TraceEvent" trace
+   WHERE trace."attemptId"=m."attemptId" AND trace.position=m.position
+ ),a."startedAt") AS at,
  CASE WHEN m.purpose='pilot' THEN 'pilot_run'
  WHEN m.purpose <> 'agent' THEN m.purpose::text
  WHEN EXISTS(SELECT 1 FROM "Attempt" newer WHERE newer."trialId"=t.id AND newer.number>a.number) THEN 'retries'
@@ -154,7 +159,7 @@ function projectCharges(projectId: string) {
  m."inputTokens" * COALESCE((e.plan->'prices'->(v."modelEntryId"::text)->>'inputUsdPerMillion')::numeric,price."inputPricePerMillion")+
  m."outputTokens" * COALESCE((e.plan->'prices'->(v."modelEntryId"::text)->>'outputUsdPerMillion')::numeric,price."outputPricePerMillion")
  )/1000000) AS usd
- FROM "ModelCall" m JOIN "TraceEvent" trace USING ("attemptId",position) JOIN "Attempt" a ON a.id=m."attemptId"
+ FROM "ModelCall" m JOIN "Attempt" a ON a.id=m."attemptId"
  JOIN "Trial" t ON t.id=a."trialId" JOIN "ConfigVersion" v ON v.id=t."configVersionId"
  LEFT JOIN "ModelEntryVersion" price ON price.id=t."modelEntryVersionId"
  LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
@@ -171,9 +176,12 @@ function projectCharges(projectId: string) {
  AND v."createdAt"<=m."createdAt" ORDER BY v.number DESC LIMIT 1) price ON true
  WHERE m."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
  UNION ALL
- SELECT NULL::uuid,COALESCE((trace.event->>'time')::timestamptz,r."createdAt"),CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,
+ SELECT NULL::uuid,COALESCE((
+   SELECT (trace.event->>'time')::timestamptz FROM "ChatTraceEvent" trace
+   WHERE trace."replyId"=m."replyId" AND trace.position=m.position
+ ),r."createdAt"),CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,
  COALESCE(m."costUsd",(m."inputTokens"*price."inputPricePerMillion"+m."outputTokens"*price."outputPricePerMillion")/1000000)
- FROM "ChatModelCall" m JOIN "ChatTraceEvent" trace USING ("replyId",position) JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
+ FROM "ChatModelCall" m JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
  LEFT JOIN "ModelEntryVersion" price ON price.id=(c.config->>'familyId')::uuid
  WHERE c."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'`;
 }

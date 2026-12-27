@@ -79,6 +79,7 @@ test('run comparisons show the locked versions, filters and report for a planned
     .click();
   await page.getByRole('link', { name: 'Runs', exact: true }).click();
   const matrix = region(page, 'Run figures');
+  await expect(page.getByLabel('Harness', { exact: true })).toContainText('Hermes Agent');
   const header = (config: string) =>
     matrix.getByRole('columnheader').filter({ hasText: name }).filter({ hasText: config });
   await expect(header('House config')).toBeVisible({ timeout: 30000 });

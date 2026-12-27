@@ -33,7 +33,7 @@ import CheckFields from './CheckFields.vue';
 import { editorSchema, lines, type Editor } from './draft';
 import FileFields from './FileFields.vue';
 import { explanation, modeChoices } from './modes';
-import { describe, parts } from './parts';
+import { describe, parts, placeOf } from './parts';
 import RubricFields from './RubricFields.vue';
 import RubricMarks from './RubricMarks.vue';
 import VersionActions from './VersionActions.vue';
@@ -234,7 +234,7 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
       <ErrorNote>
         <b>The version was not saved.</b>
         <p v-for="(problem, i) in problems" :key="i">
-          <span class="mono">{{ problem.field }}</span> {{ problem.message }}
+          {{ placeOf(problem.field) }}: {{ problem.message }}
         </p>
       </ErrorNote>
     </template>
