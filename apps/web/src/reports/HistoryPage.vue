@@ -3,6 +3,7 @@ import { partSchema, type TrailEntry } from '@goblet/api/trail';
 import { computed, ref, watch } from 'vue';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
+import { inWords } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import PageHead from '../ui/PageHead.vue';
 import DataTable from '../ui/DataTable.vue';
@@ -122,7 +123,7 @@ const effects = {
                 :to="root + '/' + e.kind + 's/' + e.versionId"
                 >{{ e.itemName }}</RouterLink><strong v-else>{{ e.itemName }}</strong>
               <p class="muted">
-                {{ e.kind.replaceAll('_', ' ') }} ·
+                {{ inWords(e.kind) }} ·
                 {{ e.number === null ? 'version not recorded' : 'v' + e.number }}
               </p>
             </td>

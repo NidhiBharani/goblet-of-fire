@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ActionNote from '../ui/ActionNote.vue';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { experimentSchema } from '@goblet/api/experiment';
@@ -146,10 +147,10 @@ function save(publish: boolean) {
           >
             Publish
           </button>
+          <ActionNote :failure="saveError" :notice />
         </template>
-      </div>
-    </template></PageHead
-  >
+      </div> </template
+  ></PageHead>
   <ExperimentTabs :project-id :experiment-id started />
   <EmptyState v-if="refused && !version && !problem" title="No published report yet"
     >The report will appear here when the owner publishes it.</EmptyState
@@ -168,8 +169,6 @@ function save(publish: boolean) {
       >
       <RouterLink v-if="version && !mayEdit" class="link" :to="{ query }">Latest report</RouterLink>
     </div>
-    <ErrorNote v-if="saveError">{{ saveError }}</ErrorNote>
-    <p v-if="notice" role="status">{{ notice }}</p>
     <div class="columns">
       <div class="column">
         <AppCard v-if="report.number" title="Recommendation"

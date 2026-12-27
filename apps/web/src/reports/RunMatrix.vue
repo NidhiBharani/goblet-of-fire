@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import CheckField from '../ui/CheckField.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import RunFigure from './RunFigure.vue';
@@ -51,10 +52,9 @@ const measure = computed(() => measuresInOrder[split.value]);
               {{ r.endedAt ? showMoment(r.endedAt) : experimentStateNames[r.state] }}
             </p>
             <div class="toolbar">
-              <input
+              <CheckField
                 v-if="selectable"
-                type="checkbox"
-                :aria-label="'Select run ' + r.number"
+                :label="'Select run ' + r.number"
                 :value="r.id"
                 v-model="selected"
                 :disabled="selected.length >= 2 && !selected.includes(r.id)"
