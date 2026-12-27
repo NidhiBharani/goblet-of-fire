@@ -102,3 +102,11 @@ export const draftAnswerSchema = z.union([
   z.object({ template: modelContentSchema }),
 ]);
 export type DraftAnswer = z.infer<typeof draftAnswerSchema>;
+
+export const newModelSchema=z.strictObject({name:typedText.pipe(z.string().min(1).max(500)),reason});
+export const modelDetailSchema=modelSchema.extend({
+ configs:z.array(z.object({id:z.string(),name:z.string(),projectId:z.string()})),
+ runs:z.array(z.object({id:z.string(),number:z.number(),projectId:z.string(),experimentId:z.string()})),
+ requiresRescore:z.boolean(),
+});
+export type ModelDetail=z.infer<typeof modelDetailSchema>;
