@@ -7,7 +7,13 @@ import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import { findOverLimits, overLimitSchema } from './over-limits.js';
 import { MAIN_TASKS_FOR_A_VERDICT, type Plan } from './plan.js';
-import { offerPresets, presetOfferSchema, presetsNotHeld, type PresetParts } from './presets.js';
+import {
+  unavailableConfig,
+  offerPresets,
+  presetOfferSchema,
+  presetsNotHeld,
+  type PresetParts,
+} from './presets.js';
 import {
   reviewSettings,
   settingsReviewSchema,
@@ -181,6 +187,13 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
             'No config to compare with the baseline',
           ),
         ]),
+    ...(parts.limits
+      ? parts.configVersions.flatMap((v) => {
+          if (!selected.has(v.versionId)) return [];
+          const reason = unavailableConfig(v, parts);
+          return reason ? [{ state: 'blocked' as const, text: v.name + ' — ' + reason }] : [];
+        })
+      : []),
     item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),

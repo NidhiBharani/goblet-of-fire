@@ -90,30 +90,17 @@ async function addConfigs(): Promise<void> {
       orderBy: { createdAt: 'asc' },
     });
     const { harnessBuild, modelEntry } = seeded;
-    const { name: harness, image } = harnessBuild;
-    const newerBuild = await database.harnessBuild.create({
-      data: { name: harness, version: 'newer', image },
+    const newerBuild = await database.harnessBuild.findFirstOrThrow({
+      where: { name: harnessBuild.name, id: { not: harnessBuild.id }, status: { installed: true } },
     });
-    const otherHarness = await database.harnessBuild.create({
-      data: { name: 'another-build', version: harnessBuild.version, image },
-    });
-    // The comparison-only build uses the installed adapter and needs its capabilities too.
-    const adapter = await database.capabilityEntry.findFirstOrThrow({
-      where: { kind: 'adapter', name: harness },
-    });
-    const entry = {
-      ...z.record(z.string(), z.json()).parse(adapter.entry),
-      name: otherHarness.name,
-    };
-    await admin.call('POST', '/api/capability-entries/adapter/' + otherHarness.name + '/versions', {
-      entry,
-      baseNumber: 0,
-      reason: 'Use the same adapter for this comparison',
+    const otherHarness = await database.harnessBuild.findFirstOrThrow({
+      where: { name: { not: harnessBuild.name }, status: { installed: true } },
     });
     const otherModel = await database.modelEntry.findUniqueOrThrow({
       where: { name: 'qwen4-max' },
     });
     const settings = {
+      memoryMode: 'on' as const,
       temperature: null,
       thinkingEffort: null,
       maxOutputTokens: null,
@@ -130,14 +117,20 @@ async function addConfigs(): Promise<void> {
     };
     for (const config of [
       { ...same, name: 'Same again' },
-      { ...same, name: 'Newer build', harnessBuild: newerBuild },
-      { ...same, name: 'Other harness', harnessBuild: otherHarness },
+      { ...same, name: 'Earlier build', harnessBuild: newerBuild },
+      {
+        ...same,
+        name: 'Other harness',
+        harnessBuild: otherHarness,
+        settings: { ...settings, memoryMode: 'off' },
+      },
       { ...same, name: 'Other model', modelEntry: otherModel },
       {
         ...same,
         name: 'All settings',
         modelEntry: otherModel,
         settings: {
+          memoryMode: 'on',
           temperature: 0,
           thinkingEffort: 'low',
           maxOutputTokens: 1_000,
@@ -419,7 +412,7 @@ test('the total is tasks x configs x trials, with main and other tasks at their 
   // The storyboard's plan: 12 main tasks and 12 others, 4 configs, 5 trials each, is 480.
   expect(
     await reviewOf({
-      compared: [...compared, { configVersionId: config('Newer build'), label: 'Newer' }],
+      compared: [...compared, { configVersionId: config('Earlier build'), label: 'Newer' }],
       tasks: someTasks(24, 12),
       trialsPerTask: { main: 5, other: 5 },
     }),
@@ -468,8 +461,8 @@ test('each compared config is shown with what it changes from the baseline', asy
   const expected = {
     'Same again': { finding: 'matches', differences: [] },
     'Fewer steps': { finding: 'one difference', differences: ['stepBudget'] },
-    'Newer build': { finding: 'one difference', differences: ['harnessVersion'] },
-    'Other harness': { finding: 'one difference', differences: ['harness'] },
+    'Earlier build': { finding: 'one difference', differences: ['harnessVersion'] },
+    'Other harness': { finding: 'several differences', differences: ['harness', 'memoryMode'] },
     'Other model': { finding: 'one difference', differences: ['model'] },
     'All settings': {
       finding: 'several differences',
@@ -644,7 +637,7 @@ test('two configs changed in one save make one version each, after the last of e
 });
 
 test('changes to one config saved at the same moment get a number each', async () => {
-  const change = await changeTo(config('Newer build'), { settings: { stepBudget: 9 } });
+  const change = await changeTo(config('Earlier build'), { settings: { stepBudget: 9 } });
   const compared = [{ configVersionId: change.configVersionId, label: 'Newer' }];
   const drafts = await Promise.all(
     Array.from({ length: 6 }, (_, index) => newDraft(engineer, `Draft ${String(index)}`)),
@@ -652,7 +645,7 @@ test('changes to one config saved at the same moment get a number each', async (
 
   await Promise.all(drafts.map((draft) => saveChanges([change], { compared }, draft)));
 
-  const numbers = (await versionsOfConfig('Newer build')).map(({ number }) => number);
+  const numbers = (await versionsOfConfig('Earlier build')).map(({ number }) => number);
   expect(numbers).toEqual([7, 6, 5, 4, 3, 2, 1]);
 });
 
@@ -753,15 +746,14 @@ test('the harness builds and model entries that exist can be read, and a change 
     .object({ harness: z.object({ name: z.string(), version: z.string() }) })
     .parse(await configVersion(config('House config')));
   expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
-    { name: 'another-build', version: harness.version },
+    { name: harness.name, version: '1.1.0' },
     harness,
-    // The second build and the second model of setup, in test-experiments.test.ts.
-    { name: harness.name, version: `${harness.version}-second` },
-    { name: harness.name, version: 'newer' },
+    { name: 'opencode', version: '1.19.6' },
+    { name: 'pi', version: '1.11.0' },
   ]);
   expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'qwen4-max']);
 
-  const newer = before.builds.find(({ version }) => version === 'newer')?.id;
+  const newer = before.builds.find(({ version }) => version === '1.1.0')?.id;
   const other = before.entries.find(({ name }) => name === 'qwen4-max')?.id;
   const saved = await saveChanges([
     await changeTo(config('House config'), { harnessBuildId: newer }),
@@ -776,7 +768,7 @@ test('the harness builds and model entries that exist can be read, and a change 
     { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
-    harness: { name: harness.name, version: 'newer' },
+    harness: { name: harness.name, version: '1.1.0' },
     model: 'qwen4-max',
   });
   expect(await readAll()).toEqual(before);
@@ -818,6 +810,9 @@ const platformDefault = <T>(value: T) => ({
 
 /** The defaults of the Settings sheet (docs/prd/settings.md), before any agent is chosen. */
 const defaults = {
+  traceDetail: platformDefault('full'),
+  retainedFiles: platformDefault('every_changed_file'),
+  suggestFailureCauses: platformDefault(false),
   tasksUsed: platformDefault([]),
   trialsPerMainTask: platformDefault(5),
   trialsPerOtherTask: platformDefault(5),
@@ -964,13 +959,16 @@ test('an analysis setting outside its options is refused with the options', asyn
     [{ minimumDifference: 0 }, 'The minimum difference is none, or more than 0 and at most 100'],
     [{ minimumDifference: 101 }, 'The minimum difference is none, or more than 0 and at most 100'],
     [{ groupBy: 'model' }, 'Results are grouped by agent, grader or measure'],
-    // Not a setting until milestone 4.
-    [{ rubricPassMark: 80 }, 'rubricPassMark'],
+    [{ rubricPassMark: 101 }, 'rubricPassMark'],
   ];
   for (const [analysis, message] of refusals) {
     expect(await refusalOf({ analysis }), JSON.stringify(analysis)).toContain(message);
   }
-  for (const analysis of [{ maximumUnscored: 0 }, { maximumUnscored: 100 }]) {
+  for (const analysis of [
+    { rubricPassMark: 80 },
+    { maximumUnscored: 0 },
+    { maximumUnscored: 100 },
+  ]) {
     await reviewOf({ analysis });
   }
 });

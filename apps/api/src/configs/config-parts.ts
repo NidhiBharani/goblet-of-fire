@@ -12,6 +12,10 @@ export async function readHarnessBuilds(
   });
   return builds
     .filter(({ status }) => available(status))
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.version.localeCompare(b.version, 'en', { numeric: true }),
+    )
     .map(({ id, name, version }) => ({ id, name, version }));
 }
 
@@ -20,7 +24,7 @@ export async function readModelEntries(
   database: Prisma.TransactionClient,
 ): Promise<ModelEntrySummary[]> {
   return database.modelEntry.findMany({
-    select: { id: true, name: true },
+    select: { id: true, name: true, state: true },
     orderBy: [{ name: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   });
 }

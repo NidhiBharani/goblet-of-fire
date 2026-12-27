@@ -410,6 +410,10 @@ test('locked comparisons name what changed, what was held constant and when the 
     'maxOutputTokens',
     'stepBudget',
     'tokenBudget',
+    'memoryMode',
+    'skills',
+    'tools',
+    'profiles',
   ];
   expect(review.comparisons).toMatchObject([
     {

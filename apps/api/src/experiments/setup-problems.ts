@@ -12,7 +12,7 @@ export async function setupProblems(
   db: Prisma.TransactionClient,
   projectId: string,
   plan: Plan,
-  parts: Parameters<typeof previewCopy>[1] & { harnessBuilds: { id: string }[] },
+  parts: Parameters<typeof previewCopy>[1],
   limits: LimitsInForce,
 ) {
   const preview = previewCopy(plan, parts);
