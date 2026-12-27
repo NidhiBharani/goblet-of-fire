@@ -45,9 +45,20 @@ async function validate(task: TaskSummary) {
   throw new Error('Still validating ' + task.key);
 }
 
-test('every reference passes, untouched work fails and the canned judge separates the examples', async () => {
+// The workbook lists eight tasks in each group. Select a single key with -t.
+const keys = ['COD', 'FIL', 'BUS', 'MIX'].flatMap((group) =>
+  Array.from({ length: 8 }, (_, i) => group + '-0' + String(i + 1)),
+);
+
+test('the platform installs all 32 sample tasks', () => {
   expect(tasks).toHaveLength(32);
-  for (const task of tasks) {
+  expect(tasks.map((task) => task.key).sort()).toEqual(keys.toSorted());
+});
+
+test.each(keys)(
+  '%s reference passes, untouched work fails and the canned judge separates the examples',
+  async (key) => {
+    const task = sample(key);
     const result = await validate(task);
     expect(result.state, task.key).toBe('passed');
     expect(result.checks.slice(0, 2), task.key).toMatchObject([
@@ -59,8 +70,8 @@ test('every reference passes, untouched work fails and the canned judge separate
         { name: 'good_replies', outcome: 'passed', judgeCalibrated: false },
         { name: 'bad_replies', outcome: 'passed', judgeCalibrated: false },
       ]);
-  }
-});
+  },
+);
 test.each(['COD-01', 'BUS-01', 'FIL-05', 'MIX-07'])(
   'The default harness runs %s to a passing grade',
   async (key) => {
