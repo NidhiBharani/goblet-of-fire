@@ -3,8 +3,9 @@ import { compareConfigs } from '@goblet/api/config-difference';
 import { refusals, type Options } from '@goblet/api/allowed-options';
 import { computed } from 'vue';
 import { useAnswer } from '../api/use-answer';
+import AppNote from '../ui/AppNote.vue';
 import DataTable from '../ui/DataTable.vue';
-import StateBadge from '../ui/StateBadge.vue';
+import StateLine from '../ui/StateLine.vue';
 import { shown, type ProfileName } from './coverage';
 import { optionPath, optionsSchema, type Pair } from './options';
 type Version = Parameters<typeof compareConfigs>[0] & Pair;
@@ -25,12 +26,12 @@ const diff = computed(() =>
 );
 </script>
 <template>
-  <DataTable v-if="diff.differences.length">
+  <DataTable v-if="diff.differences.length" fixed>
     <thead>
       <tr>
-        <th>Setting</th>
-        <th>{{ left }}</th>
-        <th>{{ right }}</th>
+        <th scope="col" class="setting">Setting</th>
+        <th scope="col">{{ left }}</th>
+        <th scope="col">{{ right }}</th>
       </tr>
     </thead>
     <tbody>
@@ -39,13 +40,26 @@ const diff = computed(() =>
         <td>{{ shown(d.part, d.from, profiles) }}</td>
         <td>
           {{ shown(d.part, d.to, profiles) }}
-          <StateBadge v-if="d.forced" tone="warn"
-            >Forced · {{ d.forced }} The cause cannot be isolated.</StateBadge
-          >
         </td>
       </tr>
     </tbody></DataTable
   >
-  <StateBadge v-if="diff.warning" tone="warn">{{ diff.warning }}</StateBadge>
-  <span v-else>{{ diff.differences.length ? 'One difference' : 'No changes' }}</span>
+  <template v-for="d in diff.differences" :key="d.part">
+    <StateLine v-if="d.forced" tone="warn" state="Forced">{{ d.name }}: {{ d.forced }}</StateLine>
+  </template>
+  <AppNote v-if="!diff.differences.length">No changes</AppNote>
+  <AppNote v-else-if="diff.warning" tone="warn"
+    >{{ diff.differences.length }} changes: the cause cannot be isolated</AppNote
+  >
+  <AppNote v-else tone="good">1 change: the cause is isolated</AppNote>
 </template>
+<style scoped>
+.setting {
+  width: 30%;
+}
+
+td,
+th {
+  overflow-wrap: anywhere;
+}
+</style>

@@ -18,7 +18,7 @@ watch(
       if (previous && build !== props.pair.harnessBuildId) {
         const changed = supportedChanges(previous, options);
         report.value = changed.length
-          ? 'Supported settings changed · ' + changed.join(', ')
+          ? 'Supported settings changed: ' + changed.join(', ').toLowerCase()
           : 'No change in supported settings';
       }
       previous = options;
