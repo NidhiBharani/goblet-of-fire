@@ -221,6 +221,34 @@ function hasAttempts(answer: unknown): answer is { attempts: { trace: unknown[] 
   return typeof answer === 'object' && answer !== null && 'attempts' in answer;
 }
 
+test('a settings mismatch names the differing setting in the trial outcome', async ({ page }) => {
+  await startTrial(page, 'Order total');
+  await waitForEnd(page, 'Passed');
+
+  await page.route('**/api/projects/*/trials/*', async (route) => {
+    const response = await route.fetch();
+    const trial: unknown = await response.json();
+    if (!hasAttempts(trial)) throw new Error('The API answered no trial');
+    const last = trial.attempts.at(-1);
+    if (!last) throw new Error('The trial has no attempt');
+    const result = 'not_scored_settings_mismatch';
+    Object.assign(last, {
+      state: 'fault',
+      ending: result,
+      reason: 'The recorded maxOutputTokens differs from the config.',
+    });
+    await route.fulfill({
+      response,
+      json: { ...trial, state: 'fault', result, checkResults: [], grade: undefined },
+    });
+  });
+  await page.reload();
+
+  const outcome = page.getByRole('region', { name: 'Outcome' });
+  await expect(outcome).toContainText('Not scored: settings mismatch');
+  await expect(outcome).toContainText('The recorded maxOutputTokens differs from the config.');
+});
+
 test('the timeline takes every type of event the contract has', async ({ page }) => {
   await startTrial(page, 'Order total');
   await waitForEnd(page, 'Passed');
