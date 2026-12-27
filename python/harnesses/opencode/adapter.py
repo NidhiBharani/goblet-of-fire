@@ -50,6 +50,7 @@ class _Skill(BaseModel):
 
 class _Metadata(BaseModel):
     name: str | None = None
+    exit: int | None = None
 
 
 class _Text(BaseModel):
@@ -132,7 +133,9 @@ class _Tool(BaseModel):
             call_id=self.call_id,
             tool=self.name,
             output=self.state.error or self.state.output,
-            failed=self.state.status == "error" or self.tool == "invalid",
+            failed=self.state.status == "error"
+            or self.tool == "invalid"
+            or (self.tool == "bash" and self.state.metadata.exit != 0),
             duration_ms=end - self.state.time.start if end else None,
         )
 

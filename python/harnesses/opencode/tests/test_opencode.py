@@ -93,3 +93,12 @@ def test_reads_instructions_without_loading_workspace_configuration(trials: Tria
         ("user", "What is the total?"),
         ("assistant", "The total is 42."),
     ]
+
+
+def test_a_nonzero_command_is_a_failed_tool_in_a_finished_session(trials: Trials) -> None:
+    run = trials.run(OPENCODE.manifest, trials.spec(OPENCODE.script("terminal")))
+    events = check(run, OPENCODE.manifest, Finished())
+
+    assert [(e.tool, e.failed, e.output.strip()) for e in events if isinstance(e, ToolResult)] == [
+        ("bash", True, "missing orders.csv")
+    ]
