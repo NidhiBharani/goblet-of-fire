@@ -6,6 +6,8 @@ import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { chatOptions } from './answers';
+import ChatTabs from './ChatTabs.vue';
+import PageHead from '../ui/PageHead.vue';
 import ChatRoom from './ChatRoom.vue';
 const props = defineProps<{ projectId: string }>();
 const route = useRoute();
@@ -18,7 +20,7 @@ watch(
 const version = computed(() =>
   typeof route.query['config'] === 'string' ? route.query['config'] : '',
 );
-const { data, failure } = useAnswer(
+const { data, failure, readAgain } = useAnswer(
   () =>
     '/projects/' +
     props.projectId +
@@ -35,7 +37,16 @@ watch(
 );
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <template v-if="failure || !data?.agents.length || !agent">
+    <PageHead title="Chat" />
+    <ChatTabs :project-id :agent-id="agent" />
+  </template>
+  <ErrorNote v-if="failure"
+    >{{ failure
+    }}<template #actions
+      ><button class="button" @click="readAgain()">Try again</button></template
+    ></ErrorNote
+  >
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!data.agents.length" title="No agents yet"
     >Add an agent to start a chat.</EmptyState
