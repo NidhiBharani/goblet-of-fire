@@ -69,10 +69,13 @@ export async function saveProfile(
     inProject(projectId, id);
     await database.$executeRaw`SELECT 1 FROM "BehaviourProfile" WHERE id=${id}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
   }
+  const createdById =
+    savedById ??
+    (await database.project.findUniqueOrThrow({ where: { id: projectId } })).createdById;
   const item =
     'name' in input
       ? await database.behaviourProfile.create({
-          data: { projectId, name: input.name },
+          data: { projectId, name: input.name, createdById, ownerId: createdById },
           include: { versions: newest },
         })
       : await database.behaviourProfile.findUnique({

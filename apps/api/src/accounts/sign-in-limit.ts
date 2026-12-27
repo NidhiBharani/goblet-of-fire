@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Database } from '../database/database.js';
-import { SETTINGS, type Settings } from '../settings.js';
+import type { AccountSettings } from './account.schema.js';
 import { sha256 } from './secret-token.js';
 
 const MINUTE_MS = 60_000;
@@ -17,20 +17,22 @@ export interface Attempted {
  */
 @Injectable()
 export class SignInLimit {
-  constructor(
-    @Inject(SETTINGS) private readonly settings: Settings,
-    @Inject(Database) private readonly database: Database,
-  ) {}
+  constructor(@Inject(Database) private readonly database: Database) {}
 
   /**
    * Counts an attempt before its password is checked, so attempts sent at once cannot slip past.
    * Answers nothing while sign-in is paused.
    */
-  async attempt(email: string, networkAddress: string): Promise<Attempted | undefined> {
+  async attempt(
+    email: string,
+    networkAddress: string,
+    settings: AccountSettings,
+  ): Promise<Attempted | undefined> {
     const address = sha256(`address:${networkAddress}`);
     const account = sha256(`account:${email}`);
-    if (!(await this.count(address, this.settings.signInTriesPerAddress))) return undefined;
-    if (!(await this.count(account, this.settings.signInTriesPerAccount))) {
+    if (!(await this.count(address, settings.signInTriesPerAddress, settings.signInPauseMinutes)))
+      return undefined;
+    if (!(await this.count(account, settings.signInTriesPerAccount, settings.signInPauseMinutes))) {
       await this.uncount(address);
       return undefined;
     }
@@ -44,9 +46,9 @@ export class SignInLimit {
   }
 
   /** Adds one try, unless the subject is paused. Tries from before the pause's length are forgotten. */
-  private async count(subjectHash: string, most: number): Promise<boolean> {
+  private async count(subjectHash: string, most: number, pause: number): Promise<boolean> {
     const now = new Date();
-    const forgottenBefore = new Date(now.getTime() - this.settings.signInPauseMinutes * MINUTE_MS);
+    const forgottenBefore = new Date(now.getTime() - pause * MINUTE_MS);
     const changed = await this.database.$executeRaw`
       INSERT INTO "SignInTries" AS stored ("subjectHash", "tries", "lastAt")
       VALUES (${subjectHash}, 1, ${now})
