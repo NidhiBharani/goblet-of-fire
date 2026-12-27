@@ -20,7 +20,7 @@ from runner.adapter import (
     SessionEvent,
     Usage,
 )
-from runner.gateway import ending_after, find_gateway_error
+from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
 from runner.process import HarnessProcess, read_json_lines
 from runner.trial import as_time, now
 
@@ -230,6 +230,8 @@ def _failure(error: _Error) -> BudgetReached | Failed:
     else:
         if gateway := find_gateway_error(json.dumps(body.error)):
             return ending_after(gateway)
+    if error.name == "ContentFilterError":
+        return Failed("provider", MODEL_CALL, "The model refused the request.")
     return Failed("harness", "the harness process", error.name)
 
 
