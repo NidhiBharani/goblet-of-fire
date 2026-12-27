@@ -265,7 +265,7 @@ export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview
       overrides.push({ setting, name, value: say(value, above), default: say(above, above) });
     }
     const source =
-      basis.projectDefaults && setting !== 'tasksUsed'
+      basis.projectDefaults && !['tasksUsed', 'traceDetail', 'retainedFiles'].includes(setting)
         ? ('project' as const)
         : ('platform default' as const);
     return {
