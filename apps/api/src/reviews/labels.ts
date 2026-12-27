@@ -7,7 +7,7 @@ export function versionLabel(
   state?: { state: string; review: unknown } | null,
 ): ReviewLabel {
   const status = state?.state ?? 'draft';
-  if (state?.review)
+  if (state?.review && !['draft', 'not_reviewed'].includes(status))
     return labelSchema.parse({ ...labelSchema.parse(state.review), state: status });
   const ready = ['not_reviewed', 'replaced'].includes(status);
   return labelSchema.parse({

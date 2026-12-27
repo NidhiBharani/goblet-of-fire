@@ -395,7 +395,21 @@ export class TasksController {
         },
         data: { state: 'replaced' },
       });
-      return tx.taskVersionState.update({ where: { versionId }, data: { state: 'not_reviewed' } });
+      return tx.taskVersionState.update({
+        where: { versionId },
+        data: {
+          state: 'not_reviewed',
+          review: {
+            state: 'not_reviewed',
+            label:
+              t.versions.find((v) => v.id === versionId)?.source === 'shipped'
+                ? 'came with the platform'
+                : 'not reviewed',
+            mode: 'none',
+            dismissed: [],
+          },
+        },
+      });
     });
   }
 }

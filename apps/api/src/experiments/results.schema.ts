@@ -58,6 +58,7 @@ export type ExploratoryPair = z.infer<typeof exploratoryPairSchema>;
 export const exploratoryResultsSchema = z.strictObject({
   ...forms,
   exploratory: z.literal(true),
+  reviews: reviewsSchema,
   baselineId: z.string(),
   comparison: comparisonSchema,
 });

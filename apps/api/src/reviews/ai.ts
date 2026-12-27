@@ -75,6 +75,7 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
       const { prompt, scoring, alignment: answer, findings } = result;
       record.ai.answers = { prompt, scoring, alignment: answer };
       alignment(content, record, result);
+      record.originalEvidence = { links: record.links, requests: record.requests };
       for (const f of findings)
         record.findings.push({ ...f, id: randomUUID(), source: 'ai', decision: null });
       if (r.mode === 'ai_only') await finish(tx, url, r, record);

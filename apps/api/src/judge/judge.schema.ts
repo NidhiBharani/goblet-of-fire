@@ -82,6 +82,7 @@ export type ScoreVersionAnswer = Rescore & {
     'awaitingDiagnosis' | 'countedAsFailures' | 'leftOut'
   > | null;
   scores: {
+    review: import('../reviews/label.schema.js').ReviewLabel;
     trialId: string;
     taskVersionId: string;
     ending: string;
