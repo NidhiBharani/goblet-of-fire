@@ -133,7 +133,10 @@ export class ConfigsController {
   ) {
     if (!isId(from) || !isId(to)) throw new BadRequestException('Choose two config versions.');
     const [one, other] = await Promise.all([this.read(projectId, from), this.read(projectId, to)]);
-    return compareConfigs(one, other);
+    return compareConfigs(one, other, [
+      ...this.adapters.forcedSettings(other.harness, one.settings),
+      ...this.adapters.forcedSettings(one.harness, other.settings),
+    ]);
   }
 
   @Get('config-versions')
