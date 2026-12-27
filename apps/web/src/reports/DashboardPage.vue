@@ -1,252 +1,403 @@
 <script setup lang="ts">
-import { computed } from 'vue';
-import { dashboardSchema } from '@goblet/api/dashboard';
+import { dashboardSchema, type Dashboard } from '@goblet/api/dashboard';
 import { projectBudgetSchema } from '@goblet/api/experiment-options';
 import { projectListSchema } from '@goblet/api/project';
-import { holds, useSession, useProject } from '../access/session';
+import { computed } from 'vue';
+import { RouterLink } from 'vue-router';
+import { holds, useProject, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import AwaitingDiagnosisFilter from '../experiments/AwaitingDiagnosisFilter.vue';
-import { showPercent, showPoints, showInterval, verdictTones } from '../experiments/verdict-words';
-import { showDayOf } from '../experiments/show-moment';
 import { dollars } from '../experiments/result-figures';
+import { showDayOf } from '../experiments/show-moment';
+import { showPercent, showPoints, verdictTones } from '../experiments/verdict-words';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
-import PageHead from '../ui/PageHead.vue';
-import FigureStrip from '../ui/FigureStrip.vue';
+import AppNote from '../ui/AppNote.vue';
+import { configColour } from '../ui/config-colour';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
-import LoadingState from '../ui/LoadingState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FigureStrip from '../ui/FigureStrip.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import ShareBar from '../ui/charts/ShareBar.vue';
 import IntervalPlot from '../ui/charts/IntervalPlot.vue';
-import { inWords } from '../ui/words';
+import { counted } from '../ui/words';
+import RateGrid from './RateGrid.vue';
+import RunBars from './RunBars.vue';
 
 const props = defineProps<{ projectId: string }>();
 const root = computed(() => '/projects/' + props.projectId);
-const session = useSession(),
-  project = useProject();
+const session = useSession();
+const project = useProject();
 const { choice, query } = useAwaitingDiagnosis();
 const {
-  data: d,
+  data: shown,
   failure,
   readAgain,
 } = useAnswer(() => root.value + '/dashboard?awaiting-diagnosis=' + choice.value, dashboardSchema);
-const {
-  data: budget,
-  failure: budgetError,
-  readAgain: retryBudget,
-} = useAnswer(() => root.value + '/budget', projectBudgetSchema);
+const { data: budget, failure: noBudget } = useAnswer(
+  () => root.value + '/budget',
+  projectBudgetSchema,
+);
 const { data: projects } = useAnswer(() => '/projects?archived=false', projectListSchema);
 const demo = computed(() => projects.value?.find((p) => p.demo));
-function period(text: string) {
-  return /^\d{4}-\d\d-\d\dT/.test(text) ? showDayOf(text) : text;
-}
-const figures = computed(() => {
-  const b = budget.value;
-  if (!d.value || !b) return [];
-  const { baselinePassRate: rate, costPerTrial: cost, liveUsage: usage } = d.value;
+const may = (permission: Parameters<typeof holds>[1]) =>
+  holds(session.value, permission, props.projectId);
+
+const NEWEST_VERDICTS = 6;
+const kinds: Record<Dashboard['pendingActions'][number]['kind'], string> = {
+  decision: 'Decision',
+  task_review: 'Task review',
+  access_request: 'Access request',
+};
+
+/** The runs of the experiment that ended last, the baseline first. A config's place gives its colour. */
+const latest = computed(() => {
+  const ended = (shown.value?.runs ?? [])
+    .filter((r) => r.state === 'completed')
+    .toSorted((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? '') || b.number - a.number);
+  return ended
+    .filter((r) => r.experiment.id === ended[0]?.experiment.id)
+    .toSorted((a, b) => +(b.role === 'baseline') - +(a.role === 'baseline') || a.number - b.number);
+});
+const colour = (configVersionId: string) => {
+  const place = latest.value.findIndex((r) => r.configVersion.versionId === configVersionId);
+  return place < 0 ? 'var(--config-rest)' : configColour(place);
+};
+
+/** The baseline run before the latest one is what its figures are compared with. */
+const earlier = computed(() =>
+  (shown.value?.runs ?? [])
+    .filter(
+      (r) =>
+        r.role === 'baseline' &&
+        r.state === 'completed' &&
+        r.experiment.id !== latest.value[0]?.experiment.id,
+    )
+    .toSorted((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
+    .at(0),
+);
+function since(figure: (run: Dashboard['runs'][number]) => string | undefined) {
+  const [now, before] = [latest.value[0], earlier.value];
+  const old = before && figure(before);
   return [
+    now ? `${now.experiment.name}, ${now.endedAt ? showDayOf(now.endedAt) : 'latest'}` : undefined,
+    old ? `${old} in ${before.experiment.name} before it` : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join('. ');
+}
+
+const budgetFigure = computed(() => {
+  const b = budget.value;
+  if (!b) return { name: 'Budget used', value: 'Unavailable', note: noBudget.value ?? '' };
+  const month = new Date(b.month + '-01').toLocaleDateString('en-GB', {
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  const unpriced = b.unknownPriceCalls
+    ? `. ${counted(b.unknownPriceCalls, 'call')} without a price`
+    : '';
+  const limit =
+    b.amountUsd === null
+      ? 'No budget set'
+      : `of ${dollars(b.amountUsd)}. Alert at ${dollars(b.alertAtUsd)}`;
+  return {
+    name: `Budget used in ${month}`,
+    value: dollars(b.spentUsd),
+    note: limit + unpriced,
+    share: b.amountUsd
+      ? {
+          value: b.spentUsd / b.amountUsd,
+          mark: b.alertAtUsd === null ? undefined : b.alertAtUsd / b.amountUsd,
+        }
+      : undefined,
+  };
+});
+const figures = computed(() => {
+  const d = shown.value;
+  if (!d) return [];
+  const { baselinePassRate: rate, costPerTrial: cost, liveUsage: usage } = d;
+  return [
+    // Before the first run there is no baseline to give a figure of.
+    ...(latest.value.length
+      ? [
+          {
+            name: 'Baseline pass rate',
+            value: rate.value === null ? 'No pass rate' : showPercent(rate.value),
+            note: since((r) => (r.passRate && showPercent(r.passRate.value)) || undefined),
+          },
+          {
+            name: 'Baseline cost per trial',
+            value: dollars(cost.value),
+            note: since((r) => (r.costPerTrial && dollars(r.costPerTrial.value)) || undefined),
+          },
+        ]
+      : []),
     {
-      name: 'Baseline pass rate',
-      value: rate.value === null ? 'Unavailable' : showPercent(rate.value),
-      note: period(rate.period),
+      name: 'Live usage, last 7 days',
+      value: (usage.value ?? 0).toLocaleString('en'),
+      unit: usage.value === 1 ? 'call' : 'calls',
+      note: `${counted(usage.chats, 'chat')}. ${counted(usage.agents, 'agent')} in use`,
     },
-    { name: 'Cost per trial', value: dollars(cost.value), note: period(cost.period) },
-    {
-      name: 'Live usage · ' + usage.period,
-      value: String(usage.value ?? 'Unknown'),
-      unit: 'calls',
-      note: String(usage.chats) + ' chats across ' + String(usage.agents) + ' agents',
-    },
-    {
-      name: 'Budget used · ' + b.month + ' UTC',
-      value: b.amountUsd === null ? 'No budget set' : dollars(b.spentUsd),
-      note:
-        (b.amountUsd === null
-          ? dollars(b.spentUsd) + ' spent'
-          : 'of ' + dollars(b.amountUsd) + ' · Alert at ' + dollars(b.alertAtUsd)) +
-        (b.unknownPriceCalls ? ' · ' + String(b.unknownPriceCalls) + ' calls without prices' : ''),
-    },
+    budgetFigure.value,
   ];
 });
-const agents = computed(() =>
-  Array.from(
-    new Map(
-      d.value?.byConfigAndAgent.flatMap((row) => row.agents.map((a) => [a.id, a.name] as const)),
-    ),
-  ),
+
+const agents = computed(() => [
+  ...new Map(
+    shown.value?.byConfigAndAgent.flatMap((row) => row.agents.map((a) => [a.id, a] as const)),
+  ).values(),
+]);
+const grid = computed(() =>
+  latest.value.flatMap(({ configVersion: { versionId, name } }, place) => {
+    const row = shown.value?.byConfigAndAgent.find((r) => r.configVersionId === versionId);
+    const rates = agents.value.map(
+      ({ id }) => row?.agents.find((a) => a.id === id)?.passRate?.value,
+    );
+    return row ? [{ id: versionId, name, place, rates: [row.passRate?.value, ...rates] }] : [];
+  }),
 );
-function config(id: string) {
-  return d.value?.runs.find((r) => r.configVersion.versionId === id)?.configVersion.name;
-}
+const trialsOf = (config: string, agent: string | undefined) => ({
+  name: 'experiment-trials',
+  params: { projectId: props.projectId, experimentId: latest.value[0]?.experiment.id },
+  query: { ...query.value, config, agent, 'counts-as': 'scored' },
+});
 </script>
+
 <template>
-  <PageHead title="Dashboard"
-    ><span class="muted">{{ project?.name }}</span
-    ><template #actions><AwaitingDiagnosisFilter /></template
-  ></PageHead>
-  <ErrorNote v-if="failure || budgetError"
-    >Dashboard unavailable. {{ failure || budgetError
-    }}<template #actions
-      ><button
-        class="button"
-        @click="
-          readAgain();
-          retryBudget();
-        "
-      >
-        Try again
-      </button></template
-    ></ErrorNote
+  <PageHead title="Dashboard">
+    <span class="muted">{{ project?.name }}</span>
+    <template v-if="shown?.runs.length" #actions><AwaitingDiagnosisFilter /></template>
+  </PageHead>
+  <ErrorNote v-if="failure">
+    <b>Dashboard could not be loaded.</b> {{ failure }} Running experiments are not affected.
+    <template #actions
+      ><button class="button" type="button" @click="readAgain">Try again</button></template
+    >
+  </ErrorNote>
+  <LoadingState v-else-if="!shown || (!budget && !noBudget)" :cards="[92, 330, 260, 260]"
+    >Loading dashboard…</LoadingState
   >
-  <LoadingState v-else-if="!d || !budget">Loading dashboard…</LoadingState>
   <template v-else>
-    <AppCard v-if="d.decisionRequired" title="Decision required">
-      <template #aside
-        ><RouterLink class="button primary" :to="{ path: d.decisionRequired.openAt, query }"
-          >Review report</RouterLink
-        ></template
-      >
-      <strong>{{ d.decisionRequired.name }}</strong>
-      <p>{{ d.decisionRequired.recommendation }}</p>
-      <span class="muted"
-        >Published {{ showDayOf(d.decisionRequired.since) }} · Version
-        {{ d.decisionRequired.number }}</span
-      >
-    </AppCard>
-    <EmptyState v-else-if="!d.runs.length" title="No runs yet">
-      <RouterLink v-if="demo" class="link" :to="'/projects/' + demo.id + '/experiments'"
-        >Explore the demo with a canned model</RouterLink
-      >
+    <section v-if="shown.decisionRequired" aria-label="Decision required">
+      <AppNote tone="warn">
+        <b class="due">Decision required: {{ shown.decisionRequired.name }}</b>
+        {{ shown.decisionRequired.recommendation }}
+        <span class="muted version"
+          >Version {{ shown.decisionRequired.number }}, published
+          {{ showDayOf(shown.decisionRequired.since) }}.</span
+        >
+        <template #actions
+          ><RouterLink
+            class="button"
+            :class="{ primary: may('report.decide') }"
+            :to="{ path: shown.decisionRequired.openAt, query }"
+            >Review report</RouterLink
+          ></template
+        >
+      </AppNote>
+    </section>
+    <EmptyState v-if="!shown.runs.length" title="No results yet">
+      Verdicts, pass rates and spending appear here after the first experiment.
       <template #actions
-        ><RouterLink class="link" :to="root + '/experiments'">{{
-          holds(session, 'experiment.run', projectId) ? 'Plan an experiment' : 'View experiments'
-        }}</RouterLink></template
+        ><RouterLink
+          class="button"
+          :class="{ primary: may('experiment.run') }"
+          :to="root + '/experiments'"
+          >{{ may('experiment.run') ? 'Plan an experiment' : 'View experiments' }}</RouterLink
+        ><RouterLink v-if="demo" class="button" :to="'/projects/' + demo.id + '/experiments'"
+          >Explore the demo</RouterLink
+        ></template
       >
     </EmptyState>
     <FigureStrip :figures />
+    <AppCard v-if="shown.runs.length" title="Pass rate by run">
+      <template #aside
+        >Original scoring
+        <RouterLink
+          class="link"
+          :to="{ path: root + '/runs', query: { ...query, scoring: 'original' } }"
+          >Compare runs</RouterLink
+        ></template
+      >
+      <RunBars :key="projectId" :runs="shown.runs" :colour :query />
+    </AppCard>
     <div class="columns">
-      <div class="column">
-        <AppCard v-if="d.runs.length" title="Pass rate by run">
-          <template #aside
-            ><RouterLink
-              class="link"
-              :to="{ path: root + '/runs', query: { ...query, scoring: 'original' } }"
-              >Compare runs</RouterLink
-            ></template
-          >
-          <DataTable :max-rows="8" :min-width="480">
-            <thead>
-              <tr>
-                <th>Run · Original scoring</th>
-                <th>What was tried</th>
-                <th class="number">Pass rate</th>
-                <th>Verdict</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="r in d.runs" :key="r.id">
-                <th scope="row">
-                  <RouterLink class="name" :to="{ path: r.openAt, query }"
-                    >{{ r.number }} · {{ r.experiment.name }}</RouterLink
-                  >
-                  <p class="muted">{{ r.configVersion.name }} v{{ r.configVersion.number }}</p>
-                </th>
-                <td>
-                  {{ r.whatWasTried }}
-                  <p class="muted">{{ r.endedAt ? showDayOf(r.endedAt) : inWords(r.state) }}</p>
-                </td>
-                <td class="number">
-                  <template v-if="r.passRate"
-                    >{{ showPercent(r.passRate.value)
-                    }}<ShareBar :share="r.passRate.value" thin /></template
-                  ><template v-else>—</template>
-                </td>
-                <td>
-                  <StateBadge v-if="r.role === 'baseline'" tone="neutral">Baseline</StateBadge
-                  ><VerdictBadge v-else :verdict="r.verdict" />
-                </td>
-              </tr></tbody
-          ></DataTable>
-        </AppCard>
-        <AppCard v-if="d.byConfigAndAgent.length" title="Pass rate by config and agent">
-          <DataTable
-            ><thead>
-              <tr>
-                <th>Config</th>
-                <th class="number">All agents</th>
-                <th class="number" v-for="[id, name] in agents" :key="id">{{ name }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in d.byConfigAndAgent" :key="row.configVersionId">
-                <th scope="row">{{ config(row.configVersionId) }}</th>
-                <td class="number">{{ row.passRate ? showPercent(row.passRate.value) : '—' }}</td>
-                <td class="number" v-for="[id] in agents" :key="id">
-                  <template v-for="a in row.agents.filter((a) => a.id === id)" :key="a.id"
-                    ><template v-if="a.passRate"
-                      >{{ showPercent(a.passRate.value)
-                      }}<ShareBar :share="a.passRate.value" thin /></template
-                    ><template v-else>—</template></template
-                  >
-                </td>
-              </tr>
-            </tbody></DataTable
-          >
-        </AppCard>
-      </div>
-      <div class="column">
-        <AppCard title="Pending actions"
-          ><p v-if="!d.pendingActions.length" class="muted">Nothing pending</p>
-          <div class="split" v-for="a in d.pendingActions" :key="a.openAt + a.name">
-            <RouterLink class="name" :to="a.openAt">{{ a.name }}</RouterLink><span class="muted"
-              >{{ inWords(a.kind) }} · {{ a.waitsFor }} · {{ showDayOf(a.since) }}</span
-            >
-          </div>
-        </AppCard>
-        <AppCard v-if="d.latestVerdicts.length" title="Latest verdicts">
-          <DataTable :max-rows="6"
-            ><thead>
-              <tr>
-                <th>Comparison</th>
-                <th>Verdict</th>
-                <th class="number">Points, interval</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="v in d.latestVerdicts" :key="v.experimentId + v.configVersionId">
-                <td>
-                  <RouterLink class="name" :to="{ path: v.openAt, query }"
-                    >{{ v.config }} vs {{ v.baseline }}</RouterLink
-                  >
-                  <p class="muted">{{ v.name }} · {{ v.endedAt && showDayOf(v.endedAt) }}</p>
-                </td>
-                <td><VerdictBadge :verdict="v.verdict" /></td>
-                <td class="number">
-                  <template v-if="v.interval && v.points !== null"
-                    >{{ showPoints(v.points) }} · {{ showInterval(v.interval)
-                    }}<IntervalPlot
-                      :low="100 * v.interval.low"
-                      :high="100 * v.interval.high"
-                      :value="v.points"
-                      :tone="verdictTones[v.verdict]" /></template
-                  ><template v-else>—</template>
-                </td>
-              </tr>
-            </tbody></DataTable
-          >
-        </AppCard>
-        <AppCard title="Live configs"
-          ><p v-if="!d.liveConfigs.length" class="muted">No agents yet</p>
-          <div class="split" v-for="a in d.liveConfigs" :key="a.id">
-            <strong>{{ a.name }}</strong><span v-if="a.live"
-              >{{ a.live.name }} v{{ a.live.number }}</span
-            ><StateBadge v-else tone="warn">Nothing live</StateBadge>
-          </div></AppCard
+      <AppCard v-if="grid.length" title="Pass rate by config and agent">
+        <template #aside
+          >{{ latest[0]?.experiment.name }}
+          <RouterLink v-if="latest[0]" class="link" :to="{ path: latest[0].openAt, query }"
+            >View results</RouterLink
+          ></template
         >
-      </div>
+        <RateGrid :rows="grid" :columns="agents">
+          <template #default="{ row, column, text }"
+            ><RouterLink class="name" :to="trialsOf(row, column)">{{ text }}</RouterLink></template
+          >
+        </RateGrid>
+        <p class="muted">Second line: change from the baseline, in points.</p>
+      </AppCard>
+      <AppCard title="Pending actions">
+        <p v-if="!shown.pendingActions.length" class="muted">Nothing is waiting.</p>
+        <ul v-else class="rows">
+          <li v-for="a in shown.pendingActions" :key="a.openAt + a.name" class="action">
+            <div>
+              <RouterLink class="name" :to="a.openAt">{{ a.name }}</RouterLink>
+              <p class="muted">{{ kinds[a.kind] }}</p>
+            </div>
+            <div class="number">
+              <!-- Only those who may decide are shown a decision. -->
+              <b v-if="a.kind === 'decision'">You</b><template v-else>{{ a.waitsFor }}</template>
+              <p class="muted">{{ showDayOf(a.since) }}</p>
+            </div>
+          </li>
+        </ul>
+      </AppCard>
+    </div>
+    <div class="columns">
+      <AppCard v-if="shown.latestVerdicts.length" title="Latest verdicts">
+        <template #aside
+          ><RouterLink class="link" :to="{ path: root + '/experiments', query }"
+            >View experiments</RouterLink
+          ></template
+        >
+        <DataTable :min-width="640" fixed>
+          <thead>
+            <tr>
+              <th scope="col" class="comparison">Comparison</th>
+              <th scope="col" class="verdict">Verdict</th>
+              <th scope="col" class="scale">
+                <span class="ends"
+                  ><span>Worse</span><span>No change</span><span>Better</span></span
+                >
+              </th>
+              <th scope="col" class="number">Points, interval</th>
+              <th scope="col" class="number date">Completed</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="v in shown.latestVerdicts.slice(0, NEWEST_VERDICTS)"
+              :key="v.experimentId + v.configVersionId"
+            >
+              <th scope="row">
+                <RouterLink class="name" :to="{ path: v.openAt, query }"
+                  >{{ v.config }} vs {{ v.baseline }}</RouterLink
+                >
+                <p class="muted">{{ v.name }}</p>
+              </th>
+              <td><VerdictBadge :verdict="v.verdict" /></td>
+              <template v-if="v.interval && v.points !== null">
+                <td class="scale">
+                  <IntervalPlot
+                    :low="100 * v.interval.low"
+                    :high="100 * v.interval.high"
+                    :value="v.points"
+                    :tone="verdictTones[v.verdict]"
+                  />
+                </td>
+                <td class="number">
+                  <b>{{ showPoints(v.points) }}</b>
+                  <p class="muted">
+                    {{ showPoints(100 * v.interval.low) }} to
+                    {{ showPoints(100 * v.interval.high) }}
+                  </p>
+                </td>
+              </template>
+              <td v-else colspan="2" class="muted">{{ v.reasons.join(' ') || 'No interval' }}</td>
+              <td class="number">{{ v.endedAt ? showDayOf(v.endedAt) : '—' }}</td>
+            </tr>
+          </tbody>
+        </DataTable>
+      </AppCard>
+      <AppCard v-if="shown.runs.length || shown.liveConfigs.length" title="Live configs">
+        <template v-if="may('chat.use')" #aside
+          ><RouterLink class="link" :to="root + '/chat'">Open chat</RouterLink></template
+        >
+        <p v-if="!shown.liveConfigs.length" class="muted">No agents yet.</p>
+        <DataTable v-else>
+          <thead>
+            <tr>
+              <th scope="col">Agent</th>
+              <th scope="col" class="number">Chats,<br />7 days</th>
+              <th scope="col" class="number">API calls,<br />7 days</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in shown.liveConfigs" :key="a.id">
+              <th scope="row">
+                {{ a.name }}
+                <p v-if="a.live" class="muted">{{ a.live.name }}, version {{ a.live.number }}</p>
+                <p v-else><StateBadge tone="warn">No live config</StateBadge></p>
+              </th>
+              <td class="number">{{ a.chats.toLocaleString('en') }}</td>
+              <td class="number">{{ a.calls.toLocaleString('en') }}</td>
+            </tr>
+          </tbody>
+        </DataTable>
+      </AppCard>
     </div>
   </template>
 </template>
+
+<style scoped>
+.due {
+  margin-right: 8px;
+  color: var(--warn);
+}
+
+.action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.action:first-child {
+  padding-top: 0;
+}
+
+.action:last-child {
+  padding-bottom: 0;
+}
+
+.action .number {
+  text-align: right;
+}
+
+/* The tables on the left need a little more than two thirds. */
+@media (min-width: 861px) {
+  .columns {
+    grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+  }
+}
+
+.version {
+  margin-left: 8px;
+}
+
+.comparison {
+  width: 23%;
+}
+
+.verdict {
+  width: 19%;
+}
+
+.scale {
+  width: 27%;
+}
+
+.date {
+  width: 14%;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+</style>

@@ -38,14 +38,14 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ErrorNote` | A failure with its reason, announced, with `actions` such as trying again. |
 | `ActionNote` | How an action went: the `failure` and `notice` of `useAction`, beside the button that started it. |
 | `EmptyState` | What would be here, and the action that fills it. |
-| `LoadingState` | A pending read. |
+| `LoadingState` | A pending read. `cards` holds the place of what will come, for a page of many cards. |
 | `ModalDialog` | A modal with `title` and `actions`. Remove it on `close`. Escape dismisses it. |
 | `PersonName` | A person with a coloured initial. The slot is a second line, such as the role. |
 | `ConfigName` | A config of an experiment with its chart colour. Place 0 is the baseline. |
 | `ValueChange` | An old value and the new one. |
 | `CodeBlock` | Code, a command or a file as it is. |
 | `CopyButton` | Copies a text and says so. |
-| `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `colour` marks a figure with its colour in the chart in the slot. |
+| `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
 
 `words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, and `counted` for "1 task" and "2 tasks".
 
@@ -61,7 +61,7 @@ Own SVG on one scale (`scale.ts`). They are hidden from screen readers, so the f
 | `PartsBar` | The parts of a whole as one low bar, such as trials by where they are. |
 | `CountCells` | One cell for each thing, darker the more of its count is reached. |
 | `ShadeCell` | A figure of a grid on a tint that is darker the larger it is. `thin` for one line. |
-| `RateRange` | A pass rate with its interval on an upright scale. One in each column of a table, they read as one chart. |
+| `RateRange` | A pass rate with its interval on an upright scale. One in each column of a table, they read as one chart. `bar` draws the rate as a column of that colour. |
 | `PassPips` | A square for each trial of a task, filled for those that passed. |
 
 A config has the same colour in every chart of its experiment: `configColour(place)`.

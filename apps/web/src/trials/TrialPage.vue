@@ -72,8 +72,7 @@ const changedFiles = computed(() => {
 });
 /** What stood in the files is kept for the last attempt alone. */
 const hasFileContents = computed(
-  () =>
-    !!trial.value?.result && !trial.value.demo && shown.value === trial.value.attempts.at(-1),
+  () => !!trial.value?.result && !trial.value.demo && shown.value === trial.value.attempts.at(-1),
 );
 const failed = computed(() => trial.value?.result?.startsWith('failed_'));
 const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTraceEvent(event)));

@@ -111,66 +111,63 @@ async function imported() {
           : 'Tasks appear here once an Author saves them.'
     }}</EmptyState>
     <div v-else-if="shown" class="column">
-    <AppCard>
-      <DataTable :min-width="620">
-        <thead>
-          <tr>
-            <th scope="col">Task</th>
-            <th scope="col">Agent</th>
-            <th scope="col">Measures</th>
-            <th scope="col">Graders</th>
-            <th scope="col">Review</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="task in shown" :key="task.taskId">
-            <th scope="row">
-              <div class="mono muted">{{ task.key }}</div>
-              <RouterLink class="name" :to="pageOf(task)">{{ task.name }}</RouterLink>
-              <div v-if="task.versionId && task.hasMyDraft">
-                <RouterLink class="link" :to="draftOf(task)">My draft</RouterLink>
-              </div>
-            </th>
-            <td class="nowrap">
-              {{ task.agent.name }}
-              <div class="muted">{{ task.tags.focus }}</div>
-            </td>
-            <td>
-              {{ measureNames[task.tags.measures] }}
-              <div v-if="task.sessionCount > 1" class="muted">
-                {{ counted(task.sessionCount, 'session') }}
-              </div>
-              <div v-if="task.networkPolicy !== 'no_internet'" class="muted">
-                {{ task.networkPolicy === 'limited' ? 'Limited network' : 'Internet' }}
-              </div>
-            </td>
-            <td>{{ gradersOf(task) }}</td>
-            <td>
-              <span class="nowrap">{{ modes[task.reviewMode] }}</span>
-              <div v-if="unfinished.includes(task.state) && task.review.reviewId">
-                <RouterLink class="link" :to="base + '/reviews/' + task.review.reviewId"
-                  >Open review</RouterLink
-                >
-              </div>
-              <ReviewLabel
-                v-else-if="task.review.reviewId"
-                :review="task.review"
-                :project-id="projectId"
-              />
-            </td>
-            <td class="nowrap">
-              <StateTag :state="taskState(task)" />
-              <div v-if="task.versionId" class="muted">Version {{ task.number }}</div>
-            </td>
-          </tr>
-        </tbody>
-      </DataTable>
-    </AppCard>
-    <LowSignalTasks
-      v-if="!rubrics && holds(session, 'experiment.view', projectId)"
-      :project-id
-    />
+      <AppCard>
+        <DataTable :min-width="620">
+          <thead>
+            <tr>
+              <th scope="col">Task</th>
+              <th scope="col">Agent</th>
+              <th scope="col">Measures</th>
+              <th scope="col">Graders</th>
+              <th scope="col">Review</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="task in shown" :key="task.taskId">
+              <th scope="row">
+                <div class="mono muted">{{ task.key }}</div>
+                <RouterLink class="name" :to="pageOf(task)">{{ task.name }}</RouterLink>
+                <div v-if="task.versionId && task.hasMyDraft">
+                  <RouterLink class="link" :to="draftOf(task)">My draft</RouterLink>
+                </div>
+              </th>
+              <td class="nowrap">
+                {{ task.agent.name }}
+                <div class="muted">{{ task.tags.focus }}</div>
+              </td>
+              <td>
+                {{ measureNames[task.tags.measures] }}
+                <div v-if="task.sessionCount > 1" class="muted">
+                  {{ counted(task.sessionCount, 'session') }}
+                </div>
+                <div v-if="task.networkPolicy !== 'no_internet'" class="muted">
+                  {{ task.networkPolicy === 'limited' ? 'Limited network' : 'Internet' }}
+                </div>
+              </td>
+              <td>{{ gradersOf(task) }}</td>
+              <td>
+                <span class="nowrap">{{ modes[task.reviewMode] }}</span>
+                <div v-if="unfinished.includes(task.state) && task.review.reviewId">
+                  <RouterLink class="link" :to="base + '/reviews/' + task.review.reviewId"
+                    >Open review</RouterLink
+                  >
+                </div>
+                <ReviewLabel
+                  v-else-if="task.review.reviewId"
+                  :review="task.review"
+                  :project-id="projectId"
+                />
+              </td>
+              <td class="nowrap">
+                <StateTag :state="taskState(task)" />
+                <div v-if="task.versionId" class="muted">Version {{ task.number }}</div>
+              </td>
+            </tr>
+          </tbody>
+        </DataTable>
+      </AppCard>
+      <LowSignalTasks v-if="!rubrics && holds(session, 'experiment.view', projectId)" :project-id />
     </div>
     <div v-if="mayEdit && tasks" class="column">
       <ImportTasks :key="base" :base @imported="imported" />

@@ -1,21 +1,39 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { decisionsSchema, type Report, type Decisions } from '@goblet/api/report';
-import { useSession, holds } from '../access/session';
-import { useAction } from '../api/use-action';
+import { decisionsSchema, type Decisions, type Report } from '@goblet/api/report';
+import { computed, ref } from 'vue';
+import { RouterLink } from 'vue-router';
+import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
+import { useAction } from '../api/use-action';
 import { showMoment } from '../experiments/show-moment';
-import AppCard from '../ui/AppCard.vue';
 import ActionNote from '../ui/ActionNote.vue';
+import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
+import OptionCards from '../ui/OptionCards.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import { configName } from './report';
 
+/** The decision on one published version, the ones it replaced, and what a Keep leads to. */
 const props = defineProps<{ report: Report; projectId: string; base: string }>();
 const emit = defineEmits<{ saved: [] }>();
 const session = useSession();
-const labels = { keep: 'Keep', drop: 'Drop', more_evidence: 'Request more evidence' };
-const choice = ref<Decisions[number]['decision'] | ''>(''),
-  reason = ref('');
+type Decision = Decisions[number]['decision'];
+const names: Record<Decision, string> = {
+  keep: 'Keep',
+  drop: 'Drop',
+  more_evidence: 'Request more evidence',
+};
+const options: { value: Decision; name: string; text: string }[] = [
+  { value: 'keep', name: names.keep, text: 'Test in chat, then make live' },
+  { value: 'drop', name: names.drop, text: 'No change to what is live' },
+  { value: 'more_evidence', name: names.more_evidence, text: 'Decide after another run' },
+];
+const current = computed(() => props.report.decisions[0]);
+const earlier = computed(() => props.report.decisions.slice(1));
+const mayDecide = computed(() => holds(session.value, 'report.decide', props.projectId));
+const changing = ref(false);
+const choice = ref<Decision>();
+const reason = ref('');
 const { busy, run, failure } = useAction();
 function save() {
   return run(async () => {
@@ -24,21 +42,27 @@ function save() {
       answer: decisionsSchema,
     });
     reason.value = '';
-    choice.value = '';
+    choice.value = undefined;
+    changing.value = false;
     emit('saved');
   });
 }
 </script>
+
 <template>
-  <AppCard :title="report.decisions.length ? 'Decision' : 'Decision required'">
-    <div v-for="(d, i) in report.decisions" :key="d.at + d.accountId">
-      <h3 v-if="i === 1">Earlier decisions</h3>
-      <strong>{{ labels[d.decision] }}</strong> · {{ d.name }} · {{ showMoment(d.at) }}
-      <p class="quoted">{{ d.reason }}</p>
+  <AppCard title="Decision">
+    <template v-if="!current" #aside
+      ><StateBadge tone="warn">Decision required</StateBadge></template
+    >
+    <div v-if="current" class="text">
+      <b>{{ names[current.decision] }}</b>
+      <span class="muted"> {{ current.name }}, {{ showMoment(current.at) }}</span>
+      <p>{{ current.reason }}</p>
     </div>
+    <p v-else-if="!mayDecide" class="muted">A decision maker has not decided yet.</p>
     <div
-      class="rows"
-      v-if="report.decisions[0]?.decision === 'keep' && holds(session, 'chat.use', projectId)"
+      v-if="current?.decision === 'keep' && holds(session, 'chat.use', projectId)"
+      class="next screen-only"
     >
       <RouterLink
         v-for="c in report.configs"
@@ -53,20 +77,75 @@ function save() {
         }}</RouterLink
       >
     </div>
-    <form class="stack" v-if="holds(session, 'report.decide', projectId)" @submit.prevent="save">
-      <FormField label="Decision" v-slot="{ field }"
-        ><select v-model="choice" v-bind="field" required>
-          <option value="" disabled>Choose a decision</option>
-          <option v-for="(label, key) in labels" :key="key" :value="key">{{ label }}</option>
-        </select></FormField
-      >
-      <FormField label="Reason" v-slot="{ field }">
-        <textarea v-bind="field" rows="3" required v-model="reason" />
+    <button
+      v-if="current && mayDecide && !changing"
+      class="button screen-only"
+      type="button"
+      @click="changing = true"
+    >
+      Change decision
+    </button>
+    <form
+      v-if="mayDecide && (!current || changing)"
+      class="stack screen-only"
+      @submit.prevent="save"
+    >
+      <OptionCards
+        label="Decision"
+        :options
+        :chosen="choice"
+        :disabled="busy"
+        @choose="choice = $event"
+      />
+      <FormField v-slot="{ field }" label="Reason">
+        <textarea v-bind="field" v-model="reason" rows="3" required />
       </FormField>
       <ActionNote :failure />
-      <button class="button primary" :disabled="busy || !choice || !reason.trim()">
-        Record decision
-      </button>
+      <div class="page-actions">
+        <button class="button primary" :disabled="busy || !choice || !reason.trim()">
+          Record decision
+        </button>
+        <button v-if="current" class="button" type="button" @click="changing = false">
+          Cancel
+        </button>
+      </div>
     </form>
+    <div v-if="earlier.length" class="earlier">
+      <h3>Earlier decisions</h3>
+      <ul class="rows">
+        <li v-for="d in earlier" :key="d.at + d.accountId" class="text">
+          {{ names[d.decision] }}
+          <span class="muted"> {{ d.name }}, {{ showMoment(d.at) }}</span>
+          <p>{{ d.reason }}</p>
+        </li>
+      </ul>
+    </div>
   </AppCard>
 </template>
+
+<style scoped>
+.text {
+  overflow-wrap: anywhere;
+}
+
+.text p {
+  margin-top: 2px;
+  white-space: pre-line;
+}
+
+.next {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.earlier {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.rows > :last-child {
+  padding-bottom: 0;
+}
+</style>

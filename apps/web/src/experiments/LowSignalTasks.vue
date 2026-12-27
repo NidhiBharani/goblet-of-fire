@@ -48,8 +48,7 @@ const mayOpen = computed(() => holds(session.value, 'task.view', props.projectId
               v-if="mayOpen"
               class="name"
               :to="{ name: 'task', params: { projectId, versionId: t.taskVersionId } }"
-              >{{ t.name }}</RouterLink
-            ><template v-else>{{ t.name }}</template>
+              >{{ t.name }}</RouterLink><template v-else>{{ t.name }}</template>
           </th>
           <td>Always {{ t.always }}</td>
           <td class="number">{{ t.scoredTrials }}</td>

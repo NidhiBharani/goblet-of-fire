@@ -3,13 +3,11 @@ import type { RunMeasures } from '@goblet/contracts';
 import { computed } from 'vue';
 import type { PlanLabels } from '../experiments/plan-labels';
 import { displayFigure, dollars, measureLabels, type Measure } from '../experiments/result-figures';
-import { showPercent, showPoints } from '../experiments/verdict-words';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
-import ShadeCell from '../ui/charts/ShadeCell.vue';
-import { configColour } from '../ui/config-colour';
 import EvidenceLink from './EvidenceLink.vue';
+import RateGrid from './RateGrid.vue';
 import type { Report } from './report';
 
 /** What each config cost and how it did with each agent. */
@@ -27,68 +25,29 @@ const configs = computed(() => byPlace(props.report.comparison?.configs ?? [], (
 
 type Rate = RunMeasures['pass_rate'] | undefined;
 const known = (rate: Rate) => (rate?.state === 'known' ? rate.value : undefined);
-const grid = computed(() => {
-  const rows = byPlace(props.report.resultsByAgent, (r) => r.configVersionId).map((row) => ({
-    config: row.configVersionId,
+const grid = computed(() =>
+  byPlace(props.report.resultsByAgent, (r) => r.configVersionId).map((row) => ({
+    id: row.configVersionId,
+    name: props.labels.name(row.configVersionId),
+    place: props.labels.place(row.configVersionId),
     rates: [
-      {
-        agent: undefined,
-        rate: known(configs.value.find((c) => c.config === row.configVersionId)?.pass_rate),
-      },
-      ...props.report.agents.map(({ id }) => ({
-        agent: id,
-        rate: known(row.agents.find((a) => a.id === id)?.pass_rate),
-      })),
+      known(configs.value.find((c) => c.config === row.configVersionId)?.pass_rate),
+      ...props.report.agents.map(({ id }) => known(row.agents.find((a) => a.id === id)?.pass_rate)),
     ],
-  }));
-  const baseline = rows.find((r) => r.config === props.report.setup.baselineId);
-  return rows.map((row) => ({
-    ...row,
-    rates: row.rates.map((cell, i) => {
-      const from = baseline?.rates[i]?.rate;
-      return {
-        ...cell,
-        change:
-          row === baseline || from === undefined || cell.rate === undefined
-            ? undefined
-            : showPoints(100 * (cell.rate - from)),
-      };
-    }),
-  }));
-});
+  })),
+);
 </script>
 
 <template>
   <template v-if="report.comparison">
     <AppCard title="Results by agent">
-      <DataTable :min-width="140 + 82 * (report.agents.length + 1)">
-        <thead>
-          <tr>
-            <th scope="col">Config</th>
-            <th scope="col" class="cell">All agents</th>
-            <th v-for="a in report.agents" :key="a.id" scope="col" class="cell">{{ a.name }}</th>
-          </tr>
-        </thead>
-        <tbody class="grid">
-          <tr v-for="row in grid" :key="row.config">
-            <th scope="row">
-              <ConfigName :name="labels.name(row.config)" :place="labels.place(row.config)" />
-            </th>
-            <td v-for="cell in row.rates" :key="cell.agent ?? ''">
-              <ShadeCell :share="cell.rate" :colour="configColour(labels.place(row.config))">
-                <b v-if="cell.rate !== undefined"
-                  ><EvidenceLink
-                    :filters="{ config: row.config, agent: cell.agent, 'counts-as': 'scored' }"
-                    >{{ showPercent(cell.rate) }}</EvidenceLink
-                  ></b
-                >
-                <span v-else class="muted">No pass rate</span>
-                <p v-if="cell.change">{{ cell.change }}</p>
-              </ShadeCell>
-            </td>
-          </tr>
-        </tbody>
-      </DataTable>
+      <RateGrid :rows="grid" :columns="report.agents">
+        <template #default="{ row, column, text }"
+          ><EvidenceLink :filters="{ config: row, agent: column, 'counts-as': 'scored' }">{{
+            text
+          }}</EvidenceLink></template
+        >
+      </RateGrid>
       <p class="muted">Pass rate on all tasks. Second line: change from the baseline, in points.</p>
     </AppCard>
     <AppCard title="Cost and latency">
@@ -131,17 +90,3 @@ const grid = computed(() => {
     </AppCard>
   </template>
 </template>
-
-<style scoped>
-.cell {
-  padding-left: 12px;
-}
-
-.grid tr {
-  border: 0;
-}
-
-.grid td {
-  padding: 2px;
-}
-</style>

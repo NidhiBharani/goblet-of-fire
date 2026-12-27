@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ShareBar from './charts/ShareBar.vue';
+
 /** The few figures a page is about, side by side in one card. The slot is what stands below them. */
 defineProps<{
   figures: {
@@ -8,6 +10,8 @@ defineProps<{
     note?: string;
     /** Marks the figure with its colour in the chart below. */
     colour?: string;
+    /** How much of a limit is used, from 0 to 1, with a line at `mark`. */
+    share?: { value: number; mark?: number | undefined } | undefined;
   }[];
 }>();
 </script>
@@ -15,12 +19,15 @@ defineProps<{
 <template>
   <section class="card">
     <dl>
-      <div v-for="{ name, value, unit, note, colour } in figures" :key="name">
+      <div v-for="{ name, value, unit, note, colour, share } in figures" :key="name">
         <dt class="muted">
           <i v-if="colour" :style="{ background: colour }" aria-hidden="true"></i>{{ name }}
         </dt>
         <dd>
           <b>{{ value }}</b> <span v-if="unit" class="muted">{{ unit }}</span>
+        </dd>
+        <dd v-if="share" class="share">
+          <ShareBar :share="share.value" :mark="share.mark" thin />
         </dd>
         <dd v-if="note" class="muted">{{ note }}</dd>
       </div>
@@ -68,6 +75,10 @@ div {
 
 dd {
   margin: 0;
+}
+
+.share {
+  padding: 4px 0 3px;
 }
 
 b {

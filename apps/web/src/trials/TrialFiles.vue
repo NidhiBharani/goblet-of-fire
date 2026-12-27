@@ -5,13 +5,16 @@ import AppCard from '../ui/AppCard.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import FileChanges from './FileChanges.vue';
+
+/** The changed files of a finished trial, with what stood in them before and after. */
 const props = defineProps<{ address: string }>();
 const { data, failure } = useAnswer(() => props.address + '/files', changedFilesSchema);
 </script>
+
 <template>
   <AppCard title="Changed files">
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <FileChanges v-else-if="data" :changes="data" />
-    <LoadingState v-else />
+    <LoadingState v-else-if="!data" />
+    <FileChanges v-else :changes="data" />
   </AppCard>
 </template>
