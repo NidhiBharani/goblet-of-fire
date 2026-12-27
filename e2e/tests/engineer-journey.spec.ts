@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { compose } from '../compose.js';
+import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
 import { readPassedOrderTotal, valueOf } from '../trial-page.js';
 
@@ -86,7 +87,6 @@ test('an engineer runs a model comparison and follows a changed task to a failed
   const region = (name: string) => page.getByRole('region', { name });
   const filter = page.getByRole('group', { name: 'Awaiting diagnosis' });
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  await expect(filter).toBeVisible();
   await page.getByLabel('Name').fill('Customer recall');
   await page.getByRole('button', { name: 'New experiment' }).click();
   await region('Agents').getByLabel('Shop assistant').check();
@@ -95,6 +95,7 @@ test('an engineer runs a model comparison and follows a changed task to a failed
   await page.getByLabel('Expected outcome').fill('The second model recalls more orders.');
   await region('Tasks').getByLabel('Trials per main task').fill('1');
   await expect(region('Tasks')).toContainText('= 24 trials');
+  await expectExperimentScreen(page, 'Customer recall', 'Draft');
   const estimate = region('Cost estimate');
   await estimate.getByLabel('Spending cap in tokens').fill('1000000');
   await expect(estimate).toContainText('(12 × 1 + 0 × 5)');
@@ -108,6 +109,7 @@ test('an engineer runs a model comparison and follows a changed task to a failed
     await page.reload();
     await expect(region('Event log')).toContainText('Completed', { timeout: 2_000 });
   }).toPass({ timeout: 240_000 });
+  await expectExperimentScreen(page, 'Customer recall', 'Completed');
   await page
     .getByRole('navigation', { name: 'Experiment' })
     .getByRole('link', { name: 'Results' })
@@ -117,6 +119,7 @@ test('an engineer runs a model comparison and follows a changed task to a failed
     await page.reload();
     await expect(region('Verdict')).toContainText('Better', { timeout: 2_000 });
   }).toPass({ timeout: 30_000 });
+  await expectExperimentScreen(page, 'Customer recall', 'Completed');
   await expect(region('Verdict')).toContainText('+83.3 points');
   await expect(filter).toHaveText('Awaiting diagnosis: none');
   const name = 'Recall 01, second model only';
@@ -136,4 +139,10 @@ test('an engineer runs a model comparison and follows a changed task to a failed
   await page.getByRole('link', { name: 'Customer recall results' }).click();
   await expect(trials).toBeVisible();
   await expect(region('Verdict')).toContainText('Better');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(page.getByRole('row').filter({ hasText: 'Customer recall' })).toContainText(
+    'Better',
+  );
+  await expect(filter).toBeVisible();
+  await expectExperimentScreen(page, 'Experiments');
 });

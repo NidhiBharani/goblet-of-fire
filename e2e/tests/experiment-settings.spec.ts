@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
 
 test('an engineer changes a setting of one config, sees what differs, and saves it as a new version', async ({
@@ -198,6 +199,7 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
   };
   await signIn(page, 'admin');
   await setLimits('29', 'allowed.example');
+  await expectExperimentScreen(page, 'Project settings');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Experiments' }).click();
@@ -207,6 +209,7 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
 
   const time = setting(page, 'Time limit, minutes');
   await expect(time).toContainText('Platform default');
+  await expectExperimentScreen(page, 'Long trials', 'Draft');
   await expect(time).toContainText('At most 29, set by Mara');
   await time.getByRole('spinbutton').fill('31');
   await expect(time).toContainText('Minutes per trial: 31 asked for, at most 29, set by Mara');
