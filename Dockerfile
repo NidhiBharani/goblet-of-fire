@@ -35,6 +35,7 @@ ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out/api ./
 COPY --from=harnesses /harnesses ./harnesses
+COPY docs/reference/capability-map ./capability-map
 USER node
 CMD ["node", "dist/main.js"]
 

@@ -5,17 +5,31 @@ import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { Database } from '../src/database/database.js';
+import {
+  limitsInForceSchema,
+  type ExperimentLimits,
+} from '../src/experiment-limits/experiment-limits.schema.js';
 import { readSettingsOrExit } from '../src/settings.js';
 import { createTask, type NewTaskContent } from '../src/tasks/task-content.js';
 import { taskVersionSchema } from '../src/tasks/task.schema.js';
 import { trialSchema, type TrialAnswer } from '../src/trials/trial.schema.js';
 import { adminEmail, newPassword, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 
+// Harness folders outside the pnpm workspace use the API project's Vitest instance.
+export { expect, test } from 'vitest';
+
 const repo = resolve(import.meta.dirname, '../../..');
 
 /** What a trial's container and network carry, so that tests can look for what is left behind. */
 const PLATFORM_LABEL = 'goblet.platform';
 const ATTEMPT_LABEL = 'goblet.attempt';
+
+export interface FollowedTrial {
+  /** What the stream has sent until now. */
+  events: { type: string; data: unknown; at: number }[];
+  /** Resolves when the API ends the stream. */
+  ended: Promise<void>;
+}
 
 /**
  * The platform as compose.yaml starts it, with the canned model in place of the proxy link. A trial
@@ -28,7 +42,10 @@ export class WholePlatform {
   private changedEnv: Record<string, string> = {};
   private readonly standInNetwork = pickStandInNetwork();
   private readonly password = randomBytes(16).toString('hex');
+  private readonly testAccountsPassword = newPassword();
   admin = new Visitor('');
+  /** Someone whose only role is Engineer, in the same project. */
+  engineer = new Visitor('');
   project = '';
   taskCount = 0;
 
@@ -45,12 +62,15 @@ export class WholePlatform {
     return platform;
   }
 
-  private async newVisitor(): Promise<Visitor> {
-    return new Visitor(`http://${await this.address('api', 3000)}`);
+  private async newVisitor(cookie = ''): Promise<Visitor> {
+    const visitor = new Visitor(`http://${await this.address('api', 3000)}`);
+    visitor.cookie = cookie;
+    return visitor;
   }
 
   private async signIn(): Promise<void> {
     this.admin = await this.newVisitor();
+    this.engineer = await this.newVisitor();
     await usePasswordLink(
       this.admin,
       await this.compose('logs', '--no-log-prefix', 'migrate'),
@@ -59,6 +79,7 @@ export class WholePlatform {
     const { body } = await this.admin.call('GET', '/api/session');
     const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
     this.project = projects[0]?.id ?? '';
+    await this.engineer.signIn('engineer@test.example', this.testAccountsPassword);
   }
 
   /** Runs Docker Compose on this platform and returns what it printed. */
@@ -75,6 +96,7 @@ export class WholePlatform {
       WEB_PORT: '0',
       CANNED_MODEL: '1',
       TEST_TASKS: '1',
+      TEST_ACCOUNTS_PASSWORD: this.testAccountsPassword,
       STAND_IN_NETWORK: this.standInNetwork,
       ...this.env,
       ...this.changedEnv,
@@ -95,15 +117,43 @@ export class WholePlatform {
     this.changedEnv = env;
     const again = ['--no-deps', '--force-recreate', '--wait', '--wait-timeout', '60'];
     await this.compose('up', ...again, ...services);
-    // Docker has picked another port. The session is still the same.
-    const { cookie } = this.admin;
-    this.admin = await this.newVisitor();
-    this.admin.cookie = cookie;
+    await this.connectAgain();
+  }
+
+  /** Stops every service and removes its container. The volumes stay, and so do trials' containers. */
+  async stopStack(): Promise<void> {
+    await this.compose('down');
+  }
+
+  /** Starts every service, as `docker compose up` does on a machine that had the platform before. */
+  async startStack(...options: string[]): Promise<void> {
+    await this.compose('up', ...options, '--wait', '--wait-timeout', '180');
+    await this.connectAgain();
+  }
+
+  /** Docker has picked another port. The sessions are still the same. */
+  private async connectAgain(): Promise<void> {
+    this.admin = await this.newVisitor(this.admin.cookie);
+    this.engineer = await this.newVisitor(this.engineer.cookie);
   }
 
   /** Makes a trial like one from before trials had terms, which no route can make any more. */
   async removeTerms(trialId: string): Promise<void> {
-    const sql = `UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`;
+    await this.runSql(`UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`);
+  }
+
+  /**
+   * Has PostgreSQL keep the events of every trace last to first on its disk, where it finds them in
+   * that order. It changes no row.
+   */
+  async turnStoredTracesAround(): Promise<void> {
+    await this.runSql(`
+      CREATE INDEX "last_first" ON "TraceEvent" ("position" DESC);
+      CLUSTER "TraceEvent" USING "last_first";
+      DROP INDEX "last_first";`);
+  }
+
+  private async runSql(sql: string): Promise<void> {
     const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--command', sql];
     await this.compose('exec', '-T', 'postgres', ...psql);
   }
@@ -153,6 +203,65 @@ export class WholePlatform {
     return name;
   }
 
+  /**
+   * Reads a completed trial, and has its grade saved half way: after the read has found the trial and
+   * before it comes to the attempts. `letItBeGraded` lets the grading service answer. The order comes
+   * from locks on the database, and nothing is written:
+   *
+   * 1. A lock on the trial's row stops the orchestrator at the last step of saving the grade. By then
+   *    it has written the attempt. Others still read all of it as it was before.
+   * 2. A lock on the table of attempts is asked for. It waits for the orchestrator.
+   * 3. The read finds the trial, and at the attempts it waits behind the second lock.
+   *
+   * Letting the row go saves the grade, then gives and ends the second lock, and then the read goes on.
+   */
+  async readTrialWhileGraded(id: string, letItBeGraded: () => Promise<void>): Promise<TrialAnswer> {
+    const api = await this.addressInside(`${this.name}-api-1`);
+    return this.useDatabase(async (database) => {
+      const { lock, read } = await database.$transaction(
+        async (transaction) => {
+          await transaction.$queryRaw`
+            SELECT 1 FROM "Trial" WHERE "id" = ${id}::uuid FOR NO KEY UPDATE`;
+          await letItBeGraded();
+          await waitForRow(
+            'The orchestrator never came to the last step of saving the grade',
+            () => transaction.$queryRaw`
+              SELECT 1 FROM pg_locks AS held JOIN pg_locks AS awaited USING ("pid")
+              WHERE held."relation" = '"Attempt"'::regclass AND held."mode" = 'RowExclusiveLock'
+                AND held."granted" AND NOT awaited."granted"`,
+          );
+          const lock = database.$transaction(
+            async (other) => other.$executeRaw`LOCK TABLE "Attempt" IN ACCESS EXCLUSIVE MODE`,
+            { timeout: 60_000 },
+          );
+          // A failure of either is for whoever waits for it below.
+          lock.catch(() => undefined);
+          await waitForRow(
+            'The table of attempts was never about to be locked',
+            () => transaction.$queryRaw`
+              SELECT 1 FROM pg_locks
+              WHERE "relation" = '"Attempt"'::regclass AND "mode" = 'AccessExclusiveLock'
+                AND NOT "granted"`,
+          );
+          const read = this.readTrial(id);
+          read.catch(() => undefined);
+          // The orchestrator reads attempts too, so this looks for the API by its address.
+          await waitForRow(
+            'The read never came to the attempts',
+            () => transaction.$queryRaw`
+              SELECT 1 FROM pg_locks JOIN pg_stat_activity USING ("pid")
+              WHERE "relation" = '"Attempt"'::regclass AND NOT "granted"
+                AND "client_addr" = ${api}::inet`,
+          );
+          return { lock, read };
+        },
+        { timeout: 60_000 },
+      );
+      await lock;
+      return read;
+    });
+  }
+
   /** The rows of a trial's model calls, in order, each with the number of its attempt. */
   async readModelCallRows(trialId: string) {
     const rows = await this.useDatabase(async (database) =>
@@ -174,13 +283,21 @@ export class WholePlatform {
   async migrateModelCallsAgain(): Promise<void> {
     await this.useDatabase(async (database) =>
       database.$transaction([
-        database.$executeRaw`DROP TABLE "ModelCall"`,
+        database.$executeRaw`DROP TABLE "ModelCall", "PlatformModelCall"`,
         database.$executeRaw`DROP TYPE "ModelCallPurpose", "ModelCallEnding"`,
         database.$executeRaw`
-          DELETE FROM "_prisma_migrations" WHERE "migration_name" = '20261227110000_model_calls'`,
+          DELETE FROM "_prisma_migrations" WHERE "migration_name" IN ('20261227110000_model_calls','20261228006805_platform_calls')`,
       ]),
     );
     await this.compose('run', '--rm', '--no-deps', 'migrate');
+  }
+
+  /** Puts experiment limits in force that differ from those now only in what is given. */
+  async setLimits(changes: Partial<ExperimentLimits>): Promise<void> {
+    const address = '/api/experiment-limits';
+    const { limits } = limitsInForceSchema.parse((await this.admin.call('GET', address)).body);
+    const { status, body } = await this.admin.call('POST', address, { ...limits, ...changes });
+    if (status !== 201) throw new Error(`Not saved: ${JSON.stringify(body)}`);
   }
 
   async readTask(name: string) {
@@ -198,9 +315,21 @@ export class WholePlatform {
     return z.object({ id: z.string() }).parse(body).id;
   }
 
-  async readTrial(id: string): Promise<TrialAnswer> {
+  async readTrial(id: string, visitor = this.admin): Promise<TrialAnswer> {
     const address = `/api/projects/${this.project}/trials/${id}`;
-    return trialSchema.parse((await this.admin.call('GET', address)).body);
+    return trialSchema.parse((await visitor.call('GET', address)).body);
+  }
+
+  /** Follows a trial's progress, and keeps each event with the time it came. */
+  followTrial(id: string): FollowedTrial {
+    const events: FollowedTrial['events'] = [];
+    const address = `/api/projects/${this.project}/trials/${id}/progress`;
+    const ended = (async () => {
+      for await (const event of this.admin.follow(address)) {
+        events.push({ ...event, at: Date.now() });
+      }
+    })();
+    return { events, ended };
   }
 
   async waitForTrial(
@@ -306,14 +435,27 @@ export class WholePlatform {
     const networks = lines(await docker(['network', 'ls', '--quiet', ...filter]));
     await this.compose('down', '--volumes', '--rmi', 'local', '--timeout', '5');
     if (networks.length > 0) await docker(['network', 'rm', ...networks]);
+    await this.removeRunnerImages();
+  }
+
+  /** Removes every image that was built for this platform. Its services must be stopped. */
+  async removeImages(): Promise<void> {
+    await this.compose('down', '--rmi', 'local');
+    await this.removeRunnerImages();
+  }
+
+  /** `down --rmi local` leaves them, as they belong to no service. */
+  private async removeRunnerImages(): Promise<void> {
+    const images = await this.runnerImages();
+    if (images.length > 0) await docker(['image', 'rm', ...images]);
+  }
+
+  private async runnerImages(): Promise<string[]> {
     const filters = [`*:${this.name}`, `*/*:${this.name}`].flatMap((name) => [
       '--filter',
       `reference=${name}`,
     ]);
-    const images = lines(
-      await docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]),
-    );
-    if (images.length > 0) await docker(['image', 'rm', ...images]);
+    return lines(await docker(['image', 'ls', '--format', '{{.Repository}}:{{.Tag}}', ...filters]));
   }
 }
 
@@ -325,6 +467,17 @@ export class WholePlatform {
 function pickStandInNetwork(): string {
   const offset = randomInt(2 ** 13 - 16) * 16;
   return `198.${String(18 + (offset >> 16))}.${String((offset >> 8) & 255)}.${String(offset & 255)}/28`;
+}
+
+/** Asks the database again and again until it gives a row. */
+async function waitForRow(otherwise: string, ask: () => Promise<unknown>): Promise<void> {
+  const deadline = Date.now() + 15_000;
+  for (;;) {
+    const rows = await ask();
+    if (Array.isArray(rows) && rows.length > 0) return;
+    if (Date.now() > deadline) throw new Error(otherwise);
+    await setTimeout(20);
+  }
 }
 
 /** Not in a blocking way: the connections a test holds open would go stale unnoticed. */

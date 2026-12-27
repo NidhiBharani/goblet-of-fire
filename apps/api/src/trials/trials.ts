@@ -1,6 +1,8 @@
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
+import { trialVersions } from '../capabilities/check-config.js';
+import { describeVersion, withSaver } from '../models/versions.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
 import {
   ConflictException,
@@ -112,6 +114,7 @@ export class Trials {
       );
       return transaction.trial.create({
         data: {
+          ...(await trialVersions(transaction, configVersionId)),
           projectId,
           configVersionId,
           taskVersionId,
@@ -131,6 +134,7 @@ export class Trials {
       trial: await transaction.trial.findUnique({
         where: { id, projectId },
         include: {
+          modelEntryVersion: { include: withSaver },
           run: { include: { experiment: { select: { id: true, name: true } } } },
           configVersion: { include: { config: true } },
           taskVersion: { include: { task: true } },
@@ -165,6 +169,12 @@ export class Trials {
       : undefined;
     return {
       id,
+      modelEntryVersionId: trial.modelEntryVersionId,
+      adapterEntryId: trial.adapterEntryId,
+      pairEntryId: trial.pairEntryId,
+      modelEntryVersion: trial.modelEntryVersion
+        ? describeVersion(trial.modelEntryVersion).content
+        : null,
       run: run && { number: run.number, place, experiment: run.experiment },
       index,
       state,
@@ -238,13 +248,14 @@ export class Trials {
   }
 }
 
-/** The trial's result, or null until it is over. */
+/** The trial's result. It is null until the trial is over, and for one that was cancelled. */
 function resultOf(
   state: TrialState,
   last: Pick<Attempt, 'state' | 'ending'> | undefined,
 ): TrialResult | null {
   // A trial that waits for another attempt has no result yet, whatever its last one ended with.
-  const ended = state !== 'planned' && state !== 'queued' && state !== 'running';
+  const ended =
+    state !== 'planned' && state !== 'queued' && state !== 'running' && state !== 'cancelled';
   return ended && last && !awaitsGrading(last) ? last.ending : null;
 }
 

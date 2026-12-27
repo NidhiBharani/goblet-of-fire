@@ -22,6 +22,10 @@ defineProps<{ terms: TrialTerms }>();
       <dd>{{ showCount(terms.diskGb) }} GB</dd>
       <dt>Retries after platform faults</dt>
       <dd>{{ terms.platformFaultRetries }}</dd>
+      <template v-if="terms.addresses">
+        <dt>Outside addresses</dt>
+        <dd>{{ terms.addresses.join(', ') || 'Off' }}</dd>
+      </template>
     </dl>
   </section>
 </template>

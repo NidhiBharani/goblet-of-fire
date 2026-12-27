@@ -121,12 +121,19 @@ _Avoid_: execution, batch
 The order in which the **Trials** of an **Experiment** start, fixed by a seed when its **Plan** is locked. It goes in **Rounds**, shuffled.
 _Avoid_: queue, schedule
 
+**Spending cap**:
+The most an **Experiment** may spend before it pauses, in dollars or tokens. **Trials** already going may finish. Raising the cap lets the rest start.
+
+**Run event**:
+Something that happened to an **Experiment** while it ran, such as a rate limit, a retry or a pause, with its time and, when a person did it, who. It never tells whether a **Trial** passed.
+_Avoid_: log entry, alert, notification
+
 **Round**:
 One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
 _Avoid_: block, batch
 
 **Trial**:
-One go at one **Task** by one **Config version**. It has one **Trial result**, however many **Attempts** it took.
+One go at one **Task** by one **Config version**. One that ends has exactly one **Trial result**, however many **Attempts** it took. One that had not ended when its **Experiment** was cancelled has none, and reads Cancelled.
 _Avoid_: sample, episode, rollout
 
 **Attempt**:
@@ -134,11 +141,11 @@ One execution of a **Trial** in its own container. A **Trial** has one, plus a n
 _Avoid_: retry (as a noun), rerun
 
 **Trial terms**:
-What one **Trial** may use, saved with it when it is made: its time limit, processors, memory, disk and retries after platform faults.
+What one **Trial** may use, saved with it when it is made. This covers its time limit, processors, memory, disk and retries after platform faults. In an **Experiment** it includes the outside addresses and the step and token budgets of its **Config version**, all from the locked **Plan**.
 _Avoid_: quota, resource config
 
 **Trial result**:
-The single outcome of a **Trial**: passed, one of the failed results, or one of the not scored results.
+The single outcome of a **Trial** that ended: passed, one of the failed results, or one of the not scored results. Cancelled is not one: a cancelled **Trial** has no result and is in no **Pass rate**.
 
 **Not scored**:
 A **Trial result** caused by the provider, the container, the **Judge** or a settings mismatch. Left out of the pass rate, never counted against a **Config**.

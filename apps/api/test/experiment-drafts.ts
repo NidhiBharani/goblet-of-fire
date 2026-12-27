@@ -11,6 +11,8 @@ export interface NamedPlan {
   other?: string[];
   trialsPerTask?: { main: number; other: number };
   analysis?: Partial<Plan['analysis']>;
+  /** What differs from the platform's defaults, and from a cap that no test here reaches. */
+  execution?: Partial<Plan['execution']>;
 }
 
 const configs = z.array(z.object({ versionId: z.string(), name: z.string() }));
@@ -67,9 +69,17 @@ export async function makeDraft(
   const experiments = `/api/projects/${projectId}/experiments`;
   const { body } = await visitor.call('POST', experiments, { name });
   const address = `${experiments}/${z.object({ id: z.string() }).parse(body).id}`;
+  const { execution } = (await readExperiment(visitor, address)).plan;
   const saved = await visitor.call('PUT', address, {
     name,
-    plan: await planOf(visitor, projectId, plan),
+    plan: {
+      ...(await planOf(visitor, projectId, plan)),
+      execution: {
+        ...execution,
+        spendingCap: { unit: 'tokens', amount: 1_000_000 },
+        ...plan.execution,
+      },
+    },
   });
   if (saved.status !== 200) throw new Error(`Not saved: ${JSON.stringify(saved.body)}`);
   return address;

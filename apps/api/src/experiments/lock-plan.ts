@@ -1,8 +1,11 @@
 import { taskTerms } from '../tasks/task-limits.js';
-import { toJson } from '../database/to-json.js';
+import { trialVersions } from '../capabilities/check-config.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
+import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { TrialTerms } from '../trials/trial.schema.js';
+import { trialTermsSchema } from '../trials/trial.schema.js';
+import type { Estimate } from './estimate.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
 import { designOf, isWithinLimits } from './statistical-calibration.js';
@@ -12,9 +15,8 @@ interface Lock {
   experimentId: string;
   /** A plan that is ready. */
   plan: Plan;
+  estimate: Estimate;
   seed: number;
-  /** What every trial may use. */
-  terms: TrialTerms;
   startedById: string;
 }
 
@@ -25,7 +27,7 @@ interface Lock {
  */
 export async function lockPlan(
   transaction: Prisma.TransactionClient,
-  { projectId, experimentId, plan, seed, terms, startedById }: Lock,
+  { projectId, experimentId, plan, estimate, seed, startedById }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   // Starts in the same project take turns, so no two runs get the same number.
@@ -39,6 +41,8 @@ export async function lockPlan(
     baselineId ?? [],
     compared.map(({ configVersionId }) => configVersionId),
   ].flat();
+  const snapshots = new Map<string, Awaited<ReturnType<typeof trialVersions>>>();
+  for (const id of configVersionIds) snapshots.set(id, await trialVersions(transaction, id));
   const runs = await transaction.run.createManyAndReturn({
     data: configVersionIds.map((configVersionId, before) => ({
       projectId,
@@ -53,24 +57,36 @@ export async function lockPlan(
     where: { id: { in: tasks.map((t) => t.taskVersionId) } },
     select: { id: true, limits: true },
   });
-  const byVersion = new Map(versions.map((v) => [v.id, taskTerms(terms, v.limits)]));
+  const byVersion = new Map(versions.map((v) => [v.id, v.limits]));
   const profileFor = await trialProfiles(
     transaction,
     projectId,
     configVersionIds,
     tasks.map((task) => task.taskVersionId),
   );
+  const configs = await transaction.configVersion.findMany({
+    where: { id: { in: configVersionIds } },
+    select: { id: true, settings: true },
+  });
+  const termsOf = new Map(
+    configs.map(({ id, settings }) => {
+      const { stepBudget, tokenBudget } = configSettingsSchema.parse(settings);
+      return [id, trialTermsSchema.parse({ ...plan.execution, stepBudget, tokenBudget })];
+    }),
+  );
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
     const configVersionId = configVersionIds[config];
     const runId = runOf.get(configVersionId ?? '');
     const taskVersionId = tasks[task]?.taskVersionId;
-    if (configVersionId === undefined || runId === undefined || taskVersionId === undefined) {
+    const terms = termsOf.get(configVersionId ?? '');
+    if (!configVersionId || !runId || !taskVersionId || !terms) {
       throw new Error('The run order names a config or a task that the plan does not have');
     }
     const place = before + 1;
     const versions = {
       configVersionId,
       taskVersionId,
+      ...snapshots.get(configVersionId),
       profileVersionId: profileFor(configVersionId, taskVersionId),
     };
     return [
@@ -80,20 +96,27 @@ export async function lockPlan(
         place,
         ...versions,
         index,
-        terms: byVersion.get(taskVersionId) ?? terms,
+        terms: taskTerms(terms, byVersion.get(taskVersionId)),
         createdById: startedById,
       },
     ];
   });
   await transaction.trial.createMany({ data: trials });
   const request = designOf(plan, seed);
+  const at = new Date();
+  await transaction.runEvent.create({
+    data: { experimentId, type: 'started', at, byId: startedById },
+  });
   await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
-      lockedAt: new Date(),
+      estimate,
+      lockedAt: at,
       plannedComparisons: request.comparisons,
       seed,
+      concurrentTrials: plan.execution.concurrentTrials,
+      ...(plan.execution.spendingCap && { spendingCap: plan.execution.spendingCap }),
     },
   });
   // Its design is known now. The orchestrator has it worked out, beside the run.

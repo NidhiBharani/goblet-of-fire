@@ -1,3 +1,6 @@
+import { controlLink } from '../models/proxy-link.js';
+import { Database } from '../database/database.js';
+import { SETTINGS, type Settings as ApiSettings } from '../settings.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { parseTraceEvent, type ModelCall, type Settings } from '@goblet/contracts';
 import { z } from 'zod';
@@ -27,6 +30,7 @@ export interface Terms {
   /** The subnet of the attempt's own network. */
   network: string;
   settings: Settings;
+  thinking_param: string;
   step_budget: number;
   token_budget: number;
 }
@@ -34,11 +38,15 @@ export interface Terms {
 /** The model gateway's control interface. Any call can throw a `PlatformFault`. */
 @Injectable()
 export class ModelGateway {
-  constructor(@Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings) {}
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(SETTINGS) private readonly api: ApiSettings,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
+  ) {}
 
   /** Issues the attempt's token. */
   async issue(terms: Terms): Promise<string> {
-    const answer = await this.call('POST', '/attempts', terms);
+    const answer = await this.call('POST', '/attempts', { ...terms, link: await this.link() });
     if (!answer.ok) throw refused(answer);
     return z.object({ trial_token: z.string() }).parse(await answer.json()).trial_token;
   }
@@ -56,6 +64,26 @@ export class ModelGateway {
   async forget(attemptId: string): Promise<void> {
     const answer = await this.call('DELETE', `/attempts/${attemptId}`);
     if (!answer.ok) throw refused(answer);
+  }
+
+  /** The names of the models that a call waits on a rate limit of now. */
+  async rateLimitedModels(): Promise<string[]> {
+    const answer = await this.call('GET', '/rate-limits');
+    if (!answer.ok) throw refused(answer);
+    return z.object({ models: z.array(z.string()) }).parse(await answer.json()).models;
+  }
+
+  async proxyAnswers(): Promise<boolean> {
+    const answer = await this.call('POST', '/status/proxy-link', { link: await this.link() });
+    if (!answer.ok) throw refused(answer);
+    return z.object({ reachable: z.boolean() }).parse(await answer.json()).reachable;
+  }
+
+  /** The proxy link in force. One saved in Setup replaces that of the environment. */
+  private async link() {
+    return controlLink(this.database, this.api).catch(() => {
+      throw new PlatformFault('Check SECRETS_KEY for the saved proxy link.');
+    });
   }
 
   private async call(method: string, path: string, body?: object): Promise<Response> {

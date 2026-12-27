@@ -5,7 +5,9 @@ import {
   isOutputFile,
   type OutputFile,
 } from '@goblet/contracts';
+import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
+import { configSettingsSchema } from '../configs/config.schema.js';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
@@ -16,7 +18,14 @@ export type NewTrial = z.infer<typeof newTrialSchema>;
 export const startedTrialSchema = z.object({ id: z.string() });
 export type StartedTrial = z.infer<typeof startedTrialSchema>;
 
-const attemptStates = ['running', 'completed', 'timed_out', 'fault', 'graded'] as const;
+const attemptStates = [
+  'running',
+  'completed',
+  'timed_out',
+  'fault',
+  'graded',
+  'cancelled',
+] as const;
 export const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
 export type TrialState = z.infer<typeof trialStateSchema>;
 
@@ -31,6 +40,7 @@ export const trialResultSchema = z.enum([
   'failed_awaiting_diagnosis',
   'not_scored_provider_fault',
   'not_scored_container_fault',
+  'not_scored_settings_mismatch',
 ]);
 export type TrialResult = z.infer<typeof trialResultSchema>;
 
@@ -44,6 +54,14 @@ export const trialTermsSchema = z.object({
   diskGb: z.number().positive(),
   /** How many more attempts a result that is not scored gets. */
   platformFaultRetries: z.number().int().min(0).max(10),
+  /**
+   * The outside addresses of its experiment. Under Limited it reaches those domains of its task that
+   * are among them. Left out for a trial in no experiment, which reaches every domain of its task.
+   */
+  addresses: z.array(z.string()).optional(),
+  /** Copied from the locked config version. Older and standalone trials use the version directly. */
+  stepBudget: configSettingsSchema.shape.stepBudget.optional(),
+  tokenBudget: configSettingsSchema.shape.tokenBudget.optional(),
 });
 export type TrialTerms = z.infer<typeof trialTermsSchema>;
 
@@ -115,6 +133,10 @@ const checkResultSchema = z
 
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
 export const trialSchema = z.object({
+  modelEntryVersionId: z.string().nullable(),
+  adapterEntryId: z.string().nullable(),
+  pairEntryId: z.string().nullable(),
+  modelEntryVersion: modelContentSchema.nullable(),
   id: z.string(),
   /** Null for a trial that was started by itself, from a task's page. */
   run: z
@@ -129,7 +151,10 @@ export const trialSchema = z.object({
   /** Counts the trials of its config version on its task version, from 1, within its run if it has one. */
   index: z.number(),
   state: trialStateSchema,
-  /** Null until the trial is over: its last attempt has ended and, if it is to be graded, is. */
+  /**
+   * Null until the trial is over: its last attempt has ended and, if it is to be graded, is. A
+   * cancelled trial never has one.
+   */
   result: trialResultSchema.nullable(),
   /** Null for a trial made before they were kept. */
   terms: trialTermsSchema.nullable(),

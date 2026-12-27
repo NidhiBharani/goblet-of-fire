@@ -73,6 +73,7 @@ async function startExperiment(
       agentIds: [...new Set(tasks.map(({ agent }) => agent?.id))],
       tasks: tasks.map(({ versionId }) => ({ taskVersionId: versionId, main: true })),
       trialsPerTask: { main: 5, other: 5 },
+      execution: { spendingCap: { unit: 'tokens', amount: 1_000_000 } },
       ...settings,
     },
   });

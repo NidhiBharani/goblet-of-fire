@@ -15,6 +15,8 @@ The API starts an experiment without Redis. The dispatcher looks once a second a
 
 A trial is put on the queue first and marked `queued` after. When the orchestrator dies in between, it is handed over again. Its id is the job's, so it is never on the queue twice.
 
+Whose turn it is among the running experiments is in PostgreSQL too: each experiment has the time it last got a place. Which models are rate limited is not. The dispatcher asks the model gateway, which forgets it when it starts again; the next call then meets the limit anew.
+
 There is one orchestrator. Two would each count the free places for themselves and together give out too many.
 
 A trial that is started from a task's page belongs to no run and goes on the queue at once. It takes a place like any other.

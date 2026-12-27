@@ -10,6 +10,7 @@ export const trialStates: Record<TrialState, { tone: 'neutral' | 'bad'; label: s
   timed_out: { tone: 'bad', label: 'Timed out' },
   fault: { tone: 'bad', label: 'Fault' },
   graded: { tone: 'neutral', label: 'Graded' },
+  cancelled: { tone: 'neutral', label: 'Cancelled' },
 };
 
 /** The trial results as docs/prd/rules.md and ADR-0011 name them. */
@@ -21,6 +22,7 @@ export const trialResults: Record<TrialResult, { tone: Tone; label: string }> = 
   failed_broke_container: { tone: 'bad', label: 'Failed: broke its own container' },
   failed_model_refused: { tone: 'bad', label: 'Failed: model refused or ran out of context' },
   failed_awaiting_diagnosis: { tone: 'bad', label: 'Failed: awaiting diagnosis' },
+  not_scored_settings_mismatch: { tone: 'warn', label: 'Not scored: settings mismatch' },
   not_scored_provider_fault: { tone: 'warn', label: 'Not scored: provider fault' },
   not_scored_container_fault: { tone: 'warn', label: 'Not scored: container fault' },
 };

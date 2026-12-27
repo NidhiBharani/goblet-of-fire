@@ -1,5 +1,6 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import { z } from 'zod';
+import { proxyAddress } from './models/models.schema.js';
 import { networkPolicySchema } from './tasks/task.schema.js';
 import { trialTermsSchema } from './trials/trial.schema.js';
 
@@ -17,6 +18,10 @@ const environment = z
     REDIS_URL: z.url({ protocol: /^rediss?$/ }),
     GRADING_URL: z.url({ protocol: /^https?$/ }),
     GATEWAY_CONTROL_URL: z.url({ protocol: /^https?$/ }),
+    SECRETS_KEY: optional(z.string().optional()),
+    PROXY_LINK_URL: optional(proxyAddress.optional()),
+    PROXY_LINK_KEY: optional(z.string().optional()),
+    CANNED_MODEL: optional(z.enum(['0', '1']).default('0')),
     ADMIN_EMAIL: z.email().toLowerCase(),
     PUBLIC_URL: optional(z.url({ protocol: /^https?$/ }).default('http://localhost:8080')),
     FIRST_ADMIN_LINK_HOURS: optional(z.coerce.number().positive().default(24)),
@@ -41,6 +46,9 @@ const environment = z
     redisUrl: env.REDIS_URL,
     gradingUrl: env.GRADING_URL,
     gatewayControlUrl: env.GATEWAY_CONTROL_URL,
+    secretsKey: env.SECRETS_KEY,
+    proxyAddress: env.CANNED_MODEL === '1' ? 'http://canned-model:3000/v1' : env.PROXY_LINK_URL,
+    proxyKey: env.CANNED_MODEL === '1' ? undefined : env.PROXY_LINK_KEY,
     adminEmail: env.ADMIN_EMAIL,
     publicUrl: env.PUBLIC_URL,
     firstAdminLinkHours: env.FIRST_ADMIN_LINK_HOURS,

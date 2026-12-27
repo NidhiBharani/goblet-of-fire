@@ -119,9 +119,9 @@ export class OpenCall {
   private retries = 0;
 
   constructor(
-    readonly settings: Terms['settings'],
-    private readonly attemptWaits: WaitClock,
-    readonly step: number,
+    public settings: Terms['settings'],
+    private readonly attemptWaits = new WaitClock(),
+    readonly step = 1,
   ) {}
 
   /** Waits before the next try. */

@@ -1,43 +1,21 @@
-import { globSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Inject, Injectable } from '@nestjs/common';
-import { z } from 'zod';
+import { Injectable } from '@nestjs/common';
+import { adapterEntry } from '../capabilities/check-config.js';
+import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { SETTINGS, type Settings } from '../settings.js';
 import type { ConfigSettings } from './config.schema.js';
 
-const setting = z.object({
-  support: z.string(),
-  values: z.array(z.json()).optional(),
-  reason: z.string().optional(),
-  max_characters: z.number().optional(),
-});
-const entry = z.object({
-  name: z.string(),
-  harness_versions: z.array(z.string()),
-  settings: z.record(z.string(), setting),
-});
 type Build = { name: string; version: string };
 
-/** The settings of the adapter entry that covers an installed build. */
 @Injectable()
 export class AdapterSettings {
-  private readonly entries: z.infer<typeof entry>[];
-  constructor(@Inject(SETTINGS) { harnessesFolder }: Settings) {
-    this.entries = globSync('*/capabilities.json', { cwd: harnessesFolder }).map((file) =>
-      entry.parse(JSON.parse(readFileSync(join(harnessesFolder, file), 'utf8'))),
-    );
-  }
-
-  forBuild(build: Build) {
-    const entries = this.entries.filter((e) => e.name === build.name);
-    return (entries.find((e) => e.harness_versions.includes(build.version)) ?? entries[0])
-      ?.settings;
+  private async forBuild(database: Prisma.TransactionClient, build: Build) {
+    const entry = await adapterEntry(database, build);
+    return entry && adapterSchema.parse(entry.entry).settings;
   }
 
   /** Refusals of the other config's requested memory on this build. */
-  forcedSettings(build: Build, settings: ConfigSettings) {
-    const memory = this.forBuild(build)?.['memory_mode'];
+  async forcedSettings(database: Prisma.TransactionClient, build: Build, settings: ConfigSettings) {
+    const memory = (await this.forBuild(database, build))?.['memory_mode'];
     if (
       settings.memoryMode === 'off' ||
       (memory?.support === 'yes' && (!memory.values || memory.values.includes(settings.memoryMode)))
@@ -61,24 +39,26 @@ export class AdapterSettings {
       orderBy: [{ name: 'asc' }, { version: 'asc' }],
     });
     const characters = Array.from(text).length;
-    return builds.map((build) => {
-      const settings = this.forBuild(build);
-      const memory = settings?.['memory_mode'];
-      const maxCharacters = memory?.max_characters ?? null;
-      const seedMemory =
-        memory?.support === 'yes' && (memory.values?.includes('on_from_seed') ?? true);
-      const supported = (part: string) => !settings?.[part] || settings[part].support === 'yes';
-      return {
-        harnessBuildId: build.id,
-        name: build.name,
-        version: build.version,
-        instructions: supported('instructions'),
-        skills: supported('skills'),
-        seedMemory,
-        maxCharacters,
-        overLimit: seedMemory && maxCharacters !== null && characters > maxCharacters,
-      };
-    });
+    return Promise.all(
+      builds.map(async (build) => {
+        const settings = await this.forBuild(database, build);
+        const memory = settings?.['memory_mode'];
+        const maxCharacters = memory?.max_characters ?? null;
+        const seedMemory =
+          memory?.support === 'yes' && (memory.values?.includes('on_from_seed') ?? true);
+        const supported = (part: string) => !settings?.[part] || settings[part].support === 'yes';
+        return {
+          harnessBuildId: build.id,
+          name: build.name,
+          version: build.version,
+          instructions: supported('instructions'),
+          skills: supported('skills'),
+          seedMemory,
+          maxCharacters,
+          overLimit: seedMemory && maxCharacters !== null && characters > maxCharacters,
+        };
+      }),
+    );
   }
 
   async defaultMemory(
@@ -86,7 +66,7 @@ export class AdapterSettings {
     build: Build,
     profiles: ConfigSettings['profiles'],
   ) {
-    const memory = this.forBuild(build)?.['memory_mode'];
+    const memory = (await this.forBuild(database, build))?.['memory_mode'];
     if (memory?.support !== 'yes') return 'off';
     const ids =
       profiles.mode === 'named'

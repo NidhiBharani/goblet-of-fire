@@ -58,6 +58,7 @@ function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boo
     checkTypes,
     graderTypes: [...new Set([...checkTypes, ...(c?.criteria.length ? ['rubric'] : [])])],
     networkPolicy: v?.networkPolicy ?? 'no_internet',
+    allowedDomains: v?.allowedDomains ?? [],
     inUseVersionId:
       t.versions.find((x) => ['accepted', 'not_reviewed'].includes(x.state?.state ?? ''))?.id ??
       null,

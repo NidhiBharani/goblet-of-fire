@@ -10,6 +10,10 @@ x-api: &api
     GRADING_URL: http://grading:8000
     TASKS_FOLDER: /tasks
     GATEWAY_CONTROL_URL: http://gateway-control:3001
+    SECRETS_KEY: ${SECRETS_KEY:-}
+    PROXY_LINK_URL: ${PROXY_LINK_URL:-}
+    PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
+    CANNED_MODEL: ${CANNED_MODEL:-0}
     ADMIN_EMAIL: ${ADMIN_EMAIL:?set it in .env, .env.example describes it}
     PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
     # Left out of .env, these keep the values .env.example shows.
@@ -81,6 +85,8 @@ services:
       RUNNER_IMAGE_TAG: ${IMAGE_TAG:-local}
       # Left out of .env, these keep the values .env.example shows.
       CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
+      PROXY_FAULTS_BEFORE_PAUSE: ${PROXY_FAULTS_BEFORE_PAUSE:-}
+      PROXY_CHECK_SECONDS: ${PROXY_CHECK_SECONDS:-}
       TRIAL_STOP_GRACE_SECONDS: ${TRIAL_STOP_GRACE_SECONDS:-}
       TRIAL_PROCESSES: ${TRIAL_PROCESSES:-}
     networks: [control, egress-control]
