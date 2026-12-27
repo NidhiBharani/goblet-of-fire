@@ -145,7 +145,8 @@ const list = new Intl.ListFormat('en-GB');
         <dl class="values">
           <template v-for="row in spend.estimate.configs" :key="row.configVersionId">
             <dt>{{ labels.name(row.configVersionId) }}</dt>
-            <dd class="mono">{{ sayFormula(row.formula) }} = {{ dollars(row.costUsd) }}</dd>
+            <dd v-if="row.costUsd === null" class="muted">Model price unknown</dd>
+            <dd v-else class="mono">{{ sayFormula(row.formula) }} = {{ dollars(row.costUsd) }}</dd>
           </template>
         </dl>
       </template>

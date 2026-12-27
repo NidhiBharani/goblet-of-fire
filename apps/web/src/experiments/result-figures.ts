@@ -26,9 +26,11 @@ export function dollars(value: number | null) {
 
 /** A formula of the API with its numbers as people read them. */
 export function sayFormula(formula: string): string {
-  return formula.replace(/\d+(\.\d+)?/g, (number) =>
-    Number(number).toLocaleString('en', { maximumFractionDigits: Number(number) < 100 ? 6 : 1 }),
-  );
+  return formula
+    .replace(/(\d+)\.\d+(?= × (?:\$|unknown))/g, (n) => String(Math.round(Number(n))))
+    .replace(/\d+(\.\d+)?/g, (number) =>
+      Number(number).toLocaleString('en', { maximumFractionDigits: Number(number) < 100 ? 6 : 1 }),
+    );
 }
 
 type Figures = Omit<GroupFigures, 'group' | 'grouping'>;

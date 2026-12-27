@@ -73,6 +73,8 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Better');
+  await expect(page.getByText('Model price unknown', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/× unknown/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Plan follow-up' })).toHaveCount(0);
   // Ten differences of +1 and one of 0: p = 4 / 2^11, and one comparison corrects nothing.
   await expect(figure(page, 'Change')).toHaveText('+90.9 points');

@@ -225,6 +225,29 @@ test('name or variable search combines with owner and status, and clearing retur
   );
   expect((await engineer.call('GET', otherProject + '/experiments')).status).toBe(403);
 });
+test('manual comparisons name a single setting or several on the searchable list', async () => {
+  const name = 'Manual steps';
+  const address = await newDraft(engineer, name);
+  for (const [other, variable] of [
+    ['Fewer steps', 'Step budget'],
+    ['All settings', 'Several'],
+  ] as const) {
+    expect(
+      (
+        await engineer.call('PUT', address, {
+          name,
+          plan: planWith({ compared: [{ configVersionId: config(other), label: other }] }),
+        })
+      ).status,
+    ).toBe(200);
+    const found = await engineer.call(
+      'GET',
+      project + '/experiments?search=' + encodeURIComponent(variable),
+    );
+    expect(found.body).toContainEqual(expect.objectContaining({ name, variable }));
+  }
+});
+
 test('a draft is saved whole, and read back as it was saved', async () => {
   const draft = await newDraft(engineer, 'Steps');
   expect((await engineer.call('GET', draft)).body).toMatchObject({

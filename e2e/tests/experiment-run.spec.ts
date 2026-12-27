@@ -147,7 +147,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await page.reload();
     await expect(row.getByRole('cell')).toHaveText(
       [
-        '—',
+        'Model',
         'Completed',
         'No verdict, 1 main task',
         /Engineer$/,
