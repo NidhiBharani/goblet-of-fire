@@ -44,6 +44,21 @@ test('an engineer builds a profile, compares config versions and plans with both
   await page.getByRole('textbox', { name: 'Config name' }).fill('Returns policy');
   await expect(select('Behaviour profile').locator('option:checked')).toHaveText('Returns v2');
   await expect(select('Memory')).toHaveValue('on_from_seed');
+  const build = select('Harness version');
+  const version = await build.inputValue();
+  await build.selectOption({ index: 0 });
+  await expect(
+    page.getByText(/change in supported settings|Supported settings changed/),
+  ).toBeVisible();
+  await build.selectOption(version);
+  const harness = select('Harness');
+  const original = await harness.inputValue();
+  await harness.selectOption({ index: 1 });
+  await expect(
+    page.getByRole('group', { name: 'Memory', exact: true }).getByRole('textbox'),
+  ).toBeDisabled();
+  await harness.selectOption(original);
+  await expect(select('Memory')).toHaveValue('on_from_seed');
   await select('Memory').selectOption('shared');
   await expect(page.getByText(/Shared memory · No verdict/)).toBeVisible();
   await select('Memory').selectOption('on_from_seed');
@@ -85,7 +100,8 @@ test('an engineer builds a profile, compares config versions and plans with both
   await expect(history).toContainText('Never tested');
   await button('Model').click();
   await select('Author').selectOption({ index: 1 });
-  await button('All').click();
+  await expect(page.getByText('No matching versions')).toBeVisible();
+  await button('Clear filters').click();
   const comparison = page.locator('section').filter({ hasText: 'Compare versions' });
   await expect(comparison.getByRole('row', { name: /Step budget/ })).toContainText(/25.*15/);
   await expect(comparison.getByRole('row')).toHaveCount(2);
@@ -161,4 +177,35 @@ test('coverage selects versions in baseline order', async ({ page }) => {
     page.getByLabel('Baseline', { exact: true }).locator('option:checked'),
   ).not.toHaveText('None chosen');
   await expect(page.getByLabel('Config version', { exact: true })).toHaveCount(1);
+});
+
+test('before starting a draft the engineer sees the retired model and forced changes', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await page.getByRole('link', { name: 'House config' }).click();
+  await page.route('**/config-coverage?*', async (route) => {
+    const response = await route.fetch();
+    const data: unknown = await response.json();
+    if (!data || typeof data !== 'object' || !('versions' in data) || !Array.isArray(data.versions))
+      throw new Error('Missing versions');
+    const versions = data.versions.map((v: unknown) =>
+      v && typeof v === 'object' ? { ...v, modelState: 'retired' } : v,
+    );
+    await route.fulfill({ response, json: { ...data, versions } });
+  });
+  await page.getByRole('link', { name: 'Versions' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Use as base' }).first()).toContainText(
+    'deepseek-v4-pro is retired',
+  );
+  await page.getByRole('link', { name: 'Configs', exact: true }).first().click();
+  await page.getByRole('link', { name: 'New config' }).click();
+  const harness = page.getByRole('combobox', { name: 'Harness', exact: true });
+  await page.getByRole('combobox', { name: 'Memory', exact: true }).selectOption('on');
+  await page.getByRole('textbox', { name: 'Config name' }).fill('Forced memory');
+  await page.getByLabel('Change note').fill('Test memory support');
+  await page.getByRole('button', { name: 'Save version' }).click();
+  await page.getByRole('link', { name: 'New version' }).click();
+  await harness.selectOption({ index: 1 });
+  await expect(page.getByText(/Forced ·/)).toBeVisible();
 });
