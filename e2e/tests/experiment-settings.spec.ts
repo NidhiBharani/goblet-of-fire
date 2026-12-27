@@ -72,6 +72,7 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await expect(changed).toContainText('Temperature, thinking effort');
 
   await tabs.getByRole('link', { name: 'Plan' }).click();
+  await expect(configs).toBeVisible();
   await page.reload();
   await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
     'Fewer steps, version 2',
@@ -159,6 +160,7 @@ test('an engineer tunes one experiment, sees each source, and resets', async ({ 
   await expect(page.getByRole('status')).toHaveText('Saved');
 
   await tab(page, 'Settings').click();
+  await expect(level).toBeVisible();
   await page.reload();
   await expect(level.getByRole('button', { name: '90%' })).toHaveAttribute('aria-pressed', 'true');
 

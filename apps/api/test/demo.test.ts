@@ -3,6 +3,7 @@ import { Platform, newPassword, Visitor, usePasswordLink } from './platform.js';
 import { projectListSchema } from '../src/projects/project.schema.js';
 import {
   experimentListSchema,
+  experimentSchema,
   experimentTrialsSchema,
 } from '../src/experiments/experiment.schema.js';
 import { resultsSchema } from '../src/experiments/results.schema.js';
@@ -26,6 +27,8 @@ test('first start without keys serves one read-only recorded verdict and trace a
     if (!experiment) throw new Error('Missing demo experiment.');
     expect(experiment.demo).toBe(true);
     const path = '/experiments/' + experiment.id;
+    // The recording is older than some fields of the page, which has to open without them.
+    expect(experimentSchema.parse(await get(path))).toMatchObject({ savedChecks: [] });
     const results = resultsSchema.parse(await get(path + '/results'));
     if (results.state !== 'worked out') throw new Error(results.state);
     expect(results.demo).toBe(true);
