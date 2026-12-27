@@ -81,6 +81,8 @@ export const decisionsSchema = z.array(
 );
 export type Decisions = z.infer<typeof decisionsSchema>;
 export const reportAnswer = snapshotSchema.extend({
+  demo: z.boolean().optional(),
+  demoSource: z.string().optional(),
   number: z.number().nullable(),
   publishedAt: z.string().nullable(),
   state: z.enum(['draft', 'published']),

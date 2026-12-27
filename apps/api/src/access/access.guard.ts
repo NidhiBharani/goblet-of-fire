@@ -1,3 +1,4 @@
+import { checkWrite } from '../platform/project-state.js';
 import {
   ForbiddenException,
   HttpStatus,
@@ -45,6 +46,7 @@ export class AccessGuard implements CanActivate {
     if (typeof target === 'function') {
       const found = await target(request.params, this.database);
       for (const permission of permissions) checkTarget(caller, permission, found);
+      await checkWrite(this.database, request);
       return true;
     }
     for (const permission of permissions) {
@@ -52,6 +54,7 @@ export class AccessGuard implements CanActivate {
         throw refusal(permission);
       }
     }
+    await checkWrite(this.database, request);
     return true;
   }
 
@@ -87,7 +90,7 @@ export function checkTarget(
   throw refusal(permission, onlyOwn ? 'Only the owner or an admin can do this.' : undefined);
 }
 
-function covers(grant: Grant | undefined, caller: Caller, { ownerId }: Target): boolean {
+export function covers(grant: Grant | undefined, caller: Caller, { ownerId }: Target): boolean {
   if (grant === 'yes') return true;
   if (grant === undefined || ownerId === undefined) return false;
   return (grant === 'own') === (ownerId === caller.id);
@@ -97,7 +100,11 @@ function holdsSomewhere(caller: Caller, permission: Permission, inAnyProject: bo
   if (platformGrants(caller)[permission] === 'yes') return true;
   return (
     inAnyProject &&
-    caller.roles.some(({ projectId }) => projectGrants(caller, projectId)[permission] === 'yes')
+    caller.roles.some(({ projectId }) =>
+      permission === 'item.archive'
+        ? !!projectGrants(caller, projectId)[permission]
+        : projectGrants(caller, projectId)[permission] === 'yes',
+    )
   );
 }
 

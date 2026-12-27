@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { projectRoleSchema, type Person, type ProjectRoleName } from '@goblet/api/account';
+import { builtInProjectRole, type Person, type ProjectRoleName } from '@goblet/api/account';
 import { computed, ref } from 'vue';
 import { z } from 'zod';
 import { people, roleHints, roles } from '../access/answers';
@@ -190,7 +190,7 @@ function change(person: Person, action: 'activate' | 'decline') {
   >
     <form id="roles" class="rows" @submit.prevent="save(editing)">
       <CheckField
-        v-for="key in projectRoleSchema.options"
+        v-for="key in builtInProjectRole.options"
         :key="key"
         v-model="chosen"
         :value="key"

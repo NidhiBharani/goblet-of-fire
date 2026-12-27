@@ -29,7 +29,7 @@ export class InvitationsController {
   @Post('invitations')
   @Needs('user.manage')
   invite(@CurrentCaller() caller: Caller, @Body({ schema: inviteSchema }) input: Invite) {
-    return this.invitations.invite(caller.name, input);
+    return this.invitations.invite(caller, input);
   }
 
   @Post('invitations/:id/send-again')

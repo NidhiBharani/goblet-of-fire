@@ -1,3 +1,4 @@
+import { trialTarget } from './trial-target.js';
 import { BadRequestException, Controller, Get, Inject, Param, Query } from '@nestjs/common';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -20,7 +21,7 @@ export class InspectionController {
     @Inject(Trials) private readonly trials: Trials,
   ) {}
   @Get('trials/:trialId/files')
-  @Needs('experiment.view', projectInAddress)
+  @Needs('experiment.view', trialTarget)
   async files(@Param('projectId') projectId: string, @Param('trialId') id: string) {
     return this.changes(await this.trials.read(projectId, id));
   }

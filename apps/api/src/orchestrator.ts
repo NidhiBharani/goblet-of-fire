@@ -1,3 +1,4 @@
+import { Heartbeat } from './orchestrator/heartbeat.js';
 import { Inspection } from './orchestrator/inspection.js';
 import { PlatformCalls } from './models/platform-calls.js';
 import { ChatWorker } from './orchestrator/chat-worker.js';
@@ -36,6 +37,7 @@ class OrchestratorModule {
       providers: [
         { provide: ORCHESTRATOR_SETTINGS, useValue: orchestratorSettings },
         TrialContainers,
+        Heartbeat,
         ModelGateway,
         EgressProxy,
         AttemptRunner,

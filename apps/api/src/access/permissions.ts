@@ -146,12 +146,19 @@ export type RoleName = 'admin' | 'engineer' | 'author' | 'reviewer' | 'decision_
 export type Grants = Partial<Record<Permission, Grant>>;
 
 /** What the roles give together, on the rows of one kind. */
-export function grantsOf(roles: RoleName[], applies: Row['applies']): Grants {
+export function grantsOf(
+  roles: string[],
+  applies: Row['applies'],
+  custom?: ReadonlyMap<string, Grants>,
+): Grants {
   const grants: Grants = {};
   for (const role of roles) {
     for (const permission of permissionNames) {
       const row: Row = permissions[permission];
-      const grant = row[role];
+      const builtIn = ['admin', 'engineer', 'author', 'reviewer', 'decision_maker'].find(
+        (name): name is RoleName => name === role,
+      );
+      const grant = builtIn ? row[builtIn] : custom?.get(role)?.[permission];
       if (row.applies !== applies || !grant) continue;
       const held = grants[permission] ?? grant;
       // Roles add up: what I made and what I did not make is everything.
