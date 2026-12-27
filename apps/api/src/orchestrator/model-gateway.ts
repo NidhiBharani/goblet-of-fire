@@ -16,6 +16,7 @@ const modelCall = z.unknown().transform((value, context): ModelCall => {
 
 /** The part of an attempt's record the orchestrator reads (apps/gateway/README.md). */
 const recordAnswer = z.object({
+  replyId: z.guid().optional(),
   steps: z.number(),
   rate_limit_wait_ms: z.number(),
   over_budget: z.enum(['steps', 'tokens']).nullable(),
@@ -27,6 +28,7 @@ export type AttemptRecord = z.infer<typeof recordAnswer>;
 
 export interface Terms {
   attempt: string;
+  replyId?: string;
   /** The subnet of the attempt's own network. */
   network: string;
   settings: Settings;
@@ -58,6 +60,12 @@ export class ModelGateway {
   /** Makes the token useless and returns the final record. It can be repeated. */
   async revoke(attemptId: string): Promise<AttemptRecord> {
     return readRecord(await this.call('DELETE', `/attempts/${attemptId}/token`));
+  }
+
+  /** A chat may have ended before a token was issued, or the gateway may have restarted. */
+  async recoverChat(id: string) {
+    const response = await this.call('DELETE', `/attempts/${id}/token`);
+    return response.status === 404 ? null : readRecord(response);
   }
 
   /** Removes the token and the record. One that is already gone is no error. */
