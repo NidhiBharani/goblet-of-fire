@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import { startGradingService, type RunningService } from './services.js';
 
 type Grant = 'yes' | 'own' | 'not-own' | undefined;
 
@@ -137,6 +138,13 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
+  'GET /api/projects/:projectId/sample-size': {
+    permission: 'experiment.run',
+    at: inProject(() => {
+      const passRates = 'baselinePassRate=0.2&expectedPassRate=0.8';
+      return `sample-size?${passRates}&trials=5&mainTasks=12&comparedConfigs=1`;
+    }),
+  },
   'GET /api/status': { permission: 'status.view' },
 };
 
@@ -176,6 +184,7 @@ const sessionAnswer = z.object({
 
 const testPassword = newPassword();
 let platform: Platform;
+let grading: RunningService;
 let app: NestExpressApplication;
 let origin: string;
 let probe: { app: NestExpressApplication; origin: string };
@@ -187,7 +196,11 @@ let engineersProject: Project;
 let otherProject: Project;
 
 beforeAll(async () => {
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword });
+  grading = await startGradingService();
+  platform = await Platform.start({
+    TEST_ACCOUNTS_PASSWORD: testPassword,
+    GRADING_URL: grading.url,
+  });
   ({ app, origin } = await platform.startApi());
   probe = await platform.startApi({ controllers: [ProbeController] });
 
@@ -210,7 +223,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await Promise.all([app.close(), probe.app.close()]);
-  await platform.stop();
+  await Promise.all([platform.stop(), grading.stop()]);
 });
 
 /** Starts a trial and makes an experiment, so that there is one of each to read. */
