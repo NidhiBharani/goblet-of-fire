@@ -21,6 +21,7 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
   if (!job) return;
   const fail = (error: string) =>
     db.judgeCalibration.update({ where: { id }, data: { state: 'failed', error } });
+  if (!job.projectId) return fail('Choose a project to pay for this calibration.');
   const judge = await judgeChoice(db, job.modelEntryId);
   if (!judge) return fail('Choose an approved judge.');
   const labels = z.array(z.object({ number: z.number(), labels: labelSchema })).parse(job.labels);
@@ -39,7 +40,7 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
       db,
       settings,
       judge,
-      { projectId: null, purpose: 'calibration', workId: id },
+      { projectId: job.projectId, purpose: 'calibration', workId: id },
       {
         sessions: [{ prompt: entry.question }],
         startingFiles: [],

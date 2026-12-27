@@ -1,4 +1,5 @@
 import {resultsAffected} from '../email/emails.js';
+import { admitSpend } from '../experiments/project-budget.js';
 import { versionLabel } from '../reviews/labels.js';
 import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
@@ -389,7 +390,9 @@ export class TasksController {
   @Post('task-versions/:versionId/validation')
   @Needs('task.edit', projectInAddress)
   async validate(@Param() p: VersionAddress) {
-    const { id: versionId } = await this.version(p);
+    const version = await this.version(p);
+    const versionId = version.id;
+    if (readContent(version).criteria.length) await admitSpend(this.db, p.projectId);
     return this.db.taskValidation.upsert({
       where: { versionId },
       create: { versionId },

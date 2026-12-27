@@ -1,3 +1,6 @@
+import { parseComparisonResult } from '@goblet/contracts';
+import { officialFigures } from '../judge/score-versions.js';
+import { describeEarlier } from '../experiments/follow-up.js';
 import { differencesBetween } from '../configs/config-difference.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
@@ -50,7 +53,14 @@ export async function limitations(
     ? await db.experiment.findMany({
         where: { projectId, lockedAt: { lt: new Date(lock.at) } },
         orderBy: { lockedAt: 'asc' },
-        select: { id: true, plan: true, copiedFromId: true, repeatedFromId: true },
+        select: {
+          id: true,
+          name: true,
+          plan: true,
+          copiedFromId: true,
+          repeatedFromId: true,
+          followsId: true,
+        },
       })
     : [];
   const plans = earlier.map((e) => ({ ...e, plan: planSchema.parse(e.plan) }));
@@ -71,18 +81,25 @@ export async function limitations(
   const changes = parts(plan);
   const used = new Set(plan.tasks.map((t) => tasks.get(t.taskVersionId)));
   const main = new Set(plan.tasks.filter((t) => t.main).map((t) => tasks.get(t.taskVersionId)));
-  const related = new Set([id]);
+  const related = new Set([id, ...experiment.earlierExperiments.map((e) => e.id)]);
   for (const e of [
     ...plans,
-    { id, copiedFromId: experiment.copiedFrom?.id, repeatedFromId: experiment.repeatedFrom?.id },
+    {
+      id,
+      followsId: experiment.follows?.id,
+      copiedFromId: experiment.copiedFrom?.id,
+      repeatedFromId: experiment.repeatedFrom?.id,
+    },
   ].reverse()) {
     if (related.has(e.id)) {
+      if (e.followsId) related.add(e.followsId);
       if (e.copiedFromId) related.add(e.copiedFromId);
       if (e.repeatedFromId) related.add(e.repeatedFromId);
     }
   }
-  let uses = 0,
-    attempts = 0;
+  let uses = 0;
+  const prior = new Map(experiment.earlierExperiments.map((e) => [e.id, e]));
+  const matched: typeof plans = [];
   for (const e of plans) {
     if (e.plan.tasks.some((t) => used.has(tasks.get(t.taskVersionId)))) uses++;
     if (
@@ -90,8 +107,22 @@ export async function limitations(
       (e.plan.tasks.some((t) => t.main && main.has(tasks.get(t.taskVersionId))) &&
         parts(e.plan).some((p) => changes.includes(p)))
     )
-      attempts++;
+      if (!prior.has(e.id)) matched.push(e);
   }
+  if (matched.length) {
+    const ids = matched.map((e) => e.id);
+    const official = await officialFigures(db, ids);
+    const original = await db.experimentResults.findMany({
+      where: { experimentId: { in: ids } },
+      select: { experimentId: true, countedAsFailures: true },
+    });
+    const figures = new Map(original.map((row) => [row.experimentId, row.countedAsFailures]));
+    for (const e of matched) {
+      const result = official.get(e.id)?.results.countedAsFailures ?? figures.get(e.id);
+      prior.set(e.id, describeEarlier(e, result ? parseComparisonResult(result).comparisons : []));
+    }
+  }
+  const attempts = prior.size;
   add(
     'earlier_attempts',
     attempts,
@@ -140,5 +171,5 @@ export async function limitations(
     ((results.scoreVersion ?? 1) > 1 || ('revised' in results && results.revised))
   )
     add('revised_results', 1, 'The results have been revised since completion.');
-  return out;
+  return { limitations: out, earlierExperiments: [...prior.values()] };
 }

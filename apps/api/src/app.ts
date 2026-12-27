@@ -4,6 +4,7 @@ import {ItemsController} from './platform/items.controller.js';
 import {SetupController} from './platform/setup.controller.js';
 import {RolesController} from './platform/roles.controller.js';
 import {ActivityController} from './platform/activity.controller.js';
+import { CapabilityTestsController } from './models/capability-tests.controller.js';
 import { ReviewsController } from './reviews/reviews.controller.js';
 import { PolicyController } from './reviews/policy.controller.js';
 import { ScoreVersionsController } from './judge/score-versions.controller.js';
@@ -82,6 +83,7 @@ class AppModule {
         SkillsController,
         AgentsController,
         ModelsController,
+        CapabilityTestsController,
         AssignmentsController,
         JudgesController,
         ScoreVersionsController,
