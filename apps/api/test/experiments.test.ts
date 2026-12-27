@@ -94,9 +94,24 @@ async function addConfigs(): Promise<void> {
       data: { name: harness, version: 'newer', image },
     });
     const otherHarness = await database.harnessBuild.create({
-      data: { name: 'Other harness', version: harnessBuild.version, image },
+      data: { name: 'another-build', version: harnessBuild.version, image },
     });
-    const otherModel = await database.modelEntry.create({ data: { name: 'other-model' } });
+    // The comparison-only build uses the installed adapter and needs its capabilities too.
+    const adapter = await database.capabilityEntry.findFirstOrThrow({
+      where: { kind: 'adapter', name: harness },
+    });
+    const entry = {
+      ...z.record(z.string(), z.json()).parse(adapter.entry),
+      name: otherHarness.name,
+    };
+    await admin.call('POST', '/api/capability-entries/adapter/' + otherHarness.name + '/versions', {
+      entry,
+      baseNumber: 0,
+      reason: 'Use the same adapter for this comparison',
+    });
+    const otherModel = await database.modelEntry.findUniqueOrThrow({
+      where: { name: 'qwen4-max' },
+    });
     const settings = {
       temperature: null,
       thinkingEffort: null,
@@ -537,7 +552,7 @@ test('a changed config is saved with the plan as its next version, with the reas
 
   const saved = await saveChanges([
     await changeTo(startedFrom.versionId, {
-      settings: { stepBudget: 12, temperature: 0.3 },
+      settings: { stepBudget: 12, temperature: 0.3, thinkingEffort: 'none' },
       reason: 'Steps past 12 were never used',
     }),
   ]);
@@ -548,7 +563,7 @@ test('a changed config is saved with the plan as its next version, with the reas
     note: 'Steps past 12 were never used',
     harnessBuildId: startedFrom.harnessBuildId,
     modelEntryId: startedFrom.modelEntryId,
-    settings: { stepBudget: 12, temperature: 0.3, tokenBudget: 200_000 },
+    settings: { stepBudget: 12, temperature: 0.3, thinkingEffort: 'none', tokenBudget: 200_000 },
   });
   expect(newest?.contentHash).not.toBe(startedFrom.contentHash);
   // The version it started from is as it was, and the plan names the new one in its place.
@@ -556,7 +571,7 @@ test('a changed config is saved with the plan as its next version, with the reas
   expect(saved.comparedIds).toEqual([newest?.versionId]);
   expect((await engineer.call('GET', saved.address)).body).toMatchObject({
     plan: { baselineId: config('House config'), compared: [{ label: '20 steps' }] },
-    review: { comparisons: [{ differences: ['temperature', 'stepBudget'] }] },
+    review: { comparisons: [{ differences: ['temperature', 'thinkingEffort', 'stepBudget'] }] },
   });
 });
 
@@ -703,20 +718,16 @@ test('the harness builds and model entries that exist can be read, and a change 
     .object({ harness: z.object({ name: z.string(), version: z.string() }) })
     .parse(await configVersion(config('House config')));
   expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
-    { name: 'Other harness', version: harness.version },
+    { name: 'another-build', version: harness.version },
     harness,
     // The second build and the second model of setup, in test-experiments.test.ts.
     { name: harness.name, version: `${harness.version}-second` },
     { name: harness.name, version: 'newer' },
   ]);
-  expect(before.entries.map(({ name }) => name)).toEqual([
-    'deepseek-v4-pro',
-    'other-model',
-    'qwen4-max',
-  ]);
+  expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'qwen4-max']);
 
   const newer = before.builds.find(({ version }) => version === 'newer')?.id;
-  const other = before.entries.find(({ name }) => name === 'other-model')?.id;
+  const other = before.entries.find(({ name }) => name === 'qwen4-max')?.id;
   const saved = await saveChanges([
     await changeTo(config('House config'), { harnessBuildId: newer }),
     await changeTo(config('Fewer steps'), {
@@ -731,7 +742,7 @@ test('the harness builds and model entries that exist can be read, and a change 
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
     harness: { name: harness.name, version: 'newer' },
-    model: 'other-model',
+    model: 'qwen4-max',
   });
   expect(await readAll()).toEqual(before);
 });
@@ -914,4 +925,15 @@ test('an analysis setting outside its options is refused with the options', asyn
   for (const analysis of [{ maximumUnscored: 0 }, { maximumUnscored: 100 }]) {
     await reviewOf({ analysis });
   }
+});
+
+test('a plan refuses every unsupported setting together, including temperature with the model’s default thinking', async () => {
+  const message = await refusalOfChanges([
+    await changeTo(config('House config'), {
+      settings: { temperature: 0.3, maxOutputTokens: 400000 },
+    }),
+  ]);
+  expect(message).toContain('temperature');
+  expect(message).toContain('thinkingEffort to none');
+  expect(message).toContain('393216');
 });

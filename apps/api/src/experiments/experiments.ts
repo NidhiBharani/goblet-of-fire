@@ -1,3 +1,5 @@
+import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
 import {
   ConflictException,
@@ -167,6 +169,20 @@ export class Experiments {
     await checkPlan(this.database, projectId, plan);
     await checkConfigChanges(this.database, plan, configChanges, await this.limits.read());
     await this.database.$transaction(async (transaction) => {
+      const ids = [
+        ...(plan.baselineId ? [plan.baselineId] : []),
+        ...plan.compared.map((c) => c.configVersionId),
+      ];
+      const configs = await transaction.configVersion.findMany({ where: { id: { in: ids } } });
+      const reasons = [];
+      for (const config of configs) {
+        const proposed = configChanges.find((c) => c.configVersionId === config.id) ?? {
+          ...config,
+          settings: configSettingsSchema.parse(config.settings),
+        };
+        reasons.push(...(await checkConfig(transaction, proposed)));
+      }
+      refuseInvalid(reasons);
       const madeFrom = await saveConfigChanges(transaction, configChanges);
       const { count } = await transaction.experiment.updateMany({
         where: { id, projectId, state: 'draft' },
