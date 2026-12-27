@@ -90,6 +90,13 @@ test('a save makes the next version, and each limit names who gave it its value'
   const third = await inForce();
   expect(third.number).toBe(second.number + 1);
   expect(third.lastSet).toEqual({ ...second.lastSet, addresses: third.saved });
+
+  const versions = address + '/versions';
+  expect(await admin.call('GET', versions)).toEqual({
+    status: 200,
+    body: [first, second, third].map(({ number, saved, limits }) => ({ number, saved, limits })),
+  });
+  expect((await engineer.call('GET', versions)).status).toBe(403);
 });
 
 test('saves made at once each get a version of their own', async () => {
