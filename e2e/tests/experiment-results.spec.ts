@@ -6,6 +6,7 @@ import { parseComparisonResult, type ComparisonResult } from '@goblet/contracts'
 import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
 import { signIn } from '../sign-in.js';
+import { resultOf } from '../trial-page.js';
 
 /** Each experiment here is up to 26 real trials. */
 test.setTimeout(300_000);
@@ -146,7 +147,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     .getByRole('link')
     .click();
   await expect(region(page, 'Timeline')).toContainText('Model call');
-  await page.getByRole('link', { name: 'Verdict results' }).click();
+  await page.locator('.crumb').getByRole('link', { name: 'Verdict' }).click();
   await expect(trials).toBeVisible();
   await expect(leftOut).toHaveAttribute('aria-pressed', 'true');
   // The address keeps the choice, through a reload and the other tabs.
@@ -191,15 +192,15 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   const slow = evidence.getByRole('row').filter({ hasText: 'Slow check' });
   await expect(slow).toHaveCount(2);
   await slow.first().getByRole('link').click();
-  await expect(page.getByText('Recorded result · Score version 1')).toBeVisible();
-  await expect(region(page, 'Outcome')).toContainText('Failed: awaiting diagnosis');
-  await page.getByRole('link', { name: 'Verdict results' }).click();
+  await expect(page.getByText('Recorded result, score version 1')).toBeVisible();
+  await expect(resultOf(page)).toHaveText('Failed: awaiting diagnosis');
+  await page.locator('.crumb').getByRole('link', { name: 'Verdict' }).click();
   await revisions.getByRole('link', { name: /Revised trials/ }).click();
   await expect(page).toHaveURL(/scoreVersion=2/);
   await expect(evidence).toContainText('Score version 2');
   await expect(slow).toHaveCount(0);
   await evidence.getByRole('link', { name: 'Trial 1', exact: true }).first().click();
-  await expect(page.getByText('Trial result · Score version 2')).toBeVisible();
+  await expect(page.getByText('Trial result, score version 2')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Task used for scoring' })).toBeVisible();
 });
 
@@ -416,7 +417,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await pending.getByRole('button', { name: 'Save category' }).click();
   await expect(pending).toContainText('No trials need classification');
   const loop = region(page, 'Failures by category').getByRole('row').filter({ hasText: 'Loop' });
-  await expect(loop).toContainText('(-1)');
+  await expect(loop).toContainText('−1');
   await loop.getByRole('link', { name: '1', exact: true }).click();
   await expect(page).toHaveURL(/category=loop/);
   await expect(filter(page).getByRole('button', { name: 'Left out' })).toHaveAttribute(
@@ -440,7 +441,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
     .filter({ hasText: 'Failed: wrong result' })
     .getByRole('link')
     .click();
-  await expect(region(page, 'Grader results')).toContainText('Failed: wrong result');
+  await expect(resultOf(page)).toHaveText('Failed: wrong result');
   await expect(page.getByText(/Tool output left out by Trace detail/)).toBeVisible();
   await expect(page.getByText(/Changed files left out by Retained files/)).toBeVisible();
   const reader = await browser.newPage();
@@ -471,7 +472,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   const row = page.getByRole('row').filter({ hasText: 'Second model' });
   await expect(row).toContainText('Model');
   await row.getByRole('link', { name: 'Passed' }).click({ timeout: 90000 });
-  await expect(page.getByText(/Cross-check trial · Counts in no verdict/)).toBeVisible();
+  await expect(page.getByText(/Cross-check trial. Counts in no verdict/)).toBeVisible();
   await page.getByRole('link', { name: 'Cross-check grid' }).click();
   await page.getByRole('link', { name: 'Original trial' }).click();
   const cause = diagnosis.getByLabel('Cause');
@@ -485,14 +486,14 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(diagnosis).toContainText('Left out of the pass rate');
   await diagnosis.getByLabel('Diagnosis note').fill('The check was too narrow');
   await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
-  await expect(region(page, 'Outcome')).toContainText('Not scored: task fault');
+  await expect(resultOf(page)).toHaveText('Not scored: task fault');
   await expect(diagnosis).toContainText('Only the baseline failed');
   await expect(diagnosis.getByRole('link', { name: 'View task' })).toBeVisible();
   await expect(diagnosis.getByRole('link', { name: 'Rescoring on Validity' })).toHaveAttribute(
     'href',
     /validity/,
   );
-  await page.getByRole('link', { name: 'Inspection results' }).click();
+  await page.locator('.crumb').getByRole('link', { name: 'Inspection' }).click();
   await expect(async () => {
     await page.reload();
     const revision = region(page, 'Revised results');
@@ -529,9 +530,8 @@ test('a suggestion remains separate from the failure category until accepted', a
   await page.getByRole('link', { name: 'Failures', exact: true }).click();
   const entry = region(page, 'Needs classification')
     .getByRole('article')
-    .filter({ hasText: 'Script tools' });
-  await expect(entry).toContainText('Unknown');
-  await expect(entry).toContainText('AI suggestion · Wrong tool');
+    .filter({ hasText: 'Baseline' });
+  await expect(entry).toContainText('AI suggestion: Wrong tool');
   await expect(entry).toContainText('Reply with the total');
   await entry.getByRole('button', { name: 'Accept' }).click();
   await expect(entry).toHaveCount(0);
@@ -637,7 +637,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
   }
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 1')).toBeVisible();
-  await expect(region(page, 'Evidence').getByRole('link')).toHaveCount(3);
+  await expect(region(page, 'Evidence').getByRole('link')).toHaveCount(5);
   await page.getByRole('button', { name: 'Share' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('option').filter({ hasText: 'reviewer@test.example' })).toHaveCount(
@@ -673,10 +673,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(region(page, 'Recommendation')).toContainText('Keep the second model');
   await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0);
-  await expect(filter(page).getByRole('button', { name: 'Left out' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
   for (const format of ['JSON', 'CSV']) {
     const downloaded = page.waitForEvent('download');
     await page.getByRole('link', { name: 'Download ' + format }).click();

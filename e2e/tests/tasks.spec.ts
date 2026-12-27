@@ -261,7 +261,7 @@ test('an author writes, validates and publishes a task and starts a new version 
     await expect(row).toContainText('Left out of totals. The question changed.');
     await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('0 shared tasks');
     await admin.getByRole('button', { name: 'Original scoring' }).click();
-    await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('1 shared tasks');
+    await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('1 shared task');
     await expect(row).toHaveText('Calculate total');
 
     await page.goto(base + '/tasks');

@@ -142,7 +142,7 @@ test('an engineer runs a model comparison and follows a changed task to a failed
     .click();
   await expect(page.getByRole('main')).toContainText('Failed: wrong result');
   await expect(region('Timeline')).toContainText('Model call');
-  await page.getByRole('link', { name: 'Customer recall results' }).click();
+  await page.locator('.crumb').getByRole('link', { name: 'Customer recall' }).click();
   await expect(trials).toBeVisible();
   await expect(region('Verdict')).toContainText('Better');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();

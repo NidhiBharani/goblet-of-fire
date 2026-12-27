@@ -37,8 +37,9 @@ const groups = computed(() =>
                   (grants) => grants?.[permission] === 'not-own',
                 ))),
         )
-        .map(({ to, inProject, ...item }) => ({
+        .map(({ to, inProject, covers, ...item }) => ({
           ...item,
+          covers: covers && `/projects/${project.value?.id ?? ''}${covers}`,
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))
@@ -120,7 +121,7 @@ async function leave(): Promise<void> {
               class="item"
               :to="item.to"
               :aria-current="
-                isOpen(item.to) || (item.also && isOpen(item.also)) ? 'page' : undefined
+                isOpen(item.to) || (item.covers && isOpen(item.covers)) ? 'page' : undefined
               "
             >
               <component :is="item.icon" :size="15" :stroke-width="1.9" aria-hidden="true" />
@@ -424,6 +425,21 @@ main {
 
   main {
     padding: 14px 16px 24px;
+  }
+}
+
+@media print {
+  .shell {
+    display: block;
+  }
+
+  aside,
+  .skip {
+    display: none;
+  }
+
+  main {
+    padding: 0;
   }
 }
 </style>
