@@ -33,6 +33,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
     /No config to compare with the baseline/,
     /No task/,
     /No main task/,
+    /Set a spending cap/,
   ]);
 
   const configs = region(page, 'Configs');
@@ -64,6 +65,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await used('Wrong answer').check();
   await main('Order total').check();
   await tasks.getByLabel('Trials per main task').fill('4');
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
   await tasks.getByLabel('Trials per other task').fill('3');
 
   // 2 configs x (1 main task x 4 trials + 1 other task x 3 trials) = 14.

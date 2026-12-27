@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Plan } from '@goblet/api/plan';
 import ExperimentDraft from './ExperimentDraft.vue';
 import OverridesCard from './OverridesCard.vue';
 import PlanConfigs from './PlanConfigs.vue';
@@ -7,6 +8,15 @@ import ReadinessChecks from './ReadinessChecks.vue';
 import SampleSizeCard from './SampleSizeCard.vue';
 
 defineProps<{ projectId: string; experimentId: string }>();
+
+function setTokenCap(plan: Plan, event: Event) {
+  const input = event.target;
+  if (input instanceof HTMLInputElement) {
+    plan.execution.spendingCap = input.value
+      ? { unit: 'tokens', amount: input.valueAsNumber }
+      : null;
+  }
+}
 </script>
 
 <template>
@@ -39,6 +49,16 @@ defineProps<{ projectId: string; experimentId: string }>();
         :tasks="parts.tasks"
         :review="review"
       />
+      <label v-if="draft.plan.execution.spendingCap?.unit !== 'usd'" class="card field">
+        Spending cap in tokens
+        <input
+          type="number"
+          min="1"
+          step="1"
+          :value="draft.plan.execution.spendingCap?.amount"
+          @input="setTokenCap(draft.plan, $event)"
+        />
+      </label>
     </template>
     <!-- Outside the draft's form, as an unfinished question to the planner stops no saving. -->
     <template #after="{ draft, review, mayChange, busy }">

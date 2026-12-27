@@ -33,6 +33,7 @@ async function saveDraft(
     await tasks.getByRole('checkbox', { name: `Main ${name}`, exact: true }).check();
   }
   await tasks.getByLabel('Trials per main task').fill(String(trials));
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
   // Ready, but what would be locked is what is saved.
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
   await page.getByRole('button', { name: 'Save draft' }).click();
