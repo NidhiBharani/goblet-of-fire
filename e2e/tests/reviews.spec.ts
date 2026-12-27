@@ -62,7 +62,9 @@ async function setup(admin: Page) {
     reasoning = 'Check the total',
     rubric = false,
   ) {
-    const prompt = 'Give 42' + (script ? ' [canned-model: ' + script + ']' : '');
+    const prompt =
+      (script === 'review-clear' ? 'Return 42' : 'Give 42') +
+      (script ? ' [canned-model: ' + script + ']' : '');
     const data = rubric
       ? {
           sessions: [{ prompt: prompt + ' and show the date' }],
@@ -225,9 +227,16 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     await admin.getByLabel('Suggested text for version 2').first().fill('Give 42 USD');
     await button(admin, 'Apply change').first().click();
     await expect(admin.getByText('Applied to the private draft.')).toHaveCount(1);
-    await button(admin, 'Apply change').click();
+    await admin.reload();
+    await expect(button(admin, 'Submit version 2')).toBeEnabled();
+    await expect(admin.getByLabel('Suggested text for version 2').first()).toHaveValue(
+      'Give 42 USD',
+    );
+    await admin.getByLabel('Suggested text for version 2').last().fill('Check the total in USD');
+
     await button(admin, 'Submit version 2').click();
     await expect(admin.getByText('Give 42 USD', { exact: true })).toBeVisible({ timeout: 90000 });
+    await expect(admin.getByText('Check the total in USD', { exact: true })).toBeVisible();
     await expect(admin.getByText(/Version 2 · Human only/)).toBeVisible();
     const flagged = await send(
       await create('REVIEW-FLAGS', 'human_only'),
@@ -295,11 +304,28 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await page.goto(fix.url);
   await expect(page.getByText(/qwen4-max · .* seconds · \$0.01/)).toBeVisible();
   await button(page, 'Apply change').click();
+  await expect(page.getByText('Applied to the private draft.')).toBeVisible();
+  await page.reload();
+  await expect(button(page, 'Apply change')).toHaveCount(0);
+
   await button(page, 'Submit version 2').click();
   await expect(page.getByText('Give 42 dollars [canned-model: review-problem]')).toBeVisible({
     timeout: 90000,
   });
   await expect(page.getByText(/Version 2 · AI only/)).toBeVisible();
+  const manual = await send(await create('REVIEW-MANUAL', 'ai_only'), 'review-clear');
+  await page.goto(manual.url);
+  await expect(page.getByText('Unlinked grader')).toBeVisible();
+  await expect(button(page, 'Apply change')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Edit draft' }).click();
+  await page.getByLabel('Session 1').fill('Give 42 [canned-model: review-clear]');
+  await button(page, 'Save draft').click();
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  await page.goto(manual.url);
+  await button(page, 'Submit version 2').click();
+  await expect(page.getByText(/Version 2 accepted · checked by AI/)).toBeVisible({
+    timeout: 90000,
+  });
   const dismiss = await send(await create('REVIEW-DISMISS', 'ai_only'), 'review-problem');
   await page.goto(dismiss.url);
   await button(page, 'Dismiss issue').click();
