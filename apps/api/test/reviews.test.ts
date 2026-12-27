@@ -584,10 +584,24 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
 });
 
 test('the author can edit a requested change from a check in a private draft', async () => {
-  const { task, version } = await create('EDIT-RETURN', 'human_only');
+  const { task, taskId, version } = await create('EDIT-RETURN', 'human_only');
   await validate(version);
   const path = await send(version, await reviewerFor(task));
   const reviewer = await platform.reviewer();
+  const item = base + '/items/task/' + taskId;
+  expect((await admin.call('POST', item + '/archive')).status).toBe(201);
+  const reviewId = path.split('/').at(-1);
+  expect((await reviewer.call('GET', base + '/reviews')).body).not.toContainEqual(
+    expect.objectContaining({ id: reviewId }),
+  );
+  expect((await admin.call('POST', path + '/answers/prompt/apply', {})).body).toMatchObject({
+    message: 'Restore the archived item first.',
+  });
+  expect((await admin.call('POST', item + '/restore')).status).toBe(201);
+  expect((await reviewer.call('GET', base + '/reviews')).body).toContainEqual(
+    expect.objectContaining({ id: reviewId }),
+  );
+  expect((await reviewer.call('POST', path + '/answers/prompt/apply', {})).status).toBe(403);
   await reviewer.call('PUT', path + '/answers/prompt', change);
   for (const key of ['scoring', 'alignment'])
     await reviewer.call('PUT', path + '/answers/' + key, keep);
@@ -598,4 +612,43 @@ test('the author can edit a requested change from a check in a private draft', a
   expect((await admin.call('GET', path)).body).toMatchObject({
     task: { sessions: [{ prompt: 'Give 42' }] },
   });
+});
+
+test('reassignment respects a custom reviewer’s answer scope and email choices', async () => {
+  const { task, version } = await create('CUSTOM-REVIEW', 'human_only');
+  await validate(version);
+  const path = await send(version, await reviewerFor(task));
+  const account = z
+    .object({ account: id })
+    .parse((await platform.engineer.call('GET', '/api/session')).body).account;
+  const grants = { 'task.review': 'not-own', 'rubric.view': 'yes', 'answer.view': 'own' };
+  const role = id.parse(
+    (await admin.call('POST', '/api/roles', { name: 'Review coordinator', grants })).body,
+  );
+  const person = base + '/people/' + account.id;
+  const choices = '/api/account/emails';
+  const mail = async () =>
+    z
+      .array(z.object({ kind: z.string(), to: z.string() }))
+      .parse((await admin.call('GET', '/api/emails')).body)
+      .filter((m) => m.kind === 'review_request' && m.to === 'engineer@test.example');
+  try {
+    await admin.call('PUT', person, { roles: ['engineer', role.id] });
+    expect(
+      (await platform.engineer.call('PUT', choices, [{ kind: 'review_request', on: false }]))
+        .status,
+    ).toBe(200);
+    const before = await mail();
+    expect((await admin.call('PUT', path + '/reviewer', { reviewerId: account.id })).status).toBe(
+      200,
+    );
+    expect(await mail()).toEqual(before);
+    const detail = (await platform.engineer.call('GET', path)).body;
+    expect(detail).toMatchObject({ mine: true, answersHidden: true });
+    expect(detail).not.toHaveProperty('task');
+  } finally {
+    await platform.engineer.call('PUT', choices, [{ kind: 'review_request', on: true }]);
+    await admin.call('PUT', person, { roles: ['engineer'] });
+    await admin.call('DELETE', '/api/roles/' + role.id);
+  }
 });

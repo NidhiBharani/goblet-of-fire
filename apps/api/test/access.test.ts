@@ -164,6 +164,11 @@ const routes: Record<string, Access> = {
     missingTarget: true,
     refusedWith: 404,
   },
+  'POST /api/projects/:projectId/reviews/:reviewId/answers/:check/apply': {
+    permission: 'task.edit',
+    missingTarget: true,
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/review-policy': {
     permission: 'project.view',
     at: inProject(() => 'review-policy'),

@@ -1,3 +1,4 @@
+import { covers } from '../access/access.guard.js';
 import { recordActivity } from '../platform/activity.js';
 import { granting } from '../platform/roles.js';
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -171,8 +172,10 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     where: { id: r.versionId },
     include: { state: true },
   });
-  const hidden = !(
-    platformGrants(caller)['answer.view'] ?? projectGrants(caller, r.projectId)['answer.view']
+  const hidden = !covers(
+    platformGrants(caller)['answer.view'] ?? projectGrants(caller, r.projectId)['answer.view'],
+    caller,
+    { projectId: r.projectId, ownerId: r.authorId },
   );
   const record = recordSchema.parse(hidden ? {} : r.record);
   const prior =
