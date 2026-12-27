@@ -1,3 +1,6 @@
+import { controlLink } from '../models/proxy-link.js';
+import { Database } from '../database/database.js';
+import { SETTINGS, type Settings as ApiSettings } from '../settings.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { parseTraceEvent, type ModelCall, type Settings } from '@goblet/contracts';
 import { z } from 'zod';
@@ -34,11 +37,18 @@ export interface Terms {
 /** The model gateway's control interface. Any call can throw a `PlatformFault`. */
 @Injectable()
 export class ModelGateway {
-  constructor(@Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings) {}
+  constructor(
+    @Inject(Database) private readonly database: Database,
+    @Inject(SETTINGS) private readonly api: ApiSettings,
+    @Inject(ORCHESTRATOR_SETTINGS) private readonly settings: OrchestratorSettings,
+  ) {}
 
   /** Issues the attempt's token. */
   async issue(terms: Terms): Promise<string> {
-    const answer = await this.call('POST', '/attempts', terms);
+    const link = await controlLink(this.database, this.api).catch(() => {
+      throw new PlatformFault('Check SECRETS_KEY for the saved proxy link.');
+    });
+    const answer = await this.call('POST', '/attempts', { ...terms, link });
     if (!answer.ok) throw refused(answer);
     return z.object({ trial_token: z.string() }).parse(await answer.json()).trial_token;
   }
