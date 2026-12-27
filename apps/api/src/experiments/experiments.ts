@@ -5,6 +5,9 @@ import { NotFoundException as MissingSetup } from '@nestjs/common';
 import type { MadeExperiment } from './experiment.schema.js';
 import { earlierExperiments } from './follow-up.js';
 import { checkCap } from './project-budget.js';
+import { officialFigures, officialScore, storedResults } from '../judge/score-versions.js';
+import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
+import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
@@ -158,7 +161,13 @@ export class Experiments {
         experiments.map(({ id }) => id),
       ),
     ]);
-    return listed.map(({ experiment: { results, runEvents, ...experiment }, plan }) => {
+    const figures = await officialFigures(
+      this.database,
+      experiments.map((e) => e.id),
+    );
+    return listed.map(({ experiment: { results: original, runEvents, ...experiment }, plan }) => {
+      const scoring = figures.get(experiment.id);
+      const results = scoring?.results ?? original;
       const overLimits = experiment.state === 'draft' ? findOverLimits(plan, configs, limits) : [];
       const comparisons =
         experiment.state === 'completed' && results
@@ -167,10 +176,13 @@ export class Experiments {
       const usd = costs.get(experiment.id);
       return {
         ...experiment,
+        ...(scoring ? { scoreVersion: scoring.number } : {}),
         overLimits: overLimits.map(({ text }) => text),
         costUsd: usd === undefined ? 0 : usd,
         endedAt: runEvents[0]?.at.toISOString() ?? null,
-        mainTasks: plan.tasks.filter(({ main }) => main).length,
+        mainTasks: plan.tasks.filter(
+          ({ main, taskVersionId }) => main && !scoring?.excluded.has(taskVersionId),
+        ).length,
         awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
         leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
         verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
@@ -477,6 +489,24 @@ export class Experiments {
         const parts = await this.planParts(transaction, projectId, plan, {
           isDraft: lock === null,
         });
+        const review = reviewPlan(plan, parts);
+        if (!lock) {
+          const { required, judge, limitations } = await planJudge(transaction, plan);
+          for (const text of limitations) review.readiness.push({ state: 'warning', text });
+          review.limitations.push(...limitations);
+          if (required && !judge?.eligible) {
+            review.ready = false;
+            review.readiness.push({
+              state: 'blocked',
+              text: 'A rubric needs an eligible, calibrated judge.',
+            });
+          }
+        } else {
+          const locked = await transaction.scoreVersion.findUnique({
+            where: { experimentId_number: { experimentId: id, number: 1 } },
+          });
+          review.limitations.push(...(locked?.limitations ?? []));
+        }
         const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
         const estimate = trialAverages
           ? estimatePlan(plan, parts.configVersions, trialAverages)
@@ -486,9 +516,9 @@ export class Experiments {
           plan,
           taskSetVersion,
           earlierExperiments: await earlierExperiments(transaction, projectId, followsId),
-          review: reviewPlan(plan, parts),
           executionDefaults: parts.executionDefaults,
           projectDefaults: parts.projectDefaults ?? null,
+          review,
           estimate,
           trialAverages,
           budget,
@@ -519,7 +549,9 @@ export class Experiments {
         })
       : null;
     if (!experiment) throw noSuchExperiment();
-    const { state, results } = experiment;
+    const official = await officialScore(this.database, id);
+    const { state } = experiment;
+    const results = official?.results ? storedResults.parse(official.results) : experiment.results;
     if (!endedStates.includes(state)) return { state: 'trials not ended' };
     if (!results) return { state: 'being worked out' };
     const { taskSetVersionId } = planSchema.parse(experiment.plan);
@@ -531,6 +563,12 @@ export class Experiments {
       : null;
     return {
       state: 'worked out',
+      scoreVersion: official?.number ?? 1,
+      excluded: excludedSchema.parse(official?.excluded ?? []),
+      changes: changesSchema.parse(official?.changes ?? []),
+      limitations: official?.limitations ?? [],
+      judgeModelEntryId: official?.judgeModelEntryId ?? null,
+      realModel: official?.realModel ?? null,
       taskSetVersionId,
       taskSetName: published?.set.name ?? null,
       taskSetNumber: published?.number ?? null,

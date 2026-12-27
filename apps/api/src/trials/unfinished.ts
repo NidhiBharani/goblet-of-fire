@@ -27,7 +27,7 @@ export const handedOver = {
 
 /** The trials whose result is one of the Not scored ones. Only the last attempt decides it. */
 export const notScored = {
-  state: 'fault',
+  state: { in: ['fault', 'graded'] },
   attempts: {
     every: {
       ending: {
@@ -35,6 +35,7 @@ export const notScored = {
           'not_scored_provider_fault',
           'not_scored_container_fault',
           'not_scored_settings_mismatch',
+          'not_scored_judge_fault',
         ],
       },
     },
