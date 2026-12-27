@@ -61,7 +61,7 @@ function close() {
       ></template
     >
     <AppNote v-if="review.mode === 'human_only'">AI has not looked at this task.</AppNote>
-    <ol class="rows">
+    <ol class="rows" :inert="busy">
       <li v-for="key in checks" :key="key" class="stack" role="group" :aria-label="titles[key]">
         <h3>{{ checkNumber(key) }}. {{ titles[key] }}</h3>
         <p>{{ review.ai?.answers?.[key] ?? guidance[key] }}</p>

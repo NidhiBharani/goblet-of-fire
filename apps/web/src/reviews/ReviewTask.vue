@@ -20,7 +20,11 @@ function describe(value: unknown): string {
     return Object.entries(value)
       .map(([key, item]) => key + ' · ' + describe(item))
       .join('\n');
-  return String(value ?? '') || 'None';
+  return typeof value === 'string'
+    ? value || 'None'
+    : typeof value === 'number' || typeof value === 'boolean'
+      ? String(value)
+      : 'None';
 }
 function links(kind: string, id: string) {
   return props.review.links
@@ -76,6 +80,19 @@ function links(kind: string, id: string) {
       <p v-for="(s, i) in review.task.sessions" :key="i" class="quoted">{{ s.prompt }}</p>
       <b>Purpose</b>
       <p>{{ review.task.reasoning || 'No reasoning supplied' }}</p>
+      <details>
+        <summary>Network, limits and scoring</summary>
+        <p class="quoted">
+          {{
+            describe({
+              network: review.task.networkPolicy,
+              domains: review.task.allowedDomains,
+              limits: review.task.limits,
+              scoring: review.task.scoring,
+            })
+          }}
+        </p>
+      </details>
       <b>Starting files</b>
       <p v-if="!review.task.startingFiles.length" class="muted">None</p>
       <details v-for="f in review.task.startingFiles" :key="f.path">
