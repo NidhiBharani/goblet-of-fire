@@ -120,6 +120,11 @@ BREACHES: dict[str, tuple[Run, Ending, str]] = {
         "line 1",
     ),
     "a model call": (run(0, STARTED, MODEL_CALL, ended("finished")), Finished(), "model call"),
+    "a call with no result": (
+        run(0, STARTED, CALL, SAID, ended("finished")),
+        Finished(),
+        "tool result",
+    ),
     "a result with no call": (run(0, STARTED, RESULT, ended("finished")), Finished(), "tool call"),
     "another version": (
         run(0, {**STARTED, "harness_version": "1.2.4"}, SAID, ended("finished")),

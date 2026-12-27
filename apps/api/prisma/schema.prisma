@@ -104,7 +104,18 @@ model HarnessBuild {
   createdAt      DateTime        @default(now()) @db.Timestamptz(3)
   configVersions ConfigVersion[]
 
+  status         HarnessBuildStatus?
+
   @@unique([name, version])
+}
+
+/// Installation can change without changing the release a config version locked.
+model HarnessBuildStatus {
+  harnessBuildId String       @id @db.Uuid
+  harnessBuild   HarnessBuild @relation(fields: [harnessBuildId], references: [id])
+  installed      Boolean      @default(true)
+  /// The per-version entry from kit-results.json. Null if the kit has not run.
+  kit            Json?
 }
 
 /// A model name on the proxy link. Insert-only: a trigger refuses any change.

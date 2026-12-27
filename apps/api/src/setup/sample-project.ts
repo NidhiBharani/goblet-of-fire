@@ -25,10 +25,10 @@ export async function createProjectToRun(
   adminId: string,
   harnessesFolder: string,
 ): Promise<{ id: string }> {
-  const { name: harness, version, image } = readFirstHarness(harnessesFolder).manifest;
-  const harnessBuild =
-    (await database.harnessBuild.findFirst({ where: { name: harness, version } })) ??
-    (await database.harnessBuild.create({ data: { name: harness, version, image } }));
+  const { name: harness, version } = readFirstHarness(harnessesFolder).manifest;
+  const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
+    where: { name_version: { name: harness, version } },
+  });
   const modelEntry = await modelEntryNamed(database, MODEL);
 
   const project = await database.project.create({ data: { name, createdById: adminId } });

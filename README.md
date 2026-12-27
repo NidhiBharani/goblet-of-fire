@@ -42,7 +42,7 @@ The canned model is test equipment: its results say nothing about a real model. 
 
 To call real models, set `PROXY_LINK_URL` and `PROXY_LINK_KEY` in `.env` to your LiteLLM proxy and an ordinary key for it. Only the model gateway holds the key. With neither these nor the canned model the platform starts, the Setup page says that no proxy link is set, and a trial ends as Not scored: provider fault for that reason. `apps/gateway/README.md` describes the gateway.
 
-The first start makes a sample project with one config, on the first harness by name in `python/harnesses`, and one agent with one task. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. Nothing makes or edits an agent yet. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
+The first start makes a sample project with one config, on the harness marked `default` in `python/harnesses`, and one agent with one task. An agent is a named group of tasks. Each task has one, and tags for its focus and what it measures. Nothing makes or edits an agent yet. A task version states its network policy: No internet, Limited to a list of domains, or Internet. `WIDEST_NETWORK_POLICY` in `.env` sets the widest a trial may have, No internet when left out, and a trial of a task that asks for more is refused. Before you set it to `internet` on a machine that has a public address, name that address in `EGRESS_REFUSED_ADDRESSES` ([Network policies](#network-policies)).
 
 A missing setting stops the start with a message that names it.
 
@@ -199,7 +199,7 @@ uv run --directory python pytest adapter_kit                 # every harness
 uv run --directory python pytest adapter_kit --harness NAME  # one
 ```
 
-`docker compose up` builds the runner image of every folder in `python/harnesses` that has a manifest, under the image name in it. No file lists the harnesses. Compose runs `python/runner/build-images` for this on your machine, not in a container, so no service gets a way to Docker. To build them without starting the platform, or to see why one does not build:
+`docker compose up` builds an image for each version in every harness manifest. The repository is `IMAGE-VERSION`, with unsupported version characters replaced by `-`. The newest also keeps the name `IMAGE` for existing configs. No file lists the harnesses. Compose runs `python/runner/build-images` for this on your machine, not in a container, so no service gets a way to Docker. To build them without starting the platform, or to see why one does not build:
 
 ```sh
 python/runner/build-images local       # every harness, with the tag local
@@ -208,12 +208,15 @@ python/runner/build-images local NAME  # one
 
 To add a harness, add one folder, `python/harnesses/NAME`, and edit nothing else. A test in the kit does this with a copy of a harness, and fails if any other file had to change. The folder holds:
 
-- `manifest.json`: its name, exact version and image. The only place these are typed.
+- `manifest.json`: its folder `name`, newest `version`, base `image` and optionally an array of older releases in `other_versions`. Only the harness for the sample config has `default: true`.
+- `capabilities.json` holds one adapter entry in `docs/reference/capability-map/capability.schema.json`. List all the releases under `harness_versions` and declare every setting, including reasons for missing ones.
 - `adapter.py`: a class `Adapter(HarnessAdapter)` with every operation in `python/runner/src/runner/adapter.py`.
-- `Dockerfile`: `FROM runner`, the harness at the manifest's version, and the manifest and adapter in `/app/harnesses/NAME`.
+- `Dockerfile`: `FROM runner`, the harness installed at `ARG HARNESS_VERSION`, and the manifest and adapter in `/app/harnesses/NAME`.
 - `scripts/NAME-*.json`: canned-model scripts that name its tools (`apps/canned-model/README.md`). The kit needs three: `NAME-plant` writes "planted in the workspace" and a new line to `planted.txt`, and a memory to the harness home; `NAME-wait` runs a tool for an hour; `NAME-crash` ends the harness's own process.
 - `test-tasks.json`, if tests of trials need this harness's own tools: tasks that `TEST_TASKS=1` adds, each with a name and what its version holds (`taskContentSchema` in `apps/api/src/tasks/task-content.ts`).
 - `tests/`, if it needs any: what only this harness can show.
+
+Run the full kit for the folder and commit its generated `kit-results.json` with the adapter. Each version needs a pass to be offered in a config. Restart with `docker compose up --build` to register the new folder or a new release. Removing a build in the API makes it unavailable. Installing it again requires that its release still ships with the harness folder.
 
 The API, the orchestrator, the model gateway, the canned model, the contracts, the runner and the kit never name a harness, nor do the files that build, start and test the platform. A test fails if one does.
 

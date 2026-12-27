@@ -1485,6 +1485,14 @@ export interface HarnessManifest {
    */
   version: string;
   /**
+   * Use this harness for the sample config.
+   */
+  default?: boolean;
+  /**
+   * Older releases installed beside the newest.
+   */
+  other_versions?: string[];
+  /**
    * Its runner image, without a tag.
    */
   image: string;

@@ -48,10 +48,17 @@ async function read(path: string): Promise<unknown> {
   return body;
 }
 
-/** The first harness by name, from the one place its name and version are typed. */
+/** The default harness, from the one place its name and version are typed. */
 function firstManifest(): unknown {
-  const [first = ''] = globSync('*/manifest.json', { cwd: harnessesFolder }).sort();
-  return JSON.parse(readFileSync(join(harnessesFolder, first), 'utf8'));
+  const marked = globSync('*/manifest.json', { cwd: harnessesFolder })
+    .map((file) =>
+      z
+        .object({ default: z.boolean().optional(), name: z.string(), version: z.string() })
+        .parse(JSON.parse(readFileSync(join(harnessesFolder, file), 'utf8'))),
+    )
+    .filter((manifest) => manifest.default);
+  expect(marked).toHaveLength(1);
+  return marked[0];
 }
 
 const anyId: unknown = expect.any(String);
