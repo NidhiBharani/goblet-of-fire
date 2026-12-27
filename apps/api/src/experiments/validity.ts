@@ -202,7 +202,9 @@ function compare(
           if (call.settings.model !== model)
             return [[call.settings.model, { value: call.settings.model, matches: false }]];
           if (call.realModel === null) return [];
-          const matches = realModel === null ? null : sameRealModel(realModel, call.realModel);
+          // An entry whose real model was not known at the lock can only be compared by its name.
+          const same = sameRealModel(realModel ?? model, call.realModel);
+          const matches = same || realModel !== null ? same : null;
           return [[call.realModel, { value: call.realModel, matches }]] as const;
         }),
       ).values(),
