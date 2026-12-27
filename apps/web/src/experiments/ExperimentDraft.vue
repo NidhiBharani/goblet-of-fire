@@ -194,6 +194,11 @@ const review = computed(() =>
     ? reviewPlan(draft.value.plan, {
         ...parts.value,
         configVersions: changedVersions.value,
+        configProblems: Object.fromEntries(
+          Object.entries(experiment.value?.review.configProblems ?? {}).filter(
+            ([id]) => !draft.value?.configChanges.some((c) => c.configVersionId === id),
+          ),
+        ),
         // A new limit never touches a locked plan.
         limits: isDraft.value ? parts.value.limits : null,
       })

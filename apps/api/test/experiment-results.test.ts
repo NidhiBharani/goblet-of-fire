@@ -1499,10 +1499,16 @@ test('an unpublished experiment can be deleted with its runs, traces and trials'
     (await platform.admin.call('GET', address + '/trials')).body,
   );
   expect(trials.length).toBeGreaterThan(0);
+  const budget = async () =>
+    projectBudgetSchema.parse(
+      (await platform.admin.call('GET', '/api/projects/' + platform.project + '/budget')).body,
+    );
+  const before = await budget();
   expect(
     (await platform.admin.call('DELETE', address.replace('/experiments/', '/items/experiment/')))
       .status,
   ).toBe(204);
+  expect(await budget()).toEqual(before);
   for (const trial of trials)
     expect(
       (

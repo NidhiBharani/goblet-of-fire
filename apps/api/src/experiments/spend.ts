@@ -28,6 +28,7 @@ export async function readSpend(database: Prisma.TransactionClient, id: string) 
     )[0],
   );
   return {
+    dollars,
     reaches: (cap: SpendingCap) =>
       cap.unit === 'tokens' ? tokens >= cap.amount : dollars.gte(cap.amount),
     budget(cap: SpendingCap | null) {

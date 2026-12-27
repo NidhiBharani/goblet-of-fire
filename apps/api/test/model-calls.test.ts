@@ -373,3 +373,33 @@ test('a served model that nothing can be compared with is counted, never taken f
     applied: [{ value: 'canned-1201', trials: 1, matches: null }],
   });
 });
+
+test('a standalone trial without proxy prices uses the price pinned to its model entry', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const { configVersionId } = await versionsToRun(admin, project, 'Order total', 'Script tools');
+  const config = configVersionSchema.parse(
+    (await admin.call('GET', root + '/config-versions/' + configVersionId)).body,
+  );
+  const path = '/api/model-entries/' + config.modelEntryId;
+  const { currentVersion } = modelSchema.parse((await admin.call('GET', path)).body);
+  const edit = await admin.call('POST', path + '/versions', {
+    baseVersionId: currentVersion.id,
+    reason: 'Known prices for standalone calls',
+    content: {
+      ...currentVersion.content,
+      inputPricePerMillion: 1,
+      outputPricePerMillion: 5,
+      priceDate: '2026-01-01',
+    },
+  });
+  expect(edit.status).toBe(201);
+  const budget = async () =>
+    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const before = await budget();
+  const trial = await platform.runTrial('Missing price');
+  const after = await budget();
+  expect(after.unknownPriceCalls).toBe(before.unknownPriceCalls);
+  expect(after.spentUsd - before.spentUsd).toBeCloseTo(0.10115, 7);
+  expect(trial.totals.costUsd).toBeCloseTo(0.10115, 7);
+});

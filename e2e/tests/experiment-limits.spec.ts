@@ -44,7 +44,8 @@ test('the admin lowers a limit and reads it back, and an engineer cannot open th
   await expect(heading(page, 'Sign in')).toBeVisible();
   await signIn(page, 'engineer');
   await expect(heading(page, 'Dashboard')).toBeVisible();
-  await expect(settingsLink(page)).toBeHidden();
+  await expect(settingsLink(page)).toBeVisible();
   await page.goto(address);
-  await expect(heading(page, 'Permission required')).toBeVisible();
+  await expect(heading(page, 'Archive and cleanup')).toBeVisible();
+  await expect(card).toHaveCount(0);
 });
