@@ -1,3 +1,4 @@
+import { replayExport } from './replay-export.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { parseComparisonResult } from '@goblet/contracts';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
@@ -388,6 +389,54 @@ test('only people label the calibration set, and only an eligible real model sco
         scoreVersion: number,
         verdict: comparison.verdict,
       });
+    }
+  }
+  const exported = (await admin.call('GET', address + '/export?format=json')).body;
+  expect(exported).toMatchObject({
+    scoreVersion: 2,
+    excluded: change.excluded,
+    changes: change.changes,
+    ...z.record(z.string(), z.unknown()).parse(after[1]?.results),
+  });
+  const file = await replayExport(exported);
+  expect(file.trials).toHaveLength(4);
+  expect(file.trials.filter((t) => t.compared === null)).toHaveLength(2);
+  const csv = z.string().parse((await admin.call('GET', address + '/export?format=csv')).body);
+  expect(csv).toContain('scoreVersion,excluded');
+  expect(csv).toContain(',2,true,');
+  expect(csv).toContain(',2,false,');
+  const historyRows = z.object({
+    runs: z.array(
+      z.object({
+        id: z.string(),
+        role: z.string(),
+        scoreVersion: z.number(),
+        recorded: z.unknown(),
+      }),
+    ),
+    leftOutTasks: z.array(z.object({ taskId: z.string() })),
+  });
+  for (const [scoring, number, forms] of [
+    ['current', 2, after[1]?.results],
+    ['original', 1, worked],
+  ] as const) {
+    for (const choice of ['counted-as-failures', 'left-out']) {
+      const form = choice === 'left-out' ? 'leftOut' : 'countedAsFailures';
+      const [recorded] = parseComparisonResult(
+        z.record(z.string(), z.unknown()).parse(forms)[form],
+      ).comparisons;
+      if (!recorded) throw new Error('Missing planned comparison');
+      const query = 'scoring=' + scoring + '&awaiting-diagnosis=' + choice;
+      const rows = historyRows.parse((await admin.call('GET', runPath + '?' + query)).body);
+      const a = rows.runs.find((r) => r.role === 'baseline'),
+        b = rows.runs.find((r) => r.role === 'compared');
+      if (!a || !b) throw new Error('Missing runs');
+      expect(b.scoreVersion).toBe(number);
+      expect(b.recorded).toEqual(recorded);
+      expect(rows.leftOutTasks.some((t) => t.taskId === order?.taskId)).toBe(number === 2);
+      expect(
+        (await admin.call('GET', runPath + '/compare?a=' + a.id + '&b=' + b.id + '&' + query)).body,
+      ).toMatchObject({ planned: true, verdict: recorded.verdict, b: { recorded } });
     }
   }
   await checkCoverage(2, after[1]?.results);

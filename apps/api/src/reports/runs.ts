@@ -11,6 +11,7 @@ import { readConfigVersions } from '../configs/config-versions.js';
 import { countsAs, endedStates, readTrials } from '../experiments/comparison-request.js';
 import { planSchema } from '../experiments/plan.js';
 import { isId } from '../is-id.js';
+import { officialFigures } from '../judge/score-versions.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { sameRealModel, describeVersion, withSaver } from '../models/versions.js';
 import { callInternal } from '../orchestrator/internal-call.js';
@@ -108,18 +109,24 @@ export async function listRuns(
   const scores = await db.scoreVersion.findMany({
     where: {
       experimentId: { in: rows.map((r) => r.experimentId) },
-      OR: [{ official: true }, { number: 1 }],
+      number: 1,
     },
     select: {
       id: true,
       experimentId: true,
       number: true,
-      official: true,
+
       judgeModelEntryId: true,
       realModel: true,
     },
   });
   const current = q.scoring === 'current';
+  const official = current
+    ? await officialFigures(
+        db,
+        rows.map((r) => r.experimentId),
+      )
+    : null;
   const judge = current ? await judgeChoice(db) : null;
   const versions = await db.taskVersion.findMany({
     where: {
@@ -147,9 +154,9 @@ export async function listRuns(
     if (!configVersion) throw new NotFoundException();
     const plan = planSchema.parse(e.plan);
     const original = scores.find((s) => s.experimentId === e.id && s.number === 1);
-    const number = current
-      ? (scores.find((s) => s.experimentId === e.id && s.official)?.number ?? 1)
-      : 1;
+    const scoring = official?.get(e.id);
+    const number = scoring?.number ?? 1;
+    const results = scoring?.results ?? e.results;
     const ended = endedStates.includes(e.state);
     if (ended && !loaded.has(e.id)) {
       await readTrials(db, e.id, number, undefined, trials);
@@ -158,11 +165,9 @@ export async function listRuns(
     const role =
       plan.baselineId === r.configVersionId ? ('baseline' as const) : ('compared' as const);
     const form =
-      ended && e.results
+      ended && results
         ? parseComparisonResult(
-            q['awaiting-diagnosis'] === 'left-out'
-              ? e.results.leftOut
-              : e.results.countedAsFailures,
+            q['awaiting-diagnosis'] === 'left-out' ? results.leftOut : results.countedAsFailures,
           )
         : null;
     const outcome = form?.comparisons.find((c) => c.config === r.configVersionId);
@@ -202,6 +207,10 @@ export async function listRuns(
         why = 'Not in every run.';
         break;
       }
+      if (official?.get(r.experimentId)?.excluded.has(used.id)) {
+        why = 'Excluded from the official score version.';
+        break;
+      }
       const target = current ? newest : used;
       if (
         used.hash.question !== first.hash.question ||
@@ -216,8 +225,7 @@ export async function listRuns(
         if (t.taskVersionId !== used.id) continue;
         const trial = trials.get(t.id);
         if (!trial) continue;
-        const score =
-          t.scores.find((s) => s.number === number) ?? t.scores.find((s) => s.number === 1);
+        const score = t.scores.find((s) => s.number === number);
         if (
           !score ||
           ![
@@ -271,6 +279,7 @@ export async function listRuns(
     role,
     ended,
     configVersion,
+    number,
     original,
     tasks,
     verdict,
@@ -304,6 +313,7 @@ export async function listRuns(
       ...measures(result?.overall),
       byAgent: result?.by_agent.map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
       byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
+      scoreVersion: number,
       recorded: outcome ?? null,
       taskSetVersionId: plan.taskSetVersionId,
       modelEntryVersionId: r.trials[0]?.modelEntryVersionId ?? null,
