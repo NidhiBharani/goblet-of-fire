@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { categoryNames } from './categories';
 import FailureCategory from './FailureCategory.vue';
 import DiagnosisCard from './DiagnosisCard.vue';
 import { nameOfSetting } from '@goblet/api/plan-settings';
@@ -10,7 +11,7 @@ import { trialSchema } from '@goblet/api/trial';
 import { parseTraceEvent } from '@goblet/contracts';
 import { computed, ref, watch } from 'vue';
 import { networkPolicyNames } from '@goblet/api/task';
-import { RouterLink } from 'vue-router';
+import { RouterLink, useRoute } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
@@ -26,7 +27,21 @@ import TrialTimeline from './TrialTimeline.vue';
 
 const props = defineProps<{ projectId: string; trialId: string }>();
 const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
-const { data: trial, failure, refused, readAgain } = useAnswer(address, trialSchema);
+const route = useRoute();
+const selection = computed(() => {
+  const params = new URLSearchParams();
+  for (const key of ['scoreVersion', 'scoring']) {
+    const value = route.query[key];
+    if (typeof value === 'string') params.set(key, value);
+  }
+  return params.size ? '?' + params.toString() : '';
+});
+const {
+  data: trial,
+  failure,
+  refused,
+  readAgain,
+} = useAnswer(() => address() + selection.value, trialSchema);
 
 const isOver = computed(() => trial.value?.result !== null || trial.value.state === 'cancelled');
 useChanges(
@@ -70,7 +85,7 @@ const figures = computed(() => {
             :to="{
               name: 'experiment-results',
               params: { projectId, experimentId: trial.run.experiment.id },
-              query: $route.query,
+              query: { ...$route.query, scoreVersion: undefined, scoring: undefined },
             }"
             >{{ trial.run.experiment.name }} results</RouterLink
           >
@@ -100,6 +115,24 @@ const figures = computed(() => {
         >{{ figures }}.
       </span>
     </PageHead>
+    <div v-if="trial.run" class="card page-actions">
+      <b
+        >{{ route.query.scoring === 'recorded' ? 'Recorded result' : 'Trial result' }} · Score
+        version {{ trial.scoreVersion ?? 1 }}</b
+      >
+      <RouterLink
+        v-if="trial.scoredTaskVersionId"
+        class="link"
+        :to="{ name: 'task', params: { projectId, versionId: trial.scoredTaskVersionId } }"
+        >Task used for scoring</RouterLink
+      >
+      <RouterLink
+        v-if="selection"
+        class="link"
+        :to="{ query: { ...route.query, scoreVersion: undefined, scoring: undefined } }"
+        >Open current trial</RouterLink
+      >
+    </div>
     <p v-if="trial.crossCheckId" class="card">
       Cross-check trial · Counts in no verdict.
       <RouterLink
@@ -147,7 +180,9 @@ const figures = computed(() => {
         <CheckResults :project-id :trial="trial" />
         <section v-if="trial.category" class="card stack" aria-label="Failure category">
           <h2>Failure category</h2>
+          <span v-if="selection">{{ categoryNames[trial.category] }}</span>
           <FailureCategory
+            v-else
             :key="trialId"
             :project-id="projectId"
             :trial-id="trialId"
@@ -158,6 +193,7 @@ const figures = computed(() => {
         </section>
         <DiagnosisCard
           v-if="trial.category || trial.diagnoses.length || trial.crossChecks.length"
+          :snapshot="!!selection"
           :key="trialId"
           :trial="trial"
           :project-id="projectId"

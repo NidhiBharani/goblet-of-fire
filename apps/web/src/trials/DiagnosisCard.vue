@@ -11,7 +11,7 @@ import { showMoment } from '../experiments/show-moment';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import ErrorNote from '../ui/ErrorNote.vue';
 import CrossCheckDialog from './CrossCheckDialog.vue';
-const props = defineProps<{ trial: TrialAnswer; projectId: string }>();
+const props = defineProps<{ trial: TrialAnswer; projectId: string; snapshot: boolean }>();
 const emit = defineEmits<{ saved: [] }>();
 const route = useRoute(),
   session = useSession();
@@ -95,7 +95,7 @@ function save() {
       }"
       >Cross-check · {{ c.hypothesis }}</RouterLink
     >
-    <template v-if="failed && holds(session, 'experiment.run', projectId)">
+    <template v-if="!snapshot && failed && holds(session, 'experiment.run', projectId)">
       <button class="button" @click="open = true">Cross-check</button>
       <CrossCheckDialog
         v-if="open"
@@ -107,6 +107,7 @@ function save() {
     </template>
     <form
       v-if="
+        !snapshot &&
         holds(session, 'trial.label', projectId) &&
         (failed || trial.result?.startsWith('not_scored_'))
       "
