@@ -1,0 +1,138 @@
+import { differencesBetween } from '../configs/config-difference.js';
+import { readConfigVersions } from '../configs/config-versions.js';
+import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
+import { planSchema, type Plan } from '../experiments/plan.js';
+import type { Results } from '../experiments/results.schema.js';
+import type { Db } from '../trail/sources.js';
+import type { Limitation } from './report.schema.js';
+
+// b4-review supplies the decision for this exact version (#68).
+function reviewed(_versionId: string): boolean {
+  return false;
+}
+
+export async function limitations(
+  db: Db,
+  projectId: string,
+  experiment: ExperimentAnswer,
+  results: Results,
+  unscored: number,
+) {
+  const { id, plan, review, lock } = experiment;
+  const out: Limitation[] = [];
+  function add(code: Limitation['code'], count: number, words: string, limits = count > 0) {
+    out.push({ code, count, words, limits });
+  }
+  const required = plan.sampleSize?.result.simulated.tasks_required;
+  const few =
+    required === 'too_many' ||
+    review.mainTaskCount < (typeof required === 'number' ? required : 10);
+  add(
+    'few_tasks',
+    review.mainTaskCount,
+    `${String(review.mainTaskCount)} main tasks decide the verdict.`,
+    few,
+  );
+  const missing = plan.tasks.filter((t) => !reviewed(t.taskVersionId)).length;
+  add(
+    'tasks_not_reviewed',
+    missing,
+    `${String(missing)} of ${String(plan.tasks.length)} tasks were not reviewed.`,
+  );
+  add('trials_not_scored', unscored, `${String(unscored)} trials were not scored.`);
+  const earlier = lock
+    ? await db.experiment.findMany({
+        where: { projectId, lockedAt: { lt: new Date(lock.at) } },
+        orderBy: { lockedAt: 'asc' },
+        select: { id: true, plan: true, copiedFromId: true, repeatedFromId: true },
+      })
+    : [];
+  const plans = earlier.map((e) => ({ ...e, plan: planSchema.parse(e.plan) }));
+  const all = [plan, ...plans.map((e) => e.plan)];
+  const versions = await db.taskVersion.findMany({
+    where: { id: { in: all.flatMap((p) => p.tasks.map((t) => t.taskVersionId)) } },
+    select: { id: true, taskId: true },
+  });
+  const tasks = new Map(versions.map((v) => [v.id, v.taskId]));
+  const configs = await readConfigVersions(db, { config: { projectId }, runs: { some: {} } });
+  function parts(p: Plan) {
+    const base = configs.find((c) => c.versionId === p.baselineId);
+    return p.compared.flatMap((c) => {
+      const other = configs.find((v) => v.versionId === c.configVersionId);
+      return base && other ? [differencesBetween(base, other).join(',')] : [];
+    });
+  }
+  const changes = parts(plan);
+  const used = new Set(plan.tasks.map((t) => tasks.get(t.taskVersionId)));
+  const main = new Set(plan.tasks.filter((t) => t.main).map((t) => tasks.get(t.taskVersionId)));
+  const related = new Set([id]);
+  for (const e of [
+    ...plans,
+    { id, copiedFromId: experiment.copiedFrom?.id, repeatedFromId: experiment.repeatedFrom?.id },
+  ].reverse()) {
+    if (related.has(e.id)) {
+      if (e.copiedFromId) related.add(e.copiedFromId);
+      if (e.repeatedFromId) related.add(e.repeatedFromId);
+    }
+  }
+  let uses = 0,
+    attempts = 0;
+  for (const e of plans) {
+    if (e.plan.tasks.some((t) => used.has(tasks.get(t.taskVersionId)))) uses++;
+    if (
+      related.has(e.id) ||
+      (e.plan.tasks.some((t) => t.main && main.has(tasks.get(t.taskVersionId))) &&
+        parts(e.plan).some((p) => changes.includes(p)))
+    )
+      attempts++;
+  }
+  add(
+    'earlier_attempts',
+    attempts,
+    `${String(attempts)} earlier experiments asked the same question.`,
+  );
+  add('tasks_used_before', uses, `${String(uses)} earlier experiments used these tasks.`);
+  const overlap =
+    results.state === 'worked out' && results.limitations?.some((s) => s.includes('family'));
+  add(
+    'judge_family_under_test',
+    overlap ? 1 : 0,
+    overlap
+      ? '1 judge shares a model family under test.'
+      : '0 judges share a model family under test.',
+  );
+  const loose = [
+    ...new Set([
+      ...review.limitations,
+      ...(results.state === 'worked out' ? (results.limitations ?? []) : []),
+    ]),
+  ].filter((s) => !s.includes('family'));
+  if (loose.length) add('looser_analysis', loose.length, loose.join(' '));
+  const several = review.comparisons.filter((c) => c.finding === 'several differences');
+  if (several.length)
+    add(
+      'several_changes',
+      several.length,
+      several
+        .map(
+          (c) =>
+            (plan.compared.find((v) => v.configVersionId === c.configVersionId)?.label ??
+              'Config') +
+            ' changes ' +
+            c.differences.join(', ') +
+            '.',
+        )
+        .join(' '),
+    );
+  const outside = await db.trial.count({
+    where: { run: { experimentId: id }, networkPolicy: { in: ['limited', 'internet'] } },
+  });
+  if (outside)
+    add('outside_access', outside, 'Outside network access makes these trials less repeatable.');
+  if (
+    results.state === 'worked out' &&
+    ((results.scoreVersion ?? 1) > 1 || ('revised' in results && results.revised))
+  )
+    add('revised_results', 1, 'The results have been revised since completion.');
+  return out;
+}

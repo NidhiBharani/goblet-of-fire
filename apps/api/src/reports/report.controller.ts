@@ -1,0 +1,131 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { CurrentCaller, type Caller } from '../access/caller.js';
+import { Needs } from '../access/needs.js';
+import { Database } from '../database/database.js';
+import { toJson } from '../database/to-json.js';
+import { experimentInAddress } from '../experiments/experiments.controller.js';
+import { Experiments } from '../experiments/experiments.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import { runQuery } from '../trail/trail.schema.js';
+import { makeReport, present, publishable, validateChosen } from './report.js';
+import { reportText, snapshotSchema, type ReportText } from './report.schema.js';
+type Address = { projectId: string; experimentId: string };
+type Choice = z.infer<typeof runQuery>;
+const left = (q: Choice) => q['awaiting-diagnosis'] === 'left-out';
+@Controller('projects/:projectId/experiments/:experimentId/report')
+export class ReportController {
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(Experiments) private readonly experiments: Experiments,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
+  private async draft(p: Address) {
+    const e = await this.experiments.read(p.projectId, p.experimentId);
+    const stored = await this.db.reportDraft.findUnique({ where: { experimentId: e.id } });
+    const text = reportText.parse(
+      stored?.text ?? { recommendation: '', conclusion: '', notes: '', chosenTrialIds: [] },
+    );
+    return {
+      e,
+      r: await makeReport(
+        this.db,
+        this.experiments,
+        this.settings.gradingUrl,
+        p.projectId,
+        e,
+        text,
+      ),
+    };
+  }
+  private async published(p: Address, q: Choice, number?: number) {
+    const row = await this.db.reportVersion.findFirst({
+      where: { experimentId: p.experimentId, ...(number ? { number } : {}) },
+      orderBy: { number: 'desc' },
+    });
+    if (!row) throw new NotFoundException();
+    return present(snapshotSchema.parse(row.snapshot), row.number, row.publishedAt, left(q));
+  }
+  @Get()
+  @Needs('experiment.view', experimentInAddress)
+  async read(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Query({ schema: runQuery }) q: Choice,
+  ) {
+    const e = await this.experiments.read(p.projectId, p.experimentId);
+    if (!caller.admin && e.owner.id !== caller.id) return this.published(p, q);
+    const { r } = await this.draft(p);
+    return present(r, null, null, left(q));
+  }
+  @Get('versions/:number')
+  @Needs('experiment.view', experimentInAddress)
+  async version(@Param() p: Address & { number: string }, @Query({ schema: runQuery }) q: Choice) {
+    const number = z.coerce.number().int().positive().safeParse(p.number);
+    if (!number.success) throw new NotFoundException();
+    const e = await this.db.experiment.findFirst({
+      where: { id: p.experimentId, projectId: p.projectId },
+      select: { id: true },
+    });
+    if (!e) throw new NotFoundException();
+    return this.published(p, q, number.data);
+  }
+  @Put()
+  @Needs('report.edit', experimentInAddress)
+  async edit(
+    @Param() p: Address,
+    @Body({ schema: reportText }) text: ReportText,
+    @Query({ schema: runQuery }) q: Choice,
+  ) {
+    const e = await this.experiments.read(p.projectId, p.experimentId);
+    await validateChosen(this.db, e.id, text);
+    const data = { text: toJson(text) };
+    await this.db.reportDraft.upsert({
+      where: { experimentId: e.id },
+      create: { experimentId: e.id, ...data },
+      update: data,
+    });
+    return present(
+      await makeReport(this.db, this.experiments, this.settings.gradingUrl, p.projectId, e, text),
+      null,
+      null,
+      left(q),
+    );
+  }
+  @Post('publish')
+  @Needs('report.edit', experimentInAddress)
+  async publish(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Query({ schema: runQuery }) q: Choice,
+  ) {
+    const { e, r } = await this.draft(p);
+    publishable(e, r);
+    const row = await this.db.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${e.id}::uuid FOR UPDATE`;
+      const last = await tx.reportVersion.aggregate({
+        where: { experimentId: e.id },
+        _max: { number: true },
+      });
+      return tx.reportVersion.create({
+        data: {
+          experimentId: e.id,
+          number: (last._max.number ?? 0) + 1,
+          publishedById: caller.id,
+          snapshot: toJson(r),
+        },
+      });
+    });
+    return present(r, row.number, row.publishedAt, left(q));
+  }
+}

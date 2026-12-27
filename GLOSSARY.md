@@ -254,3 +254,9 @@ A workspace with its own people, roles, budget and starting values.
 
 **Role**:
 A named set of permissions given to a person in a **Project**: Admin, Author, Reviewer, Engineer or Decision maker.
+
+**Shared tasks**:
+The **Tasks** present in every selected **Run** with the same question. Current scoring also requires a matching question today and the marks needed by today's rubric.
+
+**Report**:
+An **Experiment**'s recommendation, evidence, limitations and conclusion. Its draft can change. Each published version keeps the text and figures it had when published.

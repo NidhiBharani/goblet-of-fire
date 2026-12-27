@@ -213,6 +213,20 @@ test('only people label the calibration set, and only an eligible real model sco
       )
       .parse((await platform.admin.call('GET', versions)).body);
   const initial = await read();
+  const reportPath = address + '/report';
+  const chosenTrialIds = initial[0]?.scores.slice(0, 2).map((s) => s.trialId);
+  await admin.call('PUT', reportPath, {
+    chosenTrialIds,
+    notes: '',
+    recommendation: 'Collect more data',
+    conclusion: 'Too few tasks',
+  });
+  const published = (await admin.call('POST', reportPath + '/publish')).body;
+  const limits = z
+    .object({ limitations: z.array(z.object({ code: z.string(), limits: z.boolean() })) })
+    .parse(published).limitations;
+  for (const code of ['judge_family_under_test', 'trials_not_scored'])
+    expect(limits).toContainEqual({ code, limits: true });
   const fault = initial[0]?.scores.find((s) => s.ending === 'not_scored_judge_fault');
   expect(fault?.score).toBeNull();
   const evidence = await platform.readTrial(fault?.trialId ?? '');
@@ -373,6 +387,7 @@ test('only people label the calibration set, and only an eligible real model sco
   expect((await admin.call('GET', address + '/repeat-preview')).body).toMatchObject({
     plan: { analysis: { judgeModelEntryId: id, rubricPassMark: 70 } },
   });
+  expect((await admin.call('GET', reportPath + '/versions/1')).body).toEqual(published);
   const graded = after[1]?.scores.find((s) => s.ending === 'failed_wrong_result');
   const updated = await platform.readTrial(graded?.trialId ?? '');
   expect(updated.grade?.test_runs[0]?.failed).toBe(1);

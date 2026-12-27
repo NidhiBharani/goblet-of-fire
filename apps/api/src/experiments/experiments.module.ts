@@ -1,3 +1,4 @@
+import { ReportController } from '../reports/report.controller.js';
 import { RunsController } from '../reports/runs.controller.js';
 import { CheckReply } from '../reports/check-reply.js';
 import { Module } from '@nestjs/common';
@@ -10,7 +11,7 @@ import { SampleSizePlanner } from './sample-size-planner.js';
 
 @Module({
   imports: [ExperimentLimitsModule],
-  controllers: [RunsController, ExperimentsController, SampleSizeController],
+  controllers: [ReportController, RunsController, ExperimentsController, SampleSizeController],
   providers: [CheckReply, Experiments, ExperimentControls, SampleSizePlanner],
 })
 export class ExperimentsModule {}
