@@ -1,3 +1,4 @@
+import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
@@ -15,6 +16,8 @@ import { TrialGrader } from './trial-grader.js';
 
 const withVersions = {
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
+  modelEntryVersion: { select: { capabilities: true } },
+  pairEntry: { select: { entry: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
 } satisfies Prisma.TrialInclude;
@@ -158,10 +161,17 @@ export class TrialRunner {
 function describeAttempt(trial: TrialToRun, terms: TrialTerms, id: string): AttemptToRun {
   const { configVersion, taskVersion } = trial;
   const settings = configSettingsSchema.parse(configVersion.settings);
+  const family =
+    trial.modelEntryVersion && familySchema.parse(trial.modelEntryVersion.capabilities);
+  const pair = trial.pairEntry && pairSchema.parse(trial.pairEntry.entry);
   return {
     id,
     trialId: trial.id,
     image: configVersion.harnessBuild.image,
+    thinkingParam:
+      pair?.settings.thinking_effort?.param ??
+      family?.settings.thinking_effort?.param ??
+      'reasoning_effort',
     reach: {
       networkPolicy: taskVersion.networkPolicy,
       allowedDomains: taskVersion.allowedDomains,

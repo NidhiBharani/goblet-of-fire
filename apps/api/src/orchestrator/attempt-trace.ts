@@ -1,3 +1,4 @@
+import { observeRealModel } from '../models/versions.js';
 import { parseTraceEvent, type ModelCall, type TraceEvent } from '@goblet/contracts';
 import type { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
@@ -111,16 +112,25 @@ export class AttemptTrace {
     const { attemptId } = this;
     const first = this.printed + this.calls + (this.timeLimit ? 1 : 0) + 1;
     const placed = events.map((event, index) => ({ position: first + index, event }));
-    await this.database.$transaction([
-      this.database.traceEvent.createMany({
+    const calls = placed.flatMap(({ position, event }) =>
+      event.type === 'model_call' ? [{ attemptId, position, ...describeCall(event) }] : [],
+    );
+    await this.database.$transaction(async (tx) => {
+      await tx.traceEvent.createMany({
         data: placed.map(({ position, event }) => ({ attemptId, position, event: toJson(event) })),
-      }),
-      this.database.modelCall.createMany({
-        data: placed.flatMap(({ position, event }) =>
-          event.type === 'model_call' ? [{ attemptId, position, ...describeCall(event) }] : [],
-        ),
-      }),
-    ]);
+      });
+      if (!calls.length) return;
+      await tx.modelCall.createMany({ data: calls });
+      for (const { modelAskedFor, realModel } of calls) {
+        if (!realModel || realModel.includes('\0') || !realModel.isWellFormed()) continue;
+        const model = await tx.modelEntry.findUnique({
+          where: { name: modelAskedFor },
+          include: { currentVersion: { select: { realModel: true } } },
+        });
+        if (model?.currentVersion && model.currentVersion.realModel !== realModel)
+          await observeRealModel(tx, model.id, realModel);
+      }
+    });
     void this.hasGrown();
   }
 }
