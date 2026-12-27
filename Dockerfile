@@ -28,7 +28,7 @@ RUN pnpm --recursive build \
 # What setup reads of each harness's folder: its manifest, and the tasks tests drive it with.
 FROM node AS harnesses
 COPY python/harnesses /harnesses
-RUN find /harnesses -type f ! -name manifest.json ! -name test-tasks.json -delete
+RUN find /harnesses -type f ! -name manifest.json ! -name test-tasks.json ! -name capabilities.json -delete
 
 FROM node AS api
 ENV NODE_ENV=production
