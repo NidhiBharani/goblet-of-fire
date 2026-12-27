@@ -4,7 +4,9 @@ import { toJson } from '../database/to-json.js';
 import { Emails } from '../email/emails.js';
 import type { Prisma, TaskReview, TaskVersion } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
-import { lockTask, readContent } from '../tasks/versions.js';
+import { z } from 'zod';
+import { taskParts } from '../trail/trail.schema.js';
+import { lockTask, readContent, snapshot } from '../tasks/versions.js';
 import { changes, undecided } from './checks.js';
 import { versionLabel } from './labels.js';
 import {
@@ -17,17 +19,65 @@ import {
 
 export type Db = Prisma.TransactionClient;
 export type Address = { projectId: string; reviewId: string };
+// Follow the base of each draft, including restores. Only the first change
+// encountered going backwards introduced the current value of that part.
+async function authors(db: Db, v: TaskVersion) {
+  const rows = await db.taskVersion.findMany({
+    where: { taskId: v.taskId, number: { lte: v.number } },
+    orderBy: { number: 'asc' },
+    select: {
+      id: true,
+      number: true,
+      authorId: true,
+      savedById: true,
+      startedFromId: true,
+      partHashes: true,
+    },
+  });
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const people = new Set([v.authorId, v.savedById ?? v.authorId]);
+  const pending = new Set(taskParts);
+  const hashes = z.record(z.string(), z.string());
+  const stored = hashes.parse(v.partHashes);
+  const current = taskParts.every((part) => stored[part])
+    ? stored
+    : snapshot(readContent(v)).partHashes;
+  const byNumber = new Map(rows.map((row) => [row.number, row]));
+  let row = byId.get(v.id);
+  while (row && pending.size) {
+    const base: (typeof rows)[number] | undefined = row.startedFromId
+      ? byId.get(row.startedFromId)
+      : byNumber.get(row.number - 1);
+    if (base && base.number >= row.number) throw new Error('Invalid task version ancestry.');
+    let previous = hashes.parse(base?.partHashes ?? {});
+    // Versions saved before part hashes were introduced have an empty object.
+    if (base && taskParts.some((part) => !previous[part])) {
+      const legacy = await db.taskVersion.findUniqueOrThrow({ where: { id: base.id } });
+      previous = snapshot(readContent(legacy)).partHashes;
+    }
+    for (const part of pending) {
+      if (previous[part] === current[part]) continue;
+      people.add(row.authorId);
+      if (row.savedById) people.add(row.savedById);
+      pending.delete(part);
+    }
+    row = base;
+  }
+  return people;
+}
 export async function eligible(
   db: Db,
   projectId: string,
   v: TaskVersion,
   authorId = v.authorId,
 ): Promise<Reviewers> {
+  const excluded = await authors(db, v);
+  excluded.add(authorId);
   const reviewers = await db.account.findMany({
     where: {
       deactivatedAt: null,
       emailConfirmedAt: { not: null },
-      id: { notIn: [v.authorId, v.savedById ?? v.authorId, authorId] },
+      id: { notIn: [...excluded] },
       OR: [{ admin: true }, { roles: { some: { projectId, role: 'reviewer' } } }],
     },
     select: { id: true, name: true },
@@ -133,9 +183,12 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
 export function author(r: TaskReview, caller: Caller) {
   if (r.authorId !== caller.id && !caller.admin) throw new ForbiddenException();
 }
-export function open(r: TaskReview, caller: Caller) {
+export async function open(db: Db, r: TaskReview, caller: Caller) {
   if (r.reviewerId !== caller.id || r.authorId === caller.id) throw new ForbiddenException();
   if (r.state !== 'open') throw new ConflictException('This review is ' + r.state + '.');
+  const version = await db.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
+  if ((await authors(db, version)).has(caller.id))
+    throw new ForbiddenException('An editor cannot review this version.');
 }
 export function reset(record: ReviewRecord) {
   record.answers = [...record.carried];
