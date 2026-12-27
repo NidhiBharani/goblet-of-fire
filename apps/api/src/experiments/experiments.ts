@@ -64,7 +64,14 @@ import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import { emptyPlan, planSchema, spendingCapSchema, type Execution, type Plan } from './plan.js';
+import {
+  effectivePlan,
+  emptyPlan,
+  planSchema,
+  spendingCapSchema,
+  type Execution,
+  type Plan,
+} from './plan.js';
 import {
   readStoredCalibration,
   type StatisticalCalibrationAnswer,
@@ -296,8 +303,9 @@ export class Experiments {
   }
   /** Says what a copy would hold and what has changed since, and makes nothing. */
   async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
-    const { name, plan: stored } = await this.findExperiment(projectId, id);
-    const plan = withoutHypothesis(this.readPlan(stored));
+    const source = await this.findExperiment(projectId, id);
+    const { name } = source;
+    const plan = withoutHypothesis(effectivePlan(source, this.executionDefaults));
     const [parts, limits] = await Promise.all([
       readParts(this.database, projectId),
       this.limits.read(),
@@ -321,7 +329,7 @@ export class Experiments {
     const source = await this.findExperiment(projectId, id);
     const plan = await takeNewerTasks(
       this.database,
-      withoutHypothesis(this.readPlan(source.plan)),
+      withoutHypothesis(effectivePlan(source, this.executionDefaults)),
       newerTaskVersionIds,
     );
     if (newerTaskVersionIds.length) {
@@ -349,21 +357,6 @@ export class Experiments {
     });
   }
 
-  /** Keep the lock intact. Changes made during the run apply to its review and repeat. */
-  private effectivePlan(row: {
-    plan: Prisma.JsonValue;
-    lockedAt: Date | null;
-    spendingCap: unknown;
-    concurrentTrials: number | null;
-  }) {
-    const plan = this.readPlan(row.plan);
-    if (row.lockedAt) {
-      plan.execution.spendingCap = spendingCapSchema.nullable().parse(row.spendingCap);
-      plan.execution.concurrentTrials = row.concurrentTrials ?? plan.execution.concurrentTrials;
-    }
-    return plan;
-  }
-
   private async prepareRepeat(database: Prisma.TransactionClient, projectId: string, id: string) {
     const source = isId(id)
       ? await database.experiment.findUnique({ where: { id, projectId } })
@@ -371,7 +364,7 @@ export class Experiments {
     if (!source) throw noSuchExperiment();
     if (source.seed === null || !source.lockedAt)
       throw new ConflictException('A draft cannot be repeated.');
-    const plan = this.effectivePlan(source);
+    const plan = effectivePlan(source, this.executionDefaults);
     const parts = await this.planParts(database, projectId, plan, { isDraft: true });
     return { originalSeed: source.seed, ...(await previewRepeat(database, source, plan, parts)) };
   }
@@ -497,7 +490,7 @@ export class Experiments {
           followsId,
           ...rest
         } = experiment;
-        const plan = this.effectivePlan(experiment);
+        const plan = effectivePlan(experiment, this.executionDefaults);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
             ? null
