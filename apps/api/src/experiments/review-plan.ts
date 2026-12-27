@@ -59,12 +59,14 @@ export const planReviewSchema = settingsReviewSchema.extend({
   /** Each value that is over an experiment limit. Empty once the plan is locked. */
   overLimits: z.array(overLimitSchema),
   readiness: z.array(readinessSchema),
+  configProblems: z.record(z.string(), z.string().array()).default({}),
   ready: z.boolean(),
 });
 export type PlanReview = z.infer<typeof planReviewSchema>;
 
 /** What a plan's ids stand for, and all else in the project that a preset can pick. */
 export interface PlanParts extends PresetParts, SettingsBasis {
+  configProblems?: Record<string, string[]>;
   agents: { id: string; name: string }[];
   /** Each at the version the plan names, or else at its newest. */
   tasks: TaskVersionSummary[];
@@ -97,6 +99,7 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     ...reviewSettings(plan, parts),
     presets: offerPresets(plan, parts),
     configCount,
+    configProblems: parts.configProblems ?? {},
     mainTaskCount,
     eligibleAgentIds: eligibleAgents(plan, parts.tasks),
     otherTaskCount,
@@ -194,6 +197,14 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
           return reason ? [{ state: 'blocked' as const, text: v.name + ' — ' + reason }] : [];
         })
       : []),
+    ...parts.configVersions.flatMap((v) =>
+      selected.has(v.versionId)
+        ? (parts.configProblems?.[v.versionId] ?? []).map((reason) => ({
+            state: 'blocked' as const,
+            text: v.name + ' — ' + reason,
+          }))
+        : [],
+    ),
     item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),

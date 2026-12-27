@@ -899,7 +899,14 @@ test('the estimate uses plan prices, but the spending cap counts reported cost f
   expect((await platform.admin.call('POST', address + '/resume')).status).toBe(409);
   expect((await raise(0.2)).status).toBe(409);
   expect((await raise(0.2023)).status).toBe(409);
+  const budgetPath = '/api/projects/' + platform.project + '/budget';
+  const used = z
+    .object({ spentUsd: z.number() })
+    .parse((await platform.admin.call('GET', budgetPath)).body);
+  await platform.admin.call('PUT', budgetPath, { amountUsd: used.spentUsd + 0.81 });
+  expect((await raise(1.02)).status).toBe(409);
   expect(await raise(1)).toMatchObject({ status: 200, body: { state: 'running', pause: null } });
+  await platform.admin.call('PUT', budgetPath, { amountUsd: null });
   expect((await follow(address)).at(-1)).toMatchObject({
     state: 'completed',
     budget: { costUsd: 0.4046, tokens: 8520, shareUsed: 0.4046 },

@@ -597,6 +597,11 @@ test('a saved plan and the single trial both recheck a family edit before starti
   });
   expect(edit.status).toBe(201);
   try {
+    const after = await readExperiment(engineer, draft);
+    expect(after.review.ready).toBe(false);
+    expect(after.review.readiness.map((r) => r.text).join()).toContain(
+      'Tool calls — deepseek-v4-pro',
+    );
     const refusals: unknown = expect.arrayContaining([
       expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
     ]);

@@ -1,4 +1,4 @@
-import { checkConfig } from '../capabilities/check-config.js';
+import { checkConfig, explainRefusal } from '../capabilities/check-config.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { MadeExperiment } from './experiment.schema.js';
@@ -53,7 +53,7 @@ export async function setupProblems(
         report(
           refusal.setting === 'modelEntryId' ? 'Model entry' : 'Config',
           refusal.setting === 'modelEntryId' ? version.model : name,
-          refusal.reason,
+          explainRefusal(refusal),
         );
     } catch (error) {
       report('Config', name, problem(error));

@@ -144,6 +144,8 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   const draft = await makeDraft(engineer, project, small);
   const { name, plan } = await readExperiment(engineer, draft);
   plan.execution.spendingCap = { unit: 'usd', amount: 10 };
+  for (const v of await versions())
+    plan.prices[v.modelEntryId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 1 };
   expect((await set(8)).body).toMatchObject({ leftUsd: 8, alertAtUsd: 6.4 });
   expect((await admin.call('GET', '/api/activity?action=setting_changed')).body).toMatchObject({
     entries: containsRow({ targetName: 'Project budget' }),

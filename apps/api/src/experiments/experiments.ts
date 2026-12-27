@@ -9,7 +9,7 @@ import type { TrialFilters } from '../trials/failures.schema.js';
 import { officialFigures, officialScore, storedResults } from '../judge/score-versions.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
-import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
+import { checkConfig, explainRefusal, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
 import {
@@ -503,6 +503,22 @@ export class Experiments {
         const parts = await this.planParts(transaction, projectId, plan, {
           isDraft: lock === null,
         });
+        if (!lock) {
+          const ids = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
+          parts.configProblems = {};
+          for (const version of parts.configVersions) {
+            if (
+              !ids.has(version.versionId) ||
+              !parts.harnessBuilds.some((b) => b.id === version.harnessBuildId)
+            )
+              continue;
+            const reasons = (await checkConfig(transaction, version)).filter(
+              (r) => r.setting !== 'modelEntryId',
+            );
+            if (reasons.length)
+              parts.configProblems[version.versionId] = reasons.map(explainRefusal);
+          }
+        }
         const review = reviewPlan(plan, parts);
         if (!lock) {
           const policy = await planReviews(transaction, projectId, plan.tasks);

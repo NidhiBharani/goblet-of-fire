@@ -307,7 +307,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   const { send, create, base } = await setup(page);
   await page.goto(base + '/settings');
   const card = page.getByRole('region', { name: 'Review', exact: true });
-  const mode = card.getByLabel('Starting mode');
+  const mode = card.getByRole('combobox', { name: 'Starting mode', exact: true });
   const policy = card.getByLabel('Incomplete review');
   await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
     'href',

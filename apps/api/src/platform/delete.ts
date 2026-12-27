@@ -1,8 +1,9 @@
+import { retainSpend } from '../experiments/project-budget.js';
 import { ConflictException } from '@nestjs/common';
 import type { Tx } from '../accounts/people.js';
 import { deleteConflict, type ItemAnswer } from './platform.schema.js';
 
-async function removeExperiment(tx: Tx, experimentId: string) {
+async function removeExperiment(tx: Tx, experimentId: string, projectId: string) {
   const where = { experimentId };
   const members = await tx.trial.findMany({ where: { run: where }, select: { id: true } });
   const originals = members.map((t) => t.id);
@@ -14,6 +15,7 @@ async function removeExperiment(tx: Tx, experimentId: string) {
   const extra = await tx.trial.findMany({ where: { crossCheckId }, select: { id: true } });
   const trialId = { in: [...originals, ...extra.map((t) => t.id)] };
   const attempt = { trialId };
+  await retainSpend(tx, projectId, trialId.in);
   await tx.reportDraft.deleteMany({ where });
   await tx.runEvent.deleteMany({ where });
   await tx.revisedResults.deleteMany({ where });
@@ -78,7 +80,7 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
   await tx.versionDraft.deleteMany({ where: { itemId: id } });
   switch (kind) {
     case 'experiment':
-      return removeExperiment(tx, id);
+      return removeExperiment(tx, id, projectId);
     case 'config':
       for (const version of await tx.configVersion.findMany({
         where: { configId: id },
