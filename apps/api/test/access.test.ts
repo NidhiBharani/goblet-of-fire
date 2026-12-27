@@ -23,6 +23,9 @@ interface Row {
   everywhere: boolean;
   admin: Grant;
   engineer: Grant;
+  author: Grant;
+  reviewer: Grant;
+  decision_maker: Grant;
 }
 
 /** The Permissions sheet, as the PRD holds it. */
@@ -51,7 +54,8 @@ type Access =
       at?: (project: Project) => string;
       body?: (project: Project) => object;
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
-      refusedWith?: 404 | 409;
+      refusedWith?: 400 | 404 | 409;
+      also?: string;
     };
 
 /** A project with something in it to call each route about. */
@@ -85,6 +89,67 @@ const files = [
 ];
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
+  'GET /api/sign-up': 'open',
+  'POST /api/sign-up': 'open',
+  'POST /api/email-confirmation/send': 'open',
+  'POST /api/email-confirmation/use': 'open',
+  'POST /api/password-reset': 'open',
+  'POST /api/invitation/read': 'open',
+  'POST /api/invitation/use': 'open',
+  'GET /api/account': 'any account',
+  'PATCH /api/account': 'any account',
+  'POST /api/account/email': 'any account',
+  'POST /api/account/password': 'any account',
+  'GET /api/access-contacts': 'any account',
+  'POST /api/access-requests': 'any account',
+  'GET /api/account-settings': { permission: 'signup.configure' },
+  'PUT /api/account-settings': { permission: 'signup.configure', body: () => ({}) },
+  'GET /api/mail-server': { permission: 'email.configure' },
+  'PUT /api/mail-server': { permission: 'email.configure', refusedWith: 400 },
+  'POST /api/mail-server/test': { permission: 'email.configure', refusedWith: 400 },
+  'GET /api/emails': { permission: 'email.configure' },
+  'POST /api/emails/:id/send-again': { permission: 'email.configure', refusedWith: 409 },
+  'GET /api/accounts': { permission: 'user.manage' },
+  'PUT /api/accounts/:accountId/admin': {
+    permission: 'user.manage',
+    body: () => ({ admin: false }),
+    refusedWith: 404,
+  },
+  'GET /api/accounts/:accountId/owned': { permission: 'user.manage', refusedWith: 404 },
+  'POST /api/accounts/:accountId/decline': { permission: 'user.manage', refusedWith: 404 },
+  'POST /api/accounts/:accountId/activate': { permission: 'user.manage', refusedWith: 404 },
+  'POST /api/accounts/:accountId/deactivate': { permission: 'user.manage', refusedWith: 404 },
+  'POST /api/accounts/:accountId/hand-over': { permission: 'user.manage', refusedWith: 400 },
+  'GET /api/invitations': { permission: 'user.manage' },
+  'POST /api/invitations': { permission: 'user.manage', refusedWith: 400 },
+  'POST /api/invitations/:id/send-again': { permission: 'user.manage', refusedWith: 404 },
+  'DELETE /api/invitations/:id': { permission: 'user.manage', refusedWith: 404 },
+  'PUT /api/projects/:projectId/people/:accountId': {
+    permission: 'user.manage',
+    at: inProject(() => 'people/missing'),
+    body: () => ({ roles: [] }),
+    refusedWith: 404,
+  },
+  'GET /api/projects/:projectId/people': { permission: 'user.view', at: inProject(() => 'people') },
+  'GET /api/projects/:projectId/share-recipients': {
+    permission: 'email.send',
+    at: inProject(({ taskVersionId }) => 'share-recipients?type=task&id=' + taskVersionId),
+  },
+  'POST /api/projects/:projectId/shares': {
+    permission: 'email.send',
+    at: inProject(() => 'shares'),
+    body: ({ taskVersionId }) => ({
+      type: 'task',
+      id: taskVersionId,
+      toAccountId: adminId,
+      message: 'Look here',
+    }),
+  },
+  'GET /api/projects/:projectId/shares/:id': {
+    permission: 'email.send',
+    at: inProject(() => 'shares/missing'),
+    refusedWith: 404,
+  },
   'GET /api/health': 'open',
   'POST /api/session': 'open',
   'POST /api/password-link/read': 'open',
@@ -228,26 +293,31 @@ const routes: Record<string, Access> = {
     body: ({ profileId }) => ({ name: 'Office', profileId }),
   },
   'POST /api/projects/:projectId/configs/:id/copy': {
+    also: 'config.edit',
     permission: 'config.view',
     at: inProject(({ configId }) => 'configs/' + configId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
   },
   'POST /api/projects/:projectId/profiles/:id/copy': {
+    also: 'profile.edit',
     permission: 'config.view',
     at: inProject(({ profileId }) => 'profiles/' + profileId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
   },
   'POST /api/projects/:projectId/skills/:id/copy': {
+    also: 'profile.edit',
     permission: 'config.view',
     at: inProject(({ skillId }) => 'skills/' + skillId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
   },
   'POST /api/projects/:projectId/seed-memories/:id/copy': {
+    also: 'profile.edit',
     permission: 'config.view',
     at: inProject(({ seedMemoryId }) => 'seed-memories/' + seedMemoryId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
   },
   'POST /api/projects/:projectId/agents/:id/copy': {
+    also: 'agent.edit',
     permission: 'agent.view',
     at: inProject(({ agentId }) => 'agents/' + agentId + '/copy'),
     body: ({ id }) => ({ projectId: id }),
@@ -314,12 +384,14 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
-  // This and the next also need `experiment.run`, which the same roles hold.
+  // Both viewing and running are required for copies.
   'GET /api/projects/:projectId/experiments/:experimentId/copy-preview': {
+    also: 'experiment.run',
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/copy-preview`),
   },
   'POST /api/projects/:projectId/experiments/:experimentId/copies': {
+    also: 'experiment.run',
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
   },
@@ -431,6 +503,14 @@ let app: NestExpressApplication;
 let origin: string;
 let probe: { app: NestExpressApplication; origin: string };
 let admin: Visitor;
+let adminId: string;
+const projectRoles = ['engineer', 'author', 'reviewer', 'decision_maker'] as const;
+const visitors = new Map<string, Visitor>();
+function member(role: string) {
+  const visitor = visitors.get(role);
+  if (!visitor) throw new Error(role);
+  return visitor;
+}
 let engineer: Visitor;
 let secondEngineer: Visitor;
 let noRole: Visitor;
@@ -448,13 +528,18 @@ beforeAll(async () => {
 
   admin = new Visitor(origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(origin);
-  await engineer.signIn('engineer@test.example', testPassword);
+  for (const role of projectRoles) {
+    const visitor = new Visitor(origin);
+    await visitor.signIn(role.replace('_', '-') + '@test.example', testPassword);
+    visitors.set(role, visitor);
+  }
+  engineer = member('engineer');
   secondEngineer = new Visitor(origin);
   await secondEngineer.signIn('second-engineer@test.example', testPassword);
   noRole = new Visitor(origin);
   await noRole.signIn('no-role@test.example', testPassword);
 
+  adminId = (await sessionOf(admin)).account.id;
   const engineers = (await sessionOf(engineer)).projects;
   expect(engineers).toHaveLength(1);
   engineersProject = await projectToCall(engineers[0]?.id ?? '', engineer);
@@ -524,7 +609,10 @@ function onProbe(visitor: Visitor): Visitor {
   return same;
 }
 
-function granted(rows: Row[], role: 'admin' | 'engineer'): Record<string, string> {
+function granted(
+  rows: Row[],
+  role: 'admin' | (typeof projectRoles)[number],
+): Record<string, string> {
   const held = rows.flatMap((row) => (row[role] ? [[row.permission, row[role]]] : []));
   return z.record(z.string(), z.string()).parse(Object.fromEntries(held));
 }
@@ -537,15 +625,15 @@ test('an admin holds what every row of the sheet gives an Admin, on the whole pl
   expect(session.permissions).toEqual(granted(sheet, 'admin'));
 });
 
-test('an engineer holds what every row gives an Engineer, and project rows only in their project', async () => {
-  const session = await sessionOf(engineer);
+test.each(projectRoles)('%s holds every grant in its scope', async (role) => {
+  const session = await sessionOf(member(role));
   const everywhere = sheet.filter((row) => row.everywhere);
   const theirProjects = sheet.filter((row) => !row.everywhere);
 
-  expect(session.roles).toEqual(['engineer']);
-  expect(session.permissions).toEqual(granted(everywhere, 'engineer'));
+  expect(session.roles).toEqual([role]);
+  expect(session.permissions).toEqual(granted(everywhere, role));
   expect(session.projects.map(({ permissions }) => permissions)).toEqual([
-    granted(theirProjects, 'engineer'),
+    granted(theirProjects, role),
   ]);
 });
 
@@ -577,6 +665,12 @@ test('every route allows and refuses each role as its row says', async () => {
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
     if (access === 'any account') {
+      if (method !== 'DELETE') {
+        for (const who of [admin, noRole, ...visitors.values()]) {
+          const { status } = await call(who, engineersProject);
+          expect([200, 400], route).toContain(status);
+        }
+      }
       if (route === 'GET /api/projects') {
         expect(await call(noRole, engineersProject)).toEqual({ status: 200, body: [] });
         expect((await call(engineer, engineersProject)).body).toMatchObject([
@@ -601,11 +695,17 @@ test('every route allows and refuses each role as its row says', async () => {
       expect(row.admin, route).toBeDefined();
       expectAllowed(await call(admin, project));
     }
-    if (row.engineer) {
-      expectAllowed(await call(engineer, engineersProject));
-      if (access.at) expect(await call(engineer, otherProject), route).toMatchObject(refused);
-    } else {
-      expect(await call(engineer, engineersProject), route).toMatchObject(refused);
+    for (const role of projectRoles) {
+      const visitor = member(role);
+      if (row[role]) {
+        if (access.also && !sheet.find((r) => r.permission === access.also)?.[role]) {
+          expect(await call(visitor, engineersProject), route).toMatchObject({
+            status: 403,
+            body: { permission: access.also },
+          });
+        } else expectAllowed(await call(visitor, engineersProject));
+        if (access.at) expect(await call(visitor, otherProject), route).toMatchObject(refused);
+      } else expect(await call(visitor, engineersProject), route).toMatchObject(refused);
     }
   }
 });
@@ -644,6 +744,11 @@ test('an engineer sees the expected value of every check, as an admin does', asy
   const seen = await engineer.call('GET', address);
 
   expect(seen.body).toMatchObject({ checks: [{ expected: String.raw`\b42\b` }] });
+  for (const role of ['engineer', 'decision_maker']) {
+    const task = await member(role).call('GET', address);
+    for (const key of ['answer', 'referenceSolution', 'examples'])
+      expect(task.body).not.toHaveProperty(key);
+  }
   expect(seen).toEqual(await admin.call('GET', address));
 });
 
@@ -678,6 +783,10 @@ test('Own opens only what the person created, in a project they have a role in',
   expect(await statusOf(engineer, 'own', engineersProject, someoneElse)).toBe(403);
   expect(await statusOf(engineer, 'own', otherProject, me)).toBe(403);
   expect(await statusOf(admin, 'own', otherProject, me)).toBe(200);
+  const reviewer = member('reviewer');
+  const editor = (await sessionOf(reviewer)).account.id;
+  expect(await statusOf(reviewer, 'not-own', engineersProject, editor)).toBe(403);
+  expect(await statusOf(reviewer, 'not-own', engineersProject, me)).toBe(200);
   // An Admin may review a task, but not their own.
   expect(await statusOf(admin, 'not-own', otherProject, me)).toBe(200);
   expect(await statusOf(admin, 'not-own', otherProject, someoneElse)).toBe(403);
@@ -703,12 +812,31 @@ function readSheet(): Row[] {
   const [table = ''] = readFileSync(file, 'utf8').split('| Additional rules');
   const grants: Record<string, Grant> = { Yes: 'yes', Own: 'own', 'Not own': 'not-own' };
   return table.split('\n').flatMap((line) => {
-    const [, , permission = '', , applies, admin = '', engineer = ''] = line
-      .split('|')
-      .map((cell) => cell.trim());
+    const [
+      ,
+      ,
+      permission = '',
+      ,
+      applies,
+      admin = '',
+      engineer = '',
+      author = '',
+      reviewer = '',
+      decision = '',
+    ] = line.split('|').map((cell) => cell.trim());
     if (!/^[a-z]+\.[a-z]+$/.test(permission)) return [];
     const everywhere = applies === 'Everywhere';
-    return [{ permission, everywhere, admin: grants[admin], engineer: grants[engineer] }];
+    return [
+      {
+        permission,
+        everywhere,
+        admin: grants[admin],
+        engineer: grants[engineer],
+        author: grants[author],
+        reviewer: grants[reviewer],
+        decision_maker: grants[decision],
+      },
+    ];
   });
 }
 

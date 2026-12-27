@@ -4,6 +4,7 @@ import type { CookieOptions, Request, Response } from 'express';
 import type { Caller } from '../access/caller.js';
 import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
+import { Policy } from './policy.js';
 import { newToken, sha256 } from './secret-token.js';
 
 const COOKIE = 'goblet_session';
@@ -15,7 +16,8 @@ export class Sessions {
   private readonly cookie: CookieOptions;
 
   constructor(
-    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(SETTINGS) settings: Settings,
+    @Inject(Policy) private readonly policy: Policy,
     @Inject(Database) private readonly database: Database,
   ) {
     this.cookie = {
@@ -30,7 +32,7 @@ export class Sessions {
   async start(account: { id: string; passwordVersion: number }, response: Response): Promise<void> {
     const token = newToken();
     await this.removeEndedSessions(account);
-    const maxAge = this.settings.sessionDays * DAY_MS;
+    const maxAge = (await this.policy.read()).sessionDays * DAY_MS;
     await this.database.session.create({
       data: {
         tokenHash: sha256(token),
@@ -50,6 +52,7 @@ export class Sessions {
       include: { account: { include: { roles: true } } },
     });
     if (!session || session.expiresAt <= new Date()) return undefined;
+    if (session.account.deactivatedAt || !session.account.emailConfirmedAt) return undefined;
     if (session.passwordVersion !== session.account.passwordVersion) return undefined;
     const { id, name, email, admin, roles } = session.account;
     return { id, name, email, admin, roles };

@@ -47,6 +47,7 @@ const experimentSummarySchema = z.object({
   /** What its presets vary, in words. Null without a preset. */
   variable: z.string().nullable(),
   owner: z.object({ id: z.string(), name: z.string() }),
+  createdBy: z.object({ id: z.string(), name: z.string() }),
 });
 export type ExperimentSummary = z.infer<typeof experimentSummarySchema>;
 
