@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { z } from 'zod';
 import { settingSchema } from '../capabilities/capabilities.schema.js';
@@ -25,6 +26,7 @@ export async function draftFromPages(
 ): Promise<DraftAnswer> {
   const project = await database.project.findUnique({ where: { id: projectId } });
   if (!project) throw new BadRequestException('Unknown projectId.');
+  await admitSpend(database, projectId);
   const writer = await assignment(database, 'default_model');
   if (writer?.state !== 'approved')
     throw new BadRequestException('Choose an approved default model.');

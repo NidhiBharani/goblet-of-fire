@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import {
   Body,
   ConflictException,
@@ -111,7 +112,8 @@ export class ScoreVersionsController {
   ) {
     return this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${experimentId}::uuid FOR UPDATE`;
-      const { judge, limitations } = await prepare(tx, projectId, experimentId, input);
+      const { judge, limitations, estimate } = await prepare(tx, projectId, experimentId, input);
+      if (estimate.calls) await admitSpend(tx, projectId);
       const last = await tx.scoreVersion.aggregate({
         where: { experimentId },
         _max: { number: true },

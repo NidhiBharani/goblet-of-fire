@@ -1,4 +1,5 @@
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
+import { admitSpend } from '../experiments/project-budget.js';
 import { backfill, timeline } from './classify.js';
 import { effectiveResult, resultFields } from './effective-result.js';
 import {
@@ -68,6 +69,7 @@ export class Trials {
     startedById: string,
     pilot = false,
   ): Promise<{ id: string }> {
+    await admitSpend(this.database, projectId);
     const terms = await this.checkVersions(projectId, versions, pilot);
     const { memoryPilot } = versions;
     const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };

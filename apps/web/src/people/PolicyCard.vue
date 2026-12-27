@@ -1,26 +1,31 @@
 <script setup lang="ts">
 import { accountSettingsSchema, type AccountSettings } from '@goblet/api/account';
-import { ref, watch } from 'vue';
+import { ref, useId, watch } from 'vue';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import ActionNote from '../ui/ActionNote.vue';
+import AppCard from '../ui/AppCard.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 
 const limits = {
-  passwordMinLength: 'Minimum password length',
-  signInTriesPerAccount: 'Sign-in tries per account',
-  signInTriesPerAddress: 'Sign-in tries per IP address',
-  signInPauseMinutes: 'Pause (minutes)',
-  sessionDays: 'Session (days)',
-  confirmLinkHours: 'Confirmation link (hours)',
-  resetLinkHours: 'Reset link (hours)',
-  invitationLinkDays: 'Invitation link (days)',
-};
+  passwordMinLength: ['Minimum password length', 'characters'],
+  signInTriesPerAccount: ['Sign-in tries per account', 'tries'],
+  signInTriesPerAddress: ['Sign-in tries per IP address', 'tries'],
+  signInPauseMinutes: ['Pause after the last try', 'minutes'],
+  sessionDays: ['Session', 'days'],
+  confirmLinkHours: ['Confirmation link', 'hours'],
+  resetLinkHours: ['Reset link', 'hours'],
+  invitationLinkDays: ['Invitation link', 'days'],
+} as const;
 const {
   data,
   failure: loadError,
   readAgain,
 } = useAnswer(() => '/account-settings', accountSettingsSchema);
+const id = useId();
 const draft = ref<AccountSettings>();
 const domains = ref('');
 watch(
@@ -46,32 +51,72 @@ function save() {
 }
 </script>
 <template>
-  <section class="card stack">
-    <h2>Sign-up policy and account limits</h2>
+  <AppCard title="Sign-up policy">
     <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <LoadingState v-else-if="!draft" />
     <form v-if="draft" class="stack" @submit.prevent="save">
-      <label class="stack"
-        >Sign-up policy<select v-model="draft.mode" class="input">
-          <option value="open_with_approval">Open with approval</option>
-          <option value="email_domains">Approved email domains</option>
+      <FormField v-slot="{ field }" label="Allowed sign-ups">
+        <select v-bind="field" v-model="draft.mode">
+          <option value="open_with_approval">Open, with approval</option>
+          <option value="email_domains">Selected email domains</option>
           <option value="invitation_only">Invitation only</option>
-        </select></label
+        </select>
+      </FormField>
+      <FormField
+        v-if="draft.mode === 'email_domains'"
+        v-slot="{ field }"
+        label="Email domains, separated by commas"
       >
-      <label v-if="draft.mode === 'email_domains'" class="field"
-        >Email domains, separated by commas<input v-model="domains" required
-      /></label>
-      <label v-for="(label, key) in limits" :key="key" class="field"
-        >{{ label
-        }}<input
-          v-model.number="draft[key]"
-          type="number"
-          required
-          :min="key === 'passwordMinLength' ? 8 : 0"
-          step="any"
-      /></label>
-      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <button class="button primary" :disabled="busy">Save account settings</button>
+        <input v-bind="field" v-model="domains" required />
+      </FormField>
+      <h3>Account limits</h3>
+      <div class="limits">
+        <div v-for="([label, unit], key) in limits" :key="key">
+          <label :for="`${id}-${key}`">{{ label }}</label>
+          <input
+            :id="`${id}-${key}`"
+            v-model.number="draft[key]"
+            class="number"
+            type="number"
+            required
+            :min="key === 'passwordMinLength' ? 8 : 0"
+            step="any"
+            :aria-describedby="`${id}-${key}-unit`"
+          />
+          <span :id="`${id}-${key}-unit`" class="muted">{{ unit }}</span>
+        </div>
+      </div>
+      <ActionNote :failure="failure" :notice="notice" />
+      <button class="button" :disabled="busy">Save account settings</button>
     </form>
-  </section>
+  </AppCard>
 </template>
+
+<style scoped>
+h3 {
+  margin-top: 4px;
+}
+
+/* A name, a short figure and its unit in one line each. */
+.limits {
+  display: grid;
+  gap: 6px;
+}
+
+.limits > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 60px 66px;
+  align-items: center;
+  gap: 8px;
+}
+
+.number {
+  width: 100%;
+  text-align: right;
+  appearance: textfield;
+}
+
+.number::-webkit-inner-spin-button {
+  appearance: none;
+}
+</style>

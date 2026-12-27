@@ -1,3 +1,4 @@
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { beforeAll, afterAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -199,6 +200,7 @@ test('human review excludes the saver, requires answers, carries only unaffected
   await validate(next.version);
   const second = await send(next.version, reviewerId);
   expect((await reviewer.call('GET', second)).body).toMatchObject({
+    previousNumber: 1,
     changes: [{ part: 'reasoning', old: '', new: 'Use dollars' }],
     answers: [
       { check: 'prompt', fromVersion: 1 },
@@ -238,7 +240,12 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
     .parse((await admin.call('GET', '/api/accounts')).body);
   const other = accounts.find((p) => p.email === 'engineer@test.example')?.id ?? '';
   await admin.call('PUT', base + '/people/' + other, { roles: ['engineer', 'reviewer'] });
-  expect((await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body).toMatchObject({
+  const changed = (await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body;
+  const times = z
+    .object({ assignedAt: z.iso.datetime(), reassignedAt: z.iso.datetime() })
+    .parse(changed);
+  expect(times.assignedAt).toBe(times.reassignedAt);
+  expect(changed).toMatchObject({
     answers: [],
     state: 'open',
   });
@@ -318,11 +325,21 @@ async function scripted(key: string, script: string, mode = 'ai_only') {
 test('AI accepts a clean version, a failed review accepts nothing and can restart', async () => {
   await assignModel();
   const clean = await scripted('CLEAN', 'clear');
+  await admin.call('PUT', base + '/budget', { amountUsd: 0 });
+  try {
+    expect((await admin.call('POST', clean.version + '/reviews', {})).status).toBe(409);
+  } finally {
+    await admin.call('PUT', base + '/budget', { amountUsd: null });
+  }
   expect(await wait(await send(clean.version), 'finished')).toMatchObject({
     outcome: 'accepted',
     review: { label: 'checked by AI' },
     ai: { model: 'qwen4-max', costUsd: 0.01, judgeCalibrated: false },
   });
+  const budget = projectBudgetSchema.parse((await admin.call('GET', base + '/budget')).body);
+  expect(budget.byPurpose.find((p) => p.purpose === 'ai_review')?.spentUsd).toBeGreaterThanOrEqual(
+    0.01,
+  );
   const retry = await scripted('RETRY', 'retry');
   expect(await wait(await send(retry.version), 'ai_failed')).toMatchObject({ outcome: null });
   expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
@@ -429,6 +446,18 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   const all = z.object({ replies: z.array(id) }).parse(await add([{ reply: '41', good: false }]));
   const replyIds = [...saved.replies.slice(1), ...all.replies.slice(-1)].map((r) => r.id);
   const cost = (await admin.call('POST', tests + '/estimate', { replyIds })).body;
+  await admin.call('PUT', base + '/budget', { amountUsd: 0 });
+  try {
+    expect(
+      (await admin.call('POST', tests, { replyIds, estimateId: preview.parse(cost).estimateId }))
+        .status,
+    ).toBe(409);
+    expect(
+      (await admin.call('POST', pilots, { configVersionId, estimateId: pilot.estimateId })).status,
+    ).toBe(409);
+  } finally {
+    await admin.call('PUT', base + '/budget', { amountUsd: null });
+  }
   expect(cost).toMatchObject({ calls: 15, judgeCalibrated: false });
   expect((await admin.call('POST', tests, { replyIds, estimateId: 'stale' })).status).toBe(409);
   expect(
@@ -548,4 +577,21 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
   );
   await revise(first.versionId, third.versionId);
   expect(await candidates()).not.toContain(adminId);
+});
+
+test('the author can edit a requested change from a check in a private draft', async () => {
+  const { task, version } = await create('EDIT-RETURN', 'human_only');
+  await validate(version);
+  const path = await send(version, await reviewerFor(task));
+  const reviewer = await platform.reviewer();
+  await reviewer.call('PUT', path + '/answers/prompt', change);
+  for (const key of ['scoring', 'alignment'])
+    await reviewer.call('PUT', path + '/answers/' + key, keep);
+  await reviewer.call('POST', path + '/finish');
+  expect(
+    (await admin.call('POST', path + '/answers/prompt/apply', { replacement: 'Give 42 USD' })).body,
+  ).toMatchObject({ content: { sessions: [{ prompt: 'Give 42 USD' }] } });
+  expect((await admin.call('GET', path)).body).toMatchObject({
+    task: { sessions: [{ prompt: 'Give 42' }] },
+  });
 });

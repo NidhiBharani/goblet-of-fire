@@ -9,6 +9,13 @@ const password = () => randomBytes(20).toString('hex');
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+const account = (page: Page) =>
+  page.getByRole('group', { name: 'Account' }).getByRole('link', { name: /^Account of/ });
+const request = (page: Page, email: string) =>
+  page
+    .getByRole('list', { name: 'Access requests' })
+    .getByRole('listitem')
+    .filter({ hasText: email });
 
 // Mailpit is private to the test platform. Follow the path on its dynamically published web port.
 async function mailPath(address: string, subject: string, path: string) {
@@ -86,16 +93,16 @@ test('confirmed sign-up waits for approval, then changes personal details and re
   const admin = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
   await openPeople(admin);
   const row = admin.getByRole('row').filter({ hasText: email });
-  await row.getByRole('button', { name: 'Assign role' }).click();
+  await request(admin, email).getByRole('button', { name: 'Assign role' }).click();
   await admin.getByLabel('Engineer').check();
   await button(admin, 'Save roles').click();
-  await expect(row).toContainText('active');
+  await expect(row).toContainText('Active');
   await button(page, 'Check access').click();
   await expect(heading(page, 'Configs')).toBeVisible();
-  await link(page, 'Account').click();
+  await account(page).click();
   await page.getByLabel('Name', { exact: true }).fill('Uma Lee');
   await button(page, 'Save name').click();
-  await expect(link(page, 'Account')).toContainText('Uma Lee');
+  await expect(account(page)).toContainText('Uma Lee');
   await page.getByLabel('New email').fill(next);
   await button(page, 'Change email').click();
   await expect(page.getByText(/Awaiting confirmation/)).toContainText(next);
@@ -158,7 +165,7 @@ for (const role of ['Author', 'Reviewer', 'Decision maker']) {
     await page.goto('/setup');
     await expect(heading(page, 'Permission required')).toBeVisible();
     await expect(page.getByText(/Mara/)).toBeVisible();
-    await expect(heading(page, 'Mail server')).toHaveCount(0);
+    await expect(heading(page, 'Email server')).toHaveCount(0);
     await button(page, 'Request access').click();
     await expect(page.getByRole('status')).toContainText('Access requested');
   });
@@ -168,19 +175,22 @@ test('an admin replaces and cancels invitations and cannot remove the last admin
   page,
 }) => {
   await openPeople(page);
-  await expect(page.getByText(/last active admin cannot/)).toBeVisible();
+  await expect(page.getByText(/Last admin, cannot be removed/)).toBeVisible();
   const email = 'cancelled@test.example';
   await invite(page, email, 'Admin, everywhere');
   const issued = page.getByLabel('Invitation link');
   const original = new URL(await issued.inputValue()).pathname;
-  const entry = page.getByRole('article').filter({ hasText: email });
+  await button(page, 'Close').click();
+  const entry = page.getByRole('row').filter({ hasText: email });
   await entry.getByRole('button', { name: 'Send again' }).click();
-  await expect(page.getByRole('status')).toContainText('Invitation queued');
+  await expect(page.getByRole('dialog', { name: 'Invitation queued' })).toBeVisible();
   const replacement = new URL(await issued.inputValue()).pathname;
   await button(page, 'Copy link').click();
-  await expect(page.getByRole('status')).toContainText(/copied|manually/);
+  await expect(page.getByRole('status')).toContainText(/copied|manually/i);
+  await button(page, 'Close').click();
   await entry.getByRole('button', { name: 'Cancel' }).click();
-  await expect(issued).toBeHidden();
+  await expect(page.getByRole('status')).toContainText('Invitation cancelled');
+  await expect(entry).toHaveCount(0);
   await page.goto(original);
   await expect(page.getByRole('alert')).toContainText('Ask Mara');
   await page.goto(replacement);
@@ -218,7 +228,7 @@ test('sign-up policy, account limits and paused sign-in apply to a visitor', asy
 }) => {
   await openPeople(page);
   const visitor = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
-  const mode = page.getByLabel('Sign-up policy', { exact: true });
+  const mode = page.getByLabel('Allowed sign-ups', { exact: true });
   const tries = page.getByLabel('Sign-in tries per account');
   const original = await tries.inputValue();
   const save = async () => {
@@ -260,17 +270,17 @@ test('Setup reports mail errors, retries a shared message and tests the restored
   page,
 }) => {
   await signIn(page, 'admin');
-  const mail = page.getByRole('region', { name: 'Mail server' });
+  const mail = page.getByRole('region', { name: 'Email server' });
   const port = mail.getByLabel('Port');
   const saved = await port.inputValue();
   const save = async (value: string) => {
     await port.fill(value);
-    await button(page, 'Save mail server').click();
-    await expect(mail.getByText('Mail server saved.')).toBeVisible();
+    await mail.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(mail.getByText('Email server saved.')).toBeVisible();
   };
   const testServer = async () => {
     await mail.getByLabel('Test recipient').fill('mail-test@test.example');
-    await button(page, 'Send test using saved settings').click();
+    await button(page, 'Send test email').click();
   };
   try {
     await save('1');
@@ -287,9 +297,10 @@ test('Setup reports mail errors, retries a shared message and tests the restored
     await page.goto('/setup');
     await save(saved);
   }
-  await expect(mail.getByLabel('Mail password')).toHaveValue('');
+  await expect(mail.getByLabel('Password')).toHaveValue('');
 
-  const row = mail
+  const row = page
+    .getByRole('region', { name: 'Emails' })
     .getByRole('row')
     .filter({ hasText: 'reviewer@test.example' })
     .filter({ hasText: 'shared page' })
@@ -298,7 +309,7 @@ test('Setup reports mail errors, retries a shared message and tests the restored
   await retry.click();
   await testServer();
   await expect(mail.getByText('Test email sent.')).toBeVisible();
-  await expect(row).toContainText('sent', { timeout: 30000 });
+  await expect(row).toContainText('Sent', { timeout: 30000 });
 });
 
 test('an admin edits roles and hands an experiment over before deactivation', async ({
@@ -320,6 +331,7 @@ test('an admin edits roles and hands an experiment over before deactivation', as
   await button(member, 'Create draft').click();
   await expect(heading(member, 'Hand-over draft')).toBeVisible();
   await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Other project' });
+  await button(page, 'Close').click();
   const row = page.getByRole('row').filter({ hasText: email });
   await row.getByRole('button', { name: 'Edit roles' }).click();
   await page.getByRole('checkbox', { name: 'Engineer' }).uncheck();
@@ -343,7 +355,7 @@ test('an admin edits roles and hands an experiment over before deactivation', as
   await expect(dialog.getByText('Hand-over complete.')).toBeVisible();
   await expect(dialog.getByText('Owned work (0)')).toBeVisible();
   await button(page, 'Confirm deactivation').click();
-  await expect(row).toContainText('deactivated');
+  await expect(row).toContainText('Deactivated');
 });
 
 test('an admin can decline a pending request', async ({ page }) => {
@@ -360,7 +372,7 @@ test('an admin can decline a pending request', async ({ page }) => {
   await button(page, 'Sign out').click();
   await expect(heading(page, 'Sign in')).toBeVisible();
   await openPeople(page);
-  const row = page.getByRole('row').filter({ hasText: email });
+  const row = request(page, email);
   await row.getByRole('button', { name: 'Decline' }).click();
   await expect(row).toHaveCount(0);
 });
