@@ -88,6 +88,7 @@ export async function createTask(
   await database.taskSetVersion.create({
     data: {
       setId: projectId,
+      startedFromId: last?.id ?? null,
       number: (last?.number ?? 0) + 1,
       note,
       taskVersionIds: [...(last?.taskVersionIds ?? []), ...versions.map((v) => v.id)],
