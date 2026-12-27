@@ -1,3 +1,4 @@
+import {recordActivity} from '../platform/activity.js';
 import { addStarters } from '../profiles/starters.js';
 import {
   Body,
@@ -96,23 +97,22 @@ export class ProjectsController {
     @Param('projectId') id: string,
     @CurrentCaller() caller: Caller,
   ): Promise<ProjectAnswer> {
-    return this.setArchived(id, caller.id);
+    return this.setArchived(id,caller.id,caller.id);
   }
 
   @Post(':projectId/restore')
   @Needs('project.manage')
-  async restore(@Param('projectId') id: string): Promise<ProjectAnswer> {
-    return this.setArchived(id, null);
+  async restore(@CurrentCaller() caller:Caller,@Param('projectId') id: string): Promise<ProjectAnswer> {
+    return this.setArchived(id,caller.id,null);
   }
 
-  private async setArchived(id: string, archivedById: string | null): Promise<ProjectAnswer> {
+  private async setArchived(id: string,accountId:string, archivedById: string | null): Promise<ProjectAnswer> {
     if (!isId(id)) throw new NotFoundException();
-    return this.database.project
-      .update({
+    return this.database.$transaction(async tx=>{const project=await tx.project.update({
         where: { id },
         data: { archivedAt: archivedById ? new Date() : null, archivedById },
         select: summary,
-      })
+      });await recordActivity(tx,{accountId,action:archivedById?'item_archived':'item_restored',projectId:id,targetId:id,targetKind:'project',targetName:project.name});return project;})
       .then(describe)
       .catch(explainSaveError);
   }

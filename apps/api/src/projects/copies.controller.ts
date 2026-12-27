@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, Param, Post } from '@nestjs/common';
+import { ForbiddenException,Body, Controller, Inject, Param, Post } from '@nestjs/common';
 import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -20,7 +20,7 @@ export class CopiesController {
     make: (copy: ProjectCopy) => Promise<T>,
   ) {
     checkTarget(caller, permission, await projectInAddress(destination, this.database));
-    return this.database.$transaction((tx) =>
+    if(!await this.database.project.findFirst({where:{id:destination.projectId,archivedAt:null,demo:false}}))throw new ForbiddenException();return this.database.$transaction((tx) =>
       make(new ProjectCopy(tx, source, destination.projectId, caller.id)),
     );
   }

@@ -20,3 +20,9 @@ export const setupItem=z.object({key:z.enum(['proxy_link','model_assignments','h
 export const setupAnswer=z.object({checklist:z.array(setupItem),services:z.array(setupItem)});
 export type SetupItem=z.infer<typeof setupItem>;
 export type SetupAnswer=z.infer<typeof setupAnswer>;
+
+export const itemKind=z.enum(['experiment','config','task','profile','agent']);
+export const itemQuery=z.object({show:z.enum(['archived','unused'])});
+export const itemAnswer=z.object({kind:itemKind,id:z.guid(),name:z.string(),ownerId:z.guid(),projectId:z.guid(),archivedAt:z.iso.datetime().nullable(),archivedById:z.guid().nullable()});
+export const deleteConflict=z.object({message:z.string(),dependents:z.array(z.object({kind:z.string(),id:z.guid(),name:z.string()}))});
+export type ItemAnswer=z.infer<typeof itemAnswer>;

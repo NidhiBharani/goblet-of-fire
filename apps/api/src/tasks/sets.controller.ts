@@ -28,7 +28,7 @@ const newSet = members.extend({
 const publish = z.object({ note: noteSchema });
 type Address = { projectId: string; setId: string };
 async function checkMembers(db: Database, projectId: string, taskIds: string[]) {
-  if ((await db.task.count({ where: { projectId, id: { in: taskIds } } })) !== taskIds.length)
+  if ((await db.task.count({ where: { projectId,archivedAt:null, id: { in: taskIds } } })) !== taskIds.length)
     throw new NotFoundException();
 }
 async function findSet(db: Prisma.TransactionClient, { projectId, setId: id }: Address) {
@@ -37,7 +37,9 @@ async function findSet(db: Prisma.TransactionClient, { projectId, setId: id }: A
   return set;
 }
 async function changes(db: Prisma.TransactionClient, p: Address) {
-  const { taskIds } = await findSet(db, p);
+  const set=await findSet(db,p);
+const active=await db.task.findMany({where:{id:{in:set.taskIds},archivedAt:null},select:{id:true}});
+const taskIds=set.taskIds.filter(id=>active.some(t=>t.id===id));
   const last = await db.taskSetVersion.findFirst({
     where: { setId: p.setId },
     orderBy: { number: 'desc' },
@@ -90,7 +92,9 @@ export class SetsController {
   @Get()
   @Needs('task.view', projectInAddress)
   async list(@Param('projectId') projectId: string) {
-    return this.db.taskSet.findMany({ where: { projectId }, orderBy: { name: 'asc' } });
+    const tasks=await this.db.task.findMany({where:{projectId,archivedAt:null},select:{id:true}});
+const ids=new Set(tasks.map(t=>t.id));
+return (await this.db.taskSet.findMany({ where: { projectId }, orderBy: { name: 'asc' } })).map(s=>({...s,taskIds:s.taskIds.filter(id=>ids.has(id))}));
   }
   @Post()
   @Needs('task.edit', projectInAddress)

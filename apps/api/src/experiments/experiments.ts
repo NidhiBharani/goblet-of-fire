@@ -124,7 +124,7 @@ export class Experiments {
     const experiments = await this.database.experiment.findMany({
       where: {
         projectId,
-        ...(status && { state: status }),
+        archivedAt:null,...(status && { state: status }),
         ...(ownerId && { ownerId }),
         ...(search && { OR: [{ name: match }, { variable: match }] }),
       },
@@ -370,7 +370,7 @@ export class Experiments {
         const experiment = await transaction.experiment.findUnique({
           where: { id, projectId },
           select: {
-            ...summary,
+            ...summary,archivedAt:true,
             plan: true,
             lockedAt: true,
             plannedComparisons: true,
@@ -402,7 +402,7 @@ export class Experiments {
         });
         if (!experiment) throw noSuchExperiment();
         const {
-          lockedAt,
+          archivedAt,lockedAt,
           plannedComparisons,
           seed,
           runs,
@@ -481,7 +481,7 @@ export class Experiments {
           ? estimatePlan(plan, parts.configVersions, trialAverages)
           : estimateSchema.nullable().parse(original);
         return {
-          ...rest,
+          ...rest,...(archivedAt?{archivedAt:archivedAt.toISOString()}:{}),
           plan,
           taskSetVersion,
           review,
@@ -684,7 +684,7 @@ export class Experiments {
     { isDraft }: { isDraft: boolean },
   ): Promise<PlanParts> {
     const [{ taskVersions, ...parts }, limits] = await Promise.all([
-      readParts(database, projectId),
+      readParts(database, projectId,isDraft),
       isDraft ? this.limits.read(database) : null,
     ]);
     const set = plan.taskSetVersionId
@@ -867,16 +867,16 @@ export class Experiments {
 }
 
 /** All that a plan of a project can name, with every version of every task. */
-async function readParts(database: Prisma.TransactionClient, projectId: string) {
+async function readParts(database: Prisma.TransactionClient, projectId: string,active=true) {const scope={projectId,...(active?{archivedAt:null}:{})};
   const [configVersions, harnessBuilds, modelEntries, agents, taskVersions] = await Promise.all([
-    readConfigVersions(database, { config: { projectId } }),
+    readConfigVersions(database, { config: scope }),
     readHarnessBuilds(database),
     readModelEntries(database),
     database.agent.findMany({
-      where: { projectId },
+      where: scope,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
-    readTaskVersions(database, { task: { projectId } }),
+    readTaskVersions(database, { task: scope }),
   ]);
   return { configVersions, harnessBuilds, modelEntries, agents, taskVersions };
 }

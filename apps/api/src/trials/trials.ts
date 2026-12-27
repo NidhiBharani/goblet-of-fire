@@ -91,11 +91,11 @@ export class Trials {
   ) {
     const [config, task] = await Promise.all([
       this.database.configVersion.findUnique({
-        where: { id: configVersionId, config: { projectId } },
+        where: { id: configVersionId, config: { projectId,archivedAt:null } },
         select: { id: true },
       }),
       this.database.taskVersion.findUnique({
-        where: { id: taskVersionId, task: { projectId } },
+        where: { id: taskVersionId, task: { projectId,archivedAt:null,agent:{archivedAt:null} } },
         select: { criteria: true, networkPolicy: true, limits: true, sessions: true, state: true },
       }),
     ]);

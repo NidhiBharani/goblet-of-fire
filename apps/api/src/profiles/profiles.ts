@@ -50,7 +50,7 @@ export async function describeProfile(
 ): Promise<ProfileAnswer> {
   const { instructions, seedMemoryVersionId, skillVersionIds } = version;
   return {
-    ...describe(item, version),
+    ...describe(item, version),...(item.archivedAt?{archivedAt:item.archivedAt.toISOString()}:{}),
     instructions,
     seedMemoryVersionId,
     skillVersionIds,
@@ -94,5 +94,5 @@ export async function saveProfile(
       ...versionFields(content, reason, savedById, item.versions[0], origin),
     },
   });
-  return { ...describe(item, version), ...content, ...parts };
+  return { ...describe(item, version),...(item.archivedAt?{archivedAt:item.archivedAt.toISOString()}:{}), ...content, ...parts };
 }

@@ -177,7 +177,7 @@ const lockSchema = z.object({
 });
 
 /** What the routes of one experiment answer. No part of it says how many trials passed. */
-export const experimentSchema = experimentSummarySchema.extend({
+export const experimentSchema = experimentSummarySchema.extend({archivedAt:z.iso.datetime().optional(),
   taskSetVersion: z
     .object({
       id: z.string(),

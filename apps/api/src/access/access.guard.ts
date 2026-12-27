@@ -1,3 +1,4 @@
+import {checkWrite} from '../platform/project-state.js';
 import {
   ForbiddenException,
   HttpStatus,
@@ -44,7 +45,7 @@ export class AccessGuard implements CanActivate {
     const { permissions, target } = access;
     if (typeof target === 'function') {
       const found = await target(request.params, this.database);
-      for (const permission of permissions) checkTarget(caller, permission, found);
+      for (const permission of permissions) checkTarget(caller, permission, found);await checkWrite(this.database,request);
       return true;
     }
     for (const permission of permissions) {
@@ -52,7 +53,7 @@ export class AccessGuard implements CanActivate {
         throw refusal(permission);
       }
     }
-    return true;
+    await checkWrite(this.database,request);return true;
   }
 
   private async findCaller(request: Request): Promise<Caller | undefined> {
@@ -97,7 +98,7 @@ function holdsSomewhere(caller: Caller, permission: Permission, inAnyProject: bo
   if (platformGrants(caller)[permission] === 'yes') return true;
   return (
     inAnyProject &&
-    caller.roles.some(({ projectId }) => projectGrants(caller, projectId)[permission] === 'yes')
+    caller.roles.some(({ projectId }) => permission==='item.archive'?!!projectGrants(caller, projectId)[permission]:projectGrants(caller, projectId)[permission] === 'yes')
   );
 }
 

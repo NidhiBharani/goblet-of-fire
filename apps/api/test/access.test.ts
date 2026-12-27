@@ -972,6 +972,10 @@ const routes: Record<string, Access> = {
   'GET /api/account/emails':'any account','PUT /api/account/emails':'any account',
  'GET /api/setup':{permission:'status.view'},
  'GET /api/activity':{permission:'activity.view'},
+  'GET /api/projects/:projectId/items':{permission:'item.archive',at:inProject(()=> 'items?show=archived')},
+ 'POST /api/projects/:projectId/items/:kind/:itemId/archive':{permission:'item.archive',missingTarget:true,refusedWith:404},
+ 'POST /api/projects/:projectId/items/:kind/:itemId/restore':{permission:'item.archive',missingTarget:true,refusedWith:404},
+ 'DELETE /api/projects/:projectId/items/:kind/:itemId':{permission:'item.delete',refusedWith:404},
   'GET /api/status': { permission: 'status.view' },
 };
 
@@ -1510,4 +1514,51 @@ test('a custom role grants every permitted row, including only own and never sel
  expect((await admin.call('DELETE','/api/roles/'+id)).status).toBe(204);
  const entries=(await admin.call('GET','/api/activity?person='+adminId+'&action=role_deleted&from=2020-01-01')).body;
  expect(entries).toMatchObject({entries:[{accountId:adminId,targetId:id,action:'role_deleted',targetName:name}]});
+});
+
+test('archive is reversible for each item and a dependent trial protects its versions',async()=>{
+ const p=engineersProject;
+ const base='/api/projects/'+p.id+'/';
+ const items=base+'items/';
+ const created=await engineer.call('POST',base+'experiments',{name:'Keep this draft'});
+ const draft=z.object({id:z.guid()}).parse(created.body);
+ for(const [kind,key,path,id] of [
+ ['experiment','id','experiments',draft.id],
+ ['task','taskId','tasks',p.taskId],
+ ['config','configId','configs',p.configId],
+ ['agent','id','agents',p.agentId],
+ ['profile','id','profiles',p.profileId],
+ ] as const){
+ const url=items+kind+'/'+id;
+ const list=async()=>z.array(z.record(z.string(),z.unknown())).parse((await admin.call('GET',base+path)).body).some(r=>r[key]===id);
+ expect(await list()).toBe(true);
+ expect((await secondEngineer.call('POST',url+'/archive')).status).toBe(403);
+ const user=kind==='experiment'?engineer:admin;
+ expect((await user.call('POST',url+'/archive')).status).toBe(201);
+ expect(await list()).toBe(false);
+ expect((await user.call('GET',base+'items?show=archived')).body).toContainEqual(expect.objectContaining({kind,id}));
+ if(kind==='experiment'){
+ expect((await user.call('GET',base+'experiments/'+id)).body).toMatchObject({archivedAt:expect.any(String)});
+ expect((await user.call('POST',base+'experiments/'+id+'/start',{})).status).toBe(409);
+ }
+ expect((await user.call('POST',url+'/restore')).status).toBe(201);
+ expect(await list()).toBe(true);
+ expect((await engineer.call('DELETE',url)).status).toBe(403);
+ }
+ expect(await admin.call('DELETE',items+'task/'+p.taskId)).toMatchObject({status:409,body:{dependents:expect.arrayContaining([expect.objectContaining({kind:'trial',id:p.trialId})])}});
+ expect((await admin.call('GET',base+'items?show=unused')).body).toContainEqual(expect.objectContaining({id:draft.id}));
+ expect((await admin.call('DELETE',items+'experiment/'+draft.id)).status).toBe(204);
+ expect((await admin.call('GET',base+'experiments/'+draft.id)).status).toBe(404);
+});
+
+test('deleting an unused profile removes every version and an author cannot delete it',async()=>{
+ const root='/api/projects/'+engineersProject.id;
+ const input={instructions:'Explain',reason:'Cleanup coverage'};
+ const {id}=z.object({id:z.guid()}).parse((await engineer.call('POST',root+'/profiles',{...input,name:'Temporary profile'})).body);
+ const path=root+'/profiles/'+id;
+ expect((await engineer.call('POST',path+'/versions',{...input,instructions:'Summarise'})).status).toBe(201);
+ const remove=root+'/items/profile/'+id;
+ expect((await member('author').call('DELETE',remove)).status).toBe(403);
+ expect((await admin.call('DELETE',remove)).status).toBe(204);
+ expect((await admin.call('GET',path)).status).toBe(404);
 });

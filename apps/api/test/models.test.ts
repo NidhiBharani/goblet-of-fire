@@ -272,6 +272,7 @@ test('trials keep their prices and map versions, and disabling the model names a
     },
   });
   await admin.call('POST', '/api/' + path + '/approve', {});
+  expect((await admin.call('GET','/api/activity?action=model_approved')).body).toMatchObject({entries:expect.arrayContaining([expect.objectContaining({action:'model_approved'})])});
 });
 
 test('an admin adds a named model as a draft and can see which configs and runs a change affects', async () => {

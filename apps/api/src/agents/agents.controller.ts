@@ -18,23 +18,23 @@ import { projectInAddress } from '../projects/projects.controller.js';
 import { agentChangeSchema, type AgentChange, type AgentSummary } from './agent.schema.js';
 
 const summary = {
-  id: true,
+  id: true,archivedAt:true,
   name: true,
   profileId: true,
-  _count: { select: { tasks: true } },
+  _count: { select: { tasks: {where:{archivedAt:null}} } },
 } as const;
 
 export function describeAgent({
   id,
   name,
   profileId,
-  _count: { tasks: taskCount },
-}: Omit<AgentSummary, 'warning' | 'taskCount'> & { _count: { tasks: number } }): AgentSummary {
+  archivedAt,_count: { tasks: taskCount },
+}: Omit<AgentSummary, 'warning' | 'taskCount'|'archivedAt'> & {archivedAt?:Date|null; _count: { tasks: number } }): AgentSummary {
   return {
     id,
     name,
     profileId,
-    taskCount,
+    taskCount,...(archivedAt?{archivedAt:archivedAt.toISOString()}:{}),
     warning:
       taskCount < 10 ? 'This agent needs at least 10 main tasks for a verdict of its own.' : null,
   };
@@ -48,7 +48,7 @@ export class AgentsController {
   @Needs('agent.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<AgentSummary[]> {
     const agents = await this.database.agent.findMany({
-      where: { projectId },
+      where: { projectId,archivedAt:null },
       select: summary,
       orderBy: byCreation,
     });
@@ -101,7 +101,7 @@ export class AgentsController {
   }
 
   private async checkProfile(projectId: string, id: string) {
-    const profile = await this.database.behaviourProfile.findUnique({ where: { projectId, id } });
+    const profile = await this.database.behaviourProfile.findUnique({ where: { projectId, id,archivedAt:null } });
     if (!profile) throw new BadRequestException('This project has no such profile.');
   }
 }
