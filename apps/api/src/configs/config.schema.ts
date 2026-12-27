@@ -70,15 +70,7 @@ export const configChangeSchema = z.strictObject({
   configVersionId: id,
   harnessBuildId: id,
   modelEntryId: id,
-  settings: configSettingsSchema.extend({
-    thinkingEffort: z
-      .string()
-      .refine(
-        (effort) => thinkingEfforts.includes(effort),
-        `Thinking effort must be one of ${thinkingEfforts.join(', ')}`,
-      )
-      .nullable(),
-  }),
+  settings: configSettingsSchema,
   reason: typedText.pipe(z.string().min(1, 'Give a reason for each config change').max(500)),
 });
 export type ConfigChange = z.infer<typeof configChangeSchema>;
