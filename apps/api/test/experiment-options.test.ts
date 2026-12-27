@@ -178,6 +178,9 @@ test('project values become reset targets, task review starts there and a disabl
   };
   expect((await engineer.call('PUT', url, input)).status).toBe(403);
   expect((await admin.call('PUT', url, input)).body).toMatchObject({ problems: [] });
+  expect((await admin.call('GET', path() + '/review-policy')).body).toMatchObject({
+    startingMode: 'human_only',
+  });
   const create = async () => {
     const { id } = madeExperimentSchema.parse(
       (await engineer.call('POST', path() + '/experiments', { name: 'From defaults' })).body,
