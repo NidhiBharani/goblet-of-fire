@@ -162,6 +162,10 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),
   },
+  'GET /api/projects/:projectId/experiments/:experimentId/results': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results`),
+  },
   'GET /api/projects/:projectId/sample-size': {
     permission: 'experiment.run',
     at: inProject(() => {

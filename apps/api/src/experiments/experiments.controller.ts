@@ -16,6 +16,7 @@ import {
   type Start,
 } from './experiment.schema.js';
 import { Experiments } from './experiments.js';
+import type { Results } from './results.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
 const experimentInAddress: FindTarget = async (params, database) => {
@@ -95,5 +96,14 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<ExperimentTrial[]> {
     return this.experiments.readTrials(projectId, id);
+  }
+
+  @Get(':experimentId/results')
+  @Needs('experiment.view', projectInAddress)
+  async results(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<Results> {
+    return this.experiments.readResults(projectId, id);
   }
 }
