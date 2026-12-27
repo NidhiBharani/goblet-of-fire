@@ -128,7 +128,9 @@ function describe(composition: GridAnswer['leftOut'][number]['composition']) {
             ? 'default'
             : Array.isArray(v)
               ? v.join(' + ') || 'none'
-              : String(v).replaceAll('_', ' '))
+              : typeof v === 'string'
+                ? v.replaceAll('_', ' ')
+                : JSON.stringify(v))
         );
       }),
   ].join(' · ');

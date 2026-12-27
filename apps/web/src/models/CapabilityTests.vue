@@ -21,7 +21,7 @@ import { values } from './setting';
 
 const props = defineProps<{ path: string; versionId: string; dirty: boolean }>();
 const emit = defineEmits<{ approved: [] }>();
-const projectId = defineModel<string>();
+const projectId = defineModel<string | undefined>({ required: true });
 const session = useSession();
 const path = () => props.path + '/capability-tests';
 const { data: estimate, failure: noEstimate } = useAnswer(
@@ -39,6 +39,9 @@ watch(test, () => {
 const corrections = computed(() => [
   ...new Set(test.value?.results.filter((r) => r.correction).map((r) => r.setting)),
 ]);
+function chooseTest(event: Event) {
+  if (event.target instanceof HTMLSelectElement) selected.value = event.target.value;
+}
 function probe() {
   return run(async () => {
     const result = await callApi('POST', path(), {
@@ -88,13 +91,7 @@ function approve() {
       <div class="page-actions">
         <label
           >Test results
-          <select
-            :value="test.id"
-            :disabled="busy"
-            @change="
-              selected = $event.target instanceof HTMLSelectElement ? $event.target.value : ''
-            "
-          >
+          <select :value="test.id" :disabled="busy" @change="chooseTest">
             <option v-for="item in tests" :key="item.id" :value="item.id">
               {{ showMoment(item.testedAt) }} ·
               {{ item.versionId === versionId ? 'Current version' : 'Earlier version' }}
