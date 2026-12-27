@@ -1,3 +1,4 @@
+import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
@@ -6,11 +7,13 @@ import {
 } from '../src/experiments/experiment.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
-import { fourAttempts, outcome } from './trial-answers.js';
+import { fourAttempts, lastAttempt, oneAttempt, outcome, typesIn } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
 
 /** Fewer than a round of these experiments holds trials, so that some always have to wait. */
 const PLACES = 3;
+
+const QUICK_FIRST = 1;
 
 let platform: WholePlatform;
 
@@ -174,3 +177,175 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     expect(starts).not.toContain(NaN);
   }
 });
+
+/** Waits until the trials of an experiment stand like this. */
+async function waitForCounts(
+  address: string,
+  until: (trials: NonNullable<ExperimentAnswer['lock']>['trials']) => boolean,
+): Promise<ExperimentAnswer> {
+  const deadline = Date.now() + 90_000;
+  for (;;) {
+    const experiment = await readExperiment(platform.admin, address);
+    if (experiment.lock && until(experiment.lock.trials)) return experiment;
+    if (Date.now() > deadline) {
+      const log = await platform.compose('logs', '--tail', '40', 'orchestrator');
+      throw new Error(`Still waiting: ${JSON.stringify(experiment.lock)}\n${log}`);
+    }
+    await setTimeout(100);
+  }
+}
+
+test('a paused experiment starts no trial, and resumed runs only those without a result', async () => {
+  // 2 configs x 1 task x 3 trials of about 20 seconds.
+  const address = await start({ main: ['Short wait'], trialsPerTask: { main: 3, other: 1 } });
+  await waitForCounts(address, ({ running }) => running === PLACES);
+
+  await platform.admin.call('POST', `${address}/pause`);
+  const paused = await waitForCounts(address, ({ running }) => running === 0);
+  // Longer than the orchestrator takes to look for waiting trials.
+  await setTimeout(3_000);
+
+  expect(paused).toMatchObject({ state: 'paused', pause: { by: 'Mara' } });
+  expect(await readExperiment(platform.admin, address)).toEqual(paused);
+  expect(paused.lock?.trials).toMatchObject({ finished: 3, waiting: 3 });
+  const before = await readTrials(address);
+  expect(before.slice(0, 3).map(outcome)).toEqual(
+    Array.from({ length: 3 }, () => oneAttempt('graded', 'passed')),
+  );
+  expect(before.slice(3)).toMatchObject(
+    Array.from({ length: 3 }, () => ({ state: 'planned', result: null, attempts: [] })),
+  );
+
+  const allow = async (concurrentTrials: number) =>
+    platform.admin.call('PUT', `${address}/concurrent-trials`, { concurrentTrials });
+  await allow(1);
+  await platform.admin.call('POST', `${address}/resume`);
+  await waitForCounts(address, ({ running }) => running === 1);
+  // There are more places, and they stay empty.
+  await setTimeout(3_000);
+  expect((await readExperiment(platform.admin, address)).lock?.trials).toMatchObject({
+    running: 1,
+    waiting: 2,
+  });
+  await allow(2);
+  await waitForCounts(address, ({ running, waiting }) => running === 2 && waiting === 1);
+
+  expect((await follow(address)).at(-1)).toMatchObject({
+    state: 'completed',
+    lock: { trials: { finished: 6, running: 0, waiting: 0, notScored: 0, cancelled: 0 } },
+  });
+  const after = await readTrials(address);
+  expect(after.slice(0, 3)).toEqual(before.slice(0, 3));
+  expect(after.map(outcome)).toEqual(
+    Array.from({ length: 6 }, () => oneAttempt('graded', 'passed')),
+  );
+
+  for (const [control, verb] of [
+    ['pause', 'paused'],
+    ['resume', 'resumed'],
+    ['cancel', 'cancelled'],
+  ] as const) {
+    expect(await platform.admin.call('POST', `${address}/${control}`), control).toMatchObject({
+      status: 409,
+      body: { message: `The experiment is completed, so it cannot be ${verb}.` },
+    });
+  }
+});
+
+test('no trial starts after the moment of a pause, not even one that was just given a place', async () => {
+  const address = await start({ main: ['Long wait'], trialsPerTask: { main: 3, other: 1 } });
+  await waitForCounts(address, ({ waiting }) => waiting < 6);
+  await platform.admin.call('POST', `${address}/pause`);
+  await setTimeout(3_000);
+
+  const { pause } = await readExperiment(platform.admin, address);
+  const { body } = await platform.admin.call('GET', `${address}/trials`);
+  const trials = experimentTrialsSchema.parse(body);
+  for (const { startedAt } of trials) {
+    if (startedAt !== null) expect(startedAt <= (pause?.at ?? '')).toBe(true);
+  }
+  expect(trials.map(({ state }) => state)).toEqual(
+    trials.map(({ startedAt }) => (startedAt === null ? 'planned' : 'running')),
+  );
+
+  // Those that had no start yet still get one.
+  await platform.admin.call('POST', `${address}/resume`);
+  await waitForCounts(address, ({ running }) => running === PLACES);
+  await platform.admin.call('POST', `${address}/cancel`);
+  await platform.waitUntilClean();
+});
+
+test('a cancelled experiment ends the containers of its trials, and keeps the results there are', async () => {
+  // With this seed the round of the quick task comes first, so its two trials end while three of
+  // the four that wait for an hour are going.
+  const address = await start(
+    {
+      main: ['Recall 11, both models'],
+      other: ['Long wait'],
+      trialsPerTask: { main: 1, other: 2 },
+    },
+    QUICK_FIRST,
+  );
+  await waitForCounts(address, ({ finished, running }) => finished === 2 && running === PLACES);
+  await platform.waitForTrial(await idAt(address, 5), ({ attempts }) =>
+    attempts.flatMap(typesIn).includes('tool_call'),
+  );
+  const before = await readTrials(address);
+
+  expect(await platform.admin.call('POST', `${address}/cancel`)).toMatchObject({
+    status: 200,
+    body: {
+      state: 'cancelled',
+      lock: { trials: { finished: 2, running: 0, waiting: 0, notScored: 0, cancelled: 4 } },
+    },
+  });
+  await platform.waitUntilClean();
+
+  const after = await readTrials(address);
+  expect(after.slice(0, 2)).toEqual(before.slice(0, 2));
+  expect(after.slice(0, 2).map(outcome)).toEqual(
+    Array.from({ length: 2 }, () => oneAttempt('graded', 'passed')),
+  );
+  expect(after.slice(2).map(outcome)).toEqual([
+    ...Array.from({ length: 3 }, () => oneAttempt('cancelled', null)),
+    { state: 'cancelled', result: null, attempts: [] },
+  ]);
+  // What it did until then can still be read, its model calls included.
+  expect(typesIn(lastAttempt(after[4] ?? fail()))).toEqual(
+    expect.arrayContaining(['session_started', 'model_call', 'tool_call']),
+  );
+  expect(await readExperiment(platform.admin, address)).toMatchObject({ state: 'cancelled' });
+
+  // The places are free again.
+  expect(await platform.runTrial('Order total')).toMatchObject({ result: 'passed' });
+});
+
+test('a trial that is cancelled while its grading waits gets no result afterwards', async () => {
+  await platform.compose('stop', '--timeout', '1', 'grading');
+  const address = await start({
+    main: ['Recall 11, both models'],
+    compared: ['Second model', 'Second build'],
+  });
+  const ids = [await idAt(address, 1), await idAt(address, 2), await idAt(address, 3)];
+  for (const id of ids) await platform.waitForTrial(id, ({ state }) => state === 'completed');
+
+  await platform.admin.call('POST', `${address}/cancel`);
+  await platform.compose('up', '--no-deps', '--wait', 'grading');
+  // The three hold every place until their grading has been tried again, so this one runs after it.
+  expect(await platform.runTrial('Order total')).toMatchObject({ result: 'passed' });
+  await platform.waitUntilClean();
+
+  expect((await readTrials(address)).map(outcome)).toEqual(
+    Array.from({ length: 3 }, () => oneAttempt('cancelled', null)),
+  );
+  expect((await readTrials(address)).flatMap(({ checkResults }) => checkResults)).toEqual([]);
+});
+
+async function idAt(address: string, place: number): Promise<string> {
+  const { body } = await platform.admin.call('GET', `${address}/trials`);
+  return experimentTrialsSchema.parse(body)[place - 1]?.id ?? fail();
+}
+
+function fail(): never {
+  throw new Error('The experiment has no such trial');
+}
