@@ -55,6 +55,12 @@ nav > :deep(*) {
   cursor: default;
 }
 
+@media print {
+  nav {
+    display: none;
+  }
+}
+
 @media (max-width: 860px) {
   nav > :deep(*) {
     padding: 13px 10px;

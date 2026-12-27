@@ -128,9 +128,8 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await page.getByRole('button', { name: /^Harness/ }).click();
   const main = page.getByRole('main');
   await expect(main).toContainText('No rescore needed');
-  await expect(main).toContainText('Configs ·');
-  await expect(main).toContainText('Runs ·');
-  await expect(main).toContainText('Reason ·');
+  await expect(main).toContainText(/Used by \d+ configs?, \d+ runs?/);
+  await expect(main).toContainText('Reason: ');
   await expect(main.getByRole('button', { name: /Edit|Delete/ })).toHaveCount(0);
   const byPlatform = page.waitForResponse(
     (r) => r.url().includes('/trail?') && r.url().includes('by=platform'),

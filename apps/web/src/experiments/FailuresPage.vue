@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { experimentSchema, experimentTrialsSchema } from '@goblet/api/experiment';
 import { failuresSchema } from '@goblet/api/failures';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import { categoryNames, descriptions } from '../trials/categories';
@@ -17,7 +17,10 @@ import LoadingState from '../ui/LoadingState.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
+import { counted } from '../ui/words';
+import { labelPlan } from './plan-labels';
 import TrialsLink from './TrialsLink.vue';
+const signed = (change: number) => (change > 0 ? '+' : '−') + String(Math.abs(change));
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const { choice, query } = useAwaitingDiagnosis();
 const path = () => '/projects/' + props.projectId + '/experiments/' + props.experimentId;
@@ -36,96 +39,194 @@ const {
   () => path() + '/trials' + filter() + '&counts-as=failed&category=unknown',
   experimentTrialsSchema,
 );
-const maximum = computed(() =>
-  Math.max(1, ...(data.value?.rows.flatMap((r) => r.counts.map((c) => c.failed)) ?? [])),
+const labels = computed(() => experiment.value && labelPlan(experiment.value.plan));
+/** The configs in the order and the colours of the plan, as on Results. */
+const configs = computed(() =>
+  (data.value?.configs ?? [])
+    .map(({ configVersionId: id, baseline }) => ({
+      id,
+      baseline,
+      name: labels.value?.name(id) ?? '',
+      place: labels.value?.place(id) ?? 0,
+    }))
+    .sort((a, b) => a.place - b.place),
 );
+/** The categories that have a failure, the most frequent first. */
+const categories = computed(() =>
+  (data.value?.rows ?? [])
+    .map(({ category, counts }) => ({
+      category,
+      total: counts.reduce((sum, { failed }) => sum + failed, 0),
+      bars: configs.value.map((config) => {
+        const count = counts.find(({ configVersionId }) => configVersionId === config.id);
+        return { config, failed: count?.failed ?? 0, change: count?.change ?? 0 };
+      }),
+    }))
+    .sort((a, b) => b.total - a.total),
+);
+const found = computed(() => categories.value.filter(({ total }) => total > 0));
+const none = computed(() =>
+  categories.value.filter(({ total }) => total === 0).map((c) => categoryNames[c.category]),
+);
+/** One scale for every bar, so that any two compare. */
+const maximum = computed(() =>
+  Math.max(1, ...found.value.flatMap(({ bars }) => bars.map(({ failed }) => failed))),
+);
+
+const FIRST = 8;
+const all = ref(false);
+const toClassify = computed(() =>
+  [...(unknown.value ?? [])].sort(
+    (a, b) =>
+      (a.taskName ?? '').localeCompare(b.taskName ?? '') ||
+      (labels.value?.place(a.configVersionId) ?? 0) -
+        (labels.value?.place(b.configVersionId) ?? 0) ||
+      a.index - b.index,
+  ),
+);
+const listed = computed(() => (all.value ? toClassify.value : toClassify.value.slice(0, FIRST)));
+
 function refresh() {
   void readAgain();
   void reload();
 }
 </script>
+
 <template>
   <ExperimentHead v-if="experiment" :project-id="projectId" :experiment="experiment" />
   <ErrorNote v-if="failure || problem || missing">{{ failure || problem || missing }}</ErrorNote>
-  <LoadingState v-else-if="!data || !experiment || !unknown" />
+  <LoadingState v-else-if="!data || !experiment || !labels || !unknown" />
+  <EmptyState v-else-if="data.state !== 'completed'" title="Failures unavailable"
+    >Failure counts are shown only after the experiment completes.</EmptyState
+  >
   <template v-else>
     <AwaitingDiagnosisFilter />
-    <EmptyState v-if="data.state !== 'completed'" title="Failures unavailable"
-      >Failure counts are shown only after the experiment completes.</EmptyState
-    >
-    <EmptyState
-      v-else-if="!data.rows.some((row) => row.counts.some((c) => c.failed))"
-      title="No failed trials"
+    <EmptyState v-if="!found.length" title="No failed trials"
       >No failures match the current choice.</EmptyState
     >
     <div v-else class="columns">
       <AppCard title="Failures by category">
-        <p class="muted">Failed trials by config · Change from the baseline in parentheses.</p>
-        <DataTable :min-width="460">
+        <DataTable>
           <thead>
             <tr>
-              <th>Category</th>
-              <th class="number" v-for="(c, i) in data.configs" :key="c.configVersionId">
-                <ConfigName :name="c.name" :place="i" /> {{ c.baseline ? '· Baseline' : '' }}
-              </th>
+              <th class="category">Category</th>
+              <th>Failed trials and change from the baseline</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in data.rows" :key="row.category">
-              <th scope="row">
-                {{ categoryNames[row.category] }}
-                <p class="muted">{{ descriptions[row.category] }}</p>
+            <tr v-for="{ category, bars } in found" :key="category">
+              <th scope="row" class="category">
+                {{ categoryNames[category] }}
+                <p class="muted">{{ descriptions[category] }}</p>
               </th>
-              <td class="number" v-for="(cell, i) in row.counts" :key="cell.configVersionId">
-                <TrialsLink
-                  :filters="{
-                    config: cell.configVersionId,
-                    category: row.category,
-                    'counts-as': 'failed',
-                  }"
-                >
-                  {{ cell.failed }}
-                  <span v-if="!data.configs[i]?.baseline"
-                    >({{ cell.change > 0 ? '+' : '' }}{{ cell.change }})</span
+              <td>
+                <div v-for="{ config, failed, change } in bars" :key="config.id" class="bar">
+                  <ConfigName :name="config.name" :place="config.place" />
+                  <ShareBar bare :share="failed / maximum" :colour="configColour(config.place)" />
+                  <TrialsLink
+                    class="figure"
+                    :filters="{ config: config.id, category, 'counts-as': 'failed' }"
+                    >{{ failed }}</TrialsLink
                   >
-                  <ShareBar thin :share="cell.failed / maximum" :colour="configColour(i)" />
-                </TrialsLink>
+                  <span class="muted figure">{{
+                    config.baseline ? '' : change === 0 ? 'Same' : signed(change)
+                  }}</span>
+                </div>
               </td>
-            </tr></tbody
-        ></DataTable>
+            </tr>
+          </tbody>
+        </DataTable>
+        <p v-if="none.length" class="muted">None in {{ none.join(', ') }}.</p>
       </AppCard>
       <AppCard title="Needs classification"
         ><template #aside>
           <TrialsLink :filters="{ category: 'unknown', 'counts-as': 'failed' }">{{
-            data.toClassify.length
+            counted(toClassify.length, 'trial')
           }}</TrialsLink>
         </template>
-        <p v-if="!unknown.length">No trials need classification.</p>
-        <p v-if="!experiment.plan.inspection.suggestFailureCauses" class="muted">
+        <p v-if="!toClassify.length" class="muted">No trials need classification.</p>
+        <p v-else-if="!experiment.plan.inspection.suggestFailureCauses" class="muted">
           AI failure suggestions are off in Settings.
         </p>
-        <article v-for="trial in unknown" :key="trial.id" class="stack">
-          <RouterLink
-            class="link"
-            :to="{ name: 'trial', params: { projectId, trialId: trial.id }, query }"
-            >{{ trial.taskName }}, trial {{ trial.index }} · {{ trial.configName }}</RouterLink
-          >
-          <FailureCategory
-            :project-id="projectId"
-            :trial-id="trial.id"
-            category="unknown"
-            :suggestion="trial.suggestion ?? null"
-            @saved="refresh"
-          />
-        </article>
+        <div v-if="toClassify.length" class="rows">
+          <article v-for="trial in listed" :key="trial.id">
+            <FailureCategory
+              :project-id="projectId"
+              :trial-id="trial.id"
+              category="unknown"
+              :suggestion="trial.suggestion ?? null"
+              @saved="refresh"
+            >
+              <div class="trial">
+                <RouterLink
+                  class="link"
+                  :to="{ name: 'trial', params: { projectId, trialId: trial.id }, query }"
+                  >{{ trial.taskName
+                  }}<span class="hidden-text">, trial {{ trial.index }}</span></RouterLink
+                >
+                <p class="muted">
+                  <ConfigName
+                    :name="labels.name(trial.configVersionId)"
+                    :place="labels.place(trial.configVersionId)"
+                  />, trial {{ trial.index }}
+                </p>
+              </div>
+            </FailureCategory>
+          </article>
+        </div>
+        <button
+          v-if="toClassify.length > FIRST"
+          type="button"
+          class="link"
+          :aria-expanded="all"
+          @click="all = !all"
+        >
+          {{ all ? 'Show fewer' : `Show all ${toClassify.length}` }}
+        </button>
       </AppCard>
     </div>
   </template>
 </template>
+
 <style scoped>
-article {
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  overflow-wrap: anywhere;
+.category {
+  width: 34%;
+  vertical-align: top;
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) minmax(0, 1fr) 36px 40px;
+  align-items: center;
+  gap: 2px 10px;
+}
+
+.figure {
+  text-align: right;
+}
+
+.trial {
+  position: relative;
+  min-width: 0;
+}
+
+article:first-child {
+  padding-top: 0;
+}
+
+article:last-child {
+  padding-bottom: 0;
+}
+
+@media (max-width: 860px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) 30px 40px;
+    padding-bottom: 6px;
+  }
+
+  .bar svg {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
 }
 </style>

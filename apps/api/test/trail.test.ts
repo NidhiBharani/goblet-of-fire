@@ -113,6 +113,20 @@ test('only visible sources appear, including usage and empty filters', async () 
   for (const method of ['PUT', 'DELETE'])
     expect((await admin.call(method, root + 'trail/' + a.versionId, {})).status).toBe(404);
 });
+test('an engineer reads the whole trail, with the versions of model entries in it', async () => {
+  const read = z.object({
+    entries: entry.extend({ kind: z.string() }).array(),
+    cursor: z.string().nullable(),
+  });
+  const seen: string[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = read.parse(await get('trail' + (cursor ? '?cursor=' + cursor : ''), engineer));
+    seen.push(...page.entries.map((e) => e.kind));
+    cursor = page.cursor;
+  } while (cursor);
+  expect(seen).toContain('model_entry');
+});
 test('the five parts track their last change and redact only protected values', async () => {
   const [v] = await entries('task');
   if (!v) throw new Error('Missing task');

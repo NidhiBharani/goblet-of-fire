@@ -5,7 +5,6 @@ import AppCard from '../ui/AppCard.vue';
 /** Every setting that differs from its default. */
 defineProps<{
   overrides: Pick<SettingsReview['overrides'][number], 'name' | 'default' | 'value'>[];
-  trials?: import('vue-router').RouteLocationRaw;
 }>();
 </script>
 
@@ -15,11 +14,7 @@ defineProps<{
     <dl v-else class="values">
       <template v-for="one in overrides" :key="one.name">
         <dt>{{ one.name }}</dt>
-        <dd>
-          <RouterLink v-if="trials" class="link" :to="trials"
-            >{{ one.value }}, was {{ one.default }}</RouterLink
-          ><template v-else>{{ one.value }}, was {{ one.default }}</template>
-        </dd>
+        <dd>{{ one.value }}, was {{ one.default }}</dd>
       </template>
     </dl>
   </AppCard>
