@@ -135,9 +135,12 @@ export class Platform {
   }
 
   /** Runs setup, as every start of the platform does, and returns what it wrote to the setup log. */
-  async setUp(options: { newLink?: boolean; env?: Record<string, string> } = {}): Promise<string> {
+  async setUp(
+    options: { samples?: boolean; newLink?: boolean; env?: Record<string, string> } = {},
+  ): Promise<string> {
     const log: string[] = [];
     await setUp(this.settings(options.env), {
+      singleTaskFixture: !options.samples,
       newLink: options.newLink ?? false,
       write: (line) => log.push(line),
     });

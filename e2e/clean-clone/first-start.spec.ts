@@ -23,7 +23,7 @@ async function signIn(page: Page, email: string): Promise<void> {
 
 async function runSeededTrial(page: Page, result: string): Promise<void> {
   await page.getByRole('link', { name: 'Tasks' }).click();
-  await page.getByRole('link', { name: 'Order total' }).click();
+  await page.getByRole('link', { name: 'Total a messy sales file' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(heading(page, /^Trial \d+$/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(result, {
@@ -42,7 +42,7 @@ test('the platform starts from .env.example as it is, and shows the sign-in page
   await expect(heading(page, 'Sign in')).toBeVisible();
 });
 
-test('a default start has one account, one task and no canned model', async ({ page }) => {
+test('a default start has one account, 32 tasks and no canned model', async ({ page }) => {
   const link = /http:\/\/localhost:\d+(\/start\/\S+)/.exec(setupLog())?.[1] ?? '';
   await page.goto(link);
   await expect(page.getByLabel('Email')).toHaveValue(admin);
@@ -51,7 +51,7 @@ test('a default start has one account, one task and no canned model', async ({ p
   await expect(heading(page, 'Setup')).toBeVisible();
 
   await page.getByRole('link', { name: 'Tasks' }).click();
-  await expect(page.getByRole('main').getByRole('link')).toHaveText(['Order total']);
+  await expect(page.getByRole('main').getByRole('link')).toHaveCount(32);
 
   // Setup names every account made for tests. No route lists accounts yet.
   expect(setupLog()).not.toContain('test.example');

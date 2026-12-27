@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { sendError, sendPart, sendStream, sendWhole, type Completion } from './completion.js';
 import { chatRequest, readConversation, textOf } from './conversation.js';
 import { RateLimits } from './rate-limits.js';
-import type { Fault, Reply, Script } from './scripts.js';
+import { DEFAULT_SCRIPT, type Fault, type Reply, type Script } from './scripts.js';
 
 export const SCRIPTS = Symbol('SCRIPTS');
 
@@ -30,7 +30,14 @@ export class ChatController {
     const { model, messages, stream, stream_options } = request.data;
 
     const { script: name, repliesGiven } = readConversation(messages);
-    const script = this.scripts.get(name);
+    const firstUser = textOf(messages.find((m) => m.role === 'user')?.content);
+    const match =
+      name === DEFAULT_SCRIPT
+        ? [...this.scripts.values()].find((s) =>
+            s.when_user_contains?.some((text) => firstUser.includes(text)),
+          )
+        : undefined;
+    const script = match ?? this.scripts.get(name);
     if (!script) {
       refuse(response, 'unknown_script', `The canned model has no script named "${name}".`);
       return;

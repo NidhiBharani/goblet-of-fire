@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"The outlook is 450 trips and 900 tonnes. Fuel target is 15,000 litres."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"trips\",\"met\":false,\"reason\":\"Scripted bad example for trips\",\"quote\":\"{{reply}}\"},{\"id\":\"late\",\"met\":false,\"reason\":\"Scripted bad example for late\",\"quote\":\"{{reply}}\"},{\"id\":\"paid\",\"met\":false,\"reason\":\"Scripted bad example for paid\",\"quote\":\"{{reply}}\"},{\"id\":\"load\",\"met\":false,\"reason\":\"Scripted bad example for load\",\"quote\":\"{{reply}}\"},{\"id\":\"fuel\",\"met\":false,\"reason\":\"Scripted bad example for fuel\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}
