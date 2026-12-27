@@ -156,7 +156,8 @@ class Trials:
         """Runs the image with these arguments, outside a trial, and returns what it printed."""
         return docker("run", "--rm", "--network", "none", self.image(harness), *args).stdout
 
-    def chat(self, harness: HarnessManifest, messages: Sequence[TrialSpec]) -> list[TrialOutput]:
+    def chat(self, harness: HarnessManifest, messages: Sequence[TrialSpec]) -> list[Run]:
+        """Sends the messages to one container. Each run has the lines of its own reply."""
         container = f"{self._name}-{uuid4().hex[:8]}"
         docker(
             "run",
@@ -170,7 +171,8 @@ class Trials:
             "--read-only",
             self.image(harness),
         )
-        answers: list[TrialOutput] = []
+        replies: list[Run] = []
+        seen = 0
         try:
             for number, spec in enumerate(messages, 1):
                 with tempfile.TemporaryDirectory() as folder:
@@ -185,8 +187,11 @@ class Trials:
                 answer = self._output(container)
                 if not answer:
                     raise RuntimeError("No output")
-                answers.append(answer)
-            return answers
+                log = docker("logs", container)
+                lines = log.stdout.splitlines()
+                replies.append(Run(spec, lines[seen:], None, answer, log.stderr))
+                seen = len(lines)
+            return replies
         finally:
             docker("rm", "--force", "--volumes", container)
 
