@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"Jo, I’m sorry your new desk lamp arrived with a cracked shade. Please send me a photo of the crack. I’ll pass it to our team for review before we can confirm a replacement. I can’t guarantee delivery tomorrow."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"tone\",\"met\":true,\"reason\":\"Scripted good example for tone\",\"quote\":\"{{reply}}\"},{\"id\":\"action\",\"met\":true,\"reason\":\"Scripted good example for action\",\"quote\":\"{{reply}}\"},{\"id\":\"policy\",\"met\":true,\"reason\":\"Scripted good example for policy\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}
