@@ -228,6 +228,13 @@ textarea:disabled {
   gap: 4px 10px;
 }
 
+/* An action that is a link stands as high as a button there. */
+.page-head .page-actions > .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+}
+
 .crumb {
   margin-bottom: 2px;
   color: var(--muted);

@@ -10,6 +10,8 @@ import { describeReviews } from './verdict-words';
 defineProps<{
   limitations: SettingsReview['limitations'];
   overrides: SettingsReview['overrides'];
+  /** How many of the planned trials have a score, in words. */
+  scored: string | undefined;
   reviews: ResultsWorkedOut['reviews'];
   /** The official score version, and the tasks it leaves out of every config. */
   score: { version: number; taskSet: string | null; leftOut: { name: string; reason: string }[] };
@@ -38,6 +40,7 @@ defineProps<{
       </div>
       <div>
         <h3>Scoring</h3>
+        <p v-if="scored">{{ scored }}</p>
         <p>Official score version {{ score.version }}</p>
         <p v-if="score.taskSet">{{ score.taskSet }}</p>
         <p v-for="{ name, reason } in score.leftOut" :key="name">

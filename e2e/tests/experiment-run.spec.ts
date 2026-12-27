@@ -176,7 +176,7 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
   });
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
   const rows = region(page, 'Event log').getByRole('row');
-  await expect(rows.last()).toContainText('Started');
+  await expect(rows.last()).toContainText(/\d+ \w+ \d{4}, \d\d:\d\d\s*Started/);
 
   await waitUntilCompleted(page);
 
