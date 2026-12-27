@@ -5,8 +5,15 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from contracts import ComparisonRequest, ComparisonResult, GradeRequest, GradeResult
-from grading import checks, comparison
+from contracts import (
+    ComparisonRequest,
+    ComparisonResult,
+    GradeRequest,
+    GradeResult,
+    SampleSizeRequest,
+    SampleSizeResult,
+)
+from grading import checks, comparison, planner
 
 
 class Health(BaseModel):
@@ -55,3 +62,8 @@ def compare(request: ComparisonRequest) -> ComparisonResult:
             raise RequestValidationError([fault])
         seen.add(task.task)
     return comparison.compare(request)
+
+
+@app.post("/sample-size")
+def sample_size(request: SampleSizeRequest) -> SampleSizeResult:
+    return planner.plan(request)
