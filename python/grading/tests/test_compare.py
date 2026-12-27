@@ -12,6 +12,7 @@ DEFAULTS: dict[str, Any] = {
     "level": 0.95,
     "minimum_difference": None,
     "maximum_unscored": 0.05,
+    "exploratory": False,
     "awaiting_diagnosis": "count_as_failures",
     "cancelled": False,
     "seed": 2208,
@@ -164,7 +165,7 @@ def test_more_trials_of_the_same_tasks_leave_the_p_value_unchanged() -> None:
     once = compare(*up(6), *level_with(3), *down(1))
     twice = compare(*up(6, repeats=2), *level_with(3, repeats=2), *down(1, repeats=2))
 
-    assert twice["tasks"][0]["baseline"] == {"passed": 2, "scored": 4, "pass_rate": 0.5}
+    assert twice["tasks"][-1]["baseline"] == {"passed": 2, "scored": 4, "pass_rate": 0.5}
     assert twice["main_tasks"]["tasks"] == 10
     assert twice["main_tasks"]["p_value"] == once["main_tasks"]["p_value"] == 0.125
 
@@ -826,6 +827,42 @@ def test_a_task_can_be_in_several_groups_of_several_groupings() -> None:
     }
 
 
+def test_the_tasks_are_sorted_by_their_change_the_largest_drop_first() -> None:
+    result = compare(
+        task("same", "pf", "pf"),
+        task("up", "ff", "pf"),
+        task("other-down", "pp", "pf", main=False),
+        # 3/5 - 2/5 and 4/5 - 3/5 are equal on paper, and differ in their last digits.
+        task("down-first", "pppff", "ppfff"),
+        task("down-second", "ppppf", "pppff"),
+        task("gone", "pp", "ff"),
+    )
+
+    names = [task["task"] for task in result["tasks"]]
+    assert names == ["gone", "other-down", "down-first", "down-second", "same", "up"]
+
+
+def test_an_exploratory_pair_has_its_figures_and_no_verdict() -> None:
+    planned = compare(*up(12))
+    result = answer(experiment(*up(12), exploratory=True))
+    [pair] = result["comparisons"]
+
+    assert planned["verdict"] == "better"
+    assert pair["verdict"] == "no_verdict"
+    assert pair["stopped_by"] == [
+        {
+            "rule": "not_planned",
+            "fix": "Plan this comparison in a new experiment, before it runs.",
+        }
+    ]
+    assert result["method"]["comparisons"] == 0
+    assert pair["tasks"] == planned["tasks"]
+    # With no correction the interval has the level asked for, as with one planned comparison.
+    corrected = {**planned["main_tasks"], "corrected_p_value": None}
+    assert pair["main_tasks"] == corrected
+    assert answer(experiment(*up(12), exploratory=True)) == result
+
+
 def faults(request: dict[str, Any]) -> list[list[str | int]]:
     response = TestClient(app).post("/compare", json=request)
     assert response.status_code == 422, response.text
@@ -876,3 +913,9 @@ def test_a_config_with_no_trials_on_a_task_is_refused_unless_the_experiment_was_
 
 def test_a_request_with_a_field_at_fault_is_refused() -> None:
     assert faults(experiment(*up(1), level=95)) == [["body", "level"]]
+
+
+def test_an_exploratory_pair_cannot_have_a_verdict_planned_for_a_group() -> None:
+    planned = [{"config": "config-1", "planned_groups": [SHOP]}]
+    request = experiment(*grouped(up(12), SHOP), comparisons=planned, exploratory=True)
+    assert faults(request) == [["body", "comparisons", 0, "planned_groups"]]

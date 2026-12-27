@@ -1,9 +1,18 @@
+import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
+import { adapterListSchema } from '../src/adapters/adapter.schema.js';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
 import {
   experimentTrialsSchema,
+  madeExperimentSchema,
   type ExperimentAnswer,
 } from '../src/experiments/experiment.schema.js';
+import {
+  statisticalCalibrationSchema,
+  type StatisticalCalibrationAnswer,
+} from '../src/experiments/statistical-calibration.schema.js';
+import { taskResultsSchema } from '../src/experiments/results.schema.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import { fourAttempts, outcome } from './trial-answers.js';
@@ -168,9 +177,216 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
     { result: 'failed_harness_crash', attempts: [{ number: 1 }] },
     { result: 'failed_harness_crash', attempts: [{ number: 1 }] },
   ]);
+  // From the comparison down to each trial, retries are still one Not scored result.
+  const { body } = await platform.admin.call('GET', `${address}/results/tasks`);
+  const tasks = taskResultsSchema.parse(body);
+  expect(tasks).toHaveLength(2);
+  const outage = tasks.find((task) => task.name === 'Provider outage');
+  expect(outage?.configs).toHaveLength(2);
+  for (const config of outage?.configs ?? []) {
+    expect(config.notScored).toBe(1);
+    expect(config.trials).toHaveLength(1);
+    const [trial] = config.trials;
+    expect(trial).toMatchObject({
+      result: 'not_scored_provider_fault',
+      attempts: [1, 2, 3, 4].map((number) => ({
+        number,
+        ending: 'not_scored_provider_fault',
+      })),
+    });
+    if (!trial) throw new Error('No trial');
+    for (const attempt of trial.attempts) expect(attempt.reason).toBeTypeOf('string');
+    const evidence = await platform.readTrial(trial.id);
+    expect(evidence).toMatchObject({
+      task: { versionId: outage?.taskVersionId },
+      config: { versionId: config.configVersionId },
+      run: { place: trial.place, experiment: { id: address.split('/').at(-1) } },
+      result: trial.result,
+    });
+  }
   for (const { attempts } of trials) {
     const starts = attempts.map(({ startedAt }) => Date.parse(startedAt ?? ''));
     expect(starts).toEqual([...starts].sort((a, b) => a - b));
     expect(starts).not.toContain(NaN);
   }
+});
+
+async function readCalibration(address: string): Promise<StatisticalCalibrationAnswer> {
+  const { body } = await platform.admin.call('GET', `${address}/statistical-calibration`);
+  return statisticalCalibrationSchema.parse(body);
+}
+
+async function waitForCalibration(address: string, state: StatisticalCalibrationAnswer['state']) {
+  const deadline = Date.now() + 160_000;
+  for (;;) {
+    const calibration = await readCalibration(address);
+    if (calibration.state === state) return calibration;
+    if (Date.now() > deadline) {
+      const log = await platform.compose('logs', '--tail', '40', 'orchestrator', 'grading');
+      throw new Error(`Still ${calibration.state}, not ${state}\n${log}`);
+    }
+    await setTimeout(200);
+  }
+}
+
+async function workedOutCalibration(address: string) {
+  const calibration = await waitForCalibration(address, 'worked_out');
+  if (calibration.state !== 'worked_out') throw new Error('It is not worked out');
+  return calibration;
+}
+
+test('a locked experiment gets the statistical calibration of its own design, as the grading service gives it', async () => {
+  const main = Array.from(
+    { length: 10 },
+    (_, at) => `Recall ${String(at + 1).padStart(2, '0')}, second model only`,
+  );
+  const plan: NamedPlan = {
+    main,
+    other: ['Report 12, neither model'],
+    analysis: { confidenceLevel: 90 },
+  };
+  const address = await start(plan, 2026);
+  expect(await readCalibration(address)).toEqual({ state: 'waiting' });
+
+  const calibration = await workedOutCalibration(address);
+
+  // The effects are those of the simulated power table of docs/prd/run-size.md.
+  const request = {
+    tasks: 10,
+    trials: 1,
+    comparisons: 1,
+    effects: [
+      { baseline_pass_rate: 0.5, config_pass_rate: 0.5 },
+      { baseline_pass_rate: 0.2, config_pass_rate: 0.8 },
+      { baseline_pass_rate: 0.4, config_pass_rate: 0.8 },
+      { baseline_pass_rate: 0.5, config_pass_rate: 0.75 },
+    ],
+    variation: 0,
+    level: 0.9,
+    runs: 1500,
+    seed: 2026,
+  };
+  expect(calibration).toMatchObject({ request, result: { runs: 1500, method: { seed: 2026 } } });
+  const asked = await platform.runIn(
+    'api',
+    `fetch(process.env.GRADING_URL + '/statistical-calibration', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: ${JSON.stringify(JSON.stringify(request))},
+    }).then(async (answer) => console.log(await answer.text()));`,
+  );
+  expect(calibration.result).toEqual(JSON.parse(asked));
+  await follow(address);
+});
+
+test('a statistical calibration is worked out once, and one of few main tasks says why it finds nothing', async () => {
+  const address = await start({
+    main: ['Recall 01, second model only', 'Recall 11, both models'],
+    compared: ['Second model', 'Second build'],
+    trialsPerTask: { main: 2, other: 1 },
+  });
+  const calibration = await workedOutCalibration(address);
+
+  expect(calibration).toMatchObject({ request: { tasks: 2, trials: 2, comparisons: 2 } });
+  const { result } = calibration;
+  expect(result.method).toMatchObject({ correction: 'holm', comparisons: 2, resamples: 10_000 });
+  expect(result.effects).toHaveLength(4);
+  for (const { verdicts, stopped_by } of result.effects) {
+    expect(verdicts).toEqual({ better: 0, worse: 0, inconclusive: 0, no_verdict: 1 });
+    expect(stopped_by).toMatchObject([{ rule: 'too_few_main_tasks', main_tasks: 2, needed: 10 }]);
+  }
+
+  await follow(address);
+  await platform.restart({});
+  // Another experiment gets its own only after the orchestrator has looked at what is still to do.
+  const later = await start({ main: ['Harness crash'], compared: ['Second build'] });
+  await waitForCalibration(later, 'worked_out');
+  expect(await readCalibration(address)).toEqual(calibration);
+  await follow(later);
+});
+
+test('without the grading service the calibration says so and the run goes on, and it is worked out once the service is back', async () => {
+  await platform.compose('stop', 'grading');
+  // No trial of it is graded.
+  const address = await start({ main: ['Harness crash'], compared: ['Second build'] });
+
+  await waitForCalibration(address, 'not_reachable');
+  const readings = await follow(address);
+  expect(readings.at(-1)).toMatchObject({ state: 'completed', lock: { trials: { finished: 2 } } });
+
+  await platform.compose('start', 'grading');
+  await waitForCalibration(address, 'worked_out');
+});
+
+test('a copy of a completed experiment is a draft with its plan, and none of its results', async () => {
+  const address = await start({ main: ['Recall 11, both models'] });
+  const completed = (await follow(address)).at(-1);
+  expect(completed).toMatchObject({ state: 'completed', lock: { trials: { finished: 2 } } });
+
+  const { status, body } = await platform.admin.call('POST', `${address}/copies`);
+
+  expect(status).toBe(201);
+  const { id } = madeExperimentSchema.parse(body);
+  const copy = `/api/projects/${platform.project}/experiments/${id}`;
+  const copied = await readExperiment(platform.admin, copy);
+  expect(copied).toMatchObject({
+    state: 'draft',
+    lock: null,
+    copiedFrom: { id: completed?.id, name: completed?.name },
+  });
+  expect(completed?.plan.hypothesis).not.toBe('');
+  expect(copied.plan).toEqual({ ...completed?.plan, hypothesis: '' });
+  expect((await platform.admin.call('GET', `${copy}/trials`)).body).toEqual([]);
+  expect(await readExperiment(platform.admin, address)).toEqual(completed);
+});
+
+test('a comparison runs the same task in the exact releases selected by its configs', async () => {
+  const { admin, project } = platform;
+  const sections = adapterListSchema.parse((await admin.call('GET', '/api/adapters')).body);
+  const pair = sections.find(({ builds }) => builds.length > 1);
+  const [latest, earlier] = pair?.builds ?? [];
+  if (!latest || !earlier) throw new Error('Expected two shipped releases');
+  const task = 'Order total';
+  const original = await platform.runTrial(task);
+  expect(original.result).toBe('passed');
+
+  const baseline = 'Fewer steps';
+  const compared = 'Second model';
+  const address = await makeDraft(
+    admin,
+    project,
+    { baseline, compared: [compared], main: [task] },
+    'Harness upgrade',
+  );
+  const { plan, name } = await readExperiment(admin, address);
+  const versions = configVersionListSchema.parse(
+    (await admin.call('GET', `/api/projects/${project}/config-versions`)).body,
+  );
+  const house = versions.find((version) => version.versionId === original.config.versionId);
+  if (!house) throw new Error('Expected the original config');
+  const configChanges = [earlier, latest].map(({ id }, index) => ({
+    configVersionId: index ? plan.compared[0]?.configVersionId : plan.baselineId,
+    harnessBuildId: id,
+    modelEntryId: house.modelEntryId,
+    settings: house.settings,
+    reason: 'Compare releases',
+  }));
+  const saved = await admin.call('PUT', address, { name, plan, configChanges });
+  expect(saved.status).toBe(200);
+  expect((await admin.call('POST', `${address}/start`, {})).status).toBe(202);
+  await follow(address);
+  const trials = await readTrials(address);
+  expect(trials).toHaveLength(2);
+  for (const trial of trials) {
+    expect(trial.task.versionId).toBe(original.task.versionId);
+    expect(trial.result).toBe('passed');
+    const release = trial.config.name === baseline ? earlier : latest;
+    expect(trial.attempts[0]?.trace[0]).toMatchObject({
+      type: 'session_started',
+      harness_version: release.version,
+    });
+    expect(trial.attempts[0]?.output?.finalAnswer).toBe('The total is 42.');
+    expect(trial.totals.modelCalls).toBe(1);
+  }
+  expect(new Set(trials.map(({ config }) => config.name))).toEqual(new Set([baseline, compared]));
 });

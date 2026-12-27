@@ -62,7 +62,10 @@ export const newTaskSchema = z.strictObject({
   tags: taskTagsSchema,
   reviewMode: reviewModeSchema.default('ai_and_human'),
 });
-export const editTaskSchema = newTaskSchema.omit({ key: true }).partial();
+export const editTaskSchema = newTaskSchema
+  .omit({ key: true, reviewMode: true })
+  .partial()
+  .extend({ reviewMode: reviewModeSchema.optional() });
 export const noteSchema = nonempty.regex(/^[^\r\n]+$/);
 export const saveSchema = z.strictObject({
   note: noteSchema,
@@ -170,6 +173,19 @@ export type TaskSummary = z.infer<typeof taskSummarySchema>;
 
 /** What `GET /api/projects/:projectId/tasks` answers: each task at its newest version. */
 export const taskListSchema = z.array(taskSummarySchema);
+
+/** A task version as a plan can name it. */
+const taskVersionSummarySchema = taskSummarySchema
+  .pick({ versionId: true, number: true, name: true, agent: true, tags: true, networkPolicy: true })
+  .extend({
+    /** What the versions of one task share. */
+    taskId: z.string(),
+    allowedDomains: z.array(z.string()),
+  });
+export type TaskVersionSummary = z.infer<typeof taskVersionSummarySchema>;
+
+/** What `GET /api/projects/:projectId/task-versions` answers: every version, newest first. */
+export const taskVersionListSchema = z.array(taskVersionSummarySchema);
 
 /** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
 export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({

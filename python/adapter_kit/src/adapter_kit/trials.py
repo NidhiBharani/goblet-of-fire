@@ -1,6 +1,7 @@
 """Runs trials in the real runner images, with the canned model in place of the model gateway."""
 
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -38,6 +39,17 @@ class Harness:
     def script(self, name: str) -> str:
         """The marker for one of the harness's own canned-model scripts."""
         return marker(f"{self.manifest.name}-{name}")
+
+
+def builds(manifest: HarnessManifest) -> list[HarnessManifest]:
+    """Each release uses the same folder, but a separate image."""
+    versions = [manifest.version, *(v.root for v in manifest.other_versions)]
+    return [manifest.model_copy(update={"version": version}) for version in versions]
+
+
+def _image(build: HarnessManifest, tag: str) -> str:
+    version = re.sub(r"[^a-z0-9.]", "-", build.version)
+    return f"{build.image}-{version}:{tag}"
 
 
 def marker(script: str) -> str:
@@ -83,6 +95,7 @@ class Trials:
         # Runs on one machine at once never meet: each has its own images, network and containers.
         name = f"gof-kit-{uuid4().hex[:8]}"
         images = [f"{name}-canned-model", *(f"{manifest.image}:{name}" for manifest in harnesses)]
+        images.extend(_image(b, name) for m in harnesses for b in builds(m))
         tests = [_KIT_SCRIPTS, *HARNESSES.glob("*/tests/scripts")]
         folders = ["scripts", "harness-scripts", *(f"/{f.relative_to(REPO)}" for f in tests)]
         try:
@@ -124,7 +137,7 @@ class Trials:
         )
 
     def image(self, harness: HarnessManifest) -> str:
-        return f"{harness.image}:{self._name}"
+        return _image(harness, self._name)
 
     def start(self, harness: HarnessManifest, *args: str) -> str:
         """Runs the image with these arguments, outside a trial, and returns what it printed."""

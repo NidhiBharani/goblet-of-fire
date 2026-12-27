@@ -81,7 +81,7 @@ importers:
         specifier: ^3.3.0
         version: 3.3.0(bare-buffer@3.7.4)
       yaml:
-        specifier: ^2.9.1
+        specifier: 2.9.1
         version: 2.9.1
       yauzl:
         specifier: ^3.4.0

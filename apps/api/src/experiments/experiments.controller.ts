@@ -1,12 +1,15 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
+  copySchema,
   draftSchema,
   newExperimentSchema,
   startSchema,
+  type Copy,
+  type CopyPreview,
   type Draft,
   type ExperimentAnswer,
   type ExperimentSummary,
@@ -16,6 +19,14 @@ import {
   type Start,
 } from './experiment.schema.js';
 import { Experiments } from './experiments.js';
+import {
+  exploratoryPairSchema,
+  type ExploratoryPair,
+  type ExploratoryResults,
+  type TaskResults,
+  type Results,
+} from './results.schema.js';
+import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
 const experimentInAddress: FindTarget = async (params, database) => {
@@ -71,9 +82,33 @@ export class ExperimentsController {
     @Param('projectId') projectId: string,
     @Param('experimentId') id: string,
     @Body({ schema: draftSchema }) draft: Draft,
+    @CurrentCaller() caller: Caller,
   ): Promise<ExperimentAnswer> {
-    return this.experiments.save(projectId, id, draft);
+    return this.experiments.save(projectId, id, draft, caller.id);
   }
+
+  /** What a copy would hold, for a person to look at before it is made. */
+  @Get(':experimentId/copy-preview')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async previewCopy(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<CopyPreview> {
+    return this.experiments.previewCopy(projectId, id);
+  }
+
+  /** Makes a draft of the caller's own with the plan of an experiment in any state. */
+  @Post(':experimentId/copies')
+  @Needs(['experiment.view', 'experiment.run'], projectInAddress)
+  async copy(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: copySchema }) copy: Copy,
+    @CurrentCaller() caller: Caller,
+  ): Promise<MadeExperiment> {
+    return this.experiments.copy(projectId, id, copy, caller.id);
+  }
+
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
   @Post(':experimentId/start')
   @Needs(['experiment.run', 'experiment.control'], experimentInAddress)
@@ -95,5 +130,43 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<ExperimentTrial[]> {
     return this.experiments.readTrials(projectId, id);
+  }
+
+  @Get(':experimentId/results')
+  @Needs('experiment.view', projectInAddress)
+  async results(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<Results> {
+    return this.experiments.readResults(projectId, id);
+  }
+
+  @Get(':experimentId/results/tasks')
+  @Needs('experiment.view', projectInAddress)
+  async tasks(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<TaskResults> {
+    return this.experiments.taskResults(projectId, id);
+  }
+
+  @Get(':experimentId/results/exploratory')
+  @Needs('experiment.view', projectInAddress)
+  async exploratory(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Query({ schema: exploratoryPairSchema }) pair: ExploratoryPair,
+  ): Promise<ExploratoryResults> {
+    return this.experiments.explore(projectId, id, pair);
+  }
+
+  /** Refused for a draft, as its design can still change. */
+  @Get(':experimentId/statistical-calibration')
+  @Needs('experiment.view', projectInAddress)
+  async statisticalCalibration(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<StatisticalCalibrationAnswer> {
+    return this.experiments.readStatisticalCalibration(projectId, id);
   }
 }

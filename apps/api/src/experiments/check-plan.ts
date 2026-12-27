@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Database } from '../database/database.js';
 import type { Plan } from './plan.js';
+import { eligibleAgents } from './review-plan.js';
 
 /** Throws the reason a plan cannot be saved in a project. What it only lacks is no reason. */
 export async function checkPlan(database: Database, projectId: string, plan: Plan): Promise<void> {
@@ -44,6 +45,21 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
     throw new BadRequestException(
       `${name} is a task of ${agent.name}, which the plan does not cover.`,
     );
+  }
+  const eligible = eligibleAgents(
+    plan,
+    storedTasks.map(({ id, task }) => ({ versionId: id, agent: task.agent })),
+  );
+  for (const { verdictAgentIds = [] } of compared) {
+    const chosen = findAll(verdictAgentIds, agents, 'a chosen agent');
+    refuseTwice(chosen, ({ name }) => name);
+    for (const { id, name } of chosen) {
+      if (!eligible.includes(id)) {
+        throw new BadRequestException(
+          `A verdict for ${name} needs at least 10 main tasks of its own.`,
+        );
+      }
+    }
   }
 }
 

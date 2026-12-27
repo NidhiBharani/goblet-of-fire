@@ -6,7 +6,12 @@ test('the start builds the runner image of every harness folder', () => {
 
   expect(runnerImages(tag).sort()).toEqual(
     manifests()
-      .map(({ image }) => `${image}:${tag}`)
+      .flatMap(({ image, version, other_versions }) => [
+        `${image}:${tag}`,
+        ...[version, ...(other_versions ?? [])].map(
+          (release) => `${image}-${release.replaceAll(/[^a-z0-9.]/g, '-')}:${tag}`,
+        ),
+      ])
       .sort(),
   );
 });

@@ -36,7 +36,44 @@ export function differencesBetween(one: Compared, other: Compared): ConfigPart[]
     model: one.model !== other.model,
   };
   for (const setting of configSettingsSchema.keyof().options) {
-    differs[setting] = one.settings[setting] !== other.settings[setting];
+    differs[setting] =
+      JSON.stringify(one.settings[setting]) !== JSON.stringify(other.settings[setting]);
   }
   return configParts.filter((part) => differs[part]);
 }
+
+export function findingFor(parts: ConfigPart[]) {
+  if (parts.length === 0) return 'matches';
+  return parts.length === 1 ? 'one difference' : 'several differences';
+}
+
+function value(config: Compared, part: ConfigPart) {
+  if (part === 'harness') return config.harness.name;
+  if (part === 'harnessVersion') return config.harness.version;
+  if (part === 'model') return config.model;
+  return config.settings[part];
+}
+
+export interface ForcedSetting {
+  setting: string;
+  reason: string;
+}
+
+/** A setting is forced if one side cannot use the other side's value. */
+export function compareConfigs(one: Compared, other: Compared, forced: ForcedSetting[] = []) {
+  const parts = differencesBetween(one, other);
+  const finding = findingFor(parts);
+  const differences = parts.map((part) => ({
+    part,
+    name: configPartNames[part],
+    from: value(one, part),
+    to: value(other, part),
+    forced: forced.find((item) => item.setting === part)?.reason ?? null,
+  }));
+  return {
+    differences,
+    finding,
+    warning: parts.length > 1 ? 'Several things changed. The cause cannot be isolated.' : null,
+  };
+}
+export type ConfigDifferences = ReturnType<typeof compareConfigs>;

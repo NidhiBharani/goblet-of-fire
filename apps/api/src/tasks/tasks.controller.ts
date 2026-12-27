@@ -12,6 +12,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { readTaskVersions } from './task-versions.js';
 import { z } from 'zod';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -132,6 +133,17 @@ export class TasksController {
         include: { validation: true },
       })) ?? missing()
     );
+  }
+  @Get('task-versions')
+  @Needs('task.view', projectInAddress)
+  async all(@Param('projectId') projectId: string, @Query('taskSetVersionId') set?: string) {
+    const ids = set
+      ? ((isId(set)
+          ? (await this.db.taskSetVersion.findFirst({ where: { id: set, set: { projectId } } }))
+              ?.taskVersionIds
+          : undefined) ?? missing())
+      : undefined;
+    return readTaskVersions(this.db, { task: { projectId }, ...(ids ? { id: { in: ids } } : {}) });
   }
   @Get('tasks')
   @Needs('task.view', projectInAddress)

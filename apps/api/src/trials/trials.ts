@@ -1,6 +1,7 @@
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
 import { z } from 'zod';
+import { trialProfiles } from '../configs/lock-profiles.js';
 import {
   ConflictException,
   HttpStatus,
@@ -83,7 +84,7 @@ export class Trials {
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
     if (reason !== undefined) {
-      throw new ConflictException(`The trial was not started: the task ${reason}`);
+      throw new ConflictException(`The trial was not started: the task ${reason}.`);
     }
     return taskTerms(this.settings.defaultTrialTerms, task.limits);
   }
@@ -103,6 +104,12 @@ export class Trials {
         _max: { index: true },
       });
       const index = (last.index ?? 0) + 1;
+      const profileFor = await trialProfiles(
+        transaction,
+        projectId,
+        [configVersionId],
+        [taskVersionId],
+      );
       return transaction.trial.create({
         data: {
           projectId,
@@ -110,6 +117,7 @@ export class Trials {
           taskVersionId,
           index,
           terms,
+          profileVersionId: profileFor(configVersionId, taskVersionId),
           createdById,
         },
         select: { id: true },
@@ -162,6 +170,7 @@ export class Trials {
       terms: trialTermsSchema.nullable().parse(trial.terms),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
+      profileVersionId: trial.profileVersionId,
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,

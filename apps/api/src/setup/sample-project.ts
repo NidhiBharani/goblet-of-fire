@@ -1,3 +1,4 @@
+import { addStarters } from '../profiles/starters.js';
 import { createConfig } from '../configs/create-config.js';
 import type { ModelEntry, Prisma } from '../generated/prisma/client.js';
 import { createTask } from '../tasks/task-content.js';
@@ -14,7 +15,11 @@ export async function prepareSampleProject(
 ): Promise<{ id: string }> {
   // Nothing makes a config before setup does, so the first one is the sample project's.
   const first = await database.config.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-  if (first) return { id: first.projectId };
+  if (first) {
+    const previous = await database.project.findMany({ where: { profiles: { none: {} } } });
+    for (const project of previous) await addStarters(database, project.id, adminId);
+    return { id: first.projectId };
+  }
   return createProjectToRun(database, 'Sample project', adminId, harnessesFolder);
 }
 
@@ -25,13 +30,14 @@ export async function createProjectToRun(
   adminId: string,
   harnessesFolder: string,
 ): Promise<{ id: string }> {
-  const { name: harness, version, image } = readFirstHarness(harnessesFolder).manifest;
-  const harnessBuild =
-    (await database.harnessBuild.findFirst({ where: { name: harness, version } })) ??
-    (await database.harnessBuild.create({ data: { name: harness, version, image } }));
+  const { name: harness, version } = readFirstHarness(harnessesFolder).manifest;
+  const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
+    where: { name_version: { name: harness, version } },
+  });
   const modelEntry = await modelEntryNamed(database, MODEL);
 
   const project = await database.project.create({ data: { name, createdById: adminId } });
+  await addStarters(database, project.id, adminId);
   const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };
   await createConfig(database, {
     ...bySetup,
@@ -47,8 +53,8 @@ export async function createProjectToRun(
       tokenBudget: 200_000,
     },
   });
-  const agent = await database.agent.create({
-    data: { projectId: project.id, createdById: adminId, name: 'File analyst' },
+  const agent = await database.agent.findFirstOrThrow({
+    where: { projectId: project.id, name: 'File analyst' },
   });
   // The canned model's default script answers it: "The total is 42."
   await createTask(database, {

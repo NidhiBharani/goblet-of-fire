@@ -138,6 +138,7 @@ export const trialSchema = z.object({
   /** The domains it could reach under Limited. Empty under any other policy. */
   allowedDomains: z.array(z.string()),
   config: versionSchema,
+  profileVersionId: z.string().nullable(),
   task: versionSchema,
   /** Of the model calls of every attempt. Those of all but the last attempt are the trial's retries. */
   totals: callTotalsSchema,

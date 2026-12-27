@@ -8,19 +8,19 @@ import regex
 from contracts import (
     CheckResult,
     FileAbsent,
-    FileJsonEquals,
-    OnlyChanged,
-    UnitTests,
-    ScorePart,
-    Weighted,
     FileContentContains,
     FileContentEquals,
     FileExists,
+    FileJsonEquals,
     FinalAnswerContains,
     FinalAnswerEquals,
     FinalAnswerMatches,
     GradeRequest,
     GradeResult,
+    OnlyChanged,
+    ScorePart,
+    UnitTests,
+    Weighted,
 )
 
 type FileContentCheck = FileContentEquals | FileContentContains

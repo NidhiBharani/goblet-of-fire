@@ -1,8 +1,8 @@
 # The plan of an experiment is one document
 
-An experiment's plan has many parts: the baseline, the compared configs, the agents, the tasks with their main flag, the trials per task, the hypothesis, and in later tickets the preset, prices and settings. It is stored as one JSONB document on the experiment, checked by one schema (`planSchema` in `apps/api/src/experiments/plan.ts`) on the way in and on the way out. A draft is saved whole, so it is never half changed. A copy or a repeat of an experiment is a copy of this document.
+An experiment's plan has many parts: the baseline, the compared configs, the agents, the tasks with their main flag, the trials per task, the hypothesis, the presets, the settings, and in later tickets prices. It is stored as one JSONB document on the experiment, checked by one schema (`planSchema` in `apps/api/src/experiments/plan.ts`) on the way in and on the way out. A draft is saved whole, so it is never half changed. A copy or a repeat of an experiment is a copy of this document.
 
-What experiments are searched, filtered or joined on gets a column of its own, for the reason ADR-0009 gives: now the state, the owner and the name, and later the variable, the spend, the verdict, the lock time and the experiment it was copied or repeated from.
+What experiments are searched, filtered or joined on gets a column of its own, for the reason ADR-0009 gives: now the state, the owner, the name and the variable, and later the spend, the verdict, the lock time and the experiment it was copied or repeated from.
 
 ## Considered Options
 
