@@ -12,7 +12,7 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
-import { queryClient } from '../api/query-client';
+import { forgetEverything, queryClient } from '../api/query-client';
 
 const nothing = z.undefined();
 
@@ -36,14 +36,19 @@ export function useSession(): Ref<SessionAnswer | undefined> {
   return useQuery(sessionQuery).data;
 }
 
-/** Whether the person holds a permission everywhere, or in the project. */
+/**
+ * Whether the person holds a permission everywhere, or in the project. One marked Own holds only
+ * for something of theirs, so it takes the owner too.
+ */
 export function holds(
   session: SessionAnswer | undefined,
   permission: Permission,
   projectId?: string,
+  ownerId?: string,
 ): boolean {
   const project = session?.projects.find(({ id }) => id === projectId);
-  return [session?.permissions, project?.permissions].some((held) => held?.[permission] === 'yes');
+  const grants = [session?.permissions, project?.permissions].map((held) => held?.[permission]);
+  return grants.includes('yes') || (grants.includes('own') && ownerId === session?.account.id);
 }
 
 /** The project the open page is about, or the person's first one. */
@@ -58,12 +63,12 @@ export function useProject(): ComputedRef<SessionAnswer['projects'][number] | un
 
 export async function signIn(body: SignIn): Promise<void> {
   await callApi('POST', '/session', { body, answer: nothing });
-  queryClient.clear();
+  forgetEverything();
 }
 
 export async function signOut(): Promise<void> {
   await callApi('DELETE', '/session', { answer: nothing });
-  queryClient.clear();
+  forgetEverything();
 }
 
 export function readPasswordLink(token: string): Promise<PasswordLinkOwner> {
@@ -76,5 +81,5 @@ export function readPasswordLink(token: string): Promise<PasswordLinkOwner> {
 /** Sets the password and signs in. */
 export async function usePasswordLink(body: NewPassword): Promise<void> {
   await callApi('POST', '/password-link/use', { body, answer: nothing });
-  queryClient.clear();
+  forgetEverything();
 }

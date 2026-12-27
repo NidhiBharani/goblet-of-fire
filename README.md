@@ -12,11 +12,12 @@ Under construction. `docs/agents/workflow.md` has the milestones and `docs/prd/`
 - The trial's page follows it as it runs. It shows the result, what each check looked at, expected and found, and the whole trace as a timeline.
 - A trial runs under one of three [network policies](#network-policies): No internet, Limited or Internet.
 - An admin sets the experiment limits under Project settings: the most time, tokens, concurrent trials, container size and outside addresses any experiment may use.
+- An experiment is planned as a draft: a baseline, the configs to compare with it, the hypothesis, the agents and tasks, the main tasks and the trials per task. The Plan tab shows the total of trials, what each config changes from the baseline and what is still missing. Nothing starts one yet.
 - The Setup page says which services are reachable and whether there is a proxy link.
 
 It does not do these yet:
 
-- compare configs: experiments, repeated trials and verdicts (milestone 2);
+- run an experiment and compare its configs: repeated trials and verdicts (milestone 2);
 - run Hermes or OpenCode, find models, or create and edit configs (milestone 3);
 - create tasks, or grade with a judge or unit tests (milestone 4);
 - show versions, reports or failure analysis (milestone 5);
@@ -73,13 +74,15 @@ TypeScript and Python meet only at the contracts generated from one JSON Schema 
 
 `python/` holds only Python and every other source folder only TypeScript. The queue and every database write stay on the TypeScript side. `python/adapter_kit/tests/test_language_split.py` fails when a file is on the wrong side, when code of one side imports or starts code of the other, or when Python reaches the queue or the database.
 
-Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
+Every API route names a permission from `docs/prd/permissions.md` with `@Needs`; without one it refuses everyone. It can name several, which a route then needs all of. A new route also needs its row in `apps/api/test/access.test.ts`, which calls every route as each role.
 
-Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names. `.env.example` describes both.
+Two settings are for tests only and off by default. `TEST_ACCOUNTS_PASSWORD` makes accounts for an Engineer and for someone with no role. `TEST_TASKS=1` adds tasks, under an agent of their own, that make a trial end in each way it can, each through the canned-model script its question names, and a second config. `.env.example` describes both.
 
 Starting a trial puts a job, `{ trialId }`, on the BullMQ queue `trials`. A job can name a trial that no longer exists, when Redis was away as it was started; the orchestrator passes over it. Every change of a trial's state is published on the Redis channel `trial-changes` as `{ trialId, state }`, and each time its trace grows, `{ trialId }` on `trace-changes`.
 
 `GET /api/projects/:projectId/trials/:trialId/progress` is a stream of server-sent events for a screen that shows the trial. The first message says where the trial is, and each later one that this has changed: its state, its result, its last attempt and how many trace events that has. The screen then reads the trial itself again. Redis only says when to look; what is sent comes from PostgreSQL, which is also looked at every 5 seconds. When nothing has changed an event of the type `unchanged` is sent, so a silent stream is a broken one. The stream ends with the trial's result. `apps/web/src/api/use-changes.ts` follows it and connects again when it is lost.
+
+An experiment is saved whole, with `PUT /api/projects/:projectId/experiments/:experimentId`: its name and its plan, which is one document (ADR-0013). `apps/api/src/experiments/review-plan.ts` works out the total of trials, the differences and the readiness checks, for the API's answer and for a plan that is not saved yet. `apps/api/src/configs/config-difference.ts` is the one place that says what differs between two config versions.
 
 `@goblet/contracts` has an `is` and a `parse` function for each contract and for each of its parts, such as `isStartingFile`, so no part is ever written again by hand.
 
@@ -88,6 +91,8 @@ To change a contract, edit `packages/contracts/schema/contracts.schema.json`, ad
 The grading service takes a `GradeRequest` at `POST /grade` and answers with a `GradeResult`. A check that could not run, such as one with a bad pattern, has the outcome `could_not_run`, and the task is then not passed: the trial ends Failed: awaiting diagnosis (ADR-0011). A malformed request gets status 422 with each field at fault.
 
 It also compares a config with the baseline: `POST /compare` takes a `ComparisonRequest`, the trial results of both on the same tasks, and answers with a `ComparisonResult`: the verdict on the main tasks with its interval and p-value, the change on each task, the other tasks as one line, and the tasks left out. The method is the Verdict method in `docs/prd/rules.md`, steps 3 to 8. The same request with the same seed gives the same result. The other rules that stop a verdict, such as fewer than 10 main tasks, are not applied yet. Nothing calls it yet.
+
+And it plans the size of an experiment: `POST /sample-size` takes a `SampleSizeRequest`, the plan's main tasks, trials, configs and comparisons with the two pass rates to tell apart, and answers with a `SampleSizeResult`. `simulated` is the answer: the fewest main tasks with which 80% of 1,500 simulated runs find the gap, by the same permutation test at the strictest step of the Holm method, and never fewer than the 10 a verdict needs. It tries up to 2,000 tasks. When the plan has too few, it names the smallest gap they could detect; from a baseline near 100% that can be a fall, because a rise has no room. In each simulated run a task's pass rates vary around the two asked for, as far as pass rates between 0% and 100% can. `approximation` holds the formulas of `docs/prd/run-size.md`, whose answer is somewhat different: they let pass rates pass 100%. Another seed moves the tasks required by a few percent. An answer takes about two seconds. Nothing calls it yet.
 
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
@@ -120,6 +125,8 @@ An attempt's result is the first of these that fits:
 
 A result that is not scored adds a new attempt to the same trial, up to as many times as its terms allow: three by default.
 
+Each model call in a trace also has a row of its own, `ModelCall`, for sums and filters; the trace event is the evidence (ADR-0012). A trial in the API has `totals`, its model calls, tokens and cost over every attempt, and each attempt has its own. The calls of all but the last attempt are the trial's retries. A figure is null, and the page says Unknown, when a call did not report it. A call refused over a budget never reached the model, so it counts as a call that used nothing.
+
 Once the container is removed, the orchestrator sends the checks, the final answer and the files of a trial that finished or reached a limit to the grading service. The files are the whole workspace as the agent left it, unchanged starting files included. A trial that reached a limit stays failed whatever its checks say. No other ending is graded.
 
 The platform never says why a trial failed when it cannot know (ADR-0011). When a check could not run, the trial ends Failed: awaiting diagnosis, with the grader's own error as the reason. While the grading service gives no grade, the trial stays Completed or Timed out with its output kept and no result, and only the grading is tried again: as many times as the trial's terms allow retries, after 5 seconds and then twice as long each time, up to a minute. After the last try the trial ends Failed: awaiting diagnosis too, with that error as the reason and no check results. One that reached a limit keeps that result, and its reason also says that it was not graded.
@@ -131,7 +138,7 @@ docker ps --all --quiet --filter label=goblet.platform=goblet-of-fire | xargs do
 docker network ls --quiet --filter label=goblet.platform=goblet-of-fire | xargs docker network rm
 ```
 
-`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone, with the tests of network policies: `pnpm --filter @goblet/api exec vitest run --project trials`.
+`apps/api/test/orchestrator.test.ts` starts the whole platform from the Compose file and runs real trials. To run it alone, with the tests of network policies and of model calls: `pnpm --filter @goblet/api exec vitest run --project trials`.
 
 ### Network policies
 
@@ -209,6 +216,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | pnpm         |      | 11.0.4    |                                                |
 | Vue Router   |      | 5.7.7     |                                                |
 | TanStack Query |    | 5.108.10  |                                                |
+| Pinia        |      | 4.1.1     | Holds an unsaved plan. Server data stays in TanStack Query |
 | BullMQ       |      | 6.9.1     | 6.9.2 is out, but too new for pnpm's release-age rule |
 | ioredis      |      | 6.2.0     |                                                |
 | tar-stream   |      | 3.3.0     | Docker takes and gives files as tar archives   |
@@ -222,7 +230,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | FastAPI      |      | 0.168.5   |                                                |
 | Pi           |      | 1.11.0    | `@earendil-works/pi-coding-agent`, from its manifest. 1.12.0 was one day old |
 | Pydantic     |      | 2.14.4    |                                                |
-| NumPy        |      | 2.5.5     | The resamples and the permutation test of a comparison |
+| NumPy        |      | 2.5.5     | The resamples and the permutation test of a comparison, and the planner's simulated runs |
 | regex        |      | 2026.12.10 | Runs a check's pattern: unlike `re`, it can stop one that takes too long |
 | Ajv          |      | 8.20.0    |                                                |
 | json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |
@@ -234,5 +242,3 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | Caddy        |      | 2.11.9    |                                                |
 | Mailpit      |      | 1.35.1    |                                                |
 | socket-proxy |      | 1.14.0    | `wollomatic/socket-proxy`, pinned by digest    |
-
-Pinia is in the agreed stack and arrives with the first ticket that uses it.

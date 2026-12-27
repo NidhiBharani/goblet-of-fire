@@ -243,6 +243,7 @@ describe('with the default limits', () => {
       reason: first?.reason,
       output: null,
       networkUse: null,
+      totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
       trace: [],
     });
     expect(trial).toMatchObject({ id, state: 'graded', result: 'passed' });

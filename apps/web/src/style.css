@@ -84,7 +84,8 @@ p {
 
 button,
 input,
-select {
+select,
+textarea {
   color: inherit;
   font: inherit;
 }
@@ -134,13 +135,37 @@ select {
   color: var(--muted);
 }
 
-.field input {
-  width: 100%;
+.field input,
+.input {
   min-height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: 6px;
   background: var(--surface);
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+}
+
+.field textarea {
+  display: block;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  resize: vertical;
+}
+
+/* What cannot be changed here, such as another person's draft, still has to be read. */
+.input:disabled,
+.field input:disabled,
+.field textarea:disabled,
+select:disabled {
+  color: var(--text);
+  background: var(--quiet);
+  opacity: 1;
 }
 
 .field input:read-only {
@@ -264,6 +289,7 @@ select {
 @media (max-width: 860px) {
   .button,
   .field input,
+  .input,
   select {
     min-height: 44px;
   }

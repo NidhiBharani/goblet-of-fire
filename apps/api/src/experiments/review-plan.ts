@@ -1,0 +1,118 @@
+import { z } from 'zod';
+import { configParts, differencesBetween } from '../configs/config-difference.js';
+import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import type { Plan } from './plan.js';
+
+/** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
+const MAIN_TASKS_FOR_A_VERDICT = 10;
+
+const comparisonSchema = z.object({
+  configVersionId: z.string(),
+  /** Only one difference lets a result be put down to its cause. */
+  finding: z.enum(['matches', 'one difference', 'several differences']),
+  /** What the config changes from the baseline. */
+  differences: z.array(z.enum(configParts)),
+});
+export type PlannedComparison = z.infer<typeof comparisonSchema>;
+
+const readinessSchema = z.object({
+  /** Only what is missing keeps an experiment from starting. */
+  state: z.enum(['ready', 'missing', 'warning']),
+  text: z.string(),
+});
+export type ReadinessItem = z.infer<typeof readinessSchema>;
+
+export const planReviewSchema = z.object({
+  /** The baseline and the compared configs. */
+  configCount: z.number(),
+  mainTaskCount: z.number(),
+  otherTaskCount: z.number(),
+  /** Tasks x configs x trials, with main and other tasks each at their own number of trials. */
+  trialCount: z.number(),
+  /** In the order of the plan. Empty without a baseline. */
+  comparisons: z.array(comparisonSchema),
+  readiness: z.array(readinessSchema),
+  ready: z.boolean(),
+});
+export type PlanReview = z.infer<typeof planReviewSchema>;
+
+/** What a plan's ids stand for. It may hold more than the plan names. */
+export interface PlanParts {
+  configVersions: ConfigVersionAnswer[];
+  agents: { id: string; name: string }[];
+  tasks: { versionId: string; agent: { id: string } }[];
+}
+
+/**
+ * Works out what a plan comes to: its size, what each config changes and what it still lacks. The
+ * API and the plan's page both use it, so an unsaved plan reads as it will once it is saved.
+ */
+export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
+  const configCount = plan.compared.length + (plan.baselineId === null ? 0 : 1);
+  const mainTaskCount = plan.tasks.filter(({ main }) => main).length;
+  const otherTaskCount = plan.tasks.length - mainTaskCount;
+  const { main, other } = plan.trialsPerTask;
+  const readiness = checkReadiness(plan, parts, mainTaskCount);
+  return {
+    configCount,
+    mainTaskCount,
+    otherTaskCount,
+    trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
+    comparisons: comparePlanned(plan, parts.configVersions),
+    readiness,
+    ready: readiness.every(({ state }) => state !== 'missing'),
+  };
+}
+
+function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedComparison[] {
+  const byId = new Map(versions.map((version) => [version.versionId, version]));
+  const baseline = byId.get(plan.baselineId ?? '');
+  if (!baseline) return [];
+  return plan.compared.flatMap(({ configVersionId }) => {
+    const version = byId.get(configVersionId);
+    if (!version) return [];
+    const differences = differencesBetween(baseline, version);
+    const finding =
+      differences.length === 0
+        ? 'matches'
+        : differences.length === 1
+          ? 'one difference'
+          : 'several differences';
+    return [{ configVersionId, finding, differences }];
+  });
+}
+
+function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): ReadinessItem[] {
+  const item = (met: boolean, ready: string, missing: string): ReadinessItem =>
+    met ? { state: 'ready', text: ready } : { state: 'missing', text: missing };
+  const planned = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
+  const withTasks = new Set(
+    parts.tasks.filter(({ versionId }) => planned.has(versionId)).map(({ agent }) => agent.id),
+  );
+  const withoutTasks = parts.agents.filter(
+    ({ id }) => plan.agentIds.includes(id) && !withTasks.has(id),
+  );
+  return [
+    item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),
+    item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
+    item(
+      plan.compared.length > 0,
+      'Compared configs chosen',
+      'No config to compare with the baseline',
+    ),
+    item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
+    // Each config runs the tasks of every chosen agent, so one with none is not covered.
+    ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
+    checkMainTasks(mainTaskCount),
+  ];
+}
+
+function checkMainTasks(count: number): ReadinessItem {
+  if (count === 0) return { state: 'missing', text: 'No main task' };
+  const counted = `${String(count)} main ${count === 1 ? 'task' : 'tasks'}`;
+  if (count >= MAIN_TASKS_FOR_A_VERDICT) return { state: 'ready', text: counted };
+  return {
+    state: 'warning',
+    text: `${counted}. There will be no verdict with fewer than ${String(MAIN_TASKS_FOR_A_VERDICT)}`,
+  };
+}

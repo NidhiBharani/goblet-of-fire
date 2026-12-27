@@ -83,6 +83,8 @@ test('each case a later test needs is an ordinary task whose question picks its 
     'Context limit': 'context_limit',
     'Provider outage': '"unreachable"',
     'Rate limit': '"rate_limited_for_seconds": 20',
+    'Priced calls': '"cost_usd": 0.2',
+    'Missing price': '"cost_usd": 0.1',
     'Long wait': 'sleep 3600',
     'Short wait': 'sleep 20',
     'Full memory': '/dev/zero | tail',
@@ -150,4 +152,15 @@ test('the probes carry the list they read', () => {
     // The one address a trial always reaches: the gateway's chat interface.
     expect(addresses?.content.split('\n')).toContain('gateway 3000');
   }
+});
+
+test('a second config, that differs from the seeded one only in its step budget, is made once', async () => {
+  const { body } = await admin.call('GET', `${project}/config-versions`);
+  const settings = { stepBudget: 30, tokenBudget: 200_000 };
+
+  expect(body).toHaveLength(2);
+  expect(body).toMatchObject([
+    { name: 'House config', settings },
+    { name: 'Fewer steps', settings: { ...settings, stepBudget: 20 } },
+  ]);
 });
