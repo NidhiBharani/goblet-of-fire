@@ -79,7 +79,11 @@ export async function reviewWithAi(db: Database, calls: PlatformCalls, url: stri
       for (const f of findings)
         record.findings.push({ ...f, id: randomUUID(), source: 'ai', decision: null });
       if (r.mode === 'ai_only') await finish(tx, url, r, record);
-      else r.state = 'open';
+      else if (r.reviewerId) r.state = 'open';
+      else {
+        r.state = 'declined';
+        record.declineReason = 'The reviewer’s account was deactivated.';
+      }
     }
     await persist(tx, r, record);
   });

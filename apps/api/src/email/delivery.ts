@@ -68,7 +68,14 @@ export class DeliveryWorker implements OnModuleInit, OnModuleDestroy {
       else await transport.sendMail({ from, to, subject, text });
       return { success: true };
     } catch (error) {
-      let reason = error instanceof Error ? error.message : 'Could not reach the mail server.';
+      let reason = error instanceof Error ? error.message.trim() : '';
+      if (!reason && error instanceof AggregateError)
+        reason = error.errors
+          .filter((e: unknown): e is Error => e instanceof Error)
+          .map((e: Error) => e.message)
+          .join(' ')
+          .trim();
+      if (!reason) reason = 'Could not reach the mail server.';
       if (password) {
         for (const secret of [
           password,
