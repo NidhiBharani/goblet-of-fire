@@ -15,7 +15,7 @@ const props = defineProps<{ review: ReviewDetail; base: string; pending: boolean
 const emit = defineEmits<{ edit: [edit: Edit] }>();
 const submitted = ref('');
 const changes = computed(() => requested(props.review));
-const edits = ref<Record<string, string>>({});
+const edits = ref<Record<string, string | undefined>>({});
 const draft = ref<TaskDraftAnswer>();
 const matching = computed(() => draft.value?.basedOnVersionId === props.review.versionId);
 const different = computed(() => !!draft.value && !matching.value);
@@ -92,7 +92,7 @@ async function apply(path: string) {
       answer: privateDraftSchema,
     },
   );
-  delete edits.value[path];
+  edits.value[path] = undefined;
 }
 async function saveEdits() {
   for (const change of dirty.value) await apply(change.path);
