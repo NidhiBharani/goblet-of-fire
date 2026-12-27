@@ -8,3 +8,5 @@ Where an entry names a block, it includes all the assertions in that block, incl
 | `e2e/clean-clone/first-start.spec.ts` · sign-in page and default account, tasks and canned model | Both tests unchanged, including the password form and refused Engineer sign-in. |
 | Same file · default network policy, no proxy link, canned model switched on | Same three tests, with the password link and session prepared by API. The two trials still run through the browser. |
 | Same file · the trials left nothing behind | Same poll with an API-launched trial of Total a messy sales file if run alone. |
+
+The default-network check targets the Outside addresses textbox because the page also has a group with that name. The unset proxy check verifies both Not set values on the LiteLLM proxy card and the Action needed state and reason on the checklist row.
