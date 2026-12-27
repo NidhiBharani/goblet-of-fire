@@ -4,9 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'clean-clone',
   globalSetup: './clean-clone.ts',
-  // The tests are the steps of one first visit, in their order.
   workers: 1,
-  maxFailures: 1,
   forbidOnly: Boolean(process.env['CI']),
   reporter: process.env['GOF_TIMES'] ? [['list'], ['./timings.ts']] : 'list',
   // Several of these run on one machine at once, so a page may be slow to change.

@@ -21,8 +21,10 @@ export async function cleanupProbe(
   email: string,
   password: string,
   task: string,
+  prepare?: () => Promise<void>,
 ) {
   if (query('SELECT "id" FROM "Attempt" LIMIT 1').length) return leftBehind;
+  await prepare?.();
   const url = publishedAddress() + '/api';
   const call = async (path: string, data?: object): Promise<unknown> => {
     const response = data
