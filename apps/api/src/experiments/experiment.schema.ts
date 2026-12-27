@@ -17,13 +17,16 @@ export const experimentStateNames: Record<ExperimentState, string> = {
 /** The largest whole number the database holds. */
 export const LARGEST_SEED = 2 ** 31 - 1;
 
-const nameSchema = typedText.pipe(z.string().min(1, 'Give the experiment a name').max(120));
+export const LONGEST_NAME = 120;
+const nameSchema = typedText.pipe(
+  z.string().min(1, 'Give the experiment a name').max(LONGEST_NAME),
+);
 
 /** What `POST /api/projects/:projectId/experiments` takes. */
 export const newExperimentSchema = z.strictObject({ name: nameSchema });
 export type NewExperiment = z.infer<typeof newExperimentSchema>;
 
-/** What `POST /api/projects/:projectId/experiments` answers. */
+/** What making an experiment, from nothing or as a copy, answers. */
 export const madeExperimentSchema = z.object({ id: z.string() });
 export type MadeExperiment = z.infer<typeof madeExperimentSchema>;
 
@@ -78,6 +81,8 @@ export const experimentSchema = experimentSummarySchema.extend({
   review: planReviewSchema,
   /** Null in a draft. */
   lock: lockSchema.nullable(),
+  /** The experiment whose plan it started from, or null. */
+  copiedFrom: z.object({ id: z.string(), name: z.string() }).nullable(),
 });
 export type ExperimentAnswer = z.infer<typeof experimentSchema>;
 
