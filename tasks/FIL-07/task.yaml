@@ -16,7 +16,7 @@ reasoning: Only Pine and Birch remain after applying the previous exclusion. The
 checks:
   - type: final_answer_equals
     name: Requested reply
-    expected: "367"
+    expected: '367'
 criteria: []
 pass_mark: 80
 scoring:

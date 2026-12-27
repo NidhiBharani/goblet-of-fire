@@ -47,7 +47,19 @@ type Row = Prisma.TaskGetPayload<{ include: typeof include }>;
 function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boolean): TaskSummary {
   const c = v && readContent(v);
   const checkTypes = c?.checks.map((x) => x.type) ?? [];
+  const status = v?.state?.state;
+  const shipped = v?.source === 'shipped' && (status === 'accepted' || status === 'not_reviewed');
   return taskListSchema.element.parse({
+    ...(shipped
+      ? {
+          review: {
+            state: status,
+            mode: t.reviewMode,
+            label: 'came with the platform',
+            dismissed: [],
+          },
+        }
+      : {}),
     taskId: t.id,
     key: t.key,
     name: t.name,
