@@ -3,7 +3,7 @@ import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { beforeAll, afterAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { makeDraft } from './experiment-drafts.js';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { WholePlatform } from './whole-platform.js';
 import type { Visitor } from './platform.js';
 let platform: WholePlatform, admin: Visitor, base: string, agentId: string;
@@ -98,8 +98,20 @@ test('project defaults, mode changes and lock-time policy stay visible after a p
   for (const mode of ['record', 'warn']) {
     const path = await makeDraft(admin, platform.project, { main: ['POLICY', 'Order total'] });
     await policy('block');
+    expect((await readExperiment(admin, path)).savedChecks).toEqual([
+      { state: 'missing', text: 'Task review not finished for POLICY.' },
+    ]);
     expect((await admin.call('POST', path + '/start', {})).status).toBe(409);
     await policy(mode);
+    expect((await readExperiment(admin, path)).savedChecks).toEqual([
+      {
+        state: 'warning',
+        text:
+          mode === 'warn'
+            ? 'Task review not finished for POLICY.'
+            : '1 task set to no review, 1 not finished',
+      },
+    ]);
     expect((await admin.call('POST', path + '/start', {})).status).toBe(202);
     await policy('block');
     const result = await wait(path + '/results', 'worked out');

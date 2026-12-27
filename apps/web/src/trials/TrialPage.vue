@@ -25,6 +25,8 @@ import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
 import CallTotals from './CallTotals.vue';
 import CheckResults from './CheckResults.vue';
+import ComparePassing from './ComparePassing.vue';
+import TaskTrials from './TaskTrials.vue';
 import { measureTime, showCost, showCount, showDuration } from './trace-figures';
 import TrialTermsCard from './TrialTermsCard.vue';
 import TrialFiles from './TrialFiles.vue';
@@ -79,7 +81,7 @@ const hasFileContents = computed(
 const failed = computed(() => trial.value?.result?.startsWith('failed_'));
 const trace = computed(() => (shown.value?.trace ?? []).map((event) => parseTraceEvent(event)));
 const figures = computed(() => {
-  if (!shown.value) return '';
+  if (!shown.value || !trace.value.length) return '';
   const { ownMs, waitMs } = measureTime(trace.value);
   const { inputTokens, outputTokens, costUsd } = shown.value.totals;
   return [
@@ -90,6 +92,17 @@ const figures = computed(() => {
     ...(costUsd === null ? [] : [showCost(costUsd)]),
     ...(waitMs === 0 ? [] : [`and ${showDuration(waitMs)} waiting on a rate limit`]),
   ].join(', ');
+});
+/** What the trial ran with, and what the shown attempt took. */
+const context = computed(() => {
+  if (!trial.value) return '';
+  const { config, settings, memoryUnavailable, attempts } = trial.value;
+  const attempt = attempts.length > 1 ? `Attempt ${String(shown.value?.number)}: ` : '';
+  return [
+    `${config.name}, memory ${plainWords(settings.memoryMode)}.`,
+    ...(memoryUnavailable ? [memoryUnavailable] : []),
+    ...(figures.value ? [`${attempt}${figures.value}.`] : []),
+  ].join(' ');
 });
 </script>
 
@@ -103,9 +116,18 @@ const figures = computed(() => {
   <LoadingState v-else-if="!trial" />
   <template v-if="trial">
     <PageHead :title="`Trial ${trial.index}`">
-      <template #actions
-        ><ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" /></template
-      ><template #breadcrumb>
+      <template #actions>
+        <div class="page-actions">
+          <ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" />
+          <ComparePassing
+            v-if="failed && trial.run && !selection && !trial.demo"
+            :project-id
+            :trial
+            :experiment-id="trial.run.experiment.id"
+          />
+        </div>
+      </template>
+      <template #breadcrumb>
         <template v-if="trial.run"
           ><RouterLink :to="`/projects/${projectId}/experiments`">Experiments</RouterLink> /
           <RouterLink
@@ -127,14 +149,7 @@ const figures = computed(() => {
       <template #state
         ><span role="status"><ResultBadge :result="trial.result" :state="trial.state" /></span
       ></template>
-      <span class="muted">
-        {{ trial.config.name }}, memory {{ plainWords(trial.settings.memoryMode) }}.
-        <template v-if="trial.memoryUnavailable">{{ trial.memoryUnavailable }} </template>
-        <template v-if="trace.length > 0"
-          ><template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
-          >{{ figures }}.</template
-        >
-      </span>
+      <span class="muted">{{ context }}</span>
     </PageHead>
     <AppNote v-if="selection">
       {{ route.query.scoring === 'recorded' ? 'Recorded result' : 'Trial result' }}, score version
@@ -196,6 +211,7 @@ const figures = computed(() => {
           :project-id="projectId"
           @saved="readAgain"
         />
+        <TaskTrials v-if="trial.run" :project-id :trial :experiment-id="trial.run.experiment.id" />
       </div>
       <div class="column course">
         <AttemptList
@@ -220,8 +236,8 @@ const figures = computed(() => {
         <AppCard v-else-if="changedFiles" title="Changed files">
           <p v-if="!changedFiles.length" class="muted">No changes</p>
           <p v-for="{ path, removed } in changedFiles" :key="path" class="path">
-            <span class="mono">{{ path }}</span>
-            <span v-if="removed" class="muted"> removed</span>
+            <span class="mono">{{ path }}</span>{{ ' '
+            }}<span v-if="removed" class="muted">removed</span>
           </p>
         </AppCard>
         <CallTotals :trial="trial" />

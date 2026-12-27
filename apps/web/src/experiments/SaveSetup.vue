@@ -7,7 +7,7 @@ import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
 
-/** Keeps the saved plan under a name, to start later experiments from. */
+/** Keeps the saved plan under a name, to start later experiments from. The slot is a button beside. */
 const props = defineProps<{ projectId: string; experimentId: string; disabled: boolean }>();
 const name = ref('');
 const { busy, failure, notice, run } = useAction();
@@ -36,6 +36,7 @@ function save() {
         </template>
         <template #action>
           <button class="button" :disabled="disabled || busy || !name">Save setup</button>
+          <slot />
         </template>
       </FormField>
     </form>

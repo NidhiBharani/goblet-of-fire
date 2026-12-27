@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SpendingCap } from '@goblet/api/plan';
-import { sayCap, sayUsd } from '@goblet/api/plan-settings';
+import { sayUsd } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
 import ShareBar from '../ui/charts/ShareBar.vue';
 import { sayTokens } from './estimate-words';
@@ -12,6 +12,12 @@ const props = defineProps<{
   tokens: number | null;
   share: number | null;
 }>();
+/** As in "$15.00 cap" and "2,000,000 token cap". */
+const capWords = computed(() => {
+  if (!props.cap) return '';
+  const { unit, amount } = props.cap;
+  return unit === 'usd' ? `${sayUsd(amount)} cap` : `${amount.toLocaleString('en')} token cap`;
+});
 const figures = computed(() => {
   const cost = props.costUsd === null ? 'Cost unknown' : sayUsd(props.costUsd);
   const tokens = props.tokens === null ? 'Tokens unknown' : sayTokens(props.tokens);
@@ -23,12 +29,10 @@ const figures = computed(() => {
 
 <template>
   <div class="usage">
-    <div class="split">
+    <div class="split first">
       <span
         ><b>{{ figures.first }}</b
-        ><span class="muted">{{
-          cap ? ` of ${sayCap(cap)} cap` : ' · No spending cap'
-        }}</span></span
+        ><span class="muted">{{ cap ? ` of ${capWords}` : ' · No spending cap' }}</span></span
       >
       <span v-if="cap" class="muted">{{
         share === null
@@ -59,6 +63,15 @@ const figures = computed(() => {
 .split {
   align-items: baseline;
   gap: 2px 12px;
+}
+
+/* The share stands opposite the amount, however long that is. */
+.first {
+  flex-wrap: nowrap;
+}
+
+.first > :last-child:not(:first-child) {
+  flex: none;
 }
 
 b {

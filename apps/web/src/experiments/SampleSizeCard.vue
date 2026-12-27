@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Plan } from '@goblet/api/plan';
+import { plannedComparisons, type Plan } from '@goblet/api/plan';
 import type { PlannedSize } from '@goblet/api/sample-size';
 import { computed, ref, useId } from 'vue';
 import AppCard from '../ui/AppCard.vue';
@@ -50,7 +50,7 @@ const size = computed<PlannedSize | undefined>(() => {
     expectedPassRate: expected.value / 100,
     trials: trials.value,
     mainTasks: props.mainTaskCount,
-    comparedConfigs: plan.value.compared.length,
+    comparedConfigs: plannedComparisons(plan.value),
   };
 });
 const { answer, failure, askAgain } = useSampleSize(
@@ -90,7 +90,7 @@ const outdated = computed(() => {
   return (
     chosenTrials !== plan.value.trialsPerTask.main ||
     tasks !== props.mainTaskCount ||
-    comparisons !== Math.max(plan.value.compared.length, 1)
+    comparisons !== Math.max(plannedComparisons(plan.value), 1)
   );
 });
 </script>
