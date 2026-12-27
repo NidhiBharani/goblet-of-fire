@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Page } from '@goblet/api/email';
+import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import { ref } from 'vue';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
@@ -14,8 +15,10 @@ const props = defineProps<{
   type: Page['type'];
   id: string;
   rescore?: boolean;
+  version?: number;
 }>();
 const session = useSession();
+const { choice } = useAwaitingDiagnosis();
 const recipients = z.array(z.object({ id: z.guid(), name: z.string(), email: z.string() }));
 const people = ref<z.infer<typeof recipients>>([]);
 const toAccountId = ref(''),
@@ -45,6 +48,7 @@ function send() {
       id: props.id,
       toAccountId: toAccountId.value,
       message: message.value,
+      ...(props.version ? { version: props.version, 'awaiting-diagnosis': choice.value } : {}),
     };
     const result = await callApi('POST', base() + '/shares', {
       body,
