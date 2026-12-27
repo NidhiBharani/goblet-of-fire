@@ -186,7 +186,7 @@ test('an admin replaces and cancels invitations and cannot remove the last admin
   await expect(page.getByRole('dialog', { name: 'Invitation queued' })).toBeVisible();
   const replacement = new URL(await issued.inputValue()).pathname;
   await button(page, 'Copy link').click();
-  await expect(page.getByRole('status')).toContainText(/copied|manually/);
+  await expect(page.getByRole('status')).toContainText(/copied|manually/i);
   await button(page, 'Close').click();
   await entry.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('status')).toContainText('Invitation cancelled');

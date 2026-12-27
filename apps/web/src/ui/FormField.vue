@@ -1,17 +1,27 @@
 <script setup lang="ts">
-import { CircleX } from '@lucide/vue';
-import { computed, useId } from 'vue';
+import { CircleX, LockKeyhole } from '@lucide/vue';
+import { computed, useId, useSlots } from 'vue';
 
 /**
  * A label above one control, with a hint and what is wrong below it. Bind the slot's `field` to the
- * control: `<input v-bind="field" v-model="name" />`.
+ * control: `<input v-bind="field" v-model="name" />`. `locked` is why the control cannot be used; it
+ * takes the place of the hint, and the control in the slot is disabled.
  */
-const props = defineProps<{ label: string; hint?: string; error?: string | undefined }>();
+const props = defineProps<{
+  label: string;
+  hint?: string | undefined;
+  error?: string | undefined;
+  locked?: string | undefined;
+}>();
 const id = useId();
+const slots = useSlots();
 const field = computed(() => ({
   id,
   'aria-invalid': props.error ? ('true' as const) : undefined,
-  'aria-describedby': props.error ? id + '-error' : props.hint ? id + '-hint' : undefined,
+  'aria-describedby':
+    [props.error && id + '-error', (props.hint || props.locked || slots['hint']) && id + '-hint']
+      .filter(Boolean)
+      .join(' ') || undefined,
 }));
 </script>
 
@@ -22,17 +32,24 @@ const field = computed(() => ({
     <p v-if="error" :id="id + '-error'" class="error">
       <CircleX :size="13" aria-hidden="true" /> <span>{{ error }}</span>
     </p>
-    <p v-if="hint || $slots.hint" :id="id + '-hint'" class="muted">
+    <p v-if="locked" :id="id + '-hint'" class="muted locked">
+      <LockKeyhole :size="13" aria-hidden="true" /> <span>{{ locked }}</span>
+    </p>
+    <p v-else-if="hint || $slots.hint" :id="id + '-hint'" class="muted">
       <slot name="hint">{{ hint }}</slot>
     </p>
   </div>
 </template>
 
 <style scoped>
-.error {
+.error,
+.locked {
   display: flex;
   align-items: flex-start;
   gap: 6px;
+}
+
+.error {
   margin-top: 4px;
   color: var(--bad);
 }

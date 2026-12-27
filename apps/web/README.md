@@ -20,7 +20,8 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
 | `DataTable` | A table that scrolls inside its card. Figures get `class="number"` on both the heading and the cell. |
-| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>` |
+| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. |
+| `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
 | `CheckField` | A checkbox with its label and a line about it. `v-model` takes a yes or no, or a list with `value`. |
 | `ChoiceButtons` | One of a few short choices, all in view. |
@@ -28,6 +29,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ListDetail` | Choose one of many things and show it below. |
 | `FilterPills` | Filter by named choices with counts. |
 | `LockedOption` | A control that cannot be used, and why. |
+| `LockedChoices` | The choices a select has disabled, each with its reason. An option never holds its reason: it is cut off there. |
 | `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over. |
 | `AppNote` | Something to know here, with `actions`. Tones as `StateBadge`. `announce` if it appeared because of what the person did. |
 | `ErrorNote` | A failure with its reason, announced. |
@@ -39,7 +41,10 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `ConfigName` | A config of an experiment with its chart colour. Place 0 is the baseline. |
 | `ValueChange` | An old value and the new one. |
 | `CodeBlock` | Code, a command or a file as it is. |
+| `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. Not decoration: only figures the page's decision needs. |
+
+A stored value such as `own_and_profile` is shown through `words.ts`: `inWords` for a value on its own, `plainWords` inside a sentence.
 
 ## Charts in `src/ui/charts/`
 

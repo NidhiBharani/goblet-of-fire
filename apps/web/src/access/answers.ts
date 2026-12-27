@@ -17,7 +17,7 @@ export const roleHints = {
   decision_maker: 'Can read reports, chat with configs and record decisions',
 };
 /** Several names in one sentence. */
-export const inWords = (words: string[]) =>
+export const listed = (words: string[]) =>
   new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(words);
 export const signup = policyFields.pick({ mode: true, passwordMinLength: true });
 export const contacts = z.array(z.object({ name: z.string(), email: z.string().optional() }));

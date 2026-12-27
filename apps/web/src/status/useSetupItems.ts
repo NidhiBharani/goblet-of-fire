@@ -1,7 +1,7 @@
 import { adapterListSchema } from '@goblet/api/adapters';
 import { assignmentsSchema } from '@goblet/api/models';
 import { computed, type ComputedRef } from 'vue';
-import { inWords, people } from '../access/answers';
+import { listed, people } from '../access/answers';
 import { useAnswer } from '../api/use-answer';
 import { mailServer } from './answers';
 
@@ -28,7 +28,7 @@ export function useSetupItems(): ComputedRef<SetupItem[]> {
         (job) => chosen[job]?.state !== 'approved',
       );
       return open.length
-        ? { needed: `No approved model for the ${inWords(open.map((job) => jobs[job]))}` }
+        ? { needed: `No approved model for the ${listed(open.map((job) => jobs[job]))}` }
         : { ready: 'Judge, AI reviewer and default model approved' };
     }),
     item('Harness adapters', adapters, (list) => {
@@ -44,9 +44,9 @@ export function useSetupItems(): ComputedRef<SetupItem[]> {
       const failed = installed.filter(({ passed }) => !passed);
       if (!installed.length) return { needed: 'No harness build is installed' };
       if (failed.length)
-        return { needed: `Test kit not passed: ${inWords(failed.map(({ name }) => name))}` };
+        return { needed: `Test kit not passed: ${listed(failed.map(({ name }) => name))}` };
       return {
-        ready: `Test kit passed: ${inWords([...new Set(installed.map(({ label }) => label))])}`,
+        ready: `Test kit passed: ${listed([...new Set(installed.map(({ label }) => label))])}`,
       };
     }),
     item('Email', mail, ({ testInbox, host }) =>

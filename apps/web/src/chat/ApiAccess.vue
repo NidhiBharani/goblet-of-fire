@@ -7,10 +7,14 @@ import { people } from '../access/answers';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { callApi } from '../api/call-api';
+import AllowedMark from '../ui/AllowedMark.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import CopyButton from '../ui/CopyButton.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
-import CopyButton from './CopyButton.vue';
 
 const props = defineProps<{ root: string; path: string }>();
 const open = defineModel<boolean>({ required: true });
@@ -66,37 +70,36 @@ function revoke(id: string) {
 }
 </script>
 <template>
-  <section class="card stack">
-    <h2>Access</h2>
+  <AppCard title="Access">
     <ErrorNote v-if="peopleError || keyError || (!open && failure)">{{
       peopleError || keyError || failure
     }}</ErrorNote>
     <DataTable>
       <thead>
         <tr>
-          <th>User or key</th>
-          <th>Chat</th>
-          <th>API</th>
-          <th>Details</th>
-          <th>Key</th>
+          <th scope="col">User or key</th>
+          <th scope="col">Chat</th>
+          <th scope="col">API</th>
+          <th scope="col">Details</th>
+          <th scope="col"><span class="hidden-text">Key</span></th>
         </tr>
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="row.id">
           <th scope="row">{{ row.name }}</th>
-          <td>{{ row.grants['chat.use'] ? 'Yes' : 'No' }}</td>
-          <td>{{ row.grants['api.manage'] ? 'Yes' : 'No' }}</td>
-          <td>{{ row.grants['chat.details'] ? 'Yes' : 'No' }}</td>
+          <td><AllowedMark :allowed="!!row.grants['chat.use']" /></td>
+          <td><AllowedMark :allowed="!!row.grants['api.manage']" /></td>
+          <td><AllowedMark :allowed="!!row.grants['chat.details']" /></td>
           <td></td>
         </tr>
         <tr v-for="entry in keys" :key="entry.id">
           <th scope="row">{{ entry.name }}</th>
-          <td>No</td>
-          <td>{{ entry.revokedAt ? 'No' : 'Yes' }}</td>
-          <td>{{ entry.details && !entry.revokedAt ? 'Yes' : 'No' }}</td>
-          <td>
+          <td><AllowedMark :allowed="false" /></td>
+          <td><AllowedMark :allowed="!entry.revokedAt" /></td>
+          <td><AllowedMark :allowed="entry.details && !entry.revokedAt" /></td>
+          <td class="number">
             <span v-if="entry.revokedAt" class="muted">Revoked</span>
-            <button v-else class="button" :disabled="busy" @click="revoke(entry.id)">Revoke</button>
+            <button v-else class="link" :disabled="busy" @click="revoke(entry.id)">Revoke</button>
           </td>
         </tr>
       </tbody>
@@ -106,32 +109,39 @@ function revoke(id: string) {
       memory, tools and cost.
     </p>
     <RouterLink class="button" :to="root + '/people'">People and roles</RouterLink>
-    <ModalDialog v-if="open" labelled-by="key-title" @close="close">
-      <div class="stack">
-        <h2 id="key-title">Create key</h2>
-        <template v-if="secret">
-          <p>Copy this key now. It will only be shown once.</p>
-          <input class="input mono" aria-label="New API key" readonly :value="secret" />
-          <div class="page-actions">
-            <CopyButton label="Copy key" :text="secret" /><button
-              class="button primary"
-              @click="close"
-            >
-              Done
-            </button>
-          </div>
-        </template>
-        <form v-else class="stack" @submit.prevent="create">
-          <label for="key-name">Key name</label>
-          <input id="key-name" v-model.trim="name" required class="input" maxlength="150" />
-          <label><input v-model="details" type="checkbox" /> Include reply details</label>
-          <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-          <div class="page-actions">
-            <button class="button primary" :disabled="busy || !name">Create key</button
-            ><button type="button" class="button" @click="close">Cancel</button>
-          </div>
-        </form>
+  </AppCard>
+  <ModalDialog v-if="open" v-slot="{ close: dismiss }" title="Create key" @close="close">
+    <template v-if="secret">
+      <AppNote tone="warn">Copy this key now. It will only be shown once.</AppNote>
+      <input class="mono" aria-label="New API key" readonly :value="secret" />
+      <div class="page-actions">
+        <CopyButton label="Copy key" :text="secret" /><button
+          class="button primary"
+          type="button"
+          @click="dismiss"
+        >
+          Done
+        </button>
       </div>
-    </ModalDialog>
-  </section>
+    </template>
+    <form v-else class="stack" @submit.prevent="create">
+      <FormField v-slot="{ field }" label="Key name"
+        ><input v-bind="field" v-model.trim="name" required maxlength="150"
+      /></FormField>
+      <label class="check"><input v-model="details" type="checkbox" /> Include reply details</label>
+      <p class="muted">Details are the steps, memory, tools and cost of a reply.</p>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+      <div class="page-actions">
+        <button class="button primary" :disabled="busy || !name">Create key</button
+        ><button type="button" class="button" @click="dismiss">Cancel</button>
+      </div>
+    </form>
+  </ModalDialog>
 </template>
+<style scoped>
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+</style>
