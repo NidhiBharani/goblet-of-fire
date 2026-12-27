@@ -1,3 +1,4 @@
+import { testRubric } from '../reviews/rubric-work.js';
 import { PlatformCalls } from '../models/platform-calls.js';
 import { reviewWithAi } from '../reviews/ai.js';
 import { rescore } from './rescore.js';
@@ -19,7 +20,7 @@ import { TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
 const taskJob = z.object({
-  kind: z.enum(['validation', 'calibration', 'rescore', 'ai_review']),
+  kind: z.enum(['validation', 'calibration', 'rescore', 'ai_review', 'rubric_test']),
   id: z.guid(),
 });
 const name = 'task-work';
@@ -44,6 +45,7 @@ export class TaskWork implements OnApplicationBootstrap {
         const { id, kind } = taskJob.parse(job.data);
         if (kind === 'ai_review')
           return reviewWithAi(this.db, this.calls, this.settings.publicUrl, id);
+        if (kind === 'rubric_test') return testRubric(this.db, this.settings, id);
         if (kind === 'rescore') return rescore(this.db, this.settings, this.grader, id);
         if (kind === 'calibration') {
           await calibrate(this.db, this.settings, id);
@@ -75,6 +77,16 @@ export class TaskWork implements OnApplicationBootstrap {
             'ai_review',
             { kind: 'ai_review', id },
             { jobId: 'ai_review-' + id, removeOnComplete: true, removeOnFail: true },
+          );
+        const tests = await this.db.rubricTest.findMany({
+          where: { state: { in: ['waiting', 'running'] } },
+          select: { id: true },
+        });
+        for (const { id } of tests)
+          await queue.add(
+            'rubric_test',
+            { kind: 'rubric_test', id },
+            { jobId: 'rubric_test-' + id, removeOnComplete: true, removeOnFail: true },
           );
         const scores = await this.db.scoreVersion.findMany({
           where: { state: { in: ['waiting', 'running'] } },

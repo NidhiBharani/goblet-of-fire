@@ -109,7 +109,7 @@ export function alignment(c: VersionContent, record: ReviewRecord, input?: Evide
       ? prompts.some((p) => p.includes(q.words))
       : files.some((f) => f.path === q.file && f.content.includes(q.words));
   }
-  const inferred = targets.flatMap((t) => {
+  const inferred = targets.flatMap<Evidence['links'][number]>((t) => {
     if (prompts.some((p) => p.includes(t.words))) return [{ ...t, file: null }];
     const file = files.find((f) => f.content.includes(t.words));
     return file ? [{ ...t, file: file.path }] : [];
