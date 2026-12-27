@@ -79,7 +79,7 @@ test('under the default network policy the list of outside addresses stays empty
   await signIn(page, admin);
   await page.getByRole('link', { name: 'Project settings' }).click();
 
-  const addresses = page.getByLabel('Outside addresses');
+  const addresses = page.getByRole('textbox', { name: 'Outside addresses', exact: true });
   await expect(addresses).toHaveValue('');
   await expect(addresses).not.toBeEditable();
   await expect(addresses).toHaveAccessibleDescription(
@@ -93,9 +93,13 @@ test('with no proxy link the setup page says so, and a trial is not scored for t
   await prepareAdmin();
   await signIn(page, admin);
 
-  await expect(proxyLink(page)).toContainText('Not set');
+  await expect(proxyLink(page)).toContainText('Action needed');
+  const proxy = page.getByRole('region', { name: 'LiteLLM proxy' });
+  await expect(proxy.getByRole('definition')).toHaveText(['Not set', 'Not set']);
   await expect(proxyLink(page)).toContainText('No proxy link is set');
-  await expect(page.getByRole('status')).toHaveText(/\d+ items? needs? action/);
+  await expect(page.locator('.page-head').getByRole('status')).toHaveText(
+    /\d+ items? needs? action/,
+  );
 
   await runSeededTrial(page, 'Not scored: provider fault');
   await expect(page.getByRole('region', { name: 'Grader results' })).toContainText(
@@ -115,7 +119,12 @@ test('with the canned model switched on in .env, the seeded trial passes', async
 });
 
 test('the trials left nothing behind', async ({ request }) => {
-  await prepareAdmin();
-  const leftBehind = await cleanupProbe(request, admin, password, 'Total a messy sales file');
+  const leftBehind = await cleanupProbe(
+    request,
+    admin,
+    password,
+    'Total a messy sales file',
+    prepareAdmin,
+  );
   await expect.poll(leftBehind, { timeout: 60_000 }).toEqual([]);
 });
