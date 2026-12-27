@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
 import {
   configSettingsSchema,
   configVersionSchema,
@@ -7,7 +9,7 @@ import {
 } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 
 const props = defineProps<{ projectId: string; versionId: string }>();
@@ -37,16 +39,15 @@ const settings = computed(() => {
 
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <LoadingState v-else-if="!config" />
   <template v-if="config">
-    <header>
-      <p class="crumb">
+    <PageHead :title="config.name">
+      <template #breadcrumb>
         <RouterLink :to="`/projects/${projectId}/configs`">Configs</RouterLink> / {{ config.name }}
-      </p>
-      <div class="page-title">
-        <h1>{{ config.name }}</h1>
-        <span class="muted">Version {{ config.number }}. {{ config.note }}.</span>
-      </div>
-    </header>
+      </template>
+
+      <span class="muted">Version {{ config.number }}. {{ config.note }}.</span>
+    </PageHead>
     <div class="columns">
       <section class="card stack" aria-labelledby="runs-on">
         <h2 id="runs-on">Harness and model</h2>

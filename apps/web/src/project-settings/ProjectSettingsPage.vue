@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import PageHead from '../ui/PageHead.vue';
 import ExperimentLimitsCard from './ExperimentLimitsCard.vue';
 </script>
 
 <template>
-  <header><h1>Project settings</h1></header>
+  <PageHead title="Project settings"></PageHead>
   <ExperimentLimitsCard />
 </template>

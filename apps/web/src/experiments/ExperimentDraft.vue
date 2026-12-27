@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
 import { agentListSchema } from '@goblet/api/agent';
 import {
   configVersionListSchema,
@@ -13,7 +14,7 @@ import { tasksToPlan } from '@goblet/api/plan-settings';
 import { taskVersionListSchema } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
@@ -175,6 +176,7 @@ const problem = computed(() =>
 
 <template>
   <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+  <LoadingState v-else-if="!experiment" />
   <template v-if="experiment && draft">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
       <template v-if="isDraft">

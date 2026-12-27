@@ -2,7 +2,7 @@
 import { configPartNames } from '@goblet/api/config-difference';
 import type { PlannedComparison } from '@goblet/api/plan-review';
 import { computed } from 'vue';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 
 /** What a compared config changes from the baseline, and whether a cause can be named. */
 const props = defineProps<{ comparison: PlannedComparison }>();

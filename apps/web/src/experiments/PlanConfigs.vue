@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LockedOption from '../ui/LockedOption.vue';
+import DataTable from '../ui/DataTable.vue';
 import type { ConfigChange, ConfigVersionAnswer } from '@goblet/api/config';
 import { comparedAs, type Plan } from '@goblet/api/plan';
 import type { PlannedComparison } from '@goblet/api/plan-review';
@@ -55,111 +57,107 @@ function isChanged(versionId: string | null): boolean {
   <section class="card stack" aria-labelledby="configs">
     <div class="head">
       <h2 id="configs">Configs</h2>
-      <button
+      <LockedOption v-if="!next" reason="No more config versions available"
+        ><button type="button" class="button" disabled>Add config</button></LockedOption
+      ><button
+        v-else
         class="button"
         type="button"
-        :disabled="!next"
         @click="next && plan.compared.push(comparedAs(next))"
       >
         Add config
       </button>
     </div>
-    <div class="scroll">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Config</th>
-            <th scope="col">Composition</th>
-            <th scope="col">Changed from baseline</th>
-            <th scope="col" aria-label="Actions"></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row">
-              <label for="baseline">Baseline</label>
-              <select id="baseline" v-model="plan.baselineId">
-                <option :value="null">None chosen</option>
-                <option
-                  v-for="version in choicesFor(plan.baselineId)"
-                  :key="version.versionId"
-                  :value="version.versionId"
-                >
-                  {{ nameOf(version) }}
-                </option>
-              </select>
-            </th>
-            <td>
-              {{ compositionOf(plan.baselineId) }}
-              <span v-if="isChanged(plan.baselineId)" class="muted unsaved">Unsaved change</span>
-            </td>
-            <td></td>
-            <td></td>
-          </tr>
-          <tr v-for="(config, index) in plan.compared" :key="index">
-            <th scope="row">
-              <div class="pair">
-                <div>
-                  <label :for="`label-${index}`">Label</label>
-                  <input
-                    :id="`label-${index}`"
-                    v-model="config.label"
-                    class="input"
-                    required
-                    maxlength="80"
-                    autocomplete="off"
-                  />
-                </div>
-                <div>
-                  <label :for="`version-${index}`">Config version</label>
-                  <select :id="`version-${index}`" v-model="config.configVersionId">
-                    <option
-                      v-for="version in choicesFor(config.configVersionId)"
-                      :key="version.versionId"
-                      :value="version.versionId"
-                    >
-                      {{ nameOf(version) }}
-                    </option>
-                  </select>
-                </div>
+    <DataTable :min-width="760">
+      <thead>
+        <tr>
+          <th scope="col">Config</th>
+          <th scope="col">Composition</th>
+          <th scope="col">Changed from baseline</th>
+          <th scope="col" aria-label="Actions"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">
+            <label for="baseline">Baseline</label>
+            <select id="baseline" v-model="plan.baselineId">
+              <option :value="null">None chosen</option>
+              <option
+                v-for="version in choicesFor(plan.baselineId)"
+                :key="version.versionId"
+                :value="version.versionId"
+              >
+                {{ nameOf(version) }}
+              </option>
+            </select>
+          </th>
+          <td>
+            {{ compositionOf(plan.baselineId) }}
+            <span v-if="isChanged(plan.baselineId)" class="muted unsaved">Unsaved change</span>
+          </td>
+          <td></td>
+          <td></td>
+        </tr>
+        <tr v-for="(config, index) in plan.compared" :key="index">
+          <th scope="row">
+            <div class="pair">
+              <div>
+                <label :for="`label-${index}`">Label</label>
+                <input
+                  :id="`label-${index}`"
+                  v-model="config.label"
+                  class="input"
+                  required
+                  maxlength="80"
+                  autocomplete="off"
+                />
               </div>
-            </th>
-            <td>
-              {{ compositionOf(config.configVersionId) }}
-              <span v-if="isChanged(config.configVersionId)" class="muted unsaved"
-                >Unsaved change</span
-              >
-            </td>
-            <td>
-              <template
-                v-for="comparison in [comparisonOf(config.configVersionId)]"
-                :key="comparison?.finding"
-              >
-                <BaselineDifference v-if="comparison" :comparison="comparison" />
-              </template>
-            </td>
-            <td>
-              <button
-                class="button"
-                type="button"
-                :aria-label="`Remove ${config.label}`"
-                @click="plan.compared.splice(index, 1)"
-              >
-                <X :size="14" aria-hidden="true" />
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+              <div>
+                <label :for="`version-${index}`">Config version</label>
+                <select :id="`version-${index}`" v-model="config.configVersionId">
+                  <option
+                    v-for="version in choicesFor(config.configVersionId)"
+                    :key="version.versionId"
+                    :value="version.versionId"
+                  >
+                    {{ nameOf(version) }}
+                  </option>
+                </select>
+              </div>
+            </div>
+          </th>
+          <td>
+            {{ compositionOf(config.configVersionId) }}
+            <span v-if="isChanged(config.configVersionId)" class="muted unsaved"
+              >Unsaved change</span
+            >
+          </td>
+          <td>
+            <template
+              v-for="comparison in [comparisonOf(config.configVersionId)]"
+              :key="comparison?.finding"
+            >
+              <BaselineDifference v-if="comparison" :comparison="comparison" />
+            </template>
+          </td>
+          <td>
+            <button
+              class="button"
+              type="button"
+              :aria-label="`Remove ${config.label}`"
+              @click="plan.compared.splice(index, 1)"
+            >
+              <X :size="14" aria-hidden="true" />
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </DataTable>
   </section>
 </template>
 
 <style scoped>
-table {
-  min-width: 760px;
-}
-
 tbody td {
   vertical-align: middle;
 }

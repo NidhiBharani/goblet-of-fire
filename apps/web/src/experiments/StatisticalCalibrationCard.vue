@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import DataTable from '../ui/DataTable.vue';
 import { statisticalCalibrationSchema } from '@goblet/api/statistical-calibration';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import { effectRows, fixOf, methodWords, simulationWords } from './statistical-calibration-words';
 
 /** How often the comparison is right on the design of a locked experiment. */
@@ -36,34 +37,26 @@ const { data: calibration, failure } = useAnswer(
       <template v-else>
         <p>{{ methodWords(calibration) }}</p>
         <p>{{ simulationWords(calibration) }}</p>
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">True effect</th>
-                <th scope="col">Detected</th>
-                <th scope="col">Reading</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="row in effectRows(calibration)" :key="row.effect">
-                <th scope="row">{{ row.effect }}</th>
-                <td>{{ row.detected }}</td>
-                <td>
-                  <StateBadge :tone="row.tone">{{ row.reading }}</StateBadge>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <DataTable :min-width="420">
+          <thead>
+            <tr>
+              <th scope="col">True effect</th>
+              <th scope="col">Detected</th>
+              <th scope="col">Reading</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in effectRows(calibration)" :key="row.effect">
+              <th scope="row">{{ row.effect }}</th>
+              <td>{{ row.detected }}</td>
+              <td>
+                <StateBadge :tone="row.tone">{{ row.reading }}</StateBadge>
+              </td>
+            </tr>
+          </tbody>
+        </DataTable>
         <p v-if="fixOf(calibration)" class="muted">{{ fixOf(calibration) }}</p>
       </template>
     </div>
   </section>
 </template>
-
-<style scoped>
-table {
-  min-width: 420px;
-}
-</style>

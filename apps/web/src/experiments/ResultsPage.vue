@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import ListDetail from '../ui/ListDetail.vue';
+import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema } from '@goblet/api/results';
 import { computed, ref } from 'vue';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import AnalysisConditions from './AnalysisConditions.vue';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
@@ -57,6 +59,7 @@ function nameOf(config: string): string {
 
 <template>
   <ErrorNote v-if="failure ?? noResults">{{ failure ?? noResults }}</ErrorNote>
+  <LoadingState v-else-if="!results" />
   <template v-if="experiment">
     <ExperimentHead :project-id="projectId" :experiment="experiment" />
     <p v-if="results?.state === 'trials not ended'" class="card">
@@ -67,67 +70,41 @@ function nameOf(config: string): string {
     </p>
     <template v-else-if="workedOut && shown && outcome">
       <AwaitingDiagnosisFilter :count="workedOut.awaitingDiagnosis" />
-      <div class="comparisons" role="group" aria-label="Compared config">
-        <button
-          v-for="one in shown.comparisons"
-          :key="one.config"
-          type="button"
-          :aria-pressed="one === outcome"
-          @click="chosen = one.config"
-        >
-          <b>{{ nameOf(one.config) }}</b>
+      <ListDetail
+        label="Compared config"
+        :items="shown.comparisons"
+        :selected="outcome"
+        :item-key="(item) => item.config"
+        @choose="chosen = $event.config"
+      >
+        <template #item="{ item: one }"
+          ><b class="name">{{ nameOf(one.config) }}</b>
           <VerdictBadge :verdict="one.verdict" />
           <span v-if="one.main_tasks" class="change">
             <b>{{ showPoints(one.main_tasks.points) }}</b>
             <span class="muted"> points</span>
           </span>
-        </button>
-      </div>
-      <div class="columns">
-        <VerdictCard
-          :label="nameOf(outcome.config)"
-          :outcome="outcome"
-          :method="shown.method"
-          :name-of="nameOf"
-          :minimum-difference="experiment.plan.analysis.minimumDifference"
-          :left-out="leftOut"
-        />
-        <AnalysisConditions
-          :limitations="experiment.review.limitations"
-          :overrides="experiment.review.overrides"
-        />
-      </div>
+        </template>
+        <div class="columns">
+          <VerdictCard
+            :label="nameOf(outcome.config)"
+            :outcome="outcome"
+            :method="shown.method"
+            :name-of="nameOf"
+            :minimum-difference="experiment.plan.analysis.minimumDifference"
+            :left-out="leftOut"
+          />
+          <AnalysisConditions
+            :limitations="experiment.review.limitations"
+            :overrides="experiment.review.overrides"
+          /></div
+      ></ListDetail>
     </template>
   </template>
 </template>
 
 <style scoped>
-.comparisons {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px;
-}
-
-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 40px;
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-}
-
-button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-bg);
-}
-
-button > b {
+.name {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -139,11 +116,5 @@ b {
 .change {
   margin-left: auto;
   white-space: nowrap;
-}
-
-@media (max-width: 860px) {
-  button {
-    min-height: 44px;
-  }
 }
 </style>
