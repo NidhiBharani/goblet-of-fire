@@ -545,16 +545,27 @@ test('every value that differs from its default is listed, with the default besi
 
   expect((await settingsOf(draft)).overrides).toEqual([
     {
-      setting: 'Tasks used',
+      setting: 'tasksUsed',
+      name: 'Tasks used',
       value: `2 of ${String(tasks.size)}`,
       default: `All ${String(tasks.size)}`,
     },
-    { setting: 'Trials per main task', value: '8', default: '5' },
-    { setting: 'Trials per other task', value: '2', default: '5' },
-    { setting: 'Confidence level', value: '90%', default: '95%' },
-    { setting: 'Minimum difference', value: '3 points', default: 'None' },
-    { setting: 'Maximum unscored trials', value: '10%', default: '5%' },
-    { setting: 'Group results by', value: 'What a task measures', default: 'Agent' },
+    { setting: 'trialsPerMainTask', name: 'Trials per main task', value: '8', default: '5' },
+    { setting: 'trialsPerOtherTask', name: 'Trials per other task', value: '2', default: '5' },
+    { setting: 'confidenceLevel', name: 'Confidence level', value: '90%', default: '95%' },
+    {
+      setting: 'minimumDifference',
+      name: 'Minimum difference',
+      value: '3 points',
+      default: 'None',
+    },
+    { setting: 'maximumUnscored', name: 'Maximum unscored trials', value: '10%', default: '5%' },
+    {
+      setting: 'groupBy',
+      name: 'Group results by',
+      value: 'What a task measures',
+      default: 'Agent',
+    },
   ]);
 });
 
