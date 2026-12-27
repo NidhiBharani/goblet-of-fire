@@ -71,4 +71,9 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await page.reload();
   await expect(preset('Harness upgrade')).toHaveAttribute('aria-pressed', 'true');
   await planned('House config, version 1', 'Second build, version 1');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await page.getByLabel('Search').fill('HARNESS VERSION');
+  await expect(page.getByRole('row').filter({ hasText: 'From a preset' })).toContainText(
+    'Harness version',
+  );
 });
