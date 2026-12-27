@@ -67,7 +67,7 @@ const config = computed(() =>
           </option>
         </select>
       </FormField>
-      <DataTable>
+      <DataTable class="settings">
         <thead>
           <tr>
             <th scope="col">Setting</th>
@@ -124,10 +124,14 @@ const config = computed(() =>
   }
 }
 
-/* Four columns fit a phone when a long word may break. */
+/* Four columns fit a phone when they stand closer. */
 @media (max-width: 860px) {
-  .reading {
-    overflow-wrap: anywhere;
+  .settings :is(th, td) + :is(th, td) {
+    padding-left: 8px;
+  }
+
+  .settings :is(th, td) {
+    padding-right: 0;
   }
 }
 </style>
