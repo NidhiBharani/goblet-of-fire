@@ -20,6 +20,9 @@ const applied = ref<string[]>([]);
 const dismissing = ref('');
 const reason = ref('');
 const { busy, run, failure } = useAction();
+function editText(path: string, event: Event) {
+  if (event.target instanceof HTMLTextAreaElement) edits.value[path] = event.target.value;
+}
 function apply(path: string) {
   return run(async () => {
     await callApi('POST', props.base + '/reviews/' + props.review.id + path + '/apply', {
@@ -68,10 +71,7 @@ function submit() {
             v-bind="field"
             :disabled="applied.includes(change.path)"
             :value="edits[change.path] ?? change.suggestion.new"
-            @input="
-              $event.target instanceof HTMLTextAreaElement &&
-              (edits[change.path] = $event.target.value)
-            "
+            @input="editText(change.path, $event)"
           />
         </FormField>
       </template>

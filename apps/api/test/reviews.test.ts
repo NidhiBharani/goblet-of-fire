@@ -239,9 +239,12 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
     .parse((await admin.call('GET', '/api/accounts')).body);
   const other = accounts.find((p) => p.email === 'engineer@test.example')?.id ?? '';
   await admin.call('PUT', base + '/people/' + other, { roles: ['engineer', 'reviewer'] });
-  expect((await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body).toMatchObject({
-    assignedAt: expect.any(String),
-    reassignedAt: expect.any(String),
+  const changed = (await admin.call('PUT', path + '/reviewer', { reviewerId: other })).body;
+  const times = z
+    .object({ assignedAt: z.iso.datetime(), reassignedAt: z.iso.datetime() })
+    .parse(changed);
+  expect(times.assignedAt).toBe(times.reassignedAt);
+  expect(changed).toMatchObject({
     answers: [],
     state: 'open',
   });
