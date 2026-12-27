@@ -13,7 +13,8 @@ import { join } from 'node:path';
 import { parseHarnessManifest } from '@goblet/contracts';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { harnessBuildListSchema } from '../src/configs/config.schema.js';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { configVersionListSchema, harnessBuildListSchema } from '../src/configs/config.schema.js';
 import { harnessesFolder, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
 let platform: Platform;
@@ -92,6 +93,32 @@ test('the adapters section explains failed and missing checks and neither build 
       kit: { passed: 0, total: 0, failures: ['No test kit result.'] },
     });
     expect(await choices()).toEqual([]);
+    const usage = sections.flatMap(({ builds }) => builds.flatMap(({ usedBy }) => usedBy))[0];
+    if (!usage) throw new Error('Expected a sample config');
+    const { projectId } = usage;
+    const address = await makeDraft(admin, projectId, { main: ['Order total'], compared: [] });
+    const { plan } = await readExperiment(admin, address);
+    const [house] = configVersionListSchema.parse(
+      (await admin.call('GET', `/api/projects/${projectId}/config-versions`)).body,
+    );
+    if (!house) throw new Error('Expected a sample version');
+    for (const release of sections.flatMap(({ builds }) => builds)) {
+      const saved = await admin.call('PUT', address, {
+        name: 'Try a build',
+        plan,
+        configChanges: [
+          {
+            configVersionId: house.versionId,
+            modelEntryId: house.modelEntryId,
+            settings: house.settings,
+            harnessBuildId: release.id,
+            reason: 'Check the build',
+          },
+        ],
+      });
+      expect(saved.status).toBe(400);
+      expect(JSON.stringify(saved.body)).toContain(release.kit.failures[0]);
+    }
   } finally {
     rmSync(folder, { recursive: true, force: true });
     await platform.setUp();
