@@ -656,7 +656,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await expect(page.getByRole('region', { name: 'Results', exact: true })).toContainText(
     '+100 points',
   );
-  await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
+  await expect(region(page, 'Confidence and limitations')).toContainText(
+    '10 of 10 planned main tasks compared.',
+  );
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
   await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
