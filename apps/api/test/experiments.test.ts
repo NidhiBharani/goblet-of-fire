@@ -181,6 +181,7 @@ test('a project has no experiments until someone makes one, and then lists it wi
       name: 'Fewer steps',
       state: 'draft',
       owner: { id: anyId, name: 'Engineer' },
+      overLimits: [],
     },
   ]);
 });
@@ -775,6 +776,13 @@ const defaults = {
   tasksUsed: platformDefault([]),
   trialsPerMainTask: platformDefault(5),
   trialsPerOtherTask: platformDefault(5),
+  concurrentTrials: platformDefault(4),
+  platformFaultRetries: platformDefault(3),
+  timeLimitMinutes: platformDefault(10),
+  processors: platformDefault(2),
+  memoryGb: platformDefault(4),
+  diskGb: platformDefault(10),
+  addresses: platformDefault([]),
   confidenceLevel: platformDefault(95),
   minimumDifference: platformDefault(null),
   maximumUnscored: platformDefault(5),
@@ -806,6 +814,7 @@ test('a setting that is changed is changed for its experiment only', async () =>
 
   const { settings } = await settingsOf(draft);
   expect(settings).toEqual({
+    ...defaults,
     tasksUsed: ownValue([task('Order total'), task('Wrong answer')], [...tasks.values()]),
     trialsPerMainTask: ownValue(8, 5),
     trialsPerOtherTask: ownValue(2, 5),

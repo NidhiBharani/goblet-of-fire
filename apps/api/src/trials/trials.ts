@@ -79,7 +79,7 @@ export class Trials {
 
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
     if (reason !== undefined) {
-      throw new ConflictException(`The trial was not started: the task ${reason}`);
+      throw new ConflictException(`The trial was not started: the task ${reason}.`);
     }
   }
 

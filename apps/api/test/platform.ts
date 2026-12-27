@@ -162,6 +162,13 @@ export async function usePasswordLink(
   return visitor.call('POST', '/api/password-link/use', { token: linkToken(setupLog), password });
 }
 
+/** The id of the project that setup makes, which is the first a visitor sees. */
+export async function sampleProject(visitor: Visitor): Promise<string> {
+  const { body } = await visitor.call('GET', '/api/session');
+  const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
+  return projects[0]?.id ?? '';
+}
+
 const versionsSchema = z.array(z.object({ versionId: z.string(), name: z.string() }));
 
 /** The config version and the task version with these names: the seeded ones, unless named. */

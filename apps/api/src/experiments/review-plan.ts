@@ -1,8 +1,18 @@
 import { z } from 'zod';
 import { configParts, differencesBetween } from '../configs/config-difference.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
+import { opens } from '../experiment-limits/tidy-address.js';
+import type { NetworkPolicy } from '../tasks/task.schema.js';
+import { reasonTooWide } from '../tasks/widest-policy.js';
+import { findOverLimits, overLimitSchema } from './over-limits.js';
 import type { Plan } from './plan.js';
-import { reviewSettings, settingsReviewSchema, type PlannableTask } from './settings.js';
+import {
+  reviewSettings,
+  settingsReviewSchema,
+  type PlannableTask,
+  type SettingsBasis,
+} from './settings.js';
 
 /** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
 const MAIN_TASKS_FOR_A_VERDICT = 10;
@@ -17,11 +27,15 @@ const comparisonSchema = z.object({
 export type PlannedComparison = z.infer<typeof comparisonSchema>;
 
 const readinessSchema = z.object({
-  /** Only what is missing keeps an experiment from starting. */
-  state: z.enum(['ready', 'missing', 'warning']),
+  /** What is missing or blocked keeps an experiment from starting. Only a limit blocks. */
+  state: z.enum(['ready', 'missing', 'blocked', 'warning']),
   text: z.string(),
 });
 export type ReadinessItem = z.infer<typeof readinessSchema>;
+
+export function isObstacle({ state }: ReadinessItem): boolean {
+  return state === 'missing' || state === 'blocked';
+}
 
 export const planReviewSchema = settingsReviewSchema.extend({
   /** The baseline and the compared configs. */
@@ -32,16 +46,26 @@ export const planReviewSchema = settingsReviewSchema.extend({
   trialCount: z.number(),
   /** In the order of the plan. Empty without a baseline. */
   comparisons: z.array(comparisonSchema),
+  /** Each value that is over an experiment limit. Empty once the plan is locked. */
+  overLimits: z.array(overLimitSchema),
   readiness: z.array(readinessSchema),
   ready: z.boolean(),
 });
 export type PlanReview = z.infer<typeof planReviewSchema>;
 
+interface PlannedTask extends PlannableTask {
+  name: string;
+  networkPolicy: NetworkPolicy;
+  allowedDomains: string[];
+}
+
 /** What a plan's ids stand for. It may hold more than the plan names. */
-export interface PlanParts {
+export interface PlanParts extends SettingsBasis {
   configVersions: ConfigVersionAnswer[];
   agents: { id: string; name: string }[];
-  tasks: PlannableTask[];
+  tasks: PlannedTask[];
+  /** The experiment limits in force, or null for a locked plan: a new limit never touches one. */
+  limits: LimitsInForce | null;
 }
 
 /**
@@ -54,16 +78,22 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
   const mainTaskCount = plan.tasks.filter(({ main }) => main).length;
   const otherTaskCount = plan.tasks.length - mainTaskCount;
   const { main, other } = plan.trialsPerTask;
-  const readiness = checkReadiness(plan, parts, mainTaskCount);
+  const overLimits = parts.limits ? findOverLimits(plan, parts.configVersions, parts.limits) : [];
+  const readiness = [
+    ...checkReadiness(plan, parts, mainTaskCount),
+    ...checkNetwork(plan, parts),
+    ...overLimits.map(({ text }) => ({ state: 'blocked' as const, text })),
+  ];
   return {
-    ...reviewSettings(plan, parts.tasks),
+    ...reviewSettings(plan, parts),
     configCount,
     mainTaskCount,
     otherTaskCount,
     trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
     comparisons: comparePlanned(plan, parts.configVersions),
+    overLimits,
     readiness,
-    ready: readiness.every(({ state }) => state !== 'missing'),
+    ready: !readiness.some(isObstacle),
   };
 }
 
@@ -108,6 +138,22 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
     checkMainTasks(mainTaskCount),
   ];
+}
+
+/** Names each task that needs more of the internet than the platform or the experiment gives. */
+function checkNetwork(plan: Plan, { tasks, limits }: PlanParts): ReadinessItem[] {
+  const planned = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
+  return tasks
+    .filter(({ versionId }) => planned.has(versionId))
+    .flatMap(({ name, networkPolicy, allowedDomains }): ReadinessItem[] => {
+      const tooWide = limits && reasonTooWide(networkPolicy, limits.widestNetworkPolicy);
+      if (tooWide) return [{ state: 'blocked', text: `${name} ${tooWide}` }];
+      const lacking = allowedDomains.filter((domain) => !opens(plan.execution, domain));
+      if (lacking.length === 0) return [];
+      const are = lacking.length === 1 ? 'is' : 'are';
+      const text = `${name} needs ${lacking.join(', ')}, which ${are} not in the outside addresses`;
+      return [{ state: 'missing', text }];
+    });
 }
 
 function checkMainTasks(count: number): ReadinessItem {
