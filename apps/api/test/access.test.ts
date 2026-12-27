@@ -852,7 +852,7 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
     await put({ ...content, ...change });
     expect(await save(null)).toMatchObject({
       status: 422,
-      body: { problems: [{ field: expect.any(String) }] },
+      body: { problems: [{ field: anyStringValue }] },
     });
   }
   await put(content);
@@ -887,3 +887,4 @@ test('private drafts, stale saves, independent hashes and hidden answers', async
   expect((await admin.call('GET', set + '/changes')).body).toMatchObject({ blocked: [taskId] });
   expect((await admin.call('POST', set + '/versions', { note: 'Blocked' })).status).toBe(409);
 });
+const anyStringValue: unknown = expect.any(String);

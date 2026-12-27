@@ -221,8 +221,16 @@ export class TasksController {
         !(await tx.agent.findFirst({ where: { id: input.agentId, projectId: p.projectId } }))
       )
         missing();
-      const { tags, ...other } = input;
-      return tx.task.update({ where: { id: t.id }, data: { ...other, ...tags } });
+      const { tags, name, agentId, reviewMode } = input;
+      return tx.task.update({
+        where: { id: t.id },
+        data: {
+          ...(name ? { name } : {}),
+          ...(agentId ? { agentId } : {}),
+          ...(reviewMode ? { reviewMode } : {}),
+          ...tags,
+        },
+      });
     });
   }
   private mine(taskId: string, accountId: string, tx: Prisma.TransactionClient = this.db) {

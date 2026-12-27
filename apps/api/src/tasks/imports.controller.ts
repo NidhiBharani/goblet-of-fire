@@ -81,7 +81,7 @@ async function read(
       test_files: list(x.test_files).map((item) => {
         const path = z.string().safeParse(item).data ?? '';
         const file = 'graders/' + path;
-        if (!files.has(file)) issue(file, `checks.${i}.test_files`, 'Missing test file.');
+        if (!files.has(file)) issue(file, `checks.${String(i)}.test_files`, 'Missing test file.');
         return { path, content: files.get(file) ?? '' };
       }),
     };
@@ -155,7 +155,7 @@ export class ImportsController {
     const agents = new Map(
       (await this.db.agent.findMany({ where: { projectId } })).map((a) => [a.name, a.id]),
     );
-    const parsed = [];
+    const parsed: NonNullable<Awaited<ReturnType<typeof read>>>[] = [];
     const groups = folders(files, problems);
     for (const [key, group] of groups) {
       const issues: Problem[] = [];

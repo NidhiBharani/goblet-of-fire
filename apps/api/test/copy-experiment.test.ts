@@ -259,7 +259,7 @@ test('a newer version of a task is taken only when it is asked for, and for that
   expect(kept.plan).toEqual({ ...before.plan, hypothesis: '' });
   expect(taken.plan).toEqual({
     ...before.plan,
-    taskSetVersionId: expect.any(String),
+    taskSetVersionId: anyStringValue,
     hypothesis: '',
     tasks: [{ ...second, taskVersionId: newer }, third],
   });
@@ -466,3 +466,4 @@ test('every version of every task can be read at once, to choose from', async ()
     taskListSchema.parse(tasks.body).length,
   );
 });
+const anyStringValue: unknown = expect.any(String);

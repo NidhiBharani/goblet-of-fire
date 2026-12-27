@@ -41,8 +41,12 @@ export class TaskWork implements OnApplicationBootstrap {
         maxStalledCount: Number.MAX_SAFE_INTEGER,
       },
     );
-    queue.on('error', () => this.logger.warn('Task queue unavailable.'));
-    worker.on('error', () => this.logger.warn('Task worker unavailable.'));
+    queue.on('error', () => {
+      this.logger.warn('Task queue unavailable.');
+    });
+    worker.on('error', () => {
+      this.logger.warn('Task worker unavailable.');
+    });
     const dispatch = async () => {
       try {
         const pending = await this.db.taskValidation.findMany({

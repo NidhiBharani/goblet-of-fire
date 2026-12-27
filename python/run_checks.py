@@ -12,4 +12,4 @@ for file in request["files"]:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(file["content"], encoding="utf-8")
 os.dup2(1, 2)
-os.execl("/bin/sh", "sh", "-c", request["command"] + "\nstatus=$?; echo; exit $status")
+os.execl("/bin/sh", "sh", "-c", request["command"] + "\nstatus=$?; echo; exit $status")  # noqa: S606
