@@ -6,7 +6,7 @@ import { emptyPlan, planSchema, type Execution, type Plan, type SpendingCap } fr
  * Where the value of a setting comes from, the furthest from the experiment first. A project's own
  * defaults will be one more, after the platform's.
  */
-const sourceSchema = z.enum(['platform default', 'baseline config', 'this experiment']);
+const sourceSchema = z.enum(['platform default', 'project', 'baseline config', 'this experiment']);
 
 /** A setting as it stands, and as a reset would leave it: at the value of the level above. */
 const settingSchema = <T extends z.ZodType>(value: T) =>
@@ -75,6 +75,7 @@ export interface SettingsBasis {
   tasks: PlannableTask[];
   /** How trials run on this platform unless an experiment says otherwise. */
   executionDefaults: Execution;
+  projectDefaults?: Pick<Plan, 'execution' | 'analysis' | 'trialsPerTask'> | null;
 }
 
 interface Definition<Value> {
@@ -106,9 +107,12 @@ function trialsPer(kind: keyof Plan['trialsPerTask'], name: string): Definition<
   return {
     name,
     read: ({ trialsPerTask }) => trialsPerTask[kind],
-    reset: (plan) => ({
+    reset: (plan, { projectDefaults }) => ({
       ...plan,
-      trialsPerTask: { ...plan.trialsPerTask, [kind]: emptyPlan.trialsPerTask[kind] },
+      trialsPerTask: {
+        ...plan.trialsPerTask,
+        [kind]: (projectDefaults ?? emptyPlan).trialsPerTask[kind],
+      },
     }),
     say: (value) => amount(value),
   };
@@ -138,7 +142,10 @@ function ofAnalysis<Key extends keyof Plan['analysis']>(
   return {
     name,
     read: ({ analysis }) => analysis[key],
-    reset: (plan) => ({ ...plan, analysis: { ...plan.analysis, [key]: emptyPlan.analysis[key] } }),
+    reset: (plan, { projectDefaults }) => ({
+      ...plan,
+      analysis: { ...plan.analysis, [key]: (projectDefaults ?? emptyPlan).analysis[key] },
+    }),
     say,
   };
 }
@@ -257,10 +264,14 @@ export function reviewSettings(plan: Plan, basis: SettingsBasis): SettingsReview
     if (isOwn) {
       overrides.push({ setting, name, value: say(value, above), default: say(above, above) });
     }
+    const source =
+      basis.projectDefaults && !['tasksUsed', 'traceDetail', 'retainedFiles'].includes(setting)
+        ? ('project' as const)
+        : ('platform default' as const);
     return {
       value,
-      source: isOwn ? ('this experiment' as const) : ('platform default' as const),
-      reset: { value: above, source: 'platform default' as const },
+      source: isOwn ? ('this experiment' as const) : source,
+      reset: { value: above, source },
     };
   }
 

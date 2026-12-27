@@ -3,6 +3,7 @@ import type { SettingsReview } from '@goblet/api/plan-settings';
 import type { ResultsWorkedOut } from '@goblet/api/results';
 import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
+import TrialsLink from './TrialsLink.vue';
 
 /** What a reader has to know of how the result came about: what is looser, what differs, and how the tasks were reviewed. */
 const props = defineProps<{
@@ -26,6 +27,7 @@ const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.di
 
 <template>
   <AppCard title="Analysis conditions">
+    <template #aside><TrialsLink>All trials</TrialsLink></template>
     <p v-if="overrides.length === 0">This experiment ran on the defaults.</p>
     <div class="parts">
       <div v-if="limitations.length > 0">
@@ -71,7 +73,7 @@ const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.di
 <style scoped>
 .parts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 12px 28px;
 }
 

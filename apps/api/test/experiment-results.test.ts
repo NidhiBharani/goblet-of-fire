@@ -414,6 +414,35 @@ test('a config that passes less is worse, and one that passes the same is inconc
   // No trial awaits a diagnosis, so there is nothing to leave out.
   expect(awaitingDiagnosis).toBe(0);
   expect(leftOut).toEqual(countedAsFailures);
+  const { admin } = platform;
+  const first = await readExperiment(admin, address);
+  const answer = await admin.call('POST', address + '/follow-up', { gapPoints: 5 });
+  const next = z.object({ id: z.string(), missingTasks: z.number().positive() }).parse(answer.body);
+  const followUp = await readExperiment(admin, address.replace(first.id, next.id));
+  expect(followUp).toMatchObject({
+    state: 'draft',
+    follows: { id: first.id },
+    earlierExperiments: [
+      { id: first.id, verdicts: [{ verdict: 'worse' }, { verdict: 'inconclusive' }] },
+    ],
+    plan: {
+      hypothesis: first.plan.hypothesis,
+      baselineId: first.plan.baselineId,
+      tasks: first.plan.tasks,
+      compared: first.plan.compared,
+    },
+  });
+  expect(followUp.plan.sampleSize?.request.trials).toBe(followUp.plan.trialsPerTask.main);
+  expect(followUp.plan.sampleSize?.request.expected_pass_rate).toBe(0.95);
+  const followUpReport = await admin.call('GET', address.replace(first.id, next.id) + '/report');
+  expect(followUpReport.body).toMatchObject({ earlierExperiments: followUp.earlierExperiments });
+  expect(
+    z
+      .object({ limitations: z.array(z.object({ code: z.string(), count: z.number() })) })
+      .parse(followUpReport.body).limitations,
+  ).toContainEqual({ code: 'earlier_attempts', count: 1 });
+  expect((await admin.call('POST', address + '/start')).status).toBe(409);
+  expect((await readExperiment(admin, address)).lock).toEqual(first.lock);
 });
 
 test('without the grading service an experiment still completes, and gets its verdict when it is back', async () => {
@@ -908,6 +937,13 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   });
   expect(current.countedAsFailures).toEqual(original.countedAsFailures);
   expect(current.revised?.awaitingDiagnosis).toBe(1);
+  expect((await admin.call('GET', path + '?scoring=recorded')).body).toMatchObject({
+    result: 'failed_awaiting_diagnosis',
+    diagnoses: [],
+  });
+  expect((await admin.call('GET', path + '?scoring=current&scoreVersion=1')).body).toMatchObject({
+    result: 'not_scored_task_fault',
+  });
   const exported = (await admin.call('GET', address + '/export?format=json')).body;
   const snapshot = z
     .object({
@@ -941,6 +977,7 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   }
   expect(current.revised?.countedAsFailures.method.seed).toBe(7);
   expect(await list('counts-as=not-scored')).toHaveLength(1);
+  expect(await list('scoring=recorded&awaiting-diagnosis=only')).toHaveLength(2);
   expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(0);
 });
 
@@ -964,6 +1001,13 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const preview = await admin.call('POST', path(failed.id) + '/estimate', choice);
   expect(preview.body).toMatchObject({ costUsd: null });
   expect(JSON.stringify(preview.body)).toContain('1000000');
+  const budget = '/api/projects/' + project + '/budget';
+  await admin.call('PUT', budget, { amountUsd: 0 });
+  try {
+    expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
+  } finally {
+    await admin.call('PUT', budget, { amountUsd: null });
+  }
   const { id } = z
     .object({ id: z.string() })
     .parse((await admin.call('POST', path(failed.id), input)).body);
@@ -1015,6 +1059,9 @@ test('the default model only advises when requested, with verified evidence and 
     for (const row of rows) {
       const read = await platform.readTrial(row.id);
       expect(read.category).toBe('unknown');
+      expect(row.taskName).toBe(read.task.name);
+      expect(row.configName).toBe('Script tools');
+      expect(row.suggestion).toEqual(read.suggestion);
       if (on && read.task.name === 'Suggestion evidence') {
         expect(read.suggestion).toMatchObject({
           category: 'wrong_tool',
@@ -1168,6 +1215,27 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     return data[1]?.state === 'completed' ? true : undefined;
   });
   expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  const recorded = '?scoring=recorded&scoreVersion=1';
+  const rescored = '?scoring=recorded&scoreVersion=2';
+  for (const [query, scoreVersion, result] of [
+    [recorded, 1, 'failed_wrong_result'],
+    [rescored, 2, 'passed'],
+  ] as const) {
+    const list = experimentTrialsSchema.parse(
+      (await admin.call('GET', address + '/trials' + query)).body,
+    );
+    expect(list).toMatchObject(rows.map(({ id }) => ({ id, scoreVersion, result })));
+    expect((await admin.call('GET', path + query)).body).toMatchObject({
+      result,
+      grading: { checks: [{ name: scoreVersion === 1 ? 'Total stated' : 'Near' }] },
+    });
+  }
+  expect((await admin.call('GET', path + recorded)).body).toMatchObject({ diagnoses: [] });
+  expect((await admin.call('GET', path + rescored)).body).toMatchObject({
+    scoreVersion: 2,
+    scoredTaskVersionId: versionId,
+  });
+  expect((await admin.call('GET', path + '?scoreVersion=99')).status).toBe(404);
   const exported = (await admin.call('GET', address + '/export?format=json')).body;
   expect(exported).toMatchObject({
     scoreVersion: 2,

@@ -16,6 +16,7 @@ import ExperimentHead from './ExperimentHead.vue';
 import RunControls from './RunControls.vue';
 import RunEventLog from './RunEventLog.vue';
 import RunProgress from './RunProgress.vue';
+import { sayPauseReason } from './pause-words';
 import { showMoment } from './show-moment';
 import { showPercent } from './verdict-words';
 
@@ -117,7 +118,8 @@ const problem = computed(() => refusal.value ?? failure.value ?? noEvents.value 
     <template v-else>
       <AppNote v-if="experiment.pause" tone="warn">
         Paused by {{ experiment.pause.by ?? 'the platform' }}, {{ showMoment(experiment.pause.at)
-        }}<template v-if="!experiment.pause.by">: {{ experiment.pause.reason }}</template
+        }}<template v-if="!experiment.pause.by"
+          >: {{ sayPauseReason(experiment.pause.reason) }}</template
         >. No new trial starts. Trials that are going finish.
         <template v-if="experiment.pause.reason === 'proxy link not reachable'"
           >The experiment resumes automatically when the proxy link answers.</template

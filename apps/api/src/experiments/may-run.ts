@@ -1,3 +1,4 @@
+import { exhausted } from './project-budget.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { running } from '../trials/unfinished.js';
 import { spendingCapSchema } from './plan.js';
@@ -12,6 +13,7 @@ export async function holdExperiment(transaction: Prisma.TransactionClient, id: 
     where: { id },
     select: {
       state: true,
+      projectId: true,
       pauseReason: true,
       providerFaults: true,
       firstFaultAt: true,
@@ -31,6 +33,10 @@ export async function mayStart(
 ): Promise<boolean> {
   const experiment = await holdExperiment(transaction, experimentId);
   if (experiment.state !== 'running') return false;
+  if (await exhausted(transaction, experiment.projectId)) {
+    await pauseExperiment(transaction, experimentId, { reason: 'project_budget' });
+    return false;
+  }
   const cap = spendingCapSchema.nullable().parse(experiment.spendingCap);
   if (cap && (await readSpend(transaction, experimentId)).reaches(cap)) {
     await pauseExperiment(transaction, experimentId, { reason: 'spending_cap' });

@@ -5,6 +5,7 @@ import IntervalPlot from '../ui/charts/IntervalPlot.vue';
 import ShareBar from '../ui/charts/ShareBar.vue';
 import { configColour } from '../ui/config-colour';
 import type { PlanLabels } from './plan-labels';
+import TrialsLink from './TrialsLink.vue';
 import { showPercent } from './verdict-words';
 
 /** Two pass rates on the main tasks as bars, and the change between them with its interval. */
@@ -29,7 +30,11 @@ defineProps<{
         :key="id"
       >
         <dt><ConfigName :name="labels.name(id)" :place="labels.place(id)" /></dt>
-        <dd>{{ showPercent(rate) }}</dd>
+        <dd>
+          <TrialsLink :filters="{ config: id, main: 'true', 'counts-as': 'scored' }">{{
+            showPercent(rate)
+          }}</TrialsLink>
+        </dd>
         <ShareBar :share="rate" :colour="configColour(labels.place(id))" />
       </div>
     </dl>

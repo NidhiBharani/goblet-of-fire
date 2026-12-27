@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import AppNote from '../ui/AppNote.vue';
 import type { PlanLabels } from './plan-labels';
 import RateComparison from './RateComparison.vue';
+import TrialsLink from './TrialsLink.vue';
 import {
   describeRule,
   showInterval,
@@ -30,6 +31,9 @@ const props = defineProps<{
   leftOut: { trials: number; recorded: Verdict } | undefined;
 }>();
 
+const pair = computed(() => [props.baseline, props.outcome.config].join(','));
+/** The trials behind the figures of this comparison. */
+const evidence = computed(() => ({ pair: pair.value, main: 'true', 'counts-as': 'scored' }));
 const main = computed(() => props.outcome.main_tasks);
 const count = (value: number, one: string, many = `${one}s`) =>
   `${value.toLocaleString('en')} ${value === 1 ? one : many}`;
@@ -61,14 +65,23 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
       </h2>
       <AppNote v-for="rule in outcome.stopped_by" :key="JSON.stringify(rule)">
         <p>
-          <b>{{ describeRule(rule, labels.inSentence) }}</b>
+          <b
+            ><TrialsLink :filters="{ pair, main: 'true' }">{{
+              describeRule(rule, labels.inSentence)
+            }}</TrialsLink></b
+          >
         </p>
         <p>{{ rule.fix }}</p>
       </AppNote>
       <p v-if="outcome.verdict === 'inconclusive' && main && main.largest_hidden_gap !== null">
         A difference of up to
-        {{ (100 * main.largest_hidden_gap).toLocaleString('en', { maximumFractionDigits: 1 }) }}
-        points could still be hidden.
+        <TrialsLink :filters="{ ...evidence }"
+          >{{
+            (100 * main.largest_hidden_gap).toLocaleString('en', { maximumFractionDigits: 1 })
+          }}
+          points</TrialsLink
+        >
+        could still be hidden.
       </p>
       <p v-if="outcome.verdict === 'same'">
         The whole interval lies inside the minimum difference<template
@@ -80,31 +93,46 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
       <dl v-if="main && failed" class="figures">
         <div>
           <dt>Change</dt>
-          <dd class="change">{{ showPoints(main.points) }} points</dd>
+          <dd class="change">
+            <TrialsLink :filters="{ ...evidence }">{{ showPoints(main.points) }} points</TrialsLink>
+          </dd>
         </div>
         <div>
           <dt>{{ showPercent(main.interval.level) }} interval</dt>
-          <dd>{{ showInterval(main.interval) }}</dd>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{ showInterval(main.interval) }}</TrialsLink>
+          </dd>
         </div>
         <div v-if="main.corrected_p_value !== null">
           <dt>Corrected p-value</dt>
-          <dd>{{ showPValue(main.corrected_p_value) }}</dd>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{
+              showPValue(main.corrected_p_value)
+            }}</TrialsLink>
+          </dd>
         </div>
         <div>
           <dt>Raw p-value</dt>
-          <dd>{{ showPValue(main.p_value) }}</dd>
+          <dd>
+            <TrialsLink :filters="{ ...evidence }">{{ showPValue(main.p_value) }}</TrialsLink>
+          </dd>
         </div>
         <div class="wide">
           <dt>Failed trials, main tasks</dt>
           <dd>
-            {{ failed.counts }}
+            <TrialsLink :filters="{ pair, main: 'true', 'counts-as': 'failed' }">{{
+              failed.counts
+            }}</TrialsLink>
             <span v-if="failed.change" class="muted">{{ failed.change }}</span>
           </dd>
         </div>
       </dl>
       <slot />
       <AppNote v-if="leftOut">
-        {{ count(leftOut.trials, 'trial') }} awaiting diagnosis
+        <TrialsLink :filters="{ only: 'awaiting' }">{{
+          count(leftOut.trials, 'trial')
+        }}</TrialsLink>
+        awaiting diagnosis
         {{ leftOut.trials === 1 ? 'is' : 'are' }} left out. The recorded verdict counts
         {{ leftOut.trials === 1 ? 'it as a failure' : 'them as failures' }}:
         {{ verdictNames[leftOut.recorded] }}.
@@ -119,8 +147,9 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
         :tone="verdictTones[outcome.verdict]"
       />
       <p class="muted">
-        Paired permutation test on {{ count(main.tasks, 'main task') }}, Holm-corrected for
-        {{ count(method.comparisons, 'planned comparison') }}. Interval from
+        Paired permutation test on
+        <TrialsLink :filters="{ ...evidence }">{{ count(main.tasks, 'main task') }}</TrialsLink>,
+        Holm-corrected for {{ count(method.comparisons, 'planned comparison') }}. Interval from
         {{ method.resamples.toLocaleString('en') }} resamples of tasks and trials. Better or Worse
         needs a corrected p-value below {{ threshold }}.
       </p>

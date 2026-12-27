@@ -1,3 +1,4 @@
+import { enforceBudget } from '../experiments/project-budget.js';
 import { Emails } from '../email/emails.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -74,6 +75,14 @@ export class Dispatcher {
         this.lookAgain = false;
         await this.takeBack();
         await this.completeExperiments();
+        const budgets = await this.database.projectBudget.findMany({
+          distinct: ['projectId'],
+          select: { projectId: true, amountUsd: true },
+          orderBy: [{ savedAt: 'desc' }, { id: 'desc' }],
+        });
+        for (const row of budgets)
+          if (row.amountUsd)
+            await this.database.$transaction((tx) => enforceBudget(tx, row.projectId));
         await this.fillPlaces();
       }
     } catch (error) {
