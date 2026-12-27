@@ -7,3 +7,4 @@ skills-lock.json
 **/generated/
 **/test-results/
 *.md
+apps/api/demo/recording.json
