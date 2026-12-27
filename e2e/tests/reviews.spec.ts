@@ -388,6 +388,9 @@ test('an Author retries a failed AI review', async ({ page }) => {
   const failed = await send(await create('REVIEW-RETRY', 'ai_only'), 'review-retry');
   await page.goto(failed.url);
   await expect(page.getByText(/did not answer in the form a review needs/)).toBeVisible();
+  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click();
+  await expect(page.getByRole('row', { name: /REVIEW-RETRY/ })).toContainText('AI review failed');
+  await page.goBack();
   await button(page, 'Retry AI review').click();
   await expect(page.getByText(/Version 1 accepted, checked by AI/)).toBeVisible();
 });

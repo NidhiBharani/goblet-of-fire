@@ -73,7 +73,11 @@ function pageOf(task: TaskSummary): RouteLocationRaw {
 function gradersOf({ checkTypes, graderTypes }: TaskSummary): string {
   const names = checkTypes.map((type) => checkTypeNames[type]);
   if (graderTypes.includes('rubric')) names.push('Rubric');
-  return [...new Set(names)].join(', ') || 'None yet';
+  return (
+    [...new Set(names)]
+      .map((name, i) => (i && !name.startsWith('JSON') ? name.toLowerCase() : name))
+      .join(', ') || 'None yet'
+  );
 }
 async function imported() {
   await Promise.all([readAgain(), reloadSets()]);
@@ -137,7 +141,7 @@ async function imported() {
                   <RouterLink class="link" :to="draftOf(task)">My draft</RouterLink>
                 </div>
               </th>
-              <td class="nowrap">
+              <td class="agent">
                 {{ task.agent.name }}
                 <div class="muted">{{ task.tags.focus }}</div>
               </td>
@@ -181,6 +185,10 @@ async function imported() {
 </template>
 
 <style scoped>
+.agent {
+  min-width: 120px;
+}
+
 .nowrap {
   white-space: nowrap;
 }

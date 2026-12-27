@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { taskParts } from '../trail/trail.schema.js';
 import { lockTask, readContent, snapshot } from '../tasks/versions.js';
 import { changes, outcomeOf, undecided } from './checks.js';
+import { aiFailed } from './label.schema.js';
 import { versionLabel } from './labels.js';
 import {
   checks,
@@ -238,7 +239,7 @@ export async function persist(db: Db, r: TaskReview, record: ReviewRecord) {
   });
 }
 export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, state: string) {
-  let label = 'review not finished';
+  let label = r.state === 'ai_failed' ? aiFailed : 'review not finished';
   const dismissed = record.findings.flatMap((f) =>
     f.decision === 'dismiss' && f.decisionReason
       ? [{ finding: f.reason, reason: f.decisionReason }]

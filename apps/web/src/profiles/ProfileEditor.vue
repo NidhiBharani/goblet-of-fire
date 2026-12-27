@@ -15,7 +15,7 @@ import {
   type SeedMemoryAnswer,
   type SkillAnswer,
 } from '@goblet/api/profile';
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
@@ -208,6 +208,13 @@ async function showConflict(show: () => Promise<void>, save: () => Promise<unkno
     await show();
   }
 }
+const heading = useTemplateRef<HTMLElement>('heading');
+// The empty form stands under the list, out of view of the button that opens it.
+onMounted(() => {
+  if (!props.creating) return;
+  heading.value?.scrollIntoView();
+  heading.value?.focus({ preventScroll: true });
+});
 function start() {
   const p = props.profiles.find((p) => p.name === template.value);
   if (!p) {
@@ -426,7 +433,7 @@ function save() {
 </script>
 <template>
   <div class="page-head">
-    <h2>
+    <h2 ref="heading" tabindex="-1">
       {{ creating ? 'New profile' : source.name + ' · Version ' + (origin ?? source).number }}
     </h2>
     <div v-if="!creating" class="page-actions">
@@ -700,6 +707,11 @@ function save() {
   />
 </template>
 <style scoped>
+/* Clear of the bar at the top of a small screen. */
+h2 {
+  scroll-margin-top: 120px;
+}
+
 .values {
   --label-width: 80px;
 }

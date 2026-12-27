@@ -46,11 +46,15 @@ export const checkNumber = (check: ReviewCheck) => Object.keys(titles).indexOf(c
 export function reasonFor({ reason }: Finding, { task }: ReviewDetail): string {
   for (const { id, text } of task?.criteria ?? []) {
     if (reason.startsWith(`criterion ${id} has`))
-      return `Criterion “${text}”` + reason.slice(`criterion ${id}`.length);
-    if (reason.startsWith(`${id} was marked`)) return `“${text}”` + reason.slice(id.length);
+      return `Criterion ${quoted(text)}` + reason.slice(`criterion ${id}`.length);
+    if (reason.startsWith(`${id} was marked`)) return quoted(text) + reason.slice(id.length);
   }
-  return reason.replace(/^check (.+) has no verified link/, 'Check “$1” has no verified link');
+  return reason
+    .replace(/^check (.+) has no verified link/, 'Check “$1” has no verified link')
+    .replace(/([.?!]”)\.$/, '$1');
 }
+/** Words inside a sentence, without the full stop that ended them. */
+const quoted = (text: string) => `“${text.replace(/\.$/, '')}”`;
 
 /** A part as it was or is. The task gives what the part alone does not say. */
 export function asText({ task }: ReviewDetail, part: Part, value: unknown): string {
