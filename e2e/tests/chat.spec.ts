@@ -36,6 +36,46 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
       ).ok(),
     ).toBe(true);
   }
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Chat and API' })
+      .getByRole('link', { name: 'API', exact: true }),
+  ).toBeVisible();
+  await expect(agent.locator('.badge.warn')).toHaveText('No live config');
+  const role = '00000000-0000-4000-8000-000000000001';
+  await page.route('**/api/roles', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: role,
+          name: 'Integrator',
+          builtIn: false,
+          grants: { 'chat.use': 'yes', 'api.manage': 'yes', 'chat.details': 'yes' },
+        },
+      ],
+    }),
+  );
+  await page.route('**/api/projects/*/people', async (route) => {
+    const response = await route.fetch();
+    const data: unknown = await response.json();
+    if (!Array.isArray(data)) throw new Error('Missing members');
+    const members: unknown[] = data;
+    await route.fulfill({
+      response,
+      json: [
+        ...members,
+        {
+          id: role,
+          name: 'Integrator member',
+          email: 'member@test.example',
+          admin: false,
+          lastAdmin: false,
+          state: 'active',
+          roles: [{ projectId: root.split('/').at(-1), role }],
+        },
+      ],
+    });
+  });
   await page.goto(path);
   const address = page.locator('code.mono');
   await expect(address).toContainText('/v1/agents/shop-assistant/chat');
@@ -68,6 +108,12 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   ]);
   const accessRow = (name: string) =>
     access.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+  await expect(accessRow('Integrator member').getByRole('cell')).toHaveText([
+    'Yes',
+    'Yes',
+    'Yes',
+    '',
+  ]);
   await expect(accessRow('Engineer').getByRole('cell')).toHaveText(['Yes', 'Yes', 'Yes', '']);
   await expect(accessRow('Decision maker').getByRole('cell')).toHaveText(['Yes', 'No', 'Yes', '']);
   await expect(accessRow('Reviewer').getByRole('cell')).toHaveText(['Yes', 'No', 'No', '']);
@@ -106,6 +152,10 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
       'Revoke',
     ]);
     await row.getByRole('button', { name: 'Revoke' }).click();
+    await expect(dialog).toContainText(name);
+    await button(page, 'Cancel').click();
+    await row.getByRole('button', { name: 'Revoke' }).click();
+    await button(page, 'Revoke key').click();
     await expect(row.getByRole('cell')).toHaveText(['No', 'No', 'No', 'Revoked']);
   }
   const previous = page
@@ -181,6 +231,7 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
   await message(page).press('Enter');
   await expect(page.getByText('Reply in progress…')).toBeVisible();
   await expect(page.getByText('First reply.', { exact: true }).first()).toBeVisible(waitForReply);
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText('Pi 1.');
   const details = page.getByRole('region', { name: 'Reply details' });
   await expect(details).toContainText('Model call');
   for (const label of ['Time', 'Tokens', 'Cost', 'Steps'])
@@ -203,6 +254,14 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
   await expect(details).toContainText('Reply 2 of 2', waitForReply);
   await expect(page.getByRole('log')).toContainText('Second reply.');
   await expect(page.getByRole('log')).toContainText('Session 2');
+  await page
+    .getByRole('combobox', { name: 'Model', exact: true })
+    .selectOption({ label: 'qwen4-max' });
+  await expect(page.getByText(/× qwen4-max × memory off/)).toBeVisible();
+  await expect(page.getByText(/resets custom settings/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
+    'deepseek-v4-pro',
+  );
   await button(page, 'End chat').click();
   await expect(page.getByText(/Chat ended/)).toBeVisible();
   await button(page, 'New chat').click();
@@ -253,4 +312,15 @@ test('a Reviewer chats, sees the config, requests access and sees refusals witho
   await button(page, 'Send').click();
   await expect(page.getByRole('log')).toContainText('Reply failed', waitForReply);
   expect(detailsRead).toBe(false);
+});
+
+test('Chat keeps its heading and tabs and retries an options failure', async ({ page }) => {
+  await signIn(page, 'engineer');
+  await page.route('**/chat-options', (route) => route.fulfill({ status: 500 }));
+  await link(page, 'Chat and API').click();
+  await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
+  await expect(link(page, 'Live configs')).toBeVisible();
+  await page.unroute('**/chat-options');
+  await button(page, 'Try again').click();
+  await expect(saved(page)).toBeVisible();
 });

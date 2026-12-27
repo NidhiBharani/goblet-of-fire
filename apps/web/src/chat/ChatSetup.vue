@@ -179,6 +179,7 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
       </FormField>
     </div>
     <slot name="summary" />
+    <p class="muted">Changing harness or model resets custom settings to their defaults.</p>
     <details @input="setup.configVersionId = ''" @change="setup.configVersionId = ''">
       <summary>More settings</summary>
       <div class="fields">
@@ -272,7 +273,6 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
           locked('tools') || gaps('tools', tools)
         }}</span>
       </div>
-      <p class="muted">Changing harness or model resets custom settings to their defaults.</p>
     </details>
     <LockedChoices :choices="lockedChoices" />
     <slot />
