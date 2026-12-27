@@ -12,7 +12,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { canViewAnswers, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { checkTarget } from '../access/access.guard.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
@@ -98,6 +98,10 @@ export class DraftsController {
       warnings,
     };
   }
+  private checkEdit(caller: Caller, projectId: string, kind: Draft['kind']) {
+    checkTarget(caller, edit[kind], { projectId });
+    if (kind === 'task') checkTarget(caller, 'answer.view', { projectId });
+  }
   @Post()
   @Needs('project.view', projectInAddress)
   async start(
@@ -106,7 +110,7 @@ export class DraftsController {
     @Body({ schema: startDraft }) input: z.infer<typeof startDraft>,
   ) {
     const { kind, fromVersionId: basedOnVersionId } = input;
-    checkTarget(caller, edit[kind], { projectId });
+    this.checkEdit(caller, projectId, kind);
     const v = find(await source(this.db, projectId, kind), basedOnVersionId);
     const { itemId } = v,
       accountId = caller.id;
@@ -139,9 +143,10 @@ export class DraftsController {
     const rows = await this.db.versionDraft.findMany({
       where: { accountId, projectId, kind: { in: editable.options.filter((k) => held[edit[k]]) } },
     });
-    const tasks = held['task.edit']
-      ? await this.db.taskDraft.findMany({ where: { accountId, task: { projectId } } })
-      : [];
+    const tasks =
+      held['task.edit'] === 'yes' && canViewAnswers(caller, projectId)
+        ? await this.db.taskDraft.findMany({ where: { accountId, task: { projectId } } })
+        : [];
     return Promise.all([...rows, ...tasks].map((row) => this.describe(row)));
   }
   @Get(':draftId')
@@ -154,7 +159,7 @@ export class DraftsController {
       (await this.db.taskDraft.findFirst({ where: { id, accountId, task: { projectId } } }));
     if (!row) throw new NotFoundException();
     const draft = await this.describe(row);
-    checkTarget(caller, edit[draft.kind], { projectId });
+    this.checkEdit(caller, projectId, draft.kind);
     return draft;
   }
   @Put(':draftId')

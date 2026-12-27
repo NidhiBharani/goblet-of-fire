@@ -370,7 +370,7 @@ export class ReviewsController {
     });
   }
   @Post(['reviews/:reviewId/findings/:findingId/apply', 'reviews/:reviewId/answers/:check/apply'])
-  @Needs('task.edit', target)
+  @Needs(['task.edit', 'answer.view'], target)
   apply(
     @Param() p: Address & { findingId?: string; check?: string },
     @CurrentCaller() caller: Caller,
