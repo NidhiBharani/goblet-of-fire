@@ -25,6 +25,7 @@ export async function readComparisonRequest(
 
   return {
     baseline: baselineId,
+    exploratory: false,
     comparisons: compared.map(({ configVersionId }) => ({
       config: configVersionId,
       planned_groups: [],
