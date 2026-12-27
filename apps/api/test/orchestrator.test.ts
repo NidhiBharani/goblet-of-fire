@@ -191,6 +191,7 @@ describe('with the default limits', () => {
     // Then the orchestrator only waits for the grade, and reads nothing that is locked below.
     await platform.waitUntilClean();
 
+    // This goes past the API: see Test seams in docs/agents/workflow.md.
     const trial = await platform.readTrialDuring(id, async () => {
       await platform.compose('unpause', 'grading');
       await expect
@@ -202,6 +203,22 @@ describe('with the default limits', () => {
     expect(outcome(trial)).toEqual(oneAttempt('completed', null));
     expect(trial.checkResults).toEqual([]);
     expect(outcome(await platform.readTrial(id))).toEqual(oneAttempt('graded', 'passed'));
+  });
+
+  test('a trace is read in its own order, however PostgreSQL keeps it', async () => {
+    const { id } = await platform.runTrial('Order total');
+
+    // This goes past the API: see Test seams in docs/agents/workflow.md.
+    await platform.turnStoredTracesAround();
+
+    expect(typesIn(lastAttempt(await platform.readTrial(id)))).toEqual([
+      'session_started',
+      'message',
+      'message',
+      'model_call',
+      'message',
+      'session_ended',
+    ]);
   });
 
   test('a trial that waits for its next attempt has no result, and only the last decides it', async () => {

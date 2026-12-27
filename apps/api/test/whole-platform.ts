@@ -117,7 +117,21 @@ export class WholePlatform {
 
   /** Makes a trial like one from before trials had terms, which no route can make any more. */
   async removeTerms(trialId: string): Promise<void> {
-    const sql = `UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`;
+    await this.runSql(`UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`);
+  }
+
+  /**
+   * Has PostgreSQL keep the events of every trace last to first on its disk, where it finds them in
+   * that order. It changes no row.
+   */
+  async turnStoredTracesAround(): Promise<void> {
+    await this.runSql(`
+      CREATE INDEX "last_first" ON "TraceEvent" ("position" DESC);
+      CLUSTER "TraceEvent" USING "last_first";
+      DROP INDEX "last_first";`);
+  }
+
+  private async runSql(sql: string): Promise<void> {
     const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--command', sql];
     await this.compose('exec', '-T', 'postgres', ...psql);
   }
