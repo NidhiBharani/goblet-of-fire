@@ -302,6 +302,7 @@ test('an author writes, validates and publishes a task and starts a new version 
     });
     await button('Draft from version 3').click();
     expect(await question).toBe('Replace your private draft with this version?');
+    await button('No review').click();
     await field('Session 1').fill('Add 41 and 1.');
     await expect(page.getByText(/Effect on results\. Rerun this task/)).toBeVisible();
     await field('Reason for version').fill('Change the operands');
@@ -309,6 +310,14 @@ test('an author writes, validates and publishes a task and starts a new version 
     await expect(page.getByText(/Version 4.*Change the operands/)).toBeVisible();
     await admin.goto(base + '/runs');
     const row = admin.getByRole('rowheader').filter({ hasText: 'Calculate total' });
+    // Current scoring keeps the released question until the new version is ready.
+    await expect(row).toHaveText('Calculate total');
+    await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('1 shared task');
+    await button('Run validation').click();
+    await expect(validation).toContainText(/Validation\s*Passed/);
+    await button('Mark as ready').click();
+    await expect(page.getByText('Not reviewed', { exact: true }).first()).toBeVisible();
+    await admin.reload();
     await expect(row).toContainText('Left out of totals. The question changed.');
     await expect(admin.getByRole('region', { name: 'Scoring' })).toContainText('0 shared tasks');
     await admin.getByRole('button', { name: 'Original scoring' }).click();
