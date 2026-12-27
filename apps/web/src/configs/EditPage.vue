@@ -15,7 +15,7 @@ import ConfigEditor from './ConfigEditor.vue';
 const props = defineProps<{ projectId: string; versionId?: string }>();
 const route = useRoute();
 const root = '/projects/' + props.projectId;
-const { data, failure, retry } = useCoverage(props.projectId);
+const { data, fresh, failure, retry } = useCoverage(props.projectId);
 const {
   data: models,
   failure: noModels,
@@ -66,6 +66,9 @@ const saved = computed(
     configChangeSchema.omit({ reason: true, configVersionId: true }).safeParse(draft.value?.content)
       .data,
 );
+// The editor takes its first values once, and a link here can name a profile version saved just now.
+const profile = computed(() => data.value?.profiles.find((p) => p.id === route.query.profile)?.id);
+const waiting = computed(() => !!route.query.profile && !profile.value && !fresh.value);
 const problem = computed(
   () =>
     failure.value ||
@@ -85,7 +88,9 @@ const problem = computed(
     ><template #breadcrumb><RouterLink :to="root + '/configs'">Configs</RouterLink></template
     >{{ problem }}</PageFailure
   >
-  <LoadingState v-else-if="!models || !jobs || !limits || !data || !builds || !drafts || !agents" />
+  <LoadingState
+    v-else-if="waiting || !models || !jobs || !limits || !data || !builds || !drafts || !agents"
+  />
   <ErrorNote v-else-if="versionId && !source">This version is unavailable.</ErrorNote>
   <ErrorNote v-else-if="!builds.length || !models.some((m) => m.state === 'approved')"
     >An installed build and an approved model are required.</ErrorNote
@@ -102,7 +107,7 @@ const problem = computed(
     :builds="builds"
     :limit="limits.limits.tokensPerTrial"
     :default-model="jobs.default_model?.modelEntryId"
-    :profile="data.profiles.find((p) => p.id === route.query.profile)?.id"
+    :profile="profile"
     :own-seed="
       agents.some((a) =>
         data?.profiles.some(
