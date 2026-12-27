@@ -8,6 +8,11 @@
       "forbidden_text": ["House config", "deepseek-v4-pro", "Script tools", "\"harness\""],
       "replies": [
         {
+          "text": "No answer.",
+          "usage": { "prompt_tokens": 9, "completion_tokens": 2 },
+          "cost_usd": 0.01
+        },
+        {
           "text": "{\"marks\": [{\"id\": \"sum\", \"met\": true, \"reason\": \"Checked total\", \"quote\": \"42\"}]}",
           "usage": { "prompt_tokens": 80, "completion_tokens": 50 },
           "cost_usd": 0.01,

@@ -1,3 +1,5 @@
+import { officialScore, storedResults } from '../judge/score-versions.js';
+import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
@@ -353,7 +355,9 @@ export class Experiments {
         })
       : null;
     if (!experiment) throw noSuchExperiment();
-    const { state, results } = experiment;
+    const official = await officialScore(this.database, id);
+    const { state } = experiment;
+    const results = official?.results ? storedResults.parse(official.results) : experiment.results;
     if (!endedStates.includes(state)) return { state: 'trials not ended' };
     if (!results) return { state: 'being worked out' };
     const { taskSetVersionId } = planSchema.parse(experiment.plan);
@@ -365,6 +369,12 @@ export class Experiments {
       : null;
     return {
       state: 'worked out',
+      scoreVersion: official?.number ?? 1,
+      excluded: excludedSchema.parse(official?.excluded ?? []),
+      changes: changesSchema.parse(official?.changes ?? []),
+      limitations: official?.limitations ?? [],
+      judgeModelEntryId: official?.judgeModelEntryId ?? null,
+      realModel: official?.realModel ?? null,
       taskSetVersionId,
       taskSetName: published?.set.name ?? null,
       taskSetNumber: published?.number ?? null,

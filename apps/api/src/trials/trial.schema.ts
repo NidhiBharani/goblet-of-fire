@@ -172,6 +172,10 @@ export const trialSchema = z.object({
   attempts: z.array(attemptSchema),
   /** In the order of the task version's checks. Empty until the trial is graded. */
   checkResults: z.array(checkResultSchema),
+  scoreVersion: z.number().optional(),
+  scoredTaskVersionId: z.string().optional(),
+  judgeCalls: z.number().optional(),
+  judgeCostUsd: z.number().nullable().optional(),
   judgeModelEntryId: z.string().optional(),
   realModel: z.string().nullable().optional(),
   grade: z.custom<GradeResult>(isGradeResult).optional(),
