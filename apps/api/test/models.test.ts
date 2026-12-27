@@ -78,3 +78,63 @@ test('capability edits keep the author, time and reason, reject invalid JSON and
     { number: 1, savedById: null },
   ]);
 });
+
+test('the existing model is approved with its limits and unknown prices, and edits and restores make versions', async () => {
+  const first = z
+    .array(
+      z.object({
+        id: z.string(),
+        currentVersion: z.object({ id: z.string(), content: z.record(z.string(), z.json()) }),
+      }),
+    )
+    .parse(await read('model-entries'))[0];
+  const path = 'model-entries/' + (first?.id ?? '');
+  expect(await read(path)).toMatchObject({
+    state: 'approved',
+    family: 'deepseek',
+    match: 'matched',
+    currentVersion: {
+      number: 1,
+      content: {
+        contextWindow: 1000000,
+        maxOutputTokens: 393216,
+        inputPricePerMillion: null,
+        outputPricePerMillion: null,
+        priceDate: null,
+      },
+    },
+  });
+  const content = {
+    ...first?.currentVersion.content,
+    inputPricePerMillion: 2.5,
+    outputPricePerMillion: 7,
+    priceDate: '2026-12-21',
+  };
+  const save = (changes: object) =>
+    admin.call('POST', '/api/' + path + '/versions', {
+      baseVersionId: first?.currentVersion.id,
+      reason: 'New prices',
+      content: { ...content, ...changes },
+    });
+  const bad = await save({ contextWindow: -5 });
+  expect(bad.status).toBe(400);
+  expect(JSON.stringify(bad.body)).toContain('contextWindow');
+  const saved = await save({});
+  expect(saved.status).toBe(201);
+  expect((await save({})).status).toBe(409);
+  const previous = z.object({ id: z.string() }).parse(saved.body);
+  expect(
+    (
+      await admin.call('POST', '/api/' + path + '/restore', {
+        versionId: first?.currentVersion.id,
+        baseVersionId: previous.id,
+        reason: 'Correct price date',
+      })
+    ).status,
+  ).toBe(201);
+  expect(await read(path + '/versions')).toMatchObject([
+    { number: 3, startedFromId: first?.currentVersion.id, content: { inputPricePerMillion: null } },
+    { number: 2, content: { inputPricePerMillion: 2.5, priceDate: '2026-12-21' } },
+    { number: 1 },
+  ]);
+});

@@ -1,3 +1,4 @@
+import { ModelsController } from './models/models.controller.js';
 import 'reflect-metadata';
 import {
   Module,
@@ -42,6 +43,7 @@ class AppModule {
         HealthController,
         ProjectsController,
         AgentsController,
+        ModelsController,
         CapabilitiesController,
         ConfigsController,
         ConfigPartsController,
