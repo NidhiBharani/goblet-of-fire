@@ -35,6 +35,9 @@ def test_distinguishes_an_opened_skill_from_the_ones_in_the_prompt(
 ) -> None:
     run = trials.run(release.manifest, trials.spec(release.script("skill")))
     events = check(run, release.manifest, Finished())
+    assert "Connecting to the model gateway." in run.log
+    assert "Blocked a non-gateway connection." not in run.log
+    assert run.spec.trial_token not in run.log + "".join(run.lines)
     offered = [s for e in events if isinstance(e, SkillOffered) for s in e.skills]
     opened = [e.skill for e in events if isinstance(e, SkillUsed)]
     assert len(offered) > 1
