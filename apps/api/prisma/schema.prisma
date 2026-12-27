@@ -1280,6 +1280,7 @@ model FailureLabel {
 }
 
 model Diagnosis {
+  suggestionId String?
   id String @id @default(uuid(7)) @db.Uuid
   trialId String @db.Uuid
   trial Trial @relation(fields: [trialId], references: [id])
@@ -1390,4 +1391,37 @@ model EmailOptOut {
 model DemoPage {
   path String @id
   answer Json @db.Json
+}
+
+model ReportDecision {
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  number Int
+  decision String
+  reason String
+  accountId String @db.Uuid
+  name String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([experimentId, number, at])
+}
+
+model AddedReply {
+  id String @id @default(uuid(7)) @db.Uuid
+  number Int @unique @default(autoincrement())
+  trialId String @unique @db.Uuid
+  accountId String @db.Uuid
+  knownBad Boolean
+  state String @default("marking")
+  evidence Json @db.Json
+  marks Json @default("[]")
+}
+
+model SuggestionResponse {
+  trialId String @db.Uuid
+  suggestionId String
+  byId String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  reason String?
+  evidence Json
+  @@id([trialId,suggestionId])
 }

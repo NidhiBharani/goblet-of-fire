@@ -16,7 +16,7 @@ import { isId } from '../is-id.js';
 import {
   agent,
   ChatConfigs,
-  current,
+  liveUsage,
   fail,
   missing,
   snapshot,
@@ -133,22 +133,12 @@ export class LiveController {
   @Get('live-configs')
   @Needs('agent.view', projectInAddress)
   async list(@Param('projectId') projectId: string) {
-    const agents = await this.db.agent.findMany({
-      where: { projectId, archivedAt: null },
-      select: { id: true, name: true, slug: true },
-    });
-    const createdAt = { gte: new Date(Date.now() - 7 * 86400000) };
+    const rows = await liveUsage(this.db, projectId);
     return Promise.all(
-      agents.map(async (a) => {
-        const id = await current(this.db, a.id);
-        const chats = await this.db.chat.count({
-          where: { agentId: a.id, keyId: null, createdAt },
-        });
-        const calls = await this.db.chatReply.count({
-          where: { agentId: a.id, createdAt, session: { chat: { keyId: { not: null } } } },
-        });
-        return { ...a, chats, calls, live: id ? await this.version(projectId, id) : null };
-      }),
+      rows.map(async ({ configVersionId, ...row }) => ({
+        ...row,
+        live: configVersionId ? await this.version(projectId, configVersionId) : null,
+      })),
     );
   }
   private async version(projectId: string, id: string) {

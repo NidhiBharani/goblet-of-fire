@@ -1,3 +1,5 @@
+import { suggestions } from './suggestions.js';
+import { toJson } from '../database/to-json.js';
 import {
   Body,
   ConflictException,
@@ -22,6 +24,8 @@ import { effectiveResult, resultFields } from './effective-result.js';
 import {
   categorySchema,
   diagnosisInput,
+  acceptSuggestion,
+  rejectSuggestion,
   filtersSchema,
   labelInput,
   type Failures,
@@ -92,6 +96,31 @@ export class FailuresController {
     });
   }
 
+  @Get('trials/:trialId/suggestions')
+  @Needs('experiment.view', projectInAddress)
+  async offers(@Param('projectId') projectId: string, @Param('trialId') id: string) {
+    const target = await failedTrial(this.db, projectId, id, true);
+    return suggestions(this.db, projectId, id, target.score?.number ?? 1, !!target.previous);
+  }
+  @Post('trials/:trialId/suggestions/:id/accept')
+  @Needs('trial.label', projectInAddress)
+  accept(
+    @Param() p: { projectId: string; trialId: string; id: string },
+    @Body({ schema: acceptSuggestion }) body: z.infer<typeof acceptSuggestion>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.record(p.projectId, p.trialId, caller, { id: p.id, ...body });
+  }
+  @Post('trials/:trialId/suggestions/:id/reject')
+  @Needs('trial.label', projectInAddress)
+  reject(
+    @Param() p: { projectId: string; trialId: string; id: string },
+    @Body({ schema: rejectSuggestion }) body: z.infer<typeof rejectSuggestion>,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.record(p.projectId, p.trialId, caller, { id: p.id, ...body });
+  }
+
   @Post('trials/:trialId/diagnoses')
   @Needs('trial.label', projectInAddress)
   async diagnose(
@@ -99,6 +128,18 @@ export class FailuresController {
     @Param('trialId') trialId: string,
     @Body({ schema: diagnosisInput }) input: z.infer<typeof diagnosisInput>,
     @CurrentCaller() caller: Caller,
+  ) {
+    return this.record(projectId, trialId, caller, input);
+  }
+
+  private record(
+    projectId: string,
+    trialId: string,
+    caller: Caller,
+    choice:
+      | z.infer<typeof diagnosisInput>
+      | { id: string; note: string }
+      | { id: string; reason: string },
   ) {
     if (!isId(trialId)) throw new NotFoundException();
     return this.db.$transaction(async (tx) => {
@@ -110,6 +151,26 @@ export class FailuresController {
         trialId,
         true,
       );
+      let input: z.infer<typeof diagnosisInput>;
+      if ('id' in choice) {
+        if (previous) throw new ConflictException('Already diagnosed.');
+        const offered = (await suggestions(tx, projectId, trialId, score?.number ?? 1, false)).find(
+          (s) => s.id === choice.id && s.state === 'offered',
+        );
+        if (!offered) throw new NotFoundException();
+        const response = { ...offered, state: 'reason' in choice ? 'rejected' : 'accepted' };
+        await tx.suggestionResponse.create({
+          data: {
+            trialId,
+            suggestionId: choice.id,
+            byId: caller.id,
+            reason: 'reason' in choice ? choice.reason : null,
+            evidence: toJson(response),
+          },
+        });
+        if ('reason' in choice) return response;
+        input = { note: choice.note, cause: offered.cause };
+      } else input = choice;
       if (
         input.crossCheckId &&
         !(await tx.crossCheck.findFirst({ where: { id: input.crossCheckId, trialId } }))
@@ -118,6 +179,7 @@ export class FailuresController {
       return tx.diagnosis.create({
         data: {
           ...input,
+          suggestionId: 'id' in choice ? choice.id : null,
           crossCheckId: input.crossCheckId ?? null,
           trialId,
           byId: caller.id,

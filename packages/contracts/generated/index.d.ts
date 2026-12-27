@@ -664,6 +664,8 @@ export interface UnitTests {
 }
 export interface OutputFile {
   path: WorkspacePath;
+  size?: number | null;
+  omitted?: "too_large" | "not_text" | null;
   /**
    * The file's text, or null when it is not UTF-8 text or is too large to carry.
    */
