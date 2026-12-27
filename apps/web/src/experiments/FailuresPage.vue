@@ -12,7 +12,7 @@ import ConfigName from '../ui/ConfigName.vue';
 import { configColour } from '../ui/config-colour';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
@@ -25,15 +25,17 @@ const props = defineProps<{ projectId: string; experimentId: string }>();
 const { choice, query } = useAwaitingDiagnosis();
 const path = () => '/projects/' + props.projectId + '/experiments/' + props.experimentId;
 const filter = () => '?awaiting-diagnosis=' + choice.value;
-const { data: experiment, failure } = useAnswer(path, experimentSchema);
+const { data: experiment, failure, retry } = useAnswer(path, experimentSchema);
 const {
   data,
   failure: problem,
+  retry: retryFailures,
   readAgain,
 } = useAnswer(() => path() + '/failures' + filter(), failuresSchema);
 const {
   data: unknown,
   failure: missing,
+  retry: retryUnknown,
   readAgain: reload,
 } = useAnswer(
   () => path() + '/trials' + filter() + '&counts-as=failed&category=unknown',
@@ -97,7 +99,14 @@ function refresh() {
 
 <template>
   <ExperimentHead v-if="experiment" :project-id="projectId" :experiment="experiment" />
-  <ErrorNote v-if="failure || problem || missing">{{ failure || problem || missing }}</ErrorNote>
+  <ExperimentFailure
+    v-if="failure || problem || missing"
+    :project-id
+    :experiment-id
+    :read="!!experiment"
+    :retry="[retry, retryFailures, retryUnknown]"
+    >{{ failure || problem || missing }}</ExperimentFailure
+  >
   <LoadingState v-else-if="!data || !experiment || !labels || !unknown" />
   <EmptyState v-else-if="data.state !== 'completed'" title="Failures unavailable"
     >Failure counts are shown only after the experiment completes.</EmptyState

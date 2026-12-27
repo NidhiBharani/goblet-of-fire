@@ -18,7 +18,7 @@ import { counted } from '../ui/words';
 import NewExperimentDialog from './NewExperimentDialog.vue';
 import DuplicateDialog from './DuplicateDialog.vue';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
-import { sayUsd } from '@goblet/api/plan-settings';
+import { dollars } from './result-figures';
 import { useAwaitingDiagnosis } from './awaiting-diagnosis';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import VerdictBadge from './VerdictBadge.vue';
@@ -29,7 +29,11 @@ const { choice, query } = useAwaitingDiagnosis();
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
 const router = useRouter();
-const { data: experiments, failure } = useAnswer(
+const {
+  data: experiments,
+  failure,
+  retry,
+} = useAnswer(
   () =>
     `/projects/${props.projectId}/experiments` +
     (choice.value === 'left-out' ? '?awaitingDiagnosis=leftOut' : ''),
@@ -94,7 +98,7 @@ const naming = ref(false);
     >
   </PageHead>
   <EvaluationTabs :project-id />
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" what="Experiments" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!experiments" />
   <EmptyState v-if="experiments?.length === 0" title="No experiments yet">
     An experiment compares configs with a baseline on the same tasks. A draft costs nothing.
@@ -215,7 +219,7 @@ const naming = ref(false);
           <td><PersonName :name="experiment.owner.name" /></td>
           <td class="number">
             <span v-if="experiment.costUsd === null" class="muted">Unknown</span>
-            <template v-else>{{ sayUsd(experiment.costUsd) }}</template>
+            <template v-else>{{ dollars(experiment.costUsd) }}</template>
           </td>
           <td class="number">
             <time

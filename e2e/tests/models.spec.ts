@@ -133,7 +133,7 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await button('New experiment').click();
   await page.getByLabel('Name').fill('New model options');
   await button('Create draft').click();
-  await page.getByLabel('Baseline', { exact: true }).selectOption('House config, version 1');
+  await page.getByLabel('Baseline', { exact: true }).selectOption('House config v1');
   await page
     .getByRole('navigation', { name: 'Experiment' })
     .getByRole('link', { name: 'Settings' })

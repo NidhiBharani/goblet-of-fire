@@ -22,8 +22,8 @@ interface NavigationItem {
   icon: Component;
   /** The screen's address. An item without one is shown as not available until its screen exists. */
   to?: string;
-  /** Another address whose pages belong to this screen. */
-  covers?: string;
+  /** Other addresses whose pages belong to this screen. */
+  covers?: string[];
   /** The address is within the project the person is in. */
   inProject?: true;
   /** What the person needs to open it. */
@@ -54,7 +54,7 @@ export const navigation: NavigationGroup[] = [
         label: 'Experiments',
         icon: FlaskConical,
         to: '/experiments',
-        covers: '/runs',
+        covers: ['/runs', '/trials', '/trial-comparison'],
         inProject: true,
         permission: 'experiment.view',
       },
@@ -88,6 +88,7 @@ export const navigation: NavigationGroup[] = [
         label: 'Chat and API',
         icon: MessageSquare,
         to: '/chat',
+        covers: ['/chats', '/api', '/agents'],
         permission: 'chat.use',
         inProject: true,
       },
@@ -126,7 +127,7 @@ export const navigation: NavigationGroup[] = [
         label: 'Models',
         icon: Cpu,
         to: '/models',
-        covers: '/judge-calibration',
+        covers: ['/judge-calibration'],
         permission: 'model.view',
       },
       { label: 'Harness adapters', icon: Plug, to: '/adapters', permission: 'adapter.view' },

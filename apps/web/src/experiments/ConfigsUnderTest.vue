@@ -7,7 +7,7 @@ import { computed, ref } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
-import { harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild } from '../ui/words';
 import { useAnswer } from '../api/use-answer';
 import BaselineDifference from './BaselineDifference.vue';
 import { changesAnything, type ConfigParts } from './config-changes';
@@ -46,7 +46,7 @@ const columns = computed(() => {
     return [
       {
         label,
-        name: `${version.name}, version ${String(version.number)}`,
+        name: configVersionName(version),
         models: props.parts.modelEntries.filter(
           (entry) =>
             entry.state === 'approved' || entry.id === (change?.modelEntryId ?? modelEntryId),

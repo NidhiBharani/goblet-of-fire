@@ -2,14 +2,18 @@ export function attemptReason(reason: string) {
   return reason.startsWith('Docker refused:') ? 'Container failed to start.' : reason;
 }
 
-const harnesses: Record<string, string> = { hermes: 'Hermes', opencode: 'OpenCode', pi: 'Pi' };
+const harnesses: Record<string, string> = {
+  hermes: 'Hermes Agent',
+  opencode: 'OpenCode',
+  pi: 'Pi',
+};
 
 /** A harness as people write it. The API knows it by the name of its adapter. */
 export function harnessName(name: string): string {
   return harnesses[name] ?? name;
 }
 
-/** A harness with its version, as in "Hermes 1.1.1". */
+/** A harness with its version, as in "Hermes Agent 1.1.1". */
 export function harnessBuild({ name, version }: { name: string; version: string }): string {
   return `${harnessName(name)} ${version}`;
 }
@@ -18,6 +22,11 @@ export function harnessBuild({ name, version }: { name: string; version: string 
 export function harnessText(text: string): string {
   const [name = '', ...version] = text.split(' ');
   return [harnessName(name), ...version].join(' ');
+}
+
+/** A version of a config, as in "House config v4". */
+export function configVersionName({ name, number }: { name: string; number: number }): string {
+  return `${name} v${String(number)}`;
 }
 
 /** A stored value as words inside a sentence: "on_from_seed" is "on from seed". */

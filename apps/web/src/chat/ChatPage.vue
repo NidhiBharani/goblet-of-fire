@@ -20,7 +20,7 @@ watch(
 const version = computed(() =>
   typeof route.query['config'] === 'string' ? route.query['config'] : '',
 );
-const { data, failure, readAgain } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () =>
     '/projects/' +
     props.projectId +
@@ -41,12 +41,7 @@ watch(
     <PageHead title="Chat" />
     <ChatTabs :project-id :agent-id="agent" />
   </template>
-  <ErrorNote v-if="failure"
-    >{{ failure
-    }}<template #actions
-      ><button class="button" @click="readAgain()">Try again</button></template
-    ></ErrorNote
-  >
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!data.agents.length" title="No agents yet"
     >Add an agent to start a chat.</EmptyState

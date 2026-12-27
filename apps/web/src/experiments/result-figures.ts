@@ -1,5 +1,5 @@
 import type { ChangesFromBaseline, GroupFigures } from '@goblet/contracts';
-import { showCount, showDuration } from '../trials/trace-figures';
+import { showCost, showCount, showDuration } from '../trials/trace-figures';
 import { showPercent, showPoints } from './verdict-words';
 
 export type Measure = keyof ChangesFromBaseline;
@@ -12,16 +12,9 @@ export const measureLabels: Record<Measure, string> = {
   median_duration_ms: 'Median time',
   tokens_per_trial: 'Tokens per trial',
 };
-/** Dollars to the cent, or to three figures for a sum that cents would round away. */
+/** A sum that may not be known, written as every other cost. */
 export function dollars(value: number | null) {
-  if (value === null) return 'Unknown';
-  const size = Math.abs(value);
-  const digits = size === 0 || size >= 1 ? 2 : Math.min(10, 2 - Math.floor(Math.log10(size)));
-  return value.toLocaleString('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: Math.max(2, digits),
-  });
+  return value === null ? 'Unknown' : showCost(value);
 }
 
 /** A formula of the API with its numbers as people read them. */

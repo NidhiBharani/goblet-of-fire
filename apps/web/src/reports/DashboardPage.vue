@@ -23,7 +23,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import IntervalPlot from '../ui/charts/IntervalPlot.vue';
-import { counted } from '../ui/words';
+import { configVersionName, counted } from '../ui/words';
 import RateGrid from './RateGrid.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import RunBars from './RunBars.vue';
@@ -185,11 +185,8 @@ const trialsOf = (config: string, agent: string | undefined) => ({
     <span class="muted">{{ project?.name }}</span>
     <template v-if="shown?.runs.length" #actions><AwaitingDiagnosisFilter /></template>
   </PageHead>
-  <ErrorNote v-if="failure">
-    <b>Dashboard could not be loaded.</b> {{ failure }} Running experiments are not affected.
-    <template #actions
-      ><button class="button" type="button" @click="readAgain">Try again</button></template
-    >
+  <ErrorNote v-if="failure" what="Dashboard" :retry="readAgain">
+    {{ failure }} Running experiments are not affected.
   </ErrorNote>
   <LoadingState v-else-if="!shown || (!budget && !noBudget)" :cards="[92, 330, 260, 260]"
     >Loading dashboard…</LoadingState
@@ -359,7 +356,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
             <tr v-for="a in shown.liveConfigs" :key="a.id">
               <th scope="row">
                 {{ a.name }}
-                <p v-if="a.live" class="muted">{{ a.live.name }}, version {{ a.live.number }}</p>
+                <p v-if="a.live" class="muted">{{ configVersionName(a.live) }}</p>
                 <p v-else><StateBadge tone="warn">No live config</StateBadge></p>
               </th>
               <td class="number">{{ a.chats.toLocaleString('en') }}</td>

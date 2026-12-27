@@ -15,7 +15,7 @@ import { tasksToPlan } from '@goblet/api/plan-settings';
 import { taskVersionListSchema } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
@@ -38,22 +38,33 @@ const router = useRouter();
 
 const inProject = (path: string) => `/projects/${props.projectId}/${path}`;
 const address = () => inProject(`experiments/${props.experimentId}`);
-const { data: experiment, failure, readAgain } = useAnswer(address, experimentSchema);
+const { data: experiment, failure, retry, readAgain } = useAnswer(address, experimentSchema);
 const {
   data: configVersions,
   failure: noConfigs,
+  retry: retryConfigs,
   readAgain: readVersionsAgain,
 } = useAnswer(() => inProject('config-versions'), configVersionListSchema);
-const { data: harnessBuilds, failure: noBuilds } = useAnswer(
-  () => '/harness-builds',
-  harnessBuildListSchema,
-);
-const { data: modelEntries, failure: noModels } = useAnswer(
-  () => '/model-entries',
-  modelSchema.array(),
-);
-const { data: agents, failure: noAgents } = useAnswer(() => inProject('agents'), agentListSchema);
-const { data: taskVersions, failure: noTasks } = useAnswer(
+const {
+  data: harnessBuilds,
+  failure: noBuilds,
+  retry: retryBuilds,
+} = useAnswer(() => '/harness-builds', harnessBuildListSchema);
+const {
+  data: modelEntries,
+  failure: noModels,
+  retry: retryModels,
+} = useAnswer(() => '/model-entries', modelSchema.array());
+const {
+  data: agents,
+  failure: noAgents,
+  retry: retryAgents,
+} = useAnswer(() => inProject('agents'), agentListSchema);
+const {
+  data: taskVersions,
+  failure: noTasks,
+  retry: retryTasks,
+} = useAnswer(
   () =>
     inProject(
       'task-versions' +
@@ -66,6 +77,7 @@ const { data: taskVersions, failure: noTasks } = useAnswer(
 const {
   data: limits,
   failure: noLimits,
+  retry: retryLimits,
   readAgain: readLimitsAgain,
 } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
 const { data: coverage } = useCoverage(props.projectId);
@@ -87,6 +99,7 @@ const draft = computed(() => drafts.draftOf(props.experimentId));
 const {
   data: budget,
   failure: noBudget,
+  retry: retryBudget,
   readAgain: refreshBudget,
 } = useAnswer(() => inProject('budget'), projectBudgetSchema);
 const { data: defaults } = useAnswer(() => inProject('defaults'), defaultsSchema);
@@ -284,7 +297,23 @@ const problem = computed(() =>
 </script>
 
 <template>
-  <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+  <ExperimentFailure
+    v-if="problem"
+    :project-id
+    :experiment-id
+    :read="!!experiment"
+    :retry="[
+      retry,
+      retryConfigs,
+      retryBuilds,
+      retryModels,
+      retryAgents,
+      retryTasks,
+      retryLimits,
+      retryBudget,
+    ]"
+    >{{ problem }}</ExperimentFailure
+  >
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment && draft">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
