@@ -596,15 +596,27 @@ test('a saved plan and the single trial both recheck a family edit before starti
     reason: 'Tool calls under review',
   });
   expect(edit.status).toBe(201);
-  const refusals: unknown = expect.arrayContaining([
-    expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
-  ]);
-  const refusal = { status: 400, body: { refusals } };
-  expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
-  expect(
-    await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
-  ).toMatchObject(refusal);
-  expect((await readExperiment(engineer, draft)).state).toBe('draft');
+  try {
+    const refusals: unknown = expect.arrayContaining([
+      expect.objectContaining({ setting: 'toolCalls', instead: anyText }),
+    ]);
+    const refusal = { status: 400, body: { refusals } };
+    expect(await engineer.call('POST', draft + '/start')).toMatchObject(refusal);
+    expect(
+      await engineer.call('POST', '/api/projects/' + project + '/trials', versions),
+    ).toMatchObject(refusal);
+    expect((await readExperiment(engineer, draft)).state).toBe('draft');
+  } finally {
+    expect(
+      (
+        await admin.call('POST', path, {
+          baseNumber: 2,
+          entry: first.entry,
+          reason: 'Restore family support',
+        })
+      ).status,
+    ).toBe(201);
+  }
 });
 test('publishing a smaller set leaves a run pinned and excludes outside versions from new plans', async () => {
   const running = await makeDraft(admin, project, small);
