@@ -914,7 +914,17 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await page.goto(followUp);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Follow-up');
   await expect(button('Build from grid')).toHaveCount(0);
+  await expect(
+    region(page, 'Configs').getByRole('row', { name: 'Baseline House config, version 1' }),
+  ).toContainText('Hermes 1.1.1, deepseek-v4-pro, memory on');
+  await expect(region(page, 'Configs').getByRole('row').last()).toContainText('Step budget');
   await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(
+    region(page, 'Configs under test').getByRole('row', { name: 'Step budget' }).first(),
+  ).toContainText('30');
+  await expect(region(page, 'Analysis')).toContainText('Minimum difference');
+  await expect(region(page, 'Execution')).toContainText('Retries after platform faults');
+  await expect(region(page, 'Execution')).toContainText('Spending cap');
   await expect(button('Save setup')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Project settings' })).toHaveCount(0);
 });

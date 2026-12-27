@@ -56,7 +56,17 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
     note="The plan locks when the run starts."
   >
     <template
-      #default="{ draft, parts, changedVersions, review, estimate, mayChange, changed, budget }"
+      #default="{
+        draft,
+        parts,
+        changedVersions,
+        review,
+        estimate,
+        mayChange,
+        changed,
+        savedChecksHold,
+        budget,
+      }"
       ><PresetCard v-model:plan="draft.plan" :review="review" />
       <div class="columns">
         <div class="column">
@@ -93,7 +103,11 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
             :tasks="parts.tasks"
             :review="review"
           />
-          <ReadinessChecks :items="[...review.readiness, ...checkBudget(draft.plan, budget)]" />
+          <ReadinessChecks :items="[...review.readiness, ...checkBudget(draft.plan, budget)]">
+            <p v-if="mayChange && !savedChecksHold" class="muted">
+              Save the draft to check its task reviews and its judge.
+            </p>
+          </ReadinessChecks>
         </div>
         <div class="column">
           <SampleSizeCard

@@ -52,6 +52,13 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   await expect(changed).toContainText('The cause cannot be isolated');
   await expect(page.getByRole('status')).toHaveText('Unsaved changes');
 
+  // On a phone the names of the settings give way, and two configs fit side by side.
+  const { width, height } = page.viewportSize() ?? { width: 1280, height: 720 };
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = await setting('Model').boundingBox();
+  expect((box?.x ?? 390) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+  await page.setViewportSize({ width, height });
+
   // A new version needs its reason.
   const save = page.getByRole('button', { name: 'Save draft' });
   await save.click();

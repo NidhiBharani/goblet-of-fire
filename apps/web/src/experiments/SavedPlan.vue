@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { experimentSchema } from '@goblet/api/experiment';
-import type { Plan } from '@goblet/api/plan';
-import { nameOfSetting } from '@goblet/api/plan-settings';
+import { configVersionListSchema } from '@goblet/api/config';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
@@ -9,88 +8,84 @@ import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { counted, inWords } from '../ui/words';
+import { counted } from '../ui/words';
+import BaselineDifference from './BaselineDifference.vue';
+import { compositionOf, versionName } from './config-words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import OverridesCard from './OverridesCard.vue';
+import PlannedConfigs from './PlannedConfigs.vue';
+import SavedConfigs from './SavedConfigs.vue';
+import SavedSettings from './SavedSettings.vue';
 
-const inspection = ['traceDetail', 'retainedFiles', 'suggestFailureCauses'] as const;
-function sayInspection(value: Plan['inspection'][keyof Plan['inspection']]): string {
-  if (typeof value === 'boolean') return value ? 'On' : 'Off';
-  return inWords(value);
-}
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
 const { data, failure } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
 );
+const { data: versions, failure: noVersions } = useAnswer(
+  () => '/projects/' + props.projectId + '/config-versions',
+  configVersionListSchema,
+);
 const configs = computed(() => {
   if (!data.value) return [];
-  const { baselineId, compared } = data.value.plan;
-  return [
+  const { plan, review } = data.value;
+  const { baselineId, compared } = plan;
+  const planned = [
     ...(baselineId ? [{ id: baselineId, label: 'Baseline' }] : []),
     ...compared.map(({ configVersionId, label }) => ({ id: configVersionId, label })),
   ];
+  return planned.map(({ id, label }) => {
+    const version = versions.value?.find(({ versionId }) => versionId === id);
+    return {
+      id,
+      label,
+      version,
+      name: version ? versionName(version) : '',
+      comparison: review.comparisons.find(({ configVersionId }) => configVersionId === id),
+    };
+  });
 });
+/** Those with their content, once it is read. */
+const readConfigs = computed(() =>
+  configs.value.flatMap(({ version, ...one }) => (version ? [{ ...one, version }] : [])),
+);
 </script>
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <ExperimentHead :project-id="projectId" :experiment="data" />
-    <AppCard v-if="settings" title="Settings">
-      <dl class="values">
-        <template v-for="key in inspection" :key="key">
-          <dt>{{ nameOfSetting(key) }}</dt>
-          <dd>
-            {{ sayInspection(data.plan.inspection[key]) }}
-            <p class="muted">{{ inWords(data.review.settings[key].source) }}</p>
-          </dd>
-        </template>
-        <dt>Rubric pass mark</dt>
-        <dd>
-          {{
-            data.plan.analysis.rubricPassMark === null
-              ? 'Each task’s own'
-              : data.plan.analysis.rubricPassMark + '%'
-          }}
-        </dd>
-        <dt>Judge</dt>
-        <dd>
-          {{
-            data.plan.analysis.judgeModelEntryId ? 'Chosen for this experiment' : 'Platform default'
-          }}
-        </dd>
-        <dt>Confidence level</dt>
-        <dd>{{ data.plan.analysis.confidenceLevel }}%</dd>
-        <dt>Time limit</dt>
-        <dd>{{ counted(data.plan.execution.timeLimitMinutes, 'minute') }}</dd>
-        <dt>Concurrent trials</dt>
-        <dd>{{ data.plan.execution.concurrentTrials }}</dd>
-        <dt>Processors</dt>
-        <dd>{{ data.plan.execution.processors }}</dd>
-        <dt>Memory</dt>
-        <dd>{{ data.plan.execution.memoryGb }} GB</dd>
-        <dt>Disk</dt>
-        <dd>{{ data.plan.execution.diskGb }} GB</dd>
-      </dl>
-    </AppCard>
+    <ErrorNote v-if="noVersions">{{ noVersions }}</ErrorNote>
+    <template v-if="settings">
+      <LoadingState v-if="!versions && !noVersions" />
+      <SavedConfigs v-else-if="versions" :project-id="projectId" :configs="readConfigs" />
+      <SavedSettings :experiment="data" />
+    </template>
     <div v-else class="columns">
       <div class="column">
         <AppCard title="Configs">
-          <ul class="rows">
-            <li v-for="({ id, label }, place) in configs" :key="id">
-              <ConfigName :name="label" :place="place"
-                ><RouterLink
-                  class="name"
-                  :to="{ name: 'config', params: { projectId, versionId: id } }"
-                  >{{ label }}</RouterLink
-                ></ConfigName
-              >
-            </li>
-          </ul>
-          <p v-if="!configs.length" class="muted">No config chosen.</p>
+          <PlannedConfigs v-if="configs.length">
+            <tr v-for="({ id, label, name, version, comparison }, place) in configs" :key="id">
+              <th scope="row">
+                <ConfigName :name="label" :place="place"
+                  ><span
+                    ><RouterLink
+                      class="name"
+                      :to="{ name: 'config', params: { projectId, versionId: id } }"
+                      >{{ label }}</RouterLink
+                    ><span class="muted version">{{ name }}</span></span
+                  ></ConfigName
+                >
+              </th>
+              <td>{{ compositionOf(version) }}</td>
+              <td :class="{ difference: comparison }">
+                <BaselineDifference v-if="comparison" :comparison="comparison" />
+              </td>
+            </tr>
+          </PlannedConfigs>
+          <p v-else class="muted">No config chosen.</p>
         </AppCard>
         <AppCard title="Hypothesis">
           <p :class="{ muted: !data.plan.hypothesis }">
@@ -121,6 +116,10 @@ const configs = computed(() => {
 </template>
 
 <style scoped>
+.version {
+  display: block;
+}
+
 .values {
   --label-width: 130px;
 }

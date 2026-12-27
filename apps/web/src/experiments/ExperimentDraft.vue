@@ -9,11 +9,12 @@ import { agentListSchema } from '@goblet/api/agent';
 import { configVersionListSchema, harnessBuildListSchema } from '@goblet/api/config';
 import { experimentSchema } from '@goblet/api/experiment';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
-import { reviewPlan } from '@goblet/api/plan-review';
+import { isObstacle, reviewPlan } from '@goblet/api/plan-review';
+import type { Plan } from '@goblet/api/plan';
 import type { Permission } from '@goblet/api/permissions';
 import { tasksToPlan } from '@goblet/api/plan-settings';
 import { taskVersionListSchema } from '@goblet/api/task';
-import { computed, ref, watch } from 'vue';
+import { computed, provide, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
@@ -23,6 +24,7 @@ import { estimatePlan } from '@goblet/api/estimate';
 import { harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
+import { mayReset } from './may-reset';
 import { showMonth } from './show-moment';
 import { useUnsavedDrafts } from './unsaved-drafts';
 
@@ -145,6 +147,7 @@ const mayChange = computed(
     !experiment.value?.archivedAt &&
     holdsAll('experiment.run', 'config.edit', 'report.edit'),
 );
+provide(mayReset, mayChange);
 const mayStart = computed(
   () =>
     isDraft.value &&
@@ -189,16 +192,36 @@ const estimate = computed(() => {
   );
   return estimatePlan(draft.value.plan, changedVersions.value, earlier);
 });
-const review = computed(() =>
-  draft.value && parts.value
-    ? reviewPlan(draft.value.plan, {
-        ...parts.value,
-        configVersions: changedVersions.value,
-        // A new limit never touches a locked plan.
-        limits: isDraft.value ? parts.value.limits : null,
-      })
-    : undefined,
-);
+/** Whether what the API said of the tasks and the judge of the saved plan holds for the draft too. */
+const savedChecksHold = computed(() => {
+  const about = (plan: Plan) => {
+    const { baselineId, compared, tasks, analysis } = plan;
+    const configs = [baselineId, ...compared.map(({ configVersionId }) => configVersionId)];
+    const { judgeModelEntryId, rubricPassMark } = analysis;
+    return JSON.stringify([configs, tasks, judgeModelEntryId, rubricPassMark]);
+  };
+  return (
+    !!experiment.value &&
+    !!draft.value &&
+    draft.value.configChanges.length === 0 &&
+    about(draft.value.plan) === about(experiment.value.plan)
+  );
+});
+const review = computed(() => {
+  if (!draft.value || !parts.value) return undefined;
+  const worked = reviewPlan(draft.value.plan, {
+    ...parts.value,
+    configVersions: changedVersions.value,
+    // A new limit never touches a locked plan.
+    limits: isDraft.value ? parts.value.limits : null,
+  });
+  const saved = savedChecksHold.value ? (experiment.value?.savedChecks ?? []) : [];
+  return {
+    ...worked,
+    readiness: [...worked.readiness, ...saved],
+    ready: worked.ready && !saved.some(isObstacle),
+  };
+});
 
 // Changing tasks on either tab can remove an agent's eligibility before the lock.
 watch(
@@ -328,6 +351,7 @@ const problem = computed(() =>
           :estimate
           :may-change
           :changed
+          :saved-checks-hold
           :budget="isDraft ? budget : undefined"
         />
       </fieldset>

@@ -26,7 +26,7 @@ export const comparisonSchema = z.object({
 });
 export type PlannedComparison = z.infer<typeof comparisonSchema>;
 
-const readinessSchema = z.object({
+export const readinessSchema = z.object({
   /** What is missing or blocked keeps an experiment from starting. Only a limit blocks. */
   state: z.enum(['ready', 'missing', 'blocked', 'warning']),
   text: z.string(),
