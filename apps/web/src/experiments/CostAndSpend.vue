@@ -81,6 +81,11 @@ const columns: Measure[] = [
             <td>{{ spend.retries.estimated }}</td>
             <td>{{ dollars(spend.retries.actualUsd) }}</td>
           </tr>
+          <tr v-if="!spend.agentCostOnly">
+            <th scope="row">Judge</th>
+            <td>Not estimated</td>
+            <td>{{ dollars(spend.judge.actualUsd) }}</td>
+          </tr>
           <tr v-for="purpose in spend.none" :key="purpose">
             <th scope="row">{{ purpose }}</th>
             <td>None</td>
