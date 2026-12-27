@@ -145,5 +145,70 @@
       }
     },
     "note": "Fill harness_versions when a version is installed. Not yet confirmed with a real run."
+  },
+  {
+    "kind": "adapter",
+    "name": "pi",
+    "label": "Pi",
+    "version": 1,
+    "origin": "prebuilt",
+    "status": "approved",
+    "harness_versions": [
+      "1.11.0"
+    ],
+    "settings": {
+      "memory_mode": {
+        "support": "no",
+        "reason": "No built-in memory. Use off.",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      },
+      "skills": {
+        "support": "yes",
+        "type": "enum",
+        "values": [
+          "own_and_profile",
+          "profile_only",
+          "off"
+        ],
+        "default": "own_and_profile",
+        "applied_by": "adapter",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      },
+      "tools": {
+        "support": "yes",
+        "type": "list",
+        "values": [
+          "files",
+          "terminal"
+        ],
+        "applied_by": "adapter",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      },
+      "step_budget": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "default": 30,
+        "applied_by": "gateway",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      },
+      "temperature": {
+        "support": "yes",
+        "applied_by": "gateway",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      },
+      "thinking_effort": {
+        "support": "yes",
+        "applied_by": "gateway",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      },
+      "max_output_tokens": {
+        "support": "yes",
+        "type": "integer",
+        "min": 1,
+        "applied_by": "gateway",
+        "source": "https://github.com/NidhiBharani/goblet-of-fire/blob/build/v1/docs/research/pi-headless.md"
+      }
+    }
   }
 ]
