@@ -1,3 +1,4 @@
+import { calibrate } from '../judge/calibration.js';
 import { Inject, Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { Queue, Worker } from 'bullmq';
 import { z } from 'zod';
@@ -12,7 +13,7 @@ import { PlatformFault } from './internal-call.js';
 import { TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
-const taskJob = z.object({ kind: z.literal('validation'), id: z.guid() });
+const taskJob = z.object({ kind: z.enum(['validation', 'calibration']), id: z.guid() });
 const name = 'task-work';
 @Injectable()
 export class TaskWork implements OnApplicationBootstrap {
@@ -31,7 +32,11 @@ export class TaskWork implements OnApplicationBootstrap {
     const worker = new Worker<unknown>(
       name,
       async (job) => {
-        const { id } = taskJob.parse(job.data);
+        const { id, kind } = taskJob.parse(job.data);
+        if (kind === 'calibration') {
+          await calibrate(this.db, this.settings, id);
+          return;
+        }
         await this.validate(id);
       },
       {
@@ -49,6 +54,16 @@ export class TaskWork implements OnApplicationBootstrap {
     });
     const dispatch = async () => {
       try {
+        const calibrations = await this.db.judgeCalibration.findMany({
+          where: { state: { in: ['waiting', 'running'] } },
+          select: { id: true },
+        });
+        for (const { id } of calibrations)
+          await queue.add(
+            'calibration',
+            { kind: 'calibration', id },
+            { jobId: 'calibration-' + id, removeOnComplete: true, removeOnFail: true },
+          );
         const pending = await this.db.taskValidation.findMany({
           where: { state: { in: ['waiting', 'running'] } },
           select: { versionId: true },

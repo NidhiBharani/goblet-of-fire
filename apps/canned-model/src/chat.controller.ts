@@ -10,6 +10,7 @@ export const SCRIPTS = Symbol('SCRIPTS');
 
 @Controller()
 export class ChatController {
+  private readonly repeated = new Map<string, number>();
   private readonly rateLimits = new RateLimits();
 
   constructor(@Inject(SCRIPTS) private readonly scripts: Map<string, Script>) {}
@@ -42,10 +43,19 @@ export class ChatController {
     const matches =
       condition &&
       messages.some((m) => m.role === 'system' && textOf(m.content).includes(condition.text));
-    const { replies, repeat_last } = matches
+    const { replies, repeat_last, cycle_identical, forbidden_text } = matches
       ? condition.then
       : (script.by_model.get(model) ?? script);
-    const reply = replies[repliesGiven] ?? (repeat_last && replies.at(-1));
+    const key = JSON.stringify([model, messages]);
+    if (forbidden_text?.some((text) => key.includes(text))) {
+      refuse(response, 'unexpected_text', 'The judge received excluded text.');
+      return;
+    }
+    const position = cycle_identical
+      ? (this.repeated.get(key) ?? 0) % replies.length
+      : repliesGiven;
+    if (cycle_identical) this.repeated.set(key, position + 1);
+    const reply = replies[position] ?? (repeat_last && replies.at(-1));
     if (!reply) {
       const count = String(replies.length);
       refuse(response, 'script_ended', `All ${count} replies of "${name}" have been given.`);
@@ -77,6 +87,13 @@ export class ChatController {
     }
 
     const completion = complete(model, reply, repliesGiven);
+    if (completion.content?.includes('{{reply}}')) {
+      const user = messages.find((m) => m.role === 'user');
+      const input = z.object({ reply: z.string() }).parse(JSON.parse(textOf(user?.content)));
+      completion.content = completion.content.replaceAll('"{{reply}}"', () =>
+        JSON.stringify(input.reply),
+      );
+    }
     if (stream) sendStream(response, completion, stream_options?.include_usage ?? false);
     else sendWhole(response, completion);
   }

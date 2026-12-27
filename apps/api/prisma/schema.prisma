@@ -551,6 +551,7 @@ enum AttemptState {
 
 /// The trial results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds.
 enum TrialResult {
+  not_scored_judge_fault
   passed
   failed_wrong_result
   failed_out_of_budget
@@ -606,6 +607,11 @@ model TraceEvent {
 
 /// What a model call was made for.
 enum ModelCallPurpose {
+  judge
+  calibration
+  rubric_test
+  ai_review
+  pilot
   web_draft
   /// The agent's own, in a trial. Those of an attempt that was not its trial's last are its retries.
   agent
@@ -647,6 +653,9 @@ model ModelCall {
 }
 
 model TrialScore {
+  judgeModelEntryId String? @db.Uuid
+  realModel String?
+  scoreVersionId String? @db.Uuid
   trialId       String      @db.Uuid
   trial         Trial       @relation(fields: [trialId], references: [id])
   number        Int
@@ -806,9 +815,12 @@ model ModelAssignment {
 }
 
 model PlatformModelCall {
+  workId String? @db.Uuid
+  trialId String? @db.Uuid
+  @@index([workId])
   id              String           @id @default(uuid(7)) @db.Uuid
-  projectId       String           @db.Uuid
-  project         Project          @relation(fields: [projectId], references: [id])
+  projectId       String?           @db.Uuid
+  project         Project?          @relation(fields: [projectId], references: [id])
   modelEntryId    String           @db.Uuid
   modelEntry      ModelEntry       @relation(fields: [modelEntryId], references: [id])
   purpose         ModelCallPurpose
@@ -1083,4 +1095,41 @@ model ChatModelCall {
   ending          String
 
   @@id([replyId, position])
+}
+
+model CalibrationLabel {
+  number Int @id
+  labels Json
+  accountId String @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model JudgeCalibration {
+  id String @id @default(uuid(7)) @db.Uuid
+  modelEntryId String @db.Uuid
+  realModel String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  state String
+  labels Json
+  marks Json @db.Json
+  figures Json?
+  error String?
+  @@index([modelEntryId, createdAt])
+}
+
+model ScoreVersion {
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  number Int
+  reason String
+  official Boolean @default(false)
+  state String
+  changes Json
+  excluded Json
+  judgeModelEntryId String? @db.Uuid
+  realModel String?
+  limitations String[] @default([])
+  results Json? @db.Json
+  error String?
+  @@unique([experimentId, number])
 }

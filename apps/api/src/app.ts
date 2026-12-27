@@ -1,3 +1,4 @@
+import { JudgesController } from './judge/judges.controller.js';
 import { ApiController } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
 import { LiveController } from './chat/live.controller.js';
@@ -69,6 +70,7 @@ class AppModule {
         AgentsController,
         ModelsController,
         AssignmentsController,
+        JudgesController,
         ProxyLinkController,
         CapabilitiesController,
         ConfigsController,
