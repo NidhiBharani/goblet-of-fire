@@ -685,7 +685,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
     /Experiment spend: \$[\d.]+, (against \$[\d.]+ estimated|not estimated)\. Agents \$|Experiment spend is unknown, because/,
   );
   await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
-  await page.getByRole('textbox', { name: 'Conclusion', exact: true }).fill('It recalled the orders.');
+  await page
+    .getByRole('textbox', { name: 'Conclusion', exact: true })
+    .fill('It recalled the orders.');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.reload();
