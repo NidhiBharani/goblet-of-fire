@@ -323,6 +323,7 @@ test('Chat keeps its heading and tabs and retries an options failure', async ({ 
   await link(page, 'Chat and API').click();
   await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
   await expect(link(page, 'Live configs')).toBeVisible();
+  await expect(button(page, 'Try again')).toBeVisible();
   await page.unroute('**/chat-options');
   await button(page, 'Try again').click();
   await expect(saved(page)).toBeVisible();
