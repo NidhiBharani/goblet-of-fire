@@ -152,6 +152,10 @@ test('Setup leads from a recorded verdict to a failed trial without a proxy key'
     page.getByRole('region', { name: 'Timeline' }).getByRole('list').first(),
   ).toBeVisible();
   await expect(button(page, 'Share')).toHaveCount(0);
+  await page.locator('main a[href*="/tasks/"]').first().click();
+  const validation = page.getByRole('region', { name: /Validation/ });
+  await expect(validation).toContainText('Checks that the reference solution passes');
+  await expect(validation.getByRole('alert')).toHaveCount(0);
 });
 
 test('archiving the open project never points its settings at another project', async ({
