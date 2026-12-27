@@ -4,15 +4,17 @@ import { Needs, type FindTarget } from '../access/needs.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
+  concurrentTrialsSchema,
   copySchema,
   draftSchema,
   newExperimentSchema,
   startSchema,
+  type ConcurrentTrials,
   type Copy,
   type CopyPreview,
   type Draft,
   type ExperimentAnswer,
-  type ExperimentSummary,
+  type ExperimentList,
   type ExperimentTrial,
   type MadeExperiment,
   type NewExperiment,
@@ -49,7 +51,7 @@ export class ExperimentsController {
 
   @Get()
   @Needs('experiment.view', projectInAddress)
-  async list(@Param('projectId') projectId: string): Promise<ExperimentSummary[]> {
+  async list(@Param('projectId') projectId: string): Promise<ExperimentList> {
     return this.experiments.list(projectId);
   }
 
@@ -107,6 +109,17 @@ export class ExperimentsController {
     @CurrentCaller() caller: Caller,
   ): Promise<MadeExperiment> {
     return this.experiments.copy(projectId, id, copy, caller.id);
+  }
+
+  /** While it runs. In a draft it is a part of the plan, and is saved with it. */
+  @Put(':experimentId/concurrent-trials')
+  @Needs('experiment.control', experimentInAddress)
+  async changeConcurrentTrials(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: concurrentTrialsSchema }) change: ConcurrentTrials,
+  ): Promise<ExperimentAnswer> {
+    return this.experiments.changeConcurrentTrials(projectId, id, change);
   }
 
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */

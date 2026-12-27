@@ -6,6 +6,7 @@ const wholePlatform = [
   'test/model-calls.test.ts',
   'test/experiment-run.test.ts',
   'test/experiment-results.test.ts',
+  'test/interrupted.test.ts',
 ];
 
 export default defineConfig({

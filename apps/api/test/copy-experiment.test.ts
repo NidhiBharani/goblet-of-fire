@@ -10,6 +10,7 @@ import {
   experimentStateSchema,
   madeExperimentSchema,
 } from '../src/experiments/experiment.schema.js';
+import { isObstacle } from '../src/experiments/review-plan.js';
 import { Database } from '../src/database/database.js';
 import { taskListSchema, taskVersionListSchema } from '../src/tasks/task.schema.js';
 import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
@@ -308,9 +309,9 @@ async function setLimits(changes: { tokensPerTrial?: number; addresses?: string[
   expect(answer.status).toBeLessThan(300);
 }
 
-async function missingIn(address: string): Promise<string[]> {
+async function obstaclesIn(address: string): Promise<string[]> {
   const { review } = await readExperiment(engineer, address);
-  return review.readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
+  return review.readiness.filter(isObstacle).map(({ text }) => text);
 }
 
 test('the readiness list of a copy names what is above a limit now, and it does not start', async () => {
@@ -327,8 +328,8 @@ test('the readiness list of a copy names what is above a limit now, and it does 
     expect((await engineer.call('PUT', copied, body)).status).toBe(200);
 
     const over = (config: string) =>
-      `${config}, version 1, is over a limit. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
-    expect(await missingIn(copied)).toEqual([over('House config'), over('Second model')]);
+      `${config}, version 1. Tokens per trial: 200,000 asked for, at most 150,000, set by Mara`;
+    expect(await obstaclesIn(copied)).toEqual([over('House config'), over('Second model')]);
     const message = `The plan is not ready. ${over('House config')}. ${over('Second model')}.`;
     expect(await engineer.call('POST', `${copied}/start`)).toMatchObject({
       status: 409,
@@ -403,7 +404,10 @@ test('a part that is above a limit or needs an address that is not allowed is ma
     networkPolicy: 'limited',
     allowedDomains: ['kept.example', 'dropped.example'],
   });
-  const source = await makeDraft(engineer, project, { main: [recall] });
+  const source = await makeDraft(engineer, project, {
+    main: [recall],
+    execution: { addresses: ['kept.example', 'dropped.example'] },
+  });
   await saveNextVersion(recall, { networkPolicy: 'limited', allowedDomains: ['Kept.example'] });
   expect((await preview(source)).tasks).toMatchObject([{ versionId: reaching, misfits: [] }]);
 
@@ -420,13 +424,14 @@ test('a part that is above a limit or needs an address that is not allowed is ma
     expect(tasks).toMatchObject([
       { number: 2, misfits: [notAllowed], newest: { number: 3, misfits: [] } },
     ]);
-    // The copy says the same of the version it has.
+    // A copy keeps the outside addresses of the plan, so either one names the address to take off.
     await setLimits({ tokensPerTrial: 500_000 });
+    const gone = 'Outside addresses: dropped.example is not on the list, set by Mara';
     const kept = await copy(engineer, source);
     const newerTaskVersionIds = [tasks[0]?.newest?.versionId ?? ''];
     const taken = await copy(engineer, source, { newerTaskVersionIds });
-    expect(await missingIn(kept)).toEqual(['No hypothesis', notAllowed]);
-    expect(await missingIn(taken)).toEqual(['No hypothesis']);
+    expect(await obstaclesIn(kept)).toEqual(['No hypothesis', gone]);
+    expect(await obstaclesIn(taken)).toEqual(['No hypothesis', gone]);
   } finally {
     await setLimits({ tokensPerTrial: 500_000, addresses: [] });
   }
