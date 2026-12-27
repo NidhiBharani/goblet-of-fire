@@ -12,6 +12,8 @@ export type Contract =
   | ComparisonResult
   | SampleSizeRequest
   | SampleSizeResult
+  | StatisticalCalibrationRequest
+  | StatisticalCalibrationResult
   | TrialOutput
   | GatewayError
   | HarnessManifest;
@@ -1132,6 +1134,125 @@ export interface SampleSizeMethod {
   seed: number;
 }
 /**
+ * The design of an experiment and the true effects to try it on, for the grading service to say how often it gives each verdict when the right answer is known.
+ */
+export interface StatisticalCalibrationRequest {
+  /**
+   * The main tasks of the design.
+   */
+  tasks: number;
+  /**
+   * Trials per main task, for each config.
+   */
+  trials: number;
+  /**
+   * The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.
+   */
+  comparisons: number;
+  /**
+   * The true effects, each simulated by itself.
+   *
+   * @minItems 1
+   * @maxItems 10
+   */
+  effects: TrueEffect[];
+  /**
+   * How much the change varies between tasks, as a standard deviation. Zero when every task has the pass rates of the effect.
+   */
+  variation: number;
+  /**
+   * The confidence level of the experiment, such as 0.95.
+   */
+  level: number;
+  /**
+   * How many runs of the experiment to simulate for each effect.
+   */
+  runs: number;
+  /**
+   * Where the random numbers start. The same request with the same seed gives the same result.
+   */
+  seed: number;
+}
+/**
+ * The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.
+ */
+export interface TrueEffect {
+  /**
+   * The baseline's, such as 0.2.
+   */
+  baseline_pass_rate: number;
+  /**
+   * That of the config compared with it, such as 0.8.
+   */
+  config_pass_rate: number;
+}
+/**
+ * The grading service's answer to a statistical calibration request.
+ */
+export interface StatisticalCalibrationResult {
+  /**
+   * What each true effect gave, in the order of the request.
+   *
+   * @minItems 1
+   */
+  effects: CalibratedEffect[];
+  /**
+   * Simulated runs for each effect.
+   */
+  runs: number;
+  method: ComparisonMethod;
+}
+/**
+ * What the simulated runs of one true effect gave. Every share is a fraction of the runs.
+ */
+export interface CalibratedEffect {
+  effect: TrueEffect;
+  verdicts: VerdictShares;
+  /**
+   * The share of runs in which at least one comparison with no true difference was better or worse. Null when every comparison has a true difference.
+   */
+  any_false_verdict: number | null;
+  interval: IntervalCoverage;
+  /**
+   * Every rule that stopped a verdict of the first comparison. Empty when none did.
+   */
+  stopped_by: StoppingRule[];
+}
+/**
+ * How often the first comparison, the one with the true effect, got each verdict. No minimum difference is set, so none is Same.
+ */
+export interface VerdictShares {
+  /**
+   * The share of runs that were better.
+   */
+  better: number;
+  /**
+   * The share of runs that were worse.
+   */
+  worse: number;
+  /**
+   * The share of runs that were inconclusive.
+   */
+  inconclusive: number;
+  /**
+   * The share of runs that a rule stopped.
+   */
+  no_verdict: number;
+}
+/**
+ * How often the interval of the first comparison held the true difference.
+ */
+export interface IntervalCoverage {
+  /**
+   * The share of runs that should hold it: the confidence level of the interval, as a mean over the runs, because the Holm step can differ from run to run.
+   */
+  level: number;
+  /**
+   * The share of runs that did hold it.
+   */
+  coverage: number;
+}
+/**
  * What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
  */
 export interface TrialOutput {
@@ -1369,6 +1490,24 @@ export declare function parseSampleSizeApproximation(value: unknown): SampleSize
 export declare function isSampleSizeMethod(value: unknown): value is SampleSizeMethod;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseSampleSizeMethod(value: unknown): SampleSizeMethod;
+export declare function isStatisticalCalibrationRequest(value: unknown): value is StatisticalCalibrationRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStatisticalCalibrationRequest(value: unknown): StatisticalCalibrationRequest;
+export declare function isTrueEffect(value: unknown): value is TrueEffect;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTrueEffect(value: unknown): TrueEffect;
+export declare function isStatisticalCalibrationResult(value: unknown): value is StatisticalCalibrationResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStatisticalCalibrationResult(value: unknown): StatisticalCalibrationResult;
+export declare function isCalibratedEffect(value: unknown): value is CalibratedEffect;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseCalibratedEffect(value: unknown): CalibratedEffect;
+export declare function isVerdictShares(value: unknown): value is VerdictShares;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseVerdictShares(value: unknown): VerdictShares;
+export declare function isIntervalCoverage(value: unknown): value is IntervalCoverage;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseIntervalCoverage(value: unknown): IntervalCoverage;
 export declare function isTrialOutput(value: unknown): value is TrialOutput;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialOutput(value: unknown): TrialOutput;

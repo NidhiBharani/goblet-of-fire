@@ -11,7 +11,6 @@ from statistics import NormalDist
 from typing import Literal
 
 import numpy as np
-from numpy.typing import NDArray
 
 from contracts import (
     DetectableGap,
@@ -21,6 +20,7 @@ from contracts import (
     SampleSizeResult,
     SimulatedSampleSize,
 )
+from grading import simulation
 from grading.permutation import p_values
 
 # The share of runs that must find the gap.
@@ -141,40 +141,16 @@ def _finds(request: SampleSizeRequest, before: float, after: float, tasks: int) 
     # A number of tasks always meets the same luck. So a higher bar can only find the gap less
     # often, and more comparisons never lower the tasks required.
     random = np.random.default_rng((request.seed, tasks))
-    # The two vary apart from each other, each by its share of the variation of the change.
-    chance = before * (1 - before) + after * (1 - after)
-    likeness = min(request.variation**2 / chance, 1) if chance else 0
+    likeness = simulation.likeness(before, after, request.variation)
     size = (RUNS, tasks)
-    baseline = _passed(before, likeness, request.trials, size, random)
-    config = _passed(after, likeness, request.trials, size, random)
+    baseline = simulation.passed(before, likeness, request.trials, size, random)
+    config = simulation.passed(after, likeness, request.trials, size, random)
     differences = (config - baseline) / request.trials
     # The strictest step of the Holm method, as if the other comparisons found nothing.
     bar = (1 - request.level) / request.comparisons
     found = p_values(differences, random) < bar
     right_way = differences.sum(axis=1) * (after - before) > 0
     return bool(np.mean(found & right_way) >= POWER)
-
-
-def _passed(
-    pass_rate: float,
-    likeness: float,
-    trials: int,
-    size: tuple[int, int],
-    random: np.random.Generator,
-) -> NDArray[np.int64]:
-    """How many trials pass on each task of each run, when tasks have pass rates of their own.
-
-    A task's pass rate is drawn from a beta distribution, which stays between 0 and 1 and keeps the
-    mean asked for. Its variance is the likeness x the most that this mean allows: at 0 every task
-    has the mean, and at 1 every task always passes or always fails.
-    """
-    if likeness == 0 or pass_rate in (0, 1):
-        return random.binomial(trials, pass_rate, size)
-    if likeness == 1:
-        return trials * random.binomial(1, pass_rate, size)
-    spread = 1 / likeness - 1
-    rates = random.beta(pass_rate * spread, (1 - pass_rate) * spread, size)
-    return random.binomial(trials, rates)
 
 
 def _approximation(request: SampleSizeRequest) -> SampleSizeApproximation:
