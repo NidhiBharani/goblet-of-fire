@@ -76,7 +76,7 @@ function support(next: Options | undefined) {
     next &&
     d &&
     (d.harnessBuildId !== saved.value?.harnessBuildId ||
-      d.modelEntryId !== saved.value?.modelEntryId)
+      d.modelEntryId !== saved.value.modelEntryId)
   )
     d.settings = compatible(next, d.settings);
 }
