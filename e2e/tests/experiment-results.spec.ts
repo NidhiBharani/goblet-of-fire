@@ -42,6 +42,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   let address: string;
   try {
     ({ address } = await startExperiment(page, 'Verdict', {
+      baselinePrice: { inputUsdPerMillion: 1, outputUsdPerMillion: 2 },
       // The second model passes the ten, and Slow check awaits a diagnosis on both.
       main: [
         ...Array.from(
@@ -73,7 +74,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(comparison).toHaveText(/Qwen\s*Better\s*\+90\.9\s*points/);
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Better');
-  await expect(page.getByText('Model price unknown', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('Model price unknown', { exact: true })).toHaveCount(1);
   await expect(page.getByText(/× unknown/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Plan follow-up' })).toHaveCount(0);
   // Ten differences of +1 and one of 0: p = 4 / 2^11, and one comparison corrects nothing.
@@ -119,6 +120,7 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
   await expect(qwen.getByText('Unknown', { exact: true })).toHaveCount(2);
   const spend = region(page, 'Estimated and actual spend');
   await expect(spend).toContainText('/ 1,000,000');
+  await expect(spend).not.toContainText(/\d\.\d+ × \$/);
   await expect(spend).toContainText('Incomplete');
   const grid = region(page, 'Results by agent');
   await expect(grid).toContainText('Platform tester');
