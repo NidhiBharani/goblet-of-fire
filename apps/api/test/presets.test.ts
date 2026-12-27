@@ -84,6 +84,8 @@ const offerSchema = z.object({
   preset: z.string(),
   chosen: z.boolean(),
   mainTaskCount: z.number(),
+  mainTaskCountAfter: z.number(),
+  otherTaskCountAfter: z.number(),
   verdictPossible: z.boolean(),
   presets: z.array(z.string()),
   agentIds: z.array(z.string()),
@@ -344,8 +346,9 @@ describe('with two models and two builds of one harness', () => {
   });
 
   describe('and a second harness', () => {
-    /** On the first model, with this number of steps. No route makes a config yet. */
+    /** Plan metadata only, as in experiments.test.ts. No route makes a config yet. */
     async function addOtherHarness(name: string, stepBudget: number): Promise<void> {
+      if (configs.has(name)) return;
       const database = new Database(platform.settings());
       try {
         const seeded = await database.configVersion.findUniqueOrThrow({
@@ -433,6 +436,7 @@ describe('with two models and two builds of one harness', () => {
     });
 
     test('memory impact decides the main tasks of a combination, and without it every task is one', async () => {
+      await addOtherHarness('Other harness', 30);
       const presets = ['model comparison', 'harness comparison'];
       const compared = ['Second model', 'Other harness'].map((name) => ({
         configVersionId: config(name),
@@ -444,6 +448,7 @@ describe('with two models and two builds of one harness', () => {
 
       const added = await offerOf('memory impact', plan);
       expect(added.presets).toEqual([...presets, 'memory impact']);
+      expect(added).toMatchObject({ mainTaskCountAfter: 12, otherTaskCountAfter: 12 });
       expect(added.tasks).toEqual(memoryTasks);
 
       const withMemory = { ...plan, presets: added.presets, tasks: added.tasks };
@@ -453,6 +458,7 @@ describe('with two models and two builds of one harness', () => {
 
       const removed = await offerOf('memory impact', withMemory);
       expect(removed).toMatchObject({ chosen: true, presets, configs: { compared } });
+      expect(removed).toMatchObject({ mainTaskCountAfter: 24, otherTaskCountAfter: 0 });
       expect(removed.tasks).toEqual(tasksWithMain(() => true));
     });
 
