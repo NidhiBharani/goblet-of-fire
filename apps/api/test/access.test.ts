@@ -77,6 +77,8 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
   },
+  'GET /api/harness-builds': { permission: 'adapter.view' },
+  'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
     at: inProject(() => 'agents'),
@@ -128,7 +130,8 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
   },
-  // It also needs `report.edit`, which experiments.test.ts tries.
+  // It also needs `config.edit`, which the same roles hold, and `report.edit`, which
+  // experiments.test.ts tries.
   'PUT /api/projects/:projectId/experiments/:experimentId': {
     permission: 'experiment.run',
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),

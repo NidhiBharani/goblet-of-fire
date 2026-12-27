@@ -19,7 +19,6 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await expect(tabs.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
   await expect(tabs.locator('[aria-disabled]')).toHaveText([
-    'Settings',
     'Run',
     'Results',
     'Failures',
