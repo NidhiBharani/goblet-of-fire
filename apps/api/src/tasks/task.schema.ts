@@ -153,6 +153,14 @@ export const privateDraftSchema = z.object({
 });
 export type TaskDraftAnswer = z.infer<typeof privateDraftSchema>;
 const taskSummarySchema = z.object({
+  review: z
+    .object({
+      state: z.string(),
+      mode: reviewModeSchema,
+      label: z.string(),
+      dismissed: z.array(z.unknown()),
+    })
+    .optional(),
   taskId: z.string(),
   key: z.string(),
   state: z.string(),

@@ -16,7 +16,7 @@ reasoning: Only R, T and V meet the inclusive purchase threshold with no unresol
 checks:
   - type: final_answer_equals
     name: Requested reply
-    expected: "3"
+    expected: '3'
 criteria: []
 pass_mark: 80
 scoring:

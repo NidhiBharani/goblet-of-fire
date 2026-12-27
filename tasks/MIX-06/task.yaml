@@ -16,7 +16,7 @@ reasoning: The hours add to 13. At 38 dollars per hour this yields 494 dollars.
 checks:
   - type: final_answer_equals
     name: Requested reply
-    expected: "494"
+    expected: '494'
 criteria:
   - id: hours
     text: Explains the sum of the two phases.
