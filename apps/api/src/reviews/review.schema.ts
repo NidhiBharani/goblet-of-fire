@@ -53,6 +53,7 @@ export const recordSchema = z.object({
   answers: z.array(answer).default([]),
   carried: z.array(answer).default([]),
   findings: z.array(finding).default([]),
+  originalEvidence: evidence.optional(),
   links: z.array(link).default([]),
   requests: z.array(quote).default([]),
   declineReason: text.nullable().default(null),
@@ -95,6 +96,7 @@ export interface ReviewSummary {
 }
 export interface ReviewDetail extends ReviewSummary, ReviewRecord {
   review: ReviewLabel;
+  aiCalls: number;
   answersHidden: boolean;
   task?: VersionContent;
   previousId: string | null;

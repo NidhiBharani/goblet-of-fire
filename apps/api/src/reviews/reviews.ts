@@ -124,6 +124,7 @@ export async function detail(db: Db, r: TaskReview, caller: Caller): Promise<Rev
     review: versionLabel(v.source, r.mode, v.state),
     previousId: r.previousId,
     changes: prior ? changes(prior, v) : [],
+    aiCalls: await db.platformModelCall.count({ where: { workId: r.id, purpose: 'ai_review' } }),
     answersHidden: hidden,
     ...(hidden ? {} : { task: readContent(v) }),
     undecided: hidden || r.mode === 'ai_only' ? [] : undecided(record),

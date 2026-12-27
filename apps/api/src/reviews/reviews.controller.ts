@@ -107,8 +107,8 @@ export class ReviewsController {
         where: { id: versionId },
         include: { validation: true, state: true, task: true },
       });
-      if (caller.id !== v.authorId && !caller.admin) throw new ForbiddenException();
       if (v.validation?.state !== 'passed') throw new ConflictException('Pass validation first.');
+      if (caller.id !== v.authorId && !caller.admin) throw new ForbiddenException();
       const mode = v.task.reviewMode;
       if (mode === 'none') throw new ConflictException('Use Mark as ready.');
       const failed = await tx.taskReview.findFirst({ where: { versionId, state: 'ai_failed' } });
@@ -127,7 +127,10 @@ export class ReviewsController {
       if (previous) await carry(tx, previous, v, record);
       const content = readContent(v);
       record.findings = await scoring(tx, versionId, content);
-      if (mode === 'human_only') alignment(content, record, input.evidence);
+      if (mode === 'human_only') {
+        alignment(content, record, input.evidence);
+        record.originalEvidence = { links: record.links, requests: record.requests };
+      }
       const data = {
         projectId,
         taskId,
@@ -220,6 +223,7 @@ export class ReviewsController {
       r.reviewerId = await choose(tx, p.projectId, v, r.authorId, reviewerId);
       if (r.state === 'declined') r.state = 'open';
       reset(record);
+      if (record.originalEvidence) alignment(readContent(v), record, record.originalEvidence);
       if (old) await notify(tx, this.settings.publicUrl, r, old, 'The review was reassigned.');
       await notify(
         tx,

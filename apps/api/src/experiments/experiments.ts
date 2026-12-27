@@ -600,8 +600,17 @@ export class Experiments {
     const request = await readComparisonRequest(this.database, id, pair);
     try {
       const results = await workOutResults(this.settings.gradingUrl, request);
+      const { taskReviews } = await this.database.experiment.findUniqueOrThrow({
+        where: { id },
+        select: { taskReviews: true },
+      });
       return {
         exploratory: true,
+        reviews: await labels(
+          this.database,
+          plan.tasks.map((t) => t.taskVersionId),
+          taskReviews,
+        ),
         baselineId,
         comparison: describeComparison(baseline, version),
         ...results,

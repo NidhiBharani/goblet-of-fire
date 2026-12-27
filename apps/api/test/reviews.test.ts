@@ -133,9 +133,14 @@ async function approve(person: Visitor, path: string) {
   return person.call('POST', path + '/finish');
 }
 test('human review excludes the saver, requires answers, carries only unaffected checks and never calls AI', async () => {
-  const reviewer = await platform.reviewer();
   const { task, version, versionId } = await create('HUMAN', 'human_only');
   const reviewerId = await reviewerFor(task);
+  await admin.call('PUT', base + '/people/' + (reviewerId ?? ''), { roles: [] });
+  expect((await admin.call('GET', task + '/reviewers')).body).toMatchObject({
+    reviewers: [],
+    message: 'Ask an admin to add another reviewer.',
+  });
+  await admin.call('PUT', base + '/people/' + (reviewerId ?? ''), { roles: ['reviewer'] });
   expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
   await validate(version);
   const { authorId } = z
@@ -144,12 +149,14 @@ test('human review excludes the saver, requires answers, carries only unaffected
   expect((await admin.call('POST', version + '/reviews', { reviewerId: authorId })).status).toBe(
     409,
   );
+  const reviewer = await platform.reviewer();
   const path = await send(version, reviewerId);
   const mine = z.array(id).parse((await reviewer.call('GET', base + '/reviews')).body);
   expect(mine.some((r) => path.endsWith(r.id))).toBe(true);
   expect((await reviewer.call('GET', path)).body).toMatchObject({
     state: 'open',
     ai: null,
+    aiCalls: 0,
     links: [{ words: 'Give 42' }],
     findings: [],
     task: { answer: { finalAnswer: '42' } },
@@ -170,6 +177,24 @@ test('human review excludes the saver, requires answers, carries only unaffected
   });
   await policy('record');
   expect((await admin.call('POST', version + '/reviews', { reviewerId })).status).toBe(409);
+  expect(
+    (
+      await admin.call('POST', base + '/task-sets/' + platform.project + '/versions', {
+        note: 'Published once',
+      })
+    ).status,
+  ).toBe(201);
+  for (let i = 0; i < 2; i++) {
+    const experiment = await makeDraft(admin, platform.project, { main: ['HUMAN', 'Order total'] });
+    expect((await admin.call('POST', experiment + '/start', {})).status).toBe(202);
+    await wait(experiment + '/results', 'worked out');
+    const tasks = z
+      .array(z.object({ taskVersionId: z.string(), review: z.object({ label: z.string() }) }))
+      .parse((await admin.call('GET', experiment + '/results/tasks')).body);
+    expect(tasks.find((t) => t.taskVersionId === versionId)?.review.label).toBe(
+      'approved by Reviewer',
+    );
+  }
   const next = await save(task, { ...content, reasoning: 'Use dollars' }, versionId);
   await validate(next.version);
   const second = await send(next.version, reviewerId);
