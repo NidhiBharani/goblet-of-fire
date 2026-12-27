@@ -7,14 +7,14 @@ import {
   withTasks,
   type SettingName,
 } from '@goblet/api/plan-settings';
-import { measureNames, measureSchema, type TaskSummary } from '@goblet/api/task';
+import { measureNames, measureSchema, type TaskVersionSummary } from '@goblet/api/task';
 import { computed } from 'vue';
 import StateBadge from '../StateBadge.vue';
 import ChoiceButtons from './ChoiceButtons.vue';
 import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
-const props = defineProps<{ tasks: TaskSummary[]; review: PlanReview }>();
+const props = defineProps<{ tasks: TaskVersionSummary[]; review: PlanReview }>();
 const plan = defineModel<Plan>('plan', { required: true });
 
 const levels = confidenceLevels.map((value) => ({ value, name: `${String(value)}%` }));

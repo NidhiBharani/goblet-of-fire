@@ -6,6 +6,7 @@ import ErrorNote from '../access/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import DuplicateDialog from './DuplicateDialog.vue';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
 
 const props = defineProps<{ projectId: string }>();
@@ -16,6 +17,9 @@ const { data: experiments, failure } = useAnswer(
   experimentListSchema,
 );
 const mayPlan = computed(() => holds(session.value, 'experiment.run', props.projectId));
+
+/** The experiment whose copy is being looked at. */
+const duplicating = ref<string>();
 
 const name = ref('');
 const busy = ref(false);
@@ -67,6 +71,7 @@ async function create(): Promise<void> {
           <th scope="col">Experiment</th>
           <th scope="col">Status</th>
           <th scope="col">Owner</th>
+          <td v-if="mayPlan"></td>
         </tr>
       </thead>
       <tbody>
@@ -86,10 +91,26 @@ async function create(): Promise<void> {
             <ExperimentStateBadge :state="experiment.state" />
           </td>
           <td>{{ experiment.owner.name }}</td>
+          <td v-if="mayPlan" class="action">
+            <button
+              class="button"
+              type="button"
+              :aria-label="`Duplicate ${experiment.name}`"
+              @click="duplicating = experiment.id"
+            >
+              Duplicate
+            </button>
+          </td>
         </tr>
       </tbody>
     </table>
   </section>
+  <DuplicateDialog
+    v-if="duplicating"
+    :project-id="projectId"
+    :experiment-id="duplicating"
+    @close="duplicating = undefined"
+  />
 </template>
 
 <style scoped>
@@ -99,5 +120,13 @@ table {
 
 th {
   overflow-wrap: anywhere;
+}
+
+thead td {
+  border-bottom: 1px solid var(--border);
+}
+
+.action {
+  text-align: right;
 }
 </style>

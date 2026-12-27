@@ -243,6 +243,8 @@ model Experiment {
   state                  ExperimentState         @default(draft)
   /// `planSchema` in src/experiments/plan.ts (ADR-0013). It never changes once it is locked.
   plan                   Json
+  /// What the presets of the plan vary, in words. Null without a preset.
+  variable               String?
   createdAt              DateTime                @default(now()) @db.Timestamptz(3)
   /// When the run started, which locked the plan. This and the two below are empty in a draft.
   lockedAt               DateTime?               @db.Timestamptz(3)
@@ -254,6 +256,10 @@ model Experiment {
   results                ExperimentResults?
   /// Of its design. Made when the plan is locked, so a draft has none.
   statisticalCalibration StatisticalCalibration?
+  /// The experiment its plan was copied from. Empty when it was made from nothing.
+  copiedFromId           String?                 @db.Uuid
+  copiedFrom             Experiment?             @relation("copies", fields: [copiedFromId], references: [id], onDelete: Restrict)
+  copies                 Experiment[]            @relation("copies")
 
   @@index([projectId])
 }

@@ -180,6 +180,7 @@ test('a project has no experiments until someone makes one, and then lists it wi
       id: anyId,
       name: 'Fewer steps',
       state: 'draft',
+      variable: null,
       owner: { id: anyId, name: 'Engineer' },
     },
   ]);
