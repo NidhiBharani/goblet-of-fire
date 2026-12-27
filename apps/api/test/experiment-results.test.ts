@@ -173,10 +173,12 @@ test('a completed experiment has a verdict for each planned comparison, with awa
   expect((await platform.admin.call('POST', report + '/publish')).status).toBe(409);
   expect((await platform.admin.call('PUT', report, text)).status).toBe(200);
   const first = (await platform.admin.call('POST', report + '/publish')).body;
+  const publisher: unknown = expect.any(String);
   expect(first).toMatchObject({
     ...text,
     number: 1,
     state: 'published',
+    publishedBy: publisher,
     comparison: countedAsFailures,
   });
   expect((await platform.engineer.call('GET', report)).body).toEqual(first);

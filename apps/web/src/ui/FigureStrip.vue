@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ShareBar from './charts/ShareBar.vue';
+import SparkLine from './charts/SparkLine.vue';
 
 /** The few figures a page is about, side by side in one card. The slot is what stands below them. */
 defineProps<{
@@ -10,6 +11,8 @@ defineProps<{
     note?: string;
     /** Marks the figure with its colour in the chart below. */
     colour?: string;
+    /** Its values so far, the oldest first and this one last. */
+    trend?: { values: number[]; colour: string } | undefined;
     /** How much of a limit is used, from 0 to 1, with a line at `mark`. */
     share?: { value: number; mark?: number | undefined } | undefined;
   }[];
@@ -19,12 +22,20 @@ defineProps<{
 <template>
   <section class="card">
     <dl>
-      <div v-for="{ name, value, unit, note, colour, share } in figures" :key="name">
+      <div v-for="{ name, value, unit, note, colour, share, trend } in figures" :key="name">
         <dt class="muted">
           <i v-if="colour" :style="{ background: colour }" aria-hidden="true"></i>{{ name }}
         </dt>
-        <dd>
-          <b>{{ value }}</b> <span v-if="unit" class="muted">{{ unit }}</span>
+        <dd class="value">
+          <span
+            ><b>{{ value }}</b> <span v-if="unit" class="muted">{{ unit }}</span></span
+          >
+          <SparkLine
+            v-if="trend && trend.values.length > 1"
+            class="trend"
+            :values="trend.values"
+            :colour="trend.colour"
+          />
         </dd>
         <dd v-if="share" class="share">
           <ShareBar :share="share.value" :mark="share.mark" thin />
@@ -75,6 +86,19 @@ div {
 
 dd {
   margin: 0;
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.trend {
+  flex: 0 1 88px;
+  min-width: 40px;
+  margin-right: 4px;
 }
 
 .share {
