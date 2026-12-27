@@ -27,6 +27,7 @@ export async function readPassedOrderTotal(page: Page): Promise<void> {
   const kinds = [
     'Session 1 started',
     'Message\\s*From the harness',
+    'Skills offered',
     'Message\\s*From the task',
     'Model call',
     'Message\\s*From the agent',
@@ -34,8 +35,8 @@ export async function readPassedOrderTotal(page: Page): Promise<void> {
   ];
   const rows = rowsOf(page);
   await expect(rows).toHaveText(kinds.map((kind) => new RegExp(`^\\s*\\d+:\\d\\d\\s*${kind}`)));
-  await expect(rows.nth(2)).toContainText('Reply with the total of its amount column.');
-  await expect(rows.nth(4)).toContainText('The total is 42.');
+  await expect(rows.nth(3)).toContainText('Reply with the total of its amount column.');
+  await expect(rows.nth(5)).toContainText('The total is 42.');
 
   const checks = page.getByRole('region', { name: 'Check results' }).getByRole('listitem');
   await expect(checks).toHaveCount(1);

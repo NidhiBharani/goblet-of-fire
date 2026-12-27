@@ -542,6 +542,10 @@ export class Experiments {
     const diagnosis = revision
       ? await this.database.diagnosis.findUnique({ where: { id: revision.diagnosisId } })
       : null;
+    const recordedAtScore =
+      revision && official && official.number > 1 && official.results
+        ? storedResults.parse(official.results)
+        : null;
     const newer = revision?.results ?? official?.results;
     const figures = newer ? storedResults.parse(newer) : null;
     const revised = figures
@@ -571,6 +575,15 @@ export class Experiments {
     return {
       state: 'worked out',
       revised,
+      ...(recordedAtScore
+        ? {
+            recordedAtScore: {
+              awaitingDiagnosis: recordedAtScore.awaitingDiagnosis,
+              countedAsFailures: parseComparisonResult(recordedAtScore.countedAsFailures),
+              leftOut: parseComparisonResult(recordedAtScore.leftOut),
+            },
+          }
+        : {}),
       scoreVersion: official?.number ?? 1,
       excluded: excludedSchema.parse(official?.excluded ?? []),
       changes: changesSchema.parse(official?.changes ?? []),

@@ -908,6 +908,13 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   });
   expect(current.countedAsFailures).toEqual(original.countedAsFailures);
   expect(current.revised?.awaitingDiagnosis).toBe(1);
+  expect((await admin.call('GET', path + '?scoring=recorded')).body).toMatchObject({
+    result: 'failed_awaiting_diagnosis',
+    diagnoses: [],
+  });
+  expect((await admin.call('GET', path + '?scoring=current&scoreVersion=1')).body).toMatchObject({
+    result: 'not_scored_task_fault',
+  });
   const exported = (await admin.call('GET', address + '/export?format=json')).body;
   const snapshot = z
     .object({
@@ -941,6 +948,7 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   }
   expect(current.revised?.countedAsFailures.method.seed).toBe(7);
   expect(await list('counts-as=not-scored')).toHaveLength(1);
+  expect(await list('scoring=recorded&awaiting-diagnosis=only')).toHaveLength(2);
   expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(0);
 });
 
@@ -1015,6 +1023,9 @@ test('the default model only advises when requested, with verified evidence and 
     for (const row of rows) {
       const read = await platform.readTrial(row.id);
       expect(read.category).toBe('unknown');
+      expect(row.taskName).toBe(read.task.name);
+      expect(row.configName).toBe('Script tools');
+      expect(row.suggestion).toEqual(read.suggestion);
       if (on && read.task.name === 'Suggestion evidence') {
         expect(read.suggestion).toMatchObject({
           category: 'wrong_tool',
@@ -1168,6 +1179,27 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     return data[1]?.state === 'completed' ? true : undefined;
   });
   expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  const recorded = '?scoring=recorded&scoreVersion=1';
+  const rescored = '?scoring=recorded&scoreVersion=2';
+  for (const [query, scoreVersion, result] of [
+    [recorded, 1, 'failed_wrong_result'],
+    [rescored, 2, 'passed'],
+  ] as const) {
+    const list = experimentTrialsSchema.parse(
+      (await admin.call('GET', address + '/trials' + query)).body,
+    );
+    expect(list).toMatchObject(rows.map(({ id }) => ({ id, scoreVersion, result })));
+    expect((await admin.call('GET', path + query)).body).toMatchObject({
+      result,
+      grading: { checks: [{ name: scoreVersion === 1 ? 'Total stated' : 'Near' }] },
+    });
+  }
+  expect((await admin.call('GET', path + recorded)).body).toMatchObject({ diagnoses: [] });
+  expect((await admin.call('GET', path + rescored)).body).toMatchObject({
+    scoreVersion: 2,
+    scoredTaskVersionId: versionId,
+  });
+  expect((await admin.call('GET', path + '?scoreVersion=99')).status).toBe(404);
   const exported = (await admin.call('GET', address + '/export?format=json')).body;
   expect(exported).toMatchObject({
     scoreVersion: 2,

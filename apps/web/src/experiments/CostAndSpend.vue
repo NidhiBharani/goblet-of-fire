@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import { spendReportSchema } from '@goblet/api/results';
 import type { ConfigFigures } from '@goblet/contracts';
 import { useAnswer } from '../api/use-answer';
@@ -38,8 +39,12 @@ const columns: Measure[] = [
         <tr v-for="row in configs" :key="row.config">
           <th scope="row">{{ nameOf(row.config) }}</th>
           <td v-for="(figure, i) in columns.map((key) => displayFigure(row, key))" :key="i">
-            {{ figure.text }}
-            <p v-if="figure.range" class="muted" :title="figure.interval">{{ figure.range }}</p>
+            <TrialsLink :filters="{ config: row.config, 'counts-as': 'scored' }"
+              >{{ figure.text }}
+              <p v-if="figure.range" class="muted" :title="figure.interval">
+                {{ figure.range }}
+              </p></TrialsLink
+            >
           </td>
         </tr>
       </tbody>
@@ -57,7 +62,10 @@ const columns: Measure[] = [
         <p>Locked estimate · Trials × average tokens × price per million tokens</p>
         <div class="muted">
           <p v-for="row in spend.estimate.configs" :key="row.configVersionId">
-            {{ nameOf(row.configVersionId) }} · {{ row.formula }} = {{ dollars(row.costUsd) }}
+            <TrialsLink :filters="{ config: row.configVersionId }"
+              >{{ nameOf(row.configVersionId) }} · {{ row.formula }} =
+              {{ dollars(row.costUsd) }}</TrialsLink
+            >
           </p>
         </div>
       </template>
@@ -73,18 +81,35 @@ const columns: Measure[] = [
         <tbody>
           <tr>
             <th scope="row">Agents</th>
-            <td>{{ dollars(spend.agents.estimatedUsd) }}</td>
-            <td>{{ dollars(spend.agents.actualUsd) }}</td>
+            <td>
+              <TrialsLink>{{ dollars(spend.agents.estimatedUsd) }}</TrialsLink>
+            </td>
+            <td>
+              <TrialsLink>{{ dollars(spend.agents.actualUsd) }}</TrialsLink>
+            </td>
           </tr>
           <tr>
             <th scope="row">Retries after platform errors</th>
             <td>{{ spend.retries.estimated }}</td>
-            <td>{{ dollars(spend.retries.actualUsd) }}</td>
+            <td>
+              <TrialsLink>{{ dollars(spend.retries.actualUsd) }}</TrialsLink>
+            </td>
           </tr>
           <tr v-if="!spend.agentCostOnly">
             <th scope="row">Judge</th>
             <td>Not estimated</td>
-            <td>{{ dollars(spend.judge.actualUsd) }}</td>
+            <td>
+              <TrialsLink>{{ dollars(spend.judge.actualUsd) }}</TrialsLink>
+            </td>
+          </tr>
+          <tr v-if="spend.failureSuggestions.actualUsd">
+            <th scope="row">AI failure suggestions</th>
+            <td>Not estimated</td>
+            <td>
+              <TrialsLink :filters="{ 'counts-as': 'failed' }">{{
+                dollars(spend.failureSuggestions.actualUsd)
+              }}</TrialsLink>
+            </td>
           </tr>
           <tr v-for="purpose in spend.none" :key="purpose">
             <th scope="row">{{ purpose }}</th>
@@ -93,10 +118,14 @@ const columns: Measure[] = [
           </tr>
           <tr>
             <th scope="row">Total</th>
-            <td>{{ dollars(spend.estimate?.costUsd ?? null) }}</td>
             <td>
-              {{ dollars(spend.total.actualUsd)
-              }}<span v-if="spend.total.incomplete"> · Incomplete</span>
+              <TrialsLink>{{ dollars(spend.estimate?.costUsd ?? null) }}</TrialsLink>
+            </td>
+            <td>
+              <TrialsLink>
+                {{ dollars(spend.total.actualUsd)
+                }}<span v-if="spend.total.incomplete"> · Incomplete</span>
+              </TrialsLink>
             </td>
           </tr>
         </tbody>
