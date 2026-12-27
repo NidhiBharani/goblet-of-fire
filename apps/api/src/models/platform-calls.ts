@@ -53,6 +53,7 @@ export class PlatformCalls {
         projectId,
         modelEntryId,
         purpose,
+        createdAt: new Date(call.time),
         modelAskedFor: call.settings_sent.model,
         realModel: call.real_model,
         inputTokens: call.input_tokens,

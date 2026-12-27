@@ -43,16 +43,16 @@ export async function budget(db: Db, projectId: string): Promise<Budget> {
  m."inputTokens" * (e.plan->'prices'->(v."modelEntryId"::text)->>'inputUsdPerMillion')::numeric+
  m."outputTokens" * (e.plan->'prices'->(v."modelEntryId"::text)->>'outputUsdPerMillion')::numeric
  )/1000000) AS usd
- FROM "ModelCall" m JOIN "Attempt" a ON a.id=m."attemptId"
+ FROM "ModelCall" m JOIN "TraceEvent" trace USING ("attemptId",position) JOIN "Attempt" a ON a.id=m."attemptId"
  JOIN "Trial" t ON t.id=a."trialId" JOIN "ConfigVersion" v ON v.id=t."configVersionId"
  LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
- WHERE t."projectId"=${projectId}::uuid AND a."startedAt">=${from} AND a."startedAt"<${until} AND m.ending<>'refused_over_budget'
+ WHERE t."projectId"=${projectId}::uuid AND COALESCE((trace.event->>'time')::timestamptz,a."startedAt")>=${from} AND COALESCE((trace.event->>'time')::timestamptz,a."startedAt")<${until} AND m.ending<>'refused_over_budget'
  UNION ALL
  SELECT purpose::text,"costUsd" FROM "PlatformModelCall" WHERE "projectId"=${projectId}::uuid AND "createdAt">=${from} AND "createdAt"<${until} AND ending<>'refused_over_budget'
  UNION ALL
  SELECT CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,m."costUsd"
- FROM "ChatModelCall" m JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
- WHERE c."projectId"=${projectId}::uuid AND r."createdAt">=${from} AND r."createdAt"<${until} AND m.ending<>'refused_over_budget'
+ FROM "ChatModelCall" m JOIN "ChatTraceEvent" trace USING ("replyId",position) JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
+ WHERE c."projectId"=${projectId}::uuid AND COALESCE((trace.event->>'time')::timestamptz,r."createdAt")>=${from} AND COALESCE((trace.event->>'time')::timestamptz,r."createdAt")<${until} AND m.ending<>'refused_over_budget'
  ) SELECT purpose,COALESCE(SUM(usd),0)::numeric AS usd,(COUNT(*)-COUNT(usd))::int AS unknown FROM calls GROUP BY purpose ORDER BY purpose`,
   );
   const spent = rows.reduce((sum, r) => sum.plus(r.usd), new Prisma.Decimal(0));
