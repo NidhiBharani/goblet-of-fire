@@ -79,6 +79,8 @@ services:
       RUNNER_IMAGE_TAG: ${IMAGE_TAG:-local}
       # Left out of .env, these keep the values .env.example shows.
       CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
+      PROXY_FAULTS_BEFORE_PAUSE: ${PROXY_FAULTS_BEFORE_PAUSE:-}
+      PROXY_CHECK_SECONDS: ${PROXY_CHECK_SECONDS:-}
       TRIAL_STOP_GRACE_SECONDS: ${TRIAL_STOP_GRACE_SECONDS:-}
       TRIAL_PROCESSES: ${TRIAL_PROCESSES:-}
     networks: [control, egress-control]

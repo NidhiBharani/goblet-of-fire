@@ -20,6 +20,7 @@ import {
   type NewExperiment,
   type Start,
 } from './experiment.schema.js';
+import { ExperimentControls } from './experiment-controls.js';
 import { Experiments } from './experiments.js';
 import {
   exploratoryPairSchema,
@@ -29,6 +30,8 @@ import {
   type Results,
 } from './results.schema.js';
 import type { StatisticalCalibrationAnswer } from './statistical-calibration.schema.js';
+import { spendingCapSchema, type SpendingCap } from './plan.js';
+import type { RunEvent } from './run-event.schema.js';
 
 /** For routes about one experiment, as `:experimentId`. One that is not there has no owner. */
 const experimentInAddress: FindTarget = async (params, database) => {
@@ -47,7 +50,10 @@ const experimentInAddress: FindTarget = async (params, database) => {
 
 @Controller('projects/:projectId/experiments')
 export class ExperimentsController {
-  constructor(@Inject(Experiments) private readonly experiments: Experiments) {}
+  constructor(
+    @Inject(Experiments) private readonly experiments: Experiments,
+    @Inject(ExperimentControls) private readonly controls: ExperimentControls,
+  ) {}
 
   @Get()
   @Needs('experiment.view', projectInAddress)
@@ -111,17 +117,6 @@ export class ExperimentsController {
     return this.experiments.copy(projectId, id, copy, caller.id);
   }
 
-  /** While it runs. In a draft it is a part of the plan, and is saved with it. */
-  @Put(':experimentId/concurrent-trials')
-  @Needs('experiment.control', experimentInAddress)
-  async changeConcurrentTrials(
-    @Param('projectId') projectId: string,
-    @Param('experimentId') id: string,
-    @Body({ schema: concurrentTrialsSchema }) change: ConcurrentTrials,
-  ): Promise<ExperimentAnswer> {
-    return this.experiments.changeConcurrentTrials(projectId, id, change);
-  }
-
   /** Locks the plan and starts the run. The orchestrator takes the trials from the database. */
   @Post(':experimentId/start')
   @Needs(['experiment.run', 'experiment.control'], experimentInAddress)
@@ -133,6 +128,81 @@ export class ExperimentsController {
     @CurrentCaller() caller: Caller,
   ): Promise<ExperimentAnswer> {
     return this.experiments.start(projectId, id, start, caller.id);
+  }
+
+  /** Starts no new trial, and lets those that are going end. */
+  @Post(':experimentId/pause')
+  @Needs('experiment.control', experimentInAddress)
+  @HttpCode(200)
+  async pause(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.pause({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** Goes on with the trials that have no result. */
+  @Post(':experimentId/resume')
+  @Needs('experiment.control', experimentInAddress)
+  @HttpCode(200)
+  async resume(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.resume({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** Stops the experiment for good, with the trials that are going. */
+  @Post(':experimentId/cancel')
+  @Needs('experiment.control', experimentInAddress)
+  @HttpCode(200)
+  async cancel(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.cancel({ projectId, experimentId, accountId });
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  @Put(':experimentId/spending-cap')
+  @Needs('experiment.control', experimentInAddress)
+  async raiseCap(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @Body({ schema: spendingCapSchema }) cap: SpendingCap,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    await this.controls.raiseCap({ projectId, experimentId, accountId }, cap);
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** While it runs or is paused. In a draft it is a part of the plan, and is saved with it. */
+  @Put(':experimentId/concurrent-trials')
+  @Needs('experiment.control', experimentInAddress)
+  async changeConcurrentTrials(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') experimentId: string,
+    @Body({ schema: concurrentTrialsSchema }) { concurrentTrials }: ConcurrentTrials,
+    @CurrentCaller() { id: accountId }: Caller,
+  ): Promise<ExperimentAnswer> {
+    const control = { projectId, experimentId, accountId };
+    await this.controls.changeConcurrentTrials(control, concurrentTrials);
+    return this.experiments.read(projectId, experimentId);
+  }
+
+  /** What happened while it ran, in order. Empty for a draft. */
+  @Get(':experimentId/run-events')
+  @Needs('experiment.view', projectInAddress)
+  async runEvents(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+  ): Promise<RunEvent[]> {
+    return this.experiments.readRunEvents(projectId, id);
   }
 
   /** In the run order. Empty for a draft. */

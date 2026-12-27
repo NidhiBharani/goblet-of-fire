@@ -18,6 +18,22 @@ export type ChosenSampleSize = z.infer<typeof chosenSampleSizeSchema>;
 
 const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 trial per task');
 
+const usdRule = 'A spending cap is a number of dollars above zero';
+const tokensRule = 'A cap in tokens is a whole number of 1 or more';
+
+/** What an experiment may spend before it pauses. In tokens, no price has to be known. */
+export const spendingCapSchema = z.discriminatedUnion('unit', [
+  z.strictObject({ unit: z.literal('usd'), amount: z.number(usdRule).positive(usdRule) }),
+  z.strictObject({ unit: z.literal('tokens'), amount: z.int(tokensRule).min(1, tokensRule) }),
+]);
+export type SpendingCap = z.infer<typeof spendingCapSchema>;
+
+export const priceSchema = z.strictObject({
+  inputUsdPerMillion: z.number().nonnegative(),
+  outputUsdPerMillion: z.number().nonnegative(),
+});
+export type Price = z.infer<typeof priceSchema>;
+
 export const confidenceLevels = [90, 95, 99] as const;
 export const resultGroupings = ['agent', 'grader', 'measure', 'off'] as const;
 
@@ -76,10 +92,12 @@ function amountAboveZero(name: string) {
 }
 
 /**
- * How the trials run, inside the experiment limits. All but the concurrent trials are the terms of
- * every trial. What a saved plan lacks has the default of the Settings sheet.
+ * How the trials run, inside the experiment limits. All but the concurrent trials and the
+ * spending cap are the terms of every trial. What a saved plan lacks has the default of the Settings sheet.
  */
 export const executionSchema = z.strictObject({
+  /** What it may spend. A draft can be without one, but not start. */
+  spendingCap: spendingCapSchema.nullable().default(null),
   /** The most trials of the experiment that run at once. */
   concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule).default(4),
   platformFaultRetries: z.int(retriesRule).min(0, retriesRule).max(10, retriesRule).default(3),
@@ -133,6 +151,8 @@ export const planSchema = z.strictObject({
     }),
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
+  /** By model entry id. An absent price is unknown, even for a model used more than once. */
+  prices: z.record(versionId, priceSchema).default({}),
   execution: executionSchema.prefault({}),
   analysis: analysisSchema.prefault({}),
   /** Null until one is chosen, and in a draft from before the planner. */
@@ -163,6 +183,7 @@ export const emptyPlan: Plan = {
   agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
+  prices: {},
   execution: executionSchema.parse({}),
   analysis: analysisSchema.parse({}),
   sampleSize: null,

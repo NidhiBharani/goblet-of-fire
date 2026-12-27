@@ -155,6 +155,12 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   const withoutTasks = parts.agents.filter(
     ({ id }) => plan.agentIds.includes(id) && !withTasks.has(id),
   );
+  const cap = plan.execution.spendingCap;
+  const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+  const unknown = parts.configVersions
+    .filter((version) => selected.has(version.versionId) && !plan.prices[version.modelEntryId])
+    .map((version) => version.model);
+  const models = new Intl.ListFormat('en').format([...new Set(unknown)].sort());
   return [
     item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),
     item(plan.baselineId !== null, 'Baseline chosen', 'No baseline'),
@@ -167,6 +173,10 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
     // Each config runs the tasks of every chosen agent, so one with none is not covered.
     ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
     checkMainTasks(mainTaskCount),
+    item(cap !== null, 'Spending cap set', 'Set a spending cap in dollars or tokens'),
+    ...(models && cap?.unit !== 'tokens'
+      ? [item(false, '', `Enter a price for ${models} or accept a cap in tokens`)]
+      : []),
   ];
 }
 

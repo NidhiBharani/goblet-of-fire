@@ -346,7 +346,10 @@ const reviewSchema = z.object({
 /** What the platform says of a plan once it is saved. */
 async function reviewOf(changes: object) {
   const draft = await newDraft(engineer, 'Reviewed');
-  const plan = planWith(changes);
+  const plan = planWith({
+    execution: { spendingCap: { unit: 'tokens', amount: 1000 } },
+    ...changes,
+  });
   const { status, body } = await engineer.call('PUT', draft, { name: 'Reviewed', plan });
   expect(status).toBe(200);
   const { review } = reviewSchema.parse(body);
@@ -786,6 +789,7 @@ const defaults = {
   memoryGb: platformDefault(4),
   diskGb: platformDefault(10),
   addresses: platformDefault([]),
+  spendingCap: platformDefault(null),
   confidenceLevel: platformDefault(95),
   minimumDifference: platformDefault(null),
   maximumUnscored: platformDefault(5),
@@ -807,6 +811,7 @@ const ownValue = <T>(value: T, reset: T) => ({
 /** The storyboard's defaults, each changed. */
 const tuned = {
   trialsPerTask: { main: 8, other: 2 },
+  execution: { concurrentTrials: 2 },
   analysis: { confidenceLevel: 90, minimumDifference: 3, maximumUnscored: 10, groupBy: 'measure' },
 };
 
@@ -821,6 +826,8 @@ test('a setting that is changed is changed for its experiment only', async () =>
     tasksUsed: ownValue([task('Order total'), task('Wrong answer')], [...tasks.values()]),
     trialsPerMainTask: ownValue(8, 5),
     trialsPerOtherTask: ownValue(2, 5),
+    concurrentTrials: ownValue(2, 4),
+    spendingCap: platformDefault(null),
     confidenceLevel: ownValue(90, 95),
     minimumDifference: ownValue(3, null),
     maximumUnscored: ownValue(10, 5),
@@ -851,7 +858,7 @@ test('a setting put back to the value of its reset has the source of the level a
   const { analysis } = z
     .object({ plan: z.object({ analysis: z.unknown() }) })
     .parse((await engineer.call('GET', await newDraft(engineer, 'New'))).body).plan;
-  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 } })).toEqual({
+  expect(await save({ analysis, trialsPerTask: { main: 5, other: 5 }, execution: {} })).toEqual({
     ...defaults,
     tasksUsed: platformDefault([...tasks.values()]),
   });
@@ -870,6 +877,7 @@ test('every value that differs from its default is listed, with the default besi
     },
     { setting: 'trialsPerMainTask', name: 'Trials per main task', value: '8', default: '5' },
     { setting: 'trialsPerOtherTask', name: 'Trials per other task', value: '2', default: '5' },
+    { setting: 'concurrentTrials', name: 'Concurrent trials', value: '2', default: '4' },
     { setting: 'confidenceLevel', name: 'Confidence level', value: '90%', default: '95%' },
     {
       setting: 'minimumDifference',
@@ -926,4 +934,18 @@ test('an analysis setting outside its options is refused with the options', asyn
   for (const analysis of [{ maximumUnscored: 0 }, { maximumUnscored: 100 }]) {
     await reviewOf({ analysis });
   }
+});
+
+test('the plan lists its spending cap as an override until it is reset', async () => {
+  const draft = await newDraft(engineer, 'Budget');
+  const execution = { spendingCap: { unit: 'usd', amount: 15 } };
+  await engineer.call('PUT', draft, { name: 'Budget', plan: planWith({ execution }) });
+  const { settings, overrides } = await settingsOf(draft);
+  expect(settings).toMatchObject({ spendingCap: ownValue(execution.spendingCap, null) });
+  expect(overrides).toContainEqual({
+    setting: 'spendingCap',
+    name: 'Spending cap',
+    value: '$15.00',
+    default: 'None',
+  });
 });
