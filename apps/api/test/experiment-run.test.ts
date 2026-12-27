@@ -1215,6 +1215,8 @@ test(
           ],
         },
       });
+    // Discard the proxy outage tests' two-fault pause before exercising eight attempts.
+    await platform.restart({});
     const fault = await platform.addTask({
       question: '[canned-model: ' + house.harness.name + '-save-fault]',
       checks,
@@ -1224,7 +1226,7 @@ test(
       compared: ['House config'],
       main: [fault],
     });
-    await follow(retry);
+    expect((await follow(retry)).at(-1)?.state).toBe('completed');
     const retried = (await readTrials(retry)).find((t) => t.config.name === 'Across trials');
     expect(
       retried?.attempts,
