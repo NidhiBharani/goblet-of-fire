@@ -1,3 +1,4 @@
+import { trialVersions } from '../capabilities/check-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
@@ -35,6 +36,8 @@ export async function lockPlan(
     baselineId ?? [],
     compared.map(({ configVersionId }) => configVersionId),
   ].flat();
+  const snapshots = new Map<string, Awaited<ReturnType<typeof trialVersions>>>();
+  for (const id of configVersionIds) snapshots.set(id, await trialVersions(transaction, id));
   const runs = await transaction.run.createManyAndReturn({
     data: configVersionIds.map((configVersionId, before) => ({
       projectId,
@@ -53,7 +56,7 @@ export async function lockPlan(
       throw new Error('The run order names a config or a task that the plan does not have');
     }
     const place = before + 1;
-    const versions = { configVersionId, taskVersionId };
+    const versions = { configVersionId, taskVersionId, ...snapshots.get(configVersionId) };
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
   });
   await transaction.trial.createMany({ data: trials });
