@@ -67,6 +67,12 @@ const status = async (id: string) =>
     .parse((await admin.call('GET', '/api/invitations')).body)
     .find((row) => row.id === id)?.state;
 
+async function expectGone(link: string, reason: RegExp) {
+  const response = await read(link);
+  expect(response.status).toBe(410);
+  expect(z.object({ message: z.string() }).parse(response.body).message).toMatch(reason);
+}
+
 test('invitation arrives, can be replaced, and confirms the new author once', async () => {
   const email = 'author@shop.example';
   const { id, link } = await invite(email);
@@ -81,10 +87,7 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
   const fresh = z
     .object({ link: z.string() })
     .parse((await admin.call('POST', `/api/invitations/${id}/send-again`)).body);
-  expect(await read(link)).toMatchObject({
-    status: 410,
-    body: { message: expect.stringContaining('Mara') },
-  });
+  await expectGone(link, /Mara/);
   const person = visitor();
   const accept = () =>
     person.call('POST', '/api/invitation/use', {
@@ -95,10 +98,10 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
   expect((await accept()).status).toBe(204);
   expect((await accept()).status).toBe(410);
   expect(await status(id)).toBe('accepted');
-  expect((await person.call('GET', '/api/account')).body).toMatchObject({
-    state: 'active',
-    confirmedAt: expect.any(String),
-  });
+  const profile = z
+    .object({ state: z.string(), confirmedAt: z.iso.datetime() })
+    .parse((await person.call('GET', '/api/account')).body);
+  expect(profile.state).toBe('active');
   expect((await person.call('GET', '/api/session')).body).toMatchObject({ roles: ['author'] });
   expect(
     (await admin.call('POST', '/api/invitations', { email, projectId, role: 'engineer' })).body,
@@ -118,18 +121,12 @@ test('cancelled and expired invitations name the inviter', async () => {
   const first = await invite('cancel@shop.example');
   await admin.call('DELETE', '/api/invitations/' + first.id);
   expect(await status(first.id)).toBe('cancelled');
-  expect(await read(first.link)).toMatchObject({
-    status: 410,
-    body: { message: expect.stringMatching(/cancelled.*Mara/) },
-  });
+  await expectGone(first.link, /cancelled.*Mara/);
   const second = await invite('expire@shop.example');
   hoursLater(167);
   expect((await read(second.link)).status).toBe(200);
   hoursLater(2);
-  expect(await read(second.link)).toMatchObject({
-    status: 410,
-    body: { message: expect.stringMatching(/expired.*Mara/) },
-  });
+  await expectGone(second.link, /expired.*Mara/);
 });
 
 test('last admin is protected and a pending request can be declined', async () => {
