@@ -93,7 +93,15 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
 
     await navigation.getByText('Experiments').click();
     const row = page.getByRole('row').filter({ hasText: 'Second model' });
-    await expect(row.getByRole('cell')).toHaveText(['Running', 'Engineer', 'Duplicate']);
+    await expect(row.getByRole('cell')).toHaveText([
+      '—',
+      'Running',
+      '—',
+      'Engineer',
+      '$0.00',
+      '—',
+      'Duplicate',
+    ]);
     await row.getByRole('link', { name: 'Second model' }).click();
     await expect(page).toHaveURL(/\/run$/);
   } finally {
@@ -106,7 +114,21 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   await expect(page.getByText('Pass rates are hidden')).toBeHidden();
   await navigation.getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Second model' });
-  await expect(row.getByRole('cell')).toHaveText(['Completed', 'Engineer', 'Duplicate']);
+  await expect(async () => {
+    await page.reload();
+    await expect(row.getByRole('cell')).toHaveText(
+      [
+        '—',
+        'Completed',
+        'No verdict, 1 main task',
+        'Engineer',
+        /^(Unknown|\$)/,
+        /\d{4}/,
+        'Duplicate',
+      ],
+      { timeout: 2000 },
+    );
+  }).toPass({ timeout: 30000 });
 });
 
 test('the Run tab lists what happened in the run, the newest first', async ({ page }) => {
