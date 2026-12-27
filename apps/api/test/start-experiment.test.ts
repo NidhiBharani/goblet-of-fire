@@ -3,7 +3,14 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import {
+  newPassword,
+  Platform,
+  sampleProject,
+  usePasswordLink,
+  versionsToRun,
+  Visitor,
+} from './platform.js';
 
 const testPassword = newPassword();
 
@@ -25,9 +32,7 @@ beforeAll(async () => {
   await engineer.signIn('engineer@test.example', testPassword);
   secondEngineer = new Visitor(started.origin);
   await secondEngineer.signIn('second-engineer@test.example', testPassword);
-  const { body } = await engineer.call('GET', '/api/session');
-  const { projects } = z.object({ projects: z.array(z.object({ id: z.string() })) }).parse(body);
-  project = projects[0]?.id ?? '';
+  project = await sampleProject(engineer);
 });
 
 afterAll(async () => {
@@ -117,7 +122,9 @@ test('the lock keeps its time, and no part of the plan changes after it', async 
       const body = { name: locked.name, plan: { ...locked.plan, ...change } };
       expect(await visitor.call('PUT', address, body), part).toMatchObject({
         status: 409,
-        body: { message: `The plan was locked at ${locked.lock?.at ?? ''}, when the run started.` },
+        body: {
+          message: `The plan was locked at ${locked.lock?.at ?? ''}, when the run started. Only the spending cap and concurrent trials can still change. Copy the experiment to change anything else.`,
+        },
       });
     }
   }

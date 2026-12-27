@@ -1,7 +1,8 @@
-import { toJson } from '../database/to-json.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
+import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { TrialTerms } from '../trials/trial.schema.js';
+import { trialTermsSchema } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
 import { designOf, isWithinLimits } from './statistical-calibration.js';
@@ -12,8 +13,6 @@ interface Lock {
   /** A plan that is ready. */
   plan: Plan;
   seed: number;
-  /** What every trial may use. */
-  terms: TrialTerms;
   startedById: string;
 }
 
@@ -24,7 +23,7 @@ interface Lock {
  */
 export async function lockPlan(
   transaction: Prisma.TransactionClient,
-  { projectId, experimentId, plan, seed, terms, startedById }: Lock,
+  { projectId, experimentId, plan, seed, startedById }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   // Starts in the same project take turns, so no two runs get the same number.
@@ -54,11 +53,22 @@ export async function lockPlan(
     configVersionIds,
     tasks.map((task) => task.taskVersionId),
   );
+  const configs = await transaction.configVersion.findMany({
+    where: { id: { in: configVersionIds } },
+    select: { id: true, settings: true },
+  });
+  const termsOf = new Map(
+    configs.map(({ id, settings }) => {
+      const { stepBudget, tokenBudget } = configSettingsSchema.parse(settings);
+      return [id, trialTermsSchema.parse({ ...plan.execution, stepBudget, tokenBudget })];
+    }),
+  );
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
     const configVersionId = configVersionIds[config];
     const runId = runOf.get(configVersionId ?? '');
     const taskVersionId = tasks[task]?.taskVersionId;
-    if (configVersionId === undefined || runId === undefined || taskVersionId === undefined) {
+    const terms = termsOf.get(configVersionId ?? '');
+    if (!configVersionId || !runId || !taskVersionId || !terms) {
       throw new Error('The run order names a config or a task that the plan does not have');
     }
     const place = before + 1;

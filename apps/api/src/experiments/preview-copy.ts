@@ -5,7 +5,7 @@ import type { CopyPreview } from './experiment.schema.js';
 import { findMisfits } from './find-misfits.js';
 import type { Plan } from './plan.js';
 import { variableOf } from './presets.js';
-import { reviewSettings, tasksToPlan, type SettingName } from './settings.js';
+import { reviewSettings, tasksToPlan, type SettingName, type SettingsBasis } from './settings.js';
 
 /** What the preview shows as components of their own, whether or not they have their defaults. */
 const shownApart: SettingName[] = ['tasksUsed', 'trialsPerMainTask', 'trialsPerOtherTask'];
@@ -15,13 +15,14 @@ interface Parts {
   agents: { id: string; name: string }[];
   /** Every version of the project's tasks, each task's newest first. */
   taskVersions: TaskVersionSummary[];
+  executionDefaults: SettingsBasis['executionDefaults'];
   limits: LimitsInForce;
 }
 
 /** What a copy of a plan would hold, and what has changed around the plan since it was made. */
 export function previewCopy(
   plan: Plan,
-  { configVersions, agents, taskVersions, limits }: Parts,
+  { configVersions, agents, taskVersions, executionDefaults, limits }: Parts,
 ): Omit<CopyPreview, 'name'> {
   const misfits = findMisfits({ configVersions, tasks: taskVersions }, limits);
   const misfitsOf = (id: string) =>
@@ -66,7 +67,7 @@ export function previewCopy(
       ];
     }),
     trialsPerTask: plan.trialsPerTask,
-    settings: reviewSettings(plan, tasksToPlan(plan, taskVersions))
+    settings: reviewSettings(plan, { tasks: tasksToPlan(plan, taskVersions), executionDefaults })
       .overrides.filter(({ setting }) => !shownApart.includes(setting))
       .map(({ name, value }) => ({ name, value })),
   };

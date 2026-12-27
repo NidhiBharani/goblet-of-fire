@@ -1,5 +1,6 @@
 import { isCheckResult, isOutputFile, type OutputFile } from '@goblet/contracts';
 import { z } from 'zod';
+import { configSettingsSchema } from '../configs/config.schema.js';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
@@ -38,6 +39,14 @@ export const trialTermsSchema = z.object({
   diskGb: z.number().positive(),
   /** How many more attempts a result that is not scored gets. */
   platformFaultRetries: z.number().int().min(0).max(10),
+  /**
+   * The outside addresses of its experiment. Under Limited it reaches those domains of its task that
+   * are among them. Left out for a trial in no experiment, which reaches every domain of its task.
+   */
+  addresses: z.array(z.string()).optional(),
+  /** Copied from the locked config version. Older and standalone trials use the version directly. */
+  stepBudget: configSettingsSchema.shape.stepBudget.optional(),
+  tokenBudget: configSettingsSchema.shape.tokenBudget.optional(),
 });
 export type TrialTerms = z.infer<typeof trialTermsSchema>;
 

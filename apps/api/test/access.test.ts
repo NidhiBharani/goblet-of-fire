@@ -330,6 +330,13 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}/start`),
     refusedWith: 409,
   },
+  // execution-settings.test.ts tries it on one that runs.
+  'PUT /api/projects/:projectId/experiments/:experimentId/concurrent-trials': {
+    permission: 'experiment.control',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/concurrent-trials`),
+    body: () => ({ concurrentTrials: 2 }),
+    refusedWith: 409,
+  },
   'GET /api/projects/:projectId/experiments/:experimentId/trials': {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),

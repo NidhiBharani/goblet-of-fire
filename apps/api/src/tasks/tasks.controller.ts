@@ -28,12 +28,13 @@ export class TasksController {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     return tasks.flatMap(({ versions, ...task }) =>
-      versions.map(({ id, number, checks, networkPolicy }) => ({
+      versions.map(({ id, number, checks, networkPolicy, allowedDomains }) => ({
         versionId: id,
         number,
         ...describeTask(task),
         checkTypes: readChecks(checks).map(({ type }) => type),
         networkPolicy,
+        allowedDomains,
       })),
     );
   }

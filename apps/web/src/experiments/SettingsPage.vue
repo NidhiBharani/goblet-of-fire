@@ -18,6 +18,11 @@ defineProps<{ projectId: string; experimentId: string }>();
       :parts="parts"
       :comparisons="review.comparisons"
     />
-    <SettingsForm v-model:plan="draft.plan" :tasks="parts.tasks" :review="review" />
+    <SettingsForm
+      v-model:plan="draft.plan"
+      :basis="parts"
+      :limits="parts.limits"
+      :review="review"
+    />
   </ExperimentDraft>
 </template>

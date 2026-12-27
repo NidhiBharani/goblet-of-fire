@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tidyAddresses } from '../experiment-limits/tidy-address.js';
 import { typedText } from '../typed-text.js';
 import { sampleSizeSchema } from './sample-size.schema.js';
 
@@ -66,6 +67,38 @@ export function canCombine(presets: Preset[]): boolean {
   return presets.length < 2 || presets.every((preset) => combinable.includes(preset));
 }
 
+const concurrentTrialsRule = 'Concurrent trials is a whole number of 1 or more';
+const retriesRule = 'Retries after platform faults is a whole number from 0 to 10';
+
+function amountAboveZero(name: string) {
+  const rule = `${name} must be a number above zero`;
+  return z.number(rule).positive(rule);
+}
+
+/**
+ * How the trials run, inside the experiment limits. All but the concurrent trials are the terms of
+ * every trial. What a saved plan lacks has the default of the Settings sheet.
+ */
+export const executionSchema = z.strictObject({
+  /** The most trials of the experiment that run at once. */
+  concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule).default(4),
+  platformFaultRetries: z.int(retriesRule).min(0, retriesRule).max(10, retriesRule).default(3),
+  timeLimitMinutes: amountAboveZero('The time limit').default(10),
+  // The container takes whole NanoCpus and bytes. A limit rounded down to zero can be unlimited.
+  processors: amountAboveZero('Processors')
+    .min(1e-9, 'Processors must be at least one billionth of a processor')
+    .default(2),
+  memoryGb: amountAboveZero('Memory')
+    .min(1 / 1024 ** 3, 'Memory must be at least one byte')
+    .default(4),
+  diskGb: amountAboveZero('Disk')
+    .min(1 / 1024 ** 3, 'Disk must be at least one byte')
+    .default(10),
+  /** The domains its trials may open, where their task needs them. Empty means none. */
+  addresses: z.array(z.string()).transform(tidyAddresses).default([]),
+});
+export type Execution = z.infer<typeof executionSchema>;
+
 /**
  * What an experiment is planned to compare, as one document (ADR-0013). A draft may leave parts
  * open. There is one list of tasks and one pair of trial counts, so every config gets the same.
@@ -100,6 +133,7 @@ export const planSchema = z.strictObject({
     }),
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
+  execution: executionSchema.prefault({}),
   analysis: analysisSchema.prefault({}),
   /** Null until one is chosen, and in a draft from before the planner. */
   sampleSize: chosenSampleSizeSchema.nullable().default(null),
@@ -129,6 +163,7 @@ export const emptyPlan: Plan = {
   agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
+  execution: executionSchema.parse({}),
   analysis: analysisSchema.parse({}),
   sampleSize: null,
 };

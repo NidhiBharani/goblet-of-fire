@@ -48,6 +48,8 @@ const taskSummarySchema = z.object({
   /** One for each check, in order. */
   checkTypes: z.array(checkTypeSchema),
   networkPolicy: networkPolicySchema,
+  /** The domains it needs under Limited. Empty under any other policy. */
+  allowedDomains: z.array(z.string()),
 });
 export type TaskSummary = z.infer<typeof taskSummarySchema>;
 
@@ -58,7 +60,6 @@ export const taskListSchema = z.array(taskSummarySchema);
 const taskVersionSummarySchema = taskSummarySchema.omit({ checkTypes: true }).extend({
   /** What the versions of one task share. */
   taskId: z.string(),
-  allowedDomains: z.array(z.string()),
 });
 export type TaskVersionSummary = z.infer<typeof taskVersionSummarySchema>;
 
@@ -82,7 +83,6 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
       expected: z.string().nullable(),
     }),
   ),
-  allowedDomains: z.array(z.string()),
 });
 export type TaskVersionAnswer = z.infer<typeof taskVersionSchema>;
 export type CheckAnswer = TaskVersionAnswer['checks'][number];
