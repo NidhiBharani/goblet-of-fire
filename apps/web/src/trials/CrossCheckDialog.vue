@@ -60,9 +60,8 @@ function submit() {
 }
 </script>
 <template>
-  <ModalDialog labelled-by="cross-title" @close="$emit('close')">
+  <ModalDialog title="Cross-check" @close="$emit('close')">
     <form class="stack" @submit.prevent="submit">
-      <h2 id="cross-title">Cross-check</h2>
       <p>The same task version runs on other configs. These trials count in no verdict.</p>
       <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
       <LoadingState v-else-if="!configs" />

@@ -51,6 +51,7 @@ const rows = computed(() =>
     <section v-else class="card stack" aria-label="Trials">
       <div class="page-actions">
         <h2>Trials · {{ rows.length }}</h2>
+        <b v-if="route.query.scoring === 'recorded'">Recorded results</b>
         <RouterLink class="link" :to="{ query }">All trials</RouterLink>
         <RouterLink
           v-for="kind in ['passed', 'failed', 'not-scored']"

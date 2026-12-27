@@ -6,6 +6,10 @@ import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import { categoryNames, descriptions } from '../trials/categories';
 import FailureCategory from '../trials/FailureCategory.vue';
+import AppCard from '../ui/AppCard.vue';
+import ShareBar from '../ui/charts/ShareBar.vue';
+import ConfigName from '../ui/ConfigName.vue';
+import { configColour } from '../ui/config-colour';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -55,15 +59,14 @@ function refresh() {
       >No failures match the current choice.</EmptyState
     >
     <div v-else class="columns">
-      <section class="card stack" aria-label="Failures by category">
-        <h2>Failures by category</h2>
+      <AppCard title="Failures by category">
         <p class="muted">Failed trials by config · Change from the baseline in parentheses.</p>
         <DataTable :min-width="460">
           <thead>
             <tr>
               <th>Category</th>
-              <th v-for="c in data.configs" :key="c.configVersionId">
-                {{ c.name }} {{ c.baseline ? '· Baseline' : '' }}
+              <th class="number" v-for="(c, i) in data.configs" :key="c.configVersionId">
+                <ConfigName :name="c.name" :place="i" /> {{ c.baseline ? '· Baseline' : '' }}
               </th>
             </tr>
           </thead>
@@ -73,7 +76,7 @@ function refresh() {
                 {{ categoryNames[row.category] }}
                 <p class="muted">{{ descriptions[row.category] }}</p>
               </th>
-              <td v-for="(cell, i) in row.counts" :key="cell.configVersionId">
+              <td class="number" v-for="(cell, i) in row.counts" :key="cell.configVersionId">
                 <TrialsLink
                   :filters="{
                     config: cell.configVersionId,
@@ -85,22 +88,18 @@ function refresh() {
                   <span v-if="!data.configs[i]?.baseline"
                     >({{ cell.change > 0 ? '+' : '' }}{{ cell.change }})</span
                   >
-                  <i
-                    aria-hidden="true"
-                    :style="{ width: String((cell.failed / maximum) * 100) + '%' }"
-                  ></i>
+                  <ShareBar thin :share="cell.failed / maximum" :colour="configColour(i)" />
                 </TrialsLink>
               </td>
             </tr></tbody
         ></DataTable>
-      </section>
-      <section class="card stack" aria-label="Needs classification">
-        <h2>
-          Needs classification ·
+      </AppCard>
+      <AppCard title="Needs classification"
+        ><template #aside>
           <TrialsLink :filters="{ category: 'unknown', 'counts-as': 'failed' }">{{
             data.toClassify.length
           }}</TrialsLink>
-        </h2>
+        </template>
         <p v-if="!unknown.length">No trials need classification.</p>
         <p v-if="!experiment.plan.inspection.suggestFailureCauses" class="muted">
           AI failure suggestions are off in Settings.
@@ -119,20 +118,11 @@ function refresh() {
             @saved="refresh"
           />
         </article>
-      </section>
+      </AppCard>
     </div>
   </template>
 </template>
 <style scoped>
-i {
-  display: block;
-  height: 8px;
-  background: var(--accent);
-  margin-top: 4px;
-}
-td:first-of-type i {
-  background: var(--muted);
-}
 article {
   border-top: 1px solid var(--border);
   padding-top: 10px;
