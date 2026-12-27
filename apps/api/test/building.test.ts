@@ -364,6 +364,47 @@ test('a config locks each agent’s current profile and supplies all Settings de
   };
   expect(await make(path, { ...input, name: 'Custom', settings })).toMatchObject({ settings });
 });
+test('a profile says who saved each version and how many configs have it', async () => {
+  const profiles = sample + '/profiles';
+  const content = { instructions: 'Ask for a receipt', reason };
+  const first = saved.parse(await make(profiles, { name: 'Counted', ...content }));
+  const versions = profiles + '/' + first.id + '/versions';
+  await call('POST', versions, { ...content, instructions: 'Ask twice' }, engineer);
+  const { account } = z
+    .object({ account: named })
+    .parse((await engineer.call('GET', '/api/session')).body);
+  const configs = sample + '/configs';
+  const settings = {
+    temperature: null,
+    thinkingEffort: null,
+    maxOutputTokens: null,
+    stepBudget: 11,
+    tokenBudget: 5000,
+    memoryMode: 'off',
+    skills: 'own_and_profile',
+    tools: null,
+    profiles: { mode: 'named', profileVersionId: first.versionId },
+  };
+  const input = { ...(await parts()), settings, reason };
+  const one = config.parse(await make(configs, { ...input, name: 'Counted once' }));
+  await make(configs, { ...input, name: 'Counted too' });
+  // Another version of the same config is no other config.
+  await make(configs + '/' + one.configId + '/versions', {
+    ...input,
+    configVersionId: one.versionId,
+    settings: { ...settings, stepBudget: 12 },
+  });
+  expect(await read(profiles + '/' + first.id)).toMatchObject({
+    versions: [
+      { number: 2, author: account.name, configCount: 0 },
+      { number: 1, configCount: 2 },
+    ],
+  });
+  await make(sample + '/items/config/' + one.configId + '/archive', {});
+  expect(await read(profiles + '/' + first.id)).toMatchObject({
+    versions: [{ configCount: 0 }, { configCount: 1 }],
+  });
+});
 test('a config change needs a reason and records its author and starting version', async () => {
   const path = sample + '/configs';
   const input = { ...(await parts()), name: 'Set limits', reason };

@@ -80,7 +80,14 @@ export type ProfileAnswer = z.infer<typeof profileSchema>;
 export const profileListSchema = profileSchema.array();
 export const profileDetailSchema = profileSchema.extend({
   harnessSupport: harnessSupportSchema,
-  versions: profileListSchema,
+  versions: z.array(
+    profileSchema.extend({
+      /** Null for a version the platform made. */
+      author: z.string().nullable(),
+      /** How many configs have a version that holds this one, archived configs aside. */
+      configCount: z.number(),
+    }),
+  ),
 });
 
 export const starterNames = ['Focused business', 'Mixed use', 'Coding', 'File analysis'] as const;

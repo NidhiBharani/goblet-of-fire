@@ -2,6 +2,7 @@ import { AdapterSettings } from '../configs/adapter-settings.js';
 import { Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
@@ -48,13 +49,42 @@ export class ProfilesController {
         item?.versions.map((version) => describeProfile(this.database, item, version)) ?? [],
       ),
     );
+    const [authors, configs] = await Promise.all([
+      this.database.account.findMany({
+        where: { id: { in: answer.versions.flatMap((version) => version.savedById ?? []) } },
+        select: { id: true, name: true },
+      }),
+      this.configsByProfileVersion(projectId),
+    ]);
+    const names = new Map(authors.map((account) => [account.id, account.name]));
     return {
       ...answer,
+      versions: answer.versions.map((version) => ({
+        ...version,
+        author: names.get(version.savedById ?? '') ?? null,
+        configCount: configs.get(version.versionId)?.size ?? 0,
+      })),
       harnessSupport: await this.adapters.profileSupport(
         this.database,
         answer.seedMemory?.text ?? '',
       ),
     };
+  }
+
+  /** Any version of a config counts, as one that is not the newest can still be live or rerun. */
+  private async configsByProfileVersion(projectId: string) {
+    const rows = await this.database.configVersion.findMany({
+      where: { config: { projectId, archivedAt: null } },
+      select: { configId: true, settings: true },
+    });
+    const configs = new Map<string, Set<string>>();
+    for (const { configId, settings } of rows) {
+      const { profiles } = configSettingsSchema.parse(settings);
+      const held = profiles.mode === 'named' ? [profiles] : profiles.versions;
+      for (const { profileVersionId } of held)
+        configs.set(profileVersionId, (configs.get(profileVersionId) ?? new Set()).add(configId));
+    }
+    return configs;
   }
 
   @Post()

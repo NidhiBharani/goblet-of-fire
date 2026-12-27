@@ -315,7 +315,10 @@ function save() {
             <dt>Version {{ v.number }}</dt>
             <dd>
               {{ v.note }}
-              <p class="muted">{{ showDayOf(v.createdAt) }}</p>
+              <p class="muted">{{ v.author ?? 'Platform' }}, {{ showDayOf(v.createdAt) }}</p>
+              <p class="muted">
+                Used by {{ v.configCount ? counted(v.configCount, 'config') : 'no config' }}
+              </p>
             </dd>
           </template>
         </dl>
