@@ -1,13 +1,15 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
 import { trialSchema } from '@goblet/api/trial';
 import { parseTraceEvent } from '@goblet/contracts';
 import { computed, ref, watch } from 'vue';
 import { networkPolicyNames } from '@goblet/api/task';
 import { RouterLink } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import { useChanges } from '../api/use-changes';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import NetworkPolicyCard from '../tasks/NetworkPolicyCard.vue';
 import AttemptList from './AttemptList.vue';
 import CallTotals from './CallTotals.vue';
@@ -52,29 +54,30 @@ const figures = computed(() => {
 
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <LoadingState v-else-if="!trial" />
   <template v-if="trial">
-    <header>
-      <p class="crumb">
+    <PageHead :title="`Trial ${trial.index}`">
+      <template #breadcrumb>
         <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> /
         <RouterLink
           :to="{ name: 'task', params: { projectId, versionId: trial.task.versionId } }"
           >{{ trial.task.name }}</RouterLink
         >
         / Trial {{ trial.index }}
-      </p>
-      <div class="page-title">
-        <h1>Trial {{ trial.index }}</h1>
-        <span role="status">
+      </template>
+
+      <template #state
+        ><span role="status">
           <StateBadge :tone="trialStates[trial.state].tone">{{
             trialStates[trial.state].label
           }}</StateBadge>
-        </span>
-        <span v-if="trace.length > 0" class="muted">
-          <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
-          >{{ figures }}.
-        </span>
-      </div>
-    </header>
+        </span></template
+      >
+      <span v-if="trace.length > 0" class="muted">
+        <template v-if="trial.attempts.length > 1">Attempt {{ shown?.number }}: </template
+        >{{ figures }}.
+      </span>
+    </PageHead>
     <section v-if="trial.result !== null" class="card outcome" aria-label="Outcome">
       <StateBadge :tone="trialResults[trial.result].tone">{{
         trialResults[trial.result].label

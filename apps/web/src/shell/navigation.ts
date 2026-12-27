@@ -25,7 +25,7 @@ interface NavigationItem {
   /** The address is within the project the person is in. */
   inProject?: true;
   /** What the person needs to open it. */
-  permission?: Permission;
+  permission: Permission;
 }
 
 interface NavigationGroup {
@@ -34,7 +34,11 @@ interface NavigationGroup {
 }
 
 export const navigation: NavigationGroup[] = [
-  { items: [{ label: 'Dashboard', icon: LayoutDashboard }] },
+  {
+    items: [
+      { label: 'Dashboard', icon: LayoutDashboard, permission: 'project.view', inProject: true },
+    ],
+  },
   {
     label: 'Evaluation',
     items: [
@@ -45,7 +49,7 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'experiment.view',
       },
-      { label: 'Change history', icon: History },
+      { label: 'Change history', icon: History, permission: 'experiment.view', inProject: true },
     ],
   },
   {
@@ -58,8 +62,8 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'config.view',
       },
-      { label: 'Agent profiles', icon: Bot },
-      { label: 'Chat and API', icon: MessageSquare },
+      { label: 'Agent profiles', icon: Bot, permission: 'config.view', inProject: true },
+      { label: 'Chat and API', icon: MessageSquare, permission: 'chat.use', inProject: true },
     ],
   },
   {
@@ -72,16 +76,16 @@ export const navigation: NavigationGroup[] = [
         inProject: true,
         permission: 'task.view',
       },
-      { label: 'Rubrics', icon: ClipboardList },
-      { label: 'Reviews', icon: ClipboardCheck },
+      { label: 'Rubrics', icon: ClipboardList, permission: 'rubric.view', inProject: true },
+      { label: 'Reviews', icon: ClipboardCheck, permission: 'review.assign', inProject: true },
     ],
   },
   {
     label: 'Platform',
     items: [
-      { label: 'Models', icon: Cpu },
-      { label: 'Harness adapters', icon: Plug },
-      { label: 'People', icon: Users },
+      { label: 'Models', icon: Cpu, permission: 'model.view' },
+      { label: 'Harness adapters', icon: Plug, permission: 'adapter.view' },
+      { label: 'People', icon: Users, permission: 'user.manage' },
       {
         label: 'Project settings',
         icon: Settings,

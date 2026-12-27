@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import DataTable from '../ui/DataTable.vue';
 import { sayCap } from '@goblet/api/plan-settings';
 import { runEventNames, type RunEvent } from '@goblet/api/run-event';
 import { RouterLink } from 'vue-router';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import { showMoment } from './show-moment';
 
 /** What happened to an experiment while it ran, the newest first. */
@@ -57,9 +58,9 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
 </script>
 
 <template>
-  <section class="card scroll" aria-labelledby="event-log">
+  <section class="card" aria-labelledby="event-log">
     <h2 id="event-log">Event log</h2>
-    <table>
+    <DataTable :min-width="560">
       <thead>
         <tr>
           <th scope="col">Time</th>
@@ -86,17 +87,13 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
           </td>
         </tr>
       </tbody>
-    </table>
+    </DataTable>
   </section>
 </template>
 
 <style scoped>
 h2 {
   margin-bottom: 10px;
-}
-
-table {
-  min-width: 560px;
 }
 
 th:first-child {

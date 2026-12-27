@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ReadinessItem } from '@goblet/api/plan-review';
-import StateBadge from '../StateBadge.vue';
+import StateBadge from '../ui/StateBadge.vue';
 
 defineProps<{ items: ReadinessItem[] }>();
 

@@ -8,7 +8,7 @@ import {
 } from '@goblet/api/account';
 import type { Permission } from '@goblet/api/permissions';
 import { queryOptions, useQuery } from '@tanstack/vue-query';
-import { computed, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
@@ -55,9 +55,18 @@ export function holds(
 export function useProject(): ComputedRef<SessionAnswer['projects'][number] | undefined> {
   const route = useRoute();
   const session = useSession();
+  // Keep the last project on platform pages such as Setup.
+  const selected = ref<string>();
+  watch(
+    () => route.params['projectId'],
+    (id) => {
+      if (typeof id === 'string') selected.value = id;
+    },
+    { immediate: true },
+  );
   return computed(() => {
     const projects = session.value?.projects ?? [];
-    return projects.find(({ id }) => id === route.params['projectId']) ?? projects[0];
+    return projects.find(({ id }) => id === selected.value) ?? projects[0];
   });
 }
 

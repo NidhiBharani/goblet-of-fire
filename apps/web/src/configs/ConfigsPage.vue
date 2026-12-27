@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import LoadingState from '../ui/LoadingState.vue';
+import EmptyState from '../ui/EmptyState.vue';
+import PageHead from '../ui/PageHead.vue';
+import DataTable from '../ui/DataTable.vue';
 import { configListSchema } from '@goblet/api/config';
 import { RouterLink } from 'vue-router';
-import ErrorNote from '../access/ErrorNote.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 
 const props = defineProps<{ projectId: string }>();
@@ -12,13 +16,14 @@ const { data: configs, failure } = useAnswer(
 </script>
 
 <template>
-  <header class="page-title">
-    <h1>Configs</h1>
+  <PageHead title="Configs">
     <span class="muted">A config combines one harness, one model and its settings.</span>
-  </header>
+  </PageHead>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-  <section v-if="configs" class="card scroll">
-    <table>
+  <LoadingState v-else-if="!configs" />
+  <EmptyState v-if="configs?.length === 0" title="No configs yet" />
+  <section v-else-if="configs" class="card">
+    <DataTable :min-width="520">
       <thead>
         <tr>
           <th scope="col">Config</th>
@@ -42,12 +47,6 @@ const { data: configs, failure } = useAnswer(
           <td>{{ config.model }}</td>
         </tr>
       </tbody>
-    </table>
+    </DataTable>
   </section>
 </template>
-
-<style scoped>
-table {
-  min-width: 520px;
-}
-</style>

@@ -2,8 +2,8 @@
 import type { Plan } from '@goblet/api/plan';
 import type { PlannedSize } from '@goblet/api/sample-size';
 import { computed, ref } from 'vue';
-import ErrorNote from '../access/ErrorNote.vue';
-import StateBadge from '../StateBadge.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
+import StateBadge from '../ui/StateBadge.vue';
 import {
   methodWords,
   percentOf,
