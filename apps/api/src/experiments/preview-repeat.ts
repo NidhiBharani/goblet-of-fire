@@ -1,0 +1,107 @@
+import { checkConfig } from '../capabilities/check-config.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import type { RepeatPreview } from './experiment.schema.js';
+import { estimatePlan } from './estimate.js';
+import { findOverLimits, held } from './over-limits.js';
+import type { Plan } from './plan.js';
+import { isObstacle, reviewPlan, type PlanParts } from './review-plan.js';
+import { readTrialAverages } from './trial-averages.js';
+
+/** A repeat can narrow trial terms, but never replace a version or relax a task's requirements. */
+export async function previewRepeat(
+  database: Prisma.TransactionClient,
+  source: { projectId: string; name: string; repeatTokenLimit: number | null },
+  original: Plan,
+  parts: PlanParts,
+) {
+  if (!parts.limits) throw new Error('A repeat needs the current limits');
+  const { limits } = parts.limits;
+  const checks: RepeatPreview['checks'] = [];
+  const blockers: string[] = [];
+  const ids = new Set([
+    original.baselineId,
+    ...original.compared.map((one) => one.configVersionId),
+  ]);
+  const selected = parts.configVersions.filter((one) => ids.has(one.versionId));
+  if (selected.length !== ids.size) blockers.push('A config version is missing.');
+  for (const config of selected) {
+    const installed = parts.harnessBuilds.some((build) => build.id === config.harnessBuildId);
+    const present = parts.modelEntries.some((model) => model.id === config.modelEntryId);
+    const build = config.harness.name + ' ' + config.harness.version;
+    checks.push(
+      { part: 'Harness build', name: build, matched: installed },
+      { part: 'Model entry', name: config.model, matched: present },
+    );
+    if (!installed) blockers.push(build + ' is not installed.');
+    if (!present) blockers.push(config.model + ' is missing.');
+    if (installed && present) {
+      const reasons = await checkConfig(database, config);
+      blockers.push(...reasons.map((reason) => config.name + ' — ' + reason.reason));
+    }
+  }
+  for (const { taskVersionId } of original.tasks) {
+    const task = parts.tasks.find((one) => one.versionId === taskVersionId);
+    checks.push({
+      part: 'Task version',
+      name: task ? task.name + ' v' + String(task.number) : taskVersionId,
+      matched: !!task,
+    });
+    if (!task) blockers.push('Missing task version ' + taskVersionId);
+  }
+  const atMost = (max: number | null) =>
+    selected.map((config) => ({
+      ...config,
+      settings: {
+        ...config.settings,
+        tokenBudget: Math.min(config.settings.tokenBudget, max ?? Infinity),
+      },
+    }));
+  const over = findOverLimits(original, atMost(source.repeatTokenLimit), parts.limits);
+  const tokenLimit = over.some((one) => one.setting === null)
+    ? limits.tokensPerTrial
+    : source.repeatTokenLimit;
+  const execution = {
+    ...original.execution,
+    addresses: original.execution.addresses.filter((address) => limits.addresses.includes(address)),
+  };
+  for (const [setting, limit] of held)
+    execution[setting] = Math.min(execution[setting], limits[limit]);
+  const plan = { ...original, execution };
+  checks.push(
+    {
+      part: 'Settings',
+      name: 'Experiment limits',
+      matched: !over.some((one) => one.setting !== 'addresses'),
+    },
+    {
+      part: 'Outside addresses',
+      name: original.execution.addresses.join(', ') || 'None',
+      matched: !over.some((one) => one.setting === 'addresses'),
+    },
+  );
+  const changes = over.map(
+    ({ setting, text }) =>
+      text + (setting === 'addresses' ? '. Remove this address.' : '. Reduce to this limit.'),
+  );
+  const adjusted = { ...parts, configVersions: atMost(tokenLimit) };
+  blockers.push(
+    ...reviewPlan(plan, adjusted)
+      .readiness.filter(isObstacle)
+      .map((one) => one.text),
+  );
+  const estimate = estimatePlan(
+    plan,
+    selected,
+    await readTrialAverages(database, source.projectId),
+  );
+  const preview: RepeatPreview = {
+    name: source.name,
+    checks,
+    plan,
+    estimate,
+    changes,
+    blockers,
+    tokenLimit,
+  };
+  return { preview, adjusted };
+}
