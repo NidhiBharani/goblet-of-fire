@@ -111,3 +111,7 @@ test('a dollar cap must fit when saved, locked and raised, tokens are independen
   expect((await engineer.call('PUT', path() + '/budget', { amountUsd: null })).status).toBe(403);
   await set(null);
 });
+test('a draft has no verdict to follow up', async () => {
+  const draft = await makeDraft(engineer, project, small);
+  expect((await engineer.call('POST', draft + '/follow-up', { gapPoints: 10 })).status).toBe(409);
+});

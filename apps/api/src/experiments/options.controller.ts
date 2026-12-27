@@ -1,3 +1,6 @@
+import { followUp } from './follow-up.js';
+import { SampleSizePlanner } from './sample-size-planner.js';
+import { followUpSchema, type FollowUp } from './options.schema.js';
 import { Get, Put } from '@nestjs/common';
 import { budget, setBudget } from './project-budget.js';
 import { setBudgetSchema, type SetBudget } from './options.schema.js';
@@ -13,6 +16,7 @@ import { gridSchema, type Grid } from './options.schema.js';
 @Controller('projects/:projectId')
 export class OptionsController {
   constructor(
+    @Inject(SampleSizePlanner) private readonly planner: SampleSizePlanner,
     @Inject(Database) private readonly db: Database,
     @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
   ) {}
@@ -57,5 +61,15 @@ export class OptionsController {
     @CurrentCaller() caller: Caller,
   ) {
     return this.db.$transaction((tx) => setBudget(tx, project, caller.id, input.amountUsd));
+  }
+  @Post('experiments/:experimentId/follow-up')
+  @Needs('experiment.run', projectInAddress)
+  followUp(
+    @Param('projectId') project: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+    @Body({ schema: followUpSchema }) input: FollowUp,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return followUp(this.db, this.planner, project, id, caller.id, input.gapPoints);
   }
 }
