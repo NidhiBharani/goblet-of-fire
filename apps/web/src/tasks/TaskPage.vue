@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import VersionActions from './VersionActions.vue';
 import TaskValidation from './TaskValidation.vue';
 import { modes, explanation } from './modes';
 import { describe } from './parts';
@@ -47,8 +48,7 @@ const {
             v-if="holds(session, 'task.edit', projectId)"
             class="button"
             :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/edit'"
-            >{{ task.hasMyDraft ? 'My draft' : 'Edit task' }}</RouterLink
-          ><ShareDialog
+            >{{ task.hasMyDraft ? 'My draft' : 'Edit task' }}</RouterLink><ShareDialog
             :key="versionId"
             :project-id="projectId"
             :id="versionId"
@@ -164,6 +164,12 @@ const {
             <dd>{{ measureNames[task.tags.measures] }}</dd>
           </dl>
         </section>
+        <VersionActions
+          v-if="holds(session, 'task.edit', projectId)"
+          :key="versionId"
+          :project-id
+          :version-id
+        />
         <NetworkPolicyCard :policy="task.networkPolicy" :allowed-domains="task.allowedDomains" />
       </div>
     </div>

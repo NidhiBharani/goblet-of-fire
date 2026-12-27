@@ -20,6 +20,7 @@ const session = useSession(),
 const base = computed(() => '/projects/' + props.projectId + '/tasks');
 const path = computed(() => base.value + '/' + props.taskId);
 const history = taskVersionSchema.extend({
+  consistency: z.object({ label: z.string() }).nullish(),
   effect: z.object({ kind: z.string(), savedReplies: z.number(), free: z.boolean() }),
 });
 const { data: versions, failure } = useAnswer(() => path.value + '/versions', history.array());
@@ -126,7 +127,7 @@ function start(versionId: string) {
           <tr>
             <th>Judge consistency</th>
             <td v-for="(v, i) in columns" :key="i">
-              {{ v.criteria.length ? 'No test result available' : 'No judge' }}
+              {{ v.criteria.length ? (v.consistency?.label ?? 'Not tested') : 'No judge' }}
             </td>
           </tr>
           <tr>
