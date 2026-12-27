@@ -1,0 +1,78 @@
+/*
+ * The storyboard's colours, by what they mean. Screens name these and never write a colour.
+ * A state has four: text on its tint, a solid for marks in a chart, and a line and surface for notes.
+ */
+:root {
+  /* Surfaces, lines and text */
+  --bg: #f4f5f8;
+  --surface: #ffffff;
+  --quiet: #fafbfc;
+  --track: #eceef3;
+  --border: #e2e5eb;
+  --border-strong: #cbd0da;
+  --border-hover: #9aa2b1;
+  --rule: #7c8496;
+  --text: #14161f;
+  --muted: #596073;
+  --disabled: #626a7d;
+  --on-solid: #ffffff;
+  --backdrop: rgb(20 22 31 / 45%);
+
+  /* What can be acted on, and what is chosen */
+  --accent: #5146e5;
+  --accent-hover: #4338ca;
+  --accent-bg: #eeedfd;
+
+  /* States */
+  --good: #0b6e36;
+  --good-bg: #d9f6e3;
+  --good-solid: #12a150;
+  --good-line: #bce3ca;
+  --good-surface: #f2fbf5;
+  --bad: #b3093c;
+  --bad-bg: #ffe4ea;
+  --bad-solid: #e5294f;
+  --bad-line: #f3c3ce;
+  --bad-surface: #fff4f6;
+  --warn: #8a5300;
+  --warn-bg: #fdefc8;
+  --warn-solid: #e69b0c;
+  --warn-line: #efd9a7;
+  --warn-surface: #fff8e6;
+  --neutral-solid: #a3acb9;
+
+  /* Configs in one experiment, in the order of the plan. The baseline is always the first. */
+  --config-0: #635bff;
+  --config-1: #ff7a2f;
+  --config-2: #0ea5e9;
+  --config-3: #ec4899;
+  --config-rest: #a3acb9;
+
+  /* Kinds of step in a trace */
+  --model: #93400a;
+  --model-bg: #ffebdb;
+  --tool: #0369a1;
+  --tool-bg: #e0f2fe;
+  --memory: #6d28d9;
+  --memory-bg: #f0ebfe;
+
+  /* People */
+  --avatar: #0b6e78;
+  --avatar-1: #b4380b;
+  --avatar-2: #5b3fc4;
+  --avatar-3: #0b6e78;
+  --avatar-4: #1f5fbf;
+  --avatar-5: #9d2463;
+
+  /* The sidebar */
+  --brand: #e93b0c;
+  --side: #17162e;
+  --side-text: #bdbbd8;
+  --side-muted: #8b89ad;
+  --side-group: #a9a7c8;
+  --side-hover: #24223f;
+  --side-current: #302d55;
+  --side-current-icon: #ff9a62;
+
+  --font-mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+}
