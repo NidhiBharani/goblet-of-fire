@@ -414,6 +414,35 @@ test('a config that passes less is worse, and one that passes the same is inconc
   // No trial awaits a diagnosis, so there is nothing to leave out.
   expect(awaitingDiagnosis).toBe(0);
   expect(leftOut).toEqual(countedAsFailures);
+  const { admin } = platform;
+  const first = await readExperiment(admin, address);
+  const answer = await admin.call('POST', address + '/follow-up', { gapPoints: 5 });
+  const next = z.object({ id: z.string(), missingTasks: z.number().positive() }).parse(answer.body);
+  const followUp = await readExperiment(admin, address.replace(first.id, next.id));
+  expect(followUp).toMatchObject({
+    state: 'draft',
+    follows: { id: first.id },
+    earlierExperiments: [
+      { id: first.id, verdicts: [{ verdict: 'worse' }, { verdict: 'inconclusive' }] },
+    ],
+    plan: {
+      hypothesis: first.plan.hypothesis,
+      baselineId: first.plan.baselineId,
+      tasks: first.plan.tasks,
+      compared: first.plan.compared,
+    },
+  });
+  expect(followUp.plan.sampleSize?.request.trials).toBe(followUp.plan.trialsPerTask.main);
+  expect(followUp.plan.sampleSize?.request.expected_pass_rate).toBe(0.95);
+  const followUpReport = await admin.call('GET', address.replace(first.id, next.id) + '/report');
+  expect(followUpReport.body).toMatchObject({ earlierExperiments: followUp.earlierExperiments });
+  expect(
+    z
+      .object({ limitations: z.array(z.object({ code: z.string(), count: z.number() })) })
+      .parse(followUpReport.body).limitations,
+  ).toContainEqual({ code: 'earlier_attempts', count: 1 });
+  expect((await admin.call('POST', address + '/start')).status).toBe(409);
+  expect((await readExperiment(admin, address)).lock).toEqual(first.lock);
 });
 
 test('without the grading service an experiment still completes, and gets its verdict when it is back', async () => {
@@ -972,6 +1001,13 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const preview = await admin.call('POST', path(failed.id) + '/estimate', choice);
   expect(preview.body).toMatchObject({ costUsd: null });
   expect(JSON.stringify(preview.body)).toContain('1000000');
+  const budget = '/api/projects/' + project + '/budget';
+  await admin.call('PUT', budget, { amountUsd: 0 });
+  try {
+    expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
+  } finally {
+    await admin.call('PUT', budget, { amountUsd: null });
+  }
   const { id } = z
     .object({ id: z.string() })
     .parse((await admin.call('POST', path(failed.id), input)).body);

@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import {
   Body,
   Controller,
@@ -138,6 +139,7 @@ export class RubricController {
     const { replyIds, judge, estimate } = await this.prepare(p, input);
     if (estimate.estimateId !== input.estimateId)
       throw new ConflictException('Review the new cost first.');
+    await admitSpend(this.db, p.projectId);
     return this.db.rubricTest.create({
       data: { versionId: p.versionId, modelEntryId: judge.modelEntryId, replyIds },
       select: { id: true, state: true },

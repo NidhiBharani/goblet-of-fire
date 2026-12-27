@@ -4,6 +4,7 @@ import { spendingCapSchema } from './plan.js';
 /** Why an experiment is paused, in the words people read. */
 export const pauseReasonSchema = z.enum([
   'paused by hand',
+  'project_budget',
   'spending cap reached',
   'proxy link not reachable',
 ]);

@@ -1,3 +1,10 @@
+import { startingPlan, storedDefaults } from './defaults.js';
+import { setupProblems } from './setup-problems.js';
+import { setupSchema } from './options.schema.js';
+import { NotFoundException as MissingSetup } from '@nestjs/common';
+import type { MadeExperiment } from './experiment.schema.js';
+import { earlierExperiments } from './follow-up.js';
+import { checkCap } from './project-budget.js';
 import type { TrialFilters } from '../trials/failures.schema.js';
 import { officialFigures, officialScore, storedResults } from '../judge/score-versions.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
@@ -203,19 +210,55 @@ export class Experiments {
   /** Makes a draft, which costs nothing. */
   async create(
     projectId: string,
-    { name }: NewExperiment,
+    { name, savedSetupId }: NewExperiment,
     ownerId: string,
-  ): Promise<{ id: string }> {
-    const plan: Plan = { ...emptyPlan, execution: this.executionDefaults };
-    return this.database.experiment.create({
-      data: {
+  ): Promise<MadeExperiment> {
+    if (savedSetupId) {
+      const setup = await this.database.savedSetup.findUnique({
+        where: { projectId, id: savedSetupId },
+      });
+      if (!setup) throw new MissingSetup('No such setup.');
+      const plan = { ...setupSchema.parse(setup).plan, hypothesis: '' };
+      const limits = await this.limits.read();
+      const parts = {
+        ...(await readParts(this.database, projectId)),
+        executionDefaults: this.executionDefaults,
+        limits,
+      };
+      const notMatched = await setupProblems(this.database, projectId, plan, parts, limits);
+      const draft = await this.database.experiment.create({
+        data: {
+          projectId,
+          ownerId,
+          createdById: ownerId,
+          name,
+          plan: toJson(plan),
+          variable: variableOf(plan.presets),
+        },
+        select: { id: true },
+      });
+      return { ...draft, notMatched };
+    }
+    const taskSetVersionId = await this.latestSet(projectId);
+    return this.database.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR NO KEY UPDATE`;
+      const plan = await startingPlan(
+        tx,
         projectId,
-        name,
+        await this.limits.read(tx),
+        this.executionDefaults,
         ownerId,
-        createdById: ownerId,
-        plan: toJson({ ...plan, taskSetVersionId: await this.latestSet(projectId) }),
-      },
-      select: { id: true },
+      );
+      return tx.experiment.create({
+        data: {
+          projectId,
+          name,
+          ownerId,
+          createdById: ownerId,
+          plan: toJson({ ...plan, taskSetVersionId }),
+        },
+        select: { id: true },
+      });
     });
   }
 
@@ -384,6 +427,8 @@ export class Experiments {
               orderBy: { createdAt: 'asc' },
             },
             copiedFrom: { select: { id: true, name: true } },
+            followsId: true,
+            follows: { select: { id: true, name: true } },
             concurrentTrials: true,
             pauseReason: true,
             spendingCap: true,
@@ -410,6 +455,7 @@ export class Experiments {
           pauseReason,
           spendingCap,
           estimate: original,
+          followsId,
           ...rest
         } = experiment;
         const plan = this.readPlan(experiment.plan);
@@ -484,8 +530,10 @@ export class Experiments {
           ...rest,
           plan,
           taskSetVersion,
+          earlierExperiments: await earlierExperiments(transaction, projectId, followsId),
+          executionDefaults: parts.executionDefaults,
+          projectDefaults: parts.projectDefaults ?? null,
           review,
-          executionDefaults: this.executionDefaults,
           estimate,
           trialAverages,
           budget,
@@ -703,8 +751,10 @@ export class Experiments {
     const set = plan.taskSetVersionId
       ? await database.taskSetVersion.findUnique({ where: { id: plan.taskSetVersionId } })
       : null;
+    const { defaults } = await storedDefaults(database, projectId);
     return {
-      executionDefaults: this.executionDefaults,
+      executionDefaults: defaults?.execution ?? this.executionDefaults,
+      projectDefaults: defaults,
       ...parts,
       tasks: tasksToPlan(
         plan,
@@ -731,6 +781,7 @@ export class Experiments {
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
     plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
+    await checkCap(this.database, projectId, plan.execution.spendingCap);
     const limits = await this.limits.read();
     await checkConfigChanges(this.database, plan, configChanges, limits);
     await this.checkLimits(this.readPlan(stored.plan), { name, plan, configChanges }, limits);
