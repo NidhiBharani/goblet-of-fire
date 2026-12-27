@@ -1,6 +1,12 @@
 import { configVersionSchema } from '../src/configs/config.schema.js';
 import { setTimeout } from 'node:timers/promises';
-import type { ComparisonOutcome } from '@goblet/contracts';
+import { startGradingService } from './services.js';
+import {
+  parseComparisonRequest,
+  parseComparedTrial,
+  parseComparisonResult,
+  type ComparisonOutcome,
+} from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import {
@@ -119,6 +125,61 @@ test('a completed experiment has a verdict for each planned comparison, with awa
 
   const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
   const { plan, state } = await readExperiment(platform.admin, address);
+  const file = z
+    .object({
+      formatVersion: z.literal(1),
+      seed: z.number(),
+      request: z.unknown(),
+      configs: z.array(configVersionSchema),
+      trials: z.array(
+        z.object({
+          taskVersionId: z.string(),
+          configVersionId: z.string(),
+          compared: z.unknown(),
+          agentCostUsd: z.number().nullable(),
+          judgeCostUsd: z.number().nullable(),
+          scores: z.array(z.unknown()),
+        }),
+      ),
+    })
+    .parse(await get(address + '/export?format=json'));
+  expect(file.trials).toHaveLength(33);
+  expect(file.configs).toHaveLength(3);
+  expect(file.trials.every((t) => t.scores.length === 1)).toBe(true);
+  const input = parseComparisonRequest(file.request);
+  const service = await startGradingService();
+  try {
+    for (const awaiting_diagnosis of ['count_as_failures', 'leave_out'] as const) {
+      const request = {
+        ...input,
+        seed: file.seed,
+        awaiting_diagnosis,
+        tasks: input.tasks.map(({ task, groups, main }) => {
+          const trials = (id: string) =>
+            file.trials
+              .filter((t) => t.taskVersionId === task && t.configVersionId === id)
+              .map((t) => parseComparedTrial(t.compared));
+          return {
+            task,
+            groups,
+            main,
+            baseline: trials(input.baseline),
+            configs: input.comparisons.map(({ config }) => ({ config, trials: trials(config) })),
+          };
+        }),
+      };
+      const replay = await fetch(service.url + '/compare', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      expect(parseComparisonResult(await replay.json())).toEqual(
+        awaiting_diagnosis === 'leave_out' ? leftOut : countedAsFailures,
+      );
+    }
+  } finally {
+    await service.stop();
+  }
   const report = address + '/report';
   expect(await get(report)).toMatchObject({
     state: 'draft',
@@ -730,11 +791,24 @@ test('a repeat of a completed experiment reaches the same verdicts with a fresh 
 });
 
 test('review counts saved replies and saving leaves trial scores, results and recorded verdicts intact', async () => {
-  const address = await start({ main: ['Order total'] });
+  const address = await makeDraft(
+    platform.admin,
+    platform.project,
+    { main: ['Order total'] },
+    '=Sum, "total"\nsecond line',
+  );
+  expect((await platform.admin.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
   const results = await waitForResults(address);
   const root = '/api/projects/' + platform.project + '/';
   const read = async (path: string) => (await platform.admin.call('GET', path)).body;
+  const csv = z.string().parse(await read(address + '/export?format=csv'));
+  expect(csv.split(`"'=Sum, ""total""\nsecond line",`)).toHaveLength(3);
+  expect(csv).not.toContain('"=Sum');
   const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+  for (const trial of trials) expect(csv).toContain(trial.id);
+  expect(csv).toContain('configVersionId');
+  expect(csv).toContain('judgeCostUsd');
+  expect(csv).toContain('scores');
   const evidence = () => Promise.all(trials.map(({ id }) => platform.readTrial(id)));
   const before = await evidence();
   const { plan } = await readExperiment(platform.admin, address);

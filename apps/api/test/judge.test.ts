@@ -52,7 +52,7 @@ test('only people label the calibration set, and only an eligible real model sco
   const task = base + '/tasks/' + taskId;
   const content = {
     sessions: [{ prompt: 'Compute 40 + 2. [canned-model: judge-total]' }],
-    criteria: [{ id: 'sum', text: 'Gives 42' }],
+    criteria: [{ id: 'sum', text: 'Gives 42', passExample: 'private-example-42' }],
     answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
   };
   async function save(input: unknown, basedOnVersionId: string | null) {
@@ -213,6 +213,28 @@ test('only people label the calibration set, and only an eligible real model sco
       )
       .parse((await platform.admin.call('GET', versions)).body);
   const initial = await read();
+  for (const format of ['json', 'csv']) {
+    const file = (await admin.call('GET', address + '/export?format=' + format)).body;
+    const contents = JSON.stringify(file);
+    for (const hidden of [
+      'private-example-42',
+      'goodReplies',
+      'badReplies',
+      'finalAnswer',
+      'test_files',
+      'password',
+      'apiKey',
+      'passExample',
+      'failExample',
+    ])
+      expect(contents).not.toContain(hidden);
+    if (format === 'json') {
+      const rows = z
+        .object({ trials: z.array(z.object({ judgeCostUsd: z.number().nullable() })) })
+        .parse(file);
+      expect(rows.trials.some((t) => (t.judgeCostUsd ?? 0) > 0)).toBe(true);
+    }
+  }
   const reportPath = address + '/report';
   const chosenTrialIds = initial[0]?.scores.slice(0, 2).map((s) => s.trialId);
   await admin.call('PUT', reportPath, {
