@@ -1,17 +1,25 @@
 import { differencesBetween } from '@goblet/api/config-difference';
-import type { ConfigChange, ConfigVersionAnswer, HarnessBuildSummary } from '@goblet/api/config';
+import type {
+  ConfigChange,
+  ConfigSettings,
+  ConfigVersionAnswer,
+  HarnessBuildSummary,
+} from '@goblet/api/config';
 import type { ModelAnswer } from '@goblet/api/models';
+import { asSaved } from '../configs/coverage';
 
 /** What a config can be made of, beside the versions there are. */
 export interface ConfigParts {
   configVersions: ConfigVersionAnswer[];
   harnessBuilds: HarnessBuildSummary[];
   modelEntries: Pick<ModelAnswer, 'id' | 'name' | 'state'>[];
+  /** What a save locks for each agent's own profile, once it is read. */
+  ownProfiles?: ConfigSettings['profiles'] | undefined;
 }
 
-/** Every config version, with what the unsaved changes put in place of its content. */
+/** Every config version, with what saving the changes puts in place of its content. */
 export function withChanges(
-  { configVersions, harnessBuilds, modelEntries }: ConfigParts,
+  { configVersions, harnessBuilds, modelEntries, ownProfiles }: ConfigParts,
   changes: ConfigChange[],
 ): ConfigVersionAnswer[] {
   const byVersion = new Map(changes.map((change) => [change.configVersionId, change]));
@@ -25,7 +33,7 @@ export function withChanges(
       harness: harnessBuilds.find(({ id }) => id === harnessBuildId) ?? version.harness,
       modelEntryId,
       model: modelEntries.find(({ id }) => id === modelEntryId)?.name ?? version.model,
-      settings,
+      settings: asSaved(settings, ownProfiles),
     };
   });
 }
@@ -34,6 +42,10 @@ export function withChanges(
 export function changesAnything(parts: ConfigParts, change: ConfigChange): boolean {
   const isIt = ({ versionId }: ConfigVersionAnswer) => versionId === change.configVersionId;
   const from = parts.configVersions.find(isIt);
-  const to = withChanges(parts, [change]).find(isIt);
-  return from !== undefined && to !== undefined && differencesBetween(from, to).length > 0;
+  const differs = (made: ConfigParts) => {
+    const to = withChanges(made, [change]).find(isIt);
+    return from !== undefined && to !== undefined && differencesBetween(from, to).length > 0;
+  };
+  // Newer versions of the agents' own profiles are no change that the person made.
+  return differs(parts) && differs({ ...parts, ownProfiles: undefined });
 }

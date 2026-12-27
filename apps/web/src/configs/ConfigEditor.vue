@@ -10,6 +10,7 @@ import {
 import type { Options } from '@goblet/api/allowed-options';
 import type { ModelAnswer } from '@goblet/api/models';
 import { computed, ref } from 'vue';
+import { differencesBetween } from '@goblet/api/config-difference';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
@@ -28,14 +29,16 @@ import { counted, harnessName, inWords } from '../ui/words';
 import Differences from './ConfigDifferences.vue';
 import PairSupport from './PairSupport.vue';
 import SettingControl from './SettingControl.vue';
-import { memoryNames, type ProfileName } from './coverage';
-import { compatible, defaultMemory, fields, type Pair } from './options';
+import { asSaved, memoryNames, type ProfileName } from './coverage';
+import { compatible, defaultMemory, fields, problemsWith, type Pair } from './options';
 
 const props = defineProps<{
   projectId: string;
   source: CoverageVersion | undefined;
   versions: CoverageVersion[];
   profiles: ProfileName[];
+  /** What a save locks for each agent's own profile. */
+  ownProfiles: ConfigSettings['profiles'];
   models: ModelAnswer[];
   builds: HarnessBuildSummary[];
   limit: number;
@@ -82,15 +85,41 @@ const content = computed(() => ({
   harnessBuildId: buildId.value,
   modelEntryId: modelId.value,
 }));
-const preview = computed(() => ({
+const typed = computed(() => ({
   ...content.value,
   harness: props.builds.find((b) => b.id === buildId.value) ??
     props.source?.harness ?? { name: '', version: '' },
   model: model.value?.name ?? '',
 }));
+/** What a save makes of the form. One that changes nothing keeps the profile versions there are. */
+const preview = computed(() => {
+  const { source, ownProfiles } = props;
+  if (source && !differencesBetween(source, typed.value).length) return typed.value;
+  return { ...typed.value, settings: asSaved(settings.value, ownProfiles) };
+});
+/** The save takes newer versions of the agents' own profiles than the form was opened with. */
+const newerProfiles = computed(
+  () =>
+    settings.value.profiles.mode === 'each_agents_own' &&
+    props.source?.settings.profiles.mode === 'each_agents_own' &&
+    differencesBetween(props.source, preview.value).includes('profiles'),
+);
 const options = ref<Options>();
 let autoMemory = !props.source;
 const errors = ref<Record<string, string>>({});
+const problems = computed(() =>
+  options.value ? problemsWith(options.value, settings.value, props.limit) : {},
+);
+/** What keeps the version from being saved, for the line beside the button. */
+const needed = computed(() =>
+  [
+    !name.value && 'a config name',
+    !reason.value && 'a change note',
+    model.value?.state !== 'approved' && 'an approved model',
+    options.value && !options.value.toolCalls?.allowed && 'a model with tool calls',
+    Object.keys(problems.value).length > 0 && 'values within their limits',
+  ].filter((one) => typeof one === 'string'),
+);
 function applyDefaults(next: ConfigSettings, allowed: Options): ConfigSettings {
   const profile = next.profiles;
   const seeded =
@@ -260,6 +289,9 @@ function save(publish: boolean) {
     <template #actions
       ><div class="page-actions">
         <span v-if="notice" class="muted" role="status">{{ notice }}</span>
+        <span v-if="needed.length" id="needed" class="muted"
+          >Needs {{ new Intl.ListFormat('en').format(needed) }}</span
+        >
         <button
           v-if="source"
           class="button"
@@ -273,14 +305,8 @@ function save(publish: boolean) {
           class="button primary"
           type="submit"
           form="config-editor"
-          :disabled="
-            busy ||
-            pending ||
-            !name ||
-            !reason ||
-            !options?.toolCalls?.allowed ||
-            model?.state !== 'approved'
-          "
+          :disabled="busy || pending || !options || needed.length > 0"
+          :aria-describedby="needed.length ? 'needed' : undefined"
         >
           {{ newer ? 'Confirm new version' : 'Save version' }}
         </button>
@@ -357,8 +383,8 @@ function save(publish: boolean) {
             :chosen="settings.memoryMode"
             @choose="update({ ...settings, memoryMode: $event })"
           />
-          <StateLine v-if="errors.memoryMode" class="refusal" tone="bad">{{
-            errors.memoryMode
+          <StateLine v-if="errors.memoryMode ?? problems.memoryMode" class="refusal" tone="bad">{{
+            errors.memoryMode ?? problems.memoryMode
           }}</StateLine>
         </div>
       </section>
@@ -370,7 +396,7 @@ function save(publish: boolean) {
             v-slot="{ field }"
             :class="{ whole: setting === 'tools' }"
             :label="settingNames[setting]"
-            :error="errors[setting]"
+            :error="errors[setting] ?? problems[setting]"
           >
             <SettingControl
               :control="field"
@@ -403,6 +429,9 @@ function save(publish: boolean) {
           left="Baseline"
           right="This config"
         />
+        <p v-if="newerProfiles" class="muted">
+          Saving takes each agent’s own profile at its newest version.
+        </p>
         <AppNote v-if="settings.memoryMode === 'shared'" tone="warn"
           >Shared memory gets no verdict. Trials run one after another.</AppNote
         >
