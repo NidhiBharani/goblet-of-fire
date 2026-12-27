@@ -23,9 +23,12 @@ export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
     return draft && sendable(draft);
   }
 
-  /** Takes the draft as it is saved, unless the person has changes to an earlier reading of it. */
+  /**
+   * Takes the draft as it is saved, unless the person has changes to an earlier reading of it. A
+   * locked plan takes no more changes, so it is always shown as it was locked.
+   */
   function open(experiment: ExperimentAnswer): void {
-    if (!isChanged(experiment.id)) take(experiment);
+    if (experiment.lock !== null || !isChanged(experiment.id)) take(experiment);
   }
 
   /** Takes the draft as it is saved in place of what the person had. */

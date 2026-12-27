@@ -12,6 +12,8 @@ export type Contract =
   | ComparisonResult
   | SampleSizeRequest
   | SampleSizeResult
+  | StatisticalCalibrationRequest
+  | StatisticalCalibrationResult
   | TrialOutput
   | GatewayError
   | HarnessManifest;
@@ -53,6 +55,10 @@ export type Check =
  */
 export type StoppingRule =
   TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned;
+/**
+ * A figure with its interval, or why there is none.
+ */
+export type SecondaryFigure = KnownFigure | MissingFigure;
 
 /**
  * Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -575,13 +581,25 @@ export interface ComparedTask {
   configs: ConfigTrials[];
 }
 /**
- * What a comparison needs to know of one trial.
+ * What a comparison needs to know of one trial. Only its result can change a verdict.
  */
 export interface ComparedTrial {
   /**
    * How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.
    */
   result: "passed" | "failed" | "awaiting_diagnosis" | "not_scored";
+  /**
+   * What the agent's model calls cost, without the judge's. Null when it is not known, never zero.
+   */
+  cost_usd: number | null;
+  /**
+   * Its model and tool time, already without waiting in the queue or on a rate limit.
+   */
+  duration_ms: number;
+  /**
+   * The input and output tokens of the agent's model calls. Null when they are not known, never zero.
+   */
+  tokens: number | null;
 }
 /**
  * One config's trials on one task.
@@ -606,6 +624,12 @@ export interface ComparisonResult {
    * @minItems 1
    */
   comparisons: ComparisonOutcome[];
+  /**
+   * The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.
+   *
+   * @minItems 2
+   */
+  configs: ConfigFigures[];
   /**
    * For each way of grouping, the config that depends most on the group.
    */
@@ -938,6 +962,85 @@ export interface GroupOutcome {
   other_tasks: OtherTasksResult | null;
 }
 /**
+ * What one config's trials cost and took, over all the tasks and over each group of them.
+ */
+export interface ConfigFigures {
+  /**
+   * The config's id, which can be the baseline's.
+   */
+  config: string;
+  figures: SecondaryFigures;
+  /**
+   * The same figures for each group of tasks, in the order the request first names them.
+   */
+  groups: GroupFigures[];
+}
+/**
+ * Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.
+ */
+export interface SecondaryFigures {
+  /**
+   * The scored trials the figures are about.
+   */
+  trials: number;
+  cost_per_trial_usd: SecondaryFigure;
+  cost_per_passed_task_usd: SecondaryFigure;
+  median_duration_ms: SecondaryFigure;
+  tokens_per_trial: SecondaryFigure;
+}
+/**
+ * A figure that could be worked out.
+ */
+export interface KnownFigure {
+  state: "known";
+  /**
+   * The figure, in the unit its name says.
+   */
+  value: number;
+  interval: FigureInterval;
+}
+/**
+ * The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.
+ */
+export interface FigureInterval {
+  /**
+   * The confidence level asked for. No correction applies, because these figures decide nothing.
+   */
+  level: number;
+  /**
+   * The lower limit.
+   */
+  low: number;
+  /**
+   * The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.
+   */
+  high: number | null;
+}
+/**
+ * A figure that cannot be given. It is not zero.
+ */
+export interface MissingFigure {
+  state: "missing";
+  /**
+   * Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.
+   */
+  reason: "unknown" | "no_scored_trial" | "no_passed_trial";
+}
+/**
+ * What one config's trials on one group of tasks cost and took.
+ */
+export interface GroupFigures {
+  /**
+   * What the tasks are grouped by.
+   */
+  grouping: string;
+  /**
+   * The group's id.
+   */
+  group: string;
+  figures: SecondaryFigures;
+}
+/**
  * The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.
  */
 export interface GroupVariation {
@@ -1130,6 +1233,125 @@ export interface SampleSizeMethod {
    * The seed of the request.
    */
   seed: number;
+}
+/**
+ * The design of an experiment and the true effects to try it on, for the grading service to say how often it gives each verdict when the right answer is known.
+ */
+export interface StatisticalCalibrationRequest {
+  /**
+   * The main tasks of the design.
+   */
+  tasks: number;
+  /**
+   * Trials per main task, for each config.
+   */
+  trials: number;
+  /**
+   * The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.
+   */
+  comparisons: number;
+  /**
+   * The true effects, each simulated by itself.
+   *
+   * @minItems 1
+   * @maxItems 10
+   */
+  effects: TrueEffect[];
+  /**
+   * How much the change varies between tasks, as a standard deviation. Zero when every task has the pass rates of the effect.
+   */
+  variation: number;
+  /**
+   * The confidence level of the experiment, such as 0.95.
+   */
+  level: number;
+  /**
+   * How many runs of the experiment to simulate for each effect.
+   */
+  runs: number;
+  /**
+   * Where the random numbers start. The same request with the same seed gives the same result.
+   */
+  seed: number;
+}
+/**
+ * The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.
+ */
+export interface TrueEffect {
+  /**
+   * The baseline's, such as 0.2.
+   */
+  baseline_pass_rate: number;
+  /**
+   * That of the config compared with it, such as 0.8.
+   */
+  config_pass_rate: number;
+}
+/**
+ * The grading service's answer to a statistical calibration request.
+ */
+export interface StatisticalCalibrationResult {
+  /**
+   * What each true effect gave, in the order of the request.
+   *
+   * @minItems 1
+   */
+  effects: CalibratedEffect[];
+  /**
+   * Simulated runs for each effect.
+   */
+  runs: number;
+  method: ComparisonMethod;
+}
+/**
+ * What the simulated runs of one true effect gave. Every share is a fraction of the runs.
+ */
+export interface CalibratedEffect {
+  effect: TrueEffect;
+  verdicts: VerdictShares;
+  /**
+   * The share of runs in which at least one comparison with no true difference was better or worse. Null when every comparison has a true difference.
+   */
+  any_false_verdict: number | null;
+  interval: IntervalCoverage;
+  /**
+   * Every rule that stopped a verdict of the first comparison. Empty when none did.
+   */
+  stopped_by: StoppingRule[];
+}
+/**
+ * How often the first comparison, the one with the true effect, got each verdict. No minimum difference is set, so none is Same.
+ */
+export interface VerdictShares {
+  /**
+   * The share of runs that were better.
+   */
+  better: number;
+  /**
+   * The share of runs that were worse.
+   */
+  worse: number;
+  /**
+   * The share of runs that were inconclusive.
+   */
+  inconclusive: number;
+  /**
+   * The share of runs that a rule stopped.
+   */
+  no_verdict: number;
+}
+/**
+ * How often the interval of the first comparison held the true difference.
+ */
+export interface IntervalCoverage {
+  /**
+   * The share of runs that should hold it: the confidence level of the interval, as a mean over the runs, because the Holm step can differ from run to run.
+   */
+  level: number;
+  /**
+   * The share of runs that did hold it.
+   */
+  coverage: number;
 }
 /**
  * What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
@@ -1342,6 +1564,27 @@ export declare function parseTaskLeftOut(value: unknown): TaskLeftOut;
 export declare function isScoredCount(value: unknown): value is ScoredCount;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseScoredCount(value: unknown): ScoredCount;
+export declare function isConfigFigures(value: unknown): value is ConfigFigures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseConfigFigures(value: unknown): ConfigFigures;
+export declare function isGroupFigures(value: unknown): value is GroupFigures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseGroupFigures(value: unknown): GroupFigures;
+export declare function isSecondaryFigures(value: unknown): value is SecondaryFigures;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSecondaryFigures(value: unknown): SecondaryFigures;
+export declare function isSecondaryFigure(value: unknown): value is SecondaryFigure;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseSecondaryFigure(value: unknown): SecondaryFigure;
+export declare function isKnownFigure(value: unknown): value is KnownFigure;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseKnownFigure(value: unknown): KnownFigure;
+export declare function isFigureInterval(value: unknown): value is FigureInterval;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseFigureInterval(value: unknown): FigureInterval;
+export declare function isMissingFigure(value: unknown): value is MissingFigure;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseMissingFigure(value: unknown): MissingFigure;
 export declare function isGroupVariation(value: unknown): value is GroupVariation;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseGroupVariation(value: unknown): GroupVariation;
@@ -1369,6 +1612,24 @@ export declare function parseSampleSizeApproximation(value: unknown): SampleSize
 export declare function isSampleSizeMethod(value: unknown): value is SampleSizeMethod;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseSampleSizeMethod(value: unknown): SampleSizeMethod;
+export declare function isStatisticalCalibrationRequest(value: unknown): value is StatisticalCalibrationRequest;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStatisticalCalibrationRequest(value: unknown): StatisticalCalibrationRequest;
+export declare function isTrueEffect(value: unknown): value is TrueEffect;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTrueEffect(value: unknown): TrueEffect;
+export declare function isStatisticalCalibrationResult(value: unknown): value is StatisticalCalibrationResult;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStatisticalCalibrationResult(value: unknown): StatisticalCalibrationResult;
+export declare function isCalibratedEffect(value: unknown): value is CalibratedEffect;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseCalibratedEffect(value: unknown): CalibratedEffect;
+export declare function isVerdictShares(value: unknown): value is VerdictShares;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseVerdictShares(value: unknown): VerdictShares;
+export declare function isIntervalCoverage(value: unknown): value is IntervalCoverage;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseIntervalCoverage(value: unknown): IntervalCoverage;
 export declare function isTrialOutput(value: unknown): value is TrialOutput;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseTrialOutput(value: unknown): TrialOutput;

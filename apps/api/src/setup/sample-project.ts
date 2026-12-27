@@ -1,5 +1,5 @@
 import { createConfig } from '../configs/create-config.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { ModelEntry, Prisma } from '../generated/prisma/client.js';
 import { createTask } from '../tasks/task-content.js';
 import { readFirstHarness } from './harness-folder.js';
 
@@ -29,9 +29,7 @@ export async function createProjectToRun(
   const harnessBuild =
     (await database.harnessBuild.findFirst({ where: { name: harness, version } })) ??
     (await database.harnessBuild.create({ data: { name: harness, version, image } }));
-  const modelEntry =
-    (await database.modelEntry.findFirst({ where: { name: MODEL } })) ??
-    (await database.modelEntry.create({ data: { name: MODEL } }));
+  const modelEntry = await modelEntryNamed(database, MODEL);
 
   const project = await database.project.create({ data: { name, createdById: adminId } });
   const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };
@@ -66,4 +64,15 @@ export async function createProjectToRun(
     },
   });
   return project;
+}
+
+/** Finds the entry of a model by its name on the proxy link, or makes it. */
+export async function modelEntryNamed(
+  database: Prisma.TransactionClient,
+  name: string,
+): Promise<ModelEntry> {
+  return (
+    (await database.modelEntry.findFirst({ where: { name } })) ??
+    (await database.modelEntry.create({ data: { name } }))
+  );
 }

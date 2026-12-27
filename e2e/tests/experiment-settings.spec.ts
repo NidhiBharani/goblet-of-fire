@@ -22,9 +22,9 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
   const changed = grid.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell').last();
   await expect(setting('Step budget')).toHaveValue('20');
   await expect(changed).toHaveText('Step budget');
-  // Only what exists is offered: the platform of these tests has one of each.
-  await expect(setting('Harness').locator('option')).toHaveCount(1);
-  await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro']);
+  // Only what exists is offered: the platform of these tests has two of each.
+  await expect(setting('Harness').locator('option')).toHaveText([/\d$/, /-second$/]);
+  await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro', 'qwen4-max']);
 
   await setting('Step budget').fill('30');
   await expect(changed).toContainText('Matches the baseline');

@@ -31,6 +31,12 @@
       "$ref": "#/$defs/SampleSizeResult"
     },
     {
+      "$ref": "#/$defs/StatisticalCalibrationRequest"
+    },
+    {
+      "$ref": "#/$defs/StatisticalCalibrationResult"
+    },
+    {
       "$ref": "#/$defs/TrialOutput"
     },
     {
@@ -1016,15 +1022,30 @@
       }
     },
     "ComparedTrial": {
-      "description": "What a comparison needs to know of one trial.",
+      "description": "What a comparison needs to know of one trial. Only its result can change a verdict.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["result"],
+      "required": ["result", "cost_usd", "duration_ms", "tokens"],
       "properties": {
         "result": {
           "description": "How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.",
           "type": "string",
           "enum": ["passed", "failed", "awaiting_diagnosis", "not_scored"]
+        },
+        "cost_usd": {
+          "description": "What the agent's model calls cost, without the judge's. Null when it is not known, never zero.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "duration_ms": {
+          "description": "Its model and tool time, already without waiting in the queue or on a rate limit.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "description": "The input and output tokens of the agent's model calls. Null when they are not known, never zero.",
+          "type": ["integer", "null"],
+          "minimum": 0
         }
       }
     },
@@ -1032,7 +1053,7 @@
       "description": "The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["comparisons", "variations", "method"],
+      "required": ["comparisons", "configs", "variations", "method"],
       "properties": {
         "comparisons": {
           "description": "One for each planned comparison, in the order of the request.",
@@ -1040,6 +1061,14 @@
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/ComparisonOutcome"
+          }
+        },
+        "configs": {
+          "description": "The secondary figures of each config: the baseline, then the others in the order of the request. They never change a verdict.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/ConfigFigures"
           }
         },
         "variations": {
@@ -1611,6 +1640,158 @@
         }
       }
     },
+    "ConfigFigures": {
+      "description": "What one config's trials cost and took, over all the tasks and over each group of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config", "figures", "groups"],
+      "properties": {
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        },
+        "groups": {
+          "description": "The same figures for each group of tasks, in the order the request first names them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupFigures"
+          }
+        }
+      }
+    },
+    "GroupFigures": {
+      "description": "What one config's trials on one group of tasks cost and took.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "group", "figures"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        }
+      }
+    },
+    "SecondaryFigures": {
+      "description": "Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trials",
+        "cost_per_trial_usd",
+        "cost_per_passed_task_usd",
+        "median_duration_ms",
+        "tokens_per_trial"
+      ],
+      "properties": {
+        "trials": {
+          "description": "The scored trials the figures are about.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_per_trial_usd": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "cost_per_passed_task_usd": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "median_duration_ms": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "tokens_per_trial": {
+          "$ref": "#/$defs/SecondaryFigure"
+        }
+      }
+    },
+    "SecondaryFigure": {
+      "description": "A figure with its interval, or why there is none.",
+      "type": "object",
+      "required": ["state"],
+      "discriminator": {
+        "propertyName": "state"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KnownFigure"
+        },
+        {
+          "$ref": "#/$defs/MissingFigure"
+        }
+      ]
+    },
+    "KnownFigure": {
+      "description": "A figure that could be worked out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value", "interval"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "known"
+        },
+        "value": {
+          "description": "The figure, in the unit its name says.",
+          "type": "number",
+          "minimum": 0
+        },
+        "interval": {
+          "$ref": "#/$defs/FigureInterval"
+        }
+      }
+    },
+    "FigureInterval": {
+      "description": "The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level asked for. No correction applies, because these figures decide nothing.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": 0
+        },
+        "high": {
+          "description": "The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "MissingFigure": {
+      "description": "A figure that cannot be given. It is not zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "missing"
+        },
+        "reason": {
+          "description": "Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.",
+          "type": "string",
+          "enum": ["unknown", "no_scored_trial", "no_passed_trial"]
+        }
+      }
+    },
     "GroupVariation": {
       "description": "The config whose pass rate varies most across the groups of one grouping. A pass rate here is the mean over the group's tasks, main and other, that have more than half of that config's trials scored.",
       "type": "object",
@@ -1938,6 +2119,199 @@
           "description": "The seed of the request.",
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "StatisticalCalibrationRequest": {
+      "description": "The design of an experiment and the true effects to try it on, for the grading service to say how often it gives each verdict when the right answer is known.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tasks",
+        "trials",
+        "comparisons",
+        "effects",
+        "variation",
+        "level",
+        "runs",
+        "seed"
+      ],
+      "properties": {
+        "tasks": {
+          "description": "The main tasks of the design.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "trials": {
+          "description": "Trials per main task, for each config.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "comparisons": {
+          "description": "The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "effects": {
+          "description": "The true effects, each simulated by itself.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/TrueEffect"
+          }
+        },
+        "variation": {
+          "description": "How much the change varies between tasks, as a standard deviation. Zero when every task has the pass rates of the effect.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "level": {
+          "description": "The confidence level of the experiment, such as 0.95.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.99
+        },
+        "runs": {
+          "description": "How many runs of the experiment to simulate for each effect.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "TrueEffect": {
+      "description": "The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline_pass_rate", "config_pass_rate"],
+      "properties": {
+        "baseline_pass_rate": {
+          "description": "The baseline's, such as 0.2.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "config_pass_rate": {
+          "description": "That of the config compared with it, such as 0.8.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "StatisticalCalibrationResult": {
+      "description": "The grading service's answer to a statistical calibration request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effects", "runs", "method"],
+      "properties": {
+        "effects": {
+          "description": "What each true effect gave, in the order of the request.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/CalibratedEffect"
+          }
+        },
+        "runs": {
+          "description": "Simulated runs for each effect.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "method": {
+          "$ref": "#/$defs/ComparisonMethod"
+        }
+      }
+    },
+    "CalibratedEffect": {
+      "description": "What the simulated runs of one true effect gave. Every share is a fraction of the runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effect", "verdicts", "any_false_verdict", "interval", "stopped_by"],
+      "properties": {
+        "effect": {
+          "$ref": "#/$defs/TrueEffect"
+        },
+        "verdicts": {
+          "$ref": "#/$defs/VerdictShares"
+        },
+        "any_false_verdict": {
+          "description": "The share of runs in which at least one comparison with no true difference was better or worse. Null when every comparison has a true difference.",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interval": {
+          "$ref": "#/$defs/IntervalCoverage"
+        },
+        "stopped_by": {
+          "description": "Every rule that stopped a verdict of the first comparison. Empty when none did.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoppingRule"
+          }
+        }
+      }
+    },
+    "VerdictShares": {
+      "description": "How often the first comparison, the one with the true effect, got each verdict. No minimum difference is set, so none is Same.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["better", "worse", "inconclusive", "no_verdict"],
+      "properties": {
+        "better": {
+          "description": "The share of runs that were better.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "worse": {
+          "description": "The share of runs that were worse.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "inconclusive": {
+          "description": "The share of runs that were inconclusive.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "no_verdict": {
+          "description": "The share of runs that a rule stopped.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "IntervalCoverage": {
+      "description": "How often the interval of the first comparison held the true difference.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "coverage"],
+      "properties": {
+        "level": {
+          "description": "The share of runs that should hold it: the confidence level of the interval, as a mean over the runs, because the Holm step can differ from run to run.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "coverage": {
+          "description": "The share of runs that did hold it.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
