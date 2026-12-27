@@ -366,8 +366,14 @@ thead tr:last-child > * {
 
 @media (max-width: 860px) {
   .runs {
-    --side: 112px;
-    --run: 106px;
+    --side: 104px;
+    --run: 113px;
+  }
+
+  /* The longest verdict fits its column. */
+  td:not(.side) {
+    padding-right: 0;
+    padding-left: 0;
   }
 }
 </style>
