@@ -35,6 +35,10 @@ test('an engineer builds a profile, compares config versions and plans with both
   await field('Change note').fill('Update memory');
   await button('Save profile version').click();
   await expect(page.getByRole('heading', { name: 'Returns · Version 2' })).toBeVisible();
+  const profileHistory = page.getByRole('region', { name: 'Version history' });
+  await expect(profileHistory).toContainText(
+    /Version 2\s*Update memory\s*Engineer, .*Used by no config/,
+  );
   await field('Agent name').fill('Returns clerk');
   await field('Agent profile').selectOption({ label: 'Returns' });
   await button('Add agent').click();
@@ -107,6 +111,11 @@ test('an engineer builds a profile, compares config versions and plans with both
   const comparison = page.locator('section').filter({ hasText: 'Compare versions' });
   await expect(comparison.getByRole('row', { name: /Step budget/ })).toContainText(/25.*15/);
   await expect(comparison.getByRole('row')).toHaveCount(2);
+  const configHistory = page.url();
+  await link('Agent profiles').click();
+  await page.getByRole('button', { name: /^Returns Version 2/ }).click();
+  await expect(profileHistory).toContainText(/Update memory.*Used by 1 config.*Add the policy/);
+  await page.goto(configHistory);
   await history.getByRole('link', { name: 'Use as base' }).click();
   await step.fill('10');
   await field('Change note').fill('Review a concurrent version');
