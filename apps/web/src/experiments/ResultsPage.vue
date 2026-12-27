@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
+import { taskVersionListSchema } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import ComparisonAxis from './ComparisonAxis.vue';
@@ -35,6 +36,10 @@ const { data: results, failure: noResults } = useAnswer(
   () => `${address()}/results`,
   resultsSchema,
   (answer) => (answer && answer.state !== 'worked out' ? LOOK_AGAIN_MS : false),
+);
+const { data: taskVersions } = useAnswer(
+  () => `/projects/${props.projectId}/task-versions`,
+  taskVersionListSchema,
 );
 const { choice, query } = useAwaitingDiagnosis();
 
@@ -119,6 +124,20 @@ const limitations = computed(() => [
     ...(workedOut.value?.limitations ?? []),
   ]),
 ]);
+/** What the official figures rest on. */
+const score = computed(() => {
+  const { scoreVersion = 1, taskSetName, taskSetNumber, excluded = [] } = workedOut.value ?? {};
+  return {
+    version: scoreVersion,
+    taskSet: taskSetNumber
+      ? `${taskSetName ?? 'Task set'}, version ${String(taskSetNumber)}`
+      : null,
+    leftOut: excluded.map(({ taskId, reason }) => ({
+      name: taskVersions.value?.find((task) => task.taskId === taskId)?.name ?? 'Task',
+      reason,
+    })),
+  };
+});
 const scored = computed(() => {
   const trials = experiment.value?.lock?.trials;
   if (!trials) return undefined;
@@ -204,6 +223,7 @@ const scored = computed(() => {
         :limitations="limitations"
         :overrides="experiment.review.overrides"
         :reviews="workedOut.reviews"
+        :score="score"
       />
       <GroupResults
         :project-id="projectId"

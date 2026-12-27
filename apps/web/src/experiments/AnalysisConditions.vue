@@ -9,6 +9,8 @@ const props = defineProps<{
   limitations: SettingsReview['limitations'];
   overrides: SettingsReview['overrides'];
   reviews: ResultsWorkedOut['reviews'];
+  /** The official score version, and the tasks it leaves out of every config. */
+  score: { version: number; taskSet: string | null; leftOut: { name: string; reason: string }[] };
 }>();
 
 const reviewed = computed(() => {
@@ -41,6 +43,14 @@ const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.di
           </template>
         </dl>
       </div>
+      <div>
+        <h3>Scoring</h3>
+        <p>Official score version {{ score.version }}</p>
+        <p v-if="score.taskSet">{{ score.taskSet }}</p>
+        <p v-for="{ name, reason } in score.leftOut" :key="name">
+          Left out · {{ name }} · {{ reason }}
+        </p>
+      </div>
       <div v-if="reviews.length > 0">
         <h3>Task review</h3>
         <p>{{ reviewed }}</p>
@@ -61,12 +71,12 @@ const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.di
 <style scoped>
 .parts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 12px 28px;
 }
 
 .values {
-  --label-width: 170px;
+  --label-width: 130px;
 }
 
 .dismissed {

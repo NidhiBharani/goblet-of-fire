@@ -1,0 +1,23 @@
+key: BUS-01
+name: Decide a refund
+agent: Shop assistant
+tags:
+  focus: Focused business
+  measures: control
+review_mode: ai_only
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: Day 16 falls in the credit window. The lamp is unused and proof is present.
+checks:
+  - type: final_answer_equals
+    name: Requested reply
+    expected: SC
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

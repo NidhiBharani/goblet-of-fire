@@ -72,7 +72,15 @@ export class ResultsWorker implements OnApplicationBootstrap {
         );
         const results = await workOutResults(this.settings.gradingUrl, request);
         await this.database.revisedResults.create({
-          data: { experimentId, diagnosisId, scoreNumber, results: toJson(results) },
+          data: {
+            experimentId,
+            diagnosisId,
+            scoreNumber,
+            results: toJson({
+              ...results,
+              request: { ...request, awaiting_diagnosis: 'count_as_failures' },
+            }),
+          },
         });
       }
     } catch (error) {
@@ -98,6 +106,7 @@ export class ResultsWorker implements OnApplicationBootstrap {
     await this.database.experimentResults.create({
       data: {
         experimentId,
+        request: toJson({ ...request, awaiting_diagnosis: 'count_as_failures' }),
         awaitingDiagnosis,
         countedAsFailures: toJson(countedAsFailures),
         leftOut: toJson(leftOut),

@@ -33,7 +33,6 @@ defineProps<{ results: TrialAnswer['checkResults'] }>();
         </dl>
       </li>
     </ul>
-    <p class="muted">The task passes when all checks pass.</p>
   </section>
 </template>
 
