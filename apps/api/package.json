@@ -14,6 +14,7 @@
     "./agent": "./src/agents/agent.schema.ts",
     "./allowed-options": "./src/capabilities/allowed-options.ts",
     "./models": "./src/models/models.schema.ts",
+    "./judge": "./src/judge/judge.schema.ts",
     "./capabilities": "./src/capabilities/capabilities.schema.ts",
     "./config": "./src/configs/config.schema.ts",
     "./config-difference": "./src/configs/config-difference.ts",
