@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemActions from '../project-settings/ItemActions.vue';
 import { agentListSchema, agentSummarySchema } from '@goblet/api/agent';
 import { profileListSchema } from '@goblet/api/profile';
 import { computed, ref } from 'vue';
@@ -76,7 +77,7 @@ function add() {
             <th scope="col">Agent</th>
             <th scope="col">Behaviour profile</th>
             <th scope="col" class="number">Tasks</th>
-            <th scope="col">Verdict of its own</th>
+            <th scope="col">Verdict of its own</th><th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -90,7 +91,7 @@ function add() {
             <td>
               <StateLine v-if="a.warning" tone="warn">Needs at least 10 main tasks</StateLine>
               <StateLine v-else tone="good">Possible when planned</StateLine>
-            </td>
+            </td><td><ItemActions :project-id kind="agent" :id="a.id" :name="a.name" :owner-id="a.ownerId" list/></td>
           </tr>
         </tbody></DataTable
       >

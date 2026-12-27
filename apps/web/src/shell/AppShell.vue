@@ -33,13 +33,14 @@ const groups = computed(() =>
             (!inProject || project.value !== undefined) &&
             // A reviewer can open the list even though individual tasks exclude their own.
             (holds(session.value, permission, project.value?.id) ||
-              (permission === 'task.review' &&
+              (permission==='limits.configure' && !!project.value?.permissions['item.archive']) || (permission === 'task.review' &&
                 [session.value?.permissions, project.value?.permissions].some(
                   (grants) => grants?.[permission] === 'not-own',
                 ))),
         )
         .map(({ to, inProject, ...item }) => ({
           ...item,
+          label:item.permission==='limits.configure' && !holds(session.value,'limits.configure')?'Archive and cleanup':item.label,
           to: to && inProject ? `/projects/${project.value?.id ?? ''}${to}` : to,
         })),
     }))

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ItemActions from '../project-settings/ItemActions.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import CodeBlock from '../ui/CodeBlock.vue';
 import AppNote from '../ui/AppNote.vue';
@@ -46,10 +47,11 @@ const {
         >Version {{ task.number }}. {{ task.note }} · {{ task.state.replaceAll('_', ' ') }}</span
       >
 
-      <template #actions
+      <ItemActions :project-id kind="task" :id="task.taskId" :name="task.name" :owner-id="task.ownerId" :archived-at="task.archivedAt"/>
+      <template v-if="!task.archivedAt" #actions
         ><div class="page-actions">
           <RouterLink
-            v-if="holds(session, 'task.edit', projectId)"
+            v-if="!task.archivedAt && holds(session, 'task.edit', projectId)"
             class="button"
             :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/edit'"
             >{{ task.hasMyDraft ? 'My draft' : 'Edit task' }}</RouterLink><ShareDialog
@@ -58,7 +60,7 @@ const {
             :id="versionId"
             type="task"
           /><StartTrial
-            v-if="holds(session, 'experiment.run', projectId)"
+            v-if="!task.archivedAt && holds(session, 'experiment.run', projectId)"
             :project-id="projectId"
             :task-version-id="versionId"
           /></div></template
@@ -66,7 +68,7 @@ const {
     <PageTabs label="Task"
       ><RouterLink :to="'/projects/' + projectId + '/tasks/' + versionId">Definition</RouterLink>
       <RouterLink
-        v-if="holds(session, 'rubric.edit', projectId)"
+        v-if="!task.archivedAt && holds(session, 'rubric.edit', projectId)"
         :to="'/projects/' + projectId + '/tasks/' + task.taskId + '/rubric'"
         >Rubric</RouterLink
       >
@@ -92,7 +94,7 @@ const {
             <CodeBlock :label="file.path" :text="file.content" wrap />
           </div>
         </AppCard>
-        <TaskValidation :key="versionId" :project-id :task @ready="readAgain" />
+        <TaskValidation v-if="!task.archivedAt" :key="versionId" :project-id :task @ready="readAgain" />
         <AppCard v-if="task.criteria.length" title="Rubric">
           <p class="quoted">{{ task.reasoning }}</p>
           <p class="quoted">{{ describe(task, 'criteria') }}</p>
@@ -165,7 +167,7 @@ const {
           </dl>
         </AppCard>
         <VersionActions
-          v-if="holds(session, 'task.edit', projectId)"
+          v-if="!task.archivedAt && holds(session, 'task.edit', projectId)"
           :key="versionId"
           :project-id
           :version-id

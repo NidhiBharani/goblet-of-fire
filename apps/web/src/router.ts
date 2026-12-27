@@ -130,7 +130,10 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
-      path: '/projects/:projectId/chat',
+      path: '/projects/:projectId/chats/:chatId',
+component:()=>import('./chat/ChatRecord.vue'),props:true,meta:{opensTo:{permission:'chat.use'}},
+},{
+path: '/projects/:projectId/chat',
       component: () => import('./chat/ChatPage.vue'),
       props: true,
       meta: { opensTo: { permission: 'chat.use' } },
@@ -364,7 +367,8 @@ router.beforeEach(async (to) => {
   try {
     const session = await readSession();
     if (opensTo === 'no-role' || to.name === 'home') return homeOf(session);
-    if (opensTo && !holds(session, opensTo.permission, projectIn(to))) {
+    const archiveAccess=opensTo?.permission==='limits.configure' && session.projects.some(p=>p.id===projectIn(to) && p.permissions['item.archive']);
+    if (opensTo && !archiveAccess && !holds(session, opensTo.permission, projectIn(to))) {
       return {
         name: 'permission-required',
         query: { permission: opensTo.permission, projectId: projectIn(to) },
