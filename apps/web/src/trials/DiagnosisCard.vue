@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { diagnosisInput, diagnosisSchema } from '@goblet/api/failures';
 import type { TrialAnswer } from '@goblet/api/trial';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
@@ -20,7 +20,12 @@ const open = ref(false),
   note = ref('');
 const { busy, run, failure } = useAction();
 const failed = computed(() => props.trial.result?.startsWith('failed_'));
-const selected = ref(props.trial.crossChecks.find((c) => c.id === route.query.check)?.id ?? '');
+const selected = ref('');
+watch(
+  () => props.trial.crossChecks.find((c) => c.id === route.query.check)?.id,
+  (id) => (selected.value = id ?? ''),
+  { immediate: true },
+);
 function save() {
   return run(async () => {
     await callApi(

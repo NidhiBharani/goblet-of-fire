@@ -34,7 +34,7 @@ export async function countTrials(
       ],
     },
     select: {
-      ...resultFields(official?.number ?? 1),
+      ...resultFields(official?.number ?? 1, recorded),
       attempts: { orderBy: { number: 'desc' }, take: 1, select: { ending: true } },
     },
   });
@@ -93,7 +93,8 @@ export async function readRunOrder(
   plan?: Plan,
 ): Promise<ExperimentTrial[]> {
   if (!plan && Object.keys(q).length) return [];
-  const official = plan ? await officialScore(database, experimentId) : null;
+  const recorded = q.scoring === 'recorded';
+  const official = plan && !recorded ? await officialScore(database, experimentId) : null;
   const tasks = plan && official ? await scoringTasks(database, plan, official) : null;
   const main = new Set(plan?.tasks.filter((t) => t.main).map((t) => t.taskVersionId));
 
@@ -131,7 +132,7 @@ export async function readRunOrder(
     where: { run: { experimentId } },
     select: {
       id: true,
-      ...resultFields(official?.number ?? 1),
+      ...resultFields(official?.number ?? 1, recorded),
       labels: {
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
       },

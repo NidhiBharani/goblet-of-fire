@@ -693,6 +693,7 @@ test('drill-down, labels and corrections use the same failures, preserving recor
   expect(current.revised?.awaitingDiagnosis).toBe(1);
   expect(current.revised?.countedAsFailures.method.seed).toBe(7);
   expect(await list('counts-as=not-scored')).toHaveLength(1);
+  expect(await list('scoring=recorded&awaiting-diagnosis=only')).toHaveLength(2);
   expect((await failures()).rows.find((r) => r.category === 'loop')?.counts[1]?.change).toBe(0);
 });
 
