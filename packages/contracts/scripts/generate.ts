@@ -68,7 +68,10 @@ function requireClosedObjects(): void {
     const optional = fields.filter(
       (field) => !Array.isArray(required) || !required.includes(field),
     );
-    if (optional.length > 0) throw new Error(`${name}: not required: ${optional.join(', ')}`);
+    // The manifest supplies a non-null default in Python for old folders.
+    const allowed = name === 'HarnessManifest' ? ['default'] : [];
+    if (optional.some((field) => !allowed.includes(field)))
+      throw new Error(`${name}: not required: ${optional.join(', ')}`);
     if (additionalProperties !== false) throw new Error(`${name}: must refuse unknown fields`);
   }
 }

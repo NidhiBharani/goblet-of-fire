@@ -1201,6 +1201,10 @@ class HarnessManifest(Contract):
     """
     The exact version its image installs.
     """
+    default: bool = False
+    """
+    Use this harness for the sample config.
+    """
     image: Annotated[str, Field(pattern="^[a-z0-9][a-z0-9._/-]*$")]
     """
     Its runner image, without a tag.

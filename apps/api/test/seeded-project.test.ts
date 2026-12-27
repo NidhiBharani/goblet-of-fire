@@ -48,17 +48,20 @@ async function read(path: string): Promise<unknown> {
   return body;
 }
 
-/** The first harness by name, from the one place its name and version are typed. */
-function firstManifest(): unknown {
-  const [first = ''] = globSync('*/manifest.json', { cwd: harnessesFolder }).sort();
-  return JSON.parse(readFileSync(join(harnessesFolder, first), 'utf8'));
+/** The default harness, from the one place its name and version are typed. */
+function defaultManifest(): unknown {
+  const defaults = globSync('*/manifest.json', { cwd: harnessesFolder })
+    .map((file): unknown => JSON.parse(readFileSync(join(harnessesFolder, file), 'utf8')))
+    .filter((value) => z.object({ default: z.literal(true) }).safeParse(value).success);
+  expect(defaults).toHaveLength(1);
+  return defaults[0];
 }
 
 const anyId: unknown = expect.any(String);
 const hash: unknown = expect.stringMatching(/^[0-9a-f]{64}$/);
 
 test('the first start seeds one project with one config, on the harness its manifest names', async () => {
-  const harness = z.object({ name: z.string(), version: z.string() }).parse(firstManifest());
+  const harness = z.object({ name: z.string(), version: z.string() }).parse(defaultManifest());
 
   expect((await projects()).map(({ name }) => name)).toEqual(['Sample project']);
   const configs = await list('configs');
