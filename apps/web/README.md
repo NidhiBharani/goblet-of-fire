@@ -16,7 +16,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 
 | Part | Use |
 | --- | --- |
-| `PageHead` | The top of a page: breadcrumb, title, state, one line of context, actions. One primary action at most. |
+| `PageHead` | The top of a page: breadcrumb, title, state, one line of context, actions. One primary action at most. A long line of context goes under the title before the actions leave its side. |
 | `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
 | `DataTable` | A table that scrolls inside its card. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
