@@ -17,6 +17,8 @@ from contracts import (
     JudgeAgreementResult,
     JudgeRequest,
     JudgeResult,
+    RunFiguresRequest,
+    RunFiguresResult,
     SampleSizeRequest,
     SampleSizeResult,
     StatisticalCalibrationRequest,
@@ -107,3 +109,8 @@ def invalid_patterns(request: Patterns) -> list[int]:
         except regex.error, OverflowError, RecursionError:
             invalid.append(i)
     return invalid
+
+
+@app.post("/run-figures")
+def run_figures(request: RunFiguresRequest) -> RunFiguresResult:
+    return comparison.run_figures(request)

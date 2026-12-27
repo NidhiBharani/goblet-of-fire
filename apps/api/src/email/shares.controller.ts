@@ -12,6 +12,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {customRoles} from '../platform/roles.js';
+import { z } from 'zod';
 import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -43,6 +44,7 @@ async function recipients(
   caller: Caller,
   projectId: string,
   { type, id }: Page,
+  engineersOnly = false,
 ): Promise<Recipient[]> {
   const { permission } = pages[type];
   checkTarget(caller, permission, { projectId });
@@ -75,6 +77,7 @@ async function recipients(
     orderBy: { name: 'asc' },
   });
   const custom=await customRoles(tx,people.flatMap(p=>p.roles));return people
+    .filter((p) => !engineersOnly || p.roles.some((r) => r.role === 'engineer'))
     .filter(
       (person) =>
         platformGrants(person)[permission] === 'yes' ||
@@ -96,9 +99,9 @@ export class SharesController {
     @Param('projectId') projectId: string,
     @Query() query: unknown,
   ) {
-    const page = pageSchema.safeParse(query);
+    const page = pageSchema.extend({ role: z.literal('engineer').optional() }).safeParse(query);
     if (!page.success) throw new BadRequestException('Choose a page to share.');
-    return recipients(this.db, caller, projectId, page.data);
+    return recipients(this.db, caller, projectId, page.data, page.data.role === 'engineer');
   }
 
   @Post('shares')

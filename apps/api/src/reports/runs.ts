@@ -1,0 +1,454 @@
+import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  parseComparisonResult,
+  parseRunFiguresResult,
+  type ComparedTrial,
+  type RunFiguresRequest,
+  type RunMeasures,
+  type ComparisonOutcome,
+} from '@goblet/contracts';
+import { readConfigVersions } from '../configs/config-versions.js';
+import { countsAs, endedStates, readTrials } from '../experiments/comparison-request.js';
+import { planSchema } from '../experiments/plan.js';
+import { isId } from '../is-id.js';
+import { officialFigures } from '../judge/score-versions.js';
+import { judgeChoice } from '../judge/judge-choice.js';
+import { sameRealModel, describeVersion, withSaver } from '../models/versions.js';
+import { callInternal } from '../orchestrator/internal-call.js';
+import { readContent, snapshot } from '../tasks/versions.js';
+import { differences } from '../trail/differences.js';
+import { configRow, type Db } from '../trail/sources.js';
+import type { CheckReply } from './check-reply.js';
+import type { Filters, Pair, RunHistory } from './runs.schema.js';
+
+function figure(f?: RunMeasures['pass_rate'] | RunMeasures['figures']['cost_per_trial_usd']) {
+  return f?.state === 'known' ? { value: f.value, interval: f.interval } : null;
+}
+function measures(m?: RunMeasures) {
+  return {
+    passRate: figure(m?.pass_rate),
+    costPerTrial: figure(m?.figures.cost_per_trial_usd),
+    medianTime: figure(m?.figures.median_duration_ms),
+    tokensPerTrial: figure(m?.figures.tokens_per_trial),
+  };
+}
+export async function figures(url: string, request: RunFiguresRequest) {
+  const response = await callInternal('Grading', new URL('/run-figures', url).href, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(request),
+    signal: AbortSignal.timeout(300000),
+  });
+  if (!response.ok) throw new ServiceUnavailableException('Run figures are unavailable.');
+  return parseRunFiguresResult(await response.json());
+}
+
+export async function listRuns(
+  db: Db,
+  url: string,
+  checks: CheckReply,
+  projectId: string,
+  q: Filters,
+  ids?: string[],
+) {
+  const configs = await readConfigVersions(db, {
+    config: { projectId, ...(q.config ? { id: q.config } : {}) },
+    ...(q['config-version'] ? { id: q['config-version'] } : {}),
+    ...(q.model
+      ? isId(q.model)
+        ? { modelEntryId: q.model }
+        : { modelEntry: { name: q.model } }
+      : {}),
+    ...(q.harness
+      ? isId(q.harness)
+        ? { harnessBuildId: q.harness }
+        : { harnessBuild: { name: q.harness } }
+      : {}),
+    runs: { some: ids ? { id: { in: ids } } : {} },
+  });
+  const rows = await db.run.findMany({
+    where: {
+      projectId,
+      configVersionId: { in: configs.map((c) => c.versionId) },
+      ...(ids ? { id: { in: ids } } : {}),
+      ...(q.agent ? { trials: { some: { taskVersion: { task: { agentId: q.agent } } } } } : {}),
+    },
+    include: {
+      experiment: {
+        include: {
+          results: true,
+          runEvents: {
+            where: { type: { in: ['completed', 'cancelled'] } },
+            take: 1,
+            select: { at: true },
+          },
+        },
+      },
+      trials: {
+        select: {
+          id: true,
+          taskVersionId: true,
+          modelEntryVersionId: true,
+          state: true,
+          scores: {
+            select: {
+              number: true,
+              taskVersionId: true,
+              judgeModelEntryId: true,
+              realModel: true,
+              ending: true,
+            },
+          },
+        },
+        orderBy: { place: 'asc' },
+      },
+    },
+    orderBy: { number: 'desc' },
+  });
+  if (ids && rows.length !== ids.length) throw new NotFoundException();
+  const scores = await db.scoreVersion.findMany({
+    where: {
+      experimentId: { in: rows.map((r) => r.experimentId) },
+      OR: [{ number: 1 }, { official: true }],
+    },
+    select: {
+      id: true,
+      experimentId: true,
+      number: true,
+
+      judgeModelEntryId: true,
+      realModel: true,
+    },
+  });
+  const current = q.scoring === 'current';
+  const official = current
+    ? await officialFigures(
+        db,
+        rows.map((r) => r.experimentId),
+      )
+    : null;
+  const judge = current ? await judgeChoice(db) : null;
+  const versions = await db.taskVersion.findMany({
+    where: {
+      task: {
+        projectId,
+        ...(q.agent ? { agentId: q.agent } : {}),
+        versions: {
+          some: { id: { in: rows.flatMap((r) => r.trials.map((t) => t.taskVersionId)) } },
+        },
+      },
+    },
+    include: { task: { include: { agent: { select: { id: true, name: true } } } } },
+    orderBy: { number: 'desc' },
+  });
+  const byId = new Map(
+    versions.map((v) => [v.id, { ...v, hash: snapshot(readContent(v)).partHashes }]),
+  );
+  const latest = new Map([...byId.values()].reverse().map((v) => [v.taskId, v]));
+  const trials = new Map<string, ComparedTrial>();
+  const prepared = [];
+  const loaded = new Set<string>();
+  for (const r of rows) {
+    const { experiment: e } = r;
+    const configVersion = configs.find((c) => c.versionId === r.configVersionId);
+    if (!configVersion) throw new NotFoundException();
+    const plan = planSchema.parse(e.plan);
+
+    const scoring = official?.get(e.id);
+    const number = scoring?.number ?? 1;
+    const selected = scores.find((s) => s.experimentId === e.id && s.number === number);
+    const results = scoring?.recorded ?? e.results;
+    const ended = endedStates.includes(e.state);
+    if (ended && !loaded.has(e.id)) {
+      await readTrials(db, e.id, number, scoring?.cutoff ?? true, undefined, trials);
+      loaded.add(e.id);
+    }
+    const role =
+      plan.baselineId === r.configVersionId ? ('baseline' as const) : ('compared' as const);
+    const form =
+      ended && results
+        ? parseComparisonResult(
+            q['awaiting-diagnosis'] === 'left-out' ? results.leftOut : results.countedAsFailures,
+          )
+        : null;
+    const revised =
+      ended && scoring?.revised
+        ? parseComparisonResult(
+            q['awaiting-diagnosis'] === 'left-out'
+              ? scoring.results.leftOut
+              : scoring.results.countedAsFailures,
+          ).comparisons.find((c) => c.config === r.configVersionId)
+        : null;
+    const outcome = form?.comparisons.find((c) => c.config === r.configVersionId);
+    const verdict: ComparisonOutcome['verdict'] | null =
+      e.state === 'cancelled' ? 'no_verdict' : (outcome?.verdict ?? null);
+    const tasks = new Map(
+      r.trials.flatMap((t) => {
+        const v = byId.get(t.taskVersionId);
+        return v ? [[v.taskId, v] as const] : [];
+      }),
+    );
+    prepared.push({
+      r,
+      e,
+      plan,
+      role,
+      ended,
+      configVersion,
+      selected,
+      number,
+      tasks,
+      verdict,
+      revised,
+      outcome,
+    });
+  }
+  const leftOutTasks: { taskId: string; name: string; why: string; rescore: boolean }[] = [];
+  const sharedTasks = [];
+  for (const [taskId, newest] of latest) {
+    const { name, agent } = newest.task;
+    const first = prepared[0]?.tasks.get(taskId);
+    let why = '',
+      rescore = false;
+    const pending = [];
+    for (const { r, ended, number, tasks, plan, selected } of prepared) {
+      const used = tasks.get(taskId);
+      if (!used || !first) {
+        why = 'Not in every run.';
+        break;
+      }
+      if (official?.get(r.experimentId)?.excluded.has(used.id)) {
+        why = 'Excluded from the official score version.';
+        break;
+      }
+      const target = current ? newest : used;
+      if (
+        used.hash.question !== first.hash.question ||
+        used.hash.question !== target.hash.question
+      ) {
+        why = 'The question changed. Rerun this task.';
+        break;
+      }
+      if (!current || !ended) continue;
+      const rubric = readContent(target).criteria.length > 0;
+      for (const t of r.trials) {
+        if (t.taskVersionId !== used.id) continue;
+        const trial = trials.get(t.id);
+        if (!trial) continue;
+        const score = t.scores.find((s) => s.number === number);
+        if (
+          !score ||
+          trial.result !== countsAs(score.ending) ||
+          ![
+            'passed',
+            'failed_wrong_result',
+            'failed_awaiting_diagnosis',
+            'not_scored_judge_fault',
+          ].includes(score.ending)
+        )
+          continue;
+        const marked = byId.get(score.taskVersionId);
+        const changed =
+          marked?.hash.criteria !== target.hash.criteria ||
+          marked?.hash.reasoning !== target.hash.reasoning ||
+          marked?.hash.answer !== target.hash.answer;
+        const choice = judge ?? selected;
+        const model = choice?.realModel;
+        const differentJudge =
+          score.judgeModelEntryId !== (judge?.modelEntryId ?? selected?.judgeModelEntryId) ||
+          !model ||
+          !sameRealModel(score.realModel, model);
+        if (
+          rubric &&
+          (changed ||
+            differentJudge ||
+            score.ending === 'not_scored_judge_fault' ||
+            (plan.analysis.rubricPassMark ?? target.passMark) !== target.passMark)
+        ) {
+          why = 'The current judge has not marked every reply with this rubric.';
+          rescore = true;
+          break;
+        }
+        if (marked?.hash.checks !== target.hash.checks || (changed && !rubric))
+          pending.push({ trial, id: t.id, score: score.number });
+      }
+      if (why) break;
+    }
+    if (why) {
+      leftOutTasks.push({ taskId, name, why, rescore });
+      continue;
+    }
+    for (const p of pending)
+      p.trial.result = countsAs(await checks.grade(p.id, newest.id, p.score));
+    sharedTasks.push({ taskId, name, agent, rescored: pending.length > 0 });
+  }
+  const runs = [];
+  for (const {
+    r,
+    e,
+    plan,
+    role,
+    ended,
+    configVersion,
+    number,
+    selected,
+    tasks,
+    verdict,
+    revised,
+    outcome,
+  } of prepared) {
+    const result =
+      ended && sharedTasks.length
+        ? await figures(url, {
+            level: plan.analysis.confidenceLevel / 100,
+            seed: e.seed ?? 0,
+            awaiting_diagnosis:
+              q['awaiting-diagnosis'] === 'left-out' ? 'leave_out' : 'count_as_failures',
+            tasks: sharedTasks.map(({ taskId, agent }) => ({
+              task: taskId,
+              agent: agent.id,
+              trials: r.trials.flatMap((t) =>
+                t.taskVersionId === tasks.get(taskId)?.id ? (trials.get(t.id) ?? []) : [],
+              ),
+            })),
+          })
+        : null;
+    runs.push({
+      id: r.id,
+      number: r.number,
+      configVersion,
+      experiment: { id: e.id, name: e.name },
+      role,
+      state: e.state,
+      endedAt: e.runEvents[0]?.at.toISOString() ?? null,
+      verdict,
+      ...measures(result?.overall),
+      byAgent: result?.by_agent.map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
+      byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
+      scoreVersion: number,
+      revised: revised ?? null,
+      recorded: outcome ?? null,
+      taskSetVersionId: plan.taskSetVersionId,
+      modelEntryVersionId: r.trials[0]?.modelEntryVersionId ?? null,
+      judge: selected?.judgeModelEntryId
+        ? {
+            scoreVersionId: selected.id,
+            modelEntryId: selected.judgeModelEntryId,
+            realModel: selected.realModel,
+          }
+        : null,
+      taskVersions: [...tasks.values()].map((v) => ({
+        taskId: v.taskId,
+        versionId: v.id,
+        number: v.number,
+        name: v.task.name,
+        agent: v.task.agent,
+        main: plan.tasks.some((t) => t.taskVersionId === v.id && t.main),
+      })),
+    });
+  }
+  return { runs, sharedTasks, leftOutTasks };
+}
+
+export async function runDetail(db: Db, history: RunHistory) {
+  const row = history.runs[0];
+  if (!row) throw new NotFoundException();
+  const model = row.modelEntryVersionId
+    ? await db.modelEntryVersion.findUnique({
+        where: { id: row.modelEntryVersionId },
+        include: withSaver,
+      })
+    : null;
+  const set = row.taskSetVersionId
+    ? await db.taskSetVersion.findUnique({
+        where: { id: row.taskSetVersionId },
+        include: { set: true },
+      })
+    : null;
+  const versions = await db.taskVersion.findMany({
+    where: { id: { in: row.taskVersions.map((t) => t.versionId) } },
+  });
+  return {
+    ...row,
+    modelEntry: model ? describeVersion(model) : null,
+    harnessBuild: { id: row.configVersion.harnessBuildId, ...row.configVersion.harness },
+    taskSet: set ? { id: set.id, number: set.number, name: set.set.name } : null,
+    taskVersions: row.taskVersions.map((t) => {
+      const v = versions.find((v) => v.id === t.versionId);
+      if (!v) throw new NotFoundException();
+      const { checks, criteria, scoring, passMark } = readContent(v);
+      return {
+        ...t,
+        checks: checks.map((c) => (c.type === 'unit_tests' ? { name: c.name, type: c.type } : c)),
+        rubric: {
+          criteria: criteria.map(({ id, text, weight, required }) => ({
+            id,
+            text,
+            weight,
+            required,
+          })),
+          passMark,
+          scoring,
+        },
+      };
+    }),
+    leftOutTasks: history.leftOutTasks,
+  };
+}
+
+export function compareRuns({ runs, leftOutTasks, sharedTasks }: RunHistory, q: Pair) {
+  const a = runs.find((r) => r.id === q.a),
+    b = runs.find((r) => r.id === q.b);
+  if (!a || !b) throw new NotFoundException();
+  const planned = a.experiment.id === b.experiment.id && a.role !== b.role;
+  const changes = differences(configRow(a.configVersion), configRow(b.configVersion), false);
+  if (
+    a.configVersion.modelEntryId === b.configVersion.modelEntryId &&
+    a.modelEntryVersionId !== b.modelEntryVersionId
+  )
+    changes.push({
+      part: 'model',
+      name: 'Model entry version',
+      before: a.modelEntryVersionId,
+      after: b.modelEntryVersionId,
+    });
+  if (a.taskSetVersionId !== b.taskSetVersionId)
+    changes.push({
+      part: 'question',
+      name: 'Task set',
+      before: a.taskSetVersionId,
+      after: b.taskSetVersionId,
+    });
+  if (a.judge?.modelEntryId !== b.judge?.modelEntryId || a.judge?.realModel !== b.judge?.realModel)
+    changes.push({
+      part: 'judge',
+      name: 'Judge',
+      before: a.judge?.realModel ?? null,
+      after: b.judge?.realModel ?? null,
+    });
+  const taskChanges = sharedTasks
+    .flatMap((t) => {
+      const before = a.byTask.find((m) => m.taskId === t.taskId)?.passRate?.value,
+        after = b.byTask.find((m) => m.taskId === t.taskId)?.passRate?.value;
+      return before === undefined || after === undefined
+        ? []
+        : [{ ...t, before, after, change: after - before }];
+    })
+    .sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
+  const compared = a.role === 'compared' ? a : b;
+  return {
+    a,
+    b,
+    differences: changes,
+    oneThingChanged: changes.length === 1,
+    planned,
+    verdict:
+      !endedStates.includes(a.state) || !endedStates.includes(b.state)
+        ? null
+        : planned
+          ? compared.verdict
+          : ('no_verdict' as const),
+    taskChanges,
+    leftOutTasks,
+  };
+}
