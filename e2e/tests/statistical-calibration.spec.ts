@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { startExperiment } from '../start-experiment.js';
+import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
 import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
@@ -6,49 +7,41 @@ import { signIn } from '../sign-in.js';
 /** Real trials, and simulated runs that take a while on a busy machine. */
 test.setTimeout(300_000);
 
-test.afterEach(() => {
-  compose('up', '--detach', '--wait', '--no-recreate');
-});
-
-test('an engineer follows the statistical calibration of a locked experiment on its Validity tab', async ({
-  page,
-}) => {
-  const region = (name: string) => page.getByRole('region', { name });
-  const tabs = page.getByRole('navigation', { name: 'Experiment' });
-  const card = region('Statistical calibration');
-
+async function plan(page: Page, name: string) {
   await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Experiments' }).click();
-  await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Calibrated');
-  await page.getByRole('button', { name: 'Create draft' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Calibrated' })).toBeVisible();
-  await expect(tabs.getByText('Validity')).toHaveAttribute('aria-disabled', 'true');
-  const configs = region('Configs');
-  await configs.getByLabel('Baseline').selectOption('House config v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Second model v1');
-  await configs.getByLabel('Label').fill('Second model');
-  await page.getByLabel('Expected outcome').fill('The second model remembers more.');
-  await region('Agents').getByLabel('Shop assistant').check();
-  const tasks = region('Tasks');
-  await tasks.getByRole('checkbox', { name: 'Main all shown' }).check();
-  await tasks.getByLabel('Trials per main task').fill('1');
-  await page.getByLabel('Spending cap in tokens').fill('1000000');
-  await page.getByRole('button', { name: 'Save draft' }).click();
-  await expect(page.getByRole('status')).toHaveText('Saved');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  const main = Array.from(
+    { length: 12 },
+    (_, index) =>
+      'Recall ' +
+      String(index + 1).padStart(2, '0') +
+      ', ' +
+      (index < 10 ? 'second model only' : 'both models'),
+  );
+  return startExperiment(page, name, { main, draft: true, trialsPerTask: { main: 1, other: 1 } });
+}
 
+test('a locked plan follows statistical calibration as grading recovers', async ({ page }) => {
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  const card = page.getByRole('region', { name: 'Statistical calibration' });
+  const { address } = await plan(page, 'Calibrated');
+  await page.goto(address);
   compose('stop', 'grading');
-  await page.getByRole('button', { name: 'Lock plan and run' }).click();
-  await expect(page).toHaveURL(/\/run$/);
-  await tabs.getByRole('link', { name: 'Validity' }).click();
-  await expect(card).toContainText('The grading service, which works it out, is not reachable.', {
-    timeout: 30_000,
-  });
-  await expect(card.getByRole('alert')).toBeHidden();
+  try {
+    await page.getByRole('button', { name: 'Lock plan and run' }).click();
+    await expect(page).toHaveURL(/\/run$/);
+    // Calibration uses the locked design, even when no more trials are needed.
+    expect((await page.request.post('/api' + address + '/cancel')).ok()).toBe(true);
+    await tabs.getByRole('link', { name: 'Validity' }).click();
+    await expect(card).toContainText('The grading service, which works it out, is not reachable.', {
+      timeout: 30_000,
+    });
+    await expect(card.getByRole('alert')).toBeHidden();
 
-  // The card follows by itself.
-  compose('start', 'grading');
+    // The card follows by itself.
+  } finally {
+    compose('start', 'grading');
+  }
   await expect(card).toContainText('Being worked out', { timeout: 60_000 });
   await expect(card.getByRole('row')).toHaveCount(5, { timeout: 200_000 });
   await expectExperimentScreen(page, 'Calibrated');
@@ -80,11 +73,37 @@ test('an engineer follows the statistical calibration of a locked experiment on 
     /^([789]|1[0-3])% of runs$/,
     'Often inconclusive',
   ]);
+});
 
-  // Every trial of both configs leaves its evidence, and no task here has a rubric.
-  const applied = region('Settings applied');
+function evidence(page: Page) {
+  const applied = page.getByRole('region', { name: 'Settings applied' });
   const setting = (name: string) =>
     applied.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+  return { applied, setting, judge: page.getByRole('region', { name: 'Judge reliability' }) };
+}
+
+test('Validity shows all 24 scored trials, the applied settings and task review count', async ({
+  page,
+}) => {
+  const name = 'Applied settings';
+  const { address, comparedId } = await plan(page, name);
+  const api = '/api' + address;
+  const draft: unknown = await (await page.request.get(api)).json();
+  if (
+    !draft ||
+    typeof draft !== 'object' ||
+    !('plan' in draft) ||
+    !draft.plan ||
+    typeof draft.plan !== 'object'
+  )
+    throw Error('Missing draft plan');
+  const compared = [{ configVersionId: comparedId, label: 'Second model' }];
+  expect(
+    (await page.request.put(api, { data: { name, plan: { ...draft.plan, compared } } })).ok(),
+  ).toBe(true);
+  expect((await page.request.post(api + '/start', { data: {} })).ok()).toBe(true);
+  await page.goto(address + '/validity');
+  const { applied, setting, judge } = evidence(page);
   await expect(applied).toContainText('24 of 24 scored trials match across 2 configs', {
     timeout: 200_000,
   });
@@ -112,13 +131,22 @@ test('an engineer follows the statistical calibration of a locked experiment on 
   ]);
   await applied.getByLabel('Config').selectOption('Baseline');
   await expect(setting('Model served')).toContainText('deepseek-v4-pro');
-  const judge = region('Judge reliability');
   await expect(judge).toContainText('None used');
   await expect(judge).toContainText(/Tasks reviewed\s*\d+ of 12/);
+});
 
+test('Validity explains differing and missing settings and links the judge calibration', async ({
+  page,
+}) => {
+  const { address, baselineId: configVersionId } = await plan(page, 'Missing settings');
+  const api = '/api' + address;
+  expect((await page.request.post(api + '/start', { data: {} })).ok()).toBe(true);
+  expect((await page.request.post(api + '/cancel')).ok()).toBe(true);
+  await page.goto(address + '/validity');
+  const { applied, setting, judge } = evidence(page);
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
   // A trial whose settings did not arrive and a judged plan need runs of their own, which the API
   // tests have. Here the page gets their answer.
-  const configVersionId = await applied.getByLabel('Config').inputValue();
   await page.route('**/api/**/validity', (route) =>
     route.fulfill({
       json: {
