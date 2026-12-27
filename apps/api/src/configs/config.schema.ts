@@ -107,7 +107,7 @@ export const configChangeSchema = z.strictObject({
 });
 export type ConfigChange = z.infer<typeof configChangeSchema>;
 
-/** What `GET /api/harness-builds` answers: every installed build, by name and then oldest first. */
+/** What `GET /api/harness-builds` answers: every installed build, by name and then the oldest release first. */
 export const harnessBuildListSchema = z.array(
   z.object({ id: z.string(), name: z.string(), version: z.string() }),
 );
@@ -140,6 +140,8 @@ const differenceValue = z.union([
 ]);
 export const coverageSchema = z.object({
   awaitingDiagnosis: z.number(),
+  /** What a save now locks for each agent's own profile. */
+  ownProfiles: profilesSchema,
   profiles: z.array(
     z.object({
       id: z.string(),
