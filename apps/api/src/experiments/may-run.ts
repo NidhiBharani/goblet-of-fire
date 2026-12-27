@@ -10,7 +10,14 @@ export async function holdExperiment(transaction: Prisma.TransactionClient, id: 
     SELECT 1 FROM "Experiment" WHERE "id" = ${id}::uuid FOR UPDATE`;
   return transaction.experiment.findUniqueOrThrow({
     where: { id },
-    select: { state: true, pauseReason: true, concurrentTrials: true, spendingCap: true },
+    select: {
+      state: true,
+      pauseReason: true,
+      providerFaults: true,
+      firstFaultAt: true,
+      concurrentTrials: true,
+      spendingCap: true,
+    },
   });
 }
 
@@ -42,5 +49,5 @@ export async function mayTryAgain(
   experimentId: string,
 ): Promise<boolean> {
   const experiment = await holdExperiment(transaction, experimentId);
-  return experiment.state !== 'cancelled';
+  return experiment.state !== 'cancelled' && experiment.pauseReason !== 'proxy_link';
 }

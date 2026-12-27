@@ -9,6 +9,8 @@ export default function globalSetup(): () => void {
     POSTGRES_PASSWORD: randomBytes(16).toString('hex'),
     // No test calls a real model.
     CANNED_MODEL: '1',
+    // The Run tab test scripts eight provider faults while the proxy link still answers.
+    PROXY_FAULTS_BEFORE_PAUSE: '10',
     ADMIN_EMAIL: 'mara@shop.example',
     TEST_TASKS: '1',
     WIDEST_NETWORK_POLICY: 'limited',

@@ -4,15 +4,13 @@ interface Pause {
   reason: PauseReason;
   /** Who pauses it. Left out when the platform does. */
   byId?: string;
-  /** How long the proxy link has been away, when that is the reason. */
-  proxyLinkAwayMs?: number;
 }
 
 /** Pauses an experiment that is Running, with its run event. One that is not stays as it is. */
 export async function pauseExperiment(
   transaction: Prisma.TransactionClient,
   experimentId: string,
-  { reason, byId, proxyLinkAwayMs }: Pause,
+  { reason, byId }: Pause,
 ): Promise<void> {
   const { count } = await transaction.experiment.updateMany({
     where: { id: experimentId, state: 'running' },
@@ -25,7 +23,7 @@ export async function pauseExperiment(
       type: 'paused',
       pauseReason: reason,
       byId: byId ?? null,
-      lastedMs: proxyLinkAwayMs ?? null,
+      at: new Date(),
     },
   });
 }
@@ -35,27 +33,34 @@ interface Resume {
   ifPausedFor?: PauseReason;
   /** Who resumes it. Left out when the platform does. */
   byId?: string;
-  /** How long the proxy link was away, when it answers again. */
-  proxyLinkAwayMs?: number;
+  /** A probe is good only for the outage it was checking. */
+  firstFaultAt?: Date;
 }
 
 /** The same the other way: an experiment that is Paused is Running again. */
 export async function resumeExperiment(
   transaction: Prisma.TransactionClient,
   experimentId: string,
-  { ifPausedFor, byId, proxyLinkAwayMs }: Resume,
+  { ifPausedFor, byId, firstFaultAt }: Resume,
 ): Promise<void> {
   const { count } = await transaction.experiment.updateMany({
-    where: { id: experimentId, state: 'paused', ...(ifPausedFor && { pauseReason: ifPausedFor }) },
-    data: { state: 'running', pauseReason: null },
+    where: {
+      id: experimentId,
+      state: 'paused',
+      ...(ifPausedFor && { pauseReason: ifPausedFor }),
+      ...(firstFaultAt && { firstFaultAt }),
+    },
+    data: { state: 'running', pauseReason: null, providerFaults: 0, firstFaultAt: null },
   });
   if (count === 0) return;
+  const at = new Date();
   await transaction.runEvent.create({
     data: {
       experimentId,
       type: 'resumed',
       byId: byId ?? null,
-      lastedMs: proxyLinkAwayMs ?? null,
+      at,
+      lastedMs: firstFaultAt ? at.getTime() - firstFaultAt.getTime() : null,
     },
   });
 }

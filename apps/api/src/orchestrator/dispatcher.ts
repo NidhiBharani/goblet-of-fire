@@ -4,6 +4,7 @@ import { mayStart } from '../experiments/may-run.js';
 import { TrialQueue } from '../trials/trial-queue.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { handedOver, unfinished } from '../trials/unfinished.js';
+import { checkProxy } from './proxy-outage.js';
 import { ModelGateway } from './model-gateway.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 
@@ -37,6 +38,17 @@ export class Dispatcher {
   start(): void {
     setInterval(() => void this.look(), LOOK_EVERY_MS);
     void this.look();
+    // An unanswered probe must not hold up experiments that can still run.
+    const probe = async () => {
+      try {
+        await checkProxy(this.database, this.gateway);
+      } catch {
+        this.logger.warn('Cannot check the proxy link, and will try again.');
+      } finally {
+        setTimeout(() => void probe(), this.orchestrator.proxyCheckMs);
+      }
+    };
+    void probe();
   }
 
   /**
