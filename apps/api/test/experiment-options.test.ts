@@ -149,3 +149,68 @@ test('a shared setup keeps the plan except the hypothesis and flags newly lowere
   expect((await secondEngineer.call('DELETE', url + '/' + setup.id)).status).toBe(403);
   expect((await engineer.call('DELETE', url + '/' + setup.id)).status).toBe(204);
 });
+
+import { defaultsSchema } from '../src/experiments/options.schema.js';
+import { z } from 'zod';
+test('project values become reset targets, task review starts there and a disabled model is flagged', async () => {
+  const url = path() + '/defaults';
+  const { plan } = await readExperiment(engineer, await makeDraft(engineer, project, small));
+  const base = (await versions()).find((v) => v.versionId === plan.baselineId);
+  if (!base) throw new Error('No baseline');
+  const input = {
+    harnessBuildId: base.harnessBuildId,
+    modelEntryId: base.modelEntryId,
+    settings: { ...base.settings, stepBudget: 49 },
+    trialsPerTask: { main: 7, other: 2 },
+    execution: { ...plan.execution, concurrentTrials: 2 },
+    analysis: { ...plan.analysis, confidenceLevel: 90 },
+    reviewMode: 'human_only',
+  };
+  expect((await engineer.call('PUT', url, input)).status).toBe(403);
+  expect((await admin.call('PUT', url, input)).body).toMatchObject({ problems: [] });
+  const create = async () => {
+    const { id } = madeExperimentSchema.parse(
+      (await engineer.call('POST', path() + '/experiments', { name: 'From defaults' })).body,
+    );
+    return readExperiment(engineer, path() + '/experiments/' + id);
+  };
+  const first = await create();
+  expect(first.plan).toMatchObject({
+    trialsPerTask: input.trialsPerTask,
+    execution: input.execution,
+    analysis: input.analysis,
+  });
+  expect(first.review.settings.trialsPerMainTask.source).toBe('project');
+  expect((await versions()).find((v) => v.versionId === first.plan.baselineId)).toMatchObject({
+    settings: input.settings,
+  });
+  expect((await create()).plan.baselineId).toBe(first.plan.baselineId);
+  first.plan.trialsPerTask.main = 8;
+  const address = path() + '/experiments/' + first.id;
+  await engineer.call('PUT', address, { name: first.name, plan: first.plan });
+  expect((await readExperiment(engineer, address)).review.settings.trialsPerMainTask).toEqual({
+    value: 8,
+    source: 'this experiment',
+    reset: { value: 7, source: 'project' },
+  });
+  const tasks = path() + '/tasks';
+  await admin.call('POST', tasks, {
+    key: 'DEFAULT-1',
+    agentId: plan.agentIds[0],
+    name: 'Starting review',
+    tags: { focus: 'Analysis', measures: 'skill' },
+  });
+  const list = z
+    .array(z.object({ key: z.string(), reviewMode: z.string() }))
+    .parse((await admin.call('GET', tasks)).body);
+  expect(list.find((t) => t.key === 'DEFAULT-1')?.reviewMode).toBe('human_only');
+  const model = '/api/model-entries/' + base.modelEntryId;
+  await admin.call('POST', model + '/disable');
+  try {
+    expect(defaultsSchema.parse((await engineer.call('GET', url)).body).problems).toMatchObject([
+      { field: 'modelEntryId' },
+    ]);
+  } finally {
+    await admin.call('POST', model + '/approve');
+  }
+});

@@ -113,7 +113,18 @@ export async function makeTask(
   if (await tx.task.findUnique({ where: { projectId_key: { projectId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
-    data: { projectId, createdById, ownerId: createdById, agentId, key, name, ...tags, reviewMode },
+    data: {
+      projectId,
+      createdById,
+      ownerId: createdById,
+      agentId,
+      key,
+      name,
+      ...tags,
+      reviewMode:
+        reviewMode ??
+        (await tx.project.findUniqueOrThrow({ where: { id: projectId } })).startingMode,
+    },
   });
 }
 @Controller('projects/:projectId')

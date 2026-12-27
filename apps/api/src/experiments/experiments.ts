@@ -1,3 +1,4 @@
+import { startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
 import { setupSchema } from './options.schema.js';
 import { NotFoundException as MissingSetup } from '@nestjs/common';
@@ -217,16 +218,26 @@ export class Experiments {
       });
       return { ...draft, notMatched };
     }
-    const plan: Plan = { ...emptyPlan, execution: this.executionDefaults };
-    return this.database.experiment.create({
-      data: {
+    const taskSetVersionId = await this.latestSet(projectId);
+    return this.database.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR NO KEY UPDATE`;
+      const plan = await startingPlan(
+        tx,
         projectId,
-        name,
+        await this.limits.read(tx),
+        this.executionDefaults,
         ownerId,
-        createdById: ownerId,
-        plan: toJson({ ...plan, taskSetVersionId: await this.latestSet(projectId) }),
-      },
-      select: { id: true },
+      );
+      return tx.experiment.create({
+        data: {
+          projectId,
+          name,
+          ownerId,
+          createdById: ownerId,
+          plan: toJson({ ...plan, taskSetVersionId }),
+        },
+        select: { id: true },
+      });
     });
   }
 
@@ -476,7 +487,8 @@ export class Experiments {
           taskSetVersion,
           earlierExperiments: await earlierExperiments(transaction, projectId, followsId),
           review: reviewPlan(plan, parts),
-          executionDefaults: this.executionDefaults,
+          executionDefaults: parts.executionDefaults,
+          projectDefaults: parts.projectDefaults ?? null,
           estimate,
           trialAverages,
           budget,
@@ -622,8 +634,10 @@ export class Experiments {
     const set = plan.taskSetVersionId
       ? await database.taskSetVersion.findUnique({ where: { id: plan.taskSetVersionId } })
       : null;
+    const { defaults } = await storedDefaults(database, projectId);
     return {
-      executionDefaults: this.executionDefaults,
+      executionDefaults: defaults?.execution ?? this.executionDefaults,
+      projectDefaults: defaults,
       ...parts,
       tasks: tasksToPlan(
         plan,

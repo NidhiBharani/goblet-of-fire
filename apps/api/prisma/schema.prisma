@@ -87,6 +87,7 @@ model SignInTries {
 }
 
 model Project {
+  startingMode String @default("ai_and_human")
   experimentDefaults Json?
   budgets ProjectBudget[]
   budgetAlerts BudgetAlert[]

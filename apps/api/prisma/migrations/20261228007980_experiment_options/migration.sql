@@ -36,3 +36,4 @@ CREATE INDEX "CapabilityTest_versionId_idx" ON "CapabilityTest"("versionId");
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "ProjectBudget" FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "BudgetAlert" FOR EACH ROW EXECUTE FUNCTION refuse_change();
 CREATE TRIGGER insert_only BEFORE UPDATE OR DELETE ON "CapabilityTest" FOR EACH ROW EXECUTE FUNCTION refuse_change();
+ALTER TABLE "Project" ADD COLUMN "startingMode" TEXT NOT NULL DEFAULT 'ai_and_human';
