@@ -117,7 +117,7 @@ function goToFirst() {
   <LoadingState v-else-if="!pair" />
   <template v-else>
     <AppCard title="Steps" flush>
-      <DataTable fixed :min-width="720" :aria-busy="!complete">
+      <DataTable fixed class="steps" :aria-busy="!complete">
         <thead>
           <tr>
             <th scope="col" class="step"><span class="hidden-text">Step</span></th>
@@ -146,6 +146,7 @@ function goToFirst() {
               <p v-else class="muted">{{ step.same ? 'Same' : 'Different' }}</p>
             </th>
             <td v-for="(events, i) in step.events" :key="i">
+              <b class="side">{{ names[i] }}</b>
               <ol v-if="events.length">
                 <TraceRow
                   v-for="({ event, offset }, index) in events"
@@ -214,9 +215,34 @@ td > .muted {
   padding: 8px 0;
 }
 
+.side {
+  display: none;
+}
 @media (max-width: 860px) {
+  .steps :deep(table),
+  thead,
+  tbody,
+  tr,
+  th,
+  td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
   .step {
-    width: 112px;
+    display: none;
+  }
+  .side {
+    display: block;
+    padding: 6px 0;
+  }
+  th + th,
+  td {
+    border-left: 0;
+  }
+  td + td {
+    border-top: 1px solid var(--border);
   }
 }
 </style>

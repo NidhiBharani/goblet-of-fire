@@ -25,6 +25,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import IntervalPlot from '../ui/charts/IntervalPlot.vue';
 import { counted } from '../ui/words';
 import RateGrid from './RateGrid.vue';
+import ConfigName from '../ui/ConfigName.vue';
 import RunBars from './RunBars.vue';
 
 const props = defineProps<{ projectId: string }>();
@@ -235,6 +236,24 @@ const trialsOf = (config: string, agent: string | undefined) => ({
           >Compare runs</RouterLink
         ></template
       >
+      <div class="toolbar" role="group" aria-label="Run colours">
+        <ConfigName
+          v-for="(run, place) in latest"
+          :key="run.id"
+          :place
+          :name="run.role === 'baseline' ? 'Baseline' : run.configVersion.name"
+        />
+        <ConfigName
+          v-if="
+            shown.runs.some(
+              (run) =>
+                !latest.some((r) => r.configVersion.versionId === run.configVersion.versionId),
+            )
+          "
+          :place="latest.length + 4"
+          name="Earlier configs"
+        />
+      </div>
       <RunBars :key="projectId" :runs="shown.runs" :colour :query />
     </AppCard>
     <div class="columns">
