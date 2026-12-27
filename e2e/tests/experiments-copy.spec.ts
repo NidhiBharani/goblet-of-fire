@@ -28,6 +28,22 @@ function publishNextVersion(task: string): void {
     WHERE last."id" = ANY(s."taskVersionIds") ORDER BY s."number" DESC LIMIT 1`);
 }
 
+// Restore the published selection for later experiments without editing any version.
+test.afterEach(() => {
+  query(`
+    WITH latest AS (
+      SELECT DISTINCT ON ("setId") "setId", "number", "note"
+      FROM "TaskSetVersion" ORDER BY "setId", "number" DESC
+    )
+    INSERT INTO "TaskSetVersion" ("id", "setId", "number", "note", "taskVersionIds", "incompleteReviewIds")
+    SELECT gen_random_uuid(), l."setId", l."number" + 1, 'Restore after copy', original."taskVersionIds", original."incompleteReviewIds"
+    FROM latest l CROSS JOIN LATERAL (
+      SELECT * FROM "TaskSetVersion" v
+      WHERE v."setId" = l."setId" AND v."note" <> 'Publish for copy'
+      ORDER BY v."number" DESC LIMIT 1
+    ) original WHERE l."note" = 'Publish for copy'`);
+});
+
 const region = (page: Page, name: string) => page.getByRole('region', { name });
 
 test('an engineer copies an experiment, looks at what has changed, and lands on the plan of the new draft', async ({

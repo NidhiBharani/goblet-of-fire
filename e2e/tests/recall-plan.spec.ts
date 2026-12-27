@@ -24,9 +24,11 @@ test('an Engineer saves and locks a 24-trial model comparison from a preset', as
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
   // The event is recorded at lock. The results test runs the comparison.
+  const start = page.getByRole('button', { name: 'Lock plan and run' });
+  await expect(start).toBeEnabled();
   compose('pause', 'orchestrator');
   try {
-    await page.getByRole('button', { name: 'Lock plan and run' }).click();
+    await start.click();
     await expect(page).toHaveURL(/\/run$/);
     await expect(region('Event log')).toContainText('Started');
 
