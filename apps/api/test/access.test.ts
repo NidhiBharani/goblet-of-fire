@@ -88,6 +88,19 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ trialId }) => `trials/${trialId}/progress`),
   },
+  'GET /api/experiment-limits': { permission: 'experiment.run' },
+  'POST /api/experiment-limits': {
+    permission: 'limits.configure',
+    body: () => ({
+      minutesPerTrial: 20,
+      tokensPerTrial: 400_000,
+      concurrentTrials: 6,
+      processors: 2,
+      memoryGb: 4,
+      diskGb: 10,
+      addresses: [],
+    }),
+  },
   'GET /api/status': { permission: 'status.view' },
 };
 
