@@ -47,7 +47,7 @@ const configs = computed(() => {
     };
   });
 });
-/** Those with their content, once it is read. */
+/** Those with their content, once it is read. The recorded demo has none. */
 const readConfigs = computed(() =>
   configs.value.flatMap(({ version, ...one }) => (version ? [{ ...one, version }] : [])),
 );
@@ -60,7 +60,9 @@ const readConfigs = computed(() =>
     <ErrorNote v-if="noVersions">{{ noVersions }}</ErrorNote>
     <template v-if="settings">
       <LoadingState v-if="!versions && !noVersions" />
-      <SavedConfigs v-else-if="versions" :project-id="projectId" :configs="readConfigs" />
+      <SavedConfigs v-else-if="versions" :project-id="projectId" :configs="readConfigs">{{
+        configs.length ? 'The settings of the configs were not recorded.' : 'No config chosen.'
+      }}</SavedConfigs>
       <SavedSettings :experiment="data" />
     </template>
     <div v-else class="columns">
@@ -79,7 +81,7 @@ const readConfigs = computed(() =>
                   ></ConfigName
                 >
               </th>
-              <td>{{ compositionOf(version) }}</td>
+              <td>{{ versions && !version ? 'Not recorded' : compositionOf(version) }}</td>
               <td :class="{ difference: comparison }">
                 <BaselineDifference v-if="comparison" :comparison="comparison" />
               </td>

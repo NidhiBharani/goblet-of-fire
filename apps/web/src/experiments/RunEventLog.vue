@@ -156,6 +156,11 @@ th:first-child,
     padding: 0 10px 0 0;
   }
 
+  /* The row has the edge that a table gives its first cell. */
+  .events tbody > tr > :first-child {
+    padding-left: 0;
+  }
+
   .events tbody > tr > :last-child {
     grid-column: 1 / -1;
     padding: 0;

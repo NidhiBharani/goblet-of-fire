@@ -8,7 +8,7 @@ import { harnessBuild } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import ConfigGrid from './ConfigGrid.vue';
 
-/** The settings of the configs of an experiment side by side, to read. What differs is bold. */
+/** The settings of the configs of an experiment side by side, to read. What differs is bold. The slot says why there are none. */
 const props = defineProps<{
   projectId: string;
   configs: {
@@ -29,7 +29,7 @@ const differs = (
 
 <template>
   <AppCard title="Configs under test">
-    <p v-if="!configs.length" class="muted">No config chosen.</p>
+    <p v-if="!configs.length" class="muted"><slot /></p>
     <ConfigGrid v-else :columns="configs">
       <tr>
         <th scope="row">Harness</th>

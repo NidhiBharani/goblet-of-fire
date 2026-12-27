@@ -153,7 +153,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.reload();
   await expect(page.getByLabel('Search')).toHaveValue('STEP');
   await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Engineer');
-  await expect(page.getByText(/^0 of \d+ experiments/)).toBeVisible();
+  await expect(page.getByText(/^0 of \d+ experiments?$/)).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.getByLabel('Search')).toHaveValue('');
   await expect(page.getByLabel('Owner')).toHaveValue('');

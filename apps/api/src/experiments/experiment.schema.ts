@@ -208,8 +208,11 @@ export const experimentSchema = experimentSummarySchema.extend({
     .nullable(),
   plan: planSchema,
   review: planReviewSchema,
-  /** The readiness items of a saved draft that only the API can work out. `review` has them too. */
-  savedChecks: z.array(readinessSchema),
+  /**
+   * The readiness items of a saved draft that only the API can work out. `review` has them too.
+   * Absent in a page recorded before they were kept.
+   */
+  savedChecks: z.array(readinessSchema).default([]),
   /** What a reset of the execution settings gives on this platform. */
   executionDefaults: executionSchema,
   projectDefaults: planSchema
