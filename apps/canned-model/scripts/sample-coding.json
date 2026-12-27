@@ -1,0 +1,29 @@
+{
+  "when_user_contains": ["Repair crates.py"],
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "write_file",
+          "arguments": {
+            "path": "crates.py",
+            "content": "def crates(units, capacity):\n    return -(-units // capacity)\n"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    },
+    {
+      "text": "Repaired the rounding.",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      },
+      "real_model": "deepseek-v4-pro"
+    }
+  ]
+}
