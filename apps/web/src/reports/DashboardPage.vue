@@ -62,7 +62,7 @@ const figures = computed(() => {
       name: 'Live usage · ' + usage.period,
       value: String(usage.value ?? 'Unknown'),
       unit: 'calls',
-      note: usage.chats + ' chats across ' + usage.agents + ' agents',
+      note: String(usage.chats) + ' chats across ' + String(usage.agents) + ' agents',
     },
     {
       name: 'Budget used · ' + b.month + ' UTC',
@@ -71,7 +71,7 @@ const figures = computed(() => {
         (b.amountUsd === null
           ? dollars(b.spentUsd) + ' spent'
           : 'of ' + dollars(b.amountUsd) + ' · Alert at ' + dollars(b.alertAtUsd)) +
-        (b.unknownPriceCalls ? ' · ' + b.unknownPriceCalls + ' calls without prices' : ''),
+        (b.unknownPriceCalls ? ' · ' + String(b.unknownPriceCalls) + ' calls without prices' : ''),
     },
   ];
 });
@@ -205,8 +205,7 @@ function config(id: string) {
         <AppCard title="Pending actions"
           ><p v-if="!d.pendingActions.length" class="muted">Nothing pending</p>
           <div class="split" v-for="a in d.pendingActions" :key="a.openAt + a.name">
-            <RouterLink class="name" :to="a.openAt">{{ a.name }}</RouterLink
-            ><span class="muted"
+            <RouterLink class="name" :to="a.openAt">{{ a.name }}</RouterLink><span class="muted"
               >{{ inWords(a.kind) }} · {{ a.waitsFor }} · {{ showDayOf(a.since) }}</span
             >
           </div>
@@ -246,8 +245,8 @@ function config(id: string) {
         <AppCard title="Live configs"
           ><p v-if="!d.liveConfigs.length" class="muted">No agents yet</p>
           <div class="split" v-for="a in d.liveConfigs" :key="a.id">
-            <strong>{{ a.name }}</strong
-            ><span v-if="a.live">{{ a.live.name }} v{{ a.live.number }}</span
+            <strong>{{ a.name }}</strong><span v-if="a.live"
+              >{{ a.live.name }} v{{ a.live.number }}</span
             ><StateBadge v-else tone="warn">Nothing live</StateBadge>
           </div></AppCard
         >

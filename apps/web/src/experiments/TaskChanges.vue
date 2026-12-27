@@ -5,6 +5,10 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
+import { trialPairSchema } from '@goblet/api/insight';
+import { callApi } from '../api/call-api';
+import { queryClient } from '../api/query-client';
+import { useAction } from '../api/use-action';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { trialResults } from '../trials/trial-results';
 import AppCard from '../ui/AppCard.vue';
@@ -31,6 +35,23 @@ const props = defineProps<{
 const route = useRoute();
 const router = useRouter();
 const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
+const { busy, run, failure: pairError } = useAction();
+function compare(task: string) {
+  return run(async () => {
+    const path =
+      props.address + '/tasks/' + task + '/trial-pair?configVersionId=' + props.outcome.config;
+    const pair = await queryClient.query({
+      queryKey: ['answer', path],
+      queryFn: () => callApi('GET', path, { answer: trialPairSchema }),
+    });
+    if (route.query.task === task)
+      await router.push({
+        name: 'trial-comparison',
+        params: { projectId: props.projectId },
+        query: { ...pair },
+      });
+  });
+}
 const evidence = computed(() => new Map(data.value?.map((task) => [task.taskVersionId, task])));
 const sides = computed(() => [props.baseline, props.outcome.config]);
 type Evidence = TaskResults[number]['configs'][number];
@@ -231,6 +252,10 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
             </tr>
             <tr v-if="route.query.task === row.id">
               <td colspan="5" class="detail">
+                <button class="button" v-if="row.change" :disabled="busy" @click="compare(row.id)">
+                  Compare trials
+                </button>
+                <ErrorNote v-if="pairError">{{ pairError }}</ErrorNote>
                 <table :aria-label="'Trials of ' + row.name">
                   <thead>
                     <tr>

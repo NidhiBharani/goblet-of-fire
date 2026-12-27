@@ -730,3 +730,87 @@ test('an engineer compares runs, publishes evidence and shares that version with
       .first(),
   ).toBeVisible();
 });
+
+test('an engineer compares trials, rejects one past diagnosis and accepts another', async ({
+  page,
+  browser,
+}) => {
+  await openExperiments(page);
+  const name = 'Recall 01, second model only';
+
+  const { address } = await startExperiment(page, 'Compare saved replies', {
+    main: [name],
+    trialsPerTask: { main: 3, other: 5 },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  await page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Dashboard' })
+    .click();
+  const run = region(page, 'Pass rate by run')
+    .getByRole('row')
+    .filter({ hasText: 'Compare saved replies' })
+    .filter({ hasText: 'No verdict' });
+  await expect(run.getByText('No verdict')).toHaveClass(/neutral/);
+  await run.getByRole('link').click();
+  await region(page, 'Main tasks').getByRole('button', { name }).click();
+  const trials = page.getByRole('table', { name: 'Trials of ' + name });
+  const notes = ['Use a different model for recall', 'Check the memory settings'];
+  for (const [i, note] of notes.entries()) {
+    await trials
+      .getByRole('row')
+      .filter({ hasText: 'Baseline' })
+      .getByRole('link', { name: 'Trial ' + String(i + 1), exact: true })
+      .click();
+    const diagnosis = region(page, 'Diagnosis');
+    await diagnosis.getByLabel('Cause').selectOption(i ? 'config' : 'model');
+    await diagnosis.getByLabel('Diagnosis note').fill(note);
+    await diagnosis.getByRole('button', { name: 'Save diagnosis' }).click();
+    await expect(diagnosis).toContainText(note);
+    await page.goBack();
+  }
+  await page.getByRole('button', { name: 'Compare trials' }).click();
+  await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
+  await expect(page.getByText('First difference', { exact: true })).toBeVisible();
+  await expect(page.getByText('Output', { exact: true })).toBeVisible();
+  await page
+    .getByLabel('Compared trial', { exact: true })
+    .selectOption({ label: 'Trial 2 · Passed' });
+  await expect(page.getByRole('link', { name: 'Second model · Trial 2' })).toBeVisible();
+  await page
+    .getByLabel('Baseline trial', { exact: true })
+    .selectOption({ label: 'Trial 3 · Failed: wrong result' });
+  await page.getByRole('link', { name: 'House config · Trial 3' }).click();
+  const suggestions = region(page, 'Suggested causes and fixes');
+  const offer = (i: number) => suggestions.getByRole('article').filter({ hasText: notes[i] ?? '' });
+  await expect(offer(1)).toContainText('Suggestion');
+  await offer(1).locator('summary').click();
+  await expect(offer(1).getByRole('link').first()).toHaveAttribute('href', /trials/);
+  const reader = await browser.newPage();
+  try {
+    await signIn(reader, 'decision maker');
+    await expect(reader.getByRole('navigation', { name: 'Main' })).toBeVisible();
+    await reader.goto(page.url());
+    await expect(region(reader, 'Suggested causes and fixes')).toContainText(
+      'Check the memory settings',
+    );
+    await expect(
+      reader.getByRole('button', { name: /Accept suggestion|Reject suggestion/ }),
+    ).toHaveCount(0);
+  } finally {
+    await reader.close();
+  }
+  const diagnosis = region(page, 'Diagnosis');
+  await expect(diagnosis.getByLabel('Cause')).toHaveValue('');
+  await expect(diagnosis.getByLabel('Diagnosis note')).toHaveValue('');
+  await offer(0).getByRole('textbox').fill('Model retained the other orders');
+  await offer(0).getByRole('button', { name: 'Reject suggestion' }).click();
+  await expect(offer(0)).toContainText('Rejected');
+  await expect(diagnosis).toContainText('No diagnosis yet');
+  await offer(1).getByRole('textbox').fill('Memory was disabled');
+  await offer(1).getByRole('button', { name: 'Accept suggestion' }).click();
+  await expect(diagnosis).toContainText('Memory was disabled');
+  await expect(diagnosis).toContainText('config');
+  await expect(region(page, 'Outcome')).toContainText('Failed (diagnosed)');
+});
