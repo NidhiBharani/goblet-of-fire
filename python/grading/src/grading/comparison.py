@@ -40,12 +40,10 @@ from contracts import (
     TooFewMainTasks,
     TooManyUnscored,
 )
+from grading import permutation
+from grading.permutation import MOST_TASKS_FOR_EVERY_ARRANGEMENT, RANDOM_ARRANGEMENTS
 
 RESAMPLES = 10_000
-
-# Up to this many main tasks the test tries every arrangement of signs, above it a random choice.
-MOST_TASKS_FOR_EVERY_ARRANGEMENT = 20
-RANDOM_ARRANGEMENTS = 10_000
 
 FEWEST_MAIN_TASKS = 10
 
@@ -507,18 +505,8 @@ def _interval(tasks: Sequence[TaskDifference], level: float, seed: int) -> Inter
 
 
 def _p_value(tasks: Sequence[TaskDifference], seed: int) -> float:
-    """The paired permutation test: two-sided, flipping the sign of each task's difference. With no
-    task there is one arrangement, the observed one, and the p-value is 1."""
-    differences = [task.difference for task in tasks]
-    # Sums that are equal on paper can differ in their last digits.
-    observed = abs(sum(differences)) - 1e-9
-    if len(differences) <= MOST_TASKS_FOR_EVERY_ARRANGEMENT:
-        sums = np.zeros(1)
-        for difference in differences:
-            sums = np.concatenate((sums + difference, sums - difference))
-        return float(np.mean(np.abs(sums) >= observed))
+    """The paired permutation test on the differences of the tasks. With no task there is one
+    arrangement, the observed one, and the p-value is 1."""
     _, random = _random(seed)
-    signs = random.choice((-1.0, 1.0), size=(RANDOM_ARRANGEMENTS, len(differences)))
-    as_far = np.count_nonzero(np.abs(signs @ np.array(differences)) >= observed)
-    # A random choice may miss the observed arrangement, so it is counted beside them.
-    return (int(as_far) + 1) / (RANDOM_ARRANGEMENTS + 1)
+    differences = np.array([[task.difference for task in tasks]])
+    return float(permutation.p_values(differences, random)[0])

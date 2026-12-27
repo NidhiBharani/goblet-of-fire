@@ -25,6 +25,12 @@
       "$ref": "#/$defs/ComparisonResult"
     },
     {
+      "$ref": "#/$defs/SampleSizeRequest"
+    },
+    {
+      "$ref": "#/$defs/SampleSizeResult"
+    },
+    {
       "$ref": "#/$defs/TrialOutput"
     },
     {
@@ -1677,6 +1683,254 @@
         },
         "resamples": {
           "description": "How many resamples of tasks, then of trials within each task, the interval comes from.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "description": "The seed of the request.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SampleSizeRequest": {
+      "description": "The size of a plan and the two pass rates it should tell apart, for the grading service to say how many main tasks that takes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tasks",
+        "trials",
+        "configs",
+        "comparisons",
+        "baseline_pass_rate",
+        "expected_pass_rate",
+        "variation",
+        "level",
+        "seed"
+      ],
+      "properties": {
+        "tasks": {
+          "description": "The main tasks the plan has. Zero while none is chosen. The most is also the most the planner tries.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "trials": {
+          "description": "Trials per main task, for each config.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "configs": {
+          "description": "The configs that run, the baseline included.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000
+        },
+        "comparisons": {
+          "description": "The planned comparisons. Each one more raises the bar for a verdict.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "baseline_pass_rate": {
+          "description": "The mean pass rate of the baseline over the main tasks, such as 0.95.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "expected_pass_rate": {
+          "description": "The mean pass rate expected of the config compared with it, such as 0.99.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "variation": {
+          "description": "How much the change varies between tasks, as a standard deviation. Zero when every task changes by the same amount.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "level": {
+          "description": "The confidence level of the experiment, such as 0.95.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.99
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SampleSizeResult": {
+      "description": "The grading service's answer to a sample size request. Differences are fractions: 0.04 is 4 points.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trials_to_run", "simulated", "approximation", "method"],
+      "properties": {
+        "trials_to_run": {
+          "description": "Tasks x trials x configs, before retries.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "simulated": {
+          "$ref": "#/$defs/SimulatedSampleSize"
+        },
+        "approximation": {
+          "$ref": "#/$defs/SampleSizeApproximation"
+        },
+        "method": {
+          "$ref": "#/$defs/SampleSizeMethod"
+        }
+      }
+    },
+    "SimulatedSampleSize": {
+      "description": "The answer: how often simulated runs of the platform's own test find the gap, at the strictest step of the Holm method and with the 10 main tasks a verdict needs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["main_tasks", "tasks_required", "detectable_gap"],
+      "properties": {
+        "main_tasks": {
+          "description": "Whether the plan's main tasks are enough. no_gap when the two pass rates are equal.",
+          "type": "string",
+          "enum": ["sufficient", "too_few", "no_gap"]
+        },
+        "tasks_required": {
+          "description": "The main tasks it takes. no_gap when the two pass rates are equal, too_many when it takes more than the planner tries.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "enum": ["no_gap", "too_many"]
+            }
+          ]
+        },
+        "detectable_gap": {
+          "description": "What the plan's main tasks could detect when they are too few. Null when they are not, and when no gap at all would get a verdict, as with fewer than 10 main tasks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DetectableGap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DetectableGap": {
+      "description": "The smallest change from the baseline pass rate that a plan would find, to a whole point. It goes the way of the expected pass rate, or the other way when the pass rate has no room left on that side.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pass_rate", "difference"],
+      "properties": {
+        "pass_rate": {
+          "description": "The pass rate the other config would need.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "difference": {
+          "description": "That pass rate minus the baseline's.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "SampleSizeApproximation": {
+      "description": "The figures of the Run size sheet (docs/prd/run-size.md), from formulas and not from simulated runs. They stand beside the answer and never replace it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interval_half_width",
+        "detectable",
+        "tasks_required",
+        "tasks_required_with_twice_the_trials",
+        "tasks_required_with_half_the_variation",
+        "largest_hidden_difference"
+      ],
+      "properties": {
+        "interval_half_width": {
+          "description": "How far the interval would reach either side of the measured difference, at the strictest step of the Holm method. Null with no main task.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "detectable": {
+          "description": "Whether the plan's main tasks would show the gap at least 80% of the time.",
+          "type": "boolean"
+        },
+        "tasks_required": {
+          "description": "The main tasks it takes, or no_gap when the two pass rates are equal.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "const": "no_gap"
+            }
+          ]
+        },
+        "tasks_required_with_twice_the_trials": {
+          "description": "The same with twice the trials per task.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "const": "no_gap"
+            }
+          ]
+        },
+        "tasks_required_with_half_the_variation": {
+          "description": "The same with the change spread more evenly: half the variation.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "const": "no_gap"
+            }
+          ]
+        },
+        "largest_hidden_difference": {
+          "description": "The difference that could still be hidden when no task differs: 3 / tasks. Null with no main task.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "SampleSizeMethod": {
+      "description": "How the simulated answer was worked out, so that it can be named and repeated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test", "power", "runs", "most_tasks", "seed"],
+      "properties": {
+        "test": {
+          "description": "The test that each simulated run applies: two-sided, on the mean of the main tasks' differences.",
+          "type": "string",
+          "const": "paired_permutation"
+        },
+        "power": {
+          "description": "The share of runs that must find the gap, in its own direction.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "runs": {
+          "description": "Simulated runs for each number of tasks tried.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "most_tasks": {
+          "description": "The most main tasks tried.",
           "type": "integer",
           "minimum": 1
         },

@@ -14,6 +14,7 @@
     "@goblet/contracts": "workspace:*",
     "@lucide/vue": "^1.96.0",
     "@tanstack/vue-query": "^5.108.10",
+    "pinia": "^4.1.1",
     "vue": "~3.5.48",
     "vue-router": "^5.7.7",
     "zod": "^4.6.7"
