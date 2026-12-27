@@ -268,3 +268,79 @@ test('checks that never fail and unverifiable file links are findings alongside 
     ],
   });
 });
+async function assignModel() {
+  const judges = z
+    .array(z.object({ modelEntryId: z.string(), name: z.string() }))
+    .parse((await admin.call('GET', '/api/judges')).body);
+  const modelEntryId = judges.find((j) => j.name === 'qwen4-max')?.modelEntryId;
+  expect((await admin.call('PUT', '/api/model-assignments/judge', { modelEntryId })).status).toBe(
+    200,
+  );
+}
+async function scripted(key: string, script: string, mode = 'ai_only') {
+  const created = await create(key, mode, {
+    ...content,
+    sessions: [{ prompt: 'Give 42 [canned-model: review-' + script + ']' }],
+  });
+  await validate(created.version);
+  return created;
+}
+test('AI accepts a clean version, a failed review accepts nothing and can restart', async () => {
+  await assignModel();
+  const clean = await scripted('CLEAN', 'clear');
+  expect(await wait(await send(clean.version), 'finished')).toMatchObject({
+    outcome: 'accepted',
+    review: { label: 'checked by AI' },
+    ai: { model: 'qwen4-max', costUsd: 0.01, judgeCalibrated: false },
+  });
+  const retry = await scripted('RETRY', 'retry');
+  expect(await wait(await send(retry.version), 'ai_failed')).toMatchObject({ outcome: null });
+  expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
+  expect(await wait(await send(retry.version), 'finished')).toMatchObject({ outcome: 'accepted' });
+});
+const firstFinding = (body: unknown) =>
+  z.object({ findings: z.array(id) }).parse(body).findings[0]?.id ?? '';
+test('AI suggestions edit only a private draft and dismissal reasons follow accepted versions into trials', async () => {
+  await assignModel();
+  const { version, task } = await scripted('DISMISS', 'problem');
+  const path = await send(version);
+  const review = await wait(path, 'finished');
+  expect(review).toMatchObject({
+    outcome: 'changes_requested',
+    findings: [
+      { source: 'ai', check: 'prompt', reason: change.reason, suggestion: change.suggestion },
+    ],
+  });
+  const finding = path + '/findings/' + firstFinding(review);
+  expect((await admin.call('POST', finding + '/apply')).status).toBe(201);
+  expect(JSON.stringify((await admin.call('GET', task + '/draft')).body)).toContain(
+    'Give 42 dollars',
+  );
+  expect(JSON.stringify((await admin.call('GET', version)).body)).not.toContain('Give 42 dollars');
+  expect((await admin.call('POST', finding + '/dismiss', { reason: ' ' })).status).toBe(400);
+  const reason = 'No currency requested';
+  expect((await admin.call('POST', finding + '/dismiss', { reason })).body).toMatchObject({
+    outcome: 'accepted',
+  });
+  const expected = {
+    label: 'checked by AI, 1 issue dismissed by the author',
+    dismissed: [{ reason, finding: 'Specify units' }],
+  };
+  expect((await admin.call('GET', version)).body).toMatchObject({ review: expected });
+  expect((await platform.runTrial('DISMISS', 'House config')).review).toMatchObject(expected);
+});
+test('AI plus human leaves each finding for the reviewer', async () => {
+  await assignModel();
+  const { version, task } = await scripted('BOTH', 'problem', 'ai_and_human');
+  const path = await send(version, await reviewerFor(task));
+  const review = await wait(path, 'open');
+  const reviewer = await platform.reviewer();
+  const finding = firstFinding(review);
+  const blocked = await approve(reviewer, path);
+  expect(blocked.status).toBe(409);
+  expect(JSON.stringify(blocked.body)).toContain(finding);
+  await reviewer.call('PUT', path + '/findings/' + finding, keep);
+  expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
+    review: { label: 'checked by AI, approved by Reviewer' },
+  });
+});

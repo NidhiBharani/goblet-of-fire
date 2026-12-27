@@ -1,3 +1,4 @@
+import { PlatformCalls } from './models/platform-calls.js';
 import { ChatWorker } from './orchestrator/chat-worker.js';
 import 'reflect-metadata';
 import { TaskWork } from './orchestrator/task-work.js';
@@ -45,6 +46,7 @@ class OrchestratorModule {
         BlockingRedisConnection,
         Dispatcher,
         TaskWork,
+        PlatformCalls,
         TrialWorker,
         ChatWorker,
         ResultsWorker,
