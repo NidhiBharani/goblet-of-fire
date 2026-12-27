@@ -66,7 +66,7 @@ function pricedCalls(ids: string[]) {
   `;
 }
 
-const cost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN SUM(usd)::float8 END`;
+const cost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN COALESCE(SUM(usd), 0)::float8 END`;
 
 export async function attemptFigures(database: Prisma.TransactionClient, id: string) {
   const rows = await database.$queryRaw`
