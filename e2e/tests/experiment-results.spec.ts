@@ -660,14 +660,16 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
-  await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
+  await page
+    .getByRole('textbox', { name: 'Recommendation', exact: true })
+    .fill('Keep the second model');
   await page
     .getByRole('textbox', { name: 'Conclusion', exact: true })
     .fill('It recalled the orders.');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Recommendation', { exact: true })).toHaveValue(
+  await expect(page.getByRole('textbox', { name: 'Recommendation', exact: true })).toHaveValue(
     'Keep the second model',
   );
   for (let i = 0; i < 2; i++) {
@@ -700,7 +702,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   expect(url.searchParams.get('awaiting-diagnosis')).toBe('left-out');
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Edit draft' }).click();
-  await page.getByLabel('Recommendation', { exact: true }).fill('Repeat the experiment');
+  await page
+    .getByRole('textbox', { name: 'Recommendation', exact: true })
+    .fill('Repeat the experiment');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 2')).toBeVisible();
   await page.getByRole('link', { name: 'Version 1', exact: true }).click();
