@@ -39,6 +39,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
     await tasks.getByRole('checkbox', { name: `Main ${task}`, exact: true }).check();
   }
   await tasks.getByLabel('Trials per main task').fill('4');
+  await page.getByLabel('Spending cap in tokens').fill('1000000');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
   for (const task of [kept, taken]) saveNextVersion(task);

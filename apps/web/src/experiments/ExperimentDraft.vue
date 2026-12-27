@@ -15,7 +15,8 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
-import { withChanges } from './config-changes';
+import { estimatePlan } from '@goblet/api/estimate';
+import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
 import { useUnsavedDrafts } from './unsaved-drafts';
 
@@ -109,6 +110,16 @@ const parts = computed(() =>
 const changedVersions = computed(() =>
   draft.value && parts.value ? withChanges(parts.value, draft.value.configChanges) : [],
 );
+const estimate = computed(() => {
+  const saved = experiment.value;
+  if (!saved || !draft.value || !parts.value) return null;
+  if (saved.lock) return saved.estimate;
+  const earlier = { ...saved.trialAverages };
+  for (const change of draft.value.configChanges) {
+    if (changesAnything(parts.value, change)) delete earlier[change.configVersionId];
+  }
+  return estimatePlan(draft.value.plan, changedVersions.value, earlier);
+});
 const review = computed(() =>
   draft.value && parts.value
     ? reviewPlan(draft.value.plan, {
@@ -201,7 +212,7 @@ const problem = computed(() =>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
       <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
-        <slot :draft :parts :changed-versions :review />
+        <slot :draft :parts :changed-versions :review :estimate />
       </fieldset>
     </form>
     <slot v-if="review" name="after" :draft :review :may-change :busy />
