@@ -557,3 +557,46 @@ test('a harness with memory starts from seed when available and shares only when
     });
   });
 });
+test('profile support lists missing parts and flags seed memory over the build limit', async () => {
+  const build = await parts();
+  const seed = await make(sample + '/seed-memories', {
+    name: 'Too long',
+    text: '12345678901',
+    reason,
+  });
+  const version = saved.parse(seed);
+  const path = sample + '/profiles';
+  const profile = saved.parse(
+    await make(path, {
+      name: 'Size',
+      instructions: 'Act',
+      seedMemoryVersionId: version.versionId,
+      reason,
+    }),
+  );
+  const address = path + '/' + profile.id;
+  expect(await read(address)).toMatchObject({
+    harnessSupport: expect.arrayContaining([
+      expect.objectContaining({
+        ...{ harnessBuildId: build.harnessBuildId },
+        seedMemory: false,
+        skills: true,
+        instructions: true,
+      }),
+    ]),
+  });
+  await withMemory(async (visitor) => {
+    for (const url of [address, sample + '/seed-memories/' + version.id]) {
+      expect(await call('GET', url, undefined, visitor)).toMatchObject({
+        harnessSupport: expect.arrayContaining([
+          expect.objectContaining({
+            harnessBuildId: build.harnessBuildId,
+            seedMemory: true,
+            maxCharacters: 10,
+            overLimit: true,
+          }),
+        ]),
+      });
+    }
+  });
+});

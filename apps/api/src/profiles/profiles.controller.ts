@@ -1,3 +1,4 @@
+import { AdapterSettings } from '../configs/adapter-settings.js';
 import { Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -15,7 +16,10 @@ import { byCreation, detail, inProject, newest } from './versions.js';
 
 @Controller('projects/:projectId/profiles')
 export class ProfilesController {
-  constructor(@Inject(Database) private readonly database: Database) {}
+  constructor(
+    @Inject(AdapterSettings) private readonly adapters: AdapterSettings,
+    @Inject(Database) private readonly database: Database,
+  ) {}
 
   @Get()
   @Needs('config.view', projectInAddress)
@@ -39,11 +43,18 @@ export class ProfilesController {
       where: inProject(projectId, id),
       include: { versions: { orderBy: { number: 'desc' } } },
     });
-    return detail(
+    const answer = detail(
       await Promise.all(
         item?.versions.map((version) => describeProfile(this.database, item, version)) ?? [],
       ),
     );
+    return {
+      ...answer,
+      harnessSupport: await this.adapters.profileSupport(
+        this.database,
+        answer.seedMemory?.text ?? '',
+      ),
+    };
   }
 
   @Post()

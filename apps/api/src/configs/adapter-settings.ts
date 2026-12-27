@@ -35,6 +35,31 @@ export class AdapterSettings {
       ?.settings;
   }
 
+  async profileSupport(database: Prisma.TransactionClient, text: string) {
+    const builds = await database.harnessBuild.findMany({
+      orderBy: [{ name: 'asc' }, { version: 'asc' }],
+    });
+    const characters = Array.from(text).length;
+    return builds.map((build) => {
+      const settings = this.forBuild(build);
+      const memory = settings?.['memory_mode'];
+      const maxCharacters = memory?.max_characters ?? null;
+      const seedMemory =
+        memory?.support === 'yes' && (memory.values?.includes('on_from_seed') ?? true);
+      const supported = (part: string) => !settings?.[part] || settings[part].support === 'yes';
+      return {
+        harnessBuildId: build.id,
+        name: build.name,
+        version: build.version,
+        instructions: supported('instructions'),
+        skills: supported('skills'),
+        seedMemory,
+        maxCharacters,
+        overLimit: seedMemory && maxCharacters !== null && characters > maxCharacters,
+      };
+    });
+  }
+
   async defaultMemory(
     database: Prisma.TransactionClient,
     build: Build,
