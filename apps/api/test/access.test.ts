@@ -5,7 +5,14 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { Needs } from '../src/access/needs.js';
-import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import {
+  newPassword,
+  Platform,
+  usePasswordLink,
+  versionsToRun,
+  Visitor,
+  type Answer,
+} from './platform.js';
 import { startGradingService, type RunningService } from './services.js';
 
 type Grant = 'yes' | 'own' | 'not-own' | undefined;
@@ -38,7 +45,13 @@ type Access =
    * The row of the sheet the route follows, the address to call where it is not the route's own, and
    * what to send.
    */
-  | { permission: string; at?: (project: Project) => string; body?: (project: Project) => object };
+  | {
+      permission: string;
+      at?: (project: Project) => string;
+      body?: (project: Project) => object;
+      /** Whoever may call it gets this refusal, for a reason that is not who they are. */
+      refusedWith?: 409;
+    };
 
 /** A project with something in it to call each route about. */
 interface Project {
@@ -138,6 +151,17 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
     body: () => ({ name: 'Saved by a test', plan: emptyPlan }),
   },
+  // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
+  // nobody can start it.
+  'POST /api/projects/:projectId/experiments/:experimentId/start': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/start`),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/trials': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),
+  },
   'GET /api/projects/:projectId/sample-size': {
     permission: 'experiment.run',
     at: inProject(() => {
@@ -190,6 +214,7 @@ let origin: string;
 let probe: { app: NestExpressApplication; origin: string };
 let admin: Visitor;
 let engineer: Visitor;
+let secondEngineer: Visitor;
 let noRole: Visitor;
 let engineersProject: Project;
 let otherProject: Project;
@@ -207,6 +232,8 @@ beforeAll(async () => {
   await usePasswordLink(admin, await platform.setUp(), newPassword());
   engineer = new Visitor(origin);
   await engineer.signIn('engineer@test.example', testPassword);
+  secondEngineer = new Visitor(origin);
+  await secondEngineer.signIn('second-engineer@test.example', testPassword);
   noRole = new Visitor(origin);
   await noRole.signIn('no-role@test.example', testPassword);
 
@@ -277,6 +304,13 @@ test('an engineer holds what every row gives an Engineer, and project rows only 
   ]);
 });
 
+test('a second engineer holds the same in the same project, as another person', async () => {
+  const [first, second] = [await sessionOf(engineer), await sessionOf(secondEngineer)];
+
+  expect(second).toEqual({ ...first, account: second.account });
+  expect(second.account.id).not.toBe(first.account.id);
+});
+
 test('every route is listed with its row of the sheet', () => {
   expect(routesOf(app).sort()).toEqual(Object.keys(routes).sort());
 });
@@ -303,13 +337,18 @@ test('every route allows and refuses each role as its row says', async () => {
     if (!row) throw new Error(`${route} names ${access.permission}, which is not on the sheet`);
     const refused = { status: 403, body: { permission: access.permission } };
 
+    const expectAllowed = ({ status }: Answer) => {
+      if (access.refusedWith) expect(status, route).toBe(access.refusedWith);
+      else expect(status, route).toBeLessThan(400);
+    };
+
     expect(await call(noRole, engineersProject), route).toMatchObject(refused);
     for (const project of [engineersProject, otherProject]) {
       expect(row.admin, route).toBeDefined();
-      expect((await call(admin, project)).status, route).toBeLessThan(400);
+      expectAllowed(await call(admin, project));
     }
     if (row.engineer) {
-      expect((await call(engineer, engineersProject)).status, route).toBeLessThan(400);
+      expectAllowed(await call(engineer, engineersProject));
       if (access.at) expect(await call(engineer, otherProject), route).toMatchObject(refused);
     } else {
       expect(await call(engineer, engineersProject), route).toMatchObject(refused);

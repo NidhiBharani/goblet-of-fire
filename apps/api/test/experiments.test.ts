@@ -16,7 +16,7 @@ let engineer: Visitor;
 /** The address of the project the Engineer has a role in. */
 let project: string;
 let otherProject: string;
-/** The config versions of the project by name, and its task versions. */
+/** The config versions of the project by name, and the task versions of the agents a plan covers. */
 let configs: Map<string, string>;
 let tasks: Map<string, string>;
 let agents: Map<string, string>;
@@ -33,7 +33,7 @@ beforeAll(async () => {
   otherProject = `/api/projects/${await projectNamed('Other project')}`;
   await addConfigs();
   configs = await versionsOf(project, 'configs');
-  tasks = await versionsOf(project, 'tasks');
+  tasks = await coveredTasks();
   agents = await agentsOf(project);
 });
 
@@ -57,13 +57,29 @@ async function versionsOf(inProject: string, kind: 'configs' | 'tasks') {
   return new Map(versions.parse(body).map(({ name, versionId }) => [name, versionId]));
 }
 
+/** The tasks of the two agents in planWith. Setup makes others, in test-experiments.test.ts. */
+async function coveredTasks() {
+  const { body } = await admin.call('GET', `${project}/tasks`);
+  const list = z
+    .array(
+      z.object({
+        versionId: z.string(),
+        name: z.string(),
+        agent: z.object({ name: z.string() }),
+      }),
+    )
+    .parse(body)
+    .filter(({ agent }) => ['File analyst', 'Platform tester'].includes(agent.name));
+  return new Map(list.map(({ name, versionId }) => [name, versionId]));
+}
+
 async function agentsOf(inProject: string) {
   const { body } = await admin.call('GET', `${inProject}/agents`);
   const list = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
   return new Map(list.map(({ name, id }) => [name, id]));
 }
 
-/** Configs beside the two of setup, each different in a known way. No route makes a config yet. */
+/** Configs beside those of setup, each different in a known way. No route makes a config yet. */
 async function addConfigs(): Promise<void> {
   const database = new Database(platform.settings());
   try {
@@ -689,9 +705,15 @@ test('the harness builds and model entries that exist can be read, and a change 
   expect(before.builds.map(({ name, version }) => ({ name, version }))).toEqual([
     { name: 'Other harness', version: harness.version },
     harness,
+    // The second build and the second model of setup, in test-experiments.test.ts.
+    { name: harness.name, version: `${harness.version}-second` },
     { name: harness.name, version: 'newer' },
   ]);
-  expect(before.entries.map(({ name }) => name)).toEqual(['deepseek-v4-pro', 'other-model']);
+  expect(before.entries.map(({ name }) => name)).toEqual([
+    'deepseek-v4-pro',
+    'other-model',
+    'qwen4-max',
+  ]);
 
   const newer = before.builds.find(({ version }) => version === 'newer')?.id;
   const other = before.entries.find(({ name }) => name === 'other-model')?.id;

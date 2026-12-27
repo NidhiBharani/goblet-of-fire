@@ -5,27 +5,28 @@ import {
   harnessBuildListSchema,
   modelEntryListSchema,
 } from '@goblet/api/config';
-import { experimentSchema, experimentStateNames } from '@goblet/api/experiment';
+import { experimentSchema } from '@goblet/api/experiment';
 import { reviewPlan } from '@goblet/api/plan-review';
+import type { Permission } from '@goblet/api/permissions';
 import { taskListSchema } from '@goblet/api/task';
 import { computed, ref, watch } from 'vue';
-import { RouterLink } from 'vue-router';
+import { useRouter } from 'vue-router';
 import ErrorNote from '../access/ErrorNote.vue';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
-import StateBadge from '../StateBadge.vue';
 import { withChanges } from './config-changes';
-import ExperimentTabs from './ExperimentTabs.vue';
+import ExperimentHead from './ExperimentHead.vue';
 import { useUnsavedDrafts } from './unsaved-drafts';
 
 /**
- * What every tab of a draft shares: its head, its tabs and the form that saves it whole. The page
- * waits for everything a plan can be made of, and hands it to the tab.
+ * What the tabs of a plan share: the head, the tabs and the form that saves a draft whole. The page
+ * waits for everything a plan can be made of, and hands it to the tab. A locked plan is only read.
  */
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const session = useSession();
 const drafts = useUnsavedDrafts();
+const router = useRouter();
 
 const inProject = (path: string) => `/projects/${props.projectId}/${path}`;
 const address = () => inProject(`experiments/${props.experimentId}`);
@@ -55,11 +56,15 @@ watch(
 );
 const draft = computed(() => drafts.draftOf(props.experimentId));
 const changed = computed(() => drafts.isChanged(props.experimentId));
-const mayChange = computed(() =>
-  (['experiment.run', 'config.edit', 'report.edit'] as const).every((permission) =>
+const isDraft = computed(() => experiment.value?.state === 'draft');
+const holdsAll = (...permissions: Permission[]) =>
+  permissions.every((permission) =>
     holds(session.value, permission, props.projectId, experiment.value?.owner.id),
-  ),
+  );
+const mayChange = computed(
+  () => isDraft.value && holdsAll('experiment.run', 'config.edit', 'report.edit'),
 );
+const mayStart = computed(() => isDraft.value && holdsAll('experiment.run', 'experiment.control'));
 
 const parts = computed(() =>
   configVersions.value && harnessBuilds.value && modelEntries.value && agents.value && tasks.value
@@ -86,15 +91,37 @@ const busy = ref(false);
 const refusal = ref<string>();
 
 async function save(): Promise<void> {
-  busy.value = true;
-  refusal.value = undefined;
-  try {
+  await attempt(async () => {
     const body = drafts.toSave(props.experimentId);
     const saved = await callApi('PUT', address(), { body, answer: experimentSchema });
     // The saved plan can name versions that were just made, so they are read first.
     await readVersionsAgain();
     drafts.take(saved);
     await readAgain();
+  });
+}
+
+/** Locking a large plan writes every trial of it before the API answers. */
+const START_LIMIT_MS = 60_000;
+
+async function start(): Promise<void> {
+  await attempt(async () => {
+    await callApi('POST', `${address()}/start`, {
+      answer: experimentSchema,
+      limitMs: START_LIMIT_MS,
+    });
+    await readAgain();
+    const { projectId, experimentId } = props;
+    await router.push({ name: 'experiment-run', params: { projectId, experimentId } });
+  });
+}
+
+/** Does one thing at a time, and shows why when it is refused. */
+async function attempt(action: () => Promise<void>): Promise<void> {
+  busy.value = true;
+  refusal.value = undefined;
+  try {
+    await action();
   } catch (error) {
     refusal.value = reasonOf(error);
   } finally {
@@ -112,29 +139,31 @@ const problem = computed(() =>
 <template>
   <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
   <template v-if="experiment && draft">
-    <header class="page-head">
-      <div>
-        <p class="crumb">
-          <RouterLink :to="`/projects/${projectId}/experiments`">Experiments</RouterLink> /
-          {{ experiment.name }}
-        </p>
-        <div class="page-title">
-          <h1>{{ experiment.name }}</h1>
-          <StateBadge tone="neutral">{{ experimentStateNames[experiment.state] }}</StateBadge>
-          <span v-if="mayChange" class="muted">The plan locks when the run starts.</span>
-          <span v-else class="muted">
-            Only its owner, {{ experiment.owner.name }}, or an admin can change it.
-          </span>
+    <ExperimentHead :project-id="projectId" :experiment="experiment">
+      <template v-if="isDraft">
+        <span v-if="mayChange" class="muted">The plan locks when the run starts.</span>
+        <span v-else class="muted">
+          Only its owner, {{ experiment.owner.name }}, or an admin can change it.
+        </span>
+      </template>
+      <template v-if="mayChange" #actions>
+        <div class="page-actions">
+          <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
+          <button class="button" type="submit" form="draft" :disabled="busy">Save draft</button>
+          <button
+            v-if="mayStart"
+            class="button primary"
+            type="button"
+            :disabled="busy || changed || !review?.ready"
+            @click="start"
+          >
+            Lock plan and run
+          </button>
         </div>
-      </div>
-      <div v-if="mayChange" class="page-actions">
-        <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
-        <button class="button" type="submit" form="draft" :disabled="busy">Save draft</button>
-      </div>
-    </header>
-    <ExperimentTabs :project-id="projectId" :experiment-id="experimentId" />
+      </template>
+    </ExperimentHead>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
-      <!-- Another person's draft can be read, not changed, and nothing changes while it is saved. -->
+      <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
         <slot :draft :parts :changed-versions :review />
       </fieldset>

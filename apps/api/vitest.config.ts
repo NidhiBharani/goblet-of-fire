@@ -4,6 +4,7 @@ const wholePlatform = [
   'test/orchestrator.test.ts',
   'test/network-policies.test.ts',
   'test/model-calls.test.ts',
+  'test/experiment-run.test.ts',
 ];
 
 export default defineConfig({

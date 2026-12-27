@@ -70,6 +70,27 @@ A caller must name its session to get a reply that has a rate limit, because ses
 
 An `error` is for a test that points a harness straight at the canned model in place of the model gateway, and needs an answer only the gateway gives, such as a spent budget.
 
+## Replies by model
+
+`by_model` gives the models it names replies of their own, so that one question can pass on one model and fail on another:
+
+```json
+{
+  "replies": [
+    { "text": "The total is 41.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
+  ],
+  "by_model": {
+    "qwen4-max": {
+      "replies": [
+        { "text": "The total is 42.", "usage": { "prompt_tokens": 1000, "completion_tokens": 10 } }
+      ]
+    }
+  }
+}
+```
+
+The name is the `model` of the request, exactly: the name of the model entry, not `real_model`. A model that is not named gets the script's own `replies`, which every script needs. Each entry has `replies` and, if it needs it, `repeat_last`, both as above; nothing is shared between the entry and the script's own replies.
+
 ## Folders
 
 `CANNED_MODEL_SCRIPTS` lists the folders to load, separated by commas. Folders inside them are not read. Script names must be unique across all of them, and one must be `default`. Scripts that name a harness's tools live in that harness's folder, and this service names no harness.
@@ -81,6 +102,8 @@ The scripts here fit any harness:
 | `default` | Answers "The total is 42.", the correct answer |
 | `reasoning` | Shows its reasoning, then answers correctly |
 | `wrong-answer` | Answers "The total is 41." |
+| `first-model-only` | Answers "The total is 41." to `qwen4-max`, and correctly to any other model |
+| `second-model-only` | Answers correctly to `qwen4-max`, and "The total is 41." to any other model |
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
 | `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |
 | `long-rate-limit` | The same for 20 seconds, to outlast a short time limit |

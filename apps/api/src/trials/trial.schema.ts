@@ -11,7 +11,7 @@ export const startedTrialSchema = z.object({ id: z.string() });
 export type StartedTrial = z.infer<typeof startedTrialSchema>;
 
 const attemptStates = ['running', 'completed', 'timed_out', 'fault', 'graded'] as const;
-const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
+export const trialStateSchema = z.enum(['planned', 'queued', ...attemptStates]);
 export type TrialState = z.infer<typeof trialStateSchema>;
 
 /** The results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds. */
@@ -73,6 +73,8 @@ export type CallTotals = z.infer<typeof callTotalsSchema>;
 const attemptSchema = z.object({
   /** From 1. */
   number: z.number(),
+  /** Null for one from before it was kept. */
+  startedAt: z.string().nullable(),
   state: z.enum(attemptStates),
   /** The trial result it ended with, once it has. Only the last attempt decides the trial's. */
   ending: trialResultSchema.nullable(),
@@ -108,7 +110,17 @@ const checkResultSchema = z
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
 export const trialSchema = z.object({
   id: z.string(),
-  /** Counts the trials of one config version on one task version, from 1. */
+  /** Null for a trial that was started by itself, from a task's page. */
+  run: z
+    .object({
+      /** Counts the runs of the project. */
+      number: z.number(),
+      /** The trial's place in the run order of the experiment, from 1. */
+      place: z.number().nullable(),
+      experiment: z.object({ id: z.string(), name: z.string() }),
+    })
+    .nullable(),
+  /** Counts the trials of its config version on its task version, from 1, within its run if it has one. */
   index: z.number(),
   state: trialStateSchema,
   /** Null until the trial is over: its last attempt has ended and, if it is to be graded, is. */

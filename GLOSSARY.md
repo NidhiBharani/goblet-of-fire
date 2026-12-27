@@ -110,6 +110,14 @@ _Avoid_: caveat, disclaimer
 One **Config version** on one **Task set**, in one **Experiment**.
 _Avoid_: execution, batch
 
+**Run order**:
+The order in which the **Trials** of an **Experiment** start, fixed by a seed when its **Plan** is locked. It goes in **Rounds**, shuffled.
+_Avoid_: queue, schedule
+
+**Round**:
+One **Trial** of every **Config version** in an **Experiment**, for the same **Task** and trial number, in a shuffled order.
+_Avoid_: block, batch
+
 **Trial**:
 One go at one **Task** by one **Config version**. It has one **Trial result**, however many **Attempts** it took.
 _Avoid_: sample, episode, rollout
@@ -166,6 +174,14 @@ Passed **Trials** divided by scored **Trials**, for one **Task** and one **Confi
 **Verdict**:
 Better, Worse, Inconclusive, Same or No verdict, for one comparison with the **Baseline**.
 _Avoid_: result, outcome, winner
+
+**Secondary figure**:
+Cost per **Trial**, cost per passed **Task**, median time or tokens per **Trial**, for one **Config version** over all its scored **Trials** or those of one **Group**. It has an interval, stands beside a **Verdict** and never changes it.
+_Avoid_: metric, KPI
+
+**Statistical calibration**:
+Feeding the comparison simulated results where the right answer is known, to see how often its **Verdicts** and intervals are right. Not the **Calibration** of a **Judge**.
+_Avoid_: calibration (alone)
 
 **Failure category**:
 The kind of failure a failed **Trial** shows, such as a loop or a limit reached.

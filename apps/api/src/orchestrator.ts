@@ -3,6 +3,7 @@ import { Module, type DynamicModule } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DatabaseModule } from './database/database.module.js';
 import { AttemptRunner } from './orchestrator/attempt-runner.js';
+import { Dispatcher } from './orchestrator/dispatcher.js';
 import { EgressProxy } from './orchestrator/egress-proxy.js';
 import { ModelGateway } from './orchestrator/model-gateway.js';
 import {
@@ -38,6 +39,7 @@ class OrchestratorModule {
         TrialQueue,
         // Here and not in RedisModule, since the API takes no jobs.
         BlockingRedisConnection,
+        Dispatcher,
         TrialWorker,
       ],
     };

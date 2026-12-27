@@ -50,7 +50,7 @@ const environment = z
     sessionDays: env.SESSION_DAYS,
     /** A trial of a task version that asks for more is refused. */
     widestNetworkPolicy: env.WIDEST_NETWORK_POLICY,
-    /** The terms of a trial that is not part of an experiment. */
+    /** The terms of a trial, in an experiment or not. */
     defaultTrialTerms: {
       timeLimitMinutes: env.TRIAL_TIME_LIMIT_MINUTES,
       processors: env.TRIAL_PROCESSORS,
@@ -62,7 +62,7 @@ const environment = z
     harnessesFolder: env.HARNESSES_FOLDER,
     /** Off unless set: setup then makes accounts for tests. */
     testAccountsPassword: env.TEST_ACCOUNTS_PASSWORD,
-    /** Off unless set: setup then adds the tasks that tests of trials run. */
+    /** Off unless set: setup then adds what tests of trials and experiments run. */
     testTasks: env.TEST_TASKS === '1',
   }));
 

@@ -18,8 +18,10 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
-def trials(letters: str) -> list[dict[str, str]]:
-    return [{"result": RESULTS[letter]} for letter in letters]
+def trials(letters: str) -> list[dict[str, Any]]:
+    """Trials that all cost and took the same: no verdict depends on it."""
+    used = {"cost_usd": 0.01, "duration_ms": 60_000, "tokens": 50_000}
+    return [{"result": RESULTS[letter], **used} for letter in letters]
 
 
 def task(name: str, baseline: str, *configs: str, main: bool = True) -> dict[str, Any]:
@@ -473,6 +475,15 @@ def test_nine_main_tasks_get_no_verdict() -> None:
             "fix": "Compare at least 10 main tasks.",
         }
     ]
+
+
+def test_six_tasks_could_never_pass_the_strictest_step_of_three_comparisons() -> None:
+    main = compare(*up(6))["main_tasks"]
+
+    # All six alike is as far from zero as six can be: 2 of 2^6 = 64 arrangements, or 0.031. The
+    # smallest of three p-values has to be below 0.05 / 3 = 0.017.
+    assert main["p_value"] == 2 / 64
+    assert main["p_value"] > 0.05 / 3
 
 
 def test_a_main_task_left_out_is_not_one_of_the_ten() -> None:

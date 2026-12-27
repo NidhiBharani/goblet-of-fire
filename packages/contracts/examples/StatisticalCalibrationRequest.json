@@ -1,0 +1,70 @@
+{
+  "valid": {
+    "no effect and a large one, on a design with three comparisons": {
+      "tasks": 12,
+      "trials": 5,
+      "comparisons": 3,
+      "effects": [
+        {
+          "baseline_pass_rate": 0.2,
+          "config_pass_rate": 0.2
+        },
+        {
+          "baseline_pass_rate": 0.2,
+          "config_pass_rate": 0.8
+        }
+      ],
+      "variation": 0,
+      "level": 0.95,
+      "runs": 1500,
+      "seed": 2208
+    }
+  },
+  "invalid": {
+    "no main task": {
+      "change": {
+        "tasks": 0
+      },
+      "fault": "tasks"
+    },
+    "no effect asked for": {
+      "change": {
+        "effects": []
+      },
+      "fault": "effects"
+    },
+    "a pass rate in percent": {
+      "change": {
+        "effects": [
+          {
+            "baseline_pass_rate": 20,
+            "config_pass_rate": 0.8
+          }
+        ]
+      },
+      "fault": "baseline_pass_rate"
+    },
+    "no simulated run": {
+      "change": {
+        "runs": 0
+      },
+      "fault": "runs"
+    },
+    "more runs than are allowed": {
+      "change": {
+        "runs": 10001
+      },
+      "fault": "runs"
+    },
+    "no seed": {
+      "remove": "seed",
+      "fault": "seed"
+    },
+    "a field that is not in the contract": {
+      "change": {
+        "minimum_difference": 0.05
+      },
+      "fault": "minimum_difference"
+    }
+  }
+}

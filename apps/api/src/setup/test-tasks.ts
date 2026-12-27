@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
-import { createTask, taskContentSchema } from '../tasks/task-content.js';
+import { createTask, taskContentSchema, type NewTaskContent } from '../tasks/task-content.js';
+import type { TaskTags } from '../tasks/task.schema.js';
 import { readFirstHarness } from './harness-folder.js';
 
-const totalStated = { type: 'final_answer_matches', name: 'Total stated', pattern: '42' };
+export const totalStated = { type: 'final_answer_matches', name: 'Total stated', pattern: '42' };
 
 /** Cases that any harness reaches, by the canned model's own scripts. */
 const forAnyHarness = {
@@ -16,6 +17,19 @@ const forAnyHarness = {
   'Rate limit': 'long-rate-limit',
   'Priced calls': 'priced',
   'Missing price': 'price-missing',
+};
+
+/** Its first check cannot run, so its trials end Failed: awaiting diagnosis (ADR-0011). */
+const slowCheck = {
+  name: 'Slow check',
+  content: {
+    question: 'Reply with the total of 12, 9 and 21. [canned-model: wrong-answer]',
+    checks: [
+      // On this answer it tries every way to take each character, which would take days.
+      { type: 'final_answer_matches', name: 'Slow', pattern: String.raw`^(?:.|.|.|.|.|.)*\d$` },
+      totalStated,
+    ],
+  },
 };
 
 /**
@@ -37,25 +51,43 @@ export async function prepareTestTasks(
         checks: [totalStated],
       },
     })),
+    slowCheck,
     ...readHarnessTasks(readFirstHarness(harnessesFolder).testTasks),
   ];
+  const tags: TaskTags = { focus: 'Platform tests', measures: 'control' };
+  await createMissingTasks(
+    database,
+    { projectId, adminId, agent: 'Platform tester' },
+    tasks.map((task) => ({ ...task, tags })),
+  );
+}
+
+export interface TestTask {
+  name: string;
+  tags: TaskTags;
+  content: NewTaskContent;
+}
+
+/** Makes the agent and those of its tasks that the project does not have, by name. */
+export async function createMissingTasks(
+  database: Prisma.TransactionClient,
+  { projectId, adminId, agent: name }: { projectId: string; adminId: string; agent: string },
+  tasks: TestTask[],
+): Promise<void> {
   const stored = await database.task.findMany({ where: { projectId }, select: { name: true } });
   const names = new Set(stored.map(({ name }) => name));
-  const agent = { projectId, name: 'Platform tester' };
   const { id: agentId } = await database.agent.upsert({
-    where: { projectId_name: agent },
-    create: { ...agent, createdById: adminId },
+    where: { projectId_name: { projectId, name } },
+    create: { projectId, name, createdById: adminId },
     update: {},
   });
-  for (const { name, content } of tasks.filter((task) => !names.has(task.name))) {
+  for (const task of tasks.filter(({ name }) => !names.has(name))) {
     await createTask(database, {
+      ...task,
       projectId,
       agentId,
-      tags: { focus: 'Platform tests', measures: 'control' },
       createdById: adminId,
-      name,
       note: 'Made by setup for tests',
-      content,
     });
   }
 }
