@@ -421,7 +421,7 @@ def test_a_request_that_is_not_json_is_refused() -> None:
 
 
 def test_weighted_workspace_and_required_check() -> None:
-    checks = [
+    checks: list[dict[str, object]] = [
         {
             "type": "file_json_equals",
             "name": "total",
