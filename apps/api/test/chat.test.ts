@@ -204,11 +204,12 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
     { state: 'previous', configVersionId: house },
     { state: 'previous', configVersionId: saved },
   ]);
+  const expectedLiveconfigs: unknown = expect.arrayContaining([
+    expect.objectContaining({ id: agentId, configVersionId: saved, calls: 4 }),
+  ]);
   expect((await admin.call('GET', root + '/dashboard')).body).toMatchObject({
     liveUsage: { period: 'Last 7 days', value: 4 },
-    liveConfigs: expect.arrayContaining([
-      expect.objectContaining({ id: agentId, configVersionId: saved, calls: 4 }),
-    ]),
+    liveConfigs: expectedLiveconfigs,
   });
   const liveVersion: unknown = expect.objectContaining({ configVersionId: saved });
   expect((await admin.call('GET', root + '/live-configs')).body).toEqual(

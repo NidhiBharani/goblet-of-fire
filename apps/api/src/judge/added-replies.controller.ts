@@ -23,7 +23,6 @@ import {
   replyEvidence,
   addReply,
   humanMarks,
-  replyCandidate,
   type AddedReplyAnswer,
   type ReplyCandidate,
 } from './judge.schema.js';

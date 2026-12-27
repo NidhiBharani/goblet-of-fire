@@ -211,7 +211,8 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     openAt: address.slice(4) + '/results',
     whatWasTried: plan.hypothesis,
   });
-  expect(view.baselinePassRate).toMatchObject({ value: 0, period: expect.any(String) });
+  const textValue: unknown = expect.any(String);
+  expect(view.baselinePassRate).toMatchObject({ value: 0, period: textValue });
   expect(view.costPerTrial.period).toBeTruthy();
   expect(view.byConfigAndAgent).toHaveLength(3);
   expect(view.byConfigAndAgent[0]?.agents.length).toBeGreaterThan(0);
@@ -235,8 +236,8 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     decision,
     number: 2,
     reason: 'Costs changed',
-    name: expect.any(String),
-    at: expect.any(String),
+    name: textValue,
+    at: textValue,
   }));
   expect(await get(report + '/versions/2')).toMatchObject({ decisions: historyOfDecisions });
   expect(await get(report + '/versions/1')).toMatchObject({ decisions: [] });
@@ -1021,9 +1022,11 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const comparison = await read(
     '/api/projects/' + project + '/trial-comparison?left=' + failed.id + '&right=' + passed.id,
   );
+  const expectedSteps: unknown = expect.arrayContaining([expect.objectContaining({ same: false })]);
+  const step: unknown = expect.any(Number);
   expect(comparison).toMatchObject({
-    firstDifference: { session: 1, step: expect.any(Number) },
-    steps: expect.arrayContaining([expect.objectContaining({ same: false })]),
+    firstDifference: { session: 1, step },
+    steps: expectedSteps,
     files: { left: { files: [] }, right: { files: [] } },
   });
   const trial = await platform.readTrial(failed.id);
@@ -1331,8 +1334,9 @@ test('only accepting advice from another diagnosis changes a failed trial', asyn
   expect(
     (await admin.call('POST', path + '/' + accept.id + '/accept', { note: 'Confirmed' })).status,
   ).toBe(201);
+  const expectString: unknown = expect.any(String);
   expect((await platform.readTrial(target.id)).diagnoses).toMatchObject([
-    { cause: 'model', note: 'Confirmed', suggestionId: accept.id, byId: expect.any(String) },
+    { cause: 'model', note: 'Confirmed', suggestionId: accept.id, byId: expectString },
   ]);
   expect((await read()).some((s) => s.state === 'offered')).toBe(false);
 });
