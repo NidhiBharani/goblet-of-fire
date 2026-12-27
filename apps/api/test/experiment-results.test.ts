@@ -1,8 +1,11 @@
 import { setTimeout } from 'node:timers/promises';
 import type { ComparisonOutcome } from '@goblet/contracts';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import { z } from 'zod';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 import { resultsSchema, type Results } from '../src/experiments/results.schema.js';
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
+import { lastAttempt } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
 
 let platform: WholePlatform;
@@ -130,4 +133,87 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     countedAsFailures,
     leftOut,
   });
+});
+
+test('a config that passes less is worse, and one that passes the same is inconclusive', async () => {
+  const address = await start({
+    baseline: 'Second model',
+    compared: ['House config', 'Second model and build'],
+    main: recall,
+    other: ['Priced calls'],
+    analysis: { confidenceLevel: 90 },
+  });
+
+  const { countedAsFailures, leftOut, awaitingDiagnosis } = await waitForResults(address);
+  // All ten differ by -1, so p = 2 / 1024, and Holm doubles it.
+  const worse = nth(countedAsFailures.comparisons, 0);
+  expect(worse).toMatchObject({
+    verdict: 'worse',
+    main_tasks: {
+      tasks: 10,
+      baseline_pass_rate: 1,
+      config_pass_rate: 0,
+      points: -100,
+      failed_trials: { baseline: { failed: 0 }, config: { failed: 10 } },
+      interval: { level: 0.95 },
+      p_value: 2 / 1024,
+      corrected_p_value: 4 / 1024,
+    },
+    other_tasks: { tasks: 1, difference: 0 },
+  });
+  // No task differs, so up to 3 / 10 could be hidden. No minimum difference was set: never Same.
+  expect(nth(countedAsFailures.comparisons, 1)).toMatchObject({
+    verdict: 'inconclusive',
+    main_tasks: { interval: { level: 0.9, low: -0.3, high: 0.3 }, largest_hidden_gap: 0.3 },
+  });
+  // No trial awaits a diagnosis, so there is nothing to leave out.
+  expect(awaitingDiagnosis).toBe(0);
+  expect(leftOut).toEqual(countedAsFailures);
+});
+
+test('without the grading service an experiment still completes, and gets its verdict when it is back', async () => {
+  // Neither task is graded: a crash and a refusal have their result without it.
+  const address = await start({ main: ['Harness crash'], other: ['Model refusal'] });
+  await platform.compose('stop', 'grading');
+  await waitFor('completion', async () => {
+    const { state } = await readExperiment(platform.admin, address);
+    return state === 'completed' || undefined;
+  });
+  // For longer than a call to it takes to fail.
+  await setTimeout(3_000);
+  expect(await readResults(address)).toEqual({ state: 'being worked out' });
+
+  await platform.compose('start', 'grading');
+  const { countedAsFailures } = await waitForResults(address);
+  expect(nth(countedAsFailures.comparisons, 0)).toMatchObject({
+    verdict: 'no_verdict',
+    stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],
+  });
+});
+
+test('what a trial cost and took comes from its last attempt, without its wait on a rate limit', async () => {
+  const address = await start({ main: ['Priced calls'], other: ['Rate limit'] });
+  const { countedAsFailures } = await waitForResults(address);
+  const { body } = await platform.admin.call('GET', `${address}/trials`);
+  const trials = await Promise.all(
+    experimentTrialsSchema.parse(body).map(({ id }) => platform.readTrial(id)),
+  );
+  const { plan } = await readExperiment(platform.admin, address);
+  const ofBaseline = trials.filter(({ config }) => config.versionId === plan.baselineId);
+  const waited = ofBaseline.map((trial) =>
+    lastAttempt(trial).trace.reduce(
+      (total, event) => total + z.number().catch(0).parse(event['rate_limit_wait_ms']),
+      0,
+    ),
+  );
+  expect(Math.max(...waited)).toBeGreaterThan(5_000);
+
+  const figures = countedAsFailures.configs[0]?.figures;
+  // The canned model reports 1,020 and 1,110 tokens for the two calls of the one, 1,010 for the other.
+  expect(figures?.tokens_per_trial).toMatchObject({ state: 'known', value: (2_130 + 1_010) / 2 });
+  // The median of two is their mean, and the wait alone is longer than that.
+  expect(figures?.median_duration_ms).toMatchObject({ state: 'known' });
+  if (figures?.median_duration_ms.state !== 'known') return;
+  expect(figures.median_duration_ms.value).toBeGreaterThan(0);
+  expect(figures.median_duration_ms.value).toBeLessThan(Math.max(...waited) / 2);
 });
