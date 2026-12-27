@@ -354,6 +354,16 @@ test('only people label the calibration set, and only an eligible real model sco
     excluded: change.excluded,
     revised: { ...z.record(z.string(), z.unknown()).parse(after[1]?.results) },
   });
+  for (const [number, count] of [
+    [1, 4],
+    [2, 2],
+  ] as const) {
+    const listed = await admin.call(
+      'GET',
+      address + '/trials?scoring=recorded&scoreVersion=' + String(number),
+    );
+    expect(listed.body).toHaveLength(count);
+  }
   const experimentId = address.split('/').at(-1);
   const list = z
     .array(z.object({ id: z.string(), mainTasks: z.number(), scoreVersion: z.number().optional() }))

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 const props = defineProps<{ projectId: string; kind: 'configs' | 'profiles'; id: string }>();
 const session = useSession();
@@ -38,8 +39,11 @@ function copy() {
       <option v-for="p in destinations" :key="p.id" :value="p.id">{{ p.name }}</option>
     </select>
     <button class="button" :disabled="busy || !destination">Copy latest version</button>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote><span v-if="notice" role="status">{{
-      notice
-    }}</span>
+    <ErrorNote v-if="failure">{{ failure }}</ErrorNote><AppNote
+      v-if="notice"
+      tone="good"
+      announce
+      >{{ notice }}</AppNote
+    >
   </form>
 </template>

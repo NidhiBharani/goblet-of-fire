@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TrialsLink from './TrialsLink.vue';
 import { agentListSchema } from '@goblet/api/agent';
 import type { Plan } from '@goblet/api/plan';
 import { groupingNames } from '@goblet/api/plan-settings';
@@ -73,6 +74,15 @@ const columns = computed(() => [
     .filter((g) => g.grouping === by.value)
     .map((g) => ({ id: g.group, name: label(g.group) })),
 ]);
+function filters(config: string, group: string, measure: Measure) {
+  return {
+    config,
+    ...(group ? { [by.value]: group } : {}),
+    main:
+      measure === 'main_pass_rate' ? 'true' : measure === 'other_pass_rate' ? 'false' : undefined,
+    'counts-as': 'scored',
+  };
+}
 const grid = computed(() => {
   const configs = props.result.configs.map(({ config }) => ({
     id: config,
@@ -90,7 +100,12 @@ const grid = computed(() => {
         const figures = group
           ? all?.groups.find((g) => g.grouping === by.value && g.group === group)
           : all;
-        return figures ? displayFigure(figures, selected.value) : undefined;
+        return figures
+          ? {
+              ...displayFigure(figures, selected.value),
+              filters: filters(config, group, selected.value),
+            }
+          : undefined;
       }),
     })),
   };
@@ -155,8 +170,19 @@ const notes = computed(() =>
             <th scope="row">{{ row.name }}</th>
             <td v-for="(cell, i) in row.cells" :key="i">
               <div class="cell">
-                <b>{{ cell?.text ?? 'Unavailable' }}</b>
-                <p v-if="cell?.change">{{ cell.change }}</p>
+                <TrialsLink v-if="cell" :filters="cell.filters"
+                  ><b>{{ cell.text }}</b></TrialsLink
+                ><b v-else>Unavailable</b>
+                <p v-if="cell?.change">
+                  <TrialsLink
+                    :filters="{
+                      ...cell.filters,
+                      config: undefined,
+                      pair: [plan.baselineId, cell.filters.config].join(','),
+                    }"
+                    >{{ cell.change }}</TrialsLink
+                  >
+                </p>
               </div>
             </td>
           </tr>
@@ -164,8 +190,16 @@ const notes = computed(() =>
       >
       <p v-if="variation">
         Largest variation in pass rate across all tasks · {{ nameOf(variation.config) }} ranges from
-        {{ showPercent(variation.lowest.pass_rate) }} on {{ label(variation.lowest.group) }} to
-        {{ showPercent(variation.highest.pass_rate) }} on {{ label(variation.highest.group) }}.
+        <TrialsLink
+          :filters="{ ...filters(variation.config, variation.lowest.group, 'pass_rate') }"
+          >{{ showPercent(variation.lowest.pass_rate) }}</TrialsLink
+        >
+        on {{ label(variation.lowest.group) }} to
+        <TrialsLink
+          :filters="{ ...filters(variation.config, variation.highest.group, 'pass_rate') }"
+          >{{ showPercent(variation.highest.pass_rate) }}</TrialsLink
+        >
+        on {{ label(variation.highest.group) }}.
       </p>
       <p class="muted">
         The second line shows the change from the baseline. Only planned agent comparisons can carry
@@ -181,14 +215,39 @@ const notes = computed(() =>
       <template v-if="planned">
         <VerdictBadge :verdict="group.verdict" />
         <span v-if="group.main_tasks"
-          >{{ showPoints(group.main_tasks.points) }} points on {{ group.main_tasks.tasks }} main
-          tasks</span
+          ><TrialsLink
+            :filters="{
+              [group.grouping]: group.group,
+              main: 'true',
+              pair: [plan.baselineId, config].join(','),
+            }"
+            >{{ showPoints(group.main_tasks.points) }} points on {{ group.main_tasks.tasks }} main
+            tasks</TrialsLink
+          ></span
         >
         <p v-for="rule in group.stopped_by" :key="JSON.stringify(rule)">
-          {{ describeRule(rule, nameOf) }} {{ rule.fix }}
+          <TrialsLink
+            :filters="{
+              [group.grouping]: group.group,
+              main: 'true',
+              pair: [plan.baselineId, config].join(','),
+            }"
+            >{{ describeRule(rule, nameOf) }}</TrialsLink
+          >
+          {{ rule.fix }}
         </p></template
       >
-      <span v-else-if="tooFew"> · No verdict. {{ describeRule(tooFew, nameOf) }}</span>
+      <span v-else-if="tooFew">
+        · No verdict.
+        <TrialsLink
+          :filters="{
+            [group.grouping]: group.group,
+            main: 'true',
+            pair: [plan.baselineId, config].join(','),
+          }"
+          >{{ describeRule(tooFew, nameOf) }}</TrialsLink
+        ></span
+      >
     </div>
   </section>
 </template>

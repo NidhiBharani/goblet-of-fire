@@ -3,10 +3,12 @@ import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
+import AppCard from '../ui/AppCard.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
+import { plainWords } from '../ui/words';
 import SettingsList from '../configs/SettingsList.vue';
 import ChatTabs from './ChatTabs.vue';
 import { liveConfigs } from './answers';
@@ -22,19 +24,21 @@ const { data: agents, failure } = useAnswer(() => root + '/live-configs', liveCo
   <ChatTabs :project-id="projectId" />
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!agents" />
-  <EmptyState v-else-if="!agents.length" title="No agents yet" />
-  <section v-else class="card">
-    <DataTable :min-width="730">
+  <EmptyState v-else-if="!agents.length" title="No agents yet"
+    >Add an agent to make a config live for it.</EmptyState
+  >
+  <AppCard v-else>
+    <DataTable :min-width="820">
       <thead>
         <tr>
-          <th>Agent</th>
-          <th>Live config</th>
-          <th>Harness</th>
-          <th>Model</th>
-          <th>Settings</th>
-          <th>Chats</th>
-          <th>API calls</th>
-          <th>Access</th>
+          <th scope="col">Agent</th>
+          <th scope="col">Live config</th>
+          <th scope="col">Harness</th>
+          <th scope="col">Model</th>
+          <th scope="col">Settings</th>
+          <th scope="col" class="number">Chats</th>
+          <th scope="col" class="number">API calls</th>
+          <th scope="col"><span class="hidden-text">Access</span></th>
         </tr>
       </thead>
       <tbody>
@@ -42,21 +46,28 @@ const { data: agents, failure } = useAnswer(() => root + '/live-configs', liveCo
           <th scope="row">{{ agent.name }}</th>
           <template v-if="agent.live">
             <td>
-              {{ agent.live.name }} v{{ agent.live.version
-              }}<ErrorNote v-if="agent.live.reason">{{ agent.live.reason }}</ErrorNote>
+              <RouterLink class="name" :to="root + '/configs/' + agent.live.configVersionId"
+                >{{ agent.live.name }} v{{ agent.live.version }}</RouterLink
+              >
+              <template v-if="agent.live.reason"
+                ><br /><StateBadge tone="bad">Unavailable</StateBadge>
+                <p class="muted">{{ agent.live.reason }}</p></template
+              >
             </td>
             <td>{{ agent.live.harness }}</td>
             <td>{{ agent.live.model }}</td>
             <td>
               <details>
-                <summary>Memory {{ agent.live.settings.memoryMode.replaceAll('_', ' ') }}</summary>
+                <summary>Memory {{ plainWords(agent.live.settings.memoryMode) }}</summary>
                 <SettingsList :settings="agent.live.settings" />
               </details>
             </td>
           </template>
-          <td v-else colspan="4"><StateBadge tone="warn">No live config</StateBadge></td>
-          <td>{{ agent.chats }}</td>
-          <td>{{ agent.calls }}</td>
+          <td v-else colspan="4">
+            <StateBadge tone="neutral" sign="waiting">No live config</StateBadge>
+          </td>
+          <td class="number">{{ agent.chats.toLocaleString('en') }}</td>
+          <td class="number">{{ agent.calls.toLocaleString('en') }}</td>
           <td>
             <div class="page-actions">
               <RouterLink class="link" :to="{ path: root + '/chat', query: { agent: agent.id } }"
@@ -68,5 +79,17 @@ const { data: agents, failure } = useAnswer(() => root + '/live-configs', liveCo
         </tr>
       </tbody>
     </DataTable>
-  </section>
+  </AppCard>
 </template>
+<style scoped>
+.page-actions {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+tr:has(details[open]) > * {
+  vertical-align: top;
+}
+details[open] > summary {
+  margin-bottom: 6px;
+}
+</style>
