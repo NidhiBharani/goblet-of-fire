@@ -3,7 +3,7 @@ import FormField from '../ui/FormField.vue';
 import AppNote from '../ui/AppNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import VersionActions from './VersionActions.vue';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
 import { isRubricResult, type RubricResult } from '@goblet/contracts';
@@ -96,6 +96,10 @@ watch(
       task.value = t;
       originalMode = t.reviewMode;
       draft.value = editorSchema.parse(saved.content);
+      if (router.currentRoute.value.hash === '#review-mode') {
+        await nextTick();
+        document.querySelector<HTMLInputElement>('#review-mode input:checked')?.focus();
+      }
     }),
   { immediate: true },
 );
@@ -347,7 +351,7 @@ function tryReply() {
           :version-id="task.versionId"
         />
         <CheckFields v-show="!rubric" v-model="draft" @invalid="invalid = $event" />
-        <AppCard title="Review mode">
+        <AppCard id="review-mode" title="Review mode">
           <div class="page-actions">
             <label v-for="(label, id) in modes" :key="id"
               ><input v-model="task.reviewMode" type="radio" :value="id" />{{ label }}</label

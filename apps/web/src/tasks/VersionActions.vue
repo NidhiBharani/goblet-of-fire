@@ -12,7 +12,11 @@ const {
   data: task,
   failure,
   readAgain,
-} = useAnswer(() => base + '/task-versions/' + props.versionId, taskVersionSchema);
+} = useAnswer(
+  () => base + '/task-versions/' + props.versionId,
+  taskVersionSchema,
+  (v) => (v?.state === 'in_review' ? 3000 : false),
+);
 </script>
 <template>
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>

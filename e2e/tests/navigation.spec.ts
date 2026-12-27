@@ -31,7 +31,6 @@ test('the sidebar offers each role its screens and marks those still unavailable
     for (const label of ['Reviews', 'Project settings', 'Setup']) {
       const item = nav.getByText(label, { exact: true });
       if (role === 'engineer') await expect(item).toHaveCount(0);
-      else if (label === 'Reviews') await expect(item).toHaveAttribute('aria-disabled', 'true');
       else await expect(nav.getByRole('link', { name: label })).toBeVisible();
     }
     await page.getByRole('button', { name: 'Sign out' }).click();
@@ -106,7 +105,10 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
   await expect(page.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Account' })).toContainText('Reviewer');
   const nav = page.getByRole('navigation', { name: 'Main' });
-  await expect(nav.getByText('Reviews', { exact: true })).toHaveAttribute('aria-disabled', 'true');
+  await expect(nav.getByRole('link', { name: 'Reviews' })).toHaveAttribute(
+    'href',
+    '/projects/review/reviews',
+  );
   await expect(nav.getByText('Change history')).toBeVisible();
   for (const label of ['Dashboard', 'Experiments', 'Configs', 'Agent profiles', 'Platform']) {
     await expect(nav.getByText(label, { exact: true })).toHaveCount(0);

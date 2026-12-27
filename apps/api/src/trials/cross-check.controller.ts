@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import {
   Body,
   ConflictException,
@@ -125,6 +126,7 @@ export class CrossCheckController {
     const { trial, selection } = await this.preview(projectId, trialId, input);
     const { id, ids } = await this.db.$transaction(
       async (tx) => {
+        await admitSpend(tx, projectId);
         const consumed = await tx.crossCheckEstimate.deleteMany({
           where: { trialId, byId: caller.id, selection },
         });

@@ -103,6 +103,7 @@ const parts = computed(() =>
         tasks: tasks.value,
         limits: limits.value,
         executionDefaults: experiment.value.executionDefaults,
+        projectDefaults: experiment.value.projectDefaults ?? null,
       }
     : undefined,
 );
