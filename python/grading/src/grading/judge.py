@@ -85,7 +85,8 @@ def judge(request: JudgeRequest) -> JudgeResult:
     attempts = 0
     by_id: dict[str, Mark] = {}
     if any(sources):
-        for attempts in range(1, 5):
+        for _ in range(4):
+            attempts += 1
             try:
                 marks = _ask(request)
             except ValueError, OSError, HTTPException, IndexError:
@@ -166,7 +167,7 @@ def agreement(request: JudgeAgreementRequest) -> JudgeAgreementResult:
         kappa=_kappa(replies),
         lower=cuts[0] if cuts else None,
         upper=cuts[-1] if cuts else None,
-        method="Cohen’s kappa, 95% percentile bootstrap by reply (2,000 draws)",
+        method="Cohen's kappa, 95% percentile bootstrap by reply (2,000 draws)",
         bad_failed=failed,
         bad_total=len(bad),
         eligible=5 * agreed >= 4 * total and failed == len(bad),

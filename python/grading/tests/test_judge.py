@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from threading import Thread
@@ -12,11 +12,11 @@ from grading.app import app
 
 
 @contextmanager
-def canned(replies: list[str]) -> Iterator[tuple[str, list[str]]]:
+def canned(replies: list[str]) -> Generator[tuple[str, list[str]]]:
     received: list[str] = []
 
     class Gateway(BaseHTTPRequestHandler):
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             received.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
             answer = replies[min(len(received), len(replies)) - 1]
             self.send_response(200)
