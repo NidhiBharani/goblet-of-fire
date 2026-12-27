@@ -59,7 +59,7 @@ test('the owner pauses an experiment, and it says who paused it and when', async
     `/api/projects/${project}/experiments?status=paused`,
   );
   expect(list.body).toMatchObject([{ state: 'paused', verdicts: [], endedAt: null }]);
-  expect(list.body).not.toContainEqual(expect.objectContaining({ passRate: expect.anything() }));
+  expect(list.body).not.toHaveProperty('[0].passRate');
   expect(Date.parse(pause?.at ?? '')).toBeGreaterThanOrEqual(before);
 });
 
