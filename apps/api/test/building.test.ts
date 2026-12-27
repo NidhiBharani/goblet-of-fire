@@ -258,3 +258,29 @@ test('a new profile can start from a house template even after the original chan
     seedMemory: { text: expect.any(String) },
   });
 });
+test('an engineer can add and change agents, with a warning below ten tasks', async () => {
+  const profiles = named.array().parse(await read(sample + '/profiles'));
+  const [first, second] = profiles;
+  const path = sample + '/agents';
+  const agent = await call('POST', path, { name: 'Billing', profileId: first?.id }, engineer);
+  expect(agent).toMatchObject({
+    taskCount: 0,
+    profileId: first?.id,
+    warning: expect.stringMatching(/10.*verdict|verdict.*10/),
+  });
+  const { id } = named.parse(agent);
+  const changed = await call(
+    'PUT',
+    path + '/' + id,
+    { name: 'Invoices', profileId: second?.id },
+    engineer,
+  );
+  expect(changed).toMatchObject({ id, name: 'Invoices', profileId: second?.id });
+  expect(await read(path + '/' + id)).toEqual(changed);
+  const outside = projects + '/' + named.parse(await make(projects, { name: 'Payroll' })).id;
+  expect((await admin.call('GET', outside + '/agents/' + id)).status).toBe(404);
+  expect(
+    (await admin.call('POST', outside + '/agents', { name: 'Billing', profileId: first?.id }))
+      .status,
+  ).toBe(400);
+});

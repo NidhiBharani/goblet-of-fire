@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Controller, Get } from '@nestjs/common';
@@ -55,6 +56,7 @@ type Access =
 
 /** A project with something in it to call each route about. */
 interface Project {
+  agentId: string;
   profileId: string;
   seedMemoryId: string;
   skillId: string;
@@ -90,7 +92,7 @@ const routes: Record<string, Access> = {
   'PUT /api/projects/:projectId': {
     permission: 'project.manage',
     at: ({ id }: Project) => '/api/projects/' + id,
-    body: ({ id }) => ({ name: 'Team ' + id }),
+    body: ({ id }) => ({ name: id === engineersProject.id ? 'Sample project' : 'Other project' }),
   },
   'POST /api/projects/:projectId/archive': {
     permission: 'project.manage',
@@ -171,6 +173,20 @@ const routes: Record<string, Access> = {
     permission: 'profile.edit',
     at: inProject(({ profileId }) => 'profiles/' + profileId + '/versions'),
     body: () => ({ instructions: 'Explain', reason }),
+  },
+  'GET /api/projects/:projectId/agents/:id': {
+    permission: 'agent.view',
+    at: inProject(({ agentId }) => 'agents/' + agentId),
+  },
+  'POST /api/projects/:projectId/agents': {
+    permission: 'agent.edit',
+    at: inProject(() => 'agents'),
+    body: ({ profileId }) => ({ name: randomUUID(), profileId }),
+  },
+  'PUT /api/projects/:projectId/agents/:id': {
+    permission: 'agent.edit',
+    at: inProject(({ agentId }) => 'agents/' + agentId),
+    body: ({ profileId }) => ({ name: 'Office', profileId }),
   },
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
@@ -350,6 +366,7 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
     skillId: await first('skills'),
     seedMemoryId: await first('seed-memories'),
     profileId: await first('profiles'),
+    agentId: await first('agents'),
     ...versions,
     trialId: await make('trials', versions),
     experimentId: await make('experiments', { name: 'To call' }),
@@ -470,6 +487,8 @@ test('a project shows its name to those with a role in it', async () => {
   expect((await engineer.call('GET', address)).body).toEqual({
     id: engineersProject.id,
     name: 'Sample project',
+    archivedAt: null,
+    archivedById: null,
   });
 });
 
