@@ -24,14 +24,7 @@ export class PlatformCalls {
     @Inject(Database) private readonly database: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
-  async callModel({
-    trialId,
-    workId,
-    purpose,
-    modelEntryId,
-    projectId,
-    request,
-  }: PlatformCall) {
+  async callModel({ trialId, workId, purpose, modelEntryId, projectId, request }: PlatformCall) {
     const model = await this.database.modelEntry.findUnique({ where: { id: modelEntryId } });
     if (model?.state !== 'approved') throw new BadRequestException('Choose an approved model.');
     const link = await controlLink(this.database, this.settings);
