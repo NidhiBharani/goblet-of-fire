@@ -23,6 +23,8 @@ export async function readConfigVersions(
     ...describeVersion(version),
     note: version.note,
     contentHash: version.contentHash,
+    harnessBuildId: version.harnessBuildId,
+    modelEntryId: version.modelEntryId,
     settings: configSettingsSchema.parse(version.settings),
   }));
 }
