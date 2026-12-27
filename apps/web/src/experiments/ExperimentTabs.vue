@@ -18,7 +18,7 @@ const tabs = computed((): { label: string; page?: string }[] => [
   props.started ? { label: 'Results', page: 'experiment-results' } : { label: 'Results' },
   { label: 'Failures' },
   props.started ? { label: 'Validity', page: 'experiment-validity' } : { label: 'Validity' },
-  { label: 'Report' },
+  props.started ? { label: 'Report', page: 'experiment-report' } : { label: 'Report' },
 ]);
 </script>
 

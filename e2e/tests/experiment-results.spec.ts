@@ -1,3 +1,4 @@
+import { mailText } from '../mail.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseComparisonResult, type ComparisonResult } from '@goblet/contracts';
@@ -507,4 +508,85 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
   await expect(page.getByRole('main')).toContainText('+100 points');
   await page.getByRole('link', { name: 'Experiment report' }).click();
+
+  await expect(region(page, 'Hypothesis and setup')).toContainText(
+    'The second model passes more often.',
+  );
+  await expect(region(page, 'Hypothesis and setup')).toContainText('30 trials');
+  await expect(region(page, 'Results')).toContainText('+100 points');
+  await expect(region(page, 'Confidence and limitations')).toContainText('10 main tasks decide');
+  await expect(region(page, 'Overrides')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+  await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
+  await page.getByLabel('Conclusion', { exact: true }).fill('It recalled the orders.');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Recommendation', { exact: true })).toHaveValue(
+    'Keep the second model',
+  );
+  for (let i = 0; i < 2; i++) {
+    await page.getByLabel('Trial to add').selectOption({ index: 1 });
+    await page.getByRole('button', { name: 'Add trial' }).click();
+  }
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByText('Published · version 1')).toBeVisible();
+  await expect(region(page, 'Evidence').getByRole('link')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Share' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('option').filter({ hasText: 'reviewer@test.example' })).toHaveCount(
+    0,
+  );
+  const recipient = 'decision-maker@test.example';
+  const id = await dialog.getByRole('option').filter({ hasText: recipient }).getAttribute('value');
+  if (!id) throw new Error('Decision maker missing');
+  await dialog.getByLabel('Recipient').selectOption(id);
+  await dialog.getByLabel('Message').fill('Read the recall report.');
+  await dialog.getByRole('button', { name: 'Send email' }).click();
+  await expect(dialog).toContainText('Email sent.', { timeout: 30000 });
+  const text = await mailText(recipient, 'Page shared with you');
+  expect(text).toContain('Read the recall report.');
+  expect(text).not.toContain('Keep the second model');
+  expect(text).not.toContain('100 points');
+  const url = new URL(text.trim().split(/\s+/).at(-1) ?? '');
+  expect(url.pathname).toBe(address + '/report');
+  expect(url.searchParams.get('version')).toBe('1');
+  expect(url.searchParams.get('awaiting-diagnosis')).toBe('left-out');
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Edit draft' }).click();
+  await page.getByLabel('Recommendation', { exact: true }).fill('Repeat the experiment');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByText('Published · version 2')).toBeVisible();
+  await page.getByRole('link', { name: 'Version 1', exact: true }).click();
+  await expect(region(page, 'Recommendation')).toContainText('Keep the second model');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.goto(url.pathname + url.search);
+  await page.getByLabel('Email').fill(recipient);
+  await page.getByLabel('Password').fill(process.env['TEST_ACCOUNTS_PASSWORD'] ?? '');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(region(page, 'Recommendation')).toContainText('Keep the second model');
+  await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0);
+  await expect(filter(page).getByRole('button', { name: 'Left out' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  for (const format of ['JSON', 'CSV']) {
+    const downloaded = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Download ' + format }).click();
+    const file = await downloaded;
+    expect(file.suggestedFilename()).toMatch(new RegExp('\\.' + format.toLowerCase() + '$'));
+    expect(await file.failure()).toBeNull();
+  }
+  await region(page, 'Results')
+    .getByRole('link', { name: /\+100 points/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/trials\?.*main=true/);
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('link', { name: /Trial \d/i })
+      .first(),
+  ).toBeVisible();
 });
