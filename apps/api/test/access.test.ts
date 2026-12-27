@@ -162,6 +162,12 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),
   },
+  // A draft has none.
+  'GET /api/projects/:projectId/experiments/:experimentId/statistical-calibration': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/statistical-calibration`),
+    refusedWith: 409,
+  },
   'GET /api/projects/:projectId/sample-size': {
     permission: 'experiment.run',
     at: inProject(() => {

@@ -9,6 +9,8 @@ export interface NamedPlan {
   main: string[];
   other?: string[];
   trialsPerTask?: { main: number; other: number };
+  /** In percent. Left out, the plan has the default. */
+  confidenceLevel?: number;
 }
 
 const configs = z.array(z.object({ versionId: z.string(), name: z.string() }));
@@ -30,6 +32,7 @@ async function planOf(
     main,
     other = [],
     trialsPerTask = { main: 1, other: 1 },
+    confidenceLevel,
   }: NamedPlan,
 ) {
   const read = async (kind: string) =>
@@ -50,6 +53,7 @@ async function planOf(
       main: main.includes(name),
     })),
     trialsPerTask,
+    ...(confidenceLevel === undefined ? {} : { analysis: { confidenceLevel } }),
   };
 }
 

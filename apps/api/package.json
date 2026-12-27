@@ -19,6 +19,7 @@
     "./plan-review": "./src/experiments/review-plan.ts",
     "./plan-settings": "./src/experiments/settings.ts",
     "./sample-size": "./src/experiments/sample-size.schema.ts",
+    "./statistical-calibration": "./src/experiments/statistical-calibration.schema.ts",
     "./status": "./src/status/status.schema.ts",
     "./task": "./src/tasks/task.schema.ts",
     "./trial": "./src/trials/trial.schema.ts"
