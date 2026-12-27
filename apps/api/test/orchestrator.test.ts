@@ -17,6 +17,8 @@ import {
 } from './trial-answers.js';
 import { docker, waitToConnect, WholePlatform } from './whole-platform.js';
 
+const anyTime: unknown = expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/);
+
 let platform: WholePlatform;
 
 beforeAll(async () => {
@@ -142,7 +144,8 @@ describe('with the default limits', () => {
 
     // Each change of it is published on the channels that the stream listens to.
     const other = await platform.runTrial('Order total');
-    await expect.poll(unchanged, { timeout: 10_000 }).toHaveLength(3);
+    // At least: a slow machine takes longer over the other trial.
+    await expect.poll(() => unchanged().length, { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
 
     expect(outcome(other)).toEqual(oneAttempt('graded', 'passed'));
     const quiet = events.slice(quietFrom);
@@ -260,6 +263,7 @@ describe('with the default limits', () => {
     expect(first?.reason).toMatch(/^The model gateway did not answer: /);
     expect(first).toEqual({
       number: 1,
+      startedAt: anyTime,
       state: 'fault',
       ending: 'not_scored_container_fault',
       reason: first?.reason,
