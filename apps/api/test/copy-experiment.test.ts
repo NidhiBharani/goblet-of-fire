@@ -636,6 +636,9 @@ const anyStringValue: unknown = expect.any(String);
 test('a disabled model or unavailable build is marked on the copy and blocks its plan', async () => {
   const source = await makeDraft(engineer, project, plan);
   const { plan: original } = await readExperiment(engineer, source);
+  expect((await engineer.call('POST', source + '/start')).status).toBe(202);
+  const repeat = async () =>
+    repeatPreviewSchema.parse((await engineer.call('GET', source + '/repeat-preview')).body);
   const { modelEntryId, harnessBuildId } = z
     .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
     .parse(
@@ -651,6 +654,10 @@ test('a disabled model or unavailable build is marked on the copy and blocks its
   try {
     expect((await admin.call('POST', model + '/disable')).status).toBe(201);
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('disabled');
+    const disabled = await repeat();
+    expect(disabled.checks.find((c) => c.part === 'Model entry')?.matched).toBe(false);
+    expect(disabled.blockers.filter((r) => r.includes('disabled'))).toHaveLength(1);
+    expect((await engineer.call('POST', source + '/repeats')).status).toBe(409);
     const copied = await copy(engineer, source);
     expect((await obstaclesIn(copied)).join()).toContain('disabled');
     await admin.call('POST', model + '/approve');

@@ -12,11 +12,6 @@ export async function readHarnessBuilds(
   });
   // Setup registers every release at once, so when a build was registered says nothing of its age.
   return builds
-    .sort((one, other) =>
-      one.name === other.name
-        ? one.version.localeCompare(other.version, 'en', { numeric: true })
-        : 0,
-    )
     .filter(({ status }) => available(status))
     .sort(
       (a, b) =>

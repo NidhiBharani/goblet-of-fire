@@ -1,6 +1,6 @@
 import { planJudge } from '../judge/plan-judge.js';
 import { sameRealModel } from '../models/versions.js';
-import { checkConfig } from '../capabilities/check-config.js';
+import { checkConfig, explainRefusal } from '../capabilities/check-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { RepeatPreview } from './experiment.schema.js';
 import { estimatePlan } from './estimate.js';
@@ -42,17 +42,18 @@ export async function previewRepeat(
   if (selected.length !== ids.size) blockers.push('A config version is missing.');
   for (const config of selected) {
     const installed = parts.harnessBuilds.some((build) => build.id === config.harnessBuildId);
-    const present = parts.modelEntries.some((model) => model.id === config.modelEntryId);
+    const present = parts.modelEntries.some(
+      (model) => model.id === config.modelEntryId && model.state === 'approved',
+    );
     const build = config.harness.name + ' ' + config.harness.version;
     checks.push(
       { part: 'Harness build', name: build, matched: installed },
       { part: 'Model entry', name: config.model, matched: present },
     );
-    if (!installed) blockers.push(build + ' is not installed.');
-    if (!present) blockers.push(config.model + ' is missing.');
+    // reviewPlan reports unavailable builds and models once, with the remedy.
     if (installed && present) {
       const reasons = await checkConfig(database, config);
-      blockers.push(...reasons.map((reason) => config.name + ' — ' + reason.reason));
+      blockers.push(...reasons.map((reason) => config.name + ' — ' + explainRefusal(reason)));
     }
   }
   for (const { taskVersionId } of original.tasks) {
