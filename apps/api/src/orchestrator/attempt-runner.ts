@@ -168,6 +168,7 @@ export class AttemptRunner {
     const networkUse = await this.readNetworkUse(attempt);
     const output = await this.containers.readOutput(id);
     const ending = decideEnding({
+      requested: spec.settings,
       record,
       exitCode: container.exitCode,
       outOfMemory: container.outOfMemory,

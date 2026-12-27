@@ -11,6 +11,3 @@ ALTER TABLE "Trial" ADD CONSTRAINT "Trial_adapterEntryId_fkey" FOREIGN KEY ("ada
 
 -- AddForeignKey
 ALTER TABLE "Trial" ADD CONSTRAINT "Trial_pairEntryId_fkey" FOREIGN KEY ("pairEntryId") REFERENCES "CapabilityEntry"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
-
-

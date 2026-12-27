@@ -26,6 +26,7 @@ export const trialResultSchema = z.enum([
   'failed_awaiting_diagnosis',
   'not_scored_provider_fault',
   'not_scored_container_fault',
+  'not_scored_settings_mismatch',
 ]);
 export type TrialResult = z.infer<typeof trialResultSchema>;
 
