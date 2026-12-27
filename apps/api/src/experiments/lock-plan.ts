@@ -3,9 +3,6 @@ import type { TrialTerms } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
 
-/** The default of the Settings sheet. */
-const CONCURRENT_TRIALS = 4;
-
 interface Lock {
   projectId: string;
   experimentId: string;
@@ -60,14 +57,18 @@ export async function lockPlan(
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
   });
   await transaction.trial.createMany({ data: trials });
+  const at = new Date();
+  await transaction.runEvent.create({
+    data: { experimentId, type: 'started', at, byId: startedById },
+  });
   await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
-      lockedAt: new Date(),
+      lockedAt: at,
       plannedComparisons: compared.length,
       seed,
-      concurrentTrials: CONCURRENT_TRIALS,
+      concurrentTrials: plan.execution.concurrentTrials,
     },
   });
 }

@@ -8,12 +8,14 @@ import { readTaskParts } from '../tasks/task-content.js';
 import { awaitsGrading } from '../trials/awaits-grading.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { trialTermsSchema, type TrialTerms } from '../trials/trial.schema.js';
+import { mayStart, mayTryAgain } from '../experiments/may-run.js';
 import { limitsUnder } from './attempt-limits.js';
 import { AttemptRunner, type AttemptToRun, type Ended } from './attempt-runner.js';
 import { TrialContainers } from './trial-containers.js';
 import { TrialGrader } from './trial-grader.js';
 
 const withVersions = {
+  run: { select: { experimentId: true } },
   configVersion: { include: { harnessBuild: true, modelEntry: true } },
   taskVersion: true,
   attempts: { orderBy: { number: 'asc' } },
@@ -38,7 +40,7 @@ export class TrialRunner {
   /**
    * Runs a trial until it is over. It goes on from what the database and Docker hold, so it can be
    * called again for a trial that was left at any point, and does nothing for one that is over. A
-   * trial of an experiment that is not Running any more is not started, and stays `queued`.
+   * trial that may not go on, as its experiment is paused, stays `queued`.
    *
    * It throws when the database fails. A trial that has run is then only graded by the next call,
    * never run again.
@@ -76,7 +78,7 @@ export class TrialRunner {
   private async runToEnd(trialId: string): Promise<void> {
     await this.removeLeftovers();
     await this.states.move(trialId, 'planned', 'queued');
-    for (;;) {
+    for (let may = mayStart; ; may = mayTryAgain) {
       const trial = await this.database.trial.findUnique({
         where: { id: trialId },
         include: withVersions,
@@ -87,10 +89,10 @@ export class TrialRunner {
       const last = trial.attempts.at(-1);
       if (last && awaitsGrading(last)) return this.grader.grade(last, trial.taskVersion, terms);
       if (trial.state !== 'queued' && trial.state !== 'running') return;
-      const attempt = await this.currentAttempt(trial);
+      const attempt = await this.currentAttempt(trial, may);
       if (!attempt) return;
       const ended = await this.attempts.run(describeAttempt(trial, terms, attempt.id));
-      await this.save(trial.id, terms, attempt, ended);
+      await this.save(trial, terms, attempt, ended);
       await this.cleanUp(attempt.id);
     }
   }
@@ -100,9 +102,10 @@ export class TrialRunner {
     return trialTermsSchema.nullable().parse(terms) ?? this.settings.defaultTrialTerms;
   }
 
-  /** The attempt that was left running, or else a new one. Nothing when the trial may not start. */
+  /** The attempt that was left running, or else a new one. Nothing when it may not begin. */
   private async currentAttempt(
     trial: TrialToRun,
+    may: typeof mayStart,
   ): Promise<{ id: string; number: number } | undefined> {
     const last = trial.attempts.at(-1);
     if (last?.state === 'running') return last;
@@ -115,12 +118,17 @@ export class TrialRunner {
           where: { id: trial.id },
           data: { networkPolicy, allowedDomains },
         });
+        if (last && trial.run) {
+          const { reason } = last;
+          await transaction.runEvent.create({
+            data: { ...trial.run, trialId: trial.id, type: 'retried', reason },
+          });
+        }
         return transaction.attempt.create({
           data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
         });
       },
-      // A trial that is going may still be tried again.
-      { starts: !last },
+      async (transaction) => may(transaction, trial.id),
     );
   }
 
@@ -129,7 +137,7 @@ export class TrialRunner {
    * attempt of a cancelled trial has no ending.
    */
   private async save(
-    trialId: string,
+    { id: trialId, run }: TrialToRun,
     { platformFaultRetries }: TrialTerms,
     { id, number }: { id: string; number: number },
     { ending, output, networkUse }: Ended,
@@ -142,12 +150,18 @@ export class TrialRunner {
         where: { id },
         data: {
           state,
+          endedAt: new Date(),
           ending: result,
           reason,
           output: output ? toJson(output) : Prisma.DbNull,
           networkUse: networkUse ? toJson(networkUse) : Prisma.DbNull,
         },
       });
+      if (run && notScored && next !== 'queued') {
+        await transaction.runEvent.create({
+          data: { ...run, trialId, type: 'not_scored', reason },
+        });
+      }
     });
   }
 

@@ -3,6 +3,7 @@ import { Database } from '../database/database.js';
 import { TrialQueue } from '../trials/trial-queue.js';
 import { TrialStates } from '../trials/trial-states.js';
 import { handedOver, unfinished } from '../trials/unfinished.js';
+import { ModelGateway } from './model-gateway.js';
 import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 
 /** How long an experiment that has just started waits for its first trials, at most. */
@@ -10,9 +11,10 @@ const LOOK_EVERY_MS = 1_000;
 
 /**
  * Decides which trial of the running experiments starts next, and hands it to the queue only when
- * there is a place for it. What waits, what is going and what has a result it reads from the
- * database each time (ADR-0014), so it remembers nothing and an orchestrator that dies loses
- * nothing. It also completes an experiment once each of its trials has a result.
+ * there is a place for it. What waits, what is going, whose turn it is and what has a result it reads
+ * from the database each time (ADR-0014), and which models are rate limited from the model gateway.
+ * So it remembers nothing and an orchestrator that dies loses nothing. It also completes an
+ * experiment once each of its trials has a result.
  */
 @Injectable()
 export class Dispatcher {
@@ -26,6 +28,7 @@ export class Dispatcher {
     @Inject(Database) private readonly database: Database,
     @Inject(TrialQueue) private readonly queue: TrialQueue,
     @Inject(TrialStates) private readonly states: TrialStates,
+    @Inject(ModelGateway) private readonly gateway: ModelGateway,
     @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
   ) {}
 
@@ -73,41 +76,76 @@ export class Dispatcher {
   }
 
   private async completeExperiments(): Promise<void> {
-    await this.database.experiment.updateMany({
-      where: { state: 'running', runs: { none: { trials: { some: unfinished } } } },
-      data: { state: 'completed' },
+    await this.database.$transaction(async (transaction) => {
+      const completed = await transaction.experiment.updateManyAndReturn({
+        where: { state: 'running', runs: { none: { trials: { some: unfinished } } } },
+        data: { state: 'completed' },
+        select: { id: true },
+      });
+      await transaction.runEvent.createMany({
+        data: completed.map(({ id: experimentId }) => ({ experimentId, type: 'completed' })),
+      });
     });
   }
 
+  /**
+   * Gives the free places away one at a time. The running experiments take turns: the one that got
+   * a place longest ago is next, if it has a trial that can start and is under its own number of
+   * concurrent trials. A trial can start when its model has no rate limit that a call waits on.
+   */
   private async fillPlaces(): Promise<void> {
+    // The next turn first.
     const running = await this.database.experiment.findMany({
       where: { state: 'running' },
       select: { id: true, concurrentTrials: true },
-      orderBy: [{ lockedAt: 'asc' }, { id: 'asc' }],
+      orderBy: [
+        { lastTurnAt: { sort: 'asc', nulls: 'first' } },
+        { lockedAt: 'asc' },
+        { id: 'asc' },
+      ],
     });
     if (running.length === 0) return;
     // A trial started from a task's page takes a place too.
     const taken = await this.database.trial.count({ where: handedOver });
     let free = this.orchestrator.concurrentTrials - taken;
-    for (const { id: experimentId, concurrentTrials } of running) {
-      if (free <= 0) return;
+    if (free <= 0) return;
+    const limitedModels = await this.gateway.rateLimitedModels();
+
+    const turns: { id: string; own: number }[] = [];
+    for (const { id, concurrentTrials } of running) {
       const going = await this.database.trial.count({
-        where: { AND: [handedOver, { run: { experimentId } }] },
+        where: { AND: [handedOver, { run: { experimentId: id } }] },
       });
-      const most = Math.min(free, (concurrentTrials ?? free) - going);
-      if (most <= 0) continue;
-      const next = await this.database.trial.findMany({
-        where: { state: 'planned', run: { experimentId } },
-        select: { id: true },
-        orderBy: { place: 'asc' },
-        take: most,
-      });
-      for (const { id } of next) {
-        // In this order: one that is on the queue and still planned is only handed over again.
-        await this.queue.add(id);
-        await this.states.move(id, 'planned', 'queued');
-      }
-      free -= next.length;
+      turns.push({ id, own: (concurrentTrials ?? free) - going });
     }
+    while (free > 0) {
+      const turn = turns.shift();
+      if (!turn) return;
+      if (turn.own <= 0 || !(await this.startNext(turn.id, limitedModels))) continue;
+      free -= 1;
+      turns.push({ ...turn, own: turn.own - 1 });
+    }
+  }
+
+  /** Hands over the next trial of an experiment in its run order, if it has one that can start. */
+  private async startNext(experimentId: string, limitedModels: string[]): Promise<boolean> {
+    const next = await this.database.trial.findFirst({
+      where: {
+        state: 'planned',
+        run: { experimentId },
+        configVersion: { modelEntry: { name: { notIn: limitedModels } } },
+      },
+      select: { id: true },
+      orderBy: { place: 'asc' },
+    });
+    if (!next) return false;
+    await this.database.experiment.update({
+      where: { id: experimentId },
+      data: { lastTurnAt: new Date() },
+    });
+    // In this order: one that is on the queue and still planned is only handed over again.
+    await this.queue.add(next.id);
+    await this.states.move(next.id, 'planned', 'queued');
+    return true;
   }
 }

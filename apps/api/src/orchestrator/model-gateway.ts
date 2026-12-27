@@ -58,6 +58,13 @@ export class ModelGateway {
     if (!answer.ok) throw refused(answer);
   }
 
+  /** The names of the models that a call waits on a rate limit of now. */
+  async rateLimitedModels(): Promise<string[]> {
+    const answer = await this.call('GET', '/rate-limits');
+    if (!answer.ok) throw refused(answer);
+    return z.object({ models: z.array(z.string()) }).parse(await answer.json()).models;
+  }
+
   private async call(method: string, path: string, body?: object): Promise<Response> {
     return callInternal('The model gateway', `${this.settings.gatewayControlUrl}${path}`, {
       method,

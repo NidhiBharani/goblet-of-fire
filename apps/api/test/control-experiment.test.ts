@@ -1,7 +1,8 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { experimentTrialsSchema, runEventsSchema } from '../src/experiments/experiment.schema.js';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import { runEventsSchema } from '../src/experiments/run-event.schema.js';
 import { trialSchema } from '../src/trials/trial.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
@@ -49,7 +50,7 @@ test('the owner pauses an experiment, and it says who paused it and when', async
 
   expect(await engineer.call('POST', `${address}/pause`)).toMatchObject({
     status: 200,
-    body: { state: 'paused', pause: { by: 'Engineer' } },
+    body: { state: 'paused', pause: { by: 'Engineer', reason: 'paused by hand' } },
   });
   const { state, pause } = await readExperiment(secondEngineer, address);
   expect(state).toBe('paused');
@@ -59,21 +60,22 @@ test('the owner pauses an experiment, and it says who paused it and when', async
 async function readEvents(address: string) {
   const { status, body } = await secondEngineer.call('GET', `${address}/run-events`);
   expect(status).toBe(200);
-  return runEventsSchema.parse(body).map(({ type, by, detail }) => ({ type, by, detail }));
+  return runEventsSchema.parse(body);
 }
 
 test('an admin resumes it, and each change is a run event', async () => {
   const address = await startExperiment();
-  expect(await readEvents(address)).toEqual([]);
+  expect(await readEvents(address)).toMatchObject([{ type: 'started', by: 'Engineer' }]);
   await engineer.call('POST', `${address}/pause`);
 
   expect(await admin.call('POST', `${address}/resume`)).toMatchObject({
     status: 200,
     body: { state: 'running', pause: null },
   });
-  expect(await readEvents(address)).toEqual([
-    { type: 'paused', by: 'Engineer', detail: null },
-    { type: 'resumed', by: 'Mara', detail: null },
+  expect(await readEvents(address)).toMatchObject([
+    { type: 'started' },
+    { type: 'paused', by: 'Engineer', reason: 'paused by hand' },
+    { type: 'resumed', by: 'Mara', proxyLinkAwayMs: null },
   ]);
 });
 
@@ -90,11 +92,7 @@ test('a cancelled experiment has no trial left to run, and no trial of it has a 
       lock: { trials: { finished: 0, running: 0, waiting: 0, notScored: 0, cancelled: 2 } },
     },
   });
-  expect((await readEvents(address)).at(-1)).toEqual({
-    type: 'cancelled',
-    by: 'Engineer',
-    detail: null,
-  });
+  expect((await readEvents(address)).at(-1)).toMatchObject({ type: 'cancelled', by: 'Engineer' });
   const trials = experimentTrialsSchema.parse(
     (await engineer.call('GET', `${address}/trials`)).body,
   );
@@ -120,16 +118,17 @@ test('concurrent trials start at the default and change while it runs or is paus
   expect(await change(8)).toMatchObject({ status: 200, body: { concurrentTrials: 8 } });
   // The same again is no change.
   await change(8);
-  expect(await readEvents(address)).toEqual([
-    { type: 'concurrent_trials_changed', by: 'Engineer', detail: 'From 4 to 2' },
-    { type: 'paused', by: 'Engineer', detail: null },
-    { type: 'concurrent_trials_changed', by: 'Engineer', detail: 'From 2 to 8' },
+  expect(await readEvents(address)).toMatchObject([
+    { type: 'started' },
+    { type: 'concurrent_trials_changed', by: 'Engineer', from: 4, to: 2 },
+    { type: 'paused' },
+    { type: 'concurrent_trials_changed', by: 'Engineer', from: 2, to: 8 },
   ]);
 
   for (const wrong of [0, -1, 1.5, '3', null, undefined]) {
     expect(await change(wrong), String(wrong)).toMatchObject({
       status: 400,
-      body: { message: ['concurrentTrials: Use a whole number of 1 or more'] },
+      body: { message: ['concurrentTrials: Concurrent trials is a whole number of 1 or more'] },
     });
   }
   expect(await change(9)).toMatchObject({

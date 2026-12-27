@@ -22,7 +22,6 @@ import {
   type ExperimentSummary,
   type ExperimentTrial,
   type NewExperiment,
-  type RunEvent,
   type Start,
 } from './experiment.schema.js';
 import { checkConfigChanges } from './check-config-changes.js';
@@ -31,6 +30,8 @@ import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import type { RunEvent } from './run-event.schema.js';
+import { pauseReasons, readRunEvents } from './run-events.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
@@ -86,6 +87,7 @@ export class Experiments {
             plannedComparisons: true,
             seed: true,
             concurrentTrials: true,
+            pauseReason: true,
             runs: {
               select: { number: true, configVersionId: true },
               orderBy: { number: 'asc' },
@@ -99,7 +101,8 @@ export class Experiments {
           },
         });
         if (!experiment) throw noSuchExperiment();
-        const { lockedAt, plannedComparisons, seed, runs, runEvents, ...rest } = experiment;
+        const { lockedAt, plannedComparisons, seed, runs, runEvents, pauseReason, ...rest } =
+          experiment;
         const plan = planSchema.parse(experiment.plan);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
@@ -113,8 +116,12 @@ export class Experiments {
               };
         const [lastPause] = runEvents;
         const pause =
-          lastPause && rest.state === 'paused'
-            ? { at: lastPause.at.toISOString(), by: lastPause.by?.name ?? null }
+          lastPause && pauseReason
+            ? {
+                at: lastPause.at.toISOString(),
+                by: lastPause.by?.name ?? null,
+                reason: pauseReasons[pauseReason],
+              }
             : null;
         return { ...rest, plan, review: await this.review(transaction, plan), lock, pause };
       },
@@ -129,16 +136,7 @@ export class Experiments {
 
   async readRunEvents(projectId: string, id: string): Promise<RunEvent[]> {
     await this.checkExists(projectId, id);
-    const events = await this.database.runEvent.findMany({
-      where: { experimentId: id },
-      select: { id: true, at: true, type: true, detail: true, by: { select: { name: true } } },
-      orderBy: [{ at: 'asc' }, { id: 'asc' }],
-    });
-    return events.map(({ at, by, ...event }) => ({
-      ...event,
-      at: at.toISOString(),
-      by: by?.name ?? null,
-    }));
+    return readRunEvents(this.database, id);
   }
 
   private async checkExists(projectId: string, id: string): Promise<void> {

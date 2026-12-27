@@ -107,6 +107,7 @@ The scripts here fit any harness:
 | `overspend` | Reports 1,000,000 output tokens, past the largest token budget, then answers correctly |
 | `rate-limit` | Is rate limited for 5 seconds, then answers correctly. The session must be named |
 | `long-rate-limit` | The same for 20 seconds, to outlast a short time limit |
+| `second-model-rate-limit` | The same for `qwen4-max` only. Any other model answers correctly at once |
 | `priced` | Calls a tool that does not exist, then answers correctly. Reports a cost of 0.1 USD and then 0.2 USD |
 | `price-missing` | The same, but reports no cost for the answer |
 | `unreachable` | Is down |

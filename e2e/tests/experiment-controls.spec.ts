@@ -117,5 +117,6 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
     /Resumed/,
     /Paused/,
     /Concurrent trials changed/,
+    /Started/,
   ]);
 });
