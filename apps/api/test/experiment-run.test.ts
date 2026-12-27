@@ -700,6 +700,8 @@ test('a cancelled experiment ends the containers of its trials, and keeps the re
   );
   expect(await readExperiment(platform.admin, address)).toMatchObject({ state: 'cancelled' });
 
+  const finished = await platform.admin.call('GET', address + '/trials?counts-as=scored');
+  expect(finished.body).toMatchObject([{ result: 'passed' }, { result: 'passed' }]);
   // The places are free again.
   expect(await platform.runTrial('Order total')).toMatchObject({ result: 'passed' });
 });
@@ -925,6 +927,13 @@ test('the estimate uses plan prices, but the spending cap counts reported cost f
   await platform.admin.call('PUT', budgetPath, { amountUsd: used.spentUsd + 0.81 });
   expect((await raise(1.02)).status).toBe(409);
   expect(await raise(1)).toMatchObject({ status: 200, body: { state: 'running', pause: null } });
+  const changed = await readExperiment(platform.admin, address);
+  expect(changed.review.overrides).toContainEqual(
+    expect.objectContaining({ setting: 'spendingCap', value: '$1.00' }),
+  );
+  expect((await platform.admin.call('GET', address + '/repeat-preview')).body).toMatchObject({
+    plan: { execution: { spendingCap: { unit: 'usd', amount: 1 } } },
+  });
   await platform.admin.call('PUT', budgetPath, { amountUsd: null });
   expect((await follow(address)).at(-1)).toMatchObject({
     state: 'completed',

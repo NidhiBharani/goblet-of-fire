@@ -36,14 +36,11 @@ const overlaps = computed(() => {
   });
 });
 const changedMark = computed(
-  () =>
-    props.projectDefaults &&
-    plan.value.analysis.rubricPassMark !== props.projectDefaults.rubricPassMark,
+  () => plan.value.analysis.rubricPassMark !== (props.projectDefaults?.rubricPassMark ?? null),
 );
 const changedJudge = computed(
   () =>
-    props.projectDefaults &&
-    plan.value.analysis.judgeModelEntryId !== props.projectDefaults.judgeModelEntryId,
+    plan.value.analysis.judgeModelEntryId !== (props.projectDefaults?.judgeModelEntryId ?? null),
 );
 const defaultMark = computed(() => {
   const mark = props.projectDefaults?.rubricPassMark;
@@ -54,8 +51,7 @@ const defaultJudge = computed(() => {
   return judges.value?.find((j) => j.modelEntryId === id)?.name ?? 'platform default';
 });
 function reset(key: 'rubricPassMark' | 'judgeModelEntryId') {
-  if (props.projectDefaults)
-    plan.value.analysis = { ...plan.value.analysis, [key]: props.projectDefaults[key] };
+  plan.value.analysis = { ...plan.value.analysis, [key]: props.projectDefaults?.[key] ?? null };
 }
 const passMark = computed({
   get: () => plan.value.analysis.rubricPassMark ?? '',
@@ -68,8 +64,11 @@ const passMark = computed({
   <FormRow label="Rubric pass mark (%)"
     ><template #hint
       ><p class="muted">
-        Empty keeps each task’s own<template v-if="changedMark"
-          >. Changed. Default: {{ defaultMark }}
+        Empty keeps each task’s own.
+        <span v-if="!changedMark">{{
+          projectDefaults ? 'Project' : 'Platform default'
+        }}</span><template v-if="changedMark"
+          >This experiment. Default: {{ defaultMark }}
           <button
             class="link"
             type="button"
@@ -92,17 +91,20 @@ const passMark = computed({
         :aria-labelledby="labelledBy" /></template
   ></FormRow>
   <FormRow label="Judge"
-    ><template v-if="changedJudge" #hint
+    ><template #hint
       ><p class="muted">
-        Changed. Default: {{ defaultJudge }}
-        <button
-          class="link"
-          type="button"
-          aria-label="Reset judge"
-          @click="reset('judgeModelEntryId')"
+        <span v-if="!changedJudge">{{ projectDefaults ? 'Project' : 'Platform default' }}</span>
+        <template v-else
+          >This experiment. Default: {{ defaultJudge }}
+          <button
+            class="link"
+            type="button"
+            aria-label="Reset judge"
+            @click="reset('judgeModelEntryId')"
+          >
+            Reset
+          </button></template
         >
-          Reset
-        </button>
       </p></template
     ><template #default="{ labelledBy }"
       ><select
