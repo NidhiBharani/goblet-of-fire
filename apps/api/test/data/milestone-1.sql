@@ -13,3 +13,12 @@ INSERT INTO public."Task" (id, "projectId", name, "createdById", "createdAt") VA
 INSERT INTO public."Task" (id, "projectId", name, "createdById", "createdAt") VALUES ('01a2b457-dc4c-7587-85ed-b00351d8cd63', '01a2b457-dc42-71a3-928a-6a6ab528a39a', 'Order total', '01a2b457-dbed-70ef-a79e-3ff90bc78c11', '2026-12-26 21:53:06.636+00');
 INSERT INTO public."TaskVersion" (id, "taskId", number, note, question, "startingFiles", checks, "networkPolicy", "allowedDomains", "contentHash", "createdAt") VALUES ('01a2b457-dc31-77af-8511-c37b040c9882', '01a2b457-dc2f-726e-bb31-f0986356b1e5', 1, 'Made by setup', 'orders.csv lists the orders of one day. Reply with the total of its amount column.', '[{"path": "orders.csv", "content": "order,amount\n2201,12\n2202,9\n2203,21\n"}]', '[{"name": "Total stated", "type": "final_answer_matches", "pattern": "\\b42\\b"}]', 'no_internet', '{}', '9e526c6077441f9a6c1e26ced16b9357f488613a25316c79b0e1c66b2facf579', '2026-12-26 21:53:06.607+00');
 INSERT INTO public."TaskVersion" (id, "taskId", number, note, question, "startingFiles", checks, "networkPolicy", "allowedDomains", "contentHash", "createdAt") VALUES ('01a2b457-dc4c-7587-85ed-b73c5111f0e2', '01a2b457-dc4c-7587-85ed-b00351d8cd63', 1, 'Made by setup', 'orders.csv lists the orders of one day. Reply with the total of its amount column.', '[{"path": "orders.csv", "content": "order,amount\n2201,12\n2202,9\n2203,21\n"}]', '[{"name": "Total stated", "type": "final_answer_matches", "pattern": "\\b42\\b"}]', 'no_internet', '{}', '9e526c6077441f9a6c1e26ced16b9357f488613a25316c79b0e1c66b2facf579', '2026-12-26 21:53:06.636+00');
+
+-- A result with check evidence that must remain readable after upgrading.
+INSERT INTO "Trial" (id,"projectId","configVersionId","taskVersionId",index,state,"createdById")
+SELECT '00000000-0000-4000-8000-000000000074',c."projectId",v.id,'01a2b457-dc31-77af-8511-c37b040c9882',1,'graded',c."createdById"
+FROM "Config" c JOIN "ConfigVersion" v ON v."configId"=c.id WHERE c."projectId"='01a2b457-dc1c-74cb-a737-8173c0698069';
+INSERT INTO "Attempt" (id,"trialId",number,state,ending)
+VALUES (gen_random_uuid(),'00000000-0000-4000-8000-000000000074',1,'graded','passed');
+INSERT INTO "CheckResult" VALUES ('00000000-0000-4000-8000-000000000074',1,
+'{"name":"Total stated","looked_at":"The final answer","expected":"42","found":"42","outcome":"passed","message":"Matches."}');

@@ -110,7 +110,7 @@ export async function createMissingTasks(
   const names = new Set(stored.map(({ name }) => name));
   const { id: agentId } = await database.agent.upsert({
     where: { projectId_name: { projectId, name } },
-    create: { projectId, name, createdById: adminId },
+    create: { projectId, name, createdById: adminId, ownerId: adminId },
     update: {},
   });
   for (const task of tasks.filter(({ name }) => !names.has(name))) {

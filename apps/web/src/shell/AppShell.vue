@@ -13,7 +13,13 @@ const route = useRoute();
 const router = useRouter();
 const signOutFailed = ref<string>();
 
-const roles = { admin: 'Admin', engineer: 'Engineer' };
+const roles = {
+  admin: 'Admin',
+  engineer: 'Engineer',
+  author: 'Author',
+  reviewer: 'Reviewer',
+  decision_maker: 'Decision maker',
+};
 const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
 
 /** A screen the person may not open is not offered. */

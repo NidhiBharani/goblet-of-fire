@@ -1,3 +1,4 @@
+import { taskTerms } from '../tasks/task-limits.js';
 import { trialVersions } from '../capabilities/check-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
@@ -52,6 +53,11 @@ export async function lockPlan(
   });
   const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
 
+  const versions = await transaction.taskVersion.findMany({
+    where: { id: { in: tasks.map((t) => t.taskVersionId) } },
+    select: { id: true, limits: true },
+  });
+  const byVersion = new Map(versions.map((v) => [v.id, v.limits]));
   const profileFor = await trialProfiles(
     transaction,
     projectId,
@@ -83,7 +89,17 @@ export async function lockPlan(
       ...snapshots.get(configVersionId),
       profileVersionId: profileFor(configVersionId, taskVersionId),
     };
-    return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
+    return [
+      {
+        projectId,
+        runId,
+        place,
+        ...versions,
+        index,
+        terms: taskTerms(terms, byVersion.get(taskVersionId)),
+        createdById: startedById,
+      },
+    ];
   });
   await transaction.trial.createMany({ data: trials });
   const request = designOf(plan, seed);

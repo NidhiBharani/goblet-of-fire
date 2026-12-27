@@ -28,6 +28,16 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   const agents = findAll(agentIds, storedAgents, 'an agent');
   refuseTwice(agents, ({ name }) => name);
   const planned = findAll(taskVersionIds, storedTasks, 'a task version').map(({ task }) => task);
+  const set =
+    plan.taskSetVersionId &&
+    (await database.taskSetVersion.findFirst({
+      where: { id: plan.taskSetVersionId, set: { projectId } },
+    }));
+  if (
+    (plan.taskSetVersionId && !set) ||
+    taskVersionIds.some((id) => !set || !set.taskVersionIds.includes(id))
+  )
+    throw new BadRequestException('Choose tasks from the named task set version.');
   // By the task, so that two versions of one task are refused too.
   refuseTwice(planned, ({ name }) => name);
   for (const { name, agent } of planned) {

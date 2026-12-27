@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
+import type { TestRun, UnitTests, OutputFile } from '@goblet/contracts';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   parseTrialOutput,
@@ -277,6 +280,88 @@ export class TrialContainers {
       ),
     );
     return [...new Set(lists.flat().flatMap(({ Labels }) => Labels?.[ATTEMPT_LABEL] ?? []))];
+  }
+
+  /** A fresh, offline container for each suite. No trial network or agent volume is reused. */
+  async tests(check: UnitTests, files: OutputFile[], limits: AttemptLimits): Promise<TestRun> {
+    const id = randomUUID();
+    const name = this.nameOf(id);
+    const failed = (output: string): TestRun => ({
+      name: check.name,
+      exit_code: null,
+      passed: 0,
+      failed: 0,
+      output,
+    });
+    const { memoryBytes, diskBytes, processors, timeLimitSeconds } = limits;
+    try {
+      await this.expect('POST', '/containers/create?name=' + name, {
+        Image: 'test-runner:' + this.settings.runnerImageTag,
+        Labels: { [PLATFORM_LABEL]: this.settings.platformName, 'goblet.suite': id },
+        HostConfig: {
+          NetworkMode: 'none',
+          ReadonlyRootfs: true,
+          Memory: memoryBytes,
+          MemorySwap: memoryBytes,
+          NanoCpus: Math.round(processors * 1e9),
+          PidsLimit: this.settings.processes,
+          IpcMode: 'none',
+          CapDrop: ['ALL'],
+          SecurityOpt: ['no-new-privileges'],
+          Tmpfs: { '/workspace': 'size=' + String(diskBytes) + ',mode=1777' },
+          LogConfig: { Type: 'json-file', Config: { 'max-size': '1m', 'max-file': '1' } },
+        },
+        Env: ['TMPDIR=/workspace', 'HOME=/workspace'],
+      });
+      const input = JSON.stringify({
+        files: [...files, ...check.test_files],
+        command: check.command,
+      });
+      await this.expect(
+        'PUT',
+        '/containers/' + name + '/archive?path=/input',
+        await packFile('check.json', input),
+      );
+      await this.expect('POST', '/containers/' + name + '/start');
+      const deadline = Date.now() + timeLimitSeconds * 1000;
+      for (;;) {
+        const state = await this.find(id);
+        if (!state || state.outOfMemory) return failed('Test container could not run.');
+        if (!state.running) {
+          let output = '';
+          for await (const line of this.readLines(id))
+            output = (output + line + '\n').slice(-64000);
+          const count = (kind: string) =>
+            Number(new RegExp('(\\d+) ' + kind).exec(output)?.[1] ?? 0);
+          return {
+            name: check.name,
+            exit_code: [0, 1].includes(state.exitCode) ? state.exitCode : null,
+            output,
+            passed: count('passed'),
+            failed: count('failed'),
+          };
+        }
+        if (Date.now() >= deadline) return failed('Test command exceeded the time limit.');
+        await setTimeout(200);
+      }
+    } catch {
+      return failed('Test command could not start.');
+    } finally {
+      await this.remove(id);
+    }
+  }
+
+  async removeSuites() {
+    const filters = encodeURIComponent(
+      JSON.stringify({
+        label: [PLATFORM_LABEL + '=' + this.settings.platformName, 'goblet.suite'],
+      }),
+    );
+    const response = await this.expect('GET', '/containers/json?all=1&filters=' + filters);
+    for (const { Labels } of labelled.parse(await response.json())) {
+      const id = Labels?.['goblet.suite'];
+      if (id && z.uuid().safeParse(id).success) await this.remove(id);
+    }
   }
 
   private nameOf(attemptId: string): string {

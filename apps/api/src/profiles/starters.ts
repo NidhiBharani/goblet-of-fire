@@ -31,7 +31,7 @@ export async function addStarters(
     });
     await database.agent.upsert({
       where: { projectId_name: { projectId, name: agent } },
-      create: { projectId, name: agent, createdById, profileId: profile.id },
+      create: { projectId, name: agent, createdById, ownerId: createdById, profileId: profile.id },
       update: { profileId: profile.id },
     });
   }

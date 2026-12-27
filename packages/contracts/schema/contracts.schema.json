@@ -672,6 +672,18 @@
         },
         {
           "$ref": "#/$defs/FinalAnswerMatches"
+        },
+        {
+          "$ref": "#/$defs/FileAbsent"
+        },
+        {
+          "$ref": "#/$defs/FileJsonEquals"
+        },
+        {
+          "$ref": "#/$defs/OnlyChanged"
+        },
+        {
+          "$ref": "#/$defs/UnitTests"
         }
       ]
     },
@@ -692,6 +704,15 @@
         },
         "path": {
           "$ref": "#/$defs/WorkspacePath"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -715,6 +736,15 @@
         },
         "expected": {
           "type": "string"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -739,6 +769,15 @@
         "expected": {
           "type": "string",
           "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -759,6 +798,15 @@
         },
         "expected": {
           "type": "string"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -780,6 +828,15 @@
         "expected": {
           "type": "string",
           "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -802,6 +859,15 @@
           "description": "A regular expression.",
           "type": "string",
           "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -828,6 +894,26 @@
           "items": {
             "$ref": "#/$defs/OutputFile"
           }
+        },
+        "starting_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "default": []
+        },
+        "test_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestRun"
+          },
+          "default": []
+        },
+        "scoring": {
+          "$ref": "#/$defs/Scoring",
+          "default": {
+            "rule": "all_must_pass"
+          }
         }
       }
     },
@@ -849,10 +935,9 @@
       "description": "The grading service's answer to a grade request.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["passed", "checks"],
+      "required": ["passed", "checks", "score", "pass_mark", "parts", "scoring", "test_runs"],
       "properties": {
         "passed": {
-          "description": "Whether the task's scoring rule was met: every check passed.",
           "type": "boolean"
         },
         "checks": {
@@ -861,6 +946,27 @@
           "minItems": 1,
           "items": {
             "$ref": "#/$defs/CheckResult"
+          }
+        },
+        "score": {
+          "type": "number"
+        },
+        "pass_mark": {
+          "type": "number"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScorePart"
+          }
+        },
+        "scoring": {
+          "$ref": "#/$defs/Scoring"
+        },
+        "test_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestRun"
           }
         }
       }
@@ -2730,6 +2836,223 @@
         },
         "fix": {
           "type": "string"
+        }
+      }
+    },
+    "FileAbsent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_absent"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FileJsonEquals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path", "pointer", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_json_equals"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "pointer": {
+          "type": "string",
+          "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+        },
+        "expected": {
+          "tsType": "unknown"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "OnlyChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "paths"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "only_changed"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspacePath"
+          }
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "UnitTests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "test_files", "command"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "unit_tests"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "minItems": 1
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "TestRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "exit_code", "output", "passed", "failed"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exit_code": {
+          "type": ["integer", "null"]
+        },
+        "output": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "AllMustPass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "all_must_pass"
+        }
+      }
+    },
+    "Weighted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "passMark", "rubricWeight"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "weighted"
+        },
+        "passMark": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "rubricWeight": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "Scoring": {
+      "type": "object",
+      "required": ["rule"],
+      "discriminator": {
+        "propertyName": "rule"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AllMustPass"
+        },
+        {
+          "$ref": "#/$defs/Weighted"
+        }
+      ]
+    },
+    "ScorePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "weight", "required", "earned"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "earned": {
+          "type": "number"
         }
       }
     }

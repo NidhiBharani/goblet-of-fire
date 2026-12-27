@@ -34,3 +34,12 @@ WORKDIR /workspace
 USER agent
 # -P: Python never imports from the workspace.
 ENTRYPOINT ["/app/.venv/bin/python", "-P", "-m", "runner"]
+
+# Offline checks run in a separate image with no adapter or gateway credentials.
+FROM python AS test-runner
+RUN pip install --no-cache-dir pytest==9.2.0 && mkdir /input /workspace
+COPY run_checks.py /run_checks.py
+VOLUME ["/input"]
+WORKDIR /workspace
+USER nobody
+ENTRYPOINT ["python", "-I", "/run_checks.py"]

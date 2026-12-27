@@ -94,6 +94,7 @@ export class WholePlatform {
       ADMIN_EMAIL: adminEmail,
       PUBLIC_URL: 'http://localhost:8080',
       WEB_PORT: '0',
+      INBOX_PORT: '0',
       CANNED_MODEL: '1',
       TEST_TASKS: '1',
       TEST_ACCOUNTS_PASSWORD: this.testAccountsPassword,
