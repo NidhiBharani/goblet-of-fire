@@ -88,7 +88,7 @@ def _figures(trials: Sequence[ComparedTrial], times: NDArray[np.int64]) -> NDArr
     each = [
         (1, trial.result == "passed", trial.cost_usd or 0, trial.tokens or 0) for trial in trials
     ]
-    count, passed, cost, tokens = (times.astype(np.float64) @ np.array(each)).T
+    count, passed, cost, tokens = (times @ np.array(each, dtype=np.float64)).T
     durations = np.array([trial.duration_ms for trial in trials])
     shortest_first = np.argsort(durations)
     up_to = np.cumsum(times[:, shortest_first], axis=1)
