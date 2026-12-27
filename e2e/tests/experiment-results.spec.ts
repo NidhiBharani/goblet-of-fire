@@ -145,6 +145,9 @@ test('an engineer opens the verdict of a completed experiment, and leaves out th
     await expect(page.getByText('Results are shown once every trial has ended.')).toBeVisible();
     await expect(region(page, 'Verdict')).toBeHidden();
     await expect(page.getByText(/pass rate/i)).toBeHidden();
+    await page.getByRole('link', { name: 'Failures', exact: true }).click();
+    await expect(page.getByText('Failures unavailable')).toBeVisible();
+    await page.getByRole('link', { name: 'Results', exact: true }).click();
   } finally {
     compose('unpause', 'orchestrator');
   }
@@ -439,6 +442,34 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   });
   await page.goto(address + '/results');
   await waitForVerdict(page);
+  const tab = (name: string) =>
+    page.getByRole('navigation', { name: 'Experiment' }).getByRole('link', { name, exact: true });
+  await tab('Failures').click();
+  await filter(page).getByRole('button', { name: 'Left out' }).click();
+  const pending = region(page, 'Needs classification');
+  await expect(pending.getByRole('article')).toHaveCount(1);
+  await pending.getByRole('button', { name: 'Classify' }).click();
+  await pending.getByRole('combobox').selectOption('loop');
+  await pending.getByRole('button', { name: 'Save category' }).click();
+  await expect(pending).toContainText('No trials need classification');
+  const loop = region(page, 'Failures by category').getByRole('row').filter({ hasText: 'Loop' });
+  await expect(loop).toContainText('(-1)');
+  await loop.getByRole('link', { name: '1', exact: true }).click();
+  await expect(page).toHaveURL(/category=loop/);
+  await expect(filter(page).getByRole('button', { name: 'Left out' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const list = region(page, 'Trials');
+  await expect(list.getByRole('row')).toHaveCount(2);
+  await list.getByRole('link', { name: 'Trial 1' }).click();
+  const category = region(page, 'Failure category');
+  await expect(category).toContainText('Loop');
+  await category.getByRole('button', { name: 'Classify' }).click();
+  await category.getByRole('combobox').selectOption('unknown');
+  await category.getByRole('button', { name: 'Save category' }).click();
+  await expect(category).toContainText('Unknown');
+  await page.goto(address + '/results');
   await region(page, 'Main tasks').getByRole('button', { name }).click();
   await page
     .getByRole('table', { name: 'Trials of ' + name })

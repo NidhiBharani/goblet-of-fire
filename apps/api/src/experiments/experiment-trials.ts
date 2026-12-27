@@ -1,5 +1,5 @@
 import { effectiveResult, countsAs, resultFields } from '../trials/effective-result.js';
-import { categorySchema, type TrialFilters } from '../trials/failures.schema.js';
+import { categorySchema, labelSchema, type TrialFilters } from '../trials/failures.schema.js';
 import { backfill } from '../trials/classify.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import { readChecks } from '../tasks/task-content.js';
@@ -134,10 +134,9 @@ export async function readRunOrder(
       ...resultFields(official?.number ?? 1),
       labels: {
         orderBy: [{ at: 'desc' }, { id: 'desc' }],
-        select: { source: true, category: true },
       },
       taskVersion: { select: { task: true } },
-      configVersion: { select: { configId: true } },
+      configVersion: { select: { configId: true, config: { select: { name: true } } } },
       attempts: { take: 1, orderBy: { number: 'desc' }, select: { ending: true } },
     },
   });
@@ -184,7 +183,19 @@ export async function readRunOrder(
       ? categorySchema.parse(label?.category ?? 'unknown')
       : null;
     if (q.category && q.category !== category) continue;
-    selected.push({ ...t, agentId, taskId, main: isMain, result, countsAs: count, category });
+    const advice = row.labels.find((l) => l.source === 'suggestion');
+    selected.push({
+      ...t,
+      taskName: row.taskVersion.task.name,
+      configName: row.configVersion.config.name,
+      suggestion: advice ? labelSchema.parse({ ...advice, at: advice.at.toISOString() }) : null,
+      agentId,
+      taskId,
+      main: isMain,
+      result,
+      countsAs: count,
+      category,
+    });
   }
   return selected;
 }
