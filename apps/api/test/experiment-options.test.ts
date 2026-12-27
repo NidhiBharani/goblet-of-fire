@@ -291,7 +291,7 @@ test('an ordinary draft uses the dated model entry prices and keeps explicit pri
       })
       .parse((await admin.call('GET', model)).body).currentVersion;
   const original = await version();
-  const set = async (content: unknown) =>
+  const set = async (content: unknown) => {
     expect(
       (
         await admin.call('POST', model + '/versions', {
@@ -301,6 +301,7 @@ test('an ordinary draft uses the dated model entry prices and keeps explicit pri
         })
       ).status,
     ).toBe(201);
+  };
   try {
     await set({
       ...original.content,

@@ -279,7 +279,9 @@ describe('with a completed experiment', () => {
       ['statistical-calibration', 'worked_out'],
     ] as const) {
       await vi.waitFor(
-        async () => expect(await read(`${completed}/${path}`)).toMatchObject({ state }),
+        async () => {
+          expect(await read(`${completed}/${path}`)).toMatchObject({ state });
+        },
         { timeout: 90000, interval: 500 },
       );
     }

@@ -288,7 +288,9 @@ function missingConfigs(presets: Preset[], parts: PresetParts): string[] {
     if (configVersions.some((one) => findOther(preset, one, configVersions, parts))) return [];
     const partName = configPartNames[pair.part].toLowerCase();
     const make = `ake a config that differs from another only in the ${partName}.`;
-    return !pair.hasTwo || pair.hasTwo(parts) ? `M${make}` : `${pair.getSecond}, then m${make}`;
+    return !pair.hasTwo || !pair.getSecond || pair.hasTwo(parts)
+      ? `M${make}`
+      : `${pair.getSecond}, then m${make}`;
   });
   if (missing.length > 0) return missing;
   // Each has its two configs, but not around the same one.
