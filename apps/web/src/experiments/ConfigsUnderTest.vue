@@ -40,6 +40,10 @@ const columns = computed(() => {
       {
         label,
         name: `${version.name}, version ${String(version.number)}`,
+        models: props.parts.modelEntries.filter(
+          (entry) =>
+            entry.state === 'approved' || entry.id === (change?.modelEntryId ?? modelEntryId),
+        ),
         isBaseline: configVersionId === baselineId,
         isChanged: change !== undefined,
         comparison: props.comparisons.find((one) => one.configVersionId === configVersionId),
@@ -103,14 +107,21 @@ function valueOf({ target }: Event): string {
         </tr>
         <tr>
           <th scope="row">Model</th>
-          <td v-for="{ now, label } in columns" :key="now.configVersionId">
+          <td v-for="{ now, label, models } in columns" :key="now.configVersionId">
             <select
               :aria-label="`Model, ${label}`"
               :value="now.modelEntryId"
               @change="change(now, { modelEntryId: valueOf($event) })"
             >
-              <option v-for="entry in parts.modelEntries" :key="entry.id" :value="entry.id">
-                {{ entry.name }}
+              <option
+                v-for="entry in models"
+                :key="entry.id"
+                :value="entry.id"
+                :disabled="entry.state !== 'approved'"
+              >
+                {{
+                  entry.state === 'approved' ? entry.name : entry.name + ' (' + entry.state + ')'
+                }}
               </option>
             </select>
           </td>

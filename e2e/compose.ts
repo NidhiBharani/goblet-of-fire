@@ -21,9 +21,9 @@ export function query(sql: string): string[] {
   return linesOf(execFileSync('docker', args, { cwd: root(), input: sql, encoding: 'utf8' }));
 }
 
-/** The address of the one published port. */
-export function publishedAddress(): string {
-  const args = ['compose', 'port', 'web', '8080'];
+/** The address Docker assigned to a published port. */
+export function publishedAddress(service = 'web', port = '8080'): string {
+  const args = ['compose', 'port', service, port];
   const address = execFileSync('docker', args, { cwd: root(), encoding: 'utf8' }).trim();
   return `http://127.0.0.1:${address.slice(address.lastIndexOf(':') + 1)}`;
 }

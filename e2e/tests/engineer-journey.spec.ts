@@ -61,6 +61,15 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   await expect(page.getByRole('status')).toHaveText('Running', { timeout: 20_000 });
   await expect(page.getByRole('status')).toHaveText('Graded', { timeout: 30_000 });
   await readPassedOrderTotal(page);
+  await page.getByRole('button', { name: 'Share' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('option').filter({ hasText: 'author@test.example' })).toHaveCount(
+    1,
+  );
+  await expect(dialog.getByRole('option').filter({ hasText: 'reviewer@test.example' })).toHaveCount(
+    0,
+  );
+  await page.keyboard.press('Escape');
 
   await expect(navigation.getByRole('link', { name: 'Setup' })).toBeHidden();
   await page.goto('/setup');

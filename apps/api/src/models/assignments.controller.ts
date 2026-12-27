@@ -45,6 +45,34 @@ export class AssignmentsController {
     };
   }
 
+  @Get('families-under-test')
+  @Needs('model.view')
+  async familiesUnderTest(@CurrentCaller() caller: Caller) {
+    const scope = caller.admin ? {} : { projectId: { in: caller.roles.map((r) => r.projectId) } };
+    const models = await this.database.modelEntry.findMany({
+      where: {
+        configVersions: {
+          some: {
+            runs: {
+              some: {
+                ...scope,
+                experiment: { state: { in: ['running', 'paused'] } },
+              },
+            },
+          },
+        },
+      },
+      select: { currentVersion: { select: { family: true } } },
+    });
+    return [
+      ...new Set(
+        models.flatMap(({ currentVersion }) =>
+          currentVersion?.family ? [currentVersion.family] : [],
+        ),
+      ),
+    ].sort();
+  }
+
   @Put(':job')
   @Needs('model.assign')
   async assign(
