@@ -110,6 +110,23 @@ test('an admin gives a custom role and follows changes in the activity log', asy
 test('Setup leads from a recorded verdict to a failed trial without a proxy key', async ({
   page,
 }) => {
+  await page.route('**/api/projects/*/experiments', async (route) => {
+    const response = await route.fetch();
+    const entries: unknown = await response.json();
+    if (!Array.isArray(entries)) throw new Error('Missing experiment list');
+    const rows: unknown[] = entries;
+    const recorded = rows.find(
+      (entry) => entry && typeof entry === 'object' && 'demo' in entry && entry.demo,
+    );
+    if (!recorded || typeof recorded !== 'object') return route.fulfill({ response });
+    const newer = {
+      ...recorded,
+      id: '00000000-0000-4000-8000-000000000001',
+      demo: false,
+      name: 'Newer experiment',
+    };
+    await route.fulfill({ response, json: [newer, ...rows] });
+  });
   await signIn(page, 'admin');
   const checklist = page.getByRole('region', { name: 'Setup checklist' });
   await expect(checklist.getByRole('rowheader')).toHaveCount(6);
