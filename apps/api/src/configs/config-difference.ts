@@ -54,7 +54,13 @@ function value(config: Compared, part: ConfigPart) {
   return config.settings[part];
 }
 
-export function compareConfigs(one: Compared, other: Compared) {
+export interface ForcedSetting {
+  setting: string;
+  reason: string;
+}
+
+/** A setting is forced if one side cannot use the other side's value. */
+export function compareConfigs(one: Compared, other: Compared, forced: ForcedSetting[] = []) {
   const parts = differencesBetween(one, other);
   const finding = findingFor(parts);
   const differences = parts.map((part) => ({
@@ -62,7 +68,7 @@ export function compareConfigs(one: Compared, other: Compared) {
     name: configPartNames[part],
     from: value(one, part),
     to: value(other, part),
-    forced: null,
+    forced: forced.find((item) => item.setting === part)?.reason ?? null,
   }));
   return {
     differences,

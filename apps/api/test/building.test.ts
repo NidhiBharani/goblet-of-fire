@@ -523,6 +523,16 @@ async function withMemory(check: (visitor: Visitor) => Promise<void>) {
         },
       }),
     );
+    mkdirSync(join(root, 'second-build'));
+    writeFileSync(
+      join(root, 'second-build', 'capabilities.json'),
+      JSON.stringify({
+        kind: 'adapter',
+        name: build.name,
+        harness_versions: [build.version + '-second'],
+        settings: { memory_mode: { support: 'no', reason: 'No built-in memory.' } },
+      }),
+    );
     const started = await platform.startApi({ env: { HARNESSES_FOLDER: root } });
     try {
       const visitor = new Visitor(started.origin);
@@ -598,5 +608,46 @@ test('profile support lists missing parts and flags seed memory over the build l
         ]),
       });
     }
+  });
+});
+test('a build that forces memory off contributes a second difference with its reason', async () => {
+  await platform.setUp({ env: { TEST_TASKS: '1' } });
+  const other = config
+    .extend({ name: z.string() })
+    .array()
+    .parse(await read(sample + '/config-versions'))
+    .find((c) => c.name === 'Second build');
+  if (!other) throw new Error('No second build');
+  await withMemory(async (visitor) => {
+    const create = async (harnessBuildId: string) =>
+      config.parse(
+        await call(
+          'POST',
+          sample + '/configs',
+          { name: 'Build ' + harnessBuildId, ...(await parts()), harnessBuildId, reason },
+          visitor,
+        ),
+      );
+    const from = await create((await parts()).harnessBuildId);
+    const to = await create(other.harnessBuildId);
+    expect(
+      await call(
+        'GET',
+        sample + '/config-differences?from=' + from.versionId + '&to=' + to.versionId,
+        undefined,
+        visitor,
+      ),
+    ).toMatchObject({
+      finding: 'several differences',
+      differences: [
+        { part: 'harnessVersion', forced: null },
+        {
+          part: 'memoryMode',
+          from: 'on_from_seed',
+          to: 'off',
+          forced: expect.stringContaining('No built-in memory'),
+        },
+      ],
+    });
   });
 });

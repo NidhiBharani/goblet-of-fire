@@ -35,6 +35,27 @@ export class AdapterSettings {
       ?.settings;
   }
 
+  /** Refusals of the other config's requested memory on this build. */
+  forcedSettings(build: Build, settings: ConfigSettings) {
+    const memory = this.forBuild(build)?.['memory_mode'];
+    if (
+      settings.memoryMode === 'off' ||
+      (memory?.support === 'yes' && (!memory.values || memory.values.includes(settings.memoryMode)))
+    )
+      return [];
+    return [
+      {
+        setting: 'memoryMode',
+        reason:
+          build.name +
+          ' ' +
+          build.version +
+          ' — ' +
+          (memory?.reason ?? 'This build does not support the requested memory mode.'),
+      },
+    ];
+  }
+
   async profileSupport(database: Prisma.TransactionClient, text: string) {
     const builds = await database.harnessBuild.findMany({
       orderBy: [{ name: 'asc' }, { version: 'asc' }],
