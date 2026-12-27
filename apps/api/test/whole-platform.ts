@@ -32,7 +32,7 @@ export class WholePlatform {
   /** No other platform on this machine has this name, nor do its images. */
   readonly name = `gof-api-${randomBytes(4).toString('hex')}`;
   private env: Record<string, string> = {};
-  private orchestratorEnv: Record<string, string> = {};
+  private changedEnv: Record<string, string> = {};
   private readonly standInNetwork = pickStandInNetwork();
   private readonly password = randomBytes(16).toString('hex');
   private readonly testAccountsPassword = newPassword();
@@ -55,10 +55,15 @@ export class WholePlatform {
     return platform;
   }
 
+  private async newVisitor(cookie = ''): Promise<Visitor> {
+    const visitor = new Visitor(`http://${await this.address('api', 3000)}`);
+    visitor.cookie = cookie;
+    return visitor;
+  }
+
   private async signIn(): Promise<void> {
-    const origin = `http://${await this.address('api', 3000)}`;
-    this.admin = new Visitor(origin);
-    this.engineer = new Visitor(origin);
+    this.admin = await this.newVisitor();
+    this.engineer = await this.newVisitor();
     await usePasswordLink(
       this.admin,
       await this.compose('logs', '--no-log-prefix', 'migrate'),
@@ -87,14 +92,34 @@ export class WholePlatform {
       TEST_ACCOUNTS_PASSWORD: this.testAccountsPassword,
       STAND_IN_NETWORK: this.standInNetwork,
       ...this.env,
-      ...this.orchestratorEnv,
+      ...this.changedEnv,
     });
   }
 
-  /** Starts the orchestrator again with these settings in place of any earlier ones. */
-  async restartOrchestrator(env: Record<string, string>): Promise<void> {
-    this.orchestratorEnv = env;
-    await this.compose('up', '--detach', '--no-deps', '--force-recreate', 'orchestrator');
+  /** Starts the API and the orchestrator again with these settings in place of any earlier ones. */
+  async restart(env: Record<string, string>): Promise<void> {
+    await this.restartServices(env, 'api', 'orchestrator');
+  }
+
+  /** The same for the API alone, which gives a trial its terms. */
+  async restartApi(env: Record<string, string>): Promise<void> {
+    await this.restartServices(env, 'api');
+  }
+
+  private async restartServices(env: Record<string, string>, ...services: string[]) {
+    this.changedEnv = env;
+    const again = ['--no-deps', '--force-recreate', '--wait', '--wait-timeout', '60'];
+    await this.compose('up', ...again, ...services);
+    // Docker has picked another port. The sessions are still the same.
+    this.admin = await this.newVisitor(this.admin.cookie);
+    this.engineer = await this.newVisitor(this.engineer.cookie);
+  }
+
+  /** Makes a trial like one from before trials had terms, which no route can make any more. */
+  async removeTerms(trialId: string): Promise<void> {
+    const sql = `UPDATE "Trial" SET "terms" = NULL WHERE "id" = '${trialId}'`;
+    const psql = ['psql', '--username', 'goblet', '--set', 'ON_ERROR_STOP=1', '--command', sql];
+    await this.compose('exec', '-T', 'postgres', ...psql);
   }
 
   /** Where a published port of a service is. */

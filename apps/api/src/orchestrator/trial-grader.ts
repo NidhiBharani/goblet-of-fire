@@ -13,8 +13,8 @@ import type { Attempt, TaskVersion, TrialResult } from '../generated/prisma/clie
 import { SETTINGS, type Settings } from '../settings.js';
 import { readTaskParts } from '../tasks/task-content.js';
 import { TrialStates } from '../trials/trial-states.js';
+import type { TrialTerms } from '../trials/trial.schema.js';
 import { callInternal, PlatformFault } from './internal-call.js';
-import { ORCHESTRATOR_SETTINGS, type OrchestratorSettings } from './orchestrator-settings.js';
 
 /** The wait before the grading is first tried again. Each later one is twice as long, to a limit. */
 const FIRST_WAIT_MS = 5_000;
@@ -29,17 +29,21 @@ export class TrialGrader {
     @Inject(Database) private readonly database: Database,
     @Inject(TrialStates) private readonly states: TrialStates,
     @Inject(SETTINGS) private readonly settings: Settings,
-    @Inject(ORCHESTRATOR_SETTINGS) private readonly orchestrator: OrchestratorSettings,
   ) {}
 
   /**
    * Grades an attempt that `awaitsGrading`, and saves the check results, the ending and the state
-   * together. When the grading service gives no grade, however often it is asked, the trial ends
-   * without one. It throws only when the database fails, and can then be called again.
+   * together. When the grading service gives no grade, in as many retries as the terms allow, the
+   * trial ends without one. It throws only when the database fails, and can then be called again.
    */
-  async grade(attempt: Attempt, taskVersion: TaskVersion): Promise<void> {
+  async grade(
+    attempt: Attempt,
+    taskVersion: TaskVersion,
+    { platformFaultRetries }: TrialTerms,
+  ): Promise<void> {
     const { startingFiles, checks } = readTaskParts(taskVersion);
-    const grade = await this.askAgain({ checks, ...leftBehind(attempt.output, startingFiles) });
+    const request = { checks, ...leftBehind(attempt.output, startingFiles) };
+    const grade = await this.askAgain(request, platformFaultRetries);
     const { ending, reason } = decideResult(attempt, grade);
     const { trialId } = attempt;
     await this.database.$transaction([
@@ -60,9 +64,12 @@ export class TrialGrader {
   }
 
   /** The grade, or the fault of the last try when none gave one. */
-  private async askAgain(request: GradeRequest): Promise<GradeResult | PlatformFault> {
+  private async askAgain(
+    request: GradeRequest,
+    retries: number,
+  ): Promise<GradeResult | PlatformFault> {
     let wait = FIRST_WAIT_MS;
-    for (let retriesLeft = this.orchestrator.platformFaultRetries; ; retriesLeft -= 1) {
+    for (let retriesLeft = retries; ; retriesLeft -= 1) {
       try {
         return await this.ask(request);
       } catch (error) {
