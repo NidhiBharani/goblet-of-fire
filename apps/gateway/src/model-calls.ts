@@ -14,6 +14,7 @@ import {
 import type { Failure } from './failure.js';
 import { applySettings } from './issued-settings.js';
 import { ProxyLink, type ChatCall } from './proxy-link.js';
+import { RateLimits } from './rate-limits.js';
 import type { Finished } from './reply.js';
 import { SETTINGS, type Settings } from './settings.js';
 
@@ -38,7 +39,10 @@ export class ModelCalls {
   private readonly logger = new Logger(ModelCalls.name);
   private readonly proxyLink: ProxyLink | undefined;
 
-  constructor(@Inject(SETTINGS) private readonly settings: Settings) {
+  constructor(
+    @Inject(SETTINGS) private readonly settings: Settings,
+    @Inject(RateLimits) private readonly rateLimits: RateLimits,
+  ) {
     const { upstream, providerSilenceMs } = settings;
     if (upstream.kind === 'not_set') return;
     this.proxyLink = new ProxyLink(upstream, providerSilenceMs);
@@ -118,6 +122,7 @@ export class ModelCalls {
           return { kind: 'fault', reason: 'its rate limit did not clear', worthRetrying: false };
         }
         rateLimits += 1;
+        this.rateLimits.waits(call.settings.model, wait);
         await call.waitOnRateLimit(wait, chatCall.signal);
       } else if (outcome.kind === 'fault' && outcome.worthRetrying && canRetry) {
         if (faults === providerRetries) return outcome;
