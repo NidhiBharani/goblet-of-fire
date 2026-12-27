@@ -647,3 +647,62 @@ test('a token cap counts calls of all attempts, even when their cost is unknown'
   expect((await readTrials(address)).map(({ attempts }) => attempts.length)).toEqual([4, 0]);
   await platform.admin.call('POST', address + '/cancel');
 });
+
+test('provider faults with an answer in between do not pause an experiment', async () => {
+  await platform.restart({
+    PROXY_FAULTS_BEFORE_PAUSE: '2',
+    PROXY_CHECK_SECONDS: '600',
+    PLATFORM_FAULT_RETRIES: '0',
+  });
+  const task = await platform.addTask({
+    question: 'Reply with 42. [canned-model: second-model-unreachable]',
+    checks: [{ type: 'final_answer_matches', name: 'Total stated', pattern: '42' }],
+  });
+  // The same seed as the rate-limit test gives second, first, first, second.
+  const address = await start(
+    { main: [task], concurrentTrials: 1, trialsPerTask: { main: 2, other: 1 } },
+    3,
+  );
+  expect((await follow(address)).at(-1)?.state).toBe('completed');
+  expect((await readTrials(address)).map(({ result }) => result)).toEqual([
+    'not_scored_provider_fault',
+    'passed',
+    'passed',
+    'not_scored_provider_fault',
+  ]);
+  expect((await readEvents(address)).map((event) => event.type)).toEqual([
+    'started',
+    'not_scored',
+    'not_scored',
+    'completed',
+  ]);
+});
+
+test('the owner can resume and cancel during a proxy outage', async () => {
+  await platform.restart({ PROXY_FAULTS_BEFORE_PAUSE: '2', PROXY_CHECK_SECONDS: '600' });
+  const address = await start({ main: ['Provider outage'], concurrentTrials: 1 });
+  const pause = { reason: 'proxy link not reachable' };
+  expect((await follow(address)).at(-1)).toMatchObject({ state: 'paused', pause });
+  expect(await platform.admin.call('POST', address + '/resume')).toMatchObject({
+    status: 200,
+    body: { state: 'running' },
+  });
+  // Two more consecutive faults exhaust the trial and cause a second pause.
+  expect((await follow(address)).at(-1)).toMatchObject({ state: 'paused', pause });
+  expect(await platform.admin.call('POST', address + '/cancel')).toMatchObject({
+    status: 200,
+    body: { state: 'cancelled' },
+  });
+  expect(await readTrials(address)).toMatchObject([
+    { state: 'fault', result: 'not_scored_provider_fault' },
+    { state: 'cancelled', result: null, attempts: [] },
+  ]);
+  expect(
+    (await readEvents(address)).filter(
+      (event) => event.type === 'resumed' || event.type === 'cancelled',
+    ),
+  ).toMatchObject([
+    { type: 'resumed', by: 'Mara', proxyLinkAwayMs: null },
+    { type: 'cancelled', by: 'Mara' },
+  ]);
+});
