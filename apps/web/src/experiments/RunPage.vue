@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import ErrorNote from '../access/ErrorNote.vue';
 import { useAnswer } from '../api/use-answer';
 import ExperimentHead from './ExperimentHead.vue';
+import RunEventLog from './RunEventLog.vue';
 
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const { data: experiment, failure } = useAnswer(
@@ -46,6 +47,7 @@ const counts = computed(() => {
       <p v-if="experiment.state === 'running'" class="card muted">
         Pass rates are hidden until all trials finish.
       </p>
+      <RunEventLog :project-id="projectId" :experiment-id="experiment.id" />
     </template>
   </template>
 </template>
