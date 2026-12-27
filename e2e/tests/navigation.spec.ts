@@ -109,7 +109,7 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
   await expect(nav.getByText('Reviews', { exact: true })).toHaveAttribute('aria-disabled', 'true');
   await expect(nav.getByText('Change history')).toBeVisible();
   for (const label of ['Dashboard', 'Experiments', 'Configs', 'Agent profiles', 'Platform']) {
-    ('Change history', await expect(nav.getByText(label, { exact: true })).toHaveCount(0));
+    await expect(nav.getByText(label, { exact: true })).toHaveCount(0);
   }
 
   for (const path of ['/models', '/models/hidden', '/adapters']) {
@@ -130,9 +130,17 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await expect(main).toContainText('Runs ·');
   await expect(main).toContainText('Reason ·');
   await expect(main.getByRole('button', { name: /Edit|Delete/ })).toHaveCount(0);
+  const byPlatform = page.waitForResponse(
+    (r) => r.url().includes('/trail?') && r.url().includes('by=platform'),
+  );
   await page.getByLabel('Author', { exact: true }).selectOption('platform');
-  await page.getByRole('button', { name: /^Reasoning/ }).click();
-  // The platform never writes the reasoning for a task.
+  await byPlatform;
+  await main
+    .getByRole('button', {
+      name: /^(Judge|Reasoning|Answer|Checks|Criteria|Model|Settings|Question) 0$/,
+    })
+    .first()
+    .click();
   await expect(page.getByText('No matching changes')).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(main.getByRole('table').first()).toBeVisible();

@@ -120,7 +120,7 @@ export class SharesController {
       if (input.type === 'report' && input.version !== undefined) {
         const published = await tx.reportVersion.findFirst({
           where: { experimentId: input.id, number: input.version },
-          select: { id: true },
+          select: { number: true },
         });
         if (!published) throw new NotFoundException();
         link.searchParams.set('version', String(input.version));
