@@ -117,6 +117,16 @@ export class SharesController {
       if (!to) throw new UnprocessableEntityException('Choose a person who can open this page.');
       const path = '/projects/' + projectId + '/' + pages[input.type].path(input.id);
       const link = new URL(path, this.settings.publicUrl);
+      if (input.type === 'report' && input.version !== undefined) {
+        const published = await tx.reportVersion.findFirst({
+          where: { experimentId: input.id, number: input.version },
+          select: { number: true },
+        });
+        if (!published) throw new NotFoundException();
+        link.searchParams.set('version', String(input.version));
+        if (input['awaiting-diagnosis'] === 'left-out')
+          link.searchParams.set('awaiting-diagnosis', 'left-out');
+      }
       return Emails.queue(tx, {
         kind: 'shared_page',
         projectId,

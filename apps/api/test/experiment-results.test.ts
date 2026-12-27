@@ -187,6 +187,20 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     notes: 'Updated',
   });
   expect(await get(report + '/versions/1')).toEqual(first);
+  expect(await get(report)).toMatchObject({ latestVersion: 2 });
+  const toAccountId = z
+    .object({ account: z.object({ id: z.string() }) })
+    .parse((await platform.engineer.call('GET', '/api/session')).body).account.id;
+  const share = {
+    type: 'report',
+    id: address.split('/').at(-1),
+    toAccountId,
+    message: 'Read the first version',
+    'awaiting-diagnosis': 'left-out',
+  };
+  const shares = '/api/projects/' + platform.project + '/shares';
+  expect((await platform.admin.call('POST', shares, { ...share, version: 3 })).status).toBe(404);
+  expect((await platform.admin.call('POST', shares, { ...share, version: 1 })).status).toBe(202);
   const row = z.object({
     id: z.string(),
     number: z.number(),

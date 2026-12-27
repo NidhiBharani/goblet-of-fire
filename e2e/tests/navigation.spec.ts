@@ -13,6 +13,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     }
     for (const name of [
       'Experiments',
+      'Change history',
       'Configs',
       'Tasks',
       'Rubrics',
@@ -24,7 +25,7 @@ test('the sidebar offers each role its screens and marks those still unavailable
     ]) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
-    for (const label of ['Dashboard', 'Change history']) {
+    for (const label of ['Dashboard']) {
       await expect(nav.getByText(label, { exact: true })).toHaveAttribute('aria-disabled', 'true');
     }
     for (const label of ['Reviews', 'Project settings', 'Setup']) {
@@ -117,4 +118,32 @@ test('a reviewer lands on Tasks and sees Reviews without experiment or config ac
     await page.goto(path);
     await expect(page.getByRole('heading', { name: 'Permission required' })).toBeVisible();
   }
+});
+
+test('the trail shows the effect and use of versions and clears an empty filter', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  await page.getByRole('link', { name: 'Change history' }).click();
+  await page.getByRole('button', { name: /^Harness/ }).click();
+  const main = page.getByRole('main');
+  await expect(main).toContainText('No rescore needed');
+  await expect(main).toContainText('Configs ·');
+  await expect(main).toContainText('Runs ·');
+  await expect(main).toContainText('Reason ·');
+  await expect(main.getByRole('button', { name: /Edit|Delete/ })).toHaveCount(0);
+  const byPlatform = page.waitForResponse(
+    (r) => r.url().includes('/trail?') && r.url().includes('by=platform'),
+  );
+  await page.getByLabel('Author', { exact: true }).selectOption('platform');
+  await byPlatform;
+  await main
+    .getByRole('button', {
+      name: /^(Judge|Reasoning|Answer|Checks|Criteria|Model|Settings|Question) 0$/,
+    })
+    .first()
+    .click();
+  await expect(page.getByText('No matching changes')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(main.getByRole('table').first()).toBeVisible();
 });
