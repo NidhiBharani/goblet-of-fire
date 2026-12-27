@@ -136,7 +136,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Step budget' });
   await expect(row.getByRole('cell')).toHaveText([
-    '—',
+    // What the plan changes, worked out from its configs.
+    'Step budget',
     'Draft',
     '—',
     /Engineer$/,
