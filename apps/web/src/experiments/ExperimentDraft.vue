@@ -163,6 +163,10 @@ watch(
 const busy = ref(false);
 const refusal = ref<string>();
 
+async function refreshGrid() {
+  await readVersionsAgain();
+  await readAgain();
+}
 async function save(): Promise<void> {
   await attempt(async () => {
     const body = drafts.toSave(props.experimentId);
@@ -240,6 +244,12 @@ const problem = computed(() =>
         </div>
       </template>
     </ExperimentHead>
+    <AppNote v-if="isDraft && drafts.unmatched.get(experimentId)?.length" tone="warn">
+      <b>Saved setup · Unmatched items at creation</b>
+      <p v-for="(item, i) in drafts.unmatched.get(experimentId)" :key="i">
+        {{ item.part }} · {{ item.name }} · {{ item.reason }}
+      </p>
+    </AppNote>
     <AppNote v-if="budget && isDraft" :tone="aboveBudget ? 'bad' : 'neutral'">
       Project budget · {{ budget.month }} UTC ·
       {{ budget.leftUsd === null ? 'No budget set' : sayUsd(budget.leftUsd) + ' left' }}
@@ -251,10 +261,20 @@ const problem = computed(() =>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
       <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
-        <slot :draft :parts :changed-versions :review :estimate />
+        <slot :draft :parts :changed-versions :review :estimate :may-change :changed />
       </fieldset>
     </form>
-    <slot v-if="review" name="after" :draft :review :may-change :busy />
+    <slot
+      v-if="review && parts"
+      name="after"
+      :draft
+      :review
+      :may-change
+      :busy
+      :parts
+      :changed
+      :refresh-grid
+    />
   </template>
 </template>
 

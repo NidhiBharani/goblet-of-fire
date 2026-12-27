@@ -24,6 +24,10 @@ import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
 import VerdictBadge from './VerdictBadge.vue';
 import { showMoment } from './show-moment';
 
+import SetupPicker from './SetupPicker.vue';
+import { useUnsavedDrafts } from './unsaved-drafts';
+const drafts = useUnsavedDrafts();
+const savedSetupId = ref('');
 const route = useRoute();
 const { choice, query } = useAwaitingDiagnosis();
 const props = defineProps<{ projectId: string }>();
@@ -88,10 +92,11 @@ async function create(): Promise<void> {
   busy.value = true;
   refusal.value = undefined;
   try {
-    const { id } = await callApi('POST', `/projects/${props.projectId}/experiments`, {
-      body: { name: name.value },
+    const { id, notMatched } = await callApi('POST', `/projects/${props.projectId}/experiments`, {
+      body: { name: name.value, savedSetupId: savedSetupId.value || undefined },
       answer: madeExperimentSchema,
     });
+    if (notMatched?.length) drafts.unmatched.set(id, notMatched);
     await router.push({
       name: 'experiment-plan',
       params: { projectId: props.projectId, experimentId: id },
@@ -110,6 +115,7 @@ async function create(): Promise<void> {
 
     <template #actions
       ><form v-if="mayPlan" class="page-actions" @submit.prevent="create">
+        <SetupPicker :key="projectId" :project-id v-model="savedSetupId" />
         <label for="name" class="muted">Name</label>
         <input id="name" v-model="name" class="input" required maxlength="120" autocomplete="off" />
         <button class="button primary" type="submit" :disabled="busy">New experiment</button>
