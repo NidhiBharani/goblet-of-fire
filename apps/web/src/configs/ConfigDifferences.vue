@@ -18,12 +18,14 @@ const props = defineProps<{
   options: Options;
 }>();
 const { data: base } = useAnswer(() => optionPath(props.from), optionsSchema);
-const diff = computed(() =>
-  compareConfigs(props.from, props.to, [
+const diff = computed(() => {
+  // A value that its own side cannot use either is a mistake at its field, not a forced setting.
+  const wrong = new Set(refusals(props.options, props.to.settings).map(({ setting }) => setting));
+  return compareConfigs(props.from, props.to, [
     ...refusals(props.options, props.from.settings),
-    ...refusals(base.value ?? {}, props.to.settings),
-  ]),
-);
+    ...refusals(base.value ?? {}, props.to.settings).filter(({ setting }) => !wrong.has(setting)),
+  ]);
+});
 </script>
 <template>
   <DataTable v-if="diff.differences.length" fixed>
