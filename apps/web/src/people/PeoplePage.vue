@@ -4,7 +4,7 @@ import { queryClient } from '../api/query-client';
 import { roleAnswer } from '@goblet/api/platform';
 import RolesCard from './RolesCard.vue';
 import { type Person, type ProjectRoleName } from '@goblet/api/account';
-import { computed, ref } from 'vue';
+import { computed, ref, useTemplateRef } from 'vue';
 import { z } from 'zod';
 import { people, roleHints, roles } from '../access/answers';
 import { holds, useSession } from '../access/session';
@@ -31,7 +31,7 @@ import PolicyCard from './PolicyCard.vue';
 const props = defineProps<{ projectId: string }>();
 const session = useSession();
 const manage = computed(() => holds(session.value, 'user.manage', props.projectId));
-const roleEditor = ref<InstanceType<typeof RolesCard>>();
+const roleEditor = useTemplateRef('roleEditor');
 const {
   data: available,
   failure: roleError,
