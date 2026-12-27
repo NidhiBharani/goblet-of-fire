@@ -57,6 +57,7 @@ function isChanged(versionId: string | null): boolean {
   <section class="card stack" aria-labelledby="configs">
     <div class="head">
       <h2 id="configs">Configs</h2>
+      <slot />
       <LockedOption v-if="!next" reason="No more config versions available"
         ><button type="button" class="button" disabled>Add config</button></LockedOption
       ><button

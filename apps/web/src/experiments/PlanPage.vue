@@ -15,6 +15,9 @@ import PresetCard from './PresetCard.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
 import SampleSizeCard from './SampleSizeCard.vue';
 
+import BuildGrid from './BuildGrid.vue';
+import { ref } from 'vue';
+const building = ref(false);
 const session = useSession();
 defineProps<{ projectId: string; experimentId: string }>();
 
@@ -33,7 +36,7 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
     :experiment-id="experimentId"
   />
   <ExperimentDraft v-else :project-id="projectId" :experiment-id="experimentId">
-    <template #default="{ draft, parts, changedVersions, review, estimate }">
+    <template #default="{ draft, parts, changedVersions, review, estimate, mayChange, changed }">
       <section class="card field" aria-labelledby="name-heading">
         <h2 id="name-heading">Name</h2>
         <input
@@ -50,7 +53,14 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
         :versions="changedVersions"
         :changes="draft.configChanges"
         :comparisons="review.comparisons"
-      />
+      >
+        <div v-if="mayChange" class="page-actions">
+          <span v-if="changed" class="muted">Save draft before building a grid.</span>
+          <button class="button" type="button" :disabled="changed" @click="building = true">
+            Build from grid
+          </button>
+        </div>
+      </PlanConfigs>
       <section class="card field" aria-labelledby="hypothesis-heading">
         <h2 id="hypothesis-heading">Hypothesis</h2>
         <label for="hypothesis">Expected outcome</label>
@@ -84,7 +94,16 @@ function pricedModels(estimate: Estimate, versions: ConfigVersionAnswer[]) {
       </CostEstimate>
     </template>
     <!-- Outside the draft's form, as an unfinished question to the planner stops no saving. -->
-    <template #after="{ draft, review, mayChange, busy }">
+    <template #after="{ draft, review, mayChange, busy, parts, refreshGrid }">
+      <BuildGrid
+        v-if="building && mayChange"
+        :parts
+        :project-id
+        :experiment-id
+        :baseline-id="draft.plan.baselineId"
+        :refresh="refreshGrid"
+        @close="building = false"
+      />
       <SampleSizeCard
         :key="experimentId"
         v-model:plan="draft.plan"

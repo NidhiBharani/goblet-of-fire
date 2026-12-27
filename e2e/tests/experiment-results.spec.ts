@@ -629,3 +629,52 @@ test('a suggestion remains separate from the failure category until accepted', a
   await expect(region(page, 'Failure category')).toContainText('Wrong tool');
   await expect(region(page, 'Grader results').getByText('Reference solution')).toBeVisible();
 });
+
+test('an engineer previews a grid and reuses its setup for the same ten tasks', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  const { address } = await startExperiment(page, 'Grid experiment', {
+    draft: true,
+    main: Array.from(
+      { length: 10 },
+      (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
+    ),
+    trialsPerTask: { main: 1, other: 1 },
+  });
+  await page.goto(address);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await button('Build from grid').click();
+  const dialog = page.getByRole('dialog', { name: 'Build from grid' });
+  await expect(dialog.getByLabel('deepseek-v4-pro')).toBeChecked();
+  await dialog.getByLabel('Step budget').fill('30, 41, -1');
+  await button('Preview grid').click();
+  await expect(dialog).toContainText('20 trials including baseline');
+  await expect(dialog).toContainText('Estimated cost');
+  await expect(dialog).toContainText('Equal to the baseline');
+  await expect(dialog).toContainText('Step budget must be above zero');
+  await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('Qwen');
+  await button('Apply grid').click();
+  await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('1. deepseek-v4-pro');
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('Setup name').fill('Step budgets');
+  await button('Save setup').click();
+  await expect(page.getByText('Setup saved · Step budgets')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await page.getByLabel('Saved setup').selectOption({ label: 'Step budgets' });
+  await page.getByLabel('Name', { exact: true }).fill('Equal outcomes');
+  await button('New experiment').click();
+  await expect(page.getByLabel('Expected outcome')).toHaveValue('');
+  await expect(region(page, 'Configs').getByLabel('Label')).toHaveValue('1. deepseek-v4-pro');
+  await page.getByLabel('Expected outcome').fill('More steps have no effect.');
+  await button('Save draft').click();
+  await button('Lock plan and run').click();
+  await expect(region(page, 'Progress')).toContainText('20 trials');
+  await expect(page.getByRole('main').getByText('Completed', { exact: true }).first()).toBeVisible({
+    timeout: 240000,
+  });
+  await tabs.getByRole('link', { name: 'Results' }).click();
+  await waitForVerdict(page);
+  await expect(region(page, 'Verdict')).toContainText('Inconclusive');
+});
