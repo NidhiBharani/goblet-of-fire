@@ -1,15 +1,30 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { z } from 'zod';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
+import ActionNote from '../ui/ActionNote.vue';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import { account, signup } from './answers';
-import { readSession } from './session';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
+import PageHead from '../ui/PageHead.vue';
+import { account, roles, signup } from './answers';
+import { readSession, useSession } from './session';
+
+const session = useSession();
+const role = computed(() =>
+  session.value?.roles
+    .map((name) => roles[name] ?? session.value?.customRoleNames?.[name] ?? 'Custom role')
+    .join(', '),
+);
 const { data: profile, failure: loadError, readAgain } = useAnswer(() => '/account', account);
 const { data: policy } = useAnswer(() => '/sign-up', signup);
-const { run, busy, notice, failure } = useAction();
+const naming = useAction();
+const moving = useAction();
+const securing = useAction();
 const name = ref(''),
   email = ref(''),
   currentPassword = ref(''),
@@ -22,14 +37,14 @@ watch(
   { immediate: true },
 );
 function saveName() {
-  return run(async () => {
+  return naming.run(async () => {
     await callApi('PATCH', '/account', { body: { name: name.value }, answer: account });
     await Promise.all([readSession(), readAgain()]);
     return 'Name saved.';
   });
 }
 function changeEmail() {
-  return run(async () => {
+  return moving.run(async () => {
     await callApi('POST', '/account/email', {
       body: { email: email.value },
       answer: z.undefined(),
@@ -40,7 +55,7 @@ function changeEmail() {
   });
 }
 function changePassword() {
-  return run(async () => {
+  return securing.run(async () => {
     await callApi('POST', '/account/password', {
       body: { currentPassword: currentPassword.value, newPassword: newPassword.value },
       answer: z.undefined(),
@@ -51,48 +66,75 @@ function changePassword() {
   });
 }
 </script>
+
 <template>
-  <h1>Account</h1>
-  <ErrorNote v-if="failure || loadError">{{ failure || loadError }}</ErrorNote>
-  <p v-if="notice" role="status">{{ notice }}</p>
-  <div v-if="profile" class="columns">
-    <section class="card stack">
-      <h2>Personal details</h2>
+  <PageHead title="Account">
+    <span v-if="session" class="muted">{{ session.account.name }}, {{ role }}</span>
+  </PageHead>
+  <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+  <LoadingState v-else-if="!profile" />
+  <div v-if="profile" class="columns even">
+    <AppCard title="Personal details">
       <form class="stack" @submit.prevent="saveName">
-        <label class="field"
-          >Name<input v-model="name" autocomplete="name" required maxlength="120"
-        /></label>
-        <div><button class="button" :disabled="busy">Save name</button></div>
+        <FormField v-slot="{ field }" label="Name">
+          <input v-bind="field" v-model="name" autocomplete="name" required maxlength="120" />
+        </FormField>
+        <ActionNote :failure="naming.failure.value" :notice="naming.notice.value" />
+        <button class="button" :disabled="naming.busy.value">Save name</button>
       </form>
-      <p>Current email · {{ profile.email }}</p>
-      <p v-if="profile.pendingEmail">Awaiting confirmation · {{ profile.pendingEmail }}</p>
-      <form class="stack" @submit.prevent="changeEmail">
-        <label class="field"
-          >New email<input v-model="email" type="email" autocomplete="email" required
-        /></label>
-        <p class="muted">The current address stays active until the new one is confirmed.</p>
-        <div><button class="button" :disabled="busy">Change email</button></div>
+      <form class="stack next" @submit.prevent="changeEmail">
+        <FormField label="New email">
+          <template #default="{ field }">
+            <input v-bind="field" v-model="email" type="email" autocomplete="email" required />
+          </template>
+          <template #hint
+            >Current email: {{ profile.email }}. It stays active until the new one is
+            confirmed.</template
+          >
+        </FormField>
+        <AppNote v-if="profile.pendingEmail"
+          >Awaiting confirmation: {{ profile.pendingEmail }}</AppNote
+        >
+        <ActionNote :failure="moving.failure.value" :notice="moving.notice.value" />
+        <button class="button" :disabled="moving.busy.value">Change email</button>
       </form>
-    </section>
-    <form class="card stack" @submit.prevent="changePassword">
-      <h2>Password</h2>
-      <label class="field"
-        >Current password<input
-          v-model="currentPassword"
-          type="password"
-          autocomplete="current-password"
-          required
-      /></label>
-      <label class="field"
-        >New password<input
-          v-model="newPassword"
-          type="password"
-          autocomplete="new-password"
-          :minlength="policy?.passwordMinLength"
-          required
-      /></label>
-      <p v-if="policy" class="muted">At least {{ policy.passwordMinLength }} characters</p>
-      <button class="button primary" :disabled="busy">Change password</button>
-    </form>
+    </AppCard>
+    <AppCard title="Password">
+      <form class="stack" @submit.prevent="changePassword">
+        <FormField v-slot="{ field }" label="Current password">
+          <input
+            v-bind="field"
+            v-model="currentPassword"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+        </FormField>
+        <FormField
+          v-slot="{ field }"
+          label="New password"
+          :hint="policy ? `At least ${policy.passwordMinLength} characters` : ''"
+        >
+          <input
+            v-bind="field"
+            v-model="newPassword"
+            type="password"
+            autocomplete="new-password"
+            :minlength="policy?.passwordMinLength"
+            required
+          />
+        </FormField>
+        <ActionNote :failure="securing.failure.value" :notice="securing.notice.value" />
+        <button class="button" :disabled="securing.busy.value">Change password</button>
+      </form>
+    </AppCard>
   </div>
 </template>
+
+<style scoped>
+.next {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+</style>
