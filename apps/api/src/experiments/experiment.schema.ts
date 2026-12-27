@@ -244,6 +244,7 @@ export const concurrentTrialsSchema = z.strictObject({
 export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
 
 const experimentTrialSchema = z.object({
+  scoreVersion: z.number().optional(),
   taskName: z.string().optional(),
   configName: z.string().optional(),
   suggestion: labelSchema.nullable().optional(),

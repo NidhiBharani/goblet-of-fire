@@ -1,12 +1,18 @@
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
 import { backfill, timeline } from './classify.js';
 import { effectiveResult, resultFields } from './effective-result.js';
-import { categorySchema, diagnosisSchema, labelSchema, leftOutSchema } from './failures.schema.js';
+import {
+  type TrialScoring,
+  categorySchema,
+  diagnosisSchema,
+  labelSchema,
+  leftOutSchema,
+} from './failures.schema.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { versionLabel } from '../reviews/labels.js';
 import { reviewsSchema } from '../reviews/label.schema.js';
-import { officialScore } from '../judge/score-versions.js';
+import { officialScore, trialScoring } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
 import { isGradeResult } from '@goblet/contracts';
@@ -154,7 +160,12 @@ export class Trials {
     });
   }
 
-  async read(projectId: string, id: string, answers = false): Promise<TrialAnswer> {
+  async read(
+    projectId: string,
+    id: string,
+    answers = false,
+    scoring: TrialScoring = {},
+  ): Promise<TrialAnswer> {
     if (!isId(id)) throw noSuchTrial();
     const { trial, totals, score, gradedVersion, judgeCalls } = await this.atOneMoment(
       async (transaction) => {
@@ -177,10 +188,14 @@ export class Trials {
             },
           },
         });
-        const official = trial?.run
-          ? await officialScore(transaction, trial.run.experiment.id)
-          : null;
-        const number = official?.number ?? 1;
+        const { version, cutoff } = trial?.run
+          ? await trialScoring(transaction, trial.run.experiment.id, scoring)
+          : { version: null, cutoff: false };
+        const number = version?.number ?? 1;
+        if (trial && cutoff)
+          trial.diagnoses = trial.diagnoses.filter((d) =>
+            cutoff instanceof Date ? d.at <= cutoff : !d.afterCompletion,
+          );
         const score = await transaction.trialScore.findUnique({
           where: { trialId_number: { trialId: id, number } },
         });
