@@ -1002,15 +1002,15 @@ const routes: Record<string, Access> = {
   },
   'GET /api/model-entries/:id/capability-tests/estimate': {
     permission: 'model.manage',
-    at: (p) => '/api/model-entries/' + p.modelEntryId + '/capability-tests/estimate',
+    at: (p: Project) => '/api/model-entries/' + p.modelEntryId + '/capability-tests/estimate',
   },
   'GET /api/model-entries/:id/capability-tests': {
     permission: 'model.manage',
-    at: (p) => '/api/model-entries/' + p.modelEntryId + '/capability-tests',
+    at: (p: Project) => '/api/model-entries/' + p.modelEntryId + '/capability-tests',
   },
   'POST /api/model-entries/:id/capability-tests': {
     permission: 'model.manage',
-    at: (p) => '/api/model-entries/' + p.modelEntryId + '/capability-tests',
+    at: (p: Project) => '/api/model-entries/' + p.modelEntryId + '/capability-tests',
     body: () => ({}),
     refusedWith: 400,
   },

@@ -62,7 +62,7 @@ export class Trials {
     startedById: string,
     pilot = false,
   ): Promise<{ id: string }> {
-    await admitSpend(this.database,projectId);
+    await admitSpend(this.database, projectId);
     const terms = await this.checkVersions(projectId, versions, pilot);
     const { memoryPilot } = versions;
     const planned = { ...terms, ...(memoryPilot ? { memoryPilot } : {}) };
