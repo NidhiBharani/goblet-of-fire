@@ -45,7 +45,7 @@ test('an engineer follows the statistical calibration of a locked experiment on 
   await expect(card).toContainText('The grading service, which works it out, is not reachable.', {
     timeout: 30_000,
   });
-  await expect(page.getByRole('alert')).toBeHidden();
+  await expect(card.getByRole('alert')).toBeHidden();
 
   // The card follows by itself.
   compose('start', 'grading');

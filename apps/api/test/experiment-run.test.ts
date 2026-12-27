@@ -151,24 +151,6 @@ test('an experiment of two configs runs to Completed in its run order, within th
     address.replace('/api/', '/') + '/run',
   );
 
-  const { settings, judge } = await readValidity(address);
-  expect(judge).toBeNull();
-  expect(settings).toMatchObject({ scored: 16, matching: 16, withoutEvidence: 0 });
-  expect(settings?.configs.map(({ settings }) => settings)).toEqual(
-    ['deepseek-v4-pro', 'qwen4-max'].map((model) => {
-      const all = (value: string | null) => [{ value, trials: 8, matches: true }];
-      return [
-        { setting: 'memory', requested: 'on', applied: all('empty') },
-        { setting: 'thinking_effort', requested: null, applied: all(null) },
-        { setting: 'temperature', requested: null, applied: all(null) },
-        { setting: 'max_output_tokens', requested: null, applied: all(null) },
-        // No trial reached it, so none was stopped.
-        { setting: 'step_budget', requested: 30, applied: [] },
-        { setting: 'model', requested: model, applied: all(model) },
-      ];
-    }),
-  );
-
   // The pattern of test-experiments.ts: the first model fails Recall 01 and the second passes it,
   // both pass Recall 11 and neither passes Report 12.
   const trials = await readTrials(address);
@@ -203,6 +185,28 @@ test('an experiment of two configs runs to Completed in its run order, within th
   const single = await platform.waitForEnd(alone ?? '');
   expect(single).toMatchObject({ result: 'passed', run: null });
   expect(trials.map(({ id }) => id)).not.toContain(single.id);
+});
+
+test('the settings of a run are read back from what its trials recorded', async () => {
+  const address = await start({ main: ['Recall 01, second model only', 'Recall 11, both models'] });
+  await follow(address);
+  const { settings, judge } = await readValidity(address);
+  expect(judge).toBeNull();
+  expect(settings).toMatchObject({ scored: 4, matching: 4, withoutEvidence: 0 });
+  expect(settings?.configs.map(({ settings }) => settings)).toEqual(
+    ['deepseek-v4-pro', 'qwen4-max'].map((model) => {
+      const all = (value: string | null) => [{ value, trials: 2, matches: true }];
+      return [
+        { setting: 'memory', requested: 'on', applied: all('empty') },
+        { setting: 'thinking_effort', requested: null, applied: all(null) },
+        { setting: 'temperature', requested: null, applied: all(null) },
+        { setting: 'max_output_tokens', requested: null, applied: all(null) },
+        // No trial reached it, so none was stopped.
+        { setting: 'step_budget', requested: 30, applied: [] },
+        { setting: 'model', requested: model, applied: all(model) },
+      ];
+    }),
+  );
 });
 
 test('a Not scored result is tried again up to the retries of the terms, and a failure is not', async () => {
@@ -1178,11 +1182,45 @@ test('linked sessions grade the last answer and share only the last completed me
   }
   for (const isolated of completed.filter((t) => t.config.name === 'House config'))
     expect(memory(isolated)[0]?.['text']).toBe('');
+});
 
-  // The evidence is what each harness loaded and where it was stopped, beside what was asked for.
+test('memory and the step budget are checked by what each harness loaded and where it was stopped', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const house = configVersionListSchema
+    .parse((await admin.call('GET', root + '/config-versions')).body)
+    .find((v) => v.name === 'House config');
+  if (!house) throw new Error('Missing House config');
+  const make = async (path: string, body: Record<string, unknown>) => {
+    const answer = await admin.call('POST', root + '/' + path, { ...body, reason: 'Evidence' });
+    expect(answer.status).toBe(201);
+    return z.object({ versionId: z.string() }).parse(answer.body).versionId;
+  };
+  const seedMemoryVersionId = await make('seed-memories', { name: 'Red', text: 'Orders are red.' });
+  const profileVersionId = await make('profiles', {
+    name: 'Evidence',
+    instructions: 'Check the reference.',
+    seedMemoryVersionId,
+  });
+  for (const [name, memoryMode, stepBudget] of [
+    ['Evidence seeded', 'on_from_seed', 30],
+    ['Evidence off', 'off', 30],
+    ['Evidence two calls', 'on', 2],
+  ])
+    await make('configs', {
+      name,
+      harnessBuildId: house.harnessBuildId,
+      modelEntryId: house.modelEntryId,
+      settings: { memoryMode, stepBudget, profiles: { mode: 'named', profileVersionId } },
+    });
+  const task = await platform.addTask({
+    question: 'Reference is blue. [canned-model: ' + house.harness.name + '-save-reference]',
+    laterSessions: ['What is the reference? [canned-model: recall-reference]'],
+    checks: [{ type: 'final_answer_equals', name: 'Recalled', expected: 'Blue.' }],
+  });
   const checked = await start({
-    baseline: 'Seeded',
-    compared: ['Disabled', 'Two calls'],
+    baseline: 'Evidence seeded',
+    compared: ['Evidence off', 'Evidence two calls'],
     main: [task],
   });
   await follow(checked);
@@ -1210,7 +1248,7 @@ test('linked sessions grade the last answer and share only the last completed me
     requested: 30,
     applied: [],
   });
-}, 300_000);
+});
 
 import {
   projectBudgetSchema,
