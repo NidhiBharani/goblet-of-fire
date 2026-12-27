@@ -1155,3 +1155,47 @@ test('linked sessions grade the last answer and share only the last completed me
   for (const isolated of completed.filter((t) => t.config.name === 'House config'))
     expect(memory(isolated)[0]?.['text']).toBe('');
 });
+
+import {
+  projectBudgetSchema,
+  experimentProgressSchema,
+} from '../src/experiments/options.schema.js';
+test('agent calls reach the project budget during a run and the stream follows a raise', async () => {
+  const { project, admin } = platform;
+  const url = '/api/projects/' + project + '/budget';
+  const set = (amountUsd: number | null) => admin.call('PUT', url, { amountUsd });
+  const read = async () => projectBudgetSchema.parse((await admin.call('GET', url)).body);
+  const before = await read();
+  await set(before.spentUsd + 0.2);
+  try {
+    const address = await start({ main: ['Priced calls'], execution: { concurrentTrials: 1 } });
+    const stream = admin.follow(address + '/progress/stream');
+    try {
+      const paused = (await follow(address)).at(-1);
+      expect(paused?.pause?.reason).toBe('project_budget');
+      await waitForCounts(address, ({ running }) => running === 0);
+      expect(paused?.lock?.trials.waiting).toBe(1);
+      const now = await read();
+      expect(now.leftUsd).toBe(0);
+      const agent = (b: typeof now) =>
+        b.byPurpose.find((p) => p.purpose === 'agent')?.spentUsd ?? 0;
+      expect(agent(now) - agent(before)).toBeCloseTo(0.3);
+      const data = experimentProgressSchema.parse((await stream.next()).value?.data);
+      expect(data).toMatchObject({
+        state: 'paused',
+        spendUsd: 0.3,
+        counts: { waiting: 1, finished: 1 },
+      });
+      await set(now.spentUsd + 1);
+      for await (const event of stream) {
+        expect(JSON.stringify(event.data)).not.toMatch(/passRate|passed|failed/);
+        if (experimentProgressSchema.parse(event.data).state === 'completed') break;
+      }
+      expect(await stateInList(address)).toBe('completed');
+    } finally {
+      await stream.return(undefined);
+    }
+  } finally {
+    await set(null);
+  }
+});

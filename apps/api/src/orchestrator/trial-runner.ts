@@ -1,3 +1,4 @@
+import { admitSpend } from '../experiments/project-budget.js';
 import { Inspection } from './inspection.js';
 import { parseTrialOutput } from '@goblet/contracts';
 import { filesSchema } from '../profiles/profile.schema.js';
@@ -157,7 +158,12 @@ export class TrialRunner {
           data: { trialId: trial.id, number: (last?.number ?? 0) + 1 },
         });
       },
-      async (transaction) => !trial.run || may(transaction, trial.run.experimentId),
+      async (transaction) => {
+        if (trial.run) return may(transaction, trial.run.experimentId);
+        // A pilot may have waited in the queue across a budget change. BullMQ retries later.
+        if (!last) await admitSpend(transaction, trial.projectId);
+        return true;
+      },
     );
   }
 
