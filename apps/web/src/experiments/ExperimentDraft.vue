@@ -20,6 +20,7 @@ import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { estimatePlan } from '@goblet/api/estimate';
+import { harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
 import { showMonth } from './show-moment';
@@ -122,7 +123,16 @@ const aboveBudget = computed(() => {
   const left = budget.value?.leftUsd;
   return left != null && cap?.unit === 'usd' && cap.amount > left;
 });
-const unmatched = computed(() => drafts.unmatched.get(props.experimentId) ?? []);
+/** Two configs can miss the same thing, which is said once. */
+const unmatched = computed(() => [
+  ...new Set(
+    (drafts.unmatched.get(props.experimentId) ?? []).map(({ part, name, reason }) => {
+      const [first = '', ...rest] = name.split(' ');
+      const shown = part === 'Harness build' ? [harnessName(first), ...rest].join(' ') : name;
+      return `${part}, ${shown}: ${reason}`;
+    }),
+  ),
+]);
 const changed = computed(() => drafts.isChanged(props.experimentId));
 const isDraft = computed(() => experiment.value?.state === 'draft');
 const holdsAll = (...permissions: Permission[]) =>
@@ -292,9 +302,7 @@ const problem = computed(() =>
     <AppNote v-if="isDraft && unmatched.length" tone="warn">
       <p><b>Not everything in the saved setup could be used as it was.</b></p>
       <ul>
-        <li v-for="(item, i) in unmatched" :key="i">
-          {{ item.part }}, {{ item.name }}: {{ item.reason }}
-        </li>
+        <li v-for="item in unmatched" :key="item">{{ item }}</li>
       </ul>
     </AppNote>
     <AppNote v-if="isDraft && aboveBudget && budget?.leftUsd != null" tone="bad">
