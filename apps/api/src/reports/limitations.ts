@@ -3,13 +3,9 @@ import { readConfigVersions } from '../configs/config-versions.js';
 import type { ExperimentAnswer } from '../experiments/experiment.schema.js';
 import { planSchema, type Plan } from '../experiments/plan.js';
 import type { Results } from '../experiments/results.schema.js';
+import { labels, reviewed } from '../reviews/labels.js';
 import type { Db } from '../trail/sources.js';
 import type { Limitation } from './report.schema.js';
-
-// b4-review supplies the decision for this exact version (#68).
-function reviewed(): boolean {
-  return false;
-}
 
 export async function limitations(
   db: Db,
@@ -33,7 +29,17 @@ export async function limitations(
     `${String(review.mainTaskCount)} main tasks decide the verdict.`,
     few,
   );
-  const missing = plan.tasks.filter(() => !reviewed()).length;
+  const { taskReviews } = await db.experiment.findUniqueOrThrow({
+    where: { id },
+    select: { taskReviews: true },
+  });
+  const taskIds = plan.tasks.map((t) => t.taskVersionId);
+  const passed = new Set(
+    (await labels(db, taskIds, taskReviews))
+      .filter((t) => reviewed(t.review))
+      .map((t) => t.taskVersionId),
+  );
+  const missing = taskIds.filter((v) => !passed.has(v)).length;
   add(
     'tasks_not_reviewed',
     missing,
