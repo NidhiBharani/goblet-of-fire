@@ -7,7 +7,7 @@ import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { replayExport } from './replay-export.js';
 import type { ComparisonOutcome } from '@goblet/contracts';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import {
   experimentStateSchema,
@@ -25,6 +25,9 @@ import {
 import { makeDraft, readExperiment, type NamedPlan } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import { WholePlatform } from './whole-platform.js';
+
+// A repeat can wait for two complete experiments, each with a four-minute deadline.
+vi.setConfig({ testTimeout: 600_000 });
 
 let platform: WholePlatform;
 
