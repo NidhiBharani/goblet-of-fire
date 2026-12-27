@@ -5,7 +5,9 @@ import { computed, ref } from 'vue';
  * Text as it was written. It can be a whole file, so a long one starts folded after `lines`. What is
  * folded stays in the page: the browser's own search finds it and opens it.
  */
-const props = withDefaults(defineProps<{ text: string; lines?: number }>(), { lines: 12 });
+const props = withDefaults(defineProps<{ text: string; lines?: number | undefined }>(), {
+  lines: 12,
+});
 
 const CHARACTERS_PER_LINE = 100;
 
@@ -24,10 +26,12 @@ const rest = computed(() => props.text.trimEnd().slice(fold.value));
 <template>
   <div>
     <div class="text">
-      <span>{{ text.slice(0, fold) }}</span
-      ><span v-if="rest" :hidden="open ? undefined : 'until-found'" @beforematch="open = true">{{
-        rest
-      }}</span>
+      <span>{{ text.slice(0, fold) }}</span><span
+        v-if="rest"
+        :hidden="open ? undefined : 'until-found'"
+        @beforematch="open = true"
+        >{{ rest }}</span
+      >
     </div>
     <button v-if="rest" type="button" class="link" :aria-expanded="open" @click="open = !open">
       {{ open ? 'Show less' : 'Show all' }}
