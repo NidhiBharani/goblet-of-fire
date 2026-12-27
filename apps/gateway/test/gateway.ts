@@ -210,7 +210,10 @@ async function listenIn(
     incoming.on('end', () => {
       const body = Buffer.concat(chunks);
       const { method, headers, url = '/' } = incoming;
-      tries.push({ headers, body: Object.fromEntries(Object.entries(parseObject(body))) });
+      tries.push({
+        headers,
+        body: body.length ? Object.fromEntries(Object.entries(parseObject(body))) : {},
+      });
       const onward = request(`${model}${url}`, { method, headers }, (reply) => {
         outgoing.writeHead(reply.statusCode ?? 500, reply.headers);
         reply.on('error', () => outgoing.destroy());
