@@ -13,6 +13,7 @@
     "./config": "./src/configs/config.schema.ts",
     "./config-difference": "./src/configs/config-difference.ts",
     "./experiment": "./src/experiments/experiment.schema.ts",
+    "./estimate": "./src/experiments/estimate.ts",
     "./experiment-limits": "./src/experiment-limits/experiment-limits.schema.ts",
     "./permissions": "./src/access/permissions.ts",
     "./plan": "./src/experiments/plan.ts",
