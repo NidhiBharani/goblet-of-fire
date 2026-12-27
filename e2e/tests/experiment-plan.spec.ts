@@ -42,17 +42,17 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   ]);
 
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config, version 1');
+  await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
   // A label names the version that is chosen, until the person writes another.
-  await configs.getByLabel('Config version').selectOption('Second model, version 1');
+  await configs.getByLabel('Config version').selectOption('Second model v1');
   await expect(configs.getByLabel('Label')).toHaveValue('Second model v1');
-  await configs.getByLabel('Config version').selectOption('Fewer steps, version 1');
+  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
   await expect(configs.getByLabel('Label')).toHaveValue('Fewer steps v1');
   await configs.getByLabel('Label').fill('20 steps');
-  await configs.getByLabel('Config version').selectOption('Second model, version 1');
+  await configs.getByLabel('Config version').selectOption('Second model v1');
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
-  await configs.getByLabel('Config version').selectOption('Fewer steps, version 1');
+  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
   await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toHaveText('Step budget');
 
   await page.getByLabel('Expected outcome').fill('Twenty steps are enough.');
@@ -116,10 +116,10 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   // What only the API knows of the saved plan.
   await expect(readiness.filter({ hasText: '2 tasks set to no review' })).toBeVisible();
   await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
-    'House config, version 1',
+    'House config v1',
   );
   await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
-    'Fewer steps, version 1',
+    'Fewer steps v1',
   );
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
   await expect(estimate.getByLabel('Input')).toHaveValue('2');

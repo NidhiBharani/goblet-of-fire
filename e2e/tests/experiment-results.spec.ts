@@ -491,7 +491,7 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   const diagnosis = region(page, 'Diagnosis');
   await diagnosis.getByRole('button', { name: 'Cross-check' }).press('Enter');
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('checkbox', { name: /Second model, version 1/ }).check();
+  await dialog.getByRole('checkbox', { name: /Second model v1/ }).check();
   await dialog.getByLabel('Trials per config').fill('1');
   await dialog.getByLabel('Hypothesis').fill('Only the second model passes');
   const start = dialog.getByRole('button', { name: 'Start cross-check' });
@@ -948,7 +948,7 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Follow-up');
   await expect(button('Build from grid')).toHaveCount(0);
   await expect(
-    region(page, 'Configs').getByRole('row', { name: 'Baseline House config, version 1' }),
+    region(page, 'Configs').getByRole('row', { name: 'Baseline House config v1' }),
   ).toContainText('Hermes 1.1.1, deepseek-v4-pro, memory on');
   await expect(region(page, 'Configs').getByRole('row').last()).toContainText('Step budget');
   await tabs.getByRole('link', { name: 'Settings' }).click();

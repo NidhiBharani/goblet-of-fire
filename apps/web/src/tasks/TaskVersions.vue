@@ -11,6 +11,7 @@ import ShareDialog from '../sharing/ShareDialog.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -27,7 +28,11 @@ const path = computed(() => base.value + '/' + props.taskId);
 const history = taskVersionSchema.extend({
   effect: z.object({ kind: z.string(), savedReplies: z.number(), free: z.boolean() }),
 });
-const { data: versions, failure } = useAnswer(() => path.value + '/versions', history.array());
+const {
+  data: versions,
+  failure,
+  retry,
+} = useAnswer(() => path.value + '/versions', history.array());
 const { run, busy, failure: problem } = useAction();
 const first = ref<string>();
 const second = ref<string>();
@@ -80,7 +85,11 @@ function start(versionId: string) {
 }
 </script>
 <template>
-  <ErrorNote v-if="failure || problem">{{ failure || problem }}</ErrorNote>
+  <PageFailure v-if="failure || (problem && !versions)" title="Task versions" :retry
+    ><template #breadcrumb><RouterLink :to="base">Tasks</RouterLink></template
+    >{{ failure || problem }}</PageFailure
+  >
+  <ErrorNote v-else-if="failure || problem" :retry>{{ failure || problem }}</ErrorNote>
   <LoadingState v-if="!versions && !failure" />
   <template v-if="versions && left && right">
     <PageHead :title="right.name"

@@ -14,7 +14,7 @@ import FilterPills from '../ui/FilterPills.vue';
 import { labelPlan } from './plan-labels';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import AwaitingDiagnosisFilter from './AwaitingDiagnosisFilter.vue';
@@ -30,7 +30,7 @@ const scoring = computed(() => ({
   scoreVersion: route.query.scoreVersion,
 }));
 const path = () => '/projects/' + props.projectId + '/experiments/' + props.experimentId;
-const { data: experiment, failure } = useAnswer(path, experimentSchema);
+const { data: experiment, failure, retry } = useAnswer(path, experimentSchema);
 const labels = computed(() => experiment.value && labelPlan(experiment.value.plan));
 /** All but how a trial counts, which is chosen here, so that each choice has its count. */
 const parameters = computed(() => {
@@ -42,10 +42,11 @@ const parameters = computed(() => {
   params.set('awaiting-diagnosis', route.query.only === 'awaiting' ? 'only' : choice.value);
   return params.toString();
 });
-const { data, failure: problem } = useAnswer(
-  () => path() + '/trials?' + parameters.value,
-  experimentTrialsSchema,
-);
+const {
+  data,
+  failure: problem,
+  retry: retryTrials,
+} = useAnswer(() => path() + '/trials?' + parameters.value, experimentTrialsSchema);
 const matching = computed(() => {
   const place = (id: string) => labels.value?.place(id) ?? 0;
   return data.value
@@ -133,7 +134,14 @@ const narrowedTo = computed(() => {
 
 <template>
   <ExperimentHead v-if="experiment" :project-id="projectId" :experiment="experiment" />
-  <ErrorNote v-if="failure || problem">{{ failure || problem }}</ErrorNote>
+  <ExperimentFailure
+    v-if="failure || problem"
+    :project-id
+    :experiment-id
+    :read="!!experiment"
+    :retry="[retry, retryTrials]"
+    >{{ failure || problem }}</ExperimentFailure
+  >
   <LoadingState v-else-if="!experiment || !labels || !rows" />
   <EmptyState
     v-else-if="experiment.state !== 'completed' && experiment.state !== 'cancelled'"

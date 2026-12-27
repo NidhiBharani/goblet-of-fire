@@ -6,11 +6,11 @@ import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
-import { counted } from '../ui/words';
+import { configVersionName, counted } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
-import { compositionOf, versionName } from './config-words';
+import { compositionOf } from './config-words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import OverridesCard from './OverridesCard.vue';
@@ -20,7 +20,7 @@ import SavedSettings from './SavedSettings.vue';
 
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
 );
@@ -42,7 +42,7 @@ const configs = computed(() => {
       id,
       label,
       version,
-      name: version ? versionName(version) : '',
+      name: version ? configVersionName(version) : '',
       comparison: review.comparisons.find(({ configVersionId }) => configVersionId === id),
     };
   });
@@ -53,7 +53,9 @@ const readConfigs = computed(() =>
 );
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ExperimentFailure v-if="failure" :project-id :experiment-id :read="!!data" :retry="[retry]">{{
+    failure
+  }}</ExperimentFailure>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <ExperimentHead :project-id="projectId" :experiment="data" />
@@ -77,7 +79,7 @@ const readConfigs = computed(() =>
                       class="name"
                       :to="{ name: 'config', params: { projectId, versionId: id } }"
                       >{{ label }}</RouterLink
-                    ><span class="muted version">{{ name }}</span></span
+                    ><span v-if="name !== label" class="muted version">{{ name }}</span></span
                   ></ConfigName
                 >
               </th>

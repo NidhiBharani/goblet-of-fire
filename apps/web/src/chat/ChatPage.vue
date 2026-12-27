@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import EmptyState from '../ui/EmptyState.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+import PageFailure from '../ui/PageFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { chatOptions } from './answers';
 import ChatRoom from './ChatRoom.vue';
@@ -18,7 +18,7 @@ watch(
 const version = computed(() =>
   typeof route.query['config'] === 'string' ? route.query['config'] : '',
 );
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () =>
     '/projects/' +
     props.projectId +
@@ -35,7 +35,7 @@ watch(
 );
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <PageFailure v-if="failure" title="Chat" :retry>{{ failure }}</PageFailure>
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!data.agents.length" title="No agents yet"
     >Add an agent to start a chat.</EmptyState

@@ -50,7 +50,7 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   } finally {
     compose('unpause', 'orchestrator');
   }
-  await expect(page.getByRole('link', { name: 'House config, version 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'House config v1' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Order total, version 1' })).toBeVisible();
   // The defaults of the Settings sheet, known before anything has run.
   const terms = page.getByRole('region', { name: 'Trial terms' });

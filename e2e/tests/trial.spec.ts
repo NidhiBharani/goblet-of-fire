@@ -13,7 +13,7 @@ async function startTrial(page: Page, taskName: string): Promise<void> {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Tasks' }).click();
   await page.getByRole('link', { name: taskName, exact: true }).click();
-  await page.getByLabel('Config', { exact: true }).selectOption('Script tools, version 1');
+  await page.getByLabel('Config', { exact: true }).selectOption('Script tools v1');
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
 }
@@ -138,7 +138,7 @@ test('a trial shows what its model calls add up to', async ({ page }) => {
     /^\s*Calls\s*Tokens in\s*Tokens out\s*Cost\s*$/,
     /^\s*Trial\s*2\s*2,100\s*30\s*\$0\.300\s*$/,
   ]);
-  await expect(page.locator('.page-head')).toContainText('2,130 tokens, $0.300');
+  await expect(page.locator('.page-head')).toContainText('2,130 tokens, $0.30');
 });
 
 test('the reasoning a model shows stands apart from what it says', async ({ page }) => {

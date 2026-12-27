@@ -28,7 +28,7 @@ watch(
   },
   { flush: 'sync' },
 );
-const { data, failure } = useAnswer(() => {
+const { data, failure, retry } = useAnswer(() => {
   const q = new URLSearchParams();
   if (by.value) q.set('by', by.value);
   if (changed.value) q.set('changed', changed.value);
@@ -113,7 +113,9 @@ const isFirst = (e: TrailEntry) =>
       </div>
     </div>
   </div>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote><LoadingState v-else-if="!data" />
+  <ErrorNote v-if="failure" what="Changes" :retry>{{ failure }}</ErrorNote><LoadingState
+    v-else-if="!data"
+  />
   <EmptyState
     v-else-if="!days.length"
     :title="by || changed ? 'No matching changes' : 'No changes yet'"

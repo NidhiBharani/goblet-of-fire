@@ -49,10 +49,15 @@ const version = computed(() =>
 );
 const form = computed(() => '?awaiting-diagnosis=' + choice.value);
 const base = computed(() => address.value + '/report');
-const { data: experiment, failure: problem } = useAnswer(() => address.value, experimentSchema);
+const {
+  data: experiment,
+  failure: problem,
+  retry: retryExperiment,
+} = useAnswer(() => address.value, experimentSchema);
 const {
   data: report,
   failure,
+  retry,
   refused,
   readAgain,
 } = useAnswer(
@@ -199,7 +204,9 @@ const publish = () =>
   <EmptyState v-if="refused && !version && !problem" title="No published report yet"
     >The report will appear here when the owner publishes it.</EmptyState
   >
-  <ErrorNote v-else-if="failure || problem">{{ failure || problem }}</ErrorNote>
+  <ErrorNote v-else-if="failure || problem" what="Report" :retry="[retry, retryExperiment]">{{
+    failure || problem
+  }}</ErrorNote>
   <LoadingState v-else-if="!report || !experiment || !labels" />
   <template v-else>
     <div class="toolbar screen-only">

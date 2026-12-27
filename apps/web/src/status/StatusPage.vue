@@ -25,7 +25,7 @@ const session = useSession();
 const demo = computed(() =>
   session.value?.projects.find((p) => p.demo && holds(session.value, 'experiment.view', p.id)),
 );
-const { data, failure, readAgain } = useAnswer(
+const { data, failure, retry, readAgain } = useAnswer(
   () => '/setup',
   setupAnswer,
   () => CHECK_EVERY_MS,
@@ -33,6 +33,7 @@ const { data, failure, readAgain } = useAnswer(
 const {
   data: proxy,
   failure: proxyFailure,
+  retry: retryProxy,
   readAgain: readProxy,
 } = useAnswer(() => '/proxy-link', proxyAnswer);
 const { services, proxyLink } = useServiceStatus();
@@ -169,9 +170,9 @@ async function linked() {
   <div class="columns">
     <div class="column">
       <AppCard title="Setup checklist">
-        <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+        <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
         <LoadingState v-else-if="!checklist" />
-        <DataTable v-else :min-width="640" fixed>
+        <DataTable v-else :min-width="620" fixed>
           <thead>
             <tr>
               <th scope="col" class="name-column">Component</th>
@@ -213,7 +214,7 @@ async function linked() {
         </DataTable>
       </AppCard>
       <AppCard title="Services">
-        <DataTable :min-width="640" fixed>
+        <DataTable :min-width="620" fixed>
           <thead>
             <tr>
               <th scope="col" class="name-column">Service</th>
@@ -247,7 +248,7 @@ async function linked() {
     <div class="column">
       <EmailServerCard ref="emailServer" @saved="readAgain()" />
       <AppCard title="LiteLLM proxy">
-        <ErrorNote v-if="proxyFailure">{{ proxyFailure }}</ErrorNote>
+        <ErrorNote v-if="proxyFailure" :retry="retryProxy">{{ proxyFailure }}</ErrorNote>
         <LoadingState v-else-if="!proxy" />
         <template v-else>
           <dl class="values proxy">

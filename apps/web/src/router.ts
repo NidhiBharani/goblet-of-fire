@@ -23,6 +23,23 @@ declare module 'vue-router' {
   }
 }
 
+/** How long to wait before each new attempt at the code of a page. */
+const LOAD_AGAIN_MS = [250, 1000, 2500];
+
+/** The code of a page is a file that a short break of the network can lose, so it is asked for again. */
+function page<T>(load: () => Promise<T>): () => Promise<T> {
+  return async () => {
+    for (const wait of LOAD_AGAIN_MS) {
+      try {
+        return await load();
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+    return load();
+  };
+}
+
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -30,179 +47,179 @@ export const router = createRouter({
     {
       path: '/',
       name: 'home',
-      component: () => import('./access/PermissionRequiredPage.vue'),
+      component: page(() => import('./access/PermissionRequiredPage.vue')),
     },
     {
       path: '/sign-in',
       name: 'sign-in',
-      component: () => import('./access/SignInPage.vue'),
+      component: page(() => import('./access/SignInPage.vue')),
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/account',
-      component: () => import('./access/AccountPage.vue'),
+      component: page(() => import('./access/AccountPage.vue')),
     },
     {
       path: '/projects/:projectId/people/activity',
-      component: () => import('./people/ActivityPage.vue'),
+      component: page(() => import('./people/ActivityPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'activity.view' } },
     },
     {
       path: '/projects/:projectId/people',
-      component: () => import('./people/PeoplePage.vue'),
+      component: page(() => import('./people/PeoplePage.vue')),
       props: true,
       meta: { opensTo: { permission: 'user.view' } },
     },
     {
       path: '/sign-up',
-      component: () => import('./access/RequestPage.vue'),
+      component: page(() => import('./access/RequestPage.vue')),
       props: { kind: 'signup' },
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/forgot-password',
-      component: () => import('./access/RequestPage.vue'),
+      component: page(() => import('./access/RequestPage.vue')),
       props: { kind: 'forgot' },
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/confirm-email/:token',
-      component: () => import('./access/RequestPage.vue'),
+      component: page(() => import('./access/RequestPage.vue')),
       props: ({ params }) => ({ ...params, kind: 'confirm' }),
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/reset-password/:token',
-      component: () => import('./access/SetPasswordPage.vue'),
+      component: page(() => import('./access/SetPasswordPage.vue')),
       props: ({ params }) => ({ ...params, reset: true }),
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/invitation/:token',
-      component: () => import('./access/SetPasswordPage.vue'),
+      component: page(() => import('./access/SetPasswordPage.vue')),
       props: ({ params }) => ({ ...params, invited: true }),
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/start/:token',
-      component: () => import('./access/SetPasswordPage.vue'),
+      component: page(() => import('./access/SetPasswordPage.vue')),
       props: true,
       meta: { opensTo: 'signed-out', bare: true },
     },
     {
       path: '/access-pending',
       name: 'access-pending',
-      component: () => import('./access/AccessPendingPage.vue'),
+      component: page(() => import('./access/AccessPendingPage.vue')),
       meta: { opensTo: 'no-role', bare: true },
     },
     {
       path: '/permission-required',
       name: 'permission-required',
-      component: () => import('./access/PermissionRequiredPage.vue'),
+      component: page(() => import('./access/PermissionRequiredPage.vue')),
     },
     {
       path: '/adapters',
-      component: () => import('./models/AdaptersPage.vue'),
+      component: page(() => import('./models/AdaptersPage.vue')),
       meta: { opensTo: { permission: 'adapter.view' } },
     },
     {
       path: '/judge-calibration',
-      component: () => import('./tasks/JudgePage.vue'),
+      component: page(() => import('./tasks/JudgePage.vue')),
       meta: { opensTo: { permission: 'model.view' } },
     },
     {
       path: '/models/:id',
       props: true,
-      component: () => import('./models/ModelEntryPage.vue'),
+      component: page(() => import('./models/ModelEntryPage.vue')),
       meta: { opensTo: { permission: 'model.view' } },
     },
     {
       path: '/models',
-      component: () => import('./models/ModelsPage.vue'),
+      component: page(() => import('./models/ModelsPage.vue')),
       meta: { opensTo: { permission: 'model.view' } },
     },
     {
       path: '/setup',
-      component: () => import('./status/StatusPage.vue'),
+      component: page(() => import('./status/StatusPage.vue')),
       meta: { opensTo: { permission: 'status.view' } },
     },
     {
       path: '/projects/:projectId/profiles',
-      component: () => import('./profiles/ProfilesPage.vue'),
+      component: page(() => import('./profiles/ProfilesPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
       path: '/projects/:projectId/chats/:chatId',
-      component: () => import('./chat/ChatRecord.vue'),
+      component: page(() => import('./chat/ChatRecord.vue')),
       props: true,
       meta: { opensTo: { permission: 'chat.use' } },
     },
     {
       path: '/projects/:projectId/chat',
-      component: () => import('./chat/ChatPage.vue'),
+      component: page(() => import('./chat/ChatPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'chat.use' } },
     },
     {
       path: '/projects/:projectId/api',
-      component: () => import('./chat/LiveConfigsPage.vue'),
+      component: page(() => import('./chat/LiveConfigsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'agent.view' } },
     },
     {
       path: '/projects/:projectId/agents/:agentId/api',
-      component: () => import('./chat/ApiPage.vue'),
+      component: page(() => import('./chat/ApiPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'agent.view' } },
     },
     {
       path: '/projects/:projectId/configs',
-      component: () => import('./configs/ConfigsPage.vue'),
+      component: page(() => import('./configs/ConfigsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
       path: '/projects/:projectId/configs/new',
-      component: () => import('./configs/EditPage.vue'),
+      component: page(() => import('./configs/EditPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.edit' } },
     },
     {
       path: '/projects/:projectId/configs/:versionId/edit',
-      component: () => import('./configs/EditPage.vue'),
+      component: page(() => import('./configs/EditPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.edit' } },
     },
     {
       path: '/projects/:projectId/configs/:versionId/versions',
-      component: () => import('./configs/VersionsPage.vue'),
+      component: page(() => import('./configs/VersionsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
       path: '/projects/:projectId/configs/:versionId',
       name: 'config',
-      component: () => import('./configs/ConfigPage.vue'),
+      component: page(() => import('./configs/ConfigPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
       path: '/projects/:projectId/reviews',
       props: true,
-      component: () => import('./reviews/ReviewsPage.vue'),
+      component: page(() => import('./reviews/ReviewsPage.vue')),
       meta: { opensTo: { permission: 'rubric.view' } },
     },
     {
       path: '/projects/:projectId/reviews/:reviewId',
       props: true,
-      component: () => import('./reviews/ReviewPage.vue'),
+      component: page(() => import('./reviews/ReviewPage.vue')),
       meta: { opensTo: { permission: 'rubric.view' } },
     },
     {
       path: '/projects/:projectId/rubrics',
-      component: () => import('./tasks/TasksPage.vue'),
+      component: page(() => import('./tasks/TasksPage.vue')),
       props: ({ params, query }) => ({
         ...params,
         rubrics: true,
@@ -212,7 +229,7 @@ export const router = createRouter({
     },
     {
       path: '/projects/:projectId/tasks',
-      component: () => import('./tasks/TasksPage.vue'),
+      component: page(() => import('./tasks/TasksPage.vue')),
       props: ({ params, query }) => ({
         ...params,
         agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
@@ -221,26 +238,26 @@ export const router = createRouter({
     },
     {
       path: '/projects/:projectId/tasks/:taskId/edit',
-      component: () => import('./tasks/TaskEditor.vue'),
+      component: page(() => import('./tasks/TaskEditor.vue')),
       props: true,
       meta: { opensTo: { permission: 'task.edit' } },
     },
     {
       path: '/projects/:projectId/tasks/:taskId/rubric',
-      component: () => import('./tasks/TaskEditor.vue'),
+      component: page(() => import('./tasks/TaskEditor.vue')),
       props: ({ params }) => ({ ...params, rubric: true }),
       meta: { opensTo: { permission: 'rubric.edit' } },
     },
     {
       path: '/projects/:projectId/tasks/:taskId/versions',
-      component: () => import('./tasks/TaskVersions.vue'),
+      component: page(() => import('./tasks/TaskVersions.vue')),
       props: true,
       meta: { opensTo: { permission: 'task.view' } },
     },
     {
       path: '/projects/:projectId/tasks/:versionId',
       name: 'task',
-      component: () => import('./tasks/TaskPage.vue'),
+      component: page(() => import('./tasks/TaskPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'task.view' } },
     },
@@ -248,74 +265,74 @@ export const router = createRouter({
       path: '/projects/:projectId/runs',
       name: 'runs',
       props: true,
-      component: () => import('./reports/RunsPage.vue'),
+      component: page(() => import('./reports/RunsPage.vue')),
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/runs/:runId',
       name: 'run',
       props: true,
-      component: () => import('./reports/RunsPage.vue'),
+      component: page(() => import('./reports/RunsPage.vue')),
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/history',
       name: 'change-history',
       props: true,
-      component: () => import('./reports/HistoryPage.vue'),
+      component: page(() => import('./reports/HistoryPage.vue')),
       meta: { opensTo: { permission: 'project.view' } },
     },
     {
       path: '/projects/:projectId/experiments',
-      component: () => import('./experiments/ExperimentsPage.vue'),
+      component: page(() => import('./experiments/ExperimentsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId',
       name: 'experiment-plan',
-      component: () => import('./experiments/PlanPage.vue'),
+      component: page(() => import('./experiments/PlanPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId/settings',
       name: 'experiment-settings',
-      component: () => import('./experiments/SettingsPage.vue'),
+      component: page(() => import('./experiments/SettingsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId/run',
       name: 'experiment-run',
-      component: () => import('./experiments/RunPage.vue'),
+      component: page(() => import('./experiments/RunPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId/failures',
       name: 'experiment-failures',
-      component: () => import('./experiments/FailuresPage.vue'),
+      component: page(() => import('./experiments/FailuresPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId/trials',
       name: 'experiment-trials',
-      component: () => import('./experiments/TrialsPage.vue'),
+      component: page(() => import('./experiments/TrialsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId/results',
       name: 'experiment-results',
-      component: () => import('./experiments/ResultsPage.vue'),
+      component: page(() => import('./experiments/ResultsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/dashboard',
-      component: () => import('./reports/DashboardPage.vue'),
+      component: page(() => import('./reports/DashboardPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
@@ -330,49 +347,49 @@ export const router = createRouter({
     {
       path: '/projects/:projectId/experiments/:experimentId/report',
       name: 'experiment-report',
-      component: () => import('./reports/ReportPage.vue'),
+      component: page(() => import('./reports/ReportPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/experiments/:experimentId/validity',
       name: 'experiment-validity',
-      component: () => import('./experiments/ValidityPage.vue'),
+      component: page(() => import('./experiments/ValidityPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/trials/:trialId/cross-checks/:crossCheckId',
       name: 'cross-check',
-      component: () => import('./trials/CrossCheckPage.vue'),
+      component: page(() => import('./trials/CrossCheckPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/trial-comparison',
       name: 'trial-comparison',
-      component: () => import('./trials/ComparisonPage.vue'),
+      component: page(() => import('./trials/ComparisonPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/trials/:trialId',
       name: 'trial',
-      component: () => import('./trials/TrialPage.vue'),
+      component: page(() => import('./trials/TrialPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
       path: '/projects/:projectId/settings',
-      component: () => import('./project-settings/ProjectSettingsPage.vue'),
+      component: page(() => import('./project-settings/ProjectSettingsPage.vue')),
       meta: { opensTo: { permission: 'limits.configure' } },
     },
     { path: '/:unknown(.*)*', redirect: '/' },
   ],
 });
 
-/** Why no page can be opened, when the platform cannot say who is signed in. */
-export const unavailable = ref<string>();
+/** Why no page can be opened, when the platform cannot say who is signed in or send its code, and where to try again. */
+export const unavailable = ref<{ reason: string; path?: string }>();
 
 export function toSignIn(next: string): RouteLocationRaw {
   return { name: 'sign-in', query: next === '/' ? {} : { next } };
@@ -414,7 +431,20 @@ router.beforeEach(async (to) => {
     if (error instanceof Refusal && error.status === 403) {
       return opensTo === 'no-role' || { name: 'access-pending' };
     }
-    unavailable.value = reasonOf(error);
+    unavailable.value = { reason: reasonOf(error) };
     return false;
   }
+});
+
+// The guard answers its own failures, so what fails here is the code of the page. After an upgrade an
+// open tab asks for files that are gone, and only loading the whole app again finds the new ones.
+router.onError((_, to) => {
+  unavailable.value = {
+    reason: 'The page could not be loaded. The connection failed, or the platform was updated.',
+    path: to.fullPath,
+  };
+});
+
+router.afterEach((_to, _from, failure) => {
+  if (!failure) unavailable.value = undefined;
 });
