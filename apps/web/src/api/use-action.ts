@@ -6,13 +6,14 @@ export function useAction() {
   const busy = ref(false);
   const failure = ref<string>();
   const notice = ref<string>();
-  async function run(action: () => Promise<string | void>) {
+  async function run(action: () => Promise<unknown>) {
     if (busy.value) return;
     busy.value = true;
     failure.value = undefined;
     notice.value = undefined;
     try {
-      notice.value = (await action()) || undefined;
+      const result = await action();
+      if (typeof result === 'string') notice.value = result;
     } catch (error) {
       failure.value = reasonOf(error);
     } finally {

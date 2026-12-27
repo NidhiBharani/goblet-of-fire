@@ -35,8 +35,8 @@ const { data: task, failure } = useAnswer(
         ><ShareDialog
           :key="versionId"
           :project-id="projectId"
-          type="task"
-          :id="versionId" /><StartTrial
+          :id="versionId"
+          type="task" /><StartTrial
           v-if="holds(session, 'experiment.run', projectId)"
           :project-id="projectId"
           :task-version-id="versionId" /></template

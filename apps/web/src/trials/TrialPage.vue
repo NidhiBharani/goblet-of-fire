@@ -59,7 +59,7 @@ const figures = computed(() => {
   <template v-if="trial">
     <PageHead :title="`Trial ${trial.index}`">
       <template #actions
-        ><ShareDialog :key="trialId" :project-id="projectId" type="trial" :id="trialId" /></template
+        ><ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" /></template
       ><template #breadcrumb>
         <RouterLink :to="`/projects/${projectId}/tasks`">Tasks</RouterLink> /
         <RouterLink
