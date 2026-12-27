@@ -159,12 +159,12 @@ def test_the_cost_per_passed_task_can_have_no_upper_limit(cost: float) -> None:
     assert limits(figures["cost_per_trial_usd"]) == (cost, cost)
 
 
-def uneven(cost: float = 0.1) -> list[dict[str, Any]]:
+def uneven() -> list[dict[str, Any]]:
     """Tasks with one to four trials, no two alike in time and tokens."""
     return [
         task(
             [
-                trial("failed" if n % 2 else "passed", cost, 60 + 7 * n + k, 50_000 + 900 * n * k)
+                trial("failed" if n % 2 else "passed", 0.1, 60 + 7 * n + k, 50_000 + 900 * n * k)
                 for k in range(1 + n % 4)
             ]
         )
