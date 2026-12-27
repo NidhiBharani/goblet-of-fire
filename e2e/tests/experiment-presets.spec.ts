@@ -39,10 +39,10 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   // 2 configs x 24 tasks x 5 trials.
   await expect(region(page, 'Tasks')).toContainText('= 240 trials');
 
-  // Memory impact would have the memory tasks decide, but no harness has memory yet.
+  // Memory impact would have the memory tasks decide, but there is no memory-only pair.
   await preset('Memory impact').click();
   await expect(card).toContainText('Not filled in');
-  await expect(card).toContainText('No installed harness has memory.');
+  await expect(card).toContainText('Make a config that differs from another only in the memory.');
   await expect(card).toContainText('12 main tasks would decide the verdict. 12 other tasks.');
   await expect(preset('Memory impact')).toHaveAttribute('aria-pressed', 'false');
   await planned('House config, version 1', 'Second model, version 1');
@@ -51,14 +51,16 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await expect(card).not.toContainText('Not filled in');
   await expect(card).toContainText('24 main tasks decide the verdict. No other tasks.');
 
-  // The harness preset says what a harness gap is made of. There is one harness so far.
+  // The harness preset says what a harness gap is made of. Script tools uses the other harness with memory off.
   await preset('Harness comparison').click();
   await expect(card).toContainText('Memory is part of what differs between two harnesses');
-  await expect(card).toContainText('Install a second harness');
+  await expect(configs.getByLabel('Config version').nth(1).locator('option:checked')).toHaveText(
+    'Script tools, version 1',
+  );
 
   // An upgrade cannot be combined, so it takes the place of the model comparison.
   await preset('Harness upgrade').click();
-  await planned('House config, version 1', 'Second build, version 1');
+  await planned('Second build, version 1', 'House config, version 1');
   await expect(preset('Model comparison')).toHaveAttribute('aria-pressed', 'false');
 
   // The main tasks can still be changed by hand.
@@ -71,7 +73,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await expect(page.getByRole('status')).toHaveText('Saved');
   await page.reload();
   await expect(preset('Harness upgrade')).toHaveAttribute('aria-pressed', 'true');
-  await planned('House config, version 1', 'Second build, version 1');
+  await planned('Second build, version 1', 'House config, version 1');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await page.getByLabel('Search').fill('HARNESS VERSION');
   await expect(page.getByRole('row').filter({ hasText: 'From a preset' })).toContainText(

@@ -316,6 +316,7 @@ async function saveNextVersion(
         ...changes,
       },
     });
+    await database.taskVersionState.create({ data: { versionId: next.id, state: 'accepted' } });
     const set = await database.taskSetVersion.findFirstOrThrow({
       where: { setId: project },
       orderBy: { number: 'desc' },
@@ -571,3 +572,34 @@ test('every version of every task can be read at once, to choose from', async ()
   );
 });
 const anyStringValue: unknown = expect.any(String);
+
+test('a disabled model or unavailable build is marked on the copy and blocks its plan', async () => {
+  const source = await makeDraft(engineer, project, plan);
+  const { plan: original } = await readExperiment(engineer, source);
+  const { modelEntryId, harnessBuildId } = z
+    .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
+    .parse(
+      (
+        await engineer.call(
+          'GET',
+          '/api/projects/' + project + '/config-versions/' + (original.baselineId ?? ''),
+        )
+      ).body,
+    );
+  const db = new Database(platform.settings());
+  const model = '/api/model-entries/' + modelEntryId;
+  try {
+    expect((await admin.call('POST', model + '/disable')).status).toBe(201);
+    expect((await preview(source)).configs[0]?.misfits.join()).toContain('disabled');
+    const copied = await copy(engineer, source);
+    expect((await obstaclesIn(copied)).join()).toContain('disabled');
+    await admin.call('POST', model + '/approve');
+    await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: false } });
+    expect((await preview(source)).configs[0]?.misfits.join()).toContain('unavailable');
+    expect((await obstaclesIn(copied)).join()).toContain('unavailable');
+  } finally {
+    await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: true } });
+    await db.$disconnect();
+    await admin.call('POST', model + '/approve');
+  }
+});

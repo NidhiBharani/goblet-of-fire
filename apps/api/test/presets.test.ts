@@ -145,25 +145,17 @@ test('all five presets are offered, and one that cannot be filled in says what t
       1,
       ['Add a second model entry, then make a config that differs from another only in the model.'],
     ],
-    [
-      'harness comparison',
-      1,
-      [
-        'Install a second harness, then make a config that differs from another only in the harness.',
-      ],
-    ],
+    ['harness comparison', 1, ['Make a config that differs from another only in the harness.']],
     [
       'harness upgrade',
       1,
-      [
-        'Install a second build of the same harness, then make a config that differs from another only in the harness version.',
-      ],
+      ['Make a config that differs from another only in the harness version.'],
     ],
     [
       'skill impact',
       0,
       [
-        'No config has a skill. Make two configs that differ only in one skill.',
+        'Make a config that differs from another only in the skills.',
         'Tag a task of the chosen agents as a skill task.',
       ],
     ],
@@ -171,7 +163,7 @@ test('all five presets are offered, and one that cannot be filled in says what t
       'memory impact',
       0,
       [
-        'No installed harness has memory. Install one that has it, then make two configs that differ only in memory.',
+        'Make a config that differs from another only in the memory.',
         'Tag a task of the chosen agents as a memory task.',
       ],
     ],
@@ -261,12 +253,12 @@ describe('with two models and two builds of one harness', () => {
 
   test('harness upgrade fills in two builds of one harness, from the older to the newer', async () => {
     expect(await filledBy('harness upgrade', planWith({ agentIds }))).toEqual([
-      'House config',
       'Second build',
+      'House config',
     ]);
     // The newest build has nothing to be upgraded to, so it does not stay the baseline.
-    const onNewest = planWith({ agentIds, baselineId: config('Second build') });
-    expect(await filledBy('harness upgrade', onNewest)).toEqual(['House config', 'Second build']);
+    const onNewest = planWith({ agentIds, baselineId: config('House config') });
+    expect(await filledBy('harness upgrade', onNewest)).toEqual(['Second build', 'House config']);
   });
 
   test('a baseline and a label the person chose stay when they fit the preset', async () => {
@@ -290,9 +282,7 @@ describe('with two models and two builds of one harness', () => {
       mainTaskCount: 12,
       verdictPossible: true,
       configs: null,
-      missing: [
-        'No installed harness has memory. Install one that has it, then make two configs that differ only in memory.',
-      ],
+      missing: ['Make a config that differs from another only in the memory.'],
     });
     expect(memory.tasks).toEqual(tasksWithMain(({ tags }) => tags.measures === 'memory'));
 
@@ -301,15 +291,17 @@ describe('with two models and two builds of one harness', () => {
       mainTaskCount: 4,
       verdictPossible: false,
       configs: null,
-      missing: ['No config has a skill. Make two configs that differ only in one skill.'],
+      missing: ['Make a config that differs from another only in the skills.'],
     });
     expect(skill.tasks).toEqual(tasksWithMain(({ tags }) => tags.measures === 'skill'));
   });
 
-  test('with no agent chosen a preset covers every agent', async () => {
+  test('with no agent chosen a preset covers every agent with tasks', async () => {
     const offer = await offerOf('model comparison', planWith());
 
-    expect([...offer.agentIds].sort()).toEqual([...agents.values()].sort());
+    expect([...offer.agentIds].sort()).toEqual(
+      [...new Set(tasks.map((t) => idOf(agents, t.agent.name)))].sort(),
+    );
     expect(offer.tasks).toEqual(
       tasks.map(({ versionId }) => ({ taskVersionId: versionId, main: true })),
     );
@@ -346,7 +338,17 @@ describe('with two models and two builds of one harness', () => {
   });
 
   describe('and a second harness', () => {
-    /** Plan metadata only, as in experiments.test.ts. No route makes a config yet. */
+    // Isolate these comparisons from the script configs which already form a second pair.
+    beforeAll(async () => {
+      for (const name of ['Script tools', 'Script comparison']) {
+        const response = await admin.call('GET', project + '/config-versions/' + config(name));
+        const { configId } = z.object({ configId: z.guid() }).parse(response.body);
+        expect(
+          (await admin.call('POST', project + '/items/config/' + configId + '/archive')).status,
+        ).toBe(201);
+      }
+      await readProject();
+    });
     async function addOtherHarness(name: string, stepBudget: number): Promise<void> {
       if (configs.has(name)) return;
       const database = new Database(platform.settings());
@@ -356,18 +358,15 @@ describe('with two models and two builds of one harness', () => {
           include: { config: true, harnessBuild: true, modelEntry: true },
         });
         const { projectId, createdById } = seeded.config;
-        const { version, image } = seeded.harnessBuild;
-        const build = { name: 'Other harness', version };
+        const build = await database.harnessBuild.findFirstOrThrow({
+          where: { name: { not: seeded.harnessBuild.name }, status: { installed: true } },
+        });
         await createConfig(database, {
           projectId,
           createdById,
           name,
           note: 'Made for a test',
-          harnessBuild: await database.harnessBuild.upsert({
-            where: { name_version: build },
-            create: { ...build, image },
-            update: {},
-          }),
+          harnessBuild: build,
           modelEntry: seeded.modelEntry,
           settings: {
             temperature: null,
@@ -467,7 +466,8 @@ describe('with two models and two builds of one harness', () => {
 
       expect(await pressed('harness upgrade', model)).toMatchObject({
         presets: ['harness upgrade'],
-        compared: [{ configVersionId: config('Second build') }],
+        baselineId: config('Second build'),
+        compared: [{ configVersionId: config('House config') }],
       });
     });
 
@@ -483,6 +483,53 @@ describe('with two models and two builds of one harness', () => {
         missing: [],
       });
     });
+  });
+
+  test('memory, model and harness share one baseline and skill impact varies skills alone', async () => {
+    const { modelEntryId, harnessBuildId, settings } = z
+      .object({
+        modelEntryId: z.guid(),
+        harnessBuildId: z.guid(),
+        settings: z.record(z.string(), z.unknown()),
+      })
+      .parse(
+        (await admin.call('GET', project + '/config-versions/' + config('House config'))).body,
+      );
+    for (const [name, delta] of [
+      ['Memory off', { memoryMode: 'off' }],
+      ['Skills off', { skills: 'off' }],
+    ] as const) {
+      const response = await admin.call('POST', project + '/configs', {
+        name,
+        reason: 'Isolate one setting',
+        modelEntryId,
+        harnessBuildId,
+        settings: { ...settings, ...delta },
+      });
+      expect(response.status, JSON.stringify(response.body)).toBe(201);
+    }
+    await readProject();
+    const base = planWith({ agentIds, baselineId: config('House config') });
+    expect(await filledBy('skill impact', base)).toEqual(['House config', 'Skills off']);
+    const offer = await offerOf('memory impact', {
+      ...base,
+      presets: ['model comparison', 'harness comparison'],
+    });
+    expect(offer.configs).toMatchObject({
+      baselineId: config('House config'),
+      compared: [
+        { configVersionId: config('Second model') },
+        { configVersionId: config('Other harness') },
+        { configVersionId: config('Memory off') },
+      ],
+    });
+    const { review } = await saved({
+      ...base,
+      ...offer.configs,
+      presets: offer.presets,
+      tasks: offer.tasks,
+    });
+    expect(review.readiness.filter((r) => r.state === 'warning')).toEqual([]);
   });
 
   test('a preset whose comparison is no longer in the plan is a warning', async () => {
