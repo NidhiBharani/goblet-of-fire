@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { compose } from '../compose.js';
+import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
 import { readPassedOrderTotal, valueOf } from '../trial-page.js';
 
@@ -76,4 +77,72 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   await expect(heading('Permission required')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: 'PostgreSQL' })).toBeHidden();
   await expect(page.getByRole('group', { name: 'Account' })).toContainText('Engineer');
+});
+
+test('an engineer runs a model comparison and follows a changed task to a failed trial and back', async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await signIn(page, 'engineer');
+  const region = (name: string) => page.getByRole('region', { name });
+  const filter = page.getByRole('group', { name: 'Awaiting diagnosis' });
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await page.getByLabel('Name').fill('Customer recall');
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  await region('Agents').getByLabel('Shop assistant').check();
+  await region('Preset comparison').getByRole('button', { name: 'Model comparison' }).click();
+  await expect(region('Preset comparison')).toContainText('12 main tasks decide the verdict');
+  await page.getByLabel('Expected outcome').fill('The second model recalls more orders.');
+  await region('Tasks').getByLabel('Trials per main task').fill('1');
+  await expect(region('Tasks')).toContainText('= 24 trials');
+  await expectExperimentScreen(page, 'Customer recall', 'Draft');
+  const estimate = region('Cost estimate');
+  await estimate.getByLabel('Spending cap in tokens').fill('1000000');
+  await expect(estimate).toContainText('(12 × 1 + 0 × 5)');
+  await expect(estimate).toContainText('Trial seconds / concurrent trials');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.getByRole('button', { name: 'Lock plan and run' }).click();
+  await expect(page).toHaveURL(/\/run$/);
+  await expect(region('Event log')).toContainText('Started');
+  await expect(async () => {
+    await page.reload();
+    await expect(region('Event log')).toContainText('Completed', { timeout: 2_000 });
+  }).toPass({ timeout: 240_000 });
+  await expectExperimentScreen(page, 'Customer recall', 'Completed');
+  await page
+    .getByRole('navigation', { name: 'Experiment' })
+    .getByRole('link', { name: 'Results' })
+    .click();
+  // Ten of the twelve tasks move from a failure to a pass.
+  await expect(async () => {
+    await page.reload();
+    await expect(region('Verdict')).toContainText('Better', { timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  await expectExperimentScreen(page, 'Customer recall', 'Completed');
+  await expect(region('Verdict')).toContainText('+83.3 points');
+  await expect(filter).toHaveText('Awaiting diagnosis: none');
+  const name = 'Recall 01, second model only';
+  const changed = region('Main tasks').getByRole('row').filter({ hasText: name });
+  await expect(changed).toContainText('+100');
+  await changed.getByRole('button', { name }).click();
+  const trials = page.getByRole('table', { name: 'Trials of ' + name });
+  await expect(trials).toBeVisible();
+  await expect(filter).toBeVisible();
+  await trials
+    .getByRole('row')
+    .filter({ hasText: 'Failed: wrong result' })
+    .getByRole('link')
+    .click();
+  await expect(page.getByRole('main')).toContainText('Failed: wrong result');
+  await expect(region('Timeline')).toContainText('Model call');
+  await page.getByRole('link', { name: 'Customer recall results' }).click();
+  await expect(trials).toBeVisible();
+  await expect(region('Verdict')).toContainText('Better');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(page.getByRole('row').filter({ hasText: 'Customer recall' })).toContainText(
+    'Better',
+  );
+  await expect(filter).toBeVisible();
+  await expectExperimentScreen(page, 'Experiments');
 });
