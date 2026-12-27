@@ -92,6 +92,8 @@ The grading service takes a `GradeRequest` at `POST /grade` and answers with a `
 
 It also compares a config with the baseline: `POST /compare` takes a `ComparisonRequest`, the trial results of both on the same tasks, and answers with a `ComparisonResult`: the verdict on the main tasks with its interval and p-value, the change on each task, the other tasks as one line, and the tasks left out. The method is the Verdict method in `docs/prd/rules.md`, steps 3 to 8. The same request with the same seed gives the same result. The other rules that stop a verdict, such as fewer than 10 main tasks, are not applied yet. Nothing calls it yet.
 
+And it plans the size of an experiment: `POST /sample-size` takes a `SampleSizeRequest`, the plan's main tasks, trials, configs and comparisons with the two pass rates to tell apart, and answers with a `SampleSizeResult`. `simulated` is the answer: the fewest main tasks with which 80% of 1,500 simulated runs find the gap, by the same permutation test at the strictest step of the Holm method, and never fewer than the 10 a verdict needs. It tries up to 2,000 tasks. When the plan has too few, it names the smallest gap they could detect; from a baseline near 100% that can be a fall, because a rise has no room. In each simulated run a task's pass rates vary around the two asked for, as far as pass rates between 0% and 100% can. `approximation` holds the formulas of `docs/prd/run-size.md`, whose answer is somewhat different: they let pass rates pass 100%. Another seed moves the tasks required by a few percent. An answer takes about two seconds. Nothing calls it yet.
+
 Each test seam in `docs/agents/workflow.md` has a first test to copy: `apps/api/test/status.test.ts`, `python/grading/tests/test_grade.py` and `e2e/tests/status.spec.ts`. `e2e/clean-clone` starts the platform a second way: from a copy of the repo with `.env.example` as its `.env`, as a new user would. The adapter contract has `python/adapter_kit/tests/test_adapters.py`.
 
 ## Trials
@@ -226,7 +228,7 @@ What is installed, from the lockfiles and the pinned images. The spec names a ve
 | FastAPI      |      | 0.168.5   |                                                |
 | Pi           |      | 1.11.0    | `@earendil-works/pi-coding-agent`, from its manifest. 1.12.0 was one day old |
 | Pydantic     |      | 2.14.4    |                                                |
-| NumPy        |      | 2.5.5     | The resamples and the permutation test of a comparison |
+| NumPy        |      | 2.5.5     | The resamples and the permutation test of a comparison, and the planner's simulated runs |
 | regex        |      | 2026.12.10 | Runs a check's pattern: unlike `re`, it can stop one that takes too long |
 | Ajv          |      | 8.20.0    |                                                |
 | json-schema-to-typescript | | 16.0.0 | 17 is out, but too new for pnpm's release-age rule |

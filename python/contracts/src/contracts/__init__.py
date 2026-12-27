@@ -757,6 +757,134 @@ class ComparisonMethod(Contract):
     """
 
 
+class SampleSizeRequest(Contract):
+    """
+    The size of a plan and the two pass rates it should tell apart, for the grading service to say how many main tasks that takes.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    tasks: Annotated[int, Field(ge=0, le=2000)]
+    """
+    The main tasks the plan has. Zero while none is chosen. The most is also the most the planner tries.
+    """
+    trials: Annotated[int, Field(ge=1, le=1000)]
+    """
+    Trials per main task, for each config.
+    """
+    configs: Annotated[int, Field(ge=2, le=1000)]
+    """
+    The configs that run, the baseline included.
+    """
+    comparisons: Annotated[int, Field(ge=1, le=100)]
+    """
+    The planned comparisons. Each one more raises the bar for a verdict.
+    """
+    baseline_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean pass rate of the baseline over the main tasks, such as 0.95.
+    """
+    expected_pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The mean pass rate expected of the config compared with it, such as 0.99.
+    """
+    variation: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    How much the change varies between tasks, as a standard deviation. Zero when every task changes by the same amount.
+    """
+    level: Annotated[float, Field(gt=0.0, le=0.99)]
+    """
+    The confidence level of the experiment, such as 0.95.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    Where the random numbers start. The same request with the same seed gives the same result.
+    """
+
+
+class DetectableGap(Contract):
+    """
+    The smallest change from the baseline pass rate that a plan would find, to a whole point. It goes the way of the expected pass rate, or the other way when the pass rate has no room left on that side.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    pass_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """
+    The pass rate the other config would need.
+    """
+    difference: Annotated[float, Field(ge=-1.0, le=1.0)]
+    """
+    That pass rate minus the baseline's.
+    """
+
+
+class SampleSizeApproximation(Contract):
+    """
+    The figures of the Run size sheet (docs/prd/run-size.md), from formulas and not from simulated runs. They stand beside the answer and never replace it.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    interval_half_width: Annotated[float | None, Field(ge=0.0)]
+    """
+    How far the interval would reach either side of the measured difference, at the strictest step of the Holm method. Null with no main task.
+    """
+    detectable: bool
+    """
+    Whether the plan's main tasks would show the gap at least 80% of the time.
+    """
+    tasks_required: int | Literal["no_gap"]
+    """
+    The main tasks it takes, or no_gap when the two pass rates are equal.
+    """
+    tasks_required_with_twice_the_trials: int | Literal["no_gap"]
+    """
+    The same with twice the trials per task.
+    """
+    tasks_required_with_half_the_variation: int | Literal["no_gap"]
+    """
+    The same with the change spread more evenly: half the variation.
+    """
+    largest_hidden_difference: Annotated[float | None, Field(ge=0.0)]
+    """
+    The difference that could still be hidden when no task differs: 3 / tasks. Null with no main task.
+    """
+
+
+class SampleSizeMethod(Contract):
+    """
+    How the simulated answer was worked out, so that it can be named and repeated.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    test: Literal["paired_permutation"]
+    """
+    The test that each simulated run applies: two-sided, on the mean of the main tasks' differences.
+    """
+    power: Annotated[float, Field(gt=0.0, le=1.0)]
+    """
+    The share of runs that must find the gap, in its own direction.
+    """
+    runs: Annotated[int, Field(ge=1)]
+    """
+    Simulated runs for each number of tasks tried.
+    """
+    most_tasks: Annotated[int, Field(ge=1)]
+    """
+    The most main tasks tried.
+    """
+    seed: Annotated[int, Field(ge=0)]
+    """
+    The seed of the request.
+    """
+
+
 class TrialOutput(Contract):
     """
     What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
@@ -1029,6 +1157,28 @@ class TaskLeftOut(Contract):
     config: ScoredCount
 
 
+class SimulatedSampleSize(Contract):
+    """
+    The answer: how often simulated runs of the platform's own test find the gap, at the strictest step of the Holm method and with the 10 main tasks a verdict needs.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    main_tasks: Literal["sufficient", "too_few", "no_gap"]
+    """
+    Whether the plan's main tasks are enough. no_gap when the two pass rates are equal.
+    """
+    tasks_required: int | Literal["no_gap", "too_many"]
+    """
+    The main tasks it takes. no_gap when the two pass rates are equal, too_many when it takes more than the planner tries.
+    """
+    detectable_gap: DetectableGap | None
+    """
+    What the plan's main tasks could detect when they are too few. Null when they are not, and when no gap at all would get a verdict, as with fewer than 10 main tasks.
+    """
+
+
 class ComparisonRequest(Contract):
     """
     The trial results of one config and of the baseline on the same tasks, for the grading service to compare.
@@ -1093,6 +1243,23 @@ class MainTasksResult(Contract):
     """
     The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.
     """
+
+
+class SampleSizeResult(Contract):
+    """
+    The grading service's answer to a sample size request. Differences are fractions: 0.04 is 4 points.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    trials_to_run: Annotated[int, Field(ge=0)]
+    """
+    Tasks x trials x configs, before retries.
+    """
+    simulated: SimulatedSampleSize
+    approximation: SampleSizeApproximation
+    method: SampleSizeMethod
 
 
 class ComparisonResult(Contract):
