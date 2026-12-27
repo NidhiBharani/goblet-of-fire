@@ -20,8 +20,10 @@ import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { estimatePlan } from '@goblet/api/estimate';
+import { harnessName } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ExperimentHead from './ExperimentHead.vue';
+import { showMonth } from './show-moment';
 import { useUnsavedDrafts } from './unsaved-drafts';
 
 /**
@@ -121,6 +123,16 @@ const aboveBudget = computed(() => {
   const left = budget.value?.leftUsd;
   return left != null && cap?.unit === 'usd' && cap.amount > left;
 });
+/** Two configs can miss the same thing, which is said once. */
+const unmatched = computed(() => [
+  ...new Set(
+    (drafts.unmatched.get(props.experimentId) ?? []).map(({ part, name, reason }) => {
+      const [first = '', ...rest] = name.split(' ');
+      const shown = part === 'Harness build' ? [harnessName(first), ...rest].join(' ') : name;
+      return `${part}, ${shown}: ${reason}`;
+    }),
+  ),
+]);
 const changed = computed(() => drafts.isChanged(props.experimentId));
 const isDraft = computed(() => experiment.value?.state === 'draft');
 const holdsAll = (...permissions: Permission[]) =>
@@ -265,18 +277,15 @@ const problem = computed(() =>
         <span v-else class="muted">
           Only its owner, {{ experiment.owner.name }}, or an admin can change it.
         </span>
+        <span v-if="mayChange && changedBaseline" class="muted">
+          Baseline changed from the project default.
+          <button type="button" class="link" :disabled="busy" @click="resetBaseline">
+            Reset baseline
+          </button>
+        </span>
       </template>
       <template v-if="mayChange" #actions>
         <div class="page-actions">
-          <button
-            v-if="changedBaseline"
-            type="button"
-            class="link"
-            :disabled="busy"
-            @click="resetBaseline"
-          >
-            Changed · Reset baseline
-          </button>
           <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
           <button class="button" type="submit" form="draft" :disabled="busy || aboveBudget">
             Save draft
@@ -298,24 +307,29 @@ const problem = computed(() =>
       :project-id
       :earlier="experiment.earlierExperiments"
     />
-    <AppNote v-if="isDraft && drafts.unmatched.get(experimentId)?.length" tone="warn">
-      <b>Saved setup · Unmatched items at creation</b>
-      <p v-for="(item, i) in drafts.unmatched.get(experimentId)" :key="i">
-        {{ item.part }} · {{ item.name }} · {{ item.reason }}
-      </p>
+    <AppNote v-if="isDraft && unmatched.length" tone="warn">
+      <p><b>Not everything in the saved setup could be used as it was.</b></p>
+      <ul>
+        <li v-for="item in unmatched" :key="item">{{ item }}</li>
+      </ul>
     </AppNote>
-    <AppNote v-if="budget && isDraft" :tone="aboveBudget ? 'bad' : 'neutral'">
-      Project budget · {{ budget.month }} UTC ·
-      {{ budget.leftUsd === null ? 'No budget set' : sayUsd(budget.leftUsd) + ' left' }}
-      <template v-if="budget.unknownPriceCalls">
-        · {{ budget.unknownPriceCalls }} calls with unknown prices</template
-      >
-      <b v-if="aboveBudget"> The spending cap exceeds the remaining project budget.</b>
+    <AppNote v-if="isDraft && aboveBudget && budget?.leftUsd != null" tone="bad">
+      The spending cap exceeds the remaining project budget. {{ sayUsd(budget.leftUsd) }} is left in
+      {{ showMonth(budget.month) }}.
     </AppNote>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
       <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
-        <slot :draft :parts :changed-versions :review :estimate :may-change :changed />
+        <slot
+          :draft
+          :parts
+          :changed-versions
+          :review
+          :estimate
+          :may-change
+          :changed
+          :budget="isDraft ? budget : undefined"
+        />
       </fieldset>
     </form>
     <LoadingState v-else-if="!problem">Loading the plan…</LoadingState>
@@ -338,5 +352,10 @@ fieldset {
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+ul {
+  margin: 0;
+  padding-left: 18px;
 }
 </style>

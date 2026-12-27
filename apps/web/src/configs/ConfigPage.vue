@@ -59,6 +59,11 @@ const base = computed(() =>
             :owner-id="config.ownerId"
             :archived-at="config.archivedAt"
           /><RouterLink
+            v-if="!config.archivedAt && holds(session, 'chat.use', projectId)"
+            class="button"
+            :to="{ path: `/projects/${projectId}/chat`, query: { config: versionId } }"
+            >Test in chat</RouterLink
+          ><RouterLink
             v-if="!config.archivedAt && holds(session, 'config.edit', projectId) && version"
             class="button primary"
             :to="path + '/edit'"

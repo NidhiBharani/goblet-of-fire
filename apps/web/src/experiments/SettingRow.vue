@@ -10,7 +10,9 @@ const props = defineProps<{
   setting: SettingName;
   review: PlanReview;
   unit?: string | undefined;
-  hint?: string;
+  hint?: string | undefined;
+  /** The value is itself a default, so where it comes from is not said. */
+  bare?: boolean;
 }>();
 const emit = defineEmits<{ reset: [] }>();
 
@@ -35,7 +37,8 @@ const overLimits = computed(() =>
     :error="overLimits.map((item) => item.text).join(' ')"
   >
     <template #hint
-      ><p class="muted">
+      ><p v-if="bare" class="muted">{{ hint }}</p>
+      <p v-else class="muted">
         {{ source
         }}<template v-if="override"
           ><span v-if="review.settings[setting].reset.source === 'project'"> · Changed</span>.

@@ -8,8 +8,7 @@
       "usage": {
         "prompt_tokens": 100,
         "completion_tokens": 40
-      },
-      "real_model": "deepseek-v4-pro"
+      }
     }
   ]
 }
