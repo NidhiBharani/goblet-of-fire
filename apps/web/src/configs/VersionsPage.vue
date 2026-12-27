@@ -17,6 +17,7 @@ import StateLine from '../ui/StateLine.vue';
 import ValueChange from '../ui/ValueChange.vue';
 import { counted, harnessBuild } from '../ui/words';
 import { shown, useCoverage } from './coverage';
+import LiveMark from './LiveMark.vue';
 import VersionResult from './VersionResult.vue';
 import PlanSelection from './PlanSelection.vue';
 import VersionComparison from './VersionComparison.vue';
@@ -161,6 +162,12 @@ const first = computed(() => versions.value.at(-1));
                     : 'Initial setup'
                 }}
               </p>
+              <LiveMark
+                v-if="holds(session, 'agent.view', projectId)"
+                :project-id="projectId"
+                :versions="[v]"
+                :beside="v.versionId"
+              />
             </th>
             <td>
               <p v-for="name in categories(v)" :key="name">

@@ -13,6 +13,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import { harnessBuild, inWords } from '../ui/words';
 import { shown, useCoverage } from './coverage';
+import LiveMark from './LiveMark.vue';
 import MatrixGap from './MatrixGap.vue';
 import PlanSelection from './PlanSelection.vue';
 import VersionResult from './VersionResult.vue';
@@ -156,6 +157,12 @@ const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' '
             <th scope="row">
               <RouterLink class="name" :to="root + '/' + v.versionId">{{ v.name }}</RouterLink>
               <p class="muted">Version {{ v.number }}</p>
+              <LiveMark
+                v-if="holds(session, 'agent.view', projectId)"
+                :project-id="projectId"
+                :versions="all ? [v] : versions.filter((one) => one.configId === v.configId)"
+                :beside="v.versionId"
+              />
             </th>
             <td>{{ harnessBuild(v.harness) }}</td>
             <td>
