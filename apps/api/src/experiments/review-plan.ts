@@ -7,12 +7,14 @@ import { reviewSettings, settingsReviewSchema, type PlannableTask } from './sett
 /** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
 const MAIN_TASKS_FOR_A_VERDICT = 10;
 
-const comparisonSchema = z.object({
+export const comparisonSchema = z.object({
   configVersionId: z.string(),
   /** Only one difference lets a result be put down to its cause. */
   finding: z.enum(['matches', 'one difference', 'several differences']),
   /** What the config changes from the baseline. */
   differences: z.array(z.enum(configParts)),
+  heldConstant: z.array(z.enum(configParts)),
+  warning: z.string().nullable(),
 });
 export type PlannedComparison = z.infer<typeof comparisonSchema>;
 
@@ -85,16 +87,35 @@ function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedCom
   if (!baseline) return [];
   return plan.compared.flatMap(({ configVersionId }) => {
     const version = byId.get(configVersionId);
-    if (!version) return [];
-    const differences = differencesBetween(baseline, version);
-    const finding =
-      differences.length === 0
-        ? 'matches'
-        : differences.length === 1
-          ? 'one difference'
-          : 'several differences';
-    return [{ configVersionId, finding, differences }];
+    return version ? [describeComparison(baseline, version)] : [];
   });
+}
+
+export function describeComparison(
+  baseline: ConfigVersionAnswer,
+  version: ConfigVersionAnswer,
+): PlannedComparison {
+  const differences = differencesBetween(baseline, version);
+  // Builds of different harnesses cannot have been held constant.
+  const heldConstant = configParts.filter(
+    (part) =>
+      !differences.includes(part) &&
+      !(part === 'harnessVersion' && differences.includes('harness')),
+  );
+  const finding =
+    differences.length === 0
+      ? 'matches'
+      : differences.length === 1
+        ? 'one difference'
+        : 'several differences';
+  return {
+    configVersionId: version.versionId,
+    finding,
+    differences,
+    heldConstant,
+    warning:
+      differences.length > 1 ? 'Several things changed, so the cause cannot be isolated.' : null,
+  };
 }
 
 function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): ReadinessItem[] {

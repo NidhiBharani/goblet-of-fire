@@ -342,3 +342,31 @@ test('a verdict for one agent needs ten of its own main tasks and adds one compa
   });
   expect((await save([])).status).toBe(409);
 });
+
+test('locked comparisons name what changed, what was held constant and when the cause cannot be isolated', async () => {
+  const address = await makeDraft(engineer, project, {
+    ...small,
+    compared: ['Second model', 'Second model and build'],
+  });
+  await engineer.call('POST', `${address}/start`);
+  const { review } = await readExperiment(engineer, address);
+  const settings = [
+    'temperature',
+    'thinkingEffort',
+    'maxOutputTokens',
+    'stepBudget',
+    'tokenBudget',
+  ];
+  expect(review.comparisons).toMatchObject([
+    {
+      differences: ['model'],
+      heldConstant: ['harness', 'harnessVersion', ...settings],
+      warning: null,
+    },
+    {
+      differences: ['harnessVersion', 'model'],
+      heldConstant: ['harness', ...settings],
+      warning: 'Several things changed, so the cause cannot be isolated.',
+    },
+  ]);
+});

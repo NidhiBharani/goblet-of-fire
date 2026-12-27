@@ -440,7 +440,7 @@ test('each compared config is shown with what it changes from the baseline', asy
     label: name,
   }));
 
-  expect((await reviewOf({ compared })).comparisons).toEqual(
+  expect((await reviewOf({ compared })).comparisons).toMatchObject(
     Object.entries(expected).map(([name, change]) => ({
       configVersionId: config(name),
       ...change,
@@ -588,7 +588,7 @@ test('two configs changed in one save make one version each, after the last of e
   expect(saved.baselineId).toBe(house[0]?.versionId);
   expect(saved.comparedIds).toEqual([steps[0]?.versionId]);
   // They now hold the same, which the plan says.
-  expect(saved.comparisons).toEqual([
+  expect(saved.comparisons).toMatchObject([
     { configVersionId: steps[0]?.versionId, finding: 'matches', differences: [] },
   ]);
 });
@@ -726,7 +726,7 @@ test('the harness builds and model entries that exist can be read, and a change 
     }),
   ]);
 
-  expect(saved.comparisons).toEqual([
+  expect(saved.comparisons).toMatchObject([
     { configVersionId: saved.comparedIds[0], finding: 'one difference', differences: ['model'] },
   ]);
   expect(await configVersion(saved.comparedIds[0] ?? '')).toMatchObject({
