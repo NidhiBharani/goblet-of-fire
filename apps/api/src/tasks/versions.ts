@@ -48,7 +48,7 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
   const patterns: string[] = [];
   const positions: number[] = [];
   for (const [i, check] of c.checks.entries()) {
-    if (!check.name.trim()) issue(`checks.${i}.name`, 'Give a name.');
+    if (!check.name.trim()) issue(`checks.${String(i)}.name`, 'Give a name.');
     if (check.type === 'final_answer_matches') {
       patterns.push(check.pattern);
       positions.push(i);
@@ -56,9 +56,9 @@ export async function inspect(input: unknown, gradingUrl: string, problems: Prob
     if (check.type === 'unit_tests') {
       unique(
         check.test_files.map((f) => f.path),
-        `checks.${i}.test_files`,
+        `checks.${String(i)}.test_files`,
       );
-      if (!check.command.trim()) issue(`checks.${i}.command`, 'Give a command.');
+      if (!check.command.trim()) issue(`checks.${String(i)}.command`, 'Give a command.');
       for (const f of check.test_files)
         if (c.startingFiles.some((s) => s.path === f.path))
           issue('startingFiles', 'A hidden test cannot be a starting file.');

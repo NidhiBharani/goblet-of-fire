@@ -194,7 +194,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     state: 'worked out',
     taskSetVersionId: plan.taskSetVersionId,
     taskSetName: 'Project tasks',
-    taskSetNumber: expect.any(Number),
+    taskSetNumber: anyNumberValue,
     incompleteReviewIds: [],
     awaitingDiagnosis,
     countedAsFailures,
@@ -412,3 +412,4 @@ test.runIf(experimentStateSchema.options.some((state: string) => state === 'canc
     }
   },
 );
+const anyNumberValue: unknown = expect.any(Number);

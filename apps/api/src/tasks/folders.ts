@@ -24,33 +24,38 @@ export async function upload(req: Request): Promise<File[]> {
       limits: { files: count, fields: 0, fileSize: bytes + 1 },
     });
     let total = 0;
-    let exceeded = false;
+    const flags = { exceeded: false };
     parser.on('filesLimit', () => {
-      exceeded = true;
+      flags.exceeded = true;
     });
     parser.on('fieldsLimit', () => {
-      exceeded = true;
+      flags.exceeded = true;
     });
     parser.on('file', (field, stream, { filename }) => {
       const parts: Buffer[] = [];
       stream.on('error', () => {
-        exceeded = true;
+        flags.exceeded = true;
       });
       stream.on('data', (part: Buffer) => {
         total += part.length;
         if (total <= bytes) parts.push(part);
       });
       stream.on('end', () =>
-        files.push({ path: field.includes('/') ? field : filename, data: Buffer.concat(parts) }),
+        files.push({
+          path: field.includes('/') ? field : (filename ?? ''),
+          data: Buffer.concat(parts),
+        }),
       );
     });
     await new Promise<void>((resolve, reject) => {
       parser.once('error', reject);
       parser.once('close', resolve);
-      req.once('aborted', () => reject(new Error('Aborted')));
+      req.once('aborted', () => {
+        reject(new Error('Aborted'));
+      });
       req.pipe(parser);
     });
-    if (exceeded || total > bytes || !files.length) throw new Error();
+    if (flags.exceeded || total > bytes || !files.length) throw new Error();
     const [zip] = files;
     if (files.length === 1 && zip?.path.toLowerCase().endsWith('.zip'))
       return await unpack(zip.data);

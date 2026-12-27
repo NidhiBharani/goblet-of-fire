@@ -146,7 +146,7 @@ export class Trials {
     if (!trial) throw noSuchTrial();
     const { index, state, run, place, configVersion, taskVersion, attempts, scores } = trial;
     const checks = readChecks(taskVersion.checks);
-    const stored = scores[0]?.grade;
+    const stored: unknown = scores[0]?.grade;
     const results = stored ? z.object({ checks: z.array(z.unknown()) }).parse(stored).checks : [];
     const checkResults = results.flatMap((r, i) => {
       const check = checks[i];
@@ -157,7 +157,9 @@ export class Trials {
     const grade = isGradeResult(stored)
       ? {
           ...stored,
-          checks: checkResults.map(({ type: _, ...r }) => r),
+          checks: stored.checks.map((r, i) =>
+            !answers && checks[i]?.type === 'unit_tests' ? { ...r, found: null } : r,
+          ),
           test_runs: stored.test_runs.map((run) => (answers ? run : { ...run, output: '' })),
         }
       : undefined;
