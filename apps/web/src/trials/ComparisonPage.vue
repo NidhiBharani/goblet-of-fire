@@ -4,6 +4,7 @@ import { parseTraceEvent } from '@goblet/contracts';
 import { computed } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
+import AddToReport from '../reports/AddToReport.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import EmptyState from '../ui/EmptyState.vue';
@@ -56,6 +57,11 @@ const steps = computed(() => {
     ),
   }));
 });
+/** The experiment of both trials: a report holds trials of its own experiment only. */
+const oneExperiment = computed(() => {
+  const [left, right] = sides.map((side) => pair.value?.[side].run?.experiment.id);
+  return left === right ? left : undefined;
+});
 const PART = 20;
 const { added, complete } = useParts(() => Math.ceil(steps.value.length / PART));
 const first = computed(() => steps.value.find((step) => step.first));
@@ -97,6 +103,12 @@ function goToFirst() {
           }}</button>.</template
       ><template v-else>No difference in what the agents did.</template>
     </span>
+    <template v-if="oneExperiment && pair" #actions
+      ><AddToReport
+        :project-id
+        :experiment-id="oneExperiment"
+        :trial-ids="[pair.left.id, pair.right.id]"
+    /></template>
   </PageHead>
   <EmptyState v-if="!chosen" title="No trials chosen">
     Open a task difference on an experiment’s results and choose Compare trials.
