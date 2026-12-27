@@ -1,3 +1,4 @@
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { configVersionSchema } from '../src/configs/config.schema.js';
 import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
@@ -108,6 +109,7 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     decisionRequired: null,
     baselinePassRate: { value: null },
     costPerTrial: { value: null },
+    budgetUsed: { period: new Date().toISOString().slice(0, 7), comparedWith: 'No budget set' },
   });
   const address = await start({
     main: [...recall, 'Slow check'],
@@ -198,7 +200,17 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     notes: 'Updated',
   });
   expect(await get(report + '/versions/1')).toEqual(first);
+  const budgetPath = '/api/projects/' + platform.project + '/budget';
+  await platform.admin.call('PUT', budgetPath, { amountUsd: 50 });
   const view = await load();
+  const monthly = projectBudgetSchema.parse(await get(budgetPath));
+  await platform.admin.call('PUT', budgetPath, { amountUsd: null });
+  expect(view.budgetUsed).toEqual({
+    value: monthly.spentUsd,
+    period: monthly.month,
+    comparedWith: 50,
+    unknownPriceCalls: monthly.unknownPriceCalls,
+  });
   expect(view.runs.map((r) => r.number)).toEqual([1, 2, 3]);
   const reportAt = report.slice(4) + '/versions/2';
   expect(view.decisionRequired).toMatchObject({ openAt: reportAt, number: 2 });

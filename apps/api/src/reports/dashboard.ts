@@ -1,3 +1,4 @@
+import { budget } from '../experiments/project-budget.js';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { accessRequestSchema } from '../accounts/account.schema.js';
 import { liveUsage } from '../chat/config.js';
@@ -175,6 +176,7 @@ export async function dashboard(
       passRate: a.passRate,
     })),
   }));
+  const monthly = demo ? null : await budget(db, projectId);
   const usage = demo ? [] : await liveUsage(db, projectId);
   const versions = await readConfigVersions(db, {
     config: { projectId },
@@ -195,6 +197,12 @@ export async function dashboard(
         )),
     baselinePassRate: { value: baseline?.passRate?.value ?? null, period },
     costPerTrial: { value: baseline?.costPerTrial?.value ?? null, period },
+    budgetUsed: {
+      value: monthly?.spentUsd ?? null,
+      period: monthly?.month ?? new Date().toISOString().slice(0, 7),
+      comparedWith: monthly?.amountUsd ?? 'No budget set',
+      unknownPriceCalls: monthly?.unknownPriceCalls ?? 0,
+    },
     liveUsage: {
       value: usage.reduce((n, a) => n + a.calls, 0),
       chats: usage.reduce((n, a) => n + a.chats, 0),
