@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   Sse,
   type MessageEvent,
 } from '@nestjs/common';
@@ -13,6 +14,7 @@ import type { Observable } from 'rxjs';
 import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { trialScoringSchema, type TrialScoring } from './failures.schema.js';
 import { TrialProgress } from './trial-progress.js';
 import {
   newTrialSchema,
@@ -45,12 +47,14 @@ export class TrialsController {
   async read(
     @Param('projectId') projectId: string,
     @Param('trialId') id: string,
+    @Query({ schema: trialScoringSchema }) scoring: TrialScoring,
     @CurrentCaller() caller: Caller,
   ): Promise<TrialAnswer> {
     return this.trials.read(
       projectId,
       id,
       !!(platformGrants(caller)['answer.view'] ?? projectGrants(caller, projectId)['answer.view']),
+      scoring,
     );
   }
 
