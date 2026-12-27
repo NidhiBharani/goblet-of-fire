@@ -26,7 +26,7 @@ async function runSeededTrial(page: Page, result: string): Promise<void> {
   await page.getByRole('link', { name: 'Total a messy sales file' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(heading(page, /^Trial \d+$/)).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText(result, {
+  await expect(page.locator('.page-head').getByRole('status')).toHaveText(result, {
     timeout: 120_000,
   });
 }
@@ -85,7 +85,9 @@ test('with no proxy link the setup page says so, and a trial is not scored for t
   await expect(page.getByRole('status')).toHaveText(/\d+ items? needs? action/);
 
   await runSeededTrial(page, 'Not scored: provider fault');
-  await expect(page.getByRole('region', { name: 'Outcome' })).toContainText('No proxy link is set');
+  await expect(page.getByRole('region', { name: 'Grader results' })).toContainText(
+    'No proxy link is set',
+  );
 });
 
 test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
