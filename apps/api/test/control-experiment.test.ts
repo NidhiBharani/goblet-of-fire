@@ -220,7 +220,7 @@ test('only a higher cap in the same unit is accepted and raising it preserves a 
     body: {
       state: 'paused',
       budget: { cap: { unit: 'tokens', amount: 2000000 }, tokens: 0, costUsd: 0, shareUsed: 0 },
-      plan: { execution: { spendingCap: { unit: 'tokens', amount: 1000000 } } },
+      plan: { execution: { spendingCap: { unit: 'tokens', amount: 2000000 } } },
     },
   });
   expect((await readEvents(address)).at(-1)).toMatchObject({
@@ -230,4 +230,32 @@ test('only a higher cap in the same unit is accepted and raising it preserves a 
     to: { unit: 'tokens', amount: 2000000 },
   });
   expect((await change(engineer, 3000000)).status).toBe(200);
+});
+
+test('a copy and a saved setup carry the cap and concurrency in use', async () => {
+  const address = await startExperiment();
+  const execution = { spendingCap: { unit: 'tokens', amount: 2000000 }, concurrentTrials: 2 };
+  expect(
+    (await engineer.call('PUT', address + '/spending-cap', execution.spendingCap)).status,
+  ).toBe(200);
+  expect(
+    (await engineer.call('PUT', address + '/concurrent-trials', { concurrentTrials: 2 })).status,
+  ).toBe(200);
+  const { id, review } = await readExperiment(engineer, address);
+  expect(review.settings.concurrentTrials.value).toBe(2);
+  expect((await engineer.call('GET', address + '/repeat-preview')).body).toMatchObject({
+    plan: { execution },
+  });
+  const preview = await engineer.call('GET', address + '/copy-preview');
+  expect(preview.body).toMatchObject({ plan: { execution, hypothesis: '' } });
+  const copy = await engineer.call('POST', address + '/copies', {});
+  const made = z.object({ id: z.guid() }).parse(copy.body);
+  expect(
+    (await readExperiment(engineer, '/api/projects/' + project + '/experiments/' + made.id)).plan,
+  ).toMatchObject({ execution, hypothesis: '' });
+  const setup = await engineer.call('POST', '/api/projects/' + project + '/saved-setups', {
+    name: 'Revised',
+    experimentId: id,
+  });
+  expect(setup.body).toMatchObject({ plan: { execution } });
 });
