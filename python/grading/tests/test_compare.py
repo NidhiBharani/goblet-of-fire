@@ -919,3 +919,10 @@ def test_an_exploratory_pair_cannot_have_a_verdict_planned_for_a_group() -> None
     planned = [{"config": "config-1", "planned_groups": [SHOP]}]
     request = experiment(*grouped(up(12), SHOP), comparisons=planned, exploratory=True)
     assert faults(request) == [["body", "comparisons", 0, "planned_groups"]]
+
+
+@pytest.mark.parametrize("side", ["baseline", "config-1"])
+def test_shared_memory_prevents_a_verdict(side: str) -> None:
+    result = compare(*up(10), shared_memory=[side])
+    assert result["verdict"] == "no_verdict"
+    assert [rule["rule"] for rule in result["stopped_by"]] == ["shared_memory"]

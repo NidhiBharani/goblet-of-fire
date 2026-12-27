@@ -61,6 +61,7 @@ export class AttemptTrace {
   add(line: string): void {
     const event = readEvent(line);
     if (!event) return;
+    if (event.type === 'session_started') this.lastMessage = null;
     if (event.type === 'message' && event.sender === 'assistant') this.lastMessage = event.text;
     this.lastPrintedAt = Date.parse(event.time);
     if (this.toSkip > 0) this.toSkip -= 1;

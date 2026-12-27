@@ -56,7 +56,14 @@ async function stateInList(address: string): Promise<string | undefined> {
 }
 
 async function start(plan: NamedPlan, seed?: number): Promise<string> {
-  const address = await makeDraft(platform.admin, platform.project, plan);
+  const scripted = [...plan.main, ...(plan.other ?? [])].some((name) =>
+    ['Harness crash', 'Long wait', 'Short wait'].includes(name),
+  );
+  const address = await makeDraft(
+    platform.admin,
+    platform.project,
+    scripted ? { ...plan, baseline: 'Script tools', compared: ['Script comparison'] } : plan,
+  );
   const answer = await platform.admin.call('POST', `${address}/start`, { seed });
   expect(answer).toMatchObject({ status: 202, body: { state: 'running' } });
   return address;
@@ -199,7 +206,7 @@ test('a Not scored result is tried again up to the retries of the terms, and a f
   const ats = events.map(({ at }) => at);
   expect(ats).toEqual([...ats].sort());
   const reason = 'The model could not be reached, for a reason that is not in the request.';
-  for (const configName of ['House config', 'Second build']) {
+  for (const configName of ['Script tools', 'Script comparison']) {
     const ofConfig = events.filter(
       (event) => 'trial' in event && event.trial.configName === configName,
     );
@@ -1011,4 +1018,140 @@ test('the owner can resume and cancel during a proxy outage', async () => {
     { type: 'resumed', by: 'Mara', proxyLinkAwayMs: null },
     { type: 'cancelled', by: 'Mara' },
   ]);
+});
+
+test('linked sessions grade the last answer and share only the last completed memory in run order', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const house = configVersionListSchema
+    .parse((await admin.call('GET', root + '/config-versions')).body)
+    .find((v) => v.name === 'House config');
+  if (!house) throw new Error('Missing House config');
+  const reason = 'Check memory across sessions';
+  const make = async (path: string, body: Record<string, unknown>) => {
+    const answer = await admin.call('POST', root + '/' + path, { ...body, reason });
+    expect(answer.status).toBe(201);
+    return z.object({ versionId: z.string() }).parse(answer.body).versionId;
+  };
+  const seedMemoryVersionId = await make('seed-memories', {
+    name: 'Blue',
+    text: 'Reference is blue.',
+  });
+  const profileVersionId = await make('profiles', {
+    name: 'Reference',
+    instructions: 'Check the reference.',
+    seedMemoryVersionId,
+  });
+  const config = async (
+    name: string,
+    memoryMode: string,
+    stepBudget = 30,
+    version = profileVersionId,
+  ) =>
+    make('configs', {
+      name,
+      harnessBuildId: house.harnessBuildId,
+      modelEntryId: house.modelEntryId,
+      settings: { memoryMode, stepBudget, profiles: { mode: 'named', profileVersionId: version } },
+    });
+  await config('Seeded', 'on_from_seed');
+  await config('Disabled', 'off');
+  const initial = await make('seed-memories', { name: 'Initial', text: 'Customer reference.' });
+  const sharedProfile = await make('profiles', {
+    name: 'Shared notes',
+    instructions: 'Check the reference.',
+    seedMemoryVersionId: initial,
+  });
+  await config('Across trials', 'shared', 30, sharedProfile);
+  await config('Two calls', 'on', 2);
+  const recall = 'What is the reference? [canned-model: recall-reference]';
+  const checks = [{ type: 'final_answer_equals' as const, name: 'Recalled', expected: 'Blue.' }];
+  const recallTask = await platform.addTask({ question: recall, checks });
+  const task = await platform.addTask({
+    question: 'Reference is blue. [canned-model: ' + house.harness.name + '-save-reference]',
+    laterSessions: [recall],
+    checks,
+  });
+  expect((await platform.readTask(task)).sessions).toEqual([expect.anything(), { prompt: recall }]);
+  const trial = await platform.runTrial(task, 'House config');
+  expect(trial.result).toBe('passed');
+  const memory = (trial: TrialAnswer) =>
+    lastAttempt(trial).trace.filter(
+      (e) => e.type.startsWith('memory_') && e['source'] === 'MEMORY.md',
+    );
+  expect(memory(trial)).toMatchObject([
+    { type: 'memory_loaded', session: 1, text: '' },
+    { type: 'memory_written', session: 1, before: null, after: 'Reference is blue.' },
+    { type: 'memory_loaded', session: 2, text: 'Reference is blue.' },
+  ]);
+  expect((await platform.runTrial(task, 'Two calls')).result).toBe('failed_out_of_budget');
+  expect((await platform.runTrial(recallTask, 'House config')).result).toBe('failed_wrong_result');
+  const seeded = await platform.runTrial(recallTask, 'Seeded');
+  expect(seeded.result).toBe('passed');
+  expect(memory(seeded)).toMatchObject([{ text: 'Reference is blue.' }]);
+  const off = await platform.runTrial(recallTask, 'Disabled');
+  expect(memory(off)).toEqual([]);
+  expect(lastAttempt(off).output?.finalAnswer).toBe('Unknown.');
+  const other = await make('profiles', {
+    name: 'Other instructions',
+    instructions: 'Check the label.',
+    seedMemoryVersionId,
+  });
+  await config('Other profile', 'on_from_seed', 30, other);
+  const changed = await platform.runTrial(recallTask, 'Other profile');
+  expect(
+    lastAttempt(seeded).trace.some((e) => String(e['text']).includes('Check the reference.')),
+  ).toBe(true);
+  expect(
+    lastAttempt(changed).trace.some((e) => String(e['text']).includes('Check the label.')),
+  ).toBe(true);
+  const address = await start({
+    baseline: 'Across trials',
+    compared: ['House config'],
+    main: [task],
+    trialsPerTask: { main: 2, other: 1 },
+  });
+  await follow(address);
+  const completed = await readTrials(address);
+  const shared = completed.filter((t) => t.config.name === 'Across trials');
+  const [first, second] = shared;
+  if (!first || !second) throw new Error('Missing repeated trials');
+  expect(timesOf(second).from).toBeGreaterThanOrEqual(timesOf(first).to);
+  expect(memory(first)[0]?.['text']).toBe('Customer reference.');
+  expect(memory(second)[0]?.['text']).toContain('Reference is blue.');
+  expect(memory(second)[0]?.['text']).toBe(memory(first).at(-1)?.['text']);
+  await expect
+    .poll(async () => (await admin.call('GET', address + '/results')).body, { timeout: 30000 })
+    .toMatchObject({
+      countedAsFailures: {
+        comparisons: [
+          {
+            verdict: 'no_verdict',
+            stopped_by: [{ rule: 'shared_memory' }, { rule: 'too_few_main_tasks' }],
+          },
+        ],
+      },
+    });
+  const fault = await platform.addTask({
+    question: '[canned-model: ' + house.harness.name + '-save-fault]',
+    checks,
+  });
+  const retry = await start({
+    baseline: 'Across trials',
+    compared: ['House config'],
+    main: [fault],
+  });
+  await follow(retry);
+  const retried = (await readTrials(retry)).find((t) => t.config.name === 'Across trials');
+  expect(retried?.attempts).toHaveLength(4);
+  for (const attempt of retried?.attempts ?? []) {
+    expect(attempt.trace.find((e) => e.type === 'memory_loaded')).toMatchObject({
+      text: 'Customer reference.',
+    });
+    expect(attempt.trace.find((e) => e.type === 'memory_written')?.['after']).toContain(
+      'Attempt only.',
+    );
+  }
+  for (const isolated of completed.filter((t) => t.config.name === 'House config'))
+    expect(memory(isolated)[0]?.['text']).toBe('');
 });

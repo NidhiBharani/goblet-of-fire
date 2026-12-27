@@ -1,0 +1,25 @@
+{
+  "replies": [
+    {
+      "text": "Unknown.",
+      "usage": {
+        "prompt_tokens": 900,
+        "completion_tokens": 12
+      }
+    }
+  ],
+  "when_system_contains": {
+    "text": "Reference is blue.",
+    "then": {
+      "replies": [
+        {
+          "text": "Blue.",
+          "usage": {
+            "prompt_tokens": 900,
+            "completion_tokens": 12
+          }
+        }
+      ]
+    }
+  }
+}

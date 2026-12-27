@@ -2,7 +2,10 @@ import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { createTask, taskContentSchema, type NewTaskContent } from '../tasks/task-content.js';
 import type { TaskTags } from '../tasks/task.schema.js';
-import { readFirstHarness } from './harness-folder.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
+import { createConfig } from '../configs/create-config.js';
+import { modelEntryNamed } from './sample-project.js';
+import { readHarnesses } from './harness-folder.js';
 
 export const totalStated = { type: 'final_answer_matches', name: 'Total stated', pattern: '42' };
 
@@ -43,6 +46,35 @@ export async function prepareTestTasks(
   adminId: string,
   harnessesFolder: string,
 ): Promise<void> {
+  const folders = readHarnesses(harnessesFolder).filter(
+    (folder) => readHarnessTasks(folder.testTasks).length > 0,
+  );
+  for (const {
+    manifest: { name, version },
+  } of folders) {
+    const harnessBuild = await database.harnessBuild.findUniqueOrThrow({
+      where: { name_version: { name, version } },
+    });
+    const sample = await database.configVersion.findFirstOrThrow({
+      where: { config: { projectId, name: 'House config' } },
+      include: { modelEntry: true },
+    });
+    for (const [title, modelEntry] of [
+      ['Script tools', sample.modelEntry],
+      ['Script comparison', await modelEntryNamed(database, 'qwen4-max')],
+    ] as const) {
+      if (await database.config.findFirst({ where: { projectId, name: title } })) continue;
+      await createConfig(database, {
+        projectId,
+        createdById: adminId,
+        name: title,
+        note: 'For harness scripts',
+        harnessBuild,
+        modelEntry,
+        settings: { ...configSettingsSchema.parse(sample.settings), memoryMode: 'off' },
+      });
+    }
+  }
   const tasks = [
     ...Object.entries(forAnyHarness).map(([name, script]) => ({
       name,
@@ -52,7 +84,7 @@ export async function prepareTestTasks(
       },
     })),
     slowCheck,
-    ...readHarnessTasks(readFirstHarness(harnessesFolder).testTasks),
+    ...folders.flatMap((folder) => readHarnessTasks(folder.testTasks)),
   ];
   const tags: TaskTags = { focus: 'Platform tests', measures: 'control' };
   await createMissingTasks(

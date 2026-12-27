@@ -53,7 +53,7 @@ test('there is a config for each pair of two models and two builds of one harnes
     .array(configSchema)
     .parse(await read('configs'))
     // The one that differs in a setting is in test-tasks.test.ts.
-    .filter(({ name }) => name !== 'Fewer steps');
+    .filter(({ name }) => name !== 'Fewer steps' && !name.startsWith('Script '));
   const [house] = configs;
   if (!house) throw new Error('The project has no config');
   const { name: harness, version: build } = house.harness;
@@ -107,7 +107,7 @@ test('there is a config for each pair of two models and two builds of one harnes
       maxOutputTokens: null,
       stepBudget: 30,
       tokenBudget: 200_000,
-      memoryMode: 'off',
+      memoryMode: 'on',
       tools: null,
       skills: 'own_and_profile',
       profiles: {
