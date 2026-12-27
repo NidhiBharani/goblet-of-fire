@@ -3,9 +3,11 @@ import {
   Check,
   CircleDashed,
   CircleDot,
+  Diamond,
   Info,
   LockKeyhole,
   Minus,
+  Triangle,
   TriangleAlert,
   X,
 } from '@lucide/vue';
@@ -13,12 +15,23 @@ import {
 /** A state in words with an icon, so colour is never the only sign. */
 defineProps<{
   tone: 'good' | 'bad' | 'warn' | 'neutral';
-  /** What the tone's own icon does not say: it waits, goes on now, is locked, or is over. */
-  sign?: 'waiting' | 'live' | 'locked' | 'over' | undefined;
+  /**
+   * What the tone's own icon does not say: it waits, goes on now, is locked or is over, or the
+   * change is a rise, a fall or not known.
+   */
+  sign?: 'waiting' | 'live' | 'locked' | 'over' | 'rise' | 'fall' | 'unsure' | undefined;
 }>();
 
 const icons = { good: Check, bad: X, warn: TriangleAlert, neutral: Minus };
-const signs = { waiting: CircleDashed, live: CircleDot, locked: LockKeyhole, over: Info };
+const signs = {
+  waiting: CircleDashed,
+  live: CircleDot,
+  locked: LockKeyhole,
+  over: Info,
+  rise: Triangle,
+  fall: Triangle,
+  unsure: Diamond,
+};
 </script>
 
 <template>
@@ -27,6 +40,7 @@ const signs = { waiting: CircleDashed, live: CircleDot, locked: LockKeyhole, ove
       :is="sign ? signs[sign] : icons[tone]"
       :size="12"
       :stroke-width="2.4"
+      :class="sign"
       aria-hidden="true"
     />
     <span><slot /></span>
@@ -46,7 +60,18 @@ const signs = { waiting: CircleDashed, live: CircleDot, locked: LockKeyhole, ove
 
 svg {
   flex: none;
-  margin-top: 3.5px;
+  /* In the middle of the first line, whatever the size of the text. */
+  margin-top: calc((1lh - 12px) / 2);
+}
+
+.rise,
+.fall {
+  fill: currentColor;
+  scale: 0.8;
+}
+
+.fall {
+  rotate: 180deg;
 }
 
 .good {

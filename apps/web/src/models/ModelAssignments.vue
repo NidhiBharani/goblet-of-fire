@@ -63,7 +63,7 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
 }
 </script>
 <template>
-  <AppCard title="Model assignments">
+  <AppCard id="assignments" title="Model assignments">
     <ErrorNote v-if="failure || error || familyError">{{
       failure || error || familyError
     }}</ErrorNote>

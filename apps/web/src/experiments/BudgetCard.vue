@@ -1,51 +1,59 @@
 <script setup lang="ts">
 import type { ExperimentAnswer } from '@goblet/api/experiment';
+import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import type { SpendingCap } from '@goblet/api/plan';
-import { ref, watch } from 'vue';
+import { computed } from 'vue';
+import { useAnswer } from '../api/use-answer';
+import AppCard from '../ui/AppCard.vue';
 import CapUsage from './CapUsage.vue';
+import NumberChange from './NumberChange.vue';
 
+/** What a run has spent, with the two parts of its plan that can change after the lock. */
 const props = defineProps<{
   budget: NonNullable<ExperimentAnswer['budget']>;
+  concurrentTrials: number | null;
   mayControl: boolean;
   busy: boolean;
 }>();
-const emit = defineEmits<{ raise: [cap: SpendingCap] }>();
-const amount = ref<number>();
-watch(
-  () => props.budget.cap?.amount,
-  () => {
-    amount.value = undefined;
-  },
-);
-function raise() {
-  if (amount.value && props.budget.cap)
-    emit('raise', { unit: props.budget.cap.unit, amount: amount.value });
+const emit = defineEmits<{ raise: [cap: SpendingCap]; concurrent: [trials: number] }>();
+const { data: inForce } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
+const concurrentHint = computed(() => {
+  const most = inForce.value?.limits.concurrentTrials;
+  const maximum = most === undefined ? '' : `Maximum ${String(most)}. `;
+  return `${maximum}A change applies from the next trial that starts.`;
+});
+function raise(amount: number) {
+  if (props.budget.cap) emit('raise', { unit: props.budget.cap.unit, amount });
 }
 </script>
 <template>
-  <section class="card stack" aria-labelledby="budget">
-    <h2 id="budget">Budget</h2>
+  <AppCard title="Budget">
     <CapUsage
       :cap="budget.cap"
       :cost-usd="budget.costUsd"
       :tokens="budget.tokens"
       :share="budget.shareUsed"
     />
-    <form v-if="mayControl && budget.cap" class="page-actions" @submit.prevent="raise">
-      <label for="new-cap">New cap in {{ budget.cap.unit === 'usd' ? 'dollars' : 'tokens' }}</label>
-      <input
-        id="new-cap"
-        v-model.number="amount"
-        class="input"
-        type="number"
-        required
+    <template v-if="mayControl">
+      <NumberChange
+        v-if="budget.cap"
+        :label="`New cap in ${budget.cap.unit === 'usd' ? 'dollars' : 'tokens'}`"
+        hint="At the cap the run pauses, and trials already running may finish."
         :min="budget.cap.amount"
         :step="budget.cap.unit === 'usd' ? 'any' : 1"
+        :busy
+        @change="raise"
       />
-      <button class="button" type="submit" :disabled="busy">Update</button>
-    </form>
-    <p v-if="mayControl" class="muted">
-      At the cap, trials already running may finish. Raise the cap above spend to continue.
-    </p>
-  </section>
+      <NumberChange
+        v-if="concurrentTrials !== null"
+        label="Concurrent trials"
+        :hint="concurrentHint"
+        :saved="concurrentTrials"
+        :min="1"
+        :step="1"
+        :busy
+        @change="emit('concurrent', $event)"
+      />
+    </template>
+  </AppCard>
 </template>
