@@ -1,3 +1,4 @@
+import { experimentSchema } from '../experiments/experiment.schema.js';
 import { typedText } from '../typed-text.js';
 import { z } from 'zod';
 import { configVersionSchema } from '../configs/config.schema.js';
@@ -62,6 +63,7 @@ export const snapshotSchema = reportText.extend({
     z.object({ setting: z.string(), name: z.string(), value: z.string(), default: z.string() }),
   ),
   limitations: z.array(limitation),
+  earlierExperiments: experimentSchema.shape.earlierExperiments.default([]),
   byAgent: z.object({ countedAsFailures: byAgent, leftOut: byAgent }),
 });
 export type ReportSnapshot = z.infer<typeof snapshotSchema>;

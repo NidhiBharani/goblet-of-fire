@@ -1,3 +1,4 @@
+import { CapabilityTestsController } from './models/capability-tests.controller.js';
 import { ReviewsController } from './reviews/reviews.controller.js';
 import { PolicyController } from './reviews/policy.controller.js';
 import { ScoreVersionsController } from './judge/score-versions.controller.js';
@@ -76,6 +77,7 @@ class AppModule {
         SkillsController,
         AgentsController,
         ModelsController,
+        CapabilityTestsController,
         AssignmentsController,
         JudgesController,
         ScoreVersionsController,

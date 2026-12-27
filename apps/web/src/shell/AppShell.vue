@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { LogOut } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { ChevronDown, LogOut } from '@lucide/vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { roles } from '../access/answers';
 import { holds, projectHome, signOut, useProject, useSession } from '../access/session';
 import { reasonOf } from '../api/call-api';
 import BrandMark from '../BrandMark.vue';
+import PersonName from '../ui/PersonName.vue';
 import { navigation } from './navigation';
 
 const session = useSession();
@@ -13,13 +15,6 @@ const route = useRoute();
 const router = useRouter();
 const signOutFailed = ref<string>();
 
-const roles = {
-  admin: 'Admin',
-  engineer: 'Engineer',
-  author: 'Author',
-  reviewer: 'Reviewer',
-  decision_maker: 'Decision maker',
-};
 const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
 
 /** A screen the person may not open is not offered. */
@@ -51,6 +46,21 @@ function isOpen(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`);
 }
 
+// On a phone the screens are one row that scrolls, so the open one is brought into it.
+const menu = useTemplateRef<HTMLElement>('menu');
+watch(
+  () => [route.path, groups.value.length],
+  async () => {
+    await nextTick();
+    menu.value
+      ?.querySelector('[aria-current]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  },
+  { immediate: true },
+);
+
+const content = useTemplateRef<HTMLElement>('content');
+
 async function switchProject(event: Event): Promise<void> {
   if (!(event.target instanceof HTMLSelectElement)) return;
   const id = event.target.value;
@@ -80,25 +90,24 @@ async function leave(): Promise<void> {
 
 <template>
   <div class="shell">
+    <a class="skip" href="#content" @click.prevent="content?.focus()">Skip to content</a>
     <aside>
       <div class="brand">
         <BrandMark />
         <span class="names">
           <b>Goblet of Fire</b>
-          <select
-            v-if="session && session.projects.length > 1"
-            aria-label="Project"
-            :value="project?.id"
-            @change="switchProject"
-          >
-            <option v-for="entry in session.projects" :key="entry.id" :value="entry.id">
-              {{ entry.name }}
-            </option>
-          </select>
+          <span v-if="session && session.projects.length > 1" class="project">
+            <select aria-label="Project" :value="project?.id" @change="switchProject">
+              <option v-for="entry in session.projects" :key="entry.id" :value="entry.id">
+                {{ entry.name }}
+              </option>
+            </select>
+            <ChevronDown :size="13" aria-hidden="true" />
+          </span>
           <span v-else-if="project">{{ project.name }}</span>
         </span>
       </div>
-      <nav aria-label="Main">
+      <nav ref="menu" aria-label="Main">
         <template v-for="group in groups" :key="group.label ?? ''">
           <div v-if="group.label" class="group">{{ group.label }}</div>
           <template v-for="item in group.items" :key="item.label">
@@ -120,19 +129,16 @@ async function leave(): Promise<void> {
       </nav>
       <p v-if="signOutFailed" class="failed" role="alert">{{ signOutFailed }}</p>
       <div v-if="session" class="me" role="group" aria-label="Account">
-        <span class="avatar" aria-hidden="true">{{ session.account.name.charAt(0) }}</span>
-        <span class="names">
-          <RouterLink to="/account" aria-label="Account"
-            ><b>{{ session.account.name }}</b> · Account</RouterLink
-          >
-          <span class="roles">{{ role }}</span>
-        </span>
+        <RouterLink to="/account" :aria-current="isOpen('/account') ? 'page' : undefined"
+          ><span class="hidden-text">Account of </span
+          ><PersonName :name="session.account.name">{{ role }}</PersonName></RouterLink
+        >
         <button type="button" aria-label="Sign out" title="Sign out" @click="leave">
           <LogOut :size="15" :stroke-width="1.9" aria-hidden="true" />
         </button>
       </div>
     </aside>
-    <main><slot /></main>
+    <main id="content" ref="content" tabindex="-1"><slot /></main>
   </div>
 </template>
 
@@ -182,45 +188,73 @@ aside :focus-visible {
   white-space: nowrap;
 }
 
-.names .roles {
-  white-space: normal;
-}
-
 .names b {
   font-weight: 600;
 }
 
-.names select {
+/* A control that reads as the line under the name, as it does with one project. */
+.names .project {
+  display: grid;
+  align-items: center;
+  margin: -4px;
+  overflow: visible;
+}
+
+.project > * {
+  grid-area: 1 / 1;
+}
+
+.project svg {
+  justify-self: end;
+  margin-right: 4px;
+  pointer-events: none;
+}
+
+.project select {
+  width: 100%;
   min-width: 0;
-  min-height: 24px;
-  padding: 0;
-  background: var(--side);
-  color: var(--side-text);
+  min-height: 25px;
+  padding: 0 21px 0 4px;
   border: 0;
+  border-radius: 4px;
+  color: inherit;
+  background: var(--side);
+}
+
+.project select:hover {
+  color: var(--on-solid);
+  background: var(--side-hover);
 }
 
 .names span {
   color: var(--side-text);
 }
 
+/* The second line of a person is muted for a white card. */
 .me {
+  --muted: var(--side-text);
+
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 8px 2px;
+  gap: 4px;
+  padding-top: 8px;
   border-top: 1px solid var(--side-current);
 }
 
-.avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  font-weight: 600;
-  line-height: 1;
-  background: var(--avatar);
+.me a {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  line-height: 1.3;
+}
+
+.me a:hover {
+  background: var(--side-hover);
+}
+
+.me a[aria-current] {
+  background: var(--side-current);
 }
 
 .me button {
@@ -229,7 +263,6 @@ aside :focus-visible {
   place-items: center;
   width: 30px;
   height: 30px;
-  margin-left: auto;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -297,6 +330,26 @@ a.item:hover {
   cursor: default;
 }
 
+.skip {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  padding: 6px 11px;
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  font-weight: 500;
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+main:focus {
+  outline: none;
+}
+
 main {
   display: flex;
   flex: 1;
@@ -339,8 +392,19 @@ main {
     border: 0;
   }
 
-  .me .names {
-    max-width: 140px;
+  .me a {
+    display: grid;
+    align-content: center;
+    min-height: 44px;
+  }
+
+  /* The initial stays; the name and roles are for a screen reader. */
+  .me :deep(.text) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .me button {

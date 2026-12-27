@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import TrialsLink from './TrialsLink.vue';
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
@@ -48,6 +49,7 @@ const rows = computed(() => {
     );
     return {
       id: row.task,
+      review: task?.review,
       name: task?.name ?? row.task,
       main: row.main,
       configs,
@@ -144,7 +146,11 @@ const position = (rate: number) => String(rate * 100) + '%';
                 >
                   {{ row.name }}
                 </button>
-                <template v-for="side in row.configs" :key="side.configVersionId">
+                <ReviewLabel
+                  v-if="row.review"
+                  :review="row.review"
+                  :project-id="projectId"
+                /><template v-for="side in row.configs" :key="side.configVersionId">
                   <p v-if="side.notScored">
                     {{ nameOf(side.configVersionId) }} ·
                     <TrialsLink

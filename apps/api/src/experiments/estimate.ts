@@ -43,7 +43,7 @@ export type Estimate = z.infer<typeof estimateSchema>;
 /** The same calculation for an unsaved change, a saved draft and the lock. */
 export function estimatePlan(
   plan: Plan,
-  versions: ConfigVersionAnswer[],
+  versions: Pick<ConfigVersionAnswer, 'versionId' | 'modelEntryId'>[],
   earlier: Record<string, TrialAverages> = {},
 ): Estimate {
   const { main, other } = plan.trialsPerTask;

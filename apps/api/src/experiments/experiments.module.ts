@@ -1,3 +1,6 @@
+import { SetupsController } from './setups.controller.js';
+import { ProgressController } from './progress.controller.js';
+import { OptionsController } from './options.controller.js';
 import { ExportController } from '../reports/export.controller.js';
 import { ReportController } from '../reports/report.controller.js';
 import { RunsController } from '../reports/runs.controller.js';
@@ -13,6 +16,9 @@ import { SampleSizePlanner } from './sample-size-planner.js';
 @Module({
   imports: [ExperimentLimitsModule],
   controllers: [
+    SetupsController,
+    ProgressController,
+    OptionsController,
     ExportController,
     ReportController,
     RunsController,

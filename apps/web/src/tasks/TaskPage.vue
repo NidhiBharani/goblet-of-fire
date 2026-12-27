@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import CodeBlock from '../ui/CodeBlock.vue';
 import AppNote from '../ui/AppNote.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -147,6 +148,7 @@ const {
         <AppCard title="Agent and tags">
           <h2>Review mode · {{ modes[task.reviewMode] }}</h2>
           <p>{{ explanation[task.reviewMode] }}</p>
+          <ReviewLabel :review="task.review" :project-id="projectId" />
 
           <p>
             Steps {{ task.limits.steps ?? 'inherited' }} · Minutes

@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import { useAction } from '../api/use-action';
 import { callApi } from '../api/call-api';
+import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import { contacts } from './answers';
 const route = useRoute();
@@ -21,18 +22,32 @@ function ask() {
   });
 }
 </script>
+
 <template>
   <section class="card stack">
-    <h1>Permission required</h1>
-    <p>Your role does not include this page. These admins can grant access.</p>
-    <p v-for="admin in admins" :key="admin.email">{{ admin.name }} {{ admin.email }}</p>
-    <ErrorNote v-if="failure || loadError">{{ failure || loadError }}</ErrorNote>
-    <p v-if="notice" role="status">{{ notice }}</p>
+    <div>
+      <h1>Permission required</h1>
+      <p class="muted">Your role does not include this page. These admins can grant access.</p>
+    </div>
+    <ul v-if="admins?.length" class="rows" aria-label="Admins">
+      <li v-for="admin in admins" :key="admin.name + (admin.email ?? '')" class="split">
+        <b>{{ admin.name }}</b>
+        <a v-if="admin.email" class="link" :href="'mailto:' + admin.email">{{ admin.email }}</a>
+      </li>
+    </ul>
+    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <ActionNote :failure="failure" :notice="notice" />
     <div class="page-actions">
       <button class="button primary" :disabled="busy || !!notice" @click="ask">
         Request access
       </button>
-      <RouterLink class="link" to="/">Go to start page</RouterLink>
+      <RouterLink class="button" to="/">Go to start page</RouterLink>
     </div>
   </section>
 </template>
+
+<style scoped>
+.card {
+  max-width: 440px;
+}
+</style>
