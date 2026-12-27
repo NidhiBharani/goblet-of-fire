@@ -1,3 +1,5 @@
+import { Query } from '@nestjs/common';
+import { configOptions } from './check-config.js';
 import {
   BadRequestException,
   Body,
@@ -8,7 +10,7 @@ import {
   Param,
   Post,
 } from '@nestjs/common';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { contentHash } from '../content-hash.js';
@@ -23,6 +25,15 @@ const versions = 'capability-entries/:kind/:name/versions';
 @Controller()
 export class CapabilitiesController {
   constructor(@Inject(Database) private readonly database: Database) {}
+  @Get('config-options')
+  @Needs('adapter.view')
+  async options(
+    @Query('harnessBuildId', { schema: z.guid() }) harnessBuildId: string,
+    @Query('modelEntryId', { schema: z.guid() }) modelEntryId: string,
+  ) {
+    return (await configOptions(this.database, { harnessBuildId, modelEntryId })).options;
+  }
+
   @Get('capability-entries')
   @Needs('adapter.view')
   list() {

@@ -1,3 +1,4 @@
+import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -137,4 +138,70 @@ test('the existing model is approved with its limits and unknown prices, and edi
     { number: 2, content: { inputPricePerMillion: 2.5, priceDate: '2026-12-21' } },
     { number: 1 },
   ]);
+});
+
+async function parts() {
+  const [build] = z
+    .array(z.object({ id: z.string(), name: z.string() }))
+    .parse(await read('harness-builds'));
+  const [model] = z
+    .array(z.object({ id: z.string(), name: z.string() }))
+    .parse(await read('model-entries'));
+  if (!build || !model) throw new Error('Setup did not prepare a config.');
+  return {
+    build,
+    model,
+    path: 'config-options?harnessBuildId=' + build.id + '&modelEntryId=' + model.id,
+  };
+}
+
+test('config options intersect limits, explain conditional and unavailable settings and honor a pair override', async () => {
+  const { build, model, path } = await parts();
+  expect(await read(path)).toMatchObject({
+    temperature: {
+      allowed: true,
+      onlyWhen: { thinkingEffort: ['none'] },
+      reason: expect.any(String),
+    },
+    thinkingEffort: { values: ['none', 'low', 'high', 'max'], appliedBy: 'gateway' },
+    maxOutputTokens: { min: 1, max: 393216 },
+    memoryMode: { allowed: false, reason: expect.stringMatching(/memory/i) },
+  });
+  const url = '/api/capability-entries/adapter/' + build.name + '/versions';
+  const adapter = z.array(capabilityVersionSchema).parse(await read(url.slice(5)))[0]?.entry;
+  if (adapter?.kind !== 'adapter') throw new Error('No adapter');
+  const max = adapter.settings.max_output_tokens;
+  const edit = await admin.call('POST', url, {
+    baseNumber: 1,
+    reason: 'Smaller output',
+    entry: {
+      ...adapter,
+      settings: { ...adapter.settings, max_output_tokens: { ...max, max: 2048 } },
+    },
+  });
+  expect(edit.status).toBe(201);
+  expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 2048 } });
+  const entry = {
+    kind: 'pair',
+    adapter: build.name,
+    model: model.name,
+    settings: {
+      max_output_tokens: {
+        type: 'integer',
+        support: 'yes',
+        max: 4096,
+        source: 'https://docs.example/model',
+      },
+    },
+  };
+  expect(
+    (
+      await admin.call('POST', '/api/capability-entries/pair/example/versions', {
+        baseNumber: 0,
+        reason: 'This pair accepts more',
+        entry,
+      })
+    ).status,
+  ).toBe(201);
+  expect(await read(path)).toMatchObject({ maxOutputTokens: { max: 4096 } });
 });
