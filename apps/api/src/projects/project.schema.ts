@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { typedText } from '../typed-text.js';
 
 /** What `GET /api/projects/:projectId` answers. */
-export const projectSchema = z.object({
+export const projectSchema = z.object({demo:z.boolean().optional(),demoSource:z.string().optional(),
   id: z.string(),
   name: z.string(),
   archivedAt: z.iso.datetime().nullable(),

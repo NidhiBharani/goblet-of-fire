@@ -41,7 +41,7 @@ export type NewExperiment = z.infer<typeof newExperimentSchema>;
 export const madeExperimentSchema = z.object({ id: z.string() });
 export type MadeExperiment = z.infer<typeof madeExperimentSchema>;
 
-const experimentSummarySchema = z.object({
+const experimentSummarySchema = z.object({demo:z.boolean().optional(),demoSource:z.string().optional(),
   id: z.string(),
   name: z.string(),
   state: experimentStateSchema,
@@ -243,7 +243,7 @@ export const concurrentTrialsSchema = z.strictObject({
 });
 export type ConcurrentTrials = z.infer<typeof concurrentTrialsSchema>;
 
-const experimentTrialSchema = z.object({
+const experimentTrialSchema = z.object({demo:z.boolean().optional(),demoSource:z.string().optional(),
   agentId: z.string().optional(),
   taskId: z.string().optional(),
   main: z.boolean().optional(),

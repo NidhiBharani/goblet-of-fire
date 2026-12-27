@@ -1,3 +1,4 @@
+import {installDemo} from '../platform/demo.js';
 import { installSamples } from './samples.js';
 import { prepareModels } from '../models/versions.js';
 import { importCapabilities } from '../capabilities/entries.js';
@@ -44,7 +45,7 @@ export async function setUp(
         await prepareTestConfigs(transaction, sample.id, admin.id);
         await prepareTestExperiments(transaction, sample.id, admin.id);
       }
-      await prepareModels(transaction);
+      await prepareModels(transaction);if(!fixture)await installDemo(transaction,admin.id);
       const password = settings.testAccountsPassword;
       if (password === undefined) return admin.lines;
       const lines = await prepareTestAccounts(transaction, {

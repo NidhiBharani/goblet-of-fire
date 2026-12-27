@@ -1,3 +1,4 @@
+import {demoId,demoLabel} from '../platform/demo-id.js';
 import {recordActivity} from '../platform/activity.js';
 import { addStarters } from '../profiles/starters.js';
 import {
@@ -25,12 +26,12 @@ export const projectInAddress: FindTarget = async ({ projectId }, database) => {
   return project ? { projectId: project.id, ownerId: project.createdById } : undefined;
 };
 
-const summary = { id: true, name: true, archivedAt: true, archivedById: true } as const;
+const summary = {demo:true, id: true, name: true, archivedAt: true, archivedById: true } as const;
 function describe({
-  archivedAt,
+  archivedAt,demo,
   ...rest
 }: Omit<ProjectAnswer, 'archivedAt'> & { archivedAt: Date | null }): ProjectAnswer {
-  return { ...rest, archivedAt: archivedAt?.toISOString() ?? null };
+  return { ...rest,...(demo?{demo:true,demoSource:demoLabel}:{}), archivedAt: archivedAt?.toISOString() ?? null };
 }
 
 @Controller('projects')
@@ -50,7 +51,7 @@ export class ProjectsController {
     return this.database.project
       .findMany({
         where: {
-          ...(all ? {} : { id: { in: ids } }),
+          ...(all ? {} : { id: { in: ids.length?[...ids,demoId]:[] } }),
           ...(archived === 'true' ? {} : { archivedAt: null }),
         },
         select: summary,
