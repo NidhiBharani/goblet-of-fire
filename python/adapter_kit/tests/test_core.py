@@ -7,8 +7,7 @@ import subprocess
 
 import pytest
 
-from adapter_kit import json
-import read_manifests
+from adapter_kit import read_manifests
 from adapter_kit.trials import REPO
 
 CORE = [
