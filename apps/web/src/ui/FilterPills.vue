@@ -31,7 +31,7 @@ const all = Symbol('all');
 <style scoped>
 .filter {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 12px;
   min-width: 0;
 }
@@ -39,6 +39,7 @@ const all = Symbol('all');
 .muted {
   flex: none;
   min-width: var(--label-width, 0);
+  line-height: 28px;
 }
 
 /* Pills that wrap stay in their own column beside the label. */
@@ -95,6 +96,10 @@ button[aria-pressed='true'] .count {
 }
 
 @media (max-width: 860px) {
+  .muted {
+    line-height: 44px;
+  }
+
   button {
     min-height: 44px;
     padding: 0 12px 0 14px;

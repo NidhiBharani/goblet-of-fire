@@ -2,6 +2,7 @@
 import type { SettingsReview } from '@goblet/api/plan-settings';
 import type { ResultsWorkedOut } from '@goblet/api/results';
 import AppCard from '../ui/AppCard.vue';
+import { midSentence } from '../ui/words';
 import TrialsLink from './TrialsLink.vue';
 import { describeReviews } from './verdict-words';
 
@@ -31,7 +32,7 @@ defineProps<{
         <dl class="values">
           <template v-for="one in overrides" :key="one.setting">
             <dt>{{ one.name }}</dt>
-            <dd>{{ one.value }}, default {{ one.default }}</dd>
+            <dd>{{ one.value }}, default {{ midSentence(one.default) }}</dd>
           </template>
         </dl>
       </div>

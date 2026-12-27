@@ -273,7 +273,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await expect(verdict).toContainText('Only 1 main task was compared, and a verdict needs 10.');
   await expect(verdict).toContainText('Compare at least 10 main tasks.');
   await expect(region(page, 'Analysis conditions')).toContainText(
-    /Changed from the defaults\s*Spending cap\s*1,000,000 tokens, default None\s*Scoring/,
+    /Changed from the defaults\s*Spending cap\s*1,000,000 tokens, default none\s*Scoring/,
   );
   await expect(filter(page)).toHaveText('Awaiting diagnosis: none');
   await expect(filter(page).getByRole('button')).toHaveCount(0);

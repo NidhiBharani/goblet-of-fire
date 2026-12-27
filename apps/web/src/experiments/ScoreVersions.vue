@@ -114,122 +114,116 @@ const mayRescore = computed(
 );
 </script>
 <template>
-  <div class="columns" :class="{ even: mayRescore, one: !mayRescore }">
-    <AppCard title="Score versions">
-      <ErrorNote v-if="failure || taskError || problem">{{
-        failure || taskError || problem
-      }}</ErrorNote>
-      <LoadingState v-else-if="!versions" />
-      <div v-if="versions" class="rows">
-        <div v-for="v in versions" :key="v.number" class="split">
-          <div class="about">
-            <p class="version">
-              <b>Version {{ v.number }}</b>
-              <StateBadge :tone="stateOf(v).tone" :sign="stateOf(v).sign">{{
-                stateOf(v).words
-              }}</StateBadge>
-              <span v-if="v.realModel" class="muted">Judge {{ v.realModel }}</span>
-            </p>
-            <p>{{ v.reason }}</p>
-            <p v-for="c in v.changes" :key="c.taskId" class="muted">
-              {{ originals.find((t) => t.taskId === c.taskId)?.name }} · Version
-              {{ tasks?.find((t) => t.versionId === c.versionId)?.number }}
-            </p>
-            <p v-for="e in v.excluded" :key="e.taskId" class="muted">
-              Left out · {{ originals.find((t) => t.taskId === e.taskId)?.name }} · {{ e.reason }}
-            </p>
-            <p v-for="warning in v.limitations" :key="warning" class="muted">{{ warning }}</p>
-            <ErrorNote v-if="v.error">{{ v.error }}</ErrorNote>
-          </div>
-          <button
-            v-if="edit && !v.official && v.state === 'completed'"
-            class="button"
-            type="button"
-            :disabled="busy"
-            @click="official(v.number)"
-          >
-            Make version {{ v.number }} official
-          </button>
+  <AppCard title="Score versions">
+    <ErrorNote v-if="failure || taskError || problem">{{
+      failure || taskError || problem
+    }}</ErrorNote>
+    <LoadingState v-else-if="!versions" />
+    <div v-if="versions" class="rows">
+      <div v-for="v in versions" :key="v.number" class="split">
+        <div class="about">
+          <p class="version">
+            <b>Version {{ v.number }}</b>
+            <StateBadge :tone="stateOf(v).tone" :sign="stateOf(v).sign">{{
+              stateOf(v).words
+            }}</StateBadge>
+            <span v-if="v.realModel" class="muted">Judge {{ v.realModel }}</span>
+          </p>
+          <p>{{ v.reason }}</p>
+          <p v-for="c in v.changes" :key="c.taskId" class="muted">
+            {{ originals.find((t) => t.taskId === c.taskId)?.name }} · Version
+            {{ tasks?.find((t) => t.versionId === c.versionId)?.number }}
+          </p>
+          <p v-for="e in v.excluded" :key="e.taskId" class="muted">
+            Left out · {{ originals.find((t) => t.taskId === e.taskId)?.name }} · {{ e.reason }}
+          </p>
+          <p v-for="warning in v.limitations" :key="warning" class="muted">{{ warning }}</p>
+          <ErrorNote v-if="v.error">{{ v.error }}</ErrorNote>
         </div>
+        <button
+          v-if="edit && !v.official && v.state === 'completed'"
+          class="button"
+          type="button"
+          :disabled="busy"
+          @click="official(v.number)"
+        >
+          Make version {{ v.number }} official
+        </button>
       </div>
-    </AppCard>
-    <AppCard v-if="mayRescore" title="Rescore saved replies">
-      <p class="muted">All runs are scored together. The agents do not run again.</p>
-      <form @submit.prevent="submit">
-        <fieldset class="stack" :disabled="busy || versions?.some((v) => pending(v.state))">
-          <div class="fields">
-            <FormField v-slot="{ field }" label="Rescoring reason"
-              ><input v-bind="field" v-model="reason" required
-            /></FormField>
-            <RescoreJudge v-model="judge" />
-          </div>
-          <LoadingState v-if="!tasks" />
-          <div v-else class="tasks">
-            <DataTable :min-width="400">
-              <thead>
-                <tr>
-                  <th scope="col">Task</th>
-                  <th scope="col">Version</th>
-                  <th scope="col">Every config</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="t in originals" :key="t.taskId">
-                  <th scope="row">{{ t.name }}</th>
-                  <td>
-                    <select
-                      v-model="chosen[t.taskId]"
-                      :disabled="omitted[t.taskId]"
-                      :aria-label="'Version for ' + t.name"
+    </div>
+  </AppCard>
+  <AppCard v-if="mayRescore" title="Rescore saved replies">
+    <p class="muted">All runs are scored together. The agents do not run again.</p>
+    <form @submit.prevent="submit">
+      <fieldset class="stack" :disabled="busy || versions?.some((v) => pending(v.state))">
+        <div class="fields">
+          <FormField v-slot="{ field }" label="Rescoring reason"
+            ><input v-bind="field" v-model="reason" required
+          /></FormField>
+          <RescoreJudge v-model="judge" />
+        </div>
+        <LoadingState v-if="!tasks" />
+        <div v-else class="tasks">
+          <DataTable>
+            <thead>
+              <tr>
+                <th scope="col">Task</th>
+                <th scope="col">Version</th>
+                <th scope="col">Every config</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="t in originals" :key="t.taskId">
+                <th scope="row">{{ t.name }}</th>
+                <td>
+                  <select
+                    v-model="chosen[t.taskId]"
+                    :disabled="omitted[t.taskId]"
+                    :aria-label="'Version for ' + t.name"
+                  >
+                    <option :value="undefined">Original ({{ t.number }})</option>
+                    <option
+                      v-for="v in tasks?.filter(
+                        (x) =>
+                          x.taskId === t.taskId &&
+                          x.versionId !== t.versionId &&
+                          ['accepted', 'not_reviewed', 'replaced'].includes(x.review.state),
+                      )"
+                      :key="v.versionId"
+                      :value="v.versionId"
                     >
-                      <option :value="undefined">Original ({{ t.number }})</option>
-                      <option
-                        v-for="v in tasks?.filter(
-                          (x) =>
-                            x.taskId === t.taskId &&
-                            x.versionId !== t.versionId &&
-                            ['accepted', 'not_reviewed', 'replaced'].includes(x.review.state),
-                        )"
-                        :key="v.versionId"
-                        :value="v.versionId"
-                      >
-                        {{ v.number }}, {{ v.review.label }}
-                      </option>
-                    </select>
-                  </td>
-                  <td>
-                    <label class="omit"
-                      ><input v-model="omitted[t.taskId]" type="checkbox" />Leave out
-                      <span class="hidden-text">{{ t.name }}</span></label
-                    >
-                    <input
-                      v-if="omitted[t.taskId]"
-                      v-model="notes[t.taskId]"
-                      class="why"
-                      required
-                      :aria-label="'Reason to leave out ' + t.name"
-                      placeholder="Reason"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </DataTable>
-          </div>
-          <p v-if="estimate">Estimated · {{ cost(estimate) }}</p>
-          <button class="button primary" type="submit" :disabled="!originals.length">
-            {{ estimate ? 'Rescore saved replies' : 'Estimate rescoring cost' }}
-          </button>
-        </fieldset>
-      </form>
-    </AppCard>
-  </div>
+                      {{ v.number }}, {{ v.review.label }}
+                    </option>
+                  </select>
+                </td>
+                <td>
+                  <label class="omit"
+                    ><input v-model="omitted[t.taskId]" type="checkbox" />Leave out
+                    <span class="hidden-text">{{ t.name }}</span></label
+                  >
+                  <input
+                    v-if="omitted[t.taskId]"
+                    v-model="notes[t.taskId]"
+                    class="why"
+                    required
+                    :aria-label="'Reason to leave out ' + t.name"
+                    placeholder="Reason"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </DataTable>
+        </div>
+        <p v-if="estimate">Estimated · {{ cost(estimate) }}</p>
+        <button class="button" type="submit" :disabled="!originals.length">
+          {{ estimate ? 'Rescore saved replies' : 'Estimate rescoring cost' }}
+        </button>
+      </fieldset>
+    </form>
+  </AppCard>
 </template>
 
 <style scoped>
-.one {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .about {
   flex: 1 1 240px;
   min-width: 0;
