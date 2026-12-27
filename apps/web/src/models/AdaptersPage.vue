@@ -139,7 +139,7 @@ function change(id: string, action: 'install' | 'remove') {
           <tr v-for="name in settings" :key="name">
             <th>{{ label(name) }}</th>
             <td v-for="{ entry } in columns" :key="entry.name">
-              <template v-for="setting in [entry.settings[name]]" :key="name">
+              <template v-for="(setting, index) in [entry.settings[name]]" :key="index">
                 <LockedOption
                   v-if="!setting || setting.support === 'no' || setting.support === 'unknown'"
                   :reason="setting?.reason ?? 'Support has not been declared.'"
