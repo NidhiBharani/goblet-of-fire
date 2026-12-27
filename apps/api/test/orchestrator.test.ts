@@ -238,7 +238,7 @@ describe('with the default limits', () => {
       ({ attempts }) =>
         attempts.flatMap(typesIn).filter((type) => type === 'tool_call').length === 2,
     );
-    // The runner stops reading while Pi goes on, as on a machine with too much to do.
+    // The runner stops reading while the harness goes on, as on a machine with too much to do.
     const [container = ''] = await platform.trialContainers();
     await docker(['kill', '--signal', 'STOP', container]);
     const attempt = container.replace(`${platform.name}-trial-`, '');
