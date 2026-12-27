@@ -169,7 +169,11 @@ export async function readRunOrder(
         : readChecks(version.checks).some((c) => c.type === q.grader))
     )
       continue;
-    const result = effectiveResult(row.attempts[0]?.ending, row.scores[0], row.diagnoses[0]);
+    // One that was cancelled between two attempts has no result, whatever the first ended with.
+    const result =
+      t.state === 'cancelled'
+        ? null
+        : effectiveResult(row.attempts[0]?.ending, row.scores[0], row.diagnoses[0]);
     const awaiting = result === 'failed_awaiting_diagnosis';
     const mode = q['awaiting-diagnosis'];
     if (((mode === 'true' || mode === 'only') && !awaiting) || (mode === 'false' && awaiting))

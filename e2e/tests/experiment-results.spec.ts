@@ -450,6 +450,13 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(region(page, 'Trials').getByRole('row')).toHaveCount(3);
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // Nothing of a trial is cut off at the edge of the table: neither its result nor its config.
+  const table = region(page, 'Trials').getByRole('table');
+  expect(
+    await table.evaluate(({ parentElement: box }) => (box ? box.scrollWidth - box.clientWidth : 1)),
+  ).toBeLessThanOrEqual(0);
+  await expect(table.getByRole('row').nth(1).getByText('Baseline')).toHaveCount(2);
+  await expect(table.getByRole('row').nth(1).getByText('Baseline').first()).toBeVisible();
   await tab('Failures').click();
   await filter(page).getByRole('button', { name: 'Left out' }).click();
   const pending = region(page, 'Needs classification');
@@ -490,6 +497,21 @@ test('from verdict to a failed trial, a cross-check and a corrected diagnosis', 
   await expect(
     region(page, 'Grader results').locator('summary').filter({ hasText: 'Reference solution' }),
   ).toHaveCount(0);
+  const failedTrial = page.url();
+  const others = region(page, 'Task trials').getByRole('listitem');
+  await expect(others).toHaveText([/Baseline\s*0 of 1 passed/, /Qwen\s*1 of 1 passed/]);
+  await expect(others.first().getByRole('link')).toHaveAttribute('aria-current', 'page');
+  await expect(others.last().getByRole('link', { name: 'Trial 1, Passed' })).toBeVisible();
+  await page.getByRole('link', { name: 'Compare with passing trial' }).click();
+  await expect(page.getByRole('heading', { name: 'Trial comparison' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'House config, trial 1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Second model, trial 1' })).toBeVisible();
+  await page.goto(failedTrial);
+  await others.last().getByRole('link').click();
+  await expect(resultOf(page)).toHaveText('Passed');
+  await expect(page.getByRole('link', { name: 'Compare with passing trial' })).toHaveCount(0);
+  await page.goto(failedTrial);
+  await expect(resultOf(page)).toHaveText('Failed: wrong result');
   const reader = await browser.newPage();
   try {
     await signIn(reader, 'decision maker');
@@ -756,7 +778,7 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Recommendation', { exact: true })).toHaveValue(
+  await expect(page.getByRole('textbox', { name: 'Recommendation', exact: true })).toHaveValue(
     'Keep the second model',
   );
   for (let i = 0; i < 2; i++) {
@@ -1064,7 +1086,17 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await page.goto(followUp);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Follow-up');
   await expect(button('Build from grid')).toHaveCount(0);
+  await expect(
+    region(page, 'Configs').getByRole('row', { name: 'Baseline House config v1' }),
+  ).toContainText('Hermes Agent 1.1.1, deepseek-v4-pro, memory on');
+  await expect(region(page, 'Configs').getByRole('row').last()).toContainText('Step budget');
   await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(
+    region(page, 'Configs under test').getByRole('row', { name: 'Step budget' }).first(),
+  ).toContainText('30');
+  await expect(region(page, 'Analysis')).toContainText('Minimum difference');
+  await expect(region(page, 'Execution')).toContainText('Retries after platform faults');
+  await expect(region(page, 'Execution')).toContainText('Spending cap');
   await expect(button('Save setup')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Project settings' })).toHaveCount(0);
 });

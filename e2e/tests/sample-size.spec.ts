@@ -69,6 +69,14 @@ test('an engineer sizes a plan, takes the number of trials with a reason, and fi
   await sampleSize.getByLabel('Baseline, %').fill('20');
   await sampleSize.getByLabel('Expected, %').fill('80');
   await expect(sampleSize).toContainText(/\d+ main tasks selected\. Sufficient\./, answered);
+  // A separate verdict for an agent is one more comparison.
+  await expect(sampleSize).toContainText('with 1 comparison');
+  const separate = page
+    .getByRole('region', { name: 'Agents' })
+    .getByRole('checkbox', { name: /Platform tester.*Fewer steps v1/ });
+  await separate.check();
+  await expect(sampleSize).toContainText('with 2 comparisons', answered);
+  await separate.uncheck();
   await sampleSize.getByLabel('Expected, %').fill('25');
   await expect(sampleSize).toContainText(
     /\d+ main tasks selected\. Only a rise to about \d+% or higher is detectable\./,
