@@ -65,11 +65,26 @@ export class Experiments {
     ownerId: string,
   ): Promise<{ id: string }> {
     return this.database.experiment.create({
-      data: { projectId, name, ownerId, plan: toJson(emptyPlan) },
+      data: {
+        projectId,
+        name,
+        ownerId,
+        plan: toJson({ ...emptyPlan, taskSetVersionId: await this.latestSet(projectId) }),
+      },
       select: { id: true },
     });
   }
 
+  private async latestSet(projectId: string) {
+    return (
+      (
+        await this.database.taskSetVersion.findFirst({
+          where: { set: { projectId } },
+          orderBy: [{ createdAt: 'desc' }, { number: 'desc' }],
+        })
+      )?.id ?? null
+    );
+  }
   async read(projectId: string, id: string): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
     // The state and the counts are several queries, and must be of one moment.
@@ -102,7 +117,27 @@ export class Experiments {
                 runs,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        const published = plan.taskSetVersionId
+          ? await transaction.taskSetVersion.findUnique({
+              where: { id: plan.taskSetVersionId },
+              include: { set: true },
+            })
+          : null;
+        const taskSetVersion = published
+          ? {
+              id: published.id,
+              name: published.set.name,
+              number: published.number,
+              incompleteReviewIds: published.incompleteReviewIds,
+            }
+          : null;
+        return {
+          ...rest,
+          plan,
+          taskSetVersion,
+          review: await this.review(transaction, plan),
+          lock,
+        };
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -125,8 +160,11 @@ export class Experiments {
 
   private async readParts(
     database: Prisma.TransactionClient,
-    { baselineId, compared, agentIds, tasks }: Plan,
+    { baselineId, compared, agentIds, tasks, taskSetVersionId }: Plan,
   ): Promise<PlanParts> {
+    const set = taskSetVersionId
+      ? await database.taskSetVersion.findUnique({ where: { id: taskSetVersionId } })
+      : null;
     const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
     const [configVersions, agents, storedTasks] = await Promise.all([
       readConfigVersions(database, { id: { in: configVersionIds } }),
@@ -138,7 +176,11 @@ export class Experiments {
         where: { agentId: { in: agentIds } },
         select: {
           agentId: true,
-          versions: { select: { id: true }, orderBy: { number: 'desc' } },
+          versions: {
+            where: { id: { in: set?.taskVersionIds ?? [] } },
+            select: { id: true },
+            orderBy: { number: 'desc' },
+          },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
@@ -164,6 +206,7 @@ export class Experiments {
     { name, plan, configChanges }: Draft,
   ): Promise<ExperimentAnswer> {
     if (!isId(id)) throw noSuchExperiment();
+    plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
     await checkConfigChanges(this.database, plan, configChanges, await this.limits.read());
     await this.database.$transaction(async (transaction) => {
@@ -232,7 +275,9 @@ export class Experiments {
       where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
       include: { task: true },
     });
-    const tooWide = taskVersions.flatMap(({ task, networkPolicy }) => {
+    const tooWide = taskVersions.flatMap(({ task, networkPolicy, sessions }) => {
+      if (Array.isArray(sessions) && sessions.length > 1)
+        return ['Running several sessions needs TSK-03.'];
       const reason = reasonTooWide(networkPolicy, this.settings.widestNetworkPolicy);
       return reason === undefined ? [] : [`${task.name} ${reason}`];
     });

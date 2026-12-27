@@ -292,3 +292,28 @@ test('a plan with more trials than can be written at once is refused', async () 
     },
   });
 });
+
+test('publishing a smaller set leaves a run pinned and excludes outside versions from new plans', async () => {
+  const running = await makeDraft(admin, project, small);
+  await admin.call('POST', running + '/start');
+  const before = await readExperiment(admin, running);
+  const base = `/api/projects/${project}`;
+  const task = z
+    .array(z.object({ taskId: z.string() }))
+    .parse((await admin.call('GET', base + '/tasks')).body)[0];
+  const set = base + '/task-sets/' + project;
+  await admin.call('PUT', set + '/tasks', { taskIds: [task?.taskId] });
+  const published = await admin.call('POST', set + '/versions', { note: 'Only order total' });
+  const { id } = z.object({ id: z.string() }).parse(published.body);
+  expect((await readExperiment(admin, running)).taskSetVersion).toEqual(before.taskSetVersion);
+  const draft = await makeDraft(admin, project, { main: ['Order total'] });
+  expect((await readExperiment(admin, draft)).plan.taskSetVersionId).toBe(id);
+  expect(
+    (
+      await admin.call('PUT', draft, {
+        name: 'Outside',
+        plan: { ...before.plan, taskSetVersionId: id },
+      })
+    ).status,
+  ).toBe(400);
+});

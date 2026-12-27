@@ -1,77 +1,349 @@
-import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/common';
-import type { Check } from '@goblet/contracts';
+import {
+  Body,
+  ConflictException,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
-import type { Agent, Task } from '../generated/prisma/client.js';
+import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
-import { readChecks, readTaskParts } from './task-content.js';
-import type { CheckAnswer, TaskSummary, TaskVersionAnswer } from './task.schema.js';
+import { SETTINGS, type Settings } from '../settings.js';
+import {
+  draftSchema,
+  editTaskSchema,
+  newTaskSchema,
+  saveSchema,
+  taskVersionSchema,
+  taskListSchema,
+  validationSchema,
+  type TaskSummary,
+} from './task.schema.js';
+import { inspect, lockTask, readContent, refuse, snapshot, type Problem } from './versions.js';
 
-/** Shows tasks, with the expected value of every check (docs/prd/decisions-after-lock.md). */
+const from = z.object({ fromVersionId: z.guid() });
+type Address = { projectId: string; taskId: string };
+type VersionAddress = { projectId: string; versionId: string };
+const include = {
+  agent: true,
+  versions: { include: { state: true }, orderBy: { number: 'desc' } },
+} satisfies Prisma.TaskInclude;
+type Row = Prisma.TaskGetPayload<{ include: typeof include }>;
+function summary(t: Row, v: Row['versions'][number] | undefined, hasMyDraft: boolean): TaskSummary {
+  const c = v && readContent(v);
+  const checkTypes = c?.checks.map((x) => x.type) ?? [];
+  return taskListSchema.element.parse({
+    taskId: t.id,
+    key: t.key,
+    name: t.name,
+    agent: t.agent,
+    tags: t,
+    reviewMode: t.reviewMode,
+    versionId: v?.id ?? '',
+    number: v?.number ?? 0,
+    state: v?.state?.state ?? 'draft',
+    sessionCount: c?.sessions.length ?? 0,
+    checkTypes,
+    graderTypes: [...new Set([...checkTypes, ...(c?.criteria.length ? ['rubric'] : [])])],
+    networkPolicy: v?.networkPolicy ?? 'no_internet',
+    inUseVersionId:
+      t.versions.find((x) => ['accepted', 'not_reviewed'].includes(x.state?.state ?? ''))?.id ??
+      null,
+    hasMyDraft,
+  });
+}
+function hidden(caller: Caller, projectId: string) {
+  return !(
+    platformGrants(caller)['answer.view'] ?? projectGrants(caller, projectId)['answer.view']
+  );
+}
+function missing(): never {
+  throw new NotFoundException('No such task, version or private draft in this project.');
+}
+function show(t: Row, v: Row['versions'][number], caller: Caller, hasMyDraft: boolean) {
+  const answersHidden = hidden(caller, t.projectId);
+  const c = readContent(v);
+  const { authorId, source, createdAt, contentHash, note, question } = v;
+  return taskVersionSchema.parse({
+    ...summary(t, v, hasMyDraft),
+    ...c,
+    authorId,
+    createdAt: createdAt.toISOString(),
+    source,
+    contentHash,
+    note,
+    question,
+    partHashes: snapshot(c).partHashes,
+    answersHidden,
+    answer: answersHidden ? undefined : c.answer,
+    criteria: c.criteria.map((x) =>
+      answersHidden ? { id: x.id, text: x.text, weight: x.weight, required: x.required } : x,
+    ),
+    checks: c.checks.map((x) => ({
+      weight: 1,
+      required: false,
+      path: null,
+      expected: 'pattern' in x ? x.pattern : null,
+      ...x,
+      ...(answersHidden ? { test_files: undefined } : {}),
+    })),
+  });
+}
+export async function makeTask(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  createdById: string,
+  input: z.infer<typeof newTaskSchema>,
+) {
+  const { agentId, key, name, tags, reviewMode } = input;
+  if (!(await tx.agent.findFirst({ where: { projectId, id: agentId } }))) missing();
+  if (await tx.task.findUnique({ where: { projectId_key: { projectId, key } } }))
+    throw new ConflictException('Task key already in use.');
+  return tx.task.create({
+    data: { projectId, createdById, agentId, key, name, ...tags, reviewMode },
+  });
+}
 @Controller('projects/:projectId')
 export class TasksController {
-  constructor(@Inject(Database) private readonly database: Database) {}
-
-  @Get('tasks')
-  @Needs('task.view', projectInAddress)
-  async list(@Param('projectId') projectId: string): Promise<TaskSummary[]> {
-    const tasks = await this.database.task.findMany({
-      where: { projectId },
-      include: { agent: true, versions: { orderBy: { number: 'desc' }, take: 1 } },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    return tasks.flatMap(({ versions, ...task }) =>
-      versions.map(({ id, number, checks, networkPolicy }) => ({
-        versionId: id,
-        number,
-        ...describeTask(task),
-        checkTypes: readChecks(checks).map(({ type }) => type),
-        networkPolicy,
-      })),
+  constructor(
+    @Inject(Database) private readonly db: Database,
+    @Inject(SETTINGS) private readonly settings: Settings,
+  ) {}
+  private async task({ projectId, taskId: id }: Address, tx: Prisma.TransactionClient = this.db) {
+    if (!isId(id)) missing();
+    return (await tx.task.findUnique({ where: { id, projectId }, include })) ?? missing();
+  }
+  private async version({ projectId, versionId: id }: VersionAddress) {
+    if (!isId(id)) missing();
+    return (
+      (await this.db.taskVersion.findUnique({
+        where: { id, task: { projectId } },
+        include: { validation: true },
+      })) ?? missing()
     );
   }
-
+  @Get('tasks')
+  @Needs('task.view', projectInAddress)
+  async list(
+    @Param('projectId') projectId: string,
+    @CurrentCaller() caller: Caller,
+    @Query('taskSetVersionId') set?: string,
+  ) {
+    const ids = set
+      ? ((isId(set)
+          ? (await this.db.taskSetVersion.findFirst({ where: { id: set, set: { projectId } } }))
+              ?.taskVersionIds
+          : undefined) ?? missing())
+      : undefined;
+    const tasks = await this.db.task.findMany({
+      where: { projectId },
+      include: {
+        ...include,
+        drafts: { where: { accountId: caller.id }, select: { taskId: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return tasks.flatMap((t) => {
+      const v = ids ? t.versions.find((x) => ids.includes(x.id)) : t.versions[0];
+      return !v && (ids || !t.drafts.length) ? [] : [summary(t, v, !!t.drafts.length)];
+    });
+  }
   @Get('task-versions/:versionId')
   @Needs('task.view', projectInAddress)
-  async read(
-    @Param('projectId') projectId: string,
-    @Param('versionId') id: string,
-  ): Promise<TaskVersionAnswer> {
-    const version = isId(id)
-      ? await this.database.taskVersion.findUnique({
-          where: { id, task: { projectId } },
-          include: { task: { include: { agent: true } } },
-        })
-      : null;
-    if (!version) throw new NotFoundException('This project has no such task version.');
-    const { startingFiles, checks } = readTaskParts(version);
-    return {
-      versionId: version.id,
-      number: version.number,
-      ...describeTask(version.task),
-      note: version.note,
-      contentHash: version.contentHash,
-      question: version.question,
-      startingFiles,
-      checks: checks.map(describe),
-      networkPolicy: version.networkPolicy,
-      allowedDomains: version.allowedDomains,
-    };
+  async read(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
+    const v = await this.version(p);
+    const t = await this.task({ ...p, taskId: v.taskId });
+    return show(
+      t,
+      t.versions.find((x) => x.id === v.id) ?? missing(),
+      caller,
+      !!(await this.mine(t.id, caller.id)),
+    );
   }
-}
-
-/** What every version of a task shares. */
-function describeTask({ name, agent, focus, measures }: Task & { agent: Agent }) {
-  return { name, agent: { id: agent.id, name: agent.name }, tags: { focus, measures } };
-}
-
-function describe(check: Check): CheckAnswer {
-  const { name, type } = check;
-  return {
-    name,
-    type,
-    path: 'path' in check ? check.path : null,
-    expected: 'pattern' in check ? check.pattern : 'expected' in check ? check.expected : null,
-  };
+  @Get('tasks/:taskId/versions')
+  @Needs('task.view', projectInAddress)
+  async versions(@Param() p: Address, @CurrentCaller() caller: Caller) {
+    const t = await this.task(p);
+    const mine = !!(await this.mine(t.id, caller.id));
+    return t.versions.map((v) => show(t, v, caller, mine));
+  }
+  @Post('tasks')
+  @Needs('task.edit', projectInAddress)
+  async create(
+    @Param('projectId') projectId: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: newTaskSchema }) input: z.infer<typeof newTaskSchema>,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      const t = await makeTask(tx, projectId, caller.id, input);
+      return tx.taskDraft.create({
+        data: { taskId: t.id, accountId: caller.id, content: {}, source: 'written' },
+      });
+    });
+  }
+  @Patch('tasks/:taskId')
+  @Needs('task.edit', projectInAddress)
+  async edit(
+    @Param() p: Address,
+    @Body({ schema: editTaskSchema }) input: z.infer<typeof editTaskSchema>,
+  ) {
+    return this.db.$transaction(async (tx) => {
+      if (!isId(p.taskId)) missing();
+      await lockTask(tx, p.taskId);
+      const t = await this.task(p, tx);
+      if (input.reviewMode && t.versions.some((v) => v.state?.state === 'in_review'))
+        throw new ConflictException('Review in progress.');
+      if (
+        input.agentId &&
+        !(await tx.agent.findFirst({ where: { id: input.agentId, projectId: p.projectId } }))
+      )
+        missing();
+      const { tags, ...other } = input;
+      return tx.task.update({ where: { id: t.id }, data: { ...other, ...tags } });
+    });
+  }
+  private mine(taskId: string, accountId: string, tx: Prisma.TransactionClient = this.db) {
+    return tx.taskDraft.findUnique({ where: { taskId_accountId: { taskId, accountId } } });
+  }
+  @Get('tasks/:taskId/draft')
+  @Needs('task.edit', projectInAddress)
+  async draft(@Param() p: Address, @CurrentCaller() caller: Caller) {
+    await this.task(p);
+    return (await this.mine(p.taskId, caller.id)) ?? missing();
+  }
+  @Post('tasks/:taskId/draft')
+  @Needs('task.edit', projectInAddress)
+  async start(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: from }) input: z.infer<typeof from>,
+  ) {
+    const t = await this.task(p);
+    const v = t.versions.find((x) => x.id === input.fromVersionId) ?? missing();
+    return this.write(p, caller.id, draftSchema.parse(readContent(v)), v);
+  }
+  @Put('tasks/:taskId/draft')
+  @Needs('task.edit', projectInAddress)
+  async put(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: draftSchema }) content: z.infer<typeof draftSchema>,
+  ) {
+    await this.task(p);
+    return this.write(p, caller.id, content);
+  }
+  private async write(
+    { taskId }: Address,
+    accountId: string,
+    content: z.infer<typeof draftSchema>,
+    v?: TaskVersion,
+  ) {
+    const base = { basedOnVersionId: v?.id ?? null, source: 'written' };
+    return this.db.taskDraft.upsert({
+      where: { taskId_accountId: { taskId, accountId } },
+      create: { taskId, accountId, content, ...base },
+      update: { content, ...(v ? base : {}) },
+    });
+  }
+  @Delete('tasks/:taskId/draft')
+  @Needs('task.edit', projectInAddress)
+  async discard(@Param() p: Address, @CurrentCaller() caller: Caller) {
+    await this.task(p);
+    return this.db.taskDraft.deleteMany({ where: { taskId: p.taskId, accountId: caller.id } });
+  }
+  @Post('tasks/:taskId/versions')
+  @Needs('task.edit', projectInAddress)
+  async save(
+    @Param() p: Address,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: saveSchema }) input: z.infer<typeof saveSchema>,
+  ) {
+    const draft = await this.draft(p, caller);
+    const problems: Problem[] = [];
+    const c = await inspect(draft.content, this.settings.gradingUrl, problems);
+    if (!c || problems.length) refuse(problems);
+    return this.db.$transaction(async (tx) => {
+      await lockTask(tx, p.taskId);
+      const t = await this.task(p, tx);
+      const latest = t.versions[0];
+      if ((latest?.id ?? null) !== input.basedOnVersionId)
+        throw new ConflictException({
+          message: 'A newer version was saved.',
+          versionId: latest?.id ?? null,
+        });
+      const { count } = await tx.taskDraft.deleteMany({
+        where: { taskId: t.id, accountId: caller.id, content: { equals: draft.content ?? {} } },
+      });
+      if (!count) throw new ConflictException('The draft changed.');
+      const v = await tx.taskVersion.create({
+        data: {
+          taskId: t.id,
+          authorId: caller.id,
+          number: (latest?.number ?? 0) + 1,
+          source: draft.source,
+          note: input.note,
+          ...snapshot(c),
+          state: { create: {} },
+        },
+        include: { state: true },
+      });
+      return show(t, v, caller, false);
+    });
+  }
+  @Get('task-versions/:versionId/validation')
+  @Needs('task.view', projectInAddress)
+  async validation(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
+    const v = (await this.version(p)).validation;
+    if (!v) return null;
+    const result = validationSchema.parse(v);
+    if (hidden(caller, p.projectId)) for (const check of result.checks) check.grade = null;
+    return { ...result, answersHidden: hidden(caller, p.projectId) };
+  }
+  @Post('task-versions/:versionId/validation')
+  @Needs('task.edit', projectInAddress)
+  async validate(@Param() p: VersionAddress) {
+    const { id: versionId } = await this.version(p);
+    return this.db.taskValidation.upsert({
+      where: { versionId },
+      create: { versionId },
+      update: { state: 'waiting', checks: [] },
+    });
+  }
+  @Post('task-versions/:versionId/ready')
+  @Needs('task.edit', projectInAddress)
+  async ready(@Param() p: VersionAddress) {
+    const { taskId, id: versionId, number } = await this.version(p);
+    return this.db.$transaction(async (tx) => {
+      await lockTask(tx, taskId);
+      const t = await this.task({ ...p, taskId }, tx);
+      const validation = await tx.taskValidation.findUnique({ where: { versionId } });
+      if (
+        t.reviewMode !== 'none' ||
+        validation?.state !== 'passed' ||
+        t.versions.some(
+          (v) => v.number > number && ['accepted', 'not_reviewed'].includes(v.state?.state ?? ''),
+        )
+      )
+        throw new ConflictException('Finish validation and review before use.');
+      await tx.taskVersionState.updateMany({
+        where: {
+          version: { taskId, number: { lt: number } },
+          state: { in: ['accepted', 'not_reviewed'] },
+        },
+        data: { state: 'replaced' },
+      });
+      return tx.taskVersionState.update({ where: { versionId }, data: { state: 'not_reviewed' } });
+    });
+  }
 }
