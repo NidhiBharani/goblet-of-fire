@@ -159,6 +159,10 @@ Passed **Trials** divided by scored **Trials**, for one **Task** and one **Confi
 Better, Worse, Inconclusive, Same or No verdict, for one comparison with the **Baseline**.
 _Avoid_: result, outcome, winner
 
+**Secondary figure**:
+Cost per **Trial**, cost per passed **Task**, median time or tokens per **Trial**, for one **Config version** over all its scored **Trials** or those of one **Group**. It has an interval, stands beside a **Verdict** and never changes it.
+_Avoid_: metric, KPI
+
 **Failure category**:
 The kind of failure a failed **Trial** shows, such as a loop or a limit reached.
 
