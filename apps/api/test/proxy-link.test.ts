@@ -8,7 +8,7 @@ import { createApp } from '../../canned-model/src/app.js';
 import { sampleCatalogue } from '../../canned-model/src/models.controller.js';
 import { startGateway, type Gateway } from '../../gateway/src/gateway.js';
 import { readSettingsOrExit } from '../../gateway/src/settings.js';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
+import { sampleProject, newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
 const anyText: unknown = expect.any(String);
 let platform: Platform;
@@ -122,6 +122,23 @@ test('sync matches families, applies reported prices, retires missing names and 
     state: 'retired',
     match: 'retired',
   });
+  const project = '/api/projects/' + (await sampleProject(admin)) + '/';
+  const house = z
+    .array(z.object({ versionId: z.string() }))
+    .parse((await admin.call('GET', project + 'configs')).body)[0];
+  const position = catalogue.models.findIndex((m) => m.model_name === 'deepseek-v4-pro');
+  const removed = catalogue.models.splice(position, 1);
+  try {
+    await sync();
+    const draft = await admin.call('POST', project + 'drafts', {
+      kind: 'config',
+      fromVersionId: house?.versionId,
+    });
+    expect(JSON.stringify(draft.body)).toContain('retired');
+  } finally {
+    catalogue.models.splice(position, 0, ...removed);
+    await sync();
+  }
   const unknown = list.find((m) => m.name === 'acme-large-2');
   expect(unknown).toMatchObject({ state: 'discovered', family: null, match: 'needs_registration' });
   const index = catalogue.models.findIndex((m) => m.model_name === 'acme-large-2');
@@ -214,6 +231,12 @@ test('registration uses the proxy template, requires approval for every assignme
     warning: changeWarning,
     currentVersion: { savedById: null, number: 3, content: { realModel: 'acme-large-3' } },
   });
+  const trail = await admin.call(
+    'GET',
+    '/api/projects/' + (await sampleProject(admin)) + '/trail?kind=model_entry&itemId=' + model.id,
+  );
+  const entries = z.object({ entries: z.array(z.unknown()) }).parse(trail.body).entries;
+  expect(entries[0]).toMatchObject({ by: null, number: 3, reason: changeWarning });
   await approve();
   expect((await admin.call('GET', path)).body).toMatchObject({ warning: null });
 });

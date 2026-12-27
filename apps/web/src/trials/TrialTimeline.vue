@@ -5,7 +5,7 @@ import { showOffset } from './trace-figures';
 import TraceRow from './TraceRow.vue';
 
 /** The trace of one attempt, in order. */
-const props = defineProps<{ trace: TraceEvent[]; attemptEnded: boolean }>();
+const props = defineProps<{ trace: TraceEvent[]; attemptEnded: boolean; chat?: boolean }>();
 
 const start = computed(() => Math.min(...props.trace.map(({ time }) => Date.parse(time))));
 
@@ -22,12 +22,13 @@ function callIdOf(event: TraceEvent): string | undefined {
 
 <template>
   <section class="card" aria-labelledby="timeline">
-    <h2 id="timeline">Timeline</h2>
+    <h2 id="timeline">{{ chat ? 'Steps' : 'Timeline' }}</h2>
     <ol v-if="trace.length > 0">
       <TraceRow
         v-for="(event, index) in trace"
         :key="index"
         :event="event"
+        :chat="chat"
         :call-number="callNumbers.get(callIdOf(event))"
         :offset="showOffset(Date.parse(event.time) - start)"
       />

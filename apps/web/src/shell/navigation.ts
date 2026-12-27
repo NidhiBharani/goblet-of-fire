@@ -63,7 +63,13 @@ export const navigation: NavigationGroup[] = [
         permission: 'config.view',
       },
       { label: 'Agent profiles', icon: Bot, permission: 'config.view', inProject: true },
-      { label: 'Chat and API', icon: MessageSquare, permission: 'chat.use', inProject: true },
+      {
+        label: 'Chat and API',
+        icon: MessageSquare,
+        to: '/chat',
+        permission: 'chat.use',
+        inProject: true,
+      },
     ],
   },
   {

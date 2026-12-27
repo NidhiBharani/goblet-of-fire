@@ -1,0 +1,175 @@
+import { contentHash } from '../content-hash.js';
+import { NotFoundException } from '@nestjs/common';
+import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
+import type { Permission } from '../access/permissions.js';
+import { readConfigVersions } from '../configs/config-versions.js';
+import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
+import { describeVersion, withSaver } from '../models/versions.js';
+import { readContent } from '../tasks/versions.js';
+import { comparedConfig, type SourceVersion } from './differences.js';
+import type { Kind, NamedItem, Version } from './trail.schema.js';
+
+export type Db = Prisma.TransactionClient;
+export function grants(caller: Caller, projectId: string) {
+  return { ...platformGrants(caller), ...projectGrants(caller, projectId) };
+}
+export const view: Record<Kind, Permission> = {
+  config: 'config.view',
+  model_entry: 'model.view',
+  harness_build: 'adapter.view',
+  task: 'task.view',
+  task_set: 'task.view',
+  profile: 'config.view',
+  skill: 'config.view',
+  seed_memory: 'config.view',
+  judge: 'rubric.view',
+  diagnosis: 'experiment.view',
+};
+type Row = Pick<Version, 'savedById' | 'startedFromId' | 'number'> & {
+  id: string;
+  createdAt: Date;
+  note: string | null;
+};
+function row(kind: Kind, item: NamedItem, v: Row, content: Record<string, unknown>): SourceVersion {
+  return {
+    kind,
+    itemId: item.id,
+    itemName: item.name,
+    versionId: v.id,
+    at: v.createdAt.toISOString(),
+    number: v.number,
+    startedFromId: v.startedFromId,
+    savedById: v.savedById,
+    reason: v.note,
+    content,
+  };
+}
+export function taskRow(item: NamedItem, v: TaskVersion) {
+  return row('task', item, v, readContent(v));
+}
+export function configRow(v: ConfigVersionAnswer): SourceVersion {
+  const { harnessBuildId, modelEntryId, settings } = v;
+  return {
+    ...row(
+      'config',
+      { id: v.configId, name: v.name },
+      { ...v, id: v.versionId, createdAt: new Date(v.createdAt) },
+      { harnessBuildId, modelEntryId, settings },
+    ),
+    config: comparedConfig(v.harness, v.model, settings),
+  };
+}
+export async function source(db: Db, projectId: string, kind: Kind): Promise<SourceVersion[]> {
+  switch (kind) {
+    case 'config':
+      return (await readConfigVersions(db, { config: { projectId } })).map(configRow);
+    case 'task':
+      return (
+        await db.taskVersion.findMany({ where: { task: { projectId } }, include: { task: true } })
+      ).map((v) => taskRow(v.task, v));
+    case 'task_set':
+      return (
+        await db.taskSetVersion.findMany({ where: { set: { projectId } }, include: { set: true } })
+      ).map((v) =>
+        row(kind, v.set, v, {
+          taskVersionIds: v.taskVersionIds,
+          incompleteReviewIds: v.incompleteReviewIds,
+        }),
+      );
+    case 'model_entry':
+      return (
+        await db.modelEntryVersion.findMany({ include: { ...withSaver, modelEntry: true } })
+      ).map((v) => row(kind, v.modelEntry, v, describeVersion(v).content));
+    case 'harness_build': {
+      const items = new Map<string, string>();
+      return (
+        await db.harnessBuild.findMany({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+      ).map((v) => {
+        const id = items.get(v.name) ?? v.id;
+        items.set(v.name, id);
+        return row(kind, { id, name: v.name }, v, {
+          version: v.version,
+          image: v.image,
+          settings: v.settings,
+        });
+      });
+    }
+    case 'profile':
+      return (
+        await db.behaviourProfileVersion.findMany({
+          where: { profile: { projectId } },
+          include: { profile: true },
+        })
+      ).map((v) =>
+        row(kind, v.profile, v, {
+          instructions: v.instructions,
+          seedMemoryVersionId: v.seedMemoryVersionId,
+          skillVersionIds: v.skillVersionIds,
+        }),
+      );
+    case 'seed_memory':
+      return (
+        await db.seedMemoryVersion.findMany({
+          where: { seedMemory: { projectId } },
+          include: { seedMemory: true },
+        })
+      ).map((v) => row(kind, v.seedMemory, v, { text: v.text }));
+    case 'skill':
+      return (
+        await db.skillVersion.findMany({
+          where: { skill: { projectId } },
+          include: { skill: true },
+        })
+      ).map((v) => row(kind, v.skill, v, { files: v.files }));
+    case 'judge':
+    case 'diagnosis':
+      return [];
+  }
+}
+export function find(rows: SourceVersion[], id: string) {
+  const v = rows.find((r) => r.versionId === id);
+  if (!v) throw new NotFoundException();
+  return v;
+}
+export function newestFirst(a: SourceVersion, b: SourceVersion) {
+  return (
+    (b.number ?? 0) - (a.number ?? 0) ||
+    b.at.localeCompare(a.at) ||
+    b.versionId.localeCompare(a.versionId)
+  );
+}
+
+// Only the last attempt counts. Keep the output itself in PostgreSQL.
+export async function replies(db: Db, projectId: string) {
+  return db.$queryRaw<{ taskVersionId: string; endedAt: Date }[]>`
+ SELECT t."taskVersionId", a."endedAt" FROM "Trial" t
+ JOIN LATERAL (SELECT "endedAt", output IS NOT NULL AS saved FROM "Attempt"
+ WHERE "trialId"=t.id ORDER BY number DESC LIMIT 1) a ON true
+ WHERE t."projectId"=${projectId}::uuid AND a.saved AND a."endedAt" IS NOT NULL`;
+}
+export function replyCount(
+  rows: SourceVersion[],
+  saved: Awaited<ReturnType<typeof replies>>,
+  target: SourceVersion,
+  before?: string,
+) {
+  const question = (v: SourceVersion) =>
+    contentHash([
+      v.content.sessions,
+      v.content.startingFiles,
+      v.content.networkPolicy,
+      v.content.allowedDomains,
+      v.content.limits,
+    ]);
+  const ids = new Set(
+    rows
+      .filter(
+        (r) => r.kind === 'task' && r.itemId === target.itemId && question(r) === question(target),
+      )
+      .map((r) => r.versionId),
+  );
+  return saved.filter(
+    (s) => ids.has(s.taskVersionId) && (!before || s.endedAt.toISOString() <= before),
+  ).length;
+}

@@ -37,6 +37,17 @@ const lockedAt = computed(() => {
         {{ experiment.copiedFrom.name }}
       </RouterLink>
     </span>
+    <span v-if="experiment.repeatedFrom" class="muted">
+      Repeated from
+      <RouterLink
+        class="link"
+        :to="{
+          name: 'experiment-validity',
+          params: { projectId, experimentId: experiment.repeatedFrom.id },
+        }"
+        >{{ experiment.repeatedFrom.name }}</RouterLink
+      >
+    </span>
     <slot />
 
     <template #actions><slot name="actions" /></template>
