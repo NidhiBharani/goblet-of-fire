@@ -19,12 +19,6 @@ const trialCount = z.int('Use a whole number of trials').min(1, 'Use at least 1 
 
 const concurrentTrialsRule = 'Concurrent trials is a whole number of 1 or more';
 
-/** How the trials run. What a saved plan lacks has the default of the Settings sheet. */
-export const executionSchema = z.strictObject({
-  /** The most trials of the experiment that run together, however many places the machine has. */
-  concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule).default(4),
-});
-
 const usdRule = 'A spending cap is a number of dollars above zero';
 const tokensRule = 'A cap in tokens is a whole number of 1 or more';
 
@@ -34,6 +28,19 @@ export const spendingCapSchema = z.discriminatedUnion('unit', [
   z.strictObject({ unit: z.literal('tokens'), amount: z.int(tokensRule).min(1, tokensRule) }),
 ]);
 export type SpendingCap = z.infer<typeof spendingCapSchema>;
+
+export const priceSchema = z.strictObject({
+  inputUsdPerMillion: z.number().nonnegative(),
+  outputUsdPerMillion: z.number().nonnegative(),
+});
+export type Price = z.infer<typeof priceSchema>;
+
+/** How the trials run. What a saved plan lacks has the default of the Settings sheet. */
+export const executionSchema = z.strictObject({
+  spendingCap: spendingCapSchema.nullable().default(null),
+  /** The most trials of the experiment that run together, however many places the machine has. */
+  concurrentTrials: z.int(concurrentTrialsRule).min(1, concurrentTrialsRule).default(4),
+});
 
 export const confidenceLevels = [90, 95, 99] as const;
 export const resultGroupings = ['agent', 'grader', 'measure', 'off'] as const;
@@ -88,6 +95,8 @@ export const planSchema = z.strictObject({
     }),
   ),
   trialsPerTask: z.strictObject({ main: trialCount, other: trialCount }),
+  /** By model entry id. An absent price is unknown, even for a model used more than once. */
+  prices: z.record(versionId, priceSchema).default({}),
   execution: executionSchema.prefault({}),
   analysis: analysisSchema.prefault({}),
   /** Null until one is chosen, and in a draft from before the planner. */
@@ -103,6 +112,7 @@ export const emptyPlan: Plan = {
   agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
+  prices: {},
   execution: executionSchema.parse({}),
   analysis: analysisSchema.parse({}),
   sampleSize: null,

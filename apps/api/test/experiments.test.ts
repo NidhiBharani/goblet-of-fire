@@ -344,7 +344,10 @@ const reviewSchema = z.object({
 /** What the platform says of a plan once it is saved. */
 async function reviewOf(changes: object) {
   const draft = await newDraft(engineer, 'Reviewed');
-  const plan = planWith(changes);
+  const plan = planWith({
+    execution: { spendingCap: { unit: 'tokens', amount: 1000 } },
+    ...changes,
+  });
   const { status, body } = await engineer.call('PUT', draft, { name: 'Reviewed', plan });
   expect(status).toBe(200);
   const { review } = reviewSchema.parse(body);
