@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import EmptyState from '../ui/EmptyState.vue';
 import PageHead from '../ui/PageHead.vue';
@@ -60,6 +61,11 @@ const shown = computed(() => (ofAgent.value?.length ? ofAgent.value : tasks.valu
               {{ task.name }}
             </RouterLink>
             <span v-else>{{ task.name }} (draft)</span>
+            <ReviewLabel
+              v-if="task.review.reviewId"
+              :review="task.review"
+              :project-id="projectId"
+            />
           </th>
           <td class="name">{{ task.agent.name }}</td>
           <td class="name">{{ task.tags.focus }}</td>
