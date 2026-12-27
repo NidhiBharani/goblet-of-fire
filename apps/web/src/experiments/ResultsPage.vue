@@ -10,7 +10,9 @@ import CostAndSpend from './CostAndSpend.vue';
 import GroupResults from './GroupResults.vue';
 import TaskChanges from './TaskChanges.vue';
 import TrialsLink from './TrialsLink.vue';
+import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
+import ExportLinks from '../reports/ExportLinks.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import ConfigName from '../ui/ConfigName.vue';
@@ -43,6 +45,7 @@ const { data: taskVersions } = useAnswer(
   () => `/projects/${props.projectId}/task-versions`,
   taskVersionListSchema,
 );
+const session = useSession();
 const { choice, query } = useAwaitingDiagnosis();
 
 // The state of the experiment above and its results change together.
@@ -192,6 +195,17 @@ const scored = computed(() => {
   <template v-if="experiment && labels">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
       <span v-if="scored" class="muted">{{ scored }}</span>
+      <template v-if="experiment.state === 'completed' && workedOut" #actions>
+        <div class="page-actions">
+          <ExportLinks :project-id="projectId" :experiment-id="experimentId" verb="Export" />
+          <RouterLink
+            v-if="holds(session, 'report.edit', projectId, experiment.owner.id)"
+            class="button primary"
+            :to="{ name: 'experiment-report', params: { projectId, experimentId }, query }"
+            >Write report</RouterLink
+          >
+        </div>
+      </template>
     </ExperimentHead>
     <AppNote v-if="results?.state === 'trials not ended'" locked>
       Results are shown once every trial has ended.

@@ -1,27 +1,18 @@
 <script setup lang="ts">
 import type { SettingsReview } from '@goblet/api/plan-settings';
 import type { ResultsWorkedOut } from '@goblet/api/results';
-import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
 import TrialsLink from './TrialsLink.vue';
+import { describeReviews } from './verdict-words';
 
 /** What a reader has to know of how the result came about: what is looser, what differs, and how the tasks were reviewed. */
-const props = defineProps<{
+defineProps<{
   limitations: SettingsReview['limitations'];
   overrides: SettingsReview['overrides'];
   reviews: ResultsWorkedOut['reviews'];
   /** The official score version, and the tasks it leaves out of every config. */
   score: { version: number; taskSet: string | null; leftOut: { name: string; reason: string }[] };
 }>();
-
-const reviewed = computed(() => {
-  const counts = new Map<string, number>();
-  for (const { review } of props.reviews)
-    counts.set(review.label, (counts.get(review.label) ?? 0) + 1);
-  return [...counts]
-    .map(([label, tasks]) => `${String(tasks)} ${tasks === 1 ? 'task' : 'tasks'} ${label}`)
-    .join(', ');
-});
 </script>
 
 <template>
@@ -54,7 +45,7 @@ const reviewed = computed(() => {
       </div>
       <div v-if="reviews.length > 0">
         <h3>Task review</h3>
-        <p>{{ reviewed }}</p>
+        <p>{{ describeReviews(reviews) }}</p>
       </div>
     </div>
   </AppCard>

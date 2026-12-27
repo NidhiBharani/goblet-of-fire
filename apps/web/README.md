@@ -29,7 +29,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `CheckOption` | Several of a few things, side by side: each a bordered checkbox with a name and a short note. `CheckField` is for one yes or no in a form. |
 | `FileButton` | A button that opens the file chooser. |
 | `ListDetail` | Choose one of many things and show it below. |
-| `FilterPills` | Filter by named choices with counts. |
+| `FilterPills` | Filter by named choices with counts. Set `--label-width` where two stand under each other. |
 | `LockedOption` | A control that cannot be used, and why. `wide` for a control as wide as its column. |
 | `LockedChoices` | The choices a select has disabled, each with its reason. An option never holds its reason: it is cut off there. |
 | `StateBadge` | A state in words with an icon and a tone. `sign` for waiting, live, locked or over, and for a change that is a rise, a fall or unsure. |
@@ -60,15 +60,20 @@ Own SVG on one scale (`scale.ts`). They are hidden from screen readers, so the f
 | `PairPlot` | The two pass rates of one task. `colour` when the baseline is not the experiment's own. |
 | `PartsBar` | The parts of a whole as one low bar, such as trials by where they are. |
 | `CountCells` | One cell for each thing, darker the more of its count is reached. |
-| `ShadeCell` | A figure of a grid on a tint that is darker the larger it is. |
+| `ShadeCell` | A figure of a grid on a tint that is darker the larger it is. `thin` for one line. |
+| `RateRange` | A pass rate with its interval on an upright scale. One in each column of a table, they read as one chart. |
 | `PassPips` | A square for each trial of a task, filled for those that passed. |
 
 A config has the same colour in every chart of its experiment: `configColour(place)`.
 
 ## Classes in `src/style.css`
 
-`button` (`primary`), `link` (an action or page), `name` (a thing with its own page), `muted`, `mono`, `quoted`, `stack`, `rows`, `split`, `columns` (`even`, `three`), `column`, `values` (names and values, `--label-width`), `field`, `fields` (`--field-width`), `toolbar`, `page-actions`, `number`, `hidden-text`.
+`button` (`primary`), `link` (an action or page), `name` (a thing with its own page), `muted`, `mono`, `quoted`, `stack`, `rows`, `split`, `columns` (`even`, `three`), `column`, `values` (names and values, `--label-width`), `field`, `fields` (`--field-width`), `toolbar`, `page-actions`, `number`, `hidden-text`, `screen-only`.
+
+## Paper
+
+A page prints without the sidebar, tabs and `page-actions`, and its tables are whole. Give `screen-only` to anything else that is of no use on paper, and say in words what a hidden filter leaves out.
 
 ## Navigation
 
-`src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project.
+`src/shell/AppShell.vue` shows the session's projects and permitted navigation. Add a screen's `to` in `src/shell/navigation.ts` when its route is ready. Project paths are relative to the selected project. `covers` names an address whose pages belong to a screen without being below it.
