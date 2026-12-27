@@ -124,6 +124,17 @@ test('the lock keeps its time, and no part of the plan changes after it', async 
   expect(await readExperiment(engineer, address)).toEqual(locked);
 });
 
+test('the run events begin with the start, and a draft has none', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const events = async () => engineer.call('GET', `${address}/events`);
+  expect(await events()).toEqual({ status: 200, body: [] });
+
+  await engineer.call('POST', `${address}/start`);
+
+  const { lock } = await readExperiment(engineer, address);
+  expect(await events()).toEqual({ status: 200, body: [{ type: 'started', at: lock?.at }] });
+});
+
 test('there is a run for each config, numbered within the project', async () => {
   const [first, second] = [
     await makeDraft(engineer, project, small),
