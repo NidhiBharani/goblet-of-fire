@@ -661,7 +661,9 @@ test('an engineer compares runs, publishes evidence and shares that version with
   await expect(region(page, 'Overrides')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
   await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
-  await page.getByLabel('Conclusion', { exact: true }).fill('It recalled the orders.');
+  await page
+    .getByRole('textbox', { name: 'Conclusion', exact: true })
+    .fill('It recalled the orders.');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.reload();
