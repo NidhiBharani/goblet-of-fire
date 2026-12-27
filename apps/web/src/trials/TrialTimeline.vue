@@ -1,12 +1,20 @@
 <script setup lang="ts">
+import type { TrialAnswer } from '@goblet/api/trial';
 import type { TraceEvent } from '@goblet/contracts';
 import { computed } from 'vue';
 import { showOffset } from './trace-figures';
 import TraceRow from './TraceRow.vue';
 
 /** The trace of one attempt, in order. */
-const props = defineProps<{ trace: TraceEvent[]; attemptEnded: boolean; chat?: boolean }>();
+const props = defineProps<{
+  trace: TraceEvent[];
+  attemptEnded: boolean;
+  chat?: boolean;
+  cutOffAfter?: number | null;
+  steps?: TrialAnswer['attempts'][number]['steps'] | undefined;
+}>();
 
+const numbers = computed(() => new Map(props.steps?.map((s) => [s.position, s.step])));
 const start = computed(() => Math.min(...props.trace.map(({ time }) => Date.parse(time))));
 
 /** Tool calls by number, from 1. Several can be going on at once, and each result names its own. */
@@ -28,12 +36,16 @@ function callIdOf(event: TraceEvent): string | undefined {
         v-for="(event, index) in trace"
         :key="index"
         :event="event"
+        :step="numbers.get(index + 1)"
         :chat="chat"
         :call-number="callNumbers.get(callIdOf(event))"
         :offset="showOffset(Date.parse(event.time) - start)"
       />
     </ol>
     <p v-else class="muted none">{{ attemptEnded ? 'No events' : 'No events yet' }}</p>
+    <p v-if="cutOffAfter != null" role="status" class="none">
+      Trace cut off after event {{ cutOffAfter }}.
+    </p>
   </section>
 </template>
 
