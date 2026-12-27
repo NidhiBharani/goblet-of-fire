@@ -246,4 +246,252 @@ describe('with two models and two builds of one harness', () => {
     });
     expect(offer.tasks).toEqual(tasksWithMain(() => true));
   });
+
+  /** The names of the baseline and of the compared configs that pressing a preset fills in. */
+  async function filledBy(preset: string, plan: object) {
+    const { configs: filled } = await offerOf(preset, plan);
+    if (!filled) return null;
+    const names = new Map([...configs].map(([name, id]) => [id, name]));
+    return [filled.baselineId ?? '', ...filled.compared.map((one) => one.configVersionId)].map(
+      (id) => names.get(id),
+    );
+  }
+
+  test('harness upgrade fills in two builds of one harness, from the older to the newer', async () => {
+    expect(await filledBy('harness upgrade', planWith({ agentIds }))).toEqual([
+      'House config',
+      'Second build',
+    ]);
+    // The newest build has nothing to be upgraded to, so it does not stay the baseline.
+    const onNewest = planWith({ agentIds, baselineId: config('Second build') });
+    expect(await filledBy('harness upgrade', onNewest)).toEqual(['House config', 'Second build']);
+  });
+
+  test('a baseline and a label the person chose stay when they fit the preset', async () => {
+    const plan = planWith({
+      agentIds,
+      baselineId: config('Second build'),
+      compared: [{ configVersionId: config('Second model and build'), label: 'Qwen' }],
+    });
+
+    const offer = await offerOf('model comparison', plan);
+
+    expect(offer.configs).toEqual({
+      baselineId: config('Second build'),
+      compared: [{ configVersionId: config('Second model and build'), label: 'Qwen' }],
+    });
+  });
+
+  test('memory impact picks the memory tasks and skill impact the skill tasks, and both wait for a config', async () => {
+    const memory = await offerOf('memory impact', planWith({ agentIds }));
+    expect(memory).toMatchObject({
+      mainTaskCount: 12,
+      verdictPossible: true,
+      configs: null,
+      missing: [
+        'No installed harness has memory. Install one that has it, then make two configs that differ only in memory.',
+      ],
+    });
+    expect(memory.tasks).toEqual(tasksWithMain(({ tags }) => tags.measures === 'memory'));
+
+    const skill = await offerOf('skill impact', planWith({ agentIds }));
+    expect(skill).toMatchObject({
+      mainTaskCount: 4,
+      verdictPossible: false,
+      configs: null,
+      missing: ['No config has a skill. Make two configs that differ only in one skill.'],
+    });
+    expect(skill.tasks).toEqual(tasksWithMain(({ tags }) => tags.measures === 'skill'));
+  });
+
+  test('with no agent chosen a preset covers every agent', async () => {
+    const offer = await offerOf('model comparison', planWith());
+
+    expect([...offer.agentIds].sort()).toEqual([...agents.values()].sort());
+    expect(offer.tasks).toEqual(
+      tasks.map(({ versionId }) => ({ taskVersionId: versionId, main: true })),
+    );
+  });
+
+  test('the harness preset states that memory is part of what differs', async () => {
+    const statement =
+      'Memory is part of what differs between two harnesses, so a change is not the effect of the harness alone.';
+    const { review } = await saved(planWith());
+
+    expect(review.presets.map((offer) => offer.statement)).toEqual([
+      null,
+      statement,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  test('a second model or build without a config that uses it asks only for the config', async () => {
+    const sample = project;
+    project = await projectNamed('Other project');
+    try {
+      const { review } = await saved({ ...planWith(), agentIds: [] });
+      expect(review.presets.map(({ missing }) => missing[0])).toEqual(
+        expect.arrayContaining([
+          'Make a config that differs from another only in the model.',
+          'Make a config that differs from another only in the harness version.',
+        ]),
+      );
+    } finally {
+      project = sample;
+    }
+  });
+
+  describe('and a second harness', () => {
+    /** On the first model, with this number of steps. No route makes a config yet. */
+    async function addOtherHarness(name: string, stepBudget: number): Promise<void> {
+      const database = new Database(platform.settings());
+      try {
+        const seeded = await database.configVersion.findUniqueOrThrow({
+          where: { id: config('House config') },
+          include: { config: true, harnessBuild: true, modelEntry: true },
+        });
+        const { projectId, createdById } = seeded.config;
+        const { version, image } = seeded.harnessBuild;
+        const build = { name: 'Other harness', version };
+        await createConfig(database, {
+          projectId,
+          createdById,
+          name,
+          note: 'Made for a test',
+          harnessBuild: await database.harnessBuild.upsert({
+            where: { name_version: build },
+            create: { ...build, image },
+            update: {},
+          }),
+          modelEntry: seeded.modelEntry,
+          settings: {
+            temperature: null,
+            thinkingEffort: null,
+            maxOutputTokens: null,
+            stepBudget,
+            tokenBudget: 200_000,
+          },
+        });
+      } finally {
+        await database.$disconnect();
+      }
+      await readProject();
+    }
+
+    /** The plan after a preset is pressed, as the plan's page makes it. */
+    async function pressed(preset: string, plan: object) {
+      const { presets, agentIds, tasks, configs } = await offerOf(preset, plan);
+      expect(configs, preset).not.toBeNull();
+      return { ...plan, presets, agentIds, tasks, ...configs };
+    }
+
+    test('presets that share no baseline are not filled in together', async () => {
+      // It differs only in the harness from Fewer steps, which has no pair on another model.
+      await addOtherHarness('Other harness, fewer steps', 20);
+      expect(await filledBy('harness comparison', planWith({ agentIds }))).toEqual([
+        'Fewer steps',
+        'Other harness, fewer steps',
+      ]);
+
+      const plan = await pressed('model comparison', planWith({ agentIds }));
+      expect(await offerOf('harness comparison', plan)).toMatchObject({
+        configs: null,
+        missing: [
+          'No config can be the baseline of all these presets. Make configs that each differ from the same one only in the model or only in the harness.',
+        ],
+      });
+    });
+
+    test('two presets combined have one baseline, whose trials are counted once', async () => {
+      await addOtherHarness('Other harness', 30);
+
+      const model = await pressed('model comparison', planWith({ agentIds }));
+      const both = await pressed('harness comparison', model);
+
+      const { plan, review, variable } = await saved(both);
+      expect(variable).toBe('Model, harness');
+      expect(plan).toMatchObject({
+        presets: ['model comparison', 'harness comparison'],
+        baselineId: config('House config'),
+        compared: [
+          { configVersionId: config('Second model') },
+          { configVersionId: config('Other harness') },
+        ],
+        tasks: tasksWithMain(() => true),
+      });
+      // 3 configs x 24 tasks x 5 trials, where two experiments apart would have 480.
+      expect(review).toMatchObject({ configCount: 3, trialCount: 360 });
+
+      // Taking one out again leaves the other.
+      expect(await pressed('model comparison', both)).toMatchObject({
+        presets: ['harness comparison'],
+        baselineId: config('House config'),
+        compared: [{ configVersionId: config('Other harness') }],
+      });
+    });
+
+    test('memory impact decides the main tasks of a combination, and without it every task is one', async () => {
+      const presets = ['model comparison', 'harness comparison'];
+      const compared = ['Second model', 'Other harness'].map((name) => ({
+        configVersionId: config(name),
+        label: name,
+      }));
+      const plan = planWith({ agentIds, baselineId: config('House config'), compared, presets });
+      const memoryTasks = tasksWithMain(({ tags }) => tags.measures === 'memory');
+      expect(memoryTasks.filter(({ main }) => main)).toHaveLength(12);
+
+      const added = await offerOf('memory impact', plan);
+      expect(added.presets).toEqual([...presets, 'memory impact']);
+      expect(added.tasks).toEqual(memoryTasks);
+
+      const withMemory = { ...plan, presets: added.presets, tasks: added.tasks };
+      const other = await offerOf('model comparison', withMemory);
+      expect(other).toMatchObject({ presets: ['harness comparison', 'memory impact'] });
+      expect(other.tasks).toEqual(memoryTasks);
+
+      const removed = await offerOf('memory impact', withMemory);
+      expect(removed).toMatchObject({ chosen: true, presets, configs: { compared } });
+      expect(removed.tasks).toEqual(tasksWithMain(() => true));
+    });
+
+    test('a preset that cannot be combined with the others takes their place', async () => {
+      const model = await pressed('model comparison', planWith({ agentIds }));
+
+      expect(await pressed('harness upgrade', model)).toMatchObject({
+        presets: ['harness upgrade'],
+        compared: [{ configVersionId: config('Second build') }],
+      });
+    });
+
+    test('a preset can always be taken out, and the last one leaves the plan as it is', async () => {
+      const model = await pressed('model comparison', planWith({ agentIds }));
+      expect(await pressed('model comparison', model)).toEqual({ ...model, presets: [] });
+
+      // Nothing has memory, so what stays cannot be filled in anew.
+      const presets = ['model comparison', 'memory impact'];
+      expect(await offerOf('model comparison', { ...model, presets })).toMatchObject({
+        presets: ['memory impact'],
+        configs: { baselineId: model.baselineId, compared: model.compared },
+        missing: [],
+      });
+    });
+  });
+
+  test('a preset whose comparison is no longer in the plan is a warning', async () => {
+    const compared = [{ configVersionId: config('Fewer steps'), label: 'Fewer steps' }];
+    const presets = ['model comparison'];
+    const baselineId = config('House config');
+
+    const { review } = await saved(planWith({ agentIds, baselineId, compared, presets }));
+    expect(review.readiness).toContainEqual({
+      state: 'warning',
+      text: 'Model comparison is chosen, but no compared config differs from the baseline only in the model',
+    });
+
+    const holds = [{ configVersionId: config('Second model'), label: 'Second model' }];
+    const sound = await saved(planWith({ agentIds, baselineId, compared: holds, presets }));
+    expect(sound.review.readiness.map(({ text }) => text).join()).not.toContain('is chosen');
+  });
 });

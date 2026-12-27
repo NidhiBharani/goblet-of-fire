@@ -127,10 +127,6 @@ function countHarnesses(builds: HarnessBuildSummary[]): number {
   return new Set(builds.map(({ name }) => name)).size;
 }
 
-export function nameOfPreset(preset: Preset): string {
-  return definitions[preset].name;
-}
-
 /** What an experiment with these presets varies, in words. */
 export function variableOf(presets: Preset[]): string | null {
   if (presets.length === 0) return null;
@@ -158,12 +154,15 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
       presets,
     };
     const { baselineId, compared, agentIds, tasks } = plan;
+    const asPlanned = { baselineId, compared };
     // Without a preset nothing says what the plan should be, so it is left to the person.
     if (presets.length === 0) {
-      return { ...offer, agentIds, tasks, configs: { baselineId, compared }, missing: [] };
+      return { ...offer, agentIds, tasks, configs: asPlanned, missing: [] };
     }
     const picked = pickTasks(plan, presets, parts);
     const configs = pickConfigs(plan, presets, parts);
+    // Taking one out is never refused, whatever became of the configs of the rest.
+    if (chosen) return { ...offer, ...picked, configs: configs ?? asPlanned, missing: [] };
     const missing = [
       ...(configs === null ? missingConfigs(presets, parts) : []),
       ...missingTasks(presets, picked.tasks),
@@ -226,21 +225,23 @@ function pickConfigs(plan: Plan, presets: Preset[], parts: PresetParts): PresetO
   return null;
 }
 
-/** What the plan names already, then each config's newest version, then the earlier versions. */
+/**
+ * What the plan names already, then each config's newest version, then the earlier versions. The
+ * versions of a config come together, its newest first.
+ */
 function inOrderOfChoice(
   planned: (string | null)[],
   versions: ConfigVersionAnswer[],
 ): ConfigVersionAnswer[] {
-  const newest = new Map<string, number>();
-  for (const { name, number } of versions) {
-    newest.set(name, Math.max(number, newest.get(name) ?? 0));
-  }
-  const rank = ({ versionId, name, number }: ConfigVersionAnswer) => {
-    const place = planned.indexOf(versionId);
-    if (place >= 0) return place;
-    return planned.length + (newest.get(name) === number ? 0 : 1);
+  const named = versions
+    .filter(({ versionId }) => planned.includes(versionId))
+    .toSorted((one, other) => planned.indexOf(one.versionId) - planned.indexOf(other.versionId));
+  const isNewest = ({ name, number }: ConfigVersionAnswer, index: number) => {
+    const before = versions[index - 1];
+    return before?.name !== name || before.number !== number + 1;
   };
-  return versions.toSorted((one, other) => rank(one) - rank(other));
+  const newest = versions.filter(isNewest);
+  return [...new Set([...named, ...newest, ...versions])];
 }
 
 /** The first version that differs from the baseline only in what the preset varies. */
@@ -269,7 +270,7 @@ function isOnly(part: ConfigPart, differences: ConfigPart[]): boolean {
 /** What to set up before these presets can have their configs. */
 function missingConfigs(presets: Preset[], parts: PresetParts): string[] {
   const { configVersions } = parts;
-  return presets.flatMap((preset) => {
+  const missing = presets.flatMap((preset) => {
     const { pair } = definitions[preset];
     if (!('part' in pair)) return pair.setUpFirst;
     if (configVersions.some((one) => findOther(preset, one, configVersions, parts))) return [];
@@ -277,6 +278,12 @@ function missingConfigs(presets: Preset[], parts: PresetParts): string[] {
     const make = `ake a config that differs from another only in the ${partName}.`;
     return pair.hasTwo(parts) ? `M${make}` : `${pair.getSecond}, then m${make}`;
   });
+  if (missing.length > 0) return missing;
+  // Each has its two configs, but not around the same one.
+  const only = presets.map((preset) => `only in the ${definitions[preset].variable.toLowerCase()}`);
+  return [
+    `No config can be the baseline of all these presets. Make configs that each differ from the same one ${only.join(' or ')}.`,
+  ];
 }
 
 function missingTasks(presets: Preset[], tasks: Plan['tasks']): string[] {
@@ -284,4 +291,19 @@ function missingTasks(presets: Preset[], tasks: Plan['tasks']): string[] {
   const measured = presets.flatMap((preset) => definitions[preset].measures ?? []);
   if (measured.length === 0) return ['Choose an agent that has a task.'];
   return measured.map((measure) => `Tag a task of the chosen agents as a ${measure} task.`);
+}
+
+/** The presets of a plan that none of its comparisons is about, as when its configs were changed. */
+export function presetsNotHeld(presets: Preset[], comparisons: ConfigPart[][]): string[] {
+  return presets
+    .filter((preset) => {
+      const { pair } = definitions[preset];
+      return (
+        !('part' in pair) || !comparisons.some((differences) => isOnly(pair.part, differences))
+      );
+    })
+    .map((preset) => {
+      const { name, variable } = definitions[preset];
+      return `${name} is chosen, but no compared config differs from the baseline only in the ${variable.toLowerCase()}`;
+    });
 }
