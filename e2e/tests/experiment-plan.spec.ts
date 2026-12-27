@@ -101,7 +101,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
 
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Step budget' });
-  await expect(row.getByRole('cell')).toHaveText(['Draft', 'Engineer']);
+  await expect(row.getByRole('cell')).toHaveText(['Draft', 'Engineer', 'Duplicate']);
 });
 
 test("an engineer reads another person's draft and cannot change it", async ({ page }) => {

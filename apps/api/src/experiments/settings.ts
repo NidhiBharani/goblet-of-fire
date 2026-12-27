@@ -145,6 +145,21 @@ export function withTasks(plan: Plan, tasks: { versionId: string }[]): Plan {
   };
 }
 
+/** Each task once: at the version the plan names, or else at its newest. Takes newest first. */
+export function tasksToPlan<Version extends { versionId: string; taskId: string }>(
+  { tasks }: Pick<Plan, 'tasks'>,
+  versions: Version[],
+): Version[] {
+  const planned = new Set(tasks.map(({ taskVersionId }) => taskVersionId));
+  const chosen = new Map<string, Version>();
+  for (const version of versions) {
+    if (!chosen.has(version.taskId) || planned.has(version.versionId)) {
+      chosen.set(version.taskId, version);
+    }
+  }
+  return [...chosen.values()];
+}
+
 /** Says how a plan is set, from the plan and the tasks it can use. */
 export function reviewSettings(plan: Plan, tasks: PlannableTask[]): SettingsReview {
   const overrides: SettingsReview['overrides'] = [];

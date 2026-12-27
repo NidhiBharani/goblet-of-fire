@@ -5,7 +5,7 @@ import { RouterLink } from 'vue-router';
 import ExperimentStateBadge from './ExperimentStateBadge.vue';
 import ExperimentTabs from './ExperimentTabs.vue';
 
-/** The top of every page of an experiment: its name, its state, when its plan was locked and the tabs. */
+/** The top of every page of an experiment: its name, its state, when its plan was locked, what it was copied from and the tabs. */
 const props = defineProps<{ projectId: string; experiment: ExperimentAnswer }>();
 
 const lockedAt = computed(() => {
@@ -26,6 +26,18 @@ const lockedAt = computed(() => {
         <h1>{{ experiment.name }}</h1>
         <ExperimentStateBadge :state="experiment.state" />
         <span v-if="lockedAt" class="muted">Plan locked {{ lockedAt }}</span>
+        <span v-if="experiment.copiedFrom" class="muted">
+          Copied from
+          <RouterLink
+            class="link"
+            :to="{
+              name: 'experiment-plan',
+              params: { projectId, experimentId: experiment.copiedFrom.id },
+            }"
+          >
+            {{ experiment.copiedFrom.name }}
+          </RouterLink>
+        </span>
         <slot />
       </div>
     </div>

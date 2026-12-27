@@ -68,7 +68,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
 
     await navigation.getByText('Experiments').click();
     const row = page.getByRole('row').filter({ hasText: 'Second model' });
-    await expect(row.getByRole('cell')).toHaveText(['Running', 'Engineer']);
+    await expect(row.getByRole('cell')).toHaveText(['Running', 'Engineer', 'Duplicate']);
     await row.getByRole('link', { name: 'Second model' }).click();
     await expect(page).toHaveURL(/\/run$/);
   } finally {
@@ -84,5 +84,5 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
   await expect(page.getByText('Pass rates are hidden')).toBeHidden();
   await navigation.getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Second model' });
-  await expect(row.getByRole('cell')).toHaveText(['Completed', 'Engineer']);
+  await expect(row.getByRole('cell')).toHaveText(['Completed', 'Engineer', 'Duplicate']);
 });
