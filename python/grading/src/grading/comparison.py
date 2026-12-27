@@ -8,7 +8,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from statistics import fmean
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -31,8 +31,11 @@ from contracts import (
     GroupPassRate,
     GroupVariation,
     Interval,
+    KnownPassRate,
     MainTasksResult,
+    MissingPassRate,
     OtherTasksResult,
+    PassRateInterval,
     PlannedComparison,
     ScoredCount,
     SecondaryFigures,
@@ -51,6 +54,7 @@ RESAMPLES = 10_000
 FEWEST_MAIN_TASKS = 10
 
 type Verdict = Literal["better", "worse", "inconclusive", "same"]
+type MeanPassRate = KnownPassRate | MissingPassRate
 type StoppingRule = (
     TooFewMainTasks | TooManyUnscored | FlipsIfMissingFailed | ExperimentCancelled | GroupNotPlanned
 )
@@ -145,10 +149,11 @@ class _Reading:
 
 
 def compare(request: ComparisonRequest) -> ComparisonResult:
+    configs = _configs(request)
     return ComparisonResult(
         comparisons=comparison_outcomes(request),
-        configs=_configs(request),
-        variations=_variations(request),
+        configs=configs,
+        variations=_variations(configs),
         method=ComparisonMethod(
             test="paired_permutation",
             correction="holm",
@@ -276,54 +281,92 @@ def _sides(request: ComparisonRequest) -> dict[str, list[Sequence[ComparedTrial]
 
 
 def _configs(request: ComparisonRequest) -> list[ConfigFigures]:
-    """What the trials of each config cost and took, on all the tasks and on each group of them."""
+    """What the trials of each config passed, cost and took, on all the tasks and on each group of
+    them."""
     missing = {"not_scored"}
     if request.awaiting_diagnosis == "leave_out":
         missing.add("awaiting_diagnosis")
 
     def figures(tasks: Sequence[Sequence[ComparedTrial]]) -> SecondaryFigures:
         scored = [[trial for trial in trials if trial.result not in missing] for trials in tasks]
-        _, _, random = _random(request.seed)
+        random = _random(request.seed).for_figures
         return secondary_figures.work_out(scored, request.level, RESAMPLES, random)
 
-    return [
-        ConfigFigures(
-            config=config,
-            figures=figures(sides),
-            groups=[
-                GroupFigures(
-                    grouping=group.grouping,
-                    group=group.group,
-                    figures=figures(
-                        [
-                            trials
-                            for trials, task in zip(sides, request.tasks, strict=True)
-                            if group in task.groups
-                        ]
-                    ),
-                )
-                for group in _groups(request)
-            ],
+    def in_group(
+        sides: Sequence[Sequence[ComparedTrial]], group: TaskGroup
+    ) -> list[Sequence[ComparedTrial]]:
+        return [
+            trials
+            for trials, task in zip(sides, request.tasks, strict=True)
+            if group in task.groups
+        ]
+
+    groups = _groups(request)
+    configs: list[ConfigFigures] = []
+    for config, sides in _sides(request).items():
+        pass_rates = [_mean_pass_rate(in_group(sides, group), request) for group in groups]
+        # The baseline comes first, and has nothing to change from.
+        baseline = [group.pass_rate for group in configs[0].groups] if configs else pass_rates
+        configs.append(
+            ConfigFigures(
+                config=config,
+                pass_rate=_mean_pass_rate(sides, request),
+                figures=figures(sides),
+                groups=[
+                    GroupFigures(
+                        grouping=group.grouping,
+                        group=group.group,
+                        pass_rate=pass_rate,
+                        pass_rate_change=_change(of_baseline, pass_rate) if configs else None,
+                        figures=figures(in_group(sides, group)),
+                    )
+                    for group, pass_rate, of_baseline in zip(
+                        groups, pass_rates, baseline, strict=True
+                    )
+                ],
+            )
         )
-        for config, sides in _sides(request).items()
-    ]
+    return configs
 
 
-def _variations(request: ComparisonRequest) -> list[GroupVariation]:
+def _change(baseline: MeanPassRate, config: MeanPassRate) -> float | None:
+    if baseline.state == "missing" or config.state == "missing":
+        return None
+    return config.value - baseline.value
+
+
+def _mean_pass_rate(
+    tasks: Sequence[Sequence[ComparedTrial]], request: ComparisonRequest
+) -> MeanPassRate:
+    """One config's pass rate over the tasks that have enough of its trials scored."""
+    counts = [_count(trials, request) for trials in tasks]
+    rates = [_pass_rate(count) for count in counts if count.mostly_scored]
+    if not rates:
+        return MissingPassRate(state="missing", reason="no_task_mostly_scored")
+    value = fmean(rate.pass_rate for rate in rates)
+    if value in (0, 1):
+        # The resamples would show no doubt at all.
+        low, high = value - _no_doubt_limit(len(rates)), value + _no_doubt_limit(len(rates))
+    else:
+        random = _random(request.seed).for_pass_rate
+        resampled = _resample(rates, _draw_tasks(len(rates), random), random)
+        low, high = _limits(resampled, request.level)
+    # A very low level could leave the pass rate just outside.
+    interval = PassRateInterval(
+        level=request.level, low=max(min(low, value), 0), high=min(max(high, value), 1)
+    )
+    return KnownPassRate(state="known", value=value, interval=interval)
+
+
+def _variations(configs: Sequence[ConfigFigures]) -> list[GroupVariation]:
     """For each grouping, the config whose pass rate has the widest range. Of two that are equal it
     is the first, the baseline before the others."""
     widest: dict[str, GroupVariation] = {}
-    for config, sides in _sides(request).items():
-        counts = [_count(trials, request) for trials in sides]
+    for config in configs:
         rates: dict[str, list[GroupPassRate]] = {}
-        for group in _groups(request):
-            passed = [
-                count.passed / count.scored
-                for count, task in zip(counts, request.tasks, strict=True)
-                if group in task.groups and count.mostly_scored
-            ]
-            if passed:
-                rate = GroupPassRate(group=group.group, pass_rate=fmean(passed))
+        for group in config.groups:
+            if group.pass_rate.state == "known":
+                rate = GroupPassRate(group=group.group, pass_rate=group.pass_rate.value)
                 rates.setdefault(group.grouping, []).append(rate)
         for grouping, of_groups in rates.items():
             highest = max(of_groups, key=lambda rate: rate.pass_rate)
@@ -333,7 +376,7 @@ def _variations(request: ComparisonRequest) -> list[GroupVariation]:
             if difference > (widest[grouping].difference if grouping in widest else 0) + 1e-9:
                 widest[grouping] = GroupVariation(
                     grouping=grouping,
-                    config=config,
+                    config=config.config,
                     highest=highest,
                     lowest=lowest,
                     difference=difference,
@@ -531,40 +574,64 @@ def _failed(rates: Sequence[TaskPassRate]) -> FailedCount:
     return FailedCount(failed=scored - sum(rate.passed for rate in rates), scored=scored)
 
 
-def _random(
-    seed: int,
-) -> tuple[np.random.Generator, np.random.Generator, np.random.Generator]:
-    """The random numbers of the interval, of the test and of the secondary figures: none depends on
-    how many another takes. Every comparison and config starts from the same seed, so none depends
-    on which others there are."""
-    for_interval, for_test, for_figures = np.random.default_rng(seed).spawn(3)
-    return for_interval, for_test, for_figures
+class _Random(NamedTuple):
+    """The random numbers of each part of the answer. None depends on how many another takes."""
+
+    for_interval: np.random.Generator
+    for_test: np.random.Generator
+    for_figures: np.random.Generator
+    for_pass_rate: np.random.Generator
+
+
+def _random(seed: int) -> _Random:
+    """Every comparison and config starts from the same seed, so none depends on which others there
+    are."""
+    return _Random(*np.random.default_rng(seed).spawn(4))
 
 
 def _interval(tasks: Sequence[TaskDifference], level: float, seed: int) -> Interval:
     """A bootstrap over tasks, then over the scored trials within each task drawn."""
     if all(task.difference == 0 for task in tasks):
         # The resamples would show no doubt at all.
-        limit = min(3 / len(tasks), 1)
+        limit = _no_doubt_limit(len(tasks))
         return Interval(level=level, low=-limit, high=limit)
-    random, _, _ = _random(seed)
-    drawn = random.integers(len(tasks), size=(RESAMPLES, len(tasks)))
+    random = _random(seed).for_interval
+    drawn = _draw_tasks(len(tasks), random)
+    baseline = _resample([task.baseline for task in tasks], drawn, random)
+    config = _resample([task.config for task in tasks], drawn, random)
+    low, high = _limits(config - baseline, level)
+    return Interval(level=level, low=low, high=high)
 
-    def pass_rates(rates: Sequence[TaskPassRate]) -> NDArray[np.float64]:
-        """Drawing trials with replacement passes as many of them as a binomial draw does."""
-        scored = np.array([rate.scored for rate in rates])[drawn]
-        return random.binomial(scored, np.array([rate.pass_rate for rate in rates])[drawn]) / scored
 
-    baseline = pass_rates([task.baseline for task in tasks])
-    config = pass_rates([task.config for task in tasks])
+def _no_doubt_limit(tasks: int) -> float:
+    """How far a limit is from a figure that comes out the same in every resample."""
+    return min(3 / tasks, 1)
+
+
+def _draw_tasks(tasks: int, random: np.random.Generator) -> NDArray[np.int64]:
+    """Which tasks each resample is of, a row for each."""
+    return random.integers(tasks, size=(RESAMPLES, tasks))
+
+
+def _resample(
+    rates: Sequence[TaskPassRate], drawn: NDArray[np.int64], random: np.random.Generator
+) -> NDArray[np.float64]:
+    """The pass rate of each task drawn, from a draw of its scored trials. Drawing trials with
+    replacement passes as many of them as a binomial draw does."""
+    scored = np.array([rate.scored for rate in rates])[drawn]
+    return random.binomial(scored, np.array([rate.pass_rate for rate in rates])[drawn]) / scored
+
+
+def _limits(resampled: NDArray[np.float64], level: float) -> tuple[float, float]:
+    """The limits of the mean over the tasks of each resample."""
     outside = (1 - level) / 2
-    low, high = np.quantile((config - baseline).mean(axis=1), (outside, 1 - outside))
-    return Interval(level=level, low=float(low), high=float(high))
+    low, high = np.quantile(resampled.mean(axis=1), (outside, 1 - outside))
+    return float(low), float(high)
 
 
 def _p_value(tasks: Sequence[TaskDifference], seed: int) -> float:
     """The paired permutation test on the differences of the tasks. With no task there is one
     arrangement, the observed one, and the p-value is 1."""
-    _, random, _ = _random(seed)
+    random = _random(seed).for_test
     differences = np.array([[task.difference for task in tasks]])
     return float(permutation.p_values(differences, random)[0])
