@@ -217,7 +217,7 @@ function save(publish: boolean) {
           </p>
         </AppCard>
         <DecisionCard
-          v-if="report.number"
+          v-if="report.number && !report.demo"
           :key="base + report.number"
           :report
           :project-id

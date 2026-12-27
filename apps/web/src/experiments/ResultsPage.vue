@@ -326,7 +326,7 @@ const scored = computed(() => {
         :labels="labels"
         :leaves-out="leavesOut"
       />
-      <LowSignalTasks :project-id :address="address()" />
+      <LowSignalTasks v-if="!experiment.demo" :project-id :address="address()" />
       <CostAndSpend :address="address()" :configs="shown.configs" :labels="labels" />
       <AppCard
         v-if="experiment.state === 'completed' && experiment.plan.compared.length > 1"

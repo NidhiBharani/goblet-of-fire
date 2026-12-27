@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useProject } from '../access/session';
 import { taskResultsSchema, type TaskResults } from '@goblet/api/results';
 import type { ComparisonOutcome, TaskDifference, TaskLeftOut } from '@goblet/contracts';
 import { ChevronDown, ChevronRight } from '@lucide/vue';
@@ -33,6 +34,7 @@ const props = defineProps<{
   leavesOut: boolean;
 }>();
 const route = useRoute();
+const project = useProject();
 const router = useRouter();
 const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
 const { busy, run, failure: pairError } = useAction();
@@ -252,7 +254,12 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
             </tr>
             <tr v-if="route.query.task === row.id">
               <td colspan="5" class="detail">
-                <button class="button" v-if="row.change" :disabled="busy" @click="compare(row.id)">
+                <button
+                  class="button"
+                  v-if="row.change && !project?.demo"
+                  :disabled="busy"
+                  @click="compare(row.id)"
+                >
                   Compare trials
                 </button>
                 <ErrorNote v-if="pairError">{{ pairError }}</ErrorNote>

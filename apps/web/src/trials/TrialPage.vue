@@ -184,7 +184,7 @@ const figures = computed(() => {
         <CheckResults :project-id :trial="trial" />
         <section v-if="trial.category" class="card stack" aria-label="Failure category">
           <h2>Failure category</h2>
-          <span v-if="selection">{{ categoryNames[trial.category] }}</span>
+          <span v-if="selection || trial.demo">{{ categoryNames[trial.category] }}</span>
           <FailureCategory
             v-else
             :key="trialId"
@@ -196,7 +196,12 @@ const figures = computed(() => {
           />
         </section>
         <TrialSuggestions
-          v-if="!selection && trial.result?.startsWith('failed_') && !trial.diagnoses.length"
+          v-if="
+            !trial.demo &&
+            !selection &&
+            trial.result?.startsWith('failed_') &&
+            !trial.diagnoses.length
+          "
           :key="trialId"
           :project-id
           :trial-id
@@ -209,14 +214,14 @@ const figures = computed(() => {
             trial.diagnoses.length ||
             trial.crossChecks.length
           "
-          :snapshot="!!selection"
+          :snapshot="!!selection || !!trial.demo"
           :key="trialId"
           :trial="trial"
           :project-id="projectId"
           @saved="readAgain"
         />
         <TrialFiles
-          v-if="isOver && trial.result && shown === trial.attempts.at(-1)"
+          v-if="!trial.demo && isOver && trial.result && shown === trial.attempts.at(-1)"
           :address="address()"
         />
         <section

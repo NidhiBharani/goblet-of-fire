@@ -370,7 +370,8 @@ export function toSignIn(next: string): RouteLocationRaw {
 function homeOf(session: SessionAnswer): RouteLocationRaw {
   if (holds(session, 'status.view')) return '/setup';
   const project =
-    session.projects.find((p) => holds(session, 'experiment.view', p.id)) ?? session.projects[0];
+    session.projects.find((p) => !p.demo && holds(session, 'experiment.view', p.id)) ??
+    session.projects.find((p) => !p.demo);
   return project ? projectHome(session, project.id) : { name: 'permission-required' };
 }
 
