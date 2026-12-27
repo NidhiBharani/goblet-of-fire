@@ -22,6 +22,7 @@ import SettingRow from './SettingRow.vue';
 
 /** The settings of one experiment, in groups. */
 const props = defineProps<{
+  defaults?: boolean;
   configs: ConfigVersionAnswer[];
   basis: Omit<SettingsBasis, 'tasks'> & { tasks: TaskVersionSummary[] };
   limits: LimitsInForce;
@@ -123,11 +124,16 @@ function resetAll(): void {
 </script>
 
 <template>
-  <div class="columns even">
+  <div :class="defaults ? 'stack' : 'columns even'">
     <div class="column">
       <AppCard title="Trials and tasks">
         <div>
-          <SettingRow setting="tasksUsed" :review="review" @reset="reset('tasksUsed')">
+          <SettingRow
+            v-if="!defaults"
+            setting="tasksUsed"
+            :review="review"
+            @reset="reset('tasksUsed')"
+          >
             <span v-if="plan.agentIds.length === 0" class="muted">No agent chosen</span>
             <ChoiceButtons v-else :choices="taskChoices" :chosen="chosenTasks" @choose="useTasks" />
           </SettingRow>
@@ -166,6 +172,23 @@ function resetAll(): void {
       <AppCard title="Analysis">
         <div>
           <JudgeSettings v-model="plan" :configs />
+          <button
+            v-if="
+              !defaults &&
+              basis.projectDefaults &&
+              (plan.analysis.judgeModelEntryId !==
+                basis.projectDefaults.analysis.judgeModelEntryId ||
+                plan.analysis.rubricPassMark !== basis.projectDefaults.analysis.rubricPassMark)
+            "
+            class="link"
+            type="button"
+            @click="
+              plan.analysis.judgeModelEntryId = basis.projectDefaults.analysis.judgeModelEntryId;
+              plan.analysis.rubricPassMark = basis.projectDefaults.analysis.rubricPassMark;
+            "
+          >
+            Changed · Reset judge and pass mark
+          </button>
           <SettingRow setting="confidenceLevel" :review="review" @reset="reset('confidenceLevel')">
             <ChoiceButtons
               :choices="levels"
@@ -218,7 +241,7 @@ function resetAll(): void {
           </SettingRow>
         </div>
       </AppCard>
-      <AppCard title="Inspection">
+      <AppCard v-if="!defaults" title="Inspection">
         <div>
           <SettingRow setting="traceDetail" :review="review" @reset="reset('traceDetail')">
             <ChoiceButtons

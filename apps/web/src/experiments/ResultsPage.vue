@@ -30,6 +30,9 @@ import { showInterval, showPercent, showPoints } from './verdict-words';
 import VerdictBadge from './VerdictBadge.vue';
 import VerdictCard from './VerdictCard.vue';
 
+import { holds, useSession } from '../access/session';
+import PlanFollowUp from './PlanFollowUp.vue';
+const session = useSession();
 const props = defineProps<{ projectId: string; experimentId: string }>();
 const address = () => `/projects/${props.projectId}/experiments/${props.experimentId}`;
 const { data: experiment, failure, readAgain } = useAnswer(address, experimentSchema);
@@ -288,6 +291,18 @@ const scored = computed(() => {
           :left-out="leftOut"
           ><ComparisonAxis v-if="axis" :comparison="axis"
         /></VerdictCard>
+        <PlanFollowUp
+          v-if="
+            experiment.state === 'completed' &&
+            outcome.verdict === 'inconclusive' &&
+            current?.countedAsFailures.comparisons.some(
+              (c) => c.config === outcome?.config && c.verdict === 'inconclusive',
+            ) &&
+            holds(session, 'experiment.run', projectId)
+          "
+          :address="address()"
+          :project-id
+        />
       </ListDetail>
       <AnalysisConditions
         :limitations="limitations"

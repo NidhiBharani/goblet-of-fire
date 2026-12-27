@@ -1,4 +1,9 @@
-import { draftSchema, type Draft, type ExperimentAnswer } from '@goblet/api/experiment';
+import {
+  draftSchema,
+  type Draft,
+  type ExperimentAnswer,
+  type MadeExperiment,
+} from '@goblet/api/experiment';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
@@ -10,6 +15,7 @@ interface Entry {
 
 /** Name, plan and changes to its configs as the person has them, saved or not, shared by the pages of an experiment. */
 export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
+  const unmatched = ref(new Map<string, NonNullable<MadeExperiment['notMatched']>>());
   const entries = ref(new Map<string, Entry>());
 
   function isChanged(experimentId: string): boolean {
@@ -43,10 +49,11 @@ export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
   }
 
   function clear(): void {
+    unmatched.value.clear();
     entries.value.clear();
   }
 
-  return { entries, isChanged, toSave, open, take, draftOf, clear };
+  return { unmatched, entries, isChanged, toSave, open, take, draftOf, clear };
 });
 
 /** Without the changes to configs the person has taken out of the plan since. */
