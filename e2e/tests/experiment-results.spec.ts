@@ -839,7 +839,8 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
   await offer(1).getByRole('button', { name: 'Accept suggestion' }).click();
   await expect(diagnosis).toContainText('Memory was disabled');
   await expect(diagnosis).toContainText('Config');
-  await expect(page.locator('.page-head').getByRole('status')).toHaveText('Failed (diagnosed)');
+  // Only a trial that awaited its diagnosis is renamed by one.
+  await expect(page.locator('.page-head').getByRole('status')).toHaveText('Failed: wrong result');
 });
 
 test('an engineer previews a grid and reuses its setup for the same ten tasks', async ({
