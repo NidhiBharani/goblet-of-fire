@@ -5,7 +5,7 @@ import os
 import sqlite3
 import subprocess
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import UTC, datetime
@@ -17,11 +17,13 @@ from pydantic import BaseModel, Field, JsonValue, TypeAdapter, ValidationError
 from contracts import MessageEvent, Skill, SkillOffered, SkillUsed, ToolCall, ToolResult, TrialSpec
 from runner.adapter import (
     BudgetReached,
+    Capability,
     Failed,
     Finished,
     HarnessAdapter,
     Report,
     SessionEvent,
+    SettingName,
     Usage,
 )
 from runner.gateway import MODEL_CALL, ending_after, find_gateway_error
@@ -29,6 +31,16 @@ from runner.process import HarnessProcess, read_json_lines
 from runner.trial import as_time, now
 
 _COMMAND = ["opencode", "run", "--format", "json", "--thinking", "--title", "Trial"]
+
+
+class _Setting(BaseModel):
+    support: Literal["yes", "no"]
+    applied_by: Literal["adapter", "gateway"] | None = None
+    reason: str
+
+
+class _Entry(BaseModel):
+    settings: dict[SettingName, _Setting]
 
 
 class _Skill(BaseModel):
@@ -155,6 +167,15 @@ class Adapter(HarnessAdapter):
         self._answer: str | None = None
         self._error: BudgetReached | Failed | None = None
         self._usage = Usage(steps=0, input_tokens=0, output_tokens=0)
+
+    def capabilities(self) -> Mapping[SettingName, Capability]:
+        entry = _Entry.model_validate_json(
+            Path(__file__).with_name("capabilities.json").read_bytes()
+        )
+        return {
+            name: Capability(setting.support == "yes", setting.applied_by, setting.reason)
+            for name, setting in entry.settings.items()
+        }
 
     def prepare(self, spec: TrialSpec, home: Path, workspace: Path) -> str:
         self._workspace = workspace

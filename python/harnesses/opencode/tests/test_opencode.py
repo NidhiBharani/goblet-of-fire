@@ -1,5 +1,8 @@
 """OpenCode's own tools, driven by the canned model."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from adapter_kit import Cancelled, Finished, Harness, Trials, check, read_manifests
@@ -62,3 +65,16 @@ def test_each_model_runs_a_tool_and_answers(trials: Trials, model: str) -> None:
     ]
     assert any(isinstance(e, ToolResult) and "amount" in e.output for e in events)
     assert run.output and run.output.final_answer == f"{model} answered 42."
+
+
+def test_the_capability_map_agrees_with_the_runner(trials: Trials) -> None:
+    declared = json.loads(trials.start(OPENCODE.manifest, "--capabilities"))
+    entry = json.loads((Path(__file__).parents[1] / "capabilities.json").read_text())
+    assert OPENCODE.manifest.version in entry["harness_versions"]
+    assert declared.keys() == entry["settings"].keys()
+    for name, setting in entry["settings"].items():
+        assert declared[name]["supported"] == (setting["support"] == "yes")
+        assert declared[name]["applied_by"] == setting.get("applied_by")
+        assert declared[name]["reason"] == setting["reason"]
+    assert not declared["memory_mode"]["supported"]
+    assert "no built-in memory" in declared["memory_mode"]["reason"]

@@ -12,5 +12,5 @@ ENV XDG_CONFIG_HOME=/etc
 RUN apt-get update && apt-get install --yes --no-install-recommends ripgrep libstdc++6 \
   && rm -rf /var/lib/apt/lists/* && mkdir /etc/opencode && touch /etc/opencode/.gitignore
 COPY --from=install /usr/local/bin/opencode /usr/local/bin/opencode
-COPY manifest.json adapter.py /app/harnesses/opencode/
+COPY manifest.json capabilities.json adapter.py /app/harnesses/opencode/
 USER agent
