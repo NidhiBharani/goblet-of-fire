@@ -43,8 +43,12 @@ const { data, failure, retry } = useAnswer(
 </template>
 
 <style scoped>
-/* In line with the text in its box. */
+dl {
+  --label-width: 72px;
+}
+
 dt {
+  /* In line with the text in its box. */
   padding-top: 9px;
 }
 </style>
