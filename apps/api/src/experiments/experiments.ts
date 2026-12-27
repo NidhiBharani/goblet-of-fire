@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { parseComparisonResult } from '@goblet/contracts';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
@@ -29,6 +30,7 @@ import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
 import { emptyPlan, planSchema, type Plan } from './plan.js';
+import type { Results } from './results.schema.js';
 import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
@@ -117,6 +119,26 @@ export class Experiments {
       : null;
     if (!experiment) throw noSuchExperiment();
     return readRunOrder(this.database, id);
+  }
+
+  /** The stored results of an experiment. The orchestrator has them worked out once it is completed. */
+  async readResults(projectId: string, id: string): Promise<Results> {
+    const experiment = isId(id)
+      ? await this.database.experiment.findUnique({
+          where: { id, projectId },
+          select: { state: true, results: { omit: { experimentId: true } } },
+        })
+      : null;
+    if (!experiment) throw noSuchExperiment();
+    const { state, results } = experiment;
+    if (state !== 'completed') return { state: 'trials not ended' };
+    if (!results) return { state: 'being worked out' };
+    return {
+      state: 'worked out',
+      awaitingDiagnosis: results.awaitingDiagnosis,
+      countedAsFailures: parseComparisonResult(results.countedAsFailures),
+      leftOut: parseComparisonResult(results.leftOut),
+    };
   }
 
   private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {

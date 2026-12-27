@@ -117,6 +117,13 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'experiment.view' } },
     },
     {
+      path: '/projects/:projectId/experiments/:experimentId/results',
+      name: 'experiment-results',
+      component: () => import('./experiments/ResultsPage.vue'),
+      props: true,
+      meta: { opensTo: { permission: 'experiment.view' } },
+    },
+    {
       path: '/projects/:projectId/trials/:trialId',
       name: 'trial',
       component: () => import('./trials/TrialPage.vue'),

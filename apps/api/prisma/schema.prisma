@@ -248,11 +248,25 @@ model Experiment {
   lockedAt           DateTime?       @db.Timestamptz(3)
   /// How many comparisons were planned when the plan was locked.
   plannedComparisons Int?
-  /// Where the random numbers of the run order start.
+  /// Where the random numbers of the run order start, and those of its results.
   seed               Int?
   runs               Run[]
+  results            ExperimentResults?
 
   @@index([projectId])
+}
+
+/// What the grading service made of a completed experiment, worked out once. Each is a
+/// `ComparisonResult` in the contracts, with its method and its seed.
+model ExperimentResults {
+  experimentId      String     @id @db.Uuid
+  experiment        Experiment @relation(fields: [experimentId], references: [id])
+  /// How many trials were Failed: awaiting diagnosis (ADR-0011).
+  awaitingDiagnosis Int
+  /// With those trials counted as failures. It holds the recorded verdicts.
+  countedAsFailures Json
+  /// With those trials left out.
+  leftOut           Json
 }
 
 /// One config version in one experiment. Locking the plan makes it.
