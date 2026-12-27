@@ -153,6 +153,12 @@ test('human review excludes the saver, requires answers, carries only unaffected
   );
   const reviewer = await platform.reviewer();
   const path = await send(version, reviewerId);
+  const expectedPendingactions: unknown = expect.arrayContaining([
+    expect.objectContaining({ kind: 'task_review', openAt: path.slice(4) }),
+  ]);
+  expect((await admin.call('GET', base + '/dashboard')).body).toMatchObject({
+    pendingActions: expectedPendingactions,
+  });
   const mine = z.array(id).parse((await reviewer.call('GET', base + '/reviews')).body);
   expect(mine.some((r) => path.endsWith(r.id))).toBe(true);
   expect((await reviewer.call('GET', path)).body).toMatchObject({

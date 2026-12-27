@@ -67,12 +67,26 @@ export const snapshotSchema = reportText.extend({
   byAgent: z.object({ countedAsFailures: byAgent, leftOut: byAgent }),
 });
 export type ReportSnapshot = z.infer<typeof snapshotSchema>;
+export const decisionInput = z.strictObject({
+  decision: z.enum(['keep', 'drop', 'more_evidence']),
+  reason: typedText.min(1),
+});
+export const decisionsSchema = z.array(
+  decisionInput.extend({
+    number: z.number(),
+    accountId: z.guid(),
+    name: z.string(),
+    at: z.iso.datetime(),
+  }),
+);
+export type Decisions = z.infer<typeof decisionsSchema>;
 export const reportAnswer = snapshotSchema.extend({
   demo: z.boolean().optional(),
   demoSource: z.string().optional(),
   number: z.number().nullable(),
   publishedAt: z.string().nullable(),
   state: z.enum(['draft', 'published']),
+  decisions: decisionsSchema,
   latestVersion: z.number().optional(),
   comparison: z.custom<ComparisonResult>(isComparisonResult).nullable(),
   resultsByAgent: snapshotSchema.shape.byAgent.shape.leftOut,

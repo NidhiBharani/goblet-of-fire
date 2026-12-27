@@ -1,6 +1,8 @@
 import { containsRow } from './contains-row.js';
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { configVersionSchema } from '../src/configs/config.schema.js';
-import { failuresSchema } from '../src/trials/failures.schema.js';
+import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
 import { crossCheckSchema } from '../src/trials/cross-check.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { replayExport } from './replay-export.js';
@@ -99,6 +101,17 @@ const recall = Array.from(
 
 test('a completed experiment has a verdict for each planned comparison, with awaiting diagnosis counted and left out', async () => {
   // Every trial of Slow check is Failed: awaiting diagnosis.
+  const dashboard = '/api/projects/' + platform.project + '/dashboard';
+  const load = async () =>
+    dashboardSchema.parse((await platform.admin.call('GET', dashboard)).body);
+  expect(await load()).toMatchObject({
+    runs: [],
+    latestVerdicts: [],
+    decisionRequired: null,
+    baselinePassRate: { value: null },
+    costPerTrial: { value: null },
+    budgetUsed: { period: new Date().toISOString().slice(0, 7), comparedWith: 'No budget set' },
+  });
   const address = await start({
     main: [...recall, 'Slow check'],
     compared: ['Second model', 'Second build'],
@@ -239,6 +252,63 @@ test('a completed experiment has a verdict for each planned comparison, with awa
     await platform.admin.call('PUT', person, { roles: ['engineer'] });
     await platform.admin.call('DELETE', '/api/roles/' + role.id);
   }
+
+  const budgetPath = '/api/projects/' + platform.project + '/budget';
+  await platform.admin.call('PUT', budgetPath, { amountUsd: 50 });
+  const view = await load();
+  const monthly = projectBudgetSchema.parse(await get(budgetPath));
+  await platform.admin.call('PUT', budgetPath, { amountUsd: null });
+  expect(view.budgetUsed).toEqual({
+    value: monthly.spentUsd,
+    period: monthly.month,
+    comparedWith: 50,
+    unknownPriceCalls: monthly.unknownPriceCalls,
+  });
+  expect(view.runs.map((r) => r.number)).toEqual([1, 2, 3]);
+  const reportAt = report.slice(4) + '/versions/2';
+  expect(view.decisionRequired).toMatchObject({ openAt: reportAt, number: 2 });
+  expect(view.pendingActions.some((a) => a.kind === 'decision' && a.openAt === reportAt)).toBe(
+    true,
+  );
+  expect(view.runs[0]).toMatchObject({
+    role: 'baseline',
+    verdict: 'no_verdict',
+    openAt: address.slice(4) + '/results',
+    whatWasTried: plan.hypothesis,
+  });
+  const textValue: unknown = expect.any(String);
+  expect(view.baselinePassRate).toMatchObject({ value: 0, period: textValue });
+  expect(view.costPerTrial.period).toBeTruthy();
+  expect(view.byConfigAndAgent).toHaveLength(3);
+  expect(view.byConfigAndAgent[0]?.agents.length).toBeGreaterThan(0);
+  expect(view.latestVerdicts).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ interval: countedAsFailures.comparisons[0]?.main_tasks?.interval }),
+    ]),
+  );
+  const engineerView = dashboardSchema.parse((await platform.engineer.call('GET', dashboard)).body);
+  expect(
+    engineerView.pendingActions.some((a) => a.kind === 'decision' || a.kind === 'access_request'),
+  ).toBe(false);
+  const decisions = report + '/versions/2/decisions';
+  for (const decision of ['keep', 'drop', 'more_evidence']) {
+    expect(
+      (await platform.admin.call('POST', decisions, { decision, reason: 'Costs changed' })).status,
+    ).toBe(201);
+  }
+  expect((await load()).decisionRequired?.openAt).not.toBe(reportAt);
+  const historyOfDecisions = ['more_evidence', 'drop', 'keep'].map((decision) => ({
+    decision,
+    number: 2,
+    reason: 'Costs changed',
+    name: textValue,
+    at: textValue,
+  }));
+  expect(await get(report + '/versions/2')).toMatchObject({ decisions: historyOfDecisions });
+  expect(await get(report + '/versions/1')).toMatchObject({ decisions: [] });
+  expect(await get(address + '/export?format=json')).toMatchObject({
+    decisions: historyOfDecisions,
+  });
   const row = z.object({
     id: z.string(),
     number: z.number(),
@@ -1042,6 +1112,25 @@ test('only a person can cross-check a failure after its estimate, with no effect
   const failed = trials.find((t) => t.countsAs === 'failed'),
     passed = trials.find((t) => t.countsAs === 'passed');
   if (!failed || !passed) throw new Error('Missing pair');
+  expect(
+    await read(
+      address +
+        '/tasks/' +
+        failed.taskVersionId +
+        '/trial-pair?configVersionId=' +
+        passed.configVersionId,
+    ),
+  ).toEqual({ left: failed.id, right: passed.id });
+  const comparison = await read(
+    '/api/projects/' + project + '/trial-comparison?left=' + failed.id + '&right=' + passed.id,
+  );
+  const expectedSteps: unknown = expect.arrayContaining([expect.objectContaining({ same: false })]);
+  const step: unknown = expect.any(Number);
+  expect(comparison).toMatchObject({
+    firstDifference: { session: 1, step },
+    steps: expectedSteps,
+    files: { left: { files: [] }, right: { files: [] } },
+  });
   const trial = await platform.readTrial(failed.id);
   expect(trial.crossChecks).toEqual([]);
   const spend = await read(address + '/results/spend');
@@ -1155,6 +1244,14 @@ test('tools and files are omitted only after grading and categorisation', async 
     if (retainedFiles === 'every_changed_file')
       expect(attempt.output?.changedFiles).toHaveLength(1);
     else {
+      expect(
+        (
+          await admin.call(
+            'GET',
+            '/api/projects/' + platform.project + '/trials/' + passed.id + '/files',
+          )
+        ).body,
+      ).toEqual({ leftOutBy: 'retainedFiles: ' + retainedFiles, files: [] });
       expect(attempt.output?.changedFiles).toEqual([]);
       expect(attempt.trace.filter((e) => e.type === 'tool_result').map((e) => e['output'])).toEqual(
         [''],
@@ -1325,4 +1422,76 @@ test('an unpublished experiment can be deleted with its runs, traces and trials'
         )
       ).status,
     ).toBe(404);
+});
+
+test('only unanimous tasks scored in a majority of every config are low-signal', async () => {
+  const { admin, project } = platform;
+  const address = await start({
+    main: ['Wrong answer', 'Recall 11, both models', 'Recall 01, second model only'],
+  });
+  await waitForResults(address);
+  const get = async (path: string) => (await admin.call('GET', path)).body;
+  const list = () => get(address + '/low-signal-tasks');
+  const expected = [
+    expect.objectContaining({ name: 'Wrong answer', always: 'failed', scoredTrials: 2 }),
+    expect.objectContaining({ name: 'Recall 11, both models', always: 'passed', scoredTrials: 2 }),
+  ];
+  expect(await list()).toHaveLength(2);
+  expect(await list()).toEqual(expect.arrayContaining(expected));
+  const root = '/api/projects/' + project;
+  expect(await get(root + '/low-signal-tasks')).toEqual(expect.arrayContaining(expected));
+  const task = z
+    .array(z.object({ taskVersionId: z.string(), always: z.string() }))
+    .parse(await list())
+    .find((t) => t.always === 'failed');
+  const row = experimentTrialsSchema
+    .parse(await get(address + '/trials'))
+    .find((t) => t.taskVersionId === task?.taskVersionId);
+  if (!row) throw new Error('No failed trial');
+  await admin.call('POST', root + '/trials/' + row.id + '/diagnoses', {
+    cause: 'platform',
+    note: 'Fault',
+  });
+  expect(await list()).toMatchObject([{ always: 'passed' }]);
+});
+
+test('only accepting advice from another diagnosis changes a failed trial', async () => {
+  const { admin, project } = platform;
+  const address = await start({ main: ['Wrong answer'], trialsPerTask: { main: 2, other: 1 } });
+  await waitForResults(address);
+  const [source, second, target] = experimentTrialsSchema.parse(
+    (await admin.call('GET', address + '/trials')).body,
+  );
+  if (!source || !second || !target) throw new Error('Missing trials');
+  const root = '/api/projects/' + project + '/trials/';
+  const diagnose = (id: string, cause: string, note: string) =>
+    admin.call('POST', root + id + '/diagnoses', { cause, note });
+  await diagnose(source.id, 'config', 'Raise the step budget');
+  await diagnose(second.id, 'model', 'Try a different model');
+  const path = root + target.id + '/suggestions';
+  const read = async () => suggestionsSchema.parse((await admin.call('GET', path)).body);
+  const list = await read();
+  const reject = list.find((s) => s.fix === 'Raise the step budget'),
+    accept = list.find((s) => s.fix === 'Try a different model');
+  if (!accept || !reject) throw new Error('Missing offers');
+  expect(reject.basedOn).toEqual(
+    expect.arrayContaining([expect.objectContaining({ trialId: source.id })]),
+  );
+  expect(
+    (
+      await admin.call('POST', path + '/' + reject.id + '/reject', {
+        reason: 'Budget was sufficient',
+      })
+    ).status,
+  ).toBe(201);
+  expect((await read()).filter((s) => s.id === reject.id)).toMatchObject([{ state: 'rejected' }]);
+  expect((await platform.readTrial(target.id)).diagnoses).toEqual([]);
+  expect(
+    (await admin.call('POST', path + '/' + accept.id + '/accept', { note: 'Confirmed' })).status,
+  ).toBe(201);
+  const expectString: unknown = expect.any(String);
+  expect((await platform.readTrial(target.id)).diagnoses).toMatchObject([
+    { cause: 'model', note: 'Confirmed', suggestionId: accept.id, byId: expectString },
+  ]);
+  expect((await read()).some((s) => s.state === 'offered')).toBe(false);
 });
