@@ -58,7 +58,7 @@ type Access =
       at?: (project: Project) => string;
       body?: (project: Project) => object;
       /** Whoever may call it gets this refusal, for a reason that is not who they are. */
-      refusedWith?: 400 | 404 | 409 | 422;
+      refusedWith?: 400 | 404 | 409 | 422 | 502;
       also?: string;
       /** No review exists until the orchestrator validates a task. The live roles are covered in reviews.test.ts. */
       missingTarget?: boolean;
@@ -610,7 +610,11 @@ const routes: Record<string, Access> = {
     body: () => ({}),
   },
   'POST /api/model-entries': { permission: 'model.manage', refusedWith: 400, body: () => ({}) },
-  'POST /api/model-entries/sync': { permission: 'model.manage', body: () => ({}) },
+  'POST /api/model-entries/sync': {
+    refusedWith: 502,
+    permission: 'model.manage',
+    body: () => ({}),
+  },
   'GET /api/model-entries/:id': { permission: 'model.view', refusedWith: 404 },
   'GET /api/model-entries/:id/estimate': { permission: 'model.view', refusedWith: 400 },
   'GET /api/model-entries/:id/versions': { permission: 'model.view', refusedWith: 404 },
