@@ -81,6 +81,21 @@ const live = (configVersionId: string) =>
   admin.call('POST', controls + '/live-config', { configVersionId, confirmed: true });
 const close = (path: string) => admin.call('POST', path + '/end');
 
+test('the config API returns its error format even when JSON parsing fails', async () => {
+  for (const [body, status, code] of [
+    ['{"message":', 400, 'invalid_json'],
+    [JSON.stringify({ message: 'a'.repeat(110000) }), 413, 'body_too_large'],
+  ] as const) {
+    const response = await fetch(api + '/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({ error: { code, message: stringValue } });
+  }
+});
+
 test('saved and unsaved chats have isolated workspaces, private replies and replayable sessions', async () => {
   const before = await platform.chatEvidence(agentId);
   const a = await start({ configVersionId: saved });
