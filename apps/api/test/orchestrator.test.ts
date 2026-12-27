@@ -309,10 +309,75 @@ describe('with the default limits', () => {
   });
 });
 
+describe('with terms that are not the platform defaults of the moment', () => {
+  // The orchestrator keeps the defaults it was started with, so none of these can come from there.
+  beforeAll(async () => {
+    await platform.waitUntilClean();
+    await platform.compose('stop', '--timeout', '1', 'orchestrator');
+  });
+
+  afterAll(async () => {
+    await platform.restart({});
+  });
+
+  test('trials queued together each run and end under their own terms', async () => {
+    await platform.restartApi({ TRIAL_TIME_LIMIT_MINUTES: '0.2', TRIAL_MEMORY_GB: '0.5' });
+    const short = await platform.startTrial('Short wait');
+    await platform.restartApi({ TRIAL_TIME_LIMIT_MINUTES: '2', TRIAL_MEMORY_GB: '0.75' });
+    const long = await platform.startTrial('Short wait');
+    await platform.restartApi({
+      TRIAL_PROCESSORS: '0.5',
+      TRIAL_MEMORY_GB: '1',
+      TRIAL_DISK_GB: '3',
+    });
+    const probe = await platform.startTrial('Limit probe');
+    await platform.restartApi({ PLATFORM_FAULT_RETRIES: '1' });
+    const retried = await platform.startTrial('Stop from inside');
+    await platform.restartApi({});
+    const old = await platform.startTrial('Limit probe');
+    await platform.removeTerms(old);
+
+    await platform.compose('start', 'orchestrator');
+
+    // Both wait for 20 seconds. The first may take 12, the second 120.
+    const timedOut = await platform.waitForEnd(short);
+    expect(outcome(timedOut)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    expect(lastAttempt(timedOut).trace).toContainEqual(
+      expect.objectContaining({ type: 'limit_reached', limit: 'time', value: 12 }),
+    );
+    expect(toolOutput(timedOut)).toContain('memory 536870912');
+    expect(timedOut.terms).toMatchObject({ timeLimitMinutes: 0.2, memoryGb: 0.5 });
+
+    const finished = await platform.waitForEnd(long);
+    expect(outcome(finished)).toEqual(oneAttempt('graded', 'passed'));
+    expect(toolOutput(finished)).toContain('memory 805306368');
+    expect(finished.terms).toMatchObject({ timeLimitMinutes: 2, memoryGb: 0.75 });
+
+    const probed = toolOutput(await platform.waitForEnd(probe)).split('\n');
+    expect(probed).toContain('processors 50000 100000');
+    expect(probed).toContain('memory 1073741824');
+    expect(probed).toContain('largest file 3145728 KiB');
+
+    expect((await platform.waitForEnd(retried)).attempts).toHaveLength(2);
+
+    // One from before trials had terms runs under the platform defaults, as it did then.
+    const before = await platform.waitForEnd(old);
+    expect(outcome(before)).toEqual(oneAttempt('graded', 'passed'));
+    expect(before.terms).toBeNull();
+    expect(toolOutput(before).split('\n')).toEqual(
+      expect.arrayContaining([
+        'processors 200000 100000',
+        'memory 4294967296',
+        'largest file 10485760 KiB',
+      ]),
+    );
+  });
+});
+
 describe('with small limits', () => {
   beforeAll(async () => {
     await platform.waitUntilClean();
-    await platform.restartOrchestrator({
+    await platform.restart({
       TRIAL_TIME_LIMIT_MINUTES: '0.2',
       TRIAL_STOP_GRACE_SECONDS: '1',
       TRIAL_MEMORY_GB: '0.4',
@@ -408,7 +473,7 @@ describe('with small limits', () => {
 describe('with a time limit of 12 seconds and time to stop', () => {
   beforeAll(async () => {
     await platform.waitUntilClean();
-    await platform.restartOrchestrator({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
+    await platform.restart({ TRIAL_TIME_LIMIT_MINUTES: '0.2' });
   });
 
   test('a trial that stops by itself when told to has timed out, and is no container fault', async () => {
@@ -502,7 +567,7 @@ describe('with a time limit of 12 seconds and time to stop', () => {
 describe('while the grading service cannot be reached', () => {
   beforeAll(async () => {
     await platform.waitUntilClean();
-    await platform.restartOrchestrator({});
+    await platform.restart({});
   });
 
   beforeEach(async () => {
@@ -567,7 +632,7 @@ describe('while the grading service cannot be reached', () => {
 });
 
 test('a container that cannot be made is a fault of the platform, tried again three times', async () => {
-  await platform.restartOrchestrator({ IMAGE_TAG: 'no-such-tag' });
+  await platform.restart({ IMAGE_TAG: 'no-such-tag' });
 
   const trial = await platform.runTrial('Order total');
 
