@@ -42,11 +42,13 @@ async function startExperiment(
     main,
     other = [],
     draft = false,
+    secondBuild = false,
     ...settings
   }: {
     main: string[];
     other?: string[];
     draft?: boolean;
+    secondBuild?: boolean;
     trialsPerTask?: object;
     analysis?: object;
   },
@@ -72,6 +74,12 @@ async function startExperiment(
     ...(await find('configs', ['House config'])),
     ...(await find('configs', ['Second model'])),
   ].map(({ versionId }) => versionId);
+  const compared = [{ configVersionId: comparedId, label: 'Qwen' }];
+  if (secondBuild) {
+    const [build] = await find('configs', ['Second build']);
+    if (!build) throw new Error('Missing build');
+    compared.push({ configVersionId: build.versionId, label: 'New build' });
+  }
   const made = await call('POST', 'experiments', { name });
   if (!hasId(made)) throw new Error('The API made no experiment');
   const { id } = made;
@@ -79,7 +87,7 @@ async function startExperiment(
     name,
     plan: {
       baselineId,
-      compared: [{ configVersionId: comparedId, label: 'Qwen' }],
+      compared,
       hypothesis: 'The second model passes more often.',
       agentIds: [...new Set(tasks.map(({ agent }) => agent?.id))],
       tasks: tasks.map(({ versionId, name }) => ({
@@ -373,4 +381,39 @@ test('the plan locks a separate agent comparison and the grid keeps its measure 
   await page.reload();
   await expect(grid.getByLabel('Measure')).toHaveValue('cost_per_trial_usd');
   await expect(grid.getByRole('rowheader', { name: 'Shop assistant' })).toBeVisible();
+});
+
+test('only planned pairs have verdicts and an exploratory comparison uses the same diagnosis filter', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  const { address } = await startExperiment(page, 'Pairs', {
+    main: ['Recall 01, second model only', 'Slow check'],
+    secondBuild: true,
+    trialsPerTask: { main: 1, other: 1 },
+    analysis: { groupBy: 'grader' },
+  });
+  await page.goto(address + '/results');
+  await waitForVerdict(page);
+  const verdict = region(page, 'Verdict');
+  await expect(verdict).toContainText('Axis comparedModel');
+  await expect(verdict).toContainText(
+    'Harness build, Temperature, Thinking effort, Max output tokens, Step budget, Token budget',
+  );
+  await expect(region(page, 'Results by grader')).toContainText('Final answer matches');
+  await page.getByRole('button', { name: 'Exploratory comparison' }).click();
+  const pair = region(page, 'Exploratory comparison');
+  await expect(pair).toContainText('New build against Qwen');
+  await expect(pair).toContainText('Harness version, model');
+  await expect(pair).toContainText('The cause cannot be isolated');
+  await expect(pair).toContainText('95% interval');
+  await expect(pair).toContainText('−50 points');
+  await expect(verdict).toHaveCount(0);
+  await expect(filter(page)).toContainText('Awaiting diagnosis: 2');
+  await filter(page).getByRole('button', { name: 'Left out' }).click();
+  await expect(pair).toContainText('−100 points');
+  await expect(region(page, 'Main tasks')).toContainText('Left out because half or fewer');
+  await page.getByRole('link', { name: 'Back to planned comparisons' }).click();
+  await expect(verdict).toBeVisible();
+  await expect(filter(page)).toContainText('Awaiting diagnosis: 3');
 });

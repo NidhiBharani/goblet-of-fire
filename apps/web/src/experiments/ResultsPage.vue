@@ -2,9 +2,11 @@
 import ListDetail from '../ui/ListDetail.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { experimentSchema } from '@goblet/api/experiment';
-import { resultsSchema } from '@goblet/api/results';
-import { computed } from 'vue';
+import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import ComparisonAxis from './ComparisonAxis.vue';
+import ExploratoryComparison from './ExploratoryComparison.vue';
 import CostAndSpend from './CostAndSpend.vue';
 import GroupResults from './GroupResults.vue';
 import TaskChanges from './TaskChanges.vue';
@@ -54,6 +56,35 @@ const leftOut = computed(() => {
     : undefined;
 });
 
+const axis = computed(() =>
+  experiment.value?.review.comparisons.find((c) => c.configVersionId === outcome.value?.config),
+);
+const pair = computed(() => {
+  const parsed = exploratoryPairSchema.safeParse({
+    baselineId: route.query.fromConfig,
+    configVersionId: route.query.toConfig,
+  });
+  return parsed.success ? parsed.data : undefined;
+});
+const first = ref<string>();
+const second = ref<string>();
+const fromConfig = computed(
+  () => first.value ?? experiment.value?.plan.compared[0]?.configVersionId,
+);
+const toConfig = computed(
+  () => second.value ?? experiment.value?.plan.compared[1]?.configVersionId,
+);
+function explore() {
+  void router.push({
+    query: {
+      ...route.query,
+      fromConfig: fromConfig.value,
+      toConfig: toConfig.value,
+      task: undefined,
+      others: undefined,
+    },
+  });
+}
 /** The label the plan gives a config. */
 function nameOf(config: string): string {
   const plan = experiment.value?.plan;
@@ -73,6 +104,13 @@ function nameOf(config: string): string {
     <p v-else-if="results?.state === 'being worked out'" class="card">
       Every trial has ended. The verdict is being worked out.
     </p>
+    <ExploratoryComparison
+      v-else-if="experiment.state === 'completed' && pair"
+      :pair="pair"
+      :project-id="projectId"
+      :address="address()"
+      :name-of="nameOf"
+    />
     <template v-else-if="workedOut && shown && outcome">
       <AwaitingDiagnosisFilter :count="workedOut.awaitingDiagnosis" />
       <ListDetail
@@ -100,7 +138,8 @@ function nameOf(config: string): string {
             :name-of="nameOf"
             :minimum-difference="experiment.plan.analysis.minimumDifference"
             :left-out="leftOut"
-          />
+            ><ComparisonAxis v-if="axis" :comparison="axis"
+          /></VerdictCard>
           <AnalysisConditions
             :limitations="experiment.review.limitations"
             :overrides="experiment.review.overrides"
@@ -122,11 +161,62 @@ function nameOf(config: string): string {
         :leaves-out="leavesOut"
       />
       <CostAndSpend :address="address()" :configs="shown.configs" :name-of="nameOf" />
+      <form
+        v-if="experiment.state === 'completed' && experiment.plan.compared.length > 1"
+        class="card pairs"
+        @submit.prevent="explore"
+      >
+        <h2>Compare other configs</h2>
+        <label
+          >Baseline
+          <select
+            :value="fromConfig"
+            @change="
+              first = $event.target instanceof HTMLSelectElement ? $event.target.value : undefined
+            "
+          >
+            <option
+              v-for="c in experiment.plan.compared"
+              :key="c.configVersionId"
+              :value="c.configVersionId"
+            >
+              {{ c.label }}
+            </option>
+          </select></label
+        >
+        <label
+          >Compared config
+          <select
+            :value="toConfig"
+            @change="
+              second = $event.target instanceof HTMLSelectElement ? $event.target.value : undefined
+            "
+          >
+            <option
+              v-for="c in experiment.plan.compared"
+              :key="c.configVersionId"
+              :value="c.configVersionId"
+            >
+              {{ c.label }}
+            </option>
+          </select></label
+        >
+        <button class="button" :disabled="fromConfig === toConfig">Exploratory comparison</button>
+      </form>
     </template>
   </template>
 </template>
 
 <style scoped>
+.pairs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.pairs h2 {
+  margin-right: auto;
+}
 .name {
   min-width: 0;
   overflow-wrap: anywhere;
