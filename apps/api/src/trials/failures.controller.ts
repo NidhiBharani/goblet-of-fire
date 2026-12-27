@@ -81,7 +81,14 @@ export class FailuresController {
   ) {
     await failedTrial(this.db, projectId, trialId);
     return this.db.failureLabel.create({
-      data: { trialId, ...input, source: 'person', byId: caller.id, evidence: [] },
+      data: {
+        trialId,
+        ...input,
+        note: input.note ?? null,
+        source: 'person',
+        byId: caller.id,
+        evidence: [],
+      },
     });
   }
 
@@ -111,6 +118,7 @@ export class FailuresController {
       return tx.diagnosis.create({
         data: {
           ...input,
+          crossCheckId: input.crossCheckId ?? null,
           trialId,
           byId: caller.id,
           number: (previous?.number ?? 0) + 1,

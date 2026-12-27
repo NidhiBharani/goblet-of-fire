@@ -77,10 +77,10 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
   if (missing)
     throw new ConflictException(
       'Changed files were left out by retainedFiles: ' +
-        z
+        (z
           .array(z.object({ what: z.string(), value: z.string() }))
           .parse(missing.leftOut)
-          .find((o) => o.what === 'changed_files')?.value +
+          .find((o) => o.what === 'changed_files')?.value ?? 'unknown') +
         '. Rerun the task.',
     );
   plan.tasks = plan.tasks.flatMap((t) => {
