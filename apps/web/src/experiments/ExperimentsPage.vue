@@ -1,0 +1,104 @@
+<script setup lang="ts">
+import {
+  experimentListSchema,
+  experimentStateNames,
+  madeExperimentSchema,
+} from '@goblet/api/experiment';
+import { computed, ref } from 'vue';
+import { RouterLink, useRouter } from 'vue-router';
+import ErrorNote from '../access/ErrorNote.vue';
+import { holds, useSession } from '../access/session';
+import { callApi, reasonOf } from '../api/call-api';
+import { useAnswer } from '../api/use-answer';
+import StateBadge from '../StateBadge.vue';
+
+const props = defineProps<{ projectId: string }>();
+const session = useSession();
+const router = useRouter();
+const { data: experiments, failure } = useAnswer(
+  () => `/projects/${props.projectId}/experiments`,
+  experimentListSchema,
+);
+const mayPlan = computed(() => holds(session.value, 'experiment.run', props.projectId));
+
+const name = ref('');
+const busy = ref(false);
+const refusal = ref<string>();
+
+async function create(): Promise<void> {
+  busy.value = true;
+  refusal.value = undefined;
+  try {
+    const { id } = await callApi('POST', `/projects/${props.projectId}/experiments`, {
+      body: { name: name.value },
+      answer: madeExperimentSchema,
+    });
+    await router.push({
+      name: 'experiment-plan',
+      params: { projectId: props.projectId, experimentId: id },
+    });
+  } catch (error) {
+    refusal.value = reasonOf(error);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <header class="page-head">
+    <div class="page-title">
+      <h1>Experiments</h1>
+      <span class="muted">Every evaluation of a model, harness or setting change</span>
+    </div>
+    <form v-if="mayPlan" class="page-actions" @submit.prevent="create">
+      <label for="name" class="muted">Name</label>
+      <input id="name" v-model="name" class="input" required maxlength="120" autocomplete="off" />
+      <button class="button primary" type="submit" :disabled="busy">New experiment</button>
+    </form>
+  </header>
+  <ErrorNote v-if="refusal ?? failure">{{ refusal ?? failure }}</ErrorNote>
+  <section v-if="experiments?.length === 0" class="card stack">
+    <h2>No experiments yet</h2>
+    <p class="muted">
+      An experiment compares configs with a baseline on the same tasks. A draft costs nothing.
+    </p>
+  </section>
+  <section v-else-if="experiments" class="card scroll">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Experiment</th>
+          <th scope="col">Status</th>
+          <th scope="col">Owner</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="experiment in experiments" :key="experiment.id">
+          <th scope="row">
+            <RouterLink
+              class="link"
+              :to="{ name: 'experiment-plan', params: { projectId, experimentId: experiment.id } }"
+            >
+              {{ experiment.name }}
+            </RouterLink>
+          </th>
+          <td>
+            <StateBadge tone="neutral">{{ experimentStateNames[experiment.state] }}</StateBadge>
+          </td>
+          <td>{{ experiment.owner.name }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</template>
+
+<style scoped>
+table {
+  min-width: 420px;
+}
+
+th {
+  overflow-wrap: anywhere;
+}
+</style>
