@@ -20,7 +20,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `PageTabs` | Links to the pages of one thing. Arrow keys, Home and End move focus. |
 | `AppCard` | A titled part of a page. `aside` stands opposite the title. `flush` for a list or conversation that draws its own edges. |
 | `DataTable` | A table that scrolls inside its card. `max-rows` for a long one: it shows that many whole rows under a heading that stays. Set `--lines` for rows of more than one line. Figures get `class="number"` on both the heading and the cell. |
-| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. |
+| `FormField` | A label above one control, with hint and error. `<FormField label="Name" v-slot="{ field }"><input v-bind="field" /></FormField>`. `locked` is why a disabled control cannot be used. `#action` is a button beside the control that sends it alone. |
 | `AllowedMark` | Yes or No in a table, or what is supported, with a check. |
 | `FormRow` | A setting: its name and source on the left, its control on the right. |
 | `CheckField` | A checkbox with its label and a line about it. `v-model` takes a yes or no, or a list with `value`. |

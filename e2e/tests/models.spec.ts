@@ -96,8 +96,11 @@ test('an admin tests the proxy link and registers a model for a config', async (
   await expect(page.getByText(/Version 4 ·/)).toBeVisible();
   await expect(page.getByLabel('Max output tokens', { exact: true })).toHaveValue('1024');
   const probes = page.getByRole('region', { name: 'Capability test' });
-  await probes.getByRole('button', { name: /Run .* test calls .*cost unknown/ }).click();
-  await expect(probes.getByRole('row').filter({ hasText: 'Tool calls' })).toContainText('Differs');
+  await page.getByRole('button', { name: /Run .* test calls .*cost unknown/ }).click();
+  await button('Run test').click();
+  await expect(probes.getByRole('row').filter({ hasText: 'Tool calls' })).toContainText(
+    'Contradicted',
+  );
   await expect(probes).toContainText('Not supported');
   await expect(page.getByText(/Version 5 ·/)).toHaveCount(0);
   await probes.getByRole('checkbox', { name: 'Thinking effort' }).check();

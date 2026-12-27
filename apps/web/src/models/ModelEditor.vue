@@ -3,6 +3,7 @@ import { familySchema } from '@goblet/api/capabilities';
 import {
   editModelSchema,
   modelVersionSchema,
+  type CapabilityResult,
   type ModelContent,
   type ModelVersion,
 } from '@goblet/api/models';
@@ -15,6 +16,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import { inWords } from '../ui/words';
 import { values } from './setting';
+import TestOutcome from './TestOutcome.vue';
 
 const props = defineProps<{
   version: ModelVersion;
@@ -22,6 +24,8 @@ const props = defineProps<{
   editable: boolean;
   /** There is something to save, which makes saving the main action. */
   dirty: boolean;
+  /** What a capability test of this version found, if there was one. */
+  results?: CapabilityResult[] | undefined;
 }>();
 const emit = defineEmits<{ saved: []; dirty: [value: boolean] }>();
 const labels = {
@@ -72,6 +76,12 @@ function hint(key: string) {
 function site(source: string | undefined) {
   if (!source || !/^https?:\/\//i.test(source)) return undefined;
   return URL.canParse(source) ? new URL(source).hostname.split('.').slice(-2).join('.') : undefined;
+}
+/** One call that differs is enough to contradict the entry. */
+function outcomeOf(setting: string): CapabilityResult['outcome'] {
+  const outcomes = props.results?.filter((r) => r.setting === setting).map((r) => r.outcome) ?? [];
+  if (outcomes.includes('differs')) return 'differs';
+  return outcomes.includes('as_entry') ? 'as_entry' : 'untested';
 }
 function save() {
   errors.value = {};
@@ -132,6 +142,7 @@ function save() {
               <th scope="col">Supported</th>
               <th scope="col">Allowed values</th>
               <th scope="col">Source</th>
+              <th v-if="results" scope="col">Test result</th>
             </tr>
           </thead>
           <tbody>
@@ -148,11 +159,13 @@ function save() {
                   rel="noopener noreferrer"
                   >{{ site(setting.source) }}</a><span v-else class="muted">No source</span>
               </td>
+              <td v-if="results"><TestOutcome :outcome="outcomeOf(String(key))" /></td>
             </tr>
           </tbody>
         </DataTable>
         <p v-else class="muted">Complete the capability JSON to see the settings.</p>
       </AppCard>
+      <slot name="tests" />
       <AppCard title="Model details, limits and prices">
         <div class="fields">
           <FormField

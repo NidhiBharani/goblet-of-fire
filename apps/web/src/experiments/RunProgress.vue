@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { ExperimentTrial } from '@goblet/api/experiment';
-import type { ExperimentProgress } from '@goblet/api/experiment-options';
 import type { Plan } from '@goblet/api/plan';
 import { computed } from 'vue';
 import AppCard from '../ui/AppCard.vue';
@@ -10,11 +9,7 @@ import { configColour } from '../ui/config-colour';
 import { labelPlan } from './plan-labels';
 
 /** How many trials of each task ended, for each config. It never says how many passed. */
-const props = defineProps<{
-  plan: Plan;
-  trials: ExperimentTrial[];
-  progress: ExperimentProgress | undefined;
-}>();
+const props = defineProps<{ plan: Plan; trials: ExperimentTrial[] }>();
 
 const labels = computed(() => labelPlan(props.plan));
 const most = computed(() =>
@@ -80,12 +75,6 @@ const rows = computed(() => {
 <template>
   <AppCard title="Progress">
     <template #aside>
-      <span v-if="progress"
-        >{{ progress.counts.total }} trials
-        <template v-if="progress.state === 'running' && progress.remainingMs !== null">
-          · About {{ Math.ceil(progress.remainingMs / 60000) }} min remaining</template
-        >
-      </span>
       <span>Trials ended per task</span>
       <span v-for="step in legend" :key="step.count" class="step">
         <CountCells :groups="[[step]]" :colour="configColour(0)" />
