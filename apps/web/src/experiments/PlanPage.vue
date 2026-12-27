@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ExperimentDraft from './ExperimentDraft.vue';
+import OverridesCard from './OverridesCard.vue';
 import PlanConfigs from './PlanConfigs.vue';
 import PlanTasks from './PlanTasks.vue';
 import ReadinessChecks from './ReadinessChecks.vue';
@@ -40,6 +41,7 @@ defineProps<{ projectId: string; experimentId: string }>();
     </template>
     <template #after="{ review }">
       <ReadinessChecks :items="review.readiness" />
+      <OverridesCard :overrides="review.overrides" />
     </template>
   </ExperimentDraft>
 </template>

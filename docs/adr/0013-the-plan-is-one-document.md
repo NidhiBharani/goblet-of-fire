@@ -13,3 +13,5 @@ What experiments are searched, filtered or joined on gets a column of its own, f
 The database does not check the ids inside the document. The API does when a plan is saved: each must be of the experiment's own project. The versions it names are never changed or removed. A part added later needs a default in the schema, or drafts saved before it can no longer be read. Only locking turns the document into rows: runs and trials.
 
 There is one list of tasks and one pair of trial counts in the document, so no plan can give a config other tasks or another number of trials than the rest.
+
+The document holds the value of every setting, also one that has its default, not only those that differ. So a default that changes later changes no saved or locked plan. Where a value comes from is not stored: a value equal to that of the level above has that level's source, and any other is the experiment's own.
