@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { taskParts } from '../trail/trail.schema.js';
 import { lockTask, readContent, snapshot } from '../tasks/versions.js';
 import { changes, outcomeOf, undecided } from './checks.js';
-import { versionLabel } from './labels.js';
+import { inUseStates, versionLabel } from './labels.js';
 import {
   checks,
   recordSchema,
@@ -269,7 +269,7 @@ export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, 
       .filter(Boolean)
       .join(', ');
     const { number } = await db.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
-    const active = { version: { taskId: r.taskId }, state: { in: ['accepted', 'not_reviewed'] } };
+    const active = { version: { taskId: r.taskId }, state: { in: inUseStates } };
     if (
       await db.taskVersionState.findFirst({
         where: { ...active, version: { taskId: r.taskId, number: { gt: number } } },

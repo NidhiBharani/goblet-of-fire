@@ -1,6 +1,10 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { labelSchema, reviewModeSchema, reviewsSchema, type ReviewLabel } from './label.schema.js';
 
+// A replaced version can still be used by a locked run, but is no longer current.
+export const inUseStates = ['accepted', 'not_reviewed'];
+const releasedStates = [...inUseStates, 'replaced'];
+
 export function versionLabel(
   source: string,
   mode: string,
@@ -10,7 +14,7 @@ export function versionLabel(
   if (state?.review && !['draft', 'not_reviewed'].includes(status))
     return labelSchema.parse({ ...labelSchema.parse(state.review), state: status });
   // A shipped version is accepted with no review of its own, and keeps the mode it came with.
-  if (source === 'shipped' && ['accepted', 'not_reviewed', 'replaced'].includes(status))
+  if (source === 'shipped' && releasedStates.includes(status))
     return {
       state: status,
       mode: reviewModeSchema.parse(mode),
@@ -41,8 +45,7 @@ export async function labels(db: Prisma.TransactionClient, ids: string[], stored
     })),
   ];
 }
-export const unfinished = (review: ReviewLabel) =>
-  !['accepted', 'not_reviewed', 'replaced'].includes(review.state);
+export const unfinished = (review: ReviewLabel) => !releasedStates.includes(review.state);
 /** A replaced version keeps the mode it was accepted with, so only no review leaves it unreviewed. */
 export const reviewed = (review: ReviewLabel) =>
   review.state === 'accepted' || (review.state === 'replaced' && review.mode !== 'none');
