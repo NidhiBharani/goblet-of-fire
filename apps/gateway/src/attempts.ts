@@ -119,7 +119,7 @@ export class OpenCall {
   private retries = 0;
 
   constructor(
-    readonly settings: Terms['settings'],
+    public settings: Terms['settings'],
     private readonly attemptWaits: WaitClock,
     readonly step: number,
   ) {}

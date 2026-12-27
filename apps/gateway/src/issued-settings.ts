@@ -36,13 +36,16 @@ const notTheCallers = new Set([
 export function applySettings(
   request: Record<string, unknown>,
   settings: Settings,
-): Record<string, unknown> {
+  parameter: string,
+) {
   const { model, temperature, thinking_effort, max_output_tokens } = settings;
   return {
-    ...Object.fromEntries(Object.entries(request).filter(([name]) => !notTheCallers.has(name))),
+    ...Object.fromEntries(
+      Object.entries(request).filter(([name]) => name !== parameter && !notTheCallers.has(name)),
+    ),
     model,
     ...(temperature !== null && { temperature }),
-    ...(thinking_effort !== null && { reasoning_effort: thinking_effort }),
+    ...(thinking_effort !== null && { [parameter]: thinking_effort }),
     ...(max_output_tokens !== null && { max_tokens: max_output_tokens }),
   };
 }

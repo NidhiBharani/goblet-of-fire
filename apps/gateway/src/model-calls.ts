@@ -62,7 +62,7 @@ export class ModelCalls {
 
     const signal = AbortSignal.any([attempt.revoked, whenClosed(response)]);
     const chatCall = {
-      body: prepareBody(request, attempt),
+      body: prepareBody(request, attempt, call),
       session: attempt.terms.attempt,
       wantsUsage: request.stream_options?.include_usage ?? false,
       signal,
@@ -134,8 +134,20 @@ export class ModelCalls {
   }
 }
 
-function prepareBody(request: ChatRequest, attempt: Attempt): Record<string, unknown> {
-  const body = applySettings(request, attempt.terms.settings);
+function prepareBody(
+  request: ChatRequest,
+  attempt: Attempt,
+  call: OpenCall,
+): Record<string, unknown> {
+  const { settings, thinking_param } = attempt.terms;
+  const body = applySettings(request, settings, thinking_param);
+  // Record the outbound request after overrides and stripping caller-supplied settings.
+  call.settings = {
+    model: body.model,
+    temperature: body.temperature ?? null,
+    max_output_tokens: body.max_tokens ?? null,
+    thinking_effort: z.string().nullish().parse(Reflect.get(body, thinking_param)) ?? null,
+  };
   if (!request.stream) return body;
   // A stream reports its tokens only when asked to, and the budget has to count them.
   return { ...body, stream_options: { ...request.stream_options, include_usage: true } };
