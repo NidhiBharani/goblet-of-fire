@@ -1,3 +1,5 @@
+import { containsRow } from './contains-row.js';
+import { Database } from '../src/database/database.js';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
@@ -104,4 +106,41 @@ test('all thirteen email kinds have wording and only the four account kinds are 
     expect(kind.subject).toBeTruthy();
     expect(kind.intro).toBeTruthy();
   }
+});
+
+test('mail preferences belong to the signed-in account and required emails stay on', async () => {
+  const path = '/api/account/emails';
+  for (const kind of ['email_confirmation', 'password_reset', 'invitation', 'access_change']) {
+    expect((await admin.call('PUT', path, [{ kind, on: false }])).status).toBe(400);
+  }
+  for (const on of [false, true]) {
+    const changed = await admin.call('PUT', path, [{ kind: 'access_request', on }]);
+    expect(changed.status).toBe(200);
+    expect((await admin.call('GET', path)).body).toContainEqual({
+      kind: 'access_request',
+      required: false,
+      on,
+    });
+  }
+  expect(
+    (
+      await admin.call('PUT', path, [
+        { kind: 'access_request', on: false, accountId: crypto.randomUUID() },
+      ])
+    ).status,
+  ).toBe(400);
+});
+
+test('activity lists settings and sign-ins without mail credentials and refuses rewriting history', async () => {
+  const activity = await admin.call('GET', '/api/activity?action=setting_changed');
+  expect(activity.body).toMatchObject({
+    entries: containsRow({ targetName: 'Mail server', detail: '' }),
+  });
+  expect(JSON.stringify(activity.body)).not.toContain('password');
+  expect((await admin.call('GET', '/api/activity?action=signed_in')).body).toMatchObject({
+    entries: containsRow({ action: 'signed_in' }),
+  });
+  const db = api.app.get(Database);
+  await expect(db.$executeRaw`UPDATE "ActivityEntry" SET detail='changed'`).rejects.toThrow();
+  await expect(db.$executeRaw`DELETE FROM "ActivityEntry"`).rejects.toThrow();
 });

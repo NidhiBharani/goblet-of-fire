@@ -1,3 +1,5 @@
+import { recordActivity } from '../platform/activity.js';
+import { granting } from '../platform/roles.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Controller, Get, Post, Delete, Put, Body, Param, Inject } from '@nestjs/common';
 import { z } from 'zod';
@@ -105,15 +107,26 @@ export class LiveController {
   @Put('agents/:agentId/api-limits')
   @Needs('api.manage', projectInAddress)
   async set(
+    @CurrentCaller() caller: Caller,
     @Param() address: Address,
     @Body({ schema: limitsSchema }) input: z.infer<typeof limitsSchema>,
   ) {
     const { projectId, agentId } = address;
     await agent(this.db, projectId, agentId);
-    await this.db.apiLimits.upsert({
-      where: { agentId },
-      create: { agentId, ...input },
-      update: input,
+    await this.db.$transaction(async (tx) => {
+      await tx.apiLimits.upsert({
+        where: { agentId },
+        create: { agentId, ...input },
+        update: input,
+      });
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'setting_changed',
+        targetKind: 'agent',
+        targetId: agentId,
+        targetName: 'API limits',
+        projectId,
+      });
     });
     return limits(this.db, agentId);
   }
@@ -208,11 +221,24 @@ export class LiveController {
       const row = await tx.liveConfig.create({
         data: { agentId, configVersionId, changedById: caller.id },
       });
+      await recordActivity(tx, {
+        accountId: caller.id,
+        action: 'config_made_live',
+        projectId,
+        targetKind: 'config_version',
+        targetId: configVersionId,
+        targetName: config.name,
+      });
       const people = await tx.account.findMany({
         where: {
           deactivatedAt: null,
           emailConfirmedAt: { not: null },
-          roles: { some: { projectId, role: { in: ['engineer', 'decision_maker'] } } },
+          roles: {
+            some: {
+              projectId,
+              role: { in: ['engineer', 'decision_maker', ...(await granting(tx, 'config.live'))] },
+            },
+          },
         },
         select: { email: true },
       });

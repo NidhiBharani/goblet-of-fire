@@ -15,7 +15,11 @@ import { account, roles, signup } from './answers';
 import { readSession, useSession } from './session';
 
 const session = useSession();
-const role = computed(() => session.value?.roles.map((name) => roles[name]).join(', '));
+const role = computed(() =>
+  session.value?.roles
+    .map((name) => roles[name] ?? session.value?.customRoleNames?.[name] ?? 'Custom role')
+    .join(', '),
+);
 const { data: profile, failure: loadError, readAgain } = useAnswer(() => '/account', account);
 const { data: policy } = useAnswer(() => '/sign-up', signup);
 const naming = useAction();

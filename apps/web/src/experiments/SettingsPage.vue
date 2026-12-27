@@ -3,6 +3,7 @@ import type { Estimate } from '@goblet/api/estimate';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { sayUsd } from '@goblet/api/plan-settings';
 import FigureStrip from '../ui/FigureStrip.vue';
+import SaveSetup from './SaveSetup.vue';
 import ConfigsUnderTest from './ConfigsUnderTest.vue';
 import { sayDuration, sayTokens } from './estimate-words';
 import { holds, useSession } from '../access/session';
@@ -37,25 +38,29 @@ defineProps<{ projectId: string; experimentId: string }>();
   />
   <ExperimentDraft
     v-else
-    v-slot="{ draft, parts, review, estimate, changedVersions }"
     :project-id="projectId"
     :experiment-id="experimentId"
     note="These settings apply to this experiment only."
   >
-    <FigureStrip :figures="figuresOf(review, estimate)" />
-    <ConfigsUnderTest
-      :project-id="projectId"
-      v-model:changes="draft.configChanges"
-      :plan="draft.plan"
-      :parts="parts"
-      :comparisons="review.comparisons"
-    />
-    <SettingsForm
-      :configs="changedVersions"
-      v-model:plan="draft.plan"
-      :basis="parts"
-      :limits="parts.limits"
-      :review="review"
-    />
+    <template #default="{ draft, parts, review, estimate, changedVersions }"
+      ><FigureStrip :figures="figuresOf(review, estimate)" />
+      <ConfigsUnderTest
+        :project-id="projectId"
+        v-model:changes="draft.configChanges"
+        :plan="draft.plan"
+        :parts="parts"
+        :comparisons="review.comparisons"
+      />
+      <SettingsForm
+        :configs="changedVersions"
+        v-model:plan="draft.plan"
+        :basis="parts"
+        :limits="parts.limits"
+        :review="review"
+      />
+    </template>
+    <template #after="{ changed, busy }">
+      <SaveSetup :key="experimentId" :project-id :experiment-id :disabled="changed || busy" />
+    </template>
   </ExperimentDraft>
 </template>

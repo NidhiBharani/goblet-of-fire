@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { defaultsSchema, projectBudgetSchema } from '@goblet/api/experiment-options';
+import { sayUsd } from '@goblet/api/plan-settings';
+import EarlierExperiments from './EarlierExperiments.vue';
+import AppNote from '../ui/AppNote.vue';
 import { modelSchema } from '@goblet/api/models';
 import LoadingState from '../ui/LoadingState.vue';
 import { agentListSchema } from '@goblet/api/agent';
@@ -24,12 +28,7 @@ import { useUnsavedDrafts } from './unsaved-drafts';
  * What the tabs of a plan share: the head, the tabs and the form that saves a draft whole. The page
  * waits for everything a plan can be made of, and hands it to the tab. A locked plan is only read.
  */
-const props = defineProps<{
-  projectId: string;
-  experimentId: string;
-  /** What the tab says of a draft beside its state. */
-  note: string;
-}>();
+const props = defineProps<{ projectId: string; experimentId: string; note: string }>();
 const session = useSession();
 const drafts = useUnsavedDrafts();
 const router = useRouter();
@@ -81,6 +80,47 @@ watch(
   { immediate: true },
 );
 const draft = computed(() => drafts.draftOf(props.experimentId));
+const {
+  data: budget,
+  failure: noBudget,
+  readAgain: refreshBudget,
+} = useAnswer(() => inProject('budget'), projectBudgetSchema);
+const { data: defaults } = useAnswer(() => inProject('defaults'), defaultsSchema);
+const projectBaseline = computed(() => {
+  const d = defaults.value;
+  if (!d?.harnessBuildId || !d.modelEntryId || d.problems.length) return;
+  return configVersions.value?.find((v) => {
+    if (v.harnessBuildId !== d.harnessBuildId || v.modelEntryId !== d.modelEntryId) return false;
+    // Each agent's own profiles are resolved to their versions when the config is created.
+    const profiles =
+      v.settings.profiles.mode === 'each_agents_own'
+        ? { mode: 'each_agents_own', versions: [] }
+        : v.settings.profiles;
+    return JSON.stringify({ ...v.settings, profiles }) === JSON.stringify(d.settings);
+  });
+});
+const changedBaseline = computed(() => {
+  const d = draft.value;
+  return (
+    d &&
+    projectBaseline.value &&
+    (d.plan.baselineId !== projectBaseline.value.versionId ||
+      d.configChanges.some((c) => c.configVersionId === d.plan.baselineId))
+  );
+});
+function resetBaseline() {
+  const id = projectBaseline.value?.versionId;
+  const d = draft.value;
+  if (!id || !d) return;
+  d.plan.baselineId = id;
+  d.plan.compared = d.plan.compared.filter((c) => c.configVersionId !== id);
+  d.configChanges = d.configChanges.filter((c) => c.configVersionId !== id);
+}
+const aboveBudget = computed(() => {
+  const cap = draft.value?.plan.execution.spendingCap;
+  const left = budget.value?.leftUsd;
+  return left != null && cap?.unit === 'usd' && cap.amount > left;
+});
 const changed = computed(() => drafts.isChanged(props.experimentId));
 const isDraft = computed(() => experiment.value?.state === 'draft');
 const holdsAll = (...permissions: Permission[]) =>
@@ -155,6 +195,10 @@ watch(
 const busy = ref(false);
 const refusal = ref<string>();
 
+async function refreshGrid() {
+  await readVersionsAgain();
+  await readAgain();
+}
 async function save(): Promise<void> {
   await attempt(async () => {
     const body = drafts.toSave(props.experimentId);
@@ -190,14 +234,14 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   } catch (error) {
     refusal.value = reasonOf(error);
     // An admin may have changed a limit since the page was opened.
-    await readLimitsAgain();
+    await Promise.all([readLimitsAgain(), refreshBudget()]);
   } finally {
     busy.value = false;
   }
 }
 
 const problem = computed(() =>
-  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits]
+  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits, noBudget]
     .map(({ value }) => value)
     .find((reason) => reason !== undefined),
 );
@@ -216,13 +260,24 @@ const problem = computed(() =>
       </template>
       <template v-if="mayChange" #actions>
         <div class="page-actions">
+          <button
+            v-if="changedBaseline"
+            type="button"
+            class="link"
+            :disabled="busy"
+            @click="resetBaseline"
+          >
+            Changed · Reset baseline
+          </button>
           <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
-          <button class="button" type="submit" form="draft" :disabled="busy">Save draft</button>
+          <button class="button" type="submit" form="draft" :disabled="busy || aboveBudget">
+            Save draft
+          </button>
           <button
             v-if="mayStart"
             class="button primary"
             type="button"
-            :disabled="busy || changed || !review?.ready"
+            :disabled="busy || changed || aboveBudget || !review?.ready"
             @click="start"
           >
             Lock plan and run
@@ -230,13 +285,43 @@ const problem = computed(() =>
         </div>
       </template>
     </ExperimentHead>
+    <EarlierExperiments
+      v-if="isDraft && experiment.follows"
+      :project-id
+      :earlier="experiment.earlierExperiments"
+    />
+    <AppNote v-if="isDraft && drafts.unmatched.get(experimentId)?.length" tone="warn">
+      <b>Saved setup · Unmatched items at creation</b>
+      <p v-for="(item, i) in drafts.unmatched.get(experimentId)" :key="i">
+        {{ item.part }} · {{ item.name }} · {{ item.reason }}
+      </p>
+    </AppNote>
+    <AppNote v-if="budget && isDraft" :tone="aboveBudget ? 'bad' : 'neutral'">
+      Project budget · {{ budget.month }} UTC ·
+      {{ budget.leftUsd === null ? 'No budget set' : sayUsd(budget.leftUsd) + ' left' }}
+      <template v-if="budget.unknownPriceCalls">
+        · {{ budget.unknownPriceCalls }} calls with unknown prices</template
+      >
+      <b v-if="aboveBudget"> The spending cap exceeds the remaining project budget.</b>
+    </AppNote>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
       <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
-        <slot :draft :parts :changed-versions :review :estimate :may-change />
+        <slot :draft :parts :changed-versions :review :estimate :may-change :changed />
       </fieldset>
     </form>
     <LoadingState v-else-if="!problem">Loading the plan…</LoadingState>
+    <slot
+      v-if="review && parts"
+      name="after"
+      :draft
+      :review
+      :may-change
+      :busy
+      :parts
+      :changed
+      :refresh-grid
+    />
   </template>
 </template>
 

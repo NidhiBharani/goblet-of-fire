@@ -25,6 +25,14 @@ const lockedAt = computed(() => {
 
     <template #state><ExperimentStateBadge :state="experiment.state" /></template>
     <span v-if="lockedAt" class="muted">Plan locked {{ lockedAt }}</span>
+    <span v-if="experiment.follows" class="muted"
+      >Follow-up to
+      <RouterLink
+        class="link"
+        :to="`/projects/${projectId}/experiments/${experiment.follows.id}/results`"
+        >{{ experiment.follows.name }}</RouterLink
+      >
+    </span>
     <span v-if="experiment.copiedFrom" class="muted">
       Copied from
       <RouterLink
