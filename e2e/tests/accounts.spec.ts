@@ -309,8 +309,8 @@ test('an admin edits roles and hands an experiment over before deactivation', as
   await member.getByLabel('Name').fill('Hand-over draft');
   await button(member, 'Create draft').click();
   await expect(heading(member, 'Hand-over draft')).toBeVisible();
-  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Other project' });
   await button(page, 'Close').click();
+  await page.getByLabel('Project', { exact: true }).selectOption({ label: 'Other project' });
   const row = page.getByRole('row').filter({ hasText: email });
   await row.getByRole('button', { name: 'Edit roles' }).click();
   await page.getByRole('checkbox', { name: 'Engineer' }).uncheck();

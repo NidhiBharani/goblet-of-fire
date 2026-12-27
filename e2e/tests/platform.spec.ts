@@ -186,6 +186,22 @@ test('archiving the open project never points its settings at another project', 
 
 test('roles count active holders separately from invitations', async ({ page }) => {
   await signIn(page, 'admin');
+  const accounts: unknown = await (await page.request.get('/api/accounts')).json();
+  if (!Array.isArray(accounts)) throw new Error('Missing accounts');
+  const members: unknown[] = accounts;
+  const count = members.filter(
+    (m) =>
+      m &&
+      typeof m === 'object' &&
+      'state' in m &&
+      m.state === 'active' &&
+      'roles' in m &&
+      Array.isArray(m.roles) &&
+      m.roles.some(
+        (r: unknown) => r && typeof r === 'object' && 'role' in r && r.role === 'decision_maker',
+      ),
+  ).length;
+  expect(count).toBeGreaterThan(0);
   await page.route('**/api/roles', async (route) => {
     const res = await route.fetch();
     const roles: unknown = await res.json();
@@ -215,5 +231,5 @@ test('roles count active holders separately from invitations', async ({ page }) 
       .filter({ hasText: 'Decision maker' })
       .getByRole('cell')
       .nth(1),
-  ).toHaveText('1');
+  ).toHaveText(String(count));
 });

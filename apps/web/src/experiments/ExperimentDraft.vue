@@ -98,7 +98,14 @@ const projectBaseline = computed(() => {
       v.settings.profiles.mode === 'each_agents_own'
         ? { mode: 'each_agents_own', versions: [] }
         : v.settings.profiles;
-    return JSON.stringify({ ...v.settings, profiles }) === JSON.stringify(d.settings);
+    const expected =
+      d.settings.profiles.mode === 'each_agents_own'
+        ? { mode: 'each_agents_own', versions: [] }
+        : d.settings.profiles;
+    return (
+      JSON.stringify({ ...v.settings, profiles }) ===
+      JSON.stringify({ ...d.settings, profiles: expected })
+    );
   });
 });
 const changedBaseline = computed(() => {

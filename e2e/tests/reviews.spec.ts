@@ -172,7 +172,7 @@ test('reviewer decides each item, carries earlier answers, declines and sees wit
     const row = page.getByRole('row').filter({ hasText: 'REVIEW-BOTH' });
     await expect(row).toContainText('AI + human');
     await expect(row.getByRole('cell').nth(2)).not.toBeEmpty();
-    await row.getByRole('link').click();
+    await row.getByRole('link', { name: 'Open review' }).click();
     await expect(page.getByText('4 decisions remaining')).toBeVisible();
     await expect(page.getByText('Prompt: “Give 42”')).toBeVisible();
     for (const name of ['Prompt', 'Reference solution', 'Graders', 'Validation'])
@@ -308,7 +308,7 @@ test('admin author selects policy, retries AI and either revises a draft or reco
   await page.goto(base + '/settings');
   const card = page.getByRole('region', { name: 'Review', exact: true });
   const mode = card.getByRole('combobox', { name: 'Starting mode', exact: true });
-  const policy = card.getByLabel('Incomplete review');
+  const policy = card.getByRole('combobox', { name: 'Incomplete review' });
   await expect(card.getByRole('link', { name: 'qwen4-max' })).toHaveAttribute(
     'href',
     '/models#assignments',
