@@ -262,6 +262,20 @@ test('the timeline takes every type of event the contract has', async ({ page })
     ],
   ];
   for (const kind of kinds) await expect(rowsOf(page).filter({ hasText: kind })).not.toHaveCount(0);
+  const rows = rowsOf(page);
+  const loaded = rows.filter({ hasText: 'Memory loaded' }).filter({ hasText: 'Harlow and Co.' });
+  await expect(loaded).toContainText('MEMORY.md');
+  await expect(loaded).toContainText('Harlow and Co. have 45 days to pay.');
+  const written = rows.filter({ hasText: 'Memory written' }).filter({ hasText: '30 days to pay.' });
+  await expect(written).toContainText('MEMORY.md');
+  await expect(written.locator('dt')).toHaveText(['Before', 'After']);
+  await expect(written.locator('dd')).toHaveText(['30 days to pay.', '45 days to pay.']);
+  const offered = rows.filter({ hasText: 'Skills offered' }).filter({ hasText: 'shop-tone' });
+  await expect(offered).toContainText('refund-policy v3');
+  const used = rows.filter({ hasText: 'Skill used' });
+  await expect(used).toContainText('refund-policy v3');
+  await expect(used).not.toContainText('shop-tone');
+
   const badArguments = rowsOf(page).filter({ hasText: '{"path": ' });
   await expect(badArguments).toContainText('Arguments');
 });
