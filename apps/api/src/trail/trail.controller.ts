@@ -30,9 +30,11 @@ import {
   configRow,
   find,
   grants,
+  judgeUse,
   newestFirst,
   replies,
   replyCount,
+  rubricReplies,
   source,
   view,
 } from './sources.js';
@@ -71,7 +73,14 @@ export class TrailController {
     });
     const previous = new Map<string, SourceVersion>();
     const entries: TrailEntry[] = [];
-    const saved = kinds.includes('task') ? await replies(this.db, projectId) : [];
+    const saved =
+      kinds.includes('task') || kinds.includes('judge') ? await replies(this.db, projectId) : [];
+    const judged = kinds.includes('judge') ? await rubricReplies(this.db, projectId, saved) : [];
+    const rescorable = (v: SourceVersion) => {
+      if (v.kind === 'task') return replyCount(rows, saved, v, v.at);
+      if (v.kind === 'judge') return judged.filter((s) => s.endedAt.toISOString() <= v.at).length;
+      return 0;
+    };
     for (const v of rows.sort(newestFirst).reverse()) {
       const key = v.kind + v.itemId;
       const from = previous.get(key);
@@ -82,11 +91,7 @@ export class TrailController {
         ...identity(v),
         by: authors.find((a) => a.id === v.savedById) ?? null,
         differences: changes,
-        effect: effect(
-          v.kind,
-          from ? changes : [],
-          v.kind === 'task' ? replyCount(rows, saved, v, v.at) : 0,
-        ),
+        effect: effect(v.kind, from ? changes : [], rescorable(v)),
         usedBy: { configs: [], runs: [] },
       });
     }
@@ -117,11 +122,15 @@ export class TrailController {
           },
         },
       });
+      const judges = rows.filter((v) => v.kind === 'judge');
+      const scored = judges.length ? await judgeUse(this.db, projectId, judges) : null;
       for (const e of page) {
+        const experiments = e.kind === 'judge' ? scored?.get(e.versionId) : null;
         for (const v of configs) {
           if (!(
             (e.kind === 'model_entry' && e.itemId === v.modelEntryId) ||
-            (e.kind === 'harness_build' && e.versionId === v.harnessBuildId)
+            (e.kind === 'harness_build' && e.versionId === v.harnessBuildId) ||
+            v.runs.some((run) => experiments?.has(run.experimentId))
           ))
             continue;
           e.usedBy.configs.push({
@@ -137,6 +146,7 @@ export class TrailController {
                 !run.trials.some((t) => t.modelEntryVersionId === e.versionId)
               )
                 continue;
+              if (experiments && !experiments.has(run.experimentId)) continue;
               e.usedBy.runs.push({
                 runId: run.id,
                 number: run.number,
