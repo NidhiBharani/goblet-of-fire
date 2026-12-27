@@ -390,6 +390,19 @@ test('a config change needs a reason and records its author and starting version
     settings: { stepBudget: 15 },
   });
   expect(await read(address)).toEqual(next);
+  expect(await call('GET', sample + '/config-coverage', undefined, engineer)).toMatchObject({
+    awaitingDiagnosis: 0,
+    profiles: including([expect.objectContaining({ name: 'Coding', seeded: true })]),
+    versions: including([
+      expect.objectContaining({
+        configId: first.configId,
+        number: 2,
+        author: account.name,
+        tested: false,
+        verdict: null,
+      }),
+    ]),
+  });
   expect(await read(sample + '/config-versions/' + first.versionId)).toMatchObject({
     number: 1,
     startedFromId: null,

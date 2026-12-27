@@ -19,7 +19,10 @@ import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { describeVersion, readConfigVersions, versionParts } from './config-versions.js';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { parseComparisonResult } from '@goblet/contracts';
+import { runQuery } from '../trail/trail.schema.js';
+import type { z } from 'zod';
+import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import { createConfig } from './create-config.js';
@@ -39,6 +42,97 @@ export class ConfigsController {
     @Inject(AdapterSettings) private readonly adapters: AdapterSettings,
     @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
   ) {}
+
+  /** A verdict belongs to a comparison. Show the latest completed comparison for each version. */
+  @Get('config-coverage')
+  @Needs('config.view', projectInAddress)
+  async coverage(
+    @Param('projectId') projectId: string,
+    @CurrentCaller() caller: Caller,
+    @Query({ schema: runQuery }) query: z.infer<typeof runQuery>,
+  ) {
+    const visible =
+      platformGrants(caller)['experiment.view'] === 'yes' ||
+      projectGrants(caller, projectId)['experiment.view'] === 'yes';
+    const [versions, profiles, authors, tested, results] = await Promise.all([
+      readConfigVersions(this.database, { config: { projectId } }),
+      this.database.behaviourProfileVersion.findMany({
+        where: { profile: { projectId } },
+        select: {
+          id: true,
+          number: true,
+          seedMemoryVersionId: true,
+          profile: { select: { name: true } },
+        },
+        orderBy: { number: 'desc' },
+      }),
+      this.database.configVersion.findMany({
+        where: { config: { projectId } },
+        select: {
+          id: true,
+          savedBy: { select: { name: true } },
+          modelEntry: { select: { state: true } },
+        },
+      }),
+      visible
+        ? this.database.trial.groupBy({
+            by: ['configVersionId'],
+            where: { projectId, result: { not: null } },
+          })
+        : [],
+      visible
+        ? this.database.experimentResults.findMany({
+            where: { experiment: { projectId, state: 'completed' } },
+            select: {
+              experiment: {
+                select: {
+                  name: true,
+                  runs: { select: { number: true }, take: 1, orderBy: { number: 'desc' } },
+                },
+              },
+              awaitingDiagnosis: true,
+              countedAsFailures: true,
+              leftOut: true,
+            },
+          })
+        : [],
+    ]);
+    const details = new Map(authors.map((row) => [row.id, row]));
+    const tried = new Set(tested.map((row) => row.configVersionId));
+    const latest = new Map<string, { verdict: string; experiment: string }>();
+    let awaitingDiagnosis = 0;
+    for (const row of results.sort(
+      (a, b) => (a.experiment.runs[0]?.number ?? 0) - (b.experiment.runs[0]?.number ?? 0),
+    )) {
+      awaitingDiagnosis += row.awaitingDiagnosis;
+      const form = parseComparisonResult(
+        query['awaiting-diagnosis'] === 'left-out' ? row.leftOut : row.countedAsFailures,
+      );
+      for (const c of form.comparisons)
+        latest.set(c.config, { verdict: c.verdict, experiment: row.experiment.name });
+    }
+    return {
+      awaitingDiagnosis,
+      profiles: profiles.map((p) => ({
+        id: p.id,
+        name: p.profile.name,
+        number: p.number,
+        seeded: !!p.seedMemoryVersionId,
+      })),
+      versions: versions.map((v) => {
+        const row = details.get(v.versionId);
+        return {
+          ...v,
+          author: row?.savedBy?.name ?? null,
+          modelState: row?.modelEntry.state ?? 'unknown',
+          tested: visible ? tried.has(v.versionId) : null,
+          verdict: null,
+          experiment: null,
+          ...latest.get(v.versionId),
+        };
+      }),
+    };
+  }
 
   @Get('configs')
   @Needs('config.view', projectInAddress)
