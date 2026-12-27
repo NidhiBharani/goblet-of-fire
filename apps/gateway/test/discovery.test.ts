@@ -24,3 +24,19 @@ test('only control can discover models and only the public model fields leave th
     await gateway.close();
   }
 });
+
+test('a saved link supplied on control replaces the environment for discovery and trial calls', async () => {
+  const gateway = await TestGateway.start({ PROXY_LINK_URL: 'http://127.0.0.1:1' });
+  try {
+    const link = { address: gateway.cannedAddress, key: crypto.randomUUID() };
+    expect((await gateway.control('POST', '/models', { link })).body).toMatchObject({
+      result: 'ok',
+    });
+    const attempt = await gateway.issue({ link });
+    expect((await attempt.ask('default')).status).toBe(200);
+    expect(gateway.tries.every((t) => t.headers.authorization === 'Bearer ' + link.key)).toBe(true);
+    expect(JSON.stringify(await attempt.record()).includes(link.key)).toBe(false);
+  } finally {
+    await gateway.close();
+  }
+});

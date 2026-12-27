@@ -1,6 +1,6 @@
-import { Controller, Inject, Post } from '@nestjs/common';
+import { Body, Controller, Inject, Post } from '@nestjs/common';
 import { z } from 'zod';
-import { SETTINGS, type Settings, type Upstream } from './settings.js';
+import { linkSchema, upstreamFor, SETTINGS, type Settings, type Upstream } from './settings.js';
 
 const limit = z.int().positive().max(2147483647).nullish().catch(null);
 const price = z.number().nonnegative().nullish().catch(null);
@@ -32,8 +32,10 @@ export class DiscoveryController {
   constructor(@Inject(SETTINGS) private readonly settings: Settings) {}
 
   @Post()
-  async discover() {
-    const upstream = this.settings.upstream;
+  async discover(@Body() body: unknown) {
+    const parsed = z.object({ link: linkSchema.optional() }).safeParse(body);
+    if (!parsed.success) return { result: 'wrong_address', models: [] };
+    const upstream = upstreamFor(this.settings, parsed.data.link);
     if (upstream.kind === 'not_set') return { result: 'wrong_address', models: [] };
     try {
       const response = await request(upstream, upstream.url + '/models');

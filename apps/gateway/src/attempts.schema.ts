@@ -1,3 +1,4 @@
+import { linkSchema } from './settings.js';
 import { isSettings, type ModelCall, type Settings } from '@goblet/contracts';
 import { z } from 'zod';
 
@@ -8,6 +9,7 @@ export const termsSchema = z.strictObject({
   /** The attempt's own network, as Docker gives its subnet. The token works from nowhere else. */
   network: z.union([z.cidrv4(), z.cidrv6()]),
   settings: z.custom<Settings>(isSettings, 'Not valid Settings'),
+  link: linkSchema.optional(),
   thinking_param: z
     .string()
     .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/)

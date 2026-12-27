@@ -15,7 +15,7 @@ import type { Failure } from './failure.js';
 import { applySettings } from './issued-settings.js';
 import { ProxyLink, type ChatCall } from './proxy-link.js';
 import type { Finished } from './reply.js';
-import { SETTINGS, type Settings } from './settings.js';
+import { upstreamFor, SETTINGS, type Settings } from './settings.js';
 
 /** The part of a chat request the gateway reads. The rest goes on as it is. */
 export const chatRequest = z.looseObject({
@@ -36,13 +36,7 @@ const LONGEST_BACKOFF_MS = 30_000;
 @Injectable()
 export class ModelCalls {
   private readonly logger = new Logger(ModelCalls.name);
-  private readonly proxyLink: ProxyLink | undefined;
-
-  constructor(@Inject(SETTINGS) private readonly settings: Settings) {
-    const { upstream, providerSilenceMs } = settings;
-    if (upstream.kind === 'not_set') return;
-    this.proxyLink = new ProxyLink(upstream, providerSilenceMs);
-  }
+  constructor(@Inject(SETTINGS) private readonly settings: Settings) {}
 
   /** Answers the caller, and records the call before the caller has the whole answer. */
   async answer(attempt: Attempt, request: ChatRequest, response: ServerResponse): Promise<void> {
@@ -54,7 +48,8 @@ export class ModelCalls {
     const end = (result: CallResult) => {
       attempt.endCall(call, result);
     };
-    if (!this.proxyLink) {
+    const upstream = upstreamFor(this.settings, attempt.terms.link);
+    if (upstream.kind === 'not_set') {
       attempt.endCall(call, noReply('provider_fault'), 'proxy_link_not_set');
       sendError(response, proxyLinkNotSet);
       return;
@@ -69,7 +64,12 @@ export class ModelCalls {
     };
     let outcome: Outcome;
     try {
-      outcome = await this.tryUntilDone(this.proxyLink, chatCall, call, response);
+      outcome = await this.tryUntilDone(
+        new ProxyLink(upstream, this.settings.providerSilenceMs),
+        chatCall,
+        call,
+        response,
+      );
     } catch (error) {
       end(noReply(signal.aborted ? 'cancelled' : 'provider_fault'));
       if (!signal.aborted) throw error;
