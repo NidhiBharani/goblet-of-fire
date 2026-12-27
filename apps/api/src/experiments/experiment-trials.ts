@@ -18,6 +18,7 @@ type TrialCounts = NonNullable<ExperimentAnswer['lock']>['trials'];
 export async function countTrials(
   transaction: Prisma.TransactionClient,
   experimentId: string,
+  corrections?: Map<string, number>,
 ): Promise<TrialCounts> {
   const count = async (which: Prisma.TrialWhereInput) =>
     transaction.trial.count({ where: { AND: [{ run: { experimentId } }, which] } });
@@ -34,17 +35,19 @@ export async function countTrials(
       ],
     },
     select: {
+      configVersionId: true,
       ...resultFields(official?.number ?? 1),
       attempts: { orderBy: { number: 'desc' }, take: 1, select: { ending: true } },
     },
   });
   const delta = corrected.reduce((n, t) => {
     const original = t.attempts[0]?.ending;
-    return (
-      n +
+    const change =
       Number(countsAs(effectiveResult(original, t.scores[0], t.diagnoses[0])) === 'not-scored') -
-      Number(countsAs(original ?? null) === 'not-scored')
-    );
+      Number(countsAs(original ?? null) === 'not-scored');
+    if (corrections)
+      corrections.set(t.configVersionId, (corrections.get(t.configVersionId) ?? 0) + change);
+    return n + change;
   }, 0);
   const without = {
     running: await count(running),

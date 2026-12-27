@@ -15,6 +15,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import { useJudges, estimateSchema, cost, pending } from './judges';
 import CalibrationLabels from './CalibrationLabels.vue';
 const session = useSession();
+const projectId = ref(session.value?.projects[0]?.id);
 const { data: judges, failure, readAgain } = useJudges();
 const { run, busy, failure: problem } = useAction();
 const selected = ref(''),
@@ -42,7 +43,10 @@ function calibrate() {
       estimate.value = await callApi('POST', path + '/estimate', { answer: estimateSchema });
       return;
     }
-    await callApi('POST', path, { answer: z.object({ id: z.string() }) });
+    await callApi('POST', path, {
+      body: { projectId: projectId.value },
+      answer: z.object({ id: z.string() }),
+    });
     estimate.value = undefined;
     await readAgain();
   });
@@ -150,10 +154,14 @@ function calibrate() {
         >
         <template v-if="judge && holds(session, 'model.assign')">
           <ErrorNote v-if="problem">{{ problem }}</ErrorNote>
+          <label for="calibration-project">Project charged for calibration</label>
+          <select id="calibration-project" v-model="projectId">
+            <option v-for="p in session?.projects" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
           <p v-if="estimate">Estimated · {{ cost(estimate) }}</p>
           <button
             class="button primary"
-            :disabled="busy || judge.calibrations.some((c) => pending(c.state))"
+            :disabled="busy || !projectId || judge.calibrations.some((c) => pending(c.state))"
             @click="calibrate"
           >
             {{ estimate ? 'Start calibration' : 'Estimate calibration cost' }}
