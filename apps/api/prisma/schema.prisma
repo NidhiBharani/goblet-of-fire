@@ -324,6 +324,7 @@ model Attempt {
   /// record was lost.
   networkUse Json?
   trace      TraceEvent[]
+  modelCalls ModelCall[]
 
   @@unique([trialId, number])
 }
@@ -335,6 +336,48 @@ model TraceEvent {
   position  Int
   /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
   event     Json    @db.Json
+  modelCall ModelCall?
+
+  @@id([attemptId, position])
+}
+
+/// What a model call was made for.
+enum ModelCallPurpose {
+  /// The agent's own, in a trial. Those of an attempt that was not its trial's last are its retries.
+  agent
+}
+
+/// `ending` of a `ModelCall` in the contracts.
+enum ModelCallEnding {
+  answered
+  refused_over_budget
+  provider_fault
+  refused_by_model
+  context_limit_passed
+  invalid_request
+  cancelled
+}
+
+/// The figures of a model call, to search and to sum. Its trace event is the evidence (ADR-0012).
+model ModelCall {
+  attemptId       String           @db.Uuid
+  attempt         Attempt          @relation(fields: [attemptId], references: [id])
+  /// The place of its trace event in the trace.
+  position        Int
+  traceEvent      TraceEvent       @relation(fields: [attemptId, position], references: [attemptId, position])
+  purpose         ModelCallPurpose
+  modelAskedFor   String
+  /// The model the proxy link says answered. This and the three below are empty when not known.
+  realModel       String?
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal?
+  /// The whole call, with its retries and its rate-limit wait.
+  durationMs      Int
+  rateLimitWaitMs Int
+  /// Tries after the first.
+  retries         Int
+  ending          ModelCallEnding
 
   @@id([attemptId, position])
 }
