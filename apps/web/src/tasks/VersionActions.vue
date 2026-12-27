@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { taskVersionSchema } from '@goblet/api/task';
+import { useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
-import { holds, useSession } from '../access/session';
+import AppCard from '../ui/AppCard.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import SendReview from './SendReview.vue';
+import { maySend } from './may-send';
 import RubricTests from './RubricTests.vue';
+import SendReview from './SendReview.vue';
+
+/** What is done with the saved version while the draft after it is written: its tests and its review. */
 const props = defineProps<{ projectId: string; versionId: string }>();
 const session = useSession();
 const base = '/projects/' + props.projectId;
@@ -22,15 +26,9 @@ const {
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <template v-if="task">
     <RubricTests v-if="task.criteria.length" :base :task />
-    <SendReview
-      v-if="
-        task.reviewMode !== 'none' &&
-        ['draft', 'in_review'].includes(task.state) &&
-        holds(session, 'review.assign', projectId, task.authorId)
-      "
-      :base
-      :task
-      @changed="readAgain"
-    />
+    <AppCard v-if="maySend(session, projectId, task)" title="Review">
+      <template #aside>Version {{ task.number }}</template>
+      <SendReview :base :task @changed="readAgain" />
+    </AppCard>
   </template>
 </template>

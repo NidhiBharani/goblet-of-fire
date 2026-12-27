@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { RubricResult } from '@goblet/contracts';
 import StateBadge from '../ui/StateBadge.vue';
+
+/** How the judge marked one reply: each criterion with its reason and the words it rests on. */
 defineProps<{
   result: RubricResult;
   model?: string | null | undefined;
@@ -9,23 +11,41 @@ defineProps<{
 </script>
 <template>
   <div class="stack">
-    <h2>Judge · {{ model ?? 'Real model unknown' }}</h2>
-    <div v-for="m in result.marks" :key="m.id" class="stack">
-      <p>
-        <StateBadge :tone="m.met ? 'good' : 'bad'">{{ m.met ? 'Met' : 'Not met' }}</StateBadge>
-        {{ criteria?.find((c) => c.id === m.id)?.text ?? m.id }} · Weight {{ m.weight }}
-        {{ m.required ? '· Required' : '' }}
-      </p>
-      <p>{{ m.reason }}</p>
-      <p class="quoted">“{{ m.quote }}”</p>
+    <div class="page-actions">
+      <StateBadge :tone="result.passed ? 'good' : 'bad'">{{
+        result.passed ? 'Passed' : 'Failed'
+      }}</StateBadge>
+      <b>Score {{ result.score }} of 100, pass mark {{ result.pass_mark }}%</b>
     </div>
-    <strong
-      >Score {{ result.score }} of 100 · Pass mark {{ result.pass_mark }}% ·
-      {{ result.passed ? 'Passed' : 'Failed' }}</strong
-    >
+    <ol class="rows">
+      <li v-for="(m, i) in result.marks" :key="m.id">
+        <StateBadge :tone="m.met ? 'good' : 'bad'">{{ m.met ? 'Met' : 'Not met' }}</StateBadge>
+        <div>
+          <p>
+            <b>{{ i + 1 }}. {{ criteria?.find((c) => c.id === m.id)?.text ?? m.id }}</b
+            ><span class="muted"> Weight {{ m.weight }}{{ m.required ? ', required' : '' }}</span>
+          </p>
+          <p>{{ m.reason }}</p>
+          <p class="muted">“{{ m.quote }}”</p>
+        </div>
+      </li>
+    </ol>
     <p class="muted">
-      Weight met divided by all weight, as a percentage.
-      {{ result.required_met ? 'All required criteria met.' : 'A required criterion was missed.' }}
+      The score is the weight met as a share of all weight.
+      {{
+        result.required_met ? 'All required criteria are met.' : 'A required criterion is not met.'
+      }}
+      {{ model ? `Judge ${model}.` : '' }}
     </p>
   </div>
 </template>
+
+<style scoped>
+/* The marks stand in one line down the left, the words beside them. */
+li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 4px 10px;
+  overflow-wrap: anywhere;
+}
+</style>
