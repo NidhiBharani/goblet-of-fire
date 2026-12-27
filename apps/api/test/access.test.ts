@@ -92,6 +92,7 @@ const routes: Record<string, Access> = {
     at: inProject(({ configVersionId }) => `config-versions/${configVersionId}`),
   },
   'GET /api/harness-builds': { permission: 'adapter.view' },
+  'GET /api/adapters': { permission: 'adapter.view' },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/projects/:projectId/agents': {
     permission: 'agent.view',
