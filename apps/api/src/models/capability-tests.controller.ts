@@ -16,7 +16,7 @@ import { Needs } from '../access/needs.js';
 import type { Setting } from '../capabilities/capabilities.schema.js';
 import { thinkingEfforts } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
-import { toJson } from '../database/to-json.js';
+import { toJsonList } from '../database/to-json.js';
 import { admitSpend } from '../experiments/project-budget.js';
 import { type CapabilityTest as Stored } from '../generated/prisma/client.js';
 import {
@@ -225,7 +225,12 @@ export class CapabilityTestsController {
       }
     return describe(
       await this.db.capabilityTest.create({
-        data: { projectId, versionId: version.id, testedById: caller.id, results: toJson(results) },
+        data: {
+          projectId,
+          versionId: version.id,
+          testedById: caller.id,
+          results: toJsonList(results),
+        },
       }),
     );
   }

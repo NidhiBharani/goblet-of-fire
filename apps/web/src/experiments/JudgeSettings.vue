@@ -7,7 +7,11 @@ import FormRow from '../ui/FormRow.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import StateLine from '../ui/StateLine.vue';
 import { useJudges } from '../tasks/judges';
-const props = defineProps<{ configs: ConfigVersionAnswer[] }>();
+const props = defineProps<{
+  configs: ConfigVersionAnswer[];
+  /** What the project starts an experiment with, to say so when it was changed. */
+  projectDefaults?: Plan['analysis'] | undefined;
+}>();
 const plan = defineModel<Plan>({ required: true });
 const { data: judges, failure } = useJudges();
 const eligible = computed(() => judges.value?.filter((j) => j.eligible) ?? []);
@@ -31,6 +35,28 @@ const overlaps = computed(() => {
     );
   });
 });
+const changedMark = computed(
+  () =>
+    props.projectDefaults &&
+    plan.value.analysis.rubricPassMark !== props.projectDefaults.rubricPassMark,
+);
+const changedJudge = computed(
+  () =>
+    props.projectDefaults &&
+    plan.value.analysis.judgeModelEntryId !== props.projectDefaults.judgeModelEntryId,
+);
+const defaultMark = computed(() => {
+  const mark = props.projectDefaults?.rubricPassMark;
+  return mark == null ? 'each task’s own' : String(mark);
+});
+const defaultJudge = computed(() => {
+  const id = props.projectDefaults?.judgeModelEntryId;
+  return judges.value?.find((j) => j.modelEntryId === id)?.name ?? 'platform default';
+});
+function reset(key: 'rubricPassMark' | 'judgeModelEntryId') {
+  if (props.projectDefaults)
+    plan.value.analysis = { ...plan.value.analysis, [key]: props.projectDefaults[key] };
+}
 const passMark = computed({
   get: () => plan.value.analysis.rubricPassMark ?? '',
   set: (n: number | string) => {
@@ -40,7 +66,20 @@ const passMark = computed({
 </script>
 <template>
   <FormRow label="Rubric pass mark (%)"
-    ><template #hint><p class="muted">Empty keeps each task’s own</p></template
+    ><template #hint
+      ><p class="muted">
+        Empty keeps each task’s own<template v-if="changedMark"
+          >. Changed. Default: {{ defaultMark }}
+          <button
+            class="link"
+            type="button"
+            aria-label="Reset rubric pass mark"
+            @click="reset('rubricPassMark')"
+          >
+            Reset
+          </button></template
+        >
+      </p></template
     ><template #default="{ labelledBy }"
       ><input
         v-model.number="passMark"
@@ -52,15 +91,33 @@ const passMark = computed({
         placeholder="Each task’s own"
         :aria-labelledby="labelledBy" /></template
   ></FormRow>
-  <FormRow v-slot="{ labelledBy }" label="Judge"
-    ><select v-model="plan.analysis.judgeModelEntryId" class="input" :aria-labelledby="labelledBy">
-      <option :value="null">
-        {{ assigned ? assigned.name + ', platform default' : 'No calibrated default' }}
-      </option>
-      <option v-for="judge in eligible" :key="judge.modelEntryId" :value="judge.modelEntryId">
-        {{ judge.name }}
-      </option>
-    </select></FormRow
+  <FormRow label="Judge"
+    ><template v-if="changedJudge" #hint
+      ><p class="muted">
+        Changed. Default: {{ defaultJudge }}
+        <button
+          class="link"
+          type="button"
+          aria-label="Reset judge"
+          @click="reset('judgeModelEntryId')"
+        >
+          Reset
+        </button>
+      </p></template
+    ><template #default="{ labelledBy }"
+      ><select
+        v-model="plan.analysis.judgeModelEntryId"
+        class="input"
+        :aria-labelledby="labelledBy"
+      >
+        <option :value="null">
+          {{ assigned ? assigned.name + ', platform default' : 'No calibrated default' }}
+        </option>
+        <option v-for="judge in eligible" :key="judge.modelEntryId" :value="judge.modelEntryId">
+          {{ judge.name }}
+        </option>
+      </select></template
+    ></FormRow
   >
   <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <StateLine v-if="judges && plan.analysis.judgeModelEntryId && !selected?.eligible" tone="bad"

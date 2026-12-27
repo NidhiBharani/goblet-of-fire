@@ -6,6 +6,7 @@ import {
   modelContentSchema,
   draftAnswerSchema,
   webDraftSchema,
+  type CapabilityResult,
   type ModelContent,
   type ModelVersion,
 } from '@goblet/api/models';
@@ -28,6 +29,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import { inWords } from '../ui/words';
 import CapabilityTests from './CapabilityTests.vue';
 import ModelEditor from './ModelEditor.vue';
+import RunCapabilityTest from './RunCapabilityTest.vue';
 
 const props = defineProps<{ id: string }>();
 const path = computed(() => '/model-entries/' + props.id);
@@ -53,6 +55,7 @@ const registering = computed(
 const template = ref<ModelContent>();
 const revision = ref(0);
 const dirty = ref(false);
+const results = ref<CapabilityResult[]>();
 const notice = ref('');
 const pages = ref('');
 const projectId = ref(session.value?.projects[0]?.id);
@@ -201,6 +204,7 @@ const actions = { disable, restore, web: draft };
             >
               Draft from web
             </button>
+            <RunCapabilityTest v-model="projectId" :path="path + '/capability-tests'" :dirty />
             <button v-if="model.state === 'approved'" class="button" @click="modal = 'disable'">
               Disable
             </button>
@@ -225,24 +229,25 @@ const actions = { disable, restore, web: draft };
       Save the version before approval.
     </p>
     <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
-    <CapabilityTests
-      v-if="editable"
-      :key="model.currentVersion.id"
-      v-model="projectId"
-      :path
-      :version-id="model.currentVersion.id"
-      :dirty
-      @approved="refresh"
-    />
     <ModelEditor
       :key="model.currentVersion.id + String(revision)"
       :initial="template ?? model.currentVersion.content"
       :version="model.currentVersion"
       :editable="editable && !pending"
       :dirty="dirty"
+      :results
       @dirty="dirty = $event"
       @saved="refresh"
     >
+      <template v-if="editable" #tests>
+        <CapabilityTests
+          :path="path + '/capability-tests'"
+          :version-id="model.currentVersion.id"
+          :dirty
+          @approved="refresh"
+          @tested="results = $event"
+        />
+      </template>
       <AppCard title="Version history">
         <ErrorNote v-if="historyFailure">{{ historyFailure }}</ErrorNote>
         <LoadingState v-else-if="!versions" />

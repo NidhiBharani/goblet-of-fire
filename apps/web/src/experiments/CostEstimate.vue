@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Estimate } from '@goblet/api/estimate';
+import type { Budget } from '@goblet/api/experiment-options';
 import type { Plan } from '@goblet/api/plan';
 import { sayUsd } from '@goblet/api/plan-settings';
 import { computed } from 'vue';
@@ -9,7 +10,7 @@ import CapUsage from './CapUsage.vue';
 import { sayDuration, sayTokens, sourceWords } from './estimate-words';
 
 /** What a plan would spend and how long it would take, with the sums that lead there. */
-const props = defineProps<{ plan: Plan; estimate: Estimate }>();
+const props = defineProps<{ plan: Plan; estimate: Estimate; budget?: Budget | undefined }>();
 const cap = computed(() => props.plan.execution.spendingCap);
 const share = computed(() => {
   const spend = cap.value?.unit === 'tokens' ? props.estimate.tokens : props.estimate.costUsd;
@@ -56,6 +57,13 @@ const time = computed(() => {
       <CapUsage :cap :tokens="estimate.tokens" :cost-usd="estimate.costUsd" :share
         ><span>Duration {{ sayDuration(estimate.seconds) }}</span></CapUsage
       >
+      <p v-if="budget?.leftUsd != null" class="muted">
+        {{ sayUsd(budget.leftUsd) }} left in project budget{{
+          budget.unknownPriceCalls
+            ? `, without ${counted(budget.unknownPriceCalls, 'call')} of unknown price`
+            : ''
+        }}
+      </p>
       <dl class="values">
         <template v-for="{ id, name, text, source } in sums" :key="id">
           <dt>{{ name }}</dt>

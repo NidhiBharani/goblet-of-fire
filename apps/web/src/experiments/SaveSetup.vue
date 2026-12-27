@@ -3,10 +3,11 @@ import { ref } from 'vue';
 import { setupSchema } from '@goblet/api/experiment-options';
 import { useAction } from '../api/use-action';
 import { callApi } from '../api/call-api';
+import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
-import AppNote from '../ui/AppNote.vue';
 import FormField from '../ui/FormField.vue';
-import ErrorNote from '../ui/ErrorNote.vue';
+
+/** Keeps the saved plan under a name, to start later experiments from. */
 const props = defineProps<{ projectId: string; experimentId: string; disabled: boolean }>();
 const name = ref('');
 const { busy, failure, notice, run } = useAction();
@@ -21,20 +22,23 @@ function save() {
   });
 }
 </script>
+
 <template>
   <AppCard title="Saved setup">
     <p class="muted">
-      Everyone who can run experiments in this project can reuse the saved plan without its
-      hypothesis.
+      Keeps the saved plan without its hypothesis. Everyone who can run experiments in this project
+      can start one from it.
     </p>
-    <form class="page-actions" @submit.prevent="save">
-      <FormField label="Setup name" v-slot="{ field }"
-        ><input v-bind="field" v-model.trim="name" maxlength="120" required
-      /></FormField>
-      <button class="button" :disabled="disabled || busy || !name">Save setup</button>
-      <span v-if="disabled" class="muted">Save draft first.</span>
+    <form @submit.prevent="save">
+      <FormField label="Setup name" :hint="disabled ? 'Save the draft first.' : undefined">
+        <template #default="{ field }">
+          <input v-bind="field" v-model.trim="name" maxlength="120" required autocomplete="off" />
+        </template>
+        <template #action>
+          <button class="button" :disabled="disabled || busy || !name">Save setup</button>
+        </template>
+      </FormField>
     </form>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
-    <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
+    <ActionNote :failure :notice />
   </AppCard>
 </template>
