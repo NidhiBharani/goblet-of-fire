@@ -1,6 +1,7 @@
 import { configPartNames, differencesBetween } from '../configs/config-difference.js';
 import { currentJudge } from '../judge/judge-choice.js';
-import { registryPrices, startingPlan, storedDefaults } from './defaults.js';
+import { registryPrices } from './registry-prices.js';
+import { startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
 import { setupSchema } from './options.schema.js';
 import { NotFoundException as MissingSetup } from '@nestjs/common';
@@ -562,6 +563,7 @@ export class Experiments {
           isDraft: lock === null,
         });
         if (!lock) {
+          plan.prices = await registryPrices(transaction, plan.prices);
           const ids = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
           parts.configProblems = {};
           for (const version of parts.configVersions) {
@@ -857,7 +859,7 @@ export class Experiments {
       : null;
     if (!stored) throw noSuchExperiment();
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
-    plan.prices = { ...(await registryPrices(this.database)), ...plan.prices };
+    plan.prices = await registryPrices(this.database, plan.prices);
     plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
     await checkCap(this.database, projectId, plan.execution.spendingCap);
@@ -964,6 +966,7 @@ export class Experiments {
           throw new ConflictException('The run has already started.');
         }
         const plan = this.readPlan(experiment.plan);
+        plan.prices = await registryPrices(transaction, plan.prices);
         const parts = await this.planParts(transaction, projectId, plan, { isDraft: true });
         await this.checkReady(transaction, projectId, plan, parts);
         const averages = await readTrialAverages(transaction, projectId);
