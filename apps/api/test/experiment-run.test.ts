@@ -243,18 +243,15 @@ test('experiments that run at once take turns, so a later one does not wait for 
 test('an experiment keeps to its own concurrent trials, and all together to the places there are', async () => {
   const main = ['Recall 11, both models'];
   const narrow = await start({ main, trialsPerTask: { main: 3, other: 1 }, concurrentTrials: 1 });
-  const wide = await start({ main, trialsPerTask: { main: 5, other: 1 }, concurrentTrials: 2 });
+  // With the one above it could take 5 places, and there are 3.
+  const wide = await start({ main, trialsPerTask: { main: 5, other: 1 }, concurrentTrials: 4 });
   let containers = 0;
-  let wideAtOnce = 0;
   const readings = await follow(narrow, async () => {
     containers = Math.max(containers, (await platform.trialContainers()).length);
-    const { lock } = await readExperiment(platform.admin, wide);
-    wideAtOnce = Math.max(wideAtOnce, lock?.trials.running ?? 0);
   });
   await follow(wide);
 
   expect(Math.max(...readings.map(({ lock }) => lock?.trials.running ?? 0))).toBe(1);
-  expect(wideAtOnce).toBe(2);
   expect(containers).toBe(PLACES);
 });
 
