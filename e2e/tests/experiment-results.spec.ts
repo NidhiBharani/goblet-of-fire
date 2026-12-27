@@ -784,18 +784,30 @@ test('an engineer compares trials, rejects one past diagnosis and accepts anothe
     .selectOption({ label: 'Trial 3, Failed: wrong result' });
   const inReport = region(page, 'Selected trials').getByRole('button', { name: /^Remove / });
   const add = page.getByRole('button', { name: 'Add to report' });
+  const baseline = page.getByLabel('Baseline trial', { exact: true });
+  const first = await baseline.inputValue();
+  const ids = await baseline
+    .getByRole('option')
+    .evaluateAll((options) => options.map((option) => option.getAttribute('value') ?? ''));
+  const [second = '', third = ''] = ids.filter((id) => id !== first);
+  const choose = async (id: string) => {
+    await baseline.selectOption(id);
+    await expect(page).toHaveURL(new RegExp('left=' + id));
+  };
   await add.click();
   await expect(inReport).toHaveCount(2);
   await page.goBack();
-  await page.getByLabel('Baseline trial', { exact: true }).selectOption({ index: 1 });
+  // The compared trial is in the report already, so this adds one.
+  await choose(second);
   await add.click();
-  // The compared trial is in the report already.
   await expect(inReport).toHaveCount(3);
   await page.goBack();
-  await page.getByLabel('Baseline trial', { exact: true }).selectOption({ index: 0 });
+  await choose(third);
   await add.click();
-  await expect(page.getByText(/holds at most 3 selected trials/)).toBeVisible();
-  await page.getByLabel('Baseline trial', { exact: true }).selectOption({ index: 2 });
+  await expect(page.getByText(/at most 3 selected trials. This one would have 4/)).toBeVisible();
+  await page
+    .getByLabel('Baseline trial', { exact: true })
+    .selectOption({ label: 'Trial 3, Failed: wrong result' });
   await page.getByRole('link', { name: 'House config, trial 3' }).click();
   const suggestions = region(page, 'Suggested causes and fixes');
   const offer = (i: number) => suggestions.getByRole('article').filter({ hasText: notes[i] ?? '' });
