@@ -137,7 +137,7 @@ export function publishable(e: ExperimentAnswer, r: ReportSnapshot) {
 export function present(
   r: ReportSnapshot,
   number: number | null,
-  at: Date | null,
+  published: { at: Date; by: string } | null,
   leftOut: boolean,
   decisions: Decisions = [],
 ) {
@@ -170,7 +170,8 @@ export function present(
     limitations,
     number,
     decisions,
-    publishedAt: at?.toISOString() ?? null,
+    publishedAt: published?.at.toISOString() ?? null,
+    publishedBy: published?.by ?? null,
     state: number === null ? ('draft' as const) : ('published' as const),
     comparison,
     resultsByAgent: r.byAgent[form],

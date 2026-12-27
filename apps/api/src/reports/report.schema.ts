@@ -85,6 +85,7 @@ export const reportAnswer = snapshotSchema.extend({
   demoSource: z.string().optional(),
   number: z.number().nullable(),
   publishedAt: z.string().nullable(),
+  publishedBy: z.string().nullable(),
   state: z.enum(['draft', 'published']),
   decisions: decisionsSchema,
   latestVersion: z.number().optional(),

@@ -3,7 +3,7 @@ import { customRoles } from '../platform/roles.js';
 import { budget } from '../experiments/project-budget.js';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { accessRequestSchema } from '../accounts/account.schema.js';
-import { liveUsage } from '../chat/config.js';
+import { callsByDay, liveUsage } from '../chat/config.js';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { planSchema } from '../experiments/plan.js';
 import { summary } from '../reviews/reviews.js';
@@ -221,6 +221,10 @@ export async function dashboard(
       value: usage.reduce((n, a) => n + a.calls, 0),
       chats: usage.reduce((n, a) => n + a.chats, 0),
       agents: usage.filter((a) => a.chats || a.calls).length,
+      callsByDay: await callsByDay(
+        db,
+        usage.map((a) => a.id),
+      ),
       period: 'Last 7 days',
     },
     runs,
