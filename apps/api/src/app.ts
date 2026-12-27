@@ -1,3 +1,8 @@
+import { ApiController } from './chat/api.controller.js';
+import { ChatController } from './chat/chat.controller.js';
+import { LiveController } from './chat/live.controller.js';
+import { Chats } from './chat/chats.js';
+import { ChatConfigs } from './chat/config.js';
 import { ImportsController } from './tasks/imports.controller.js';
 import { SetsController } from './tasks/sets.controller.js';
 import { PlatformCalls } from './models/platform-calls.js';
@@ -50,9 +55,12 @@ class AppModule {
         ExperimentLimitsModule,
         ExperimentsModule,
       ],
-      providers: [PlatformCalls, AdapterSettings],
+      providers: [ChatConfigs, Chats, PlatformCalls, AdapterSettings],
       controllers: [
         HealthController,
+        ApiController,
+        ChatController,
+        LiveController,
         ProjectsController,
         CopiesController,
         ProfilesController,
@@ -88,7 +96,7 @@ export async function createApp(
   );
   // Only Caddy reaches the API, and it reports the visitor's own address.
   app.set('trust proxy', 1);
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', { exclude: ['v1/*path'] });
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.enableShutdownHooks();
   return app;

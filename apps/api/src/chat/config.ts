@@ -1,0 +1,139 @@
+import { BadRequestException, HttpException, Inject, Injectable } from '@nestjs/common';
+import { z } from 'zod';
+import { available } from '../adapters/builds.js';
+import { checkConfig, configOptions } from '../capabilities/check-config.js';
+import { configSettingsSchema } from '../configs/config.schema.js';
+import { lockProfiles } from '../configs/lock-profiles.js';
+import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
+import { reasonOverLimit } from '../experiment-limits/over-limit.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { isId } from '../is-id.js';
+
+export type Tx = Prisma.TransactionClient;
+export const setupSchema = z.strictObject({
+  harnessBuildId: z.guid(),
+  modelEntryId: z.guid(),
+  settings: configSettingsSchema,
+});
+export type Setup = z.infer<typeof setupSchema>;
+export const snapshot = setupSchema.extend({
+  name: z.string(),
+  version: z.number().nullable(),
+  slug: z.string().nullable(),
+  harness: z.string(),
+  model: z.string(),
+  memory: z.string(),
+  profileVersionId: z.string().nullable(),
+  image: z.string(),
+  familyId: z.string(),
+  pairId: z.string().nullable(),
+});
+export function fail(status: number, code: string, message: string, extra: object = {}): never {
+  throw new HttpException({ code, message, ...extra }, status);
+}
+export function missing(): never {
+  return fail(404, 'not_found', 'No such item.');
+}
+export async function agent(tx: Tx, projectId: string, id: string) {
+  if (!isId(id)) missing();
+  return (await tx.agent.findUnique({ where: { id, projectId } })) ?? missing();
+}
+export async function current(tx: Tx, agentId: string) {
+  return (await tx.liveConfig.findFirst({ where: { agentId }, orderBy: { id: 'desc' } }))
+    ?.configVersionId;
+}
+export function buildReason(status: Parameters<typeof available>[0]) {
+  return available(status)
+    ? null
+    : status?.installed
+      ? 'The harness did not pass its adapter kit.'
+      : 'This build is not installed.';
+}
+@Injectable()
+export class ChatConfigs {
+  constructor(@Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore) {}
+  async reason(tx: Tx, input: Setup) {
+    const build = await tx.harnessBuild.findUnique({
+      where: { id: input.harnessBuildId },
+      include: { status: true },
+    });
+    const locked = buildReason(build?.status ?? null);
+    if (locked) return locked;
+    try {
+      const reasons = await checkConfig(tx, input);
+      return (
+        reasons[0]?.reason ??
+        reasonOverLimit(await this.limits.read(tx), 'tokensPerTrial', input.settings.tokenBudget) ??
+        null
+      );
+    } catch (error) {
+      if (error instanceof BadRequestException) return error.message;
+      throw error;
+    }
+  }
+  async resolve(
+    tx: Tx,
+    projectId: string,
+    agentId: string,
+    versionId?: string,
+    setup?: Setup,
+    status = 422,
+  ) {
+    const id = setup ? undefined : (versionId ?? (await current(tx, agentId)));
+    if (!id && !setup) fail(409, 'no_live_config', 'This agent has no live config.');
+    const saved = id
+      ? ((await tx.configVersion.findFirst({
+          where: { id, config: { projectId } },
+          include: { config: true },
+        })) ?? missing())
+      : null;
+    const input =
+      setup ??
+      setupSchema.parse({
+        harnessBuildId: saved?.harnessBuildId,
+        modelEntryId: saved?.modelEntryId,
+        settings: saved?.settings,
+      });
+    const reason = await this.reason(tx, input);
+    if (reason) fail(status, 'config_cannot_run', reason);
+    const { settings } = input;
+    if (setup) settings.profiles = await lockProfiles(tx, projectId, settings.profiles);
+    const profiles = settings.profiles;
+    const profileVersionId =
+      profiles.mode === 'named'
+        ? profiles.profileVersionId
+        : (profiles.versions.find((v) => v.agentId === agentId)?.profileVersionId ??
+          (
+            await tx.agent.findUnique({
+              where: { id: agentId, projectId },
+              select: {
+                profile: { select: { versions: { orderBy: { number: 'desc' }, take: 1 } } },
+              },
+            })
+          )?.profile?.versions[0]?.id ??
+          null);
+    const build = await tx.harnessBuild.findUniqueOrThrow({ where: { id: input.harnessBuildId } });
+    const { model, modelEntryVersionId, pairEntryId } = await configOptions(tx, input);
+    return {
+      configVersionId: id ?? null,
+      config: {
+        ...input,
+        name: saved?.config.name ?? 'Unsaved',
+        slug: saved?.config.slug ?? null,
+        version: saved?.number ?? null,
+        harness: build.name + ' ' + build.version,
+        model: model.name,
+        memory: settings.memoryMode,
+        profileVersionId,
+        image: build.image,
+        familyId: modelEntryVersionId,
+        pairId: pairEntryId,
+      },
+    };
+  }
+}
+export function visible(value: unknown) {
+  const { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId } =
+    snapshot.parse(value);
+  return { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId };
+}

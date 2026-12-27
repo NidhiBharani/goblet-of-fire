@@ -62,6 +62,21 @@ export class WholePlatform {
     return platform;
   }
 
+  async reviewer() {
+    const visitor = await this.newVisitor();
+    await visitor.signIn('reviewer@test.example', this.testAccountsPassword);
+    return visitor;
+  }
+  async chatEvidence(agentId: string) {
+    return this.useDatabase(async (db) => ({
+      trials: await db.trial.count(),
+      calls: await db.chatModelCall.findMany({
+        where: { reply: { agentId } },
+        select: { purpose: true },
+      }),
+      keys: await db.apiKey.findMany({ where: { agentId }, select: { hash: true } }),
+    }));
+  }
   private async newVisitor(cookie = ''): Promise<Visitor> {
     const visitor = new Visitor(`http://${await this.address('api', 3000)}`);
     visitor.cookie = cookie;
@@ -373,7 +388,13 @@ export class WholePlatform {
   private async tokensAndRules(): Promise<string[]> {
     const psql = ['psql', '--username', 'goblet', '--tuples-only', '--no-align', '--command'];
     const attempts = lines(
-      await this.compose('exec', '-T', 'postgres', ...psql, 'SELECT "id" FROM "Attempt"'),
+      await this.compose(
+        'exec',
+        '-T',
+        'postgres',
+        ...psql,
+        'SELECT "id" FROM "Attempt" UNION ALL SELECT "id" FROM "Chat"',
+      ),
     );
     const found = await this.runIn(
       'orchestrator',

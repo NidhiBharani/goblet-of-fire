@@ -44,9 +44,13 @@ const environment = z
     TASKS_FOLDER: optional(z.string().default('../../tasks')),
     HARNESSES_FOLDER: optional(z.string().default('harnesses')),
     TEST_ACCOUNTS_PASSWORD: optional(z.string().optional()),
+    CONCURRENT_CHATS: optional(z.coerce.number().int().positive().default(4)),
+    CHAT_IDLE_MINUTES: optional(z.coerce.number().positive().default(30)),
     TEST_TASKS: optional(z.enum(['0', '1']).default('0')),
   })
   .transform((env) => ({
+    concurrentChats: env.CONCURRENT_CHATS,
+    chatIdleMs: env.CHAT_IDLE_MINUTES * 60000,
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
     gradingUrl: env.GRADING_URL,
