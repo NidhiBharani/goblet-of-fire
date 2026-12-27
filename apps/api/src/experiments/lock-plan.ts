@@ -1,5 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
-import type { TrialTerms } from '../trials/trial.schema.js';
+import { trialTermsSchema } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
 
@@ -9,8 +9,6 @@ interface Lock {
   /** A plan that is ready. */
   plan: Plan;
   seed: number;
-  /** What every trial may use. */
-  terms: TrialTerms;
   startedById: string;
 }
 
@@ -21,7 +19,7 @@ interface Lock {
  */
 export async function lockPlan(
   transaction: Prisma.TransactionClient,
-  { projectId, experimentId, plan, seed, terms, startedById }: Lock,
+  { projectId, experimentId, plan, seed, startedById }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   // Starts in the same project take turns, so no two runs get the same number.
@@ -45,6 +43,8 @@ export async function lockPlan(
   });
   const runOf = new Map(runs.map(({ id, configVersionId }) => [configVersionId, id]));
 
+  // All the execution settings but the concurrent trials, which are the experiment's own.
+  const terms = trialTermsSchema.parse(plan.execution);
   const trials = orderTrials(plan, seed).flatMap(({ config, task, index }, before) => {
     const configVersionId = configVersionIds[config];
     const runId = runOf.get(configVersionId ?? '');

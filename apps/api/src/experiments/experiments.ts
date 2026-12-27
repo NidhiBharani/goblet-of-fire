@@ -1,25 +1,29 @@
 import { randomInt } from 'node:crypto';
 import {
+  BadRequestException,
   ConflictException,
   HttpStatus,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { z } from 'zod';
 import { readConfigVersions } from '../configs/config-versions.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
+import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
+import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { reasonTooWide } from '../tasks/widest-policy.js';
 import {
   LARGEST_SEED,
+  type ConcurrentTrials,
   type Draft,
   type ExperimentAnswer,
-  type ExperimentSummary,
+  type ExperimentList,
   type ExperimentTrial,
   type NewExperiment,
   type Start,
@@ -28,8 +32,9 @@ import { checkConfigChanges } from './check-config-changes.js';
 import { checkPlan } from './check-plan.js';
 import { countTrials, readRunOrder } from './experiment-trials.js';
 import { lockPlan } from './lock-plan.js';
-import { emptyPlan, planSchema, type Plan } from './plan.js';
-import { reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
+import { findOverLimits } from './over-limits.js';
+import { emptyPlan, planSchema, type Execution, type Plan } from './plan.js';
+import { isObstacle, reviewPlan, type PlanParts, type PlanReview } from './review-plan.js';
 
 /** Writing more at once would keep the person who starts it waiting for too long. */
 const MOST_TRIALS = 20_000;
@@ -50,11 +55,35 @@ export class Experiments {
     @Inject(SETTINGS) private readonly settings: Settings,
   ) {}
 
-  async list(projectId: string): Promise<ExperimentSummary[]> {
-    return this.database.experiment.findMany({
+  /** The terms every trial of the platform has by default, and the Settings sheet for the rest. */
+  private get executionDefaults(): Execution {
+    return { ...emptyPlan.execution, ...this.settings.defaultTrialTerms };
+  }
+
+  /** A plan as it is stored. One from before the execution settings ran under the defaults. */
+  private readPlan(stored: Prisma.JsonValue): Plan {
+    const execution = this.executionDefaults;
+    return planSchema.parse({ execution, ...z.record(z.string(), z.unknown()).parse(stored) });
+  }
+
+  async list(projectId: string): Promise<ExperimentList> {
+    const experiments = await this.database.experiment.findMany({
       where: { projectId },
-      select: summary,
+      select: { ...summary, plan: true },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const listed = experiments.map(({ plan, ...experiment }) => ({
+      experiment,
+      draft: experiment.state === 'draft' ? this.readPlan(plan) : null,
+    }));
+    const drafts = listed.flatMap(({ draft }) => draft ?? []);
+    const [limits, configs] = await Promise.all([
+      this.limits.read(),
+      readPlannedConfigs(this.database, ...drafts),
+    ]);
+    return listed.map(({ experiment, draft }) => {
+      const overLimits = draft ? findOverLimits(draft, configs, limits) : [];
+      return { ...experiment, overLimits: overLimits.map(({ text }) => text) };
     });
   }
 
@@ -64,8 +93,9 @@ export class Experiments {
     { name }: NewExperiment,
     ownerId: string,
   ): Promise<{ id: string }> {
+    const plan: Plan = { ...emptyPlan, execution: this.executionDefaults };
     return this.database.experiment.create({
-      data: { projectId, name, ownerId, plan: toJson(emptyPlan) },
+      data: { projectId, name, ownerId, plan: toJson(plan) },
       select: { id: true },
     });
   }
@@ -91,7 +121,7 @@ export class Experiments {
         });
         if (!experiment) throw noSuchExperiment();
         const { lockedAt, plannedComparisons, seed, runs, ...rest } = experiment;
-        const plan = planSchema.parse(experiment.plan);
+        const plan = this.readPlan(experiment.plan);
         const lock =
           lockedAt === null || plannedComparisons === null || seed === null
             ? null
@@ -102,7 +132,13 @@ export class Experiments {
                 runs,
                 trials: await countTrials(transaction, id),
               };
-        return { ...rest, plan, review: await this.review(transaction, plan), lock };
+        return {
+          ...rest,
+          plan,
+          review: await this.review(transaction, plan, { isDraft: lock === null }),
+          executionDefaults: this.executionDefaults,
+          lock,
+        };
       },
       { isolationLevel: 'RepeatableRead' },
     );
@@ -119,17 +155,22 @@ export class Experiments {
     return readRunOrder(this.database, id);
   }
 
-  private async review(database: Prisma.TransactionClient, plan: Plan): Promise<PlanReview> {
-    return reviewPlan(plan, await this.readParts(database, plan));
+  private async review(
+    database: Prisma.TransactionClient,
+    plan: Plan,
+    { isDraft }: { isDraft: boolean },
+  ): Promise<PlanReview> {
+    const limits = isDraft ? await this.limits.read(database) : null;
+    return reviewPlan(plan, { ...(await this.readParts(database, plan)), limits });
   }
 
   private async readParts(
     database: Prisma.TransactionClient,
-    { baselineId, compared, agentIds, tasks }: Plan,
-  ): Promise<PlanParts> {
-    const configVersionIds = [baselineId ?? [], compared.map((one) => one.configVersionId)].flat(2);
+    plan: Plan,
+  ): Promise<Omit<PlanParts, 'limits'>> {
+    const { agentIds, tasks } = plan;
     const [configVersions, agents, storedTasks] = await Promise.all([
-      readConfigVersions(database, { id: { in: configVersionIds } }),
+      readPlannedConfigs(database, plan),
       database.agent.findMany({
         where: { id: { in: agentIds } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -138,7 +179,11 @@ export class Experiments {
         where: { agentId: { in: agentIds } },
         select: {
           agentId: true,
-          versions: { select: { id: true }, orderBy: { number: 'desc' } },
+          name: true,
+          versions: {
+            select: { id: true, networkPolicy: true, allowedDomains: true },
+            orderBy: { number: 'desc' },
+          },
         },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       }),
@@ -147,9 +192,12 @@ export class Experiments {
     return {
       configVersions,
       agents,
-      tasks: storedTasks.flatMap(({ agentId, versions }) => {
+      executionDefaults: this.executionDefaults,
+      tasks: storedTasks.flatMap(({ agentId, name, versions }) => {
         const version = versions.find(({ id }) => planned.has(id)) ?? versions[0];
-        return version ? [{ versionId: version.id, agent: { id: agentId } }] : [];
+        if (!version) return [];
+        const { id: versionId, networkPolicy, allowedDomains } = version;
+        return [{ versionId, name, agent: { id: agentId }, networkPolicy, allowedDomains }];
       }),
     };
   }
@@ -163,9 +211,15 @@ export class Experiments {
     id: string,
     { name, plan, configChanges }: Draft,
   ): Promise<ExperimentAnswer> {
-    if (!isId(id)) throw noSuchExperiment();
+    const stored = isId(id)
+      ? await this.database.experiment.findUnique({ where: { id, projectId } })
+      : null;
+    if (!stored) throw noSuchExperiment();
+    if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
     await checkPlan(this.database, projectId, plan);
-    await checkConfigChanges(this.database, plan, configChanges, await this.limits.read());
+    const limits = await this.limits.read();
+    await checkConfigChanges(this.database, plan, configChanges, limits);
+    await this.checkLimits(this.readPlan(stored.plan), { name, plan, configChanges }, limits);
     await this.database.$transaction(async (transaction) => {
       const madeFrom = await saveConfigChanges(transaction, configChanges);
       const { count } = await transaction.experiment.updateMany({
@@ -177,6 +231,31 @@ export class Experiments {
     return this.read(projectId, id);
   }
 
+  /**
+   * Throws the limits that a new plan goes over. A value that was in the draft already is only marked:
+   * a limit that was lowered since must not keep a person from saving the rest.
+   */
+  private async checkLimits(
+    before: Plan,
+    { plan, configChanges }: Draft,
+    limits: LimitsInForce,
+  ): Promise<void> {
+    const overLimits = async (one: Plan) =>
+      findOverLimits(one, await readPlannedConfigs(this.database, one), limits);
+    const known = new Set((await overLimits(before)).map(({ text }) => text));
+    // What a change puts in place of a version is checked with the change.
+    const changed = new Set(configChanges.map((one) => one.configVersionId));
+    const unchanged: Plan = {
+      ...plan,
+      baselineId: changed.has(plan.baselineId ?? '') ? null : plan.baselineId,
+      compared: plan.compared.filter(({ configVersionId }) => !changed.has(configVersionId)),
+    };
+    const added = (await overLimits(unchanged)).filter(({ text }) => !known.has(text));
+    if (added.length > 0) {
+      throw new BadRequestException(added.map(({ text }) => `${text}.`).join(' '));
+    }
+  }
+
   private async reasonNotDraft(
     database: Prisma.TransactionClient,
     projectId: string,
@@ -185,7 +264,41 @@ export class Experiments {
     const experiment = await database.experiment.findUnique({ where: { id, projectId } });
     if (!experiment?.lockedAt) return noSuchExperiment();
     const at = experiment.lockedAt.toISOString();
-    return new ConflictException(`The plan was locked at ${at}, when the run started.`);
+    return new ConflictException(
+      `The plan was locked at ${at}, when the run started. Only the concurrent trials can still change. Copy the experiment to change anything else.`,
+    );
+  }
+
+  /** The one setting that a running experiment takes. It holds from the next trial that starts. */
+  async changeConcurrentTrials(
+    projectId: string,
+    id: string,
+    { concurrentTrials }: ConcurrentTrials,
+  ): Promise<ExperimentAnswer> {
+    if (!isId(id)) throw noSuchExperiment();
+    const limits = await this.limits.read();
+    await this.database.$transaction(async (transaction) => {
+      const { state, plan } = await this.lockRow(transaction, projectId, id);
+      if (state === 'draft') {
+        throw new ConflictException('The run has not started. Change the draft instead.');
+      }
+      if (state !== 'running') throw new ConflictException('The run is over.');
+      const over = reasonOverLimit(limits, 'concurrentTrials', concurrentTrials);
+      if (over !== undefined) throw new BadRequestException(`${over}.`);
+      const stored = this.readPlan(plan);
+      const changed: Plan = { ...stored, execution: { ...stored.execution, concurrentTrials } };
+      await transaction.experiment.update({ where: { id }, data: { plan: toJson(changed) } });
+    });
+    return this.read(projectId, id);
+  }
+
+  /** Reads an experiment and keeps every other change to it waiting until the transaction ends. */
+  private async lockRow(transaction: Prisma.TransactionClient, projectId: string, id: string) {
+    await transaction.$executeRaw`
+      SELECT 1 FROM "Experiment" WHERE "id" = ${id}::uuid FOR UPDATE`;
+    const experiment = await transaction.experiment.findUnique({ where: { id, projectId } });
+    if (!experiment) throw noSuchExperiment();
+    return experiment;
   }
 
   /**
@@ -202,21 +315,17 @@ export class Experiments {
     await this.database.$transaction(
       async (transaction) => {
         // The plan that is checked is the one that is locked, and only one start gets to it.
-        await transaction.$executeRaw`
-          SELECT 1 FROM "Experiment" WHERE "id" = ${id}::uuid FOR UPDATE`;
-        const experiment = await transaction.experiment.findUnique({ where: { id, projectId } });
-        if (!experiment) throw noSuchExperiment();
+        const experiment = await this.lockRow(transaction, projectId, id);
         if (experiment.state !== 'draft') {
           throw new ConflictException('The run has already started.');
         }
-        const plan = planSchema.parse(experiment.plan);
+        const plan = this.readPlan(experiment.plan);
         await this.checkReady(transaction, plan);
         await lockPlan(transaction, {
           projectId,
           experimentId: id,
           plan,
           seed,
-          terms: this.settings.defaultTrialTerms,
           startedById,
         });
       },
@@ -226,20 +335,12 @@ export class Experiments {
   }
 
   private async checkReady(database: Prisma.TransactionClient, plan: Plan): Promise<void> {
-    const { ready, readiness, trialCount } = await this.review(database, plan);
-    const missing = readiness.filter(({ state }) => state === 'missing').map(({ text }) => text);
-    const taskVersions = await database.taskVersion.findMany({
-      where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
-      include: { task: true },
+    const { ready, readiness, trialCount } = await this.review(database, plan, {
+      isDraft: true,
     });
-    const tooWide = taskVersions.flatMap(({ task, networkPolicy }) => {
-      const reason = reasonTooWide(networkPolicy, this.settings.widestNetworkPolicy);
-      return reason === undefined ? [] : [`${task.name} ${reason}`];
-    });
-    if (ready && tooWide.length === 0 && trialCount <= MOST_TRIALS) return;
+    if (ready && trialCount <= MOST_TRIALS) return;
     const reasons = [
-      ...missing.map((text) => `${text}.`),
-      ...tooWide,
+      ...readiness.filter(isObstacle).map(({ text }) => `${text}.`),
       ...(trialCount > MOST_TRIALS
         ? [
             `It has ${trialCount.toLocaleString('en')} trials, and at most ${MOST_TRIALS.toLocaleString('en')} can start at once.`,
@@ -252,6 +353,15 @@ export class Experiments {
       readiness,
     });
   }
+}
+
+/** The config versions that any of the plans name. */
+async function readPlannedConfigs(database: Prisma.TransactionClient, ...plans: Plan[]) {
+  const ids = plans.flatMap(({ baselineId, compared }) => [
+    ...(baselineId === null ? [] : [baselineId]),
+    ...compared.map(({ configVersionId }) => configVersionId),
+  ]);
+  return readConfigVersions(database, { id: { in: ids } });
 }
 
 function noSuchExperiment(): NotFoundException {
