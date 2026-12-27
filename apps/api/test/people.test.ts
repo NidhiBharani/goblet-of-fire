@@ -237,6 +237,7 @@ test('sharing checks both parties and sends only a message and a sign-in protect
     expect(
       (await admin.call('POST', root + '/shares', { ...input, message: 'x'.repeat(501) })).status,
     ).toBe(400);
+    if(type==='trial'){const recipient=visitor();await recipient.signIn(to,password);for(const on of [false,true]){expect((await recipient.call('PUT','/api/account/emails',[{kind:'shared_page',on}])).status).toBe(200);if(!on)expect((await admin.call('POST',root+'/shares',input)).status).toBe(422);}}
     const sent = await admin.call('POST', root + '/shares', input);
     expect(sent.status).toBe(202);
     const text = await readMail(inbox.url, to, 'Page shared with you', skip++);

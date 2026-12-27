@@ -1,3 +1,4 @@
+import {recordActivity} from '../platform/activity.js';
 import { ConflictException } from '@nestjs/common';
 import { planReviews } from '../reviews/labels.js';
 import { planJudge } from '../judge/plan-judge.js';
@@ -158,7 +159,7 @@ export async function lockPlan(
   await transaction.runEvent.create({
     data: { experimentId, type: 'started', at, byId: startedById },
   });
-  await transaction.experiment.update({
+  const started=await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
@@ -172,6 +173,7 @@ export async function lockPlan(
       ...(plan.execution.spendingCap && { spendingCap: plan.execution.spendingCap }),
     },
   });
+await recordActivity(transaction,{accountId:startedById,action:'experiment_started',projectId,targetKind:'experiment',targetId:experimentId,targetName:started.name});
   // Its design is known now. The orchestrator has it worked out, beside the run.
   await transaction.statisticalCalibration.create({
     data: {

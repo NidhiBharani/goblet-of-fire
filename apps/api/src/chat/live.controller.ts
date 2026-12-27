@@ -1,3 +1,5 @@
+import {recordActivity} from '../platform/activity.js';
+import {granting} from '../platform/roles.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Controller, Get, Post, Delete, Put, Body, Param, Inject } from '@nestjs/common';
 import { z } from 'zod';
@@ -218,11 +220,12 @@ export class LiveController {
       const row = await tx.liveConfig.create({
         data: { agentId, configVersionId, changedById: caller.id },
       });
+await recordActivity(tx,{accountId:caller.id,action:'config_made_live',projectId,targetKind:'config_version',targetId:configVersionId,targetName:config.name});
       const people = await tx.account.findMany({
         where: {
           deactivatedAt: null,
           emailConfirmedAt: { not: null },
-          roles: { some: { projectId, role: { in: ['engineer', 'decision_maker'] } } },
+          roles: { some: { projectId, role: { in: ['engineer', 'decision_maker',...await granting(tx,'config.live')] } } },
         },
         select: { email: true },
       });

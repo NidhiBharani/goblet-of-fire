@@ -1,3 +1,4 @@
+import {resultsAffected} from '../email/emails.js';
 import { versionLabel } from '../reviews/labels.js';
 import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
@@ -469,6 +470,7 @@ export async function saveTaskDraft(
       },
       include: { state: true },
     });
+if(latest)await resultsAffected(tx,{runs:{some:{trials:{some:{taskVersion:{taskId:t.id}}}}}},t.name+' has a new task version.');
     return show(t, v, caller, false);
   });
 }

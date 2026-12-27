@@ -1,3 +1,4 @@
+import {recordActivity} from '../platform/activity.js';
 import {
   BadRequestException,
   Body,
@@ -59,16 +60,16 @@ export class ProfileController {
 
   @Put('account-settings')
   @Needs('signup.configure')
-  async configure(@Body({ schema: policyFields.partial() }) input: Partial<AccountSettings>) {
+  async configure(@CurrentCaller() caller:Caller,@Body({ schema: policyFields.partial() }) input: Partial<AccountSettings>) {
     const parsed = accountSettingsSchema.safeParse({ ...(await this.policy.read()), ...input });
     if (!parsed.success) throw new BadRequestException(parsed.error.issues[0]?.message);
     const policy = toJson(parsed.data);
-    await this.db.accountSettings.upsert({
+    await this.db.$transaction(async tx=>{await tx.accountSettings.upsert({
       where: { id: 1 },
       create: { id: 1, policy },
       update: { policy },
     });
-    return parsed.data;
+    await recordActivity(tx,{accountId:caller.id,action:'setting_changed',targetKind:'settings',targetId:null,targetName:'Account settings'});});return parsed.data;
   }
 
   @Get('sign-up')

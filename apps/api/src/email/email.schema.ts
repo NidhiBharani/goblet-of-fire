@@ -118,3 +118,7 @@ export interface ShareStatus {
   state: 'waiting' | 'sent' | 'failed';
   tries: number;
 }
+
+export const emailChoice=z.object({kind:z.enum(Object.keys(emailKinds).filter((k):k is EmailKind=>Object.hasOwn(emailKinds,k))),required:z.boolean(),on:z.boolean()});
+export const emailChanges=z.array(emailChoice.partial({required:true}).strict());
+export type EmailChoice=z.infer<typeof emailChoice>;
