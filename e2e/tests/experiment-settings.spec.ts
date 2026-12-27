@@ -144,9 +144,9 @@ test('an engineer tunes one experiment, sees each source, and resets', async ({ 
   await expect(region(page, 'Overrides').getByRole('definition')).toHaveText([
     '8, was 5',
     '90%, was 95%',
-    '3 points, was None',
+    '3 points, was none',
     '10%, was 5%',
-    'Grader, was Agent',
+    'Grader, was agent',
   ]);
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');

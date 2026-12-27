@@ -100,7 +100,7 @@ const isDraft = computed(() => report.value?.number === null);
 const writing = computed(() => isDraft.value && mayEdit.value && !preview.value);
 
 const trialsNeeded = computed(() => Math.min(2, report.value?.n.trials ?? 2));
-/** What the API asks of a report before it is published. */
+/** What the API asks of a report before it is published, as it reads once met and while it is missing. */
 const conditions = computed(() => {
   const text = draft.value;
   const trials = text?.chosenTrialIds.length ?? 0;
@@ -108,13 +108,19 @@ const conditions = computed(() => {
     {
       met: experiment.value?.state === 'completed' && !!results.value,
       words: 'Experiment completed, with results',
+      missing: 'Results of the completed experiment',
     },
     {
       met: trials >= trialsNeeded.value,
       words: `${counted(trialsNeeded.value, 'trial')} selected`,
+      missing: `Trials to read, ${String(trials)} of ${String(trialsNeeded.value)} selected`,
     },
-    { met: !!text?.recommendation.trim(), words: 'Recommendation written' },
-    { met: !!text?.conclusion.trim(), words: 'Conclusion written' },
+    {
+      met: !!text?.recommendation.trim(),
+      words: 'Recommendation written',
+      missing: 'Recommendation',
+    },
+    { met: !!text?.conclusion.trim(), words: 'Conclusion written', missing: 'Conclusion' },
   ];
 });
 const publishable = computed(() => conditions.value.every(({ met }) => met));
@@ -289,9 +295,9 @@ const publish = () =>
       <div class="column">
         <AppCard v-if="writing" title="Publication">
           <ul class="stack conditions">
-            <li v-for="{ met, words } in conditions" :key="words">
+            <li v-for="{ met, words, missing } in conditions" :key="words">
               <StateLine :tone="met ? 'good' : 'neutral'" :state="met ? undefined : 'Missing'">{{
-                words
+                met ? words : missing
               }}</StateLine>
             </li>
           </ul>

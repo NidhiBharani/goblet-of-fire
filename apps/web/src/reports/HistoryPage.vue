@@ -75,7 +75,9 @@ function pageOf(e: TrailEntry) {
 }
 /** Whether a version is the first of its item, which has nothing to differ from. */
 const isFirst = (e: TrailEntry) =>
-  e.kind !== 'diagnosis' && e.differences.every(({ before }) => before === null);
+  e.kind !== 'diagnosis' &&
+  // An old harness build may have no number. Later versions can fill in only what was empty.
+  (e.number === null ? e.differences.every(({ before }) => before === null) : e.number === 1);
 </script>
 <template>
   <PageHead title="Change history"
@@ -167,9 +169,9 @@ const isFirst = (e: TrailEntry) =>
             <td>
               <details v-if="e.differences.length && isFirst(e)">
                 <summary>First version</summary>
-                <ChangeList :changes="e.differences" />
+                <ChangeList :changes="e.differences" :project-id first />
               </details>
-              <ChangeList v-else-if="e.differences.length" :changes="e.differences" />
+              <ChangeList v-else-if="e.differences.length" :changes="e.differences" :project-id />
               <p v-else>No recorded differences</p>
               <p class="muted reason">Reason: {{ e.reason ?? 'not recorded' }}</p>
             </td>
