@@ -1,7 +1,7 @@
 import { RecordedPages } from '../platform/demo.js';
 import { resultsAffected } from '../email/emails.js';
 import { admitSpend } from '../experiments/project-budget.js';
-import { versionLabel } from '../reviews/labels.js';
+import { inUseStates, versionLabel } from '../reviews/labels.js';
 import { memoryCheck } from './memory-check.js';
 import { differences, effect, taskValues } from '../trail/differences.js';
 import { taskRow, replies, replyCount, grants } from '../trail/sources.js';
@@ -86,9 +86,7 @@ function summary(
     graderTypes: [...new Set([...checkTypes, ...(c.criteria.length ? ['rubric'] : [])])],
     networkPolicy: c.networkPolicy,
     allowedDomains: v?.allowedDomains ?? [],
-    inUseVersionId:
-      t.versions.find((x) => ['accepted', 'not_reviewed'].includes(x.state?.state ?? ''))?.id ??
-      null,
+    inUseVersionId: t.versions.find((x) => inUseStates.includes(x.state?.state ?? ''))?.id ?? null,
     hasMyDraft,
   });
 }
@@ -436,15 +434,13 @@ export class TasksController {
         t.versions.find((v) => v.id === versionId)?.state?.state !== 'draft' ||
         t.reviewMode !== 'none' ||
         validation?.state !== 'passed' ||
-        t.versions.some(
-          (v) => v.number > number && ['accepted', 'not_reviewed'].includes(v.state?.state ?? ''),
-        )
+        t.versions.some((v) => v.number > number && inUseStates.includes(v.state?.state ?? ''))
       )
         throw new ConflictException('Finish validation and review before use.');
       await tx.taskVersionState.updateMany({
         where: {
           version: { taskId, number: { lt: number } },
-          state: { in: ['accepted', 'not_reviewed'] },
+          state: { in: inUseStates },
         },
         data: { state: 'replaced' },
       });

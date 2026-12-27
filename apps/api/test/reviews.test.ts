@@ -216,6 +216,18 @@ test('human review excludes the saver, requires answers, carries only unaffected
     undecided: ['scoring'],
   });
   expect((await admin.call('GET', next.version)).body).toMatchObject({ inUseVersionId: versionId });
+  const preview = async () => {
+    const response = await admin.call('GET', base + '/task-sets/' + platform.project + '/changes');
+    return z
+      .object({ taskVersionIds: z.array(z.guid()), incompleteReviewIds: z.array(z.guid()) })
+      .parse(response.body);
+  };
+  expect((await preview()).incompleteReviewIds).toContain(next.versionId);
+  await policy('block');
+  const blocked = await preview();
+  expect(blocked.taskVersionIds).toContain(versionId);
+  expect(blocked.taskVersionIds).not.toContain(next.versionId);
+  await policy('record');
   await reviewer.call('PUT', second + '/answers/scoring', keep);
   expect((await reviewer.call('POST', second + '/finish')).body).toMatchObject({
     outcome: 'accepted',
