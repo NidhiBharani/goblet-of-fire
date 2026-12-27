@@ -325,24 +325,21 @@ test('a start needs a cap, and without every price only a token cap will do', as
     });
   const start = async () => engineer.call('POST', address + '/start');
   expect(await save(null)).toMatchObject({ status: 200, body: { review: { ready: false } } });
-  expect(await start()).toMatchObject({
-    status: 409,
-    body: {
-      message: expect.stringContaining('Set a spending cap'),
-    },
-  });
+  const noCap = await start();
+  expect(noCap.status).toBe(409);
+  expect(noCap.body).toHaveProperty('message', expect.stringContaining('Set a spending cap'));
   expect(await save({ unit: 'usd', amount: 10 })).toMatchObject({ status: 200 });
-  expect(await start()).toMatchObject({
-    status: 409,
-    body: {
-      readiness: expect.arrayContaining([
-        {
-          state: 'missing',
-          text: 'Enter a price for deepseek-v4-pro and qwen4-max or accept a cap in tokens',
-        },
-      ]),
-    },
-  });
+  const noPrice = await start();
+  expect(noPrice.status).toBe(409);
+  expect(noPrice.body).toHaveProperty(
+    'readiness',
+    expect.arrayContaining([
+      {
+        state: 'missing',
+        text: 'Enter a price for deepseek-v4-pro and qwen4-max or accept a cap in tokens',
+      },
+    ]),
+  );
   for (const cap of [
     { unit: 'usd', amount: 0 },
     { unit: 'tokens', amount: 1.5 },
