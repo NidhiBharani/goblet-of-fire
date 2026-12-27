@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from '@lucide/vue';
 import { computed } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
+import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { trialResults } from '../trials/trial-results';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
@@ -56,6 +57,7 @@ const rows = computed(() => {
     );
     return {
       id: row.task,
+      review: task?.review,
       name: task?.name ?? row.task,
       main: row.main,
       configs,
@@ -168,6 +170,9 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
                   />
                   <span>{{ row.name }}</span>
                 </button>
+                <div v-if="row.review" class="muted note">
+                  <ReviewLabel :review="row.review" :project-id="projectId" />
+                </div>
                 <template v-for="side in row.configs" :key="side.configVersionId">
                   <p v-if="side.notScored" class="muted note">
                     {{ labels.name(side.configVersionId) }} ·

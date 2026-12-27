@@ -22,7 +22,6 @@ const reviewed = computed(() => {
     .map(([label, tasks]) => `${String(tasks)} ${tasks === 1 ? 'task' : 'tasks'} ${label}`)
     .join(', ');
 });
-const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.dismissed));
 </script>
 
 <template>
@@ -56,15 +55,6 @@ const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.di
       <div v-if="reviews.length > 0">
         <h3>Task review</h3>
         <p>{{ reviewed }}</p>
-        <dl v-if="dismissed.length > 0" class="values dismissed">
-          <template v-for="({ finding, reason }, index) in dismissed" :key="index">
-            <dt>Finding dismissed</dt>
-            <dd>
-              {{ finding }}
-              <p class="muted">{{ reason }}</p>
-            </dd>
-          </template>
-        </dl>
       </div>
     </div>
   </AppCard>
@@ -79,12 +69,6 @@ const dismissed = computed(() => props.reviews.flatMap(({ review }) => review.di
 
 .values {
   --label-width: 130px;
-}
-
-.dismissed {
-  --label-width: 120px;
-
-  margin-top: 6px;
 }
 
 h3 {
