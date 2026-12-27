@@ -162,6 +162,29 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/trials`),
   },
+  'GET /api/projects/:projectId/experiments/:experimentId/results': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results`),
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/results/tasks': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/tasks`),
+    refusedWith: 409,
+  },
+  'GET /api/projects/:projectId/experiments/:experimentId/results/exploratory': {
+    permission: 'experiment.view',
+    at: inProject(
+      ({ experimentId, configVersionId }) =>
+        `experiments/${experimentId}/results/exploratory?baselineId=${configVersionId}&configVersionId=${configVersionId}`,
+    ),
+    refusedWith: 409,
+  },
+  // A draft has none.
+  'GET /api/projects/:projectId/experiments/:experimentId/statistical-calibration': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/statistical-calibration`),
+    refusedWith: 409,
+  },
   'GET /api/projects/:projectId/sample-size': {
     permission: 'experiment.run',
     at: inProject(() => {

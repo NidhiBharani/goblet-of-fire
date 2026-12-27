@@ -1,7 +1,9 @@
+import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import type { Plan } from './plan.js';
 import { orderTrials } from './run-order.js';
+import { designOf, isWithinLimits } from './statistical-calibration.js';
 
 interface Lock {
   projectId: string;
@@ -16,7 +18,7 @@ interface Lock {
 
 /**
  * Writes what a plan names as rows: a run for each config version and every trial with its place in
- * the run order. With that the experiment is Running, and the orchestrator finds its trials there.
+ * the run order, and the design to calibrate. With that the experiment is Running, and the orchestrator finds its trials there.
  * The transaction must hold the experiment's row, and see it as a draft.
  */
 export async function lockPlan(
@@ -57,13 +59,22 @@ export async function lockPlan(
     return [{ projectId, runId, place, ...versions, index, terms, createdById: startedById }];
   });
   await transaction.trial.createMany({ data: trials });
+  const request = designOf(plan, seed);
   await transaction.experiment.update({
     where: { id: experimentId },
     data: {
       state: 'running',
       lockedAt: new Date(),
-      plannedComparisons: compared.length,
+      plannedComparisons: request.comparisons,
       seed,
+    },
+  });
+  // Its design is known now. The orchestrator has it worked out, beside the run.
+  await transaction.statisticalCalibration.create({
+    data: {
+      experimentId,
+      state: isWithinLimits(request) ? 'waiting' : 'too_large',
+      request: toJson(request),
     },
   });
 }

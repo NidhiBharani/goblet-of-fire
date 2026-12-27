@@ -5,10 +5,14 @@ import { callApi, reasonOf, Refusal } from './call-api';
 
 const TRIES = 3;
 
-/** Reads what a page shows from the API, and why it cannot when it fails. */
+/**
+ * Reads what a page shows from the API, and why it cannot when it fails. `again` says after how many
+ * milliseconds to read an answer that is not final again, or false for one that is.
+ */
 export function useAnswer<T extends z.ZodType>(
   path: () => string,
   answer: T,
+  again: (data: z.output<T> | undefined) => number | false = () => false,
 ): {
   data: Ref<z.output<T> | undefined>;
   failure: ComputedRef<string | undefined>;
@@ -20,6 +24,7 @@ export function useAnswer<T extends z.ZodType>(
   const { data, error, refetch } = useQuery({
     queryKey: computed(() => ['answer', path()]),
     queryFn: () => callApi('GET', path(), { answer }),
+    refetchInterval: ({ state }) => again(state.data),
     // Asking again does not change a no.
     retry: (tries, reason) => tries < TRIES && !isNo(reason),
   });
