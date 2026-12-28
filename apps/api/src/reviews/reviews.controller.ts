@@ -22,6 +22,7 @@ import type { TaskReview } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
+import { lockPeople } from '../accounts/people.js';
 import { lockTask, readContent } from '../tasks/versions.js';
 import { addLink, alignment, applyRequested, carry, scoring } from './checks.js';
 import {
@@ -105,6 +106,9 @@ export class ReviewsController {
         }));
       if (!found) throw new NotFoundException();
       const { taskId } = found;
+      // Like deactivation, take the people lock before the task lock. Otherwise
+      // a new assignment could commit after its reviewer has lost access.
+      await lockPeople(tx);
       await lockTask(tx, taskId);
       const v = await tx.taskVersion.findUniqueOrThrow({
         where: { id: versionId },
@@ -193,8 +197,10 @@ export class ReviewsController {
     p: Address,
     caller: Caller,
     edit: (r: TaskReview, record: ReviewRecord, tx: Db) => Promise<void> | void,
+    assigning = false,
   ) {
     return this.db.$transaction(async (tx) => {
+      if (assigning) await lockPeople(tx);
       const r = await findReview(tx, p, true);
       const record = recordSchema.parse(r.record);
       await edit(r, record, tx);
@@ -220,29 +226,34 @@ export class ReviewsController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: assign }) { reviewerId }: z.infer<typeof assign>,
   ) {
-    return this.change(p, caller, async (r, record, tx) => {
-      if (
-        !['open', 'declined', 'ai_running', 'ai_failed'].includes(r.state) ||
-        r.mode === 'ai_only' ||
-        r.reviewerId === reviewerId
-      )
-        throw new ConflictException();
-      const v = await tx.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
-      const old = r.reviewerId;
-      r.reviewerId = await choose(tx, p.projectId, v, r.authorId, reviewerId);
-      if (r.state === 'declined') r.state = 'open';
-      reset(record);
-      record.reassignedAt = new Date().toISOString();
-      if (record.originalEvidence) alignment(readContent(v), record, record.originalEvidence);
-      if (old) await notify(tx, this.settings.publicUrl, r, old, 'The review was reassigned.');
-      await notify(
-        tx,
-        this.settings.publicUrl,
-        r,
-        reviewerId,
-        'The review is now assigned to you.',
-      );
-    });
+    return this.change(
+      p,
+      caller,
+      async (r, record, tx) => {
+        if (
+          !['open', 'declined', 'ai_running', 'ai_failed'].includes(r.state) ||
+          r.mode === 'ai_only' ||
+          r.reviewerId === reviewerId
+        )
+          throw new ConflictException();
+        const v = await tx.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
+        const old = r.reviewerId;
+        r.reviewerId = await choose(tx, p.projectId, v, r.authorId, reviewerId);
+        if (r.state === 'declined') r.state = 'open';
+        reset(record);
+        record.reassignedAt = new Date().toISOString();
+        if (record.originalEvidence) alignment(readContent(v), record, record.originalEvidence);
+        if (old) await notify(tx, this.settings.publicUrl, r, old, 'The review was reassigned.');
+        await notify(
+          tx,
+          this.settings.publicUrl,
+          r,
+          reviewerId,
+          'The review is now assigned to you.',
+        );
+      },
+      true,
+    );
   }
   @Post('reviews/:reviewId/decline')
   @Needs('task.review', target)

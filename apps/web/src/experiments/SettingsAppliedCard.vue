@@ -71,7 +71,7 @@ const config = computed(() =>
           </option>
         </select>
       </FormField>
-      <DataTable :min-width="420">
+      <DataTable class="settings">
         <thead>
           <tr>
             <th scope="col">Setting</th>
@@ -121,8 +121,21 @@ const config = computed(() =>
 </template>
 
 <style scoped>
-/* A reading is one short phrase, so it stays on its line. */
-.reading {
-  white-space: nowrap;
+/* A reading is one short phrase, so it stays on its line where there is room. */
+@media (min-width: 861px) {
+  .reading {
+    white-space: nowrap;
+  }
+}
+
+/* Four columns fit a phone when they stand closer. */
+@media (max-width: 860px) {
+  .settings :is(th, td) + :is(th, td) {
+    padding-left: 8px;
+  }
+
+  .settings :is(th, td) {
+    padding-right: 0;
+  }
 }
 </style>

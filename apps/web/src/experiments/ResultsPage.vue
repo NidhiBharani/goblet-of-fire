@@ -220,7 +220,6 @@ const scored = computed(() => {
   <LoadingState v-else-if="!results || !experiment" />
   <template v-if="experiment && labels">
     <ExperimentHead :project-id="projectId" :experiment="experiment">
-      <span v-if="scored" class="muted">{{ scored }}</span>
       <template v-if="experiment.state === 'completed' && workedOut" #actions>
         <div class="page-actions">
           <TrialsLink v-if="experiment.demo" :filters="{ 'counts-as': 'failed' }"
@@ -237,7 +236,7 @@ const scored = computed(() => {
       </template>
     </ExperimentHead>
     <AppNote v-if="results?.state === 'trials not ended'" locked>
-      Results are shown once every trial has ended.
+      Results are shown once every trial has ended.<template v-if="scored"> {{ scored }}.</template>
       <template #actions>
         <RouterLink
           class="link"
@@ -351,6 +350,7 @@ const scored = computed(() => {
         :overrides="experiment.review.overrides"
         :reviews="workedOut.reviews"
         :score="score"
+        :scored="scored"
       />
       <GroupResults
         :project-id="projectId"

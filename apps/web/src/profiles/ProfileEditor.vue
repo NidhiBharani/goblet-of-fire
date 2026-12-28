@@ -59,12 +59,12 @@ const {
   failure: noDetail,
   retry,
 } = useAnswer(() => root + '/profiles/' + props.source.id, profileDetailSchema);
+const maySeeAdapters = computed(() => holds(session.value, 'adapter.view'));
 const {
   data: adapters,
   failure: noAdapters,
-  refused: mayNotSeeAdapters,
   retry: retryAdapters,
-} = useAnswer(() => '/adapters', adapterListSchema);
+} = useAnswer(() => (maySeeAdapters.value ? '/adapters' : undefined), adapterListSchema);
 const { data: available, readAgain } = useAnswer(() => root + '/skills', skillListSchema);
 const installed = computed(
   () =>
@@ -634,7 +634,7 @@ function save() {
           </button>
         </div>
       </AppCard>
-      <AppCard v-if="!mayNotSeeAdapters" title="Harness support">
+      <AppCard v-if="maySeeAdapters" title="Harness support">
         <ErrorNote v-if="noAdapters" :retry="retryAdapters">{{ noAdapters }}</ErrorNote>
         <LoadingState v-else-if="!support && !noDetail" />
         <DataTable v-else-if="support?.length"

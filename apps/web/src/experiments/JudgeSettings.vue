@@ -66,10 +66,10 @@ const passMark = computed({
   <FormRow label="Rubric pass mark (%)"
     ><template #hint
       ><p class="muted">
-        Empty keeps each task’s own.
-        <span v-if="!changedMark">{{
-          projectDefaults ? 'Project' : 'Platform default'
-        }}</span><template v-if="changedMark"
+        <template v-if="!changedMark"
+          >{{ projectDefaults ? 'Project' : 'Platform default' }}. Empty keeps each task’s
+          own</template
+        ><template v-else
           >This experiment. Default: {{ defaultMark }}
           <button
             v-if="mayBeReset"

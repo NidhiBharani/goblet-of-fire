@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { fail, type Tx } from './config.js';
 
+export function invalidKey(): never {
+  return fail(401, 'invalid_key', 'Supply an active key for this agent.');
+}
 export function digest(key: string) {
   return createHash('sha256').update(key).digest('hex');
 }
@@ -10,16 +13,14 @@ export async function limits(tx: Tx, agentId: string) {
   const where = { reply: { agentId, createdAt: { gte: today } } };
   const configured = await tx.apiLimits.findUnique({ where: { agentId } });
   const sum = await tx.chatModelCall.aggregate({ where, _sum: { costUsd: true } });
-  const unknown = await tx.chatModelCall.findMany({
-    where: { ...where, costUsd: null },
-    distinct: ['replyId'],
-    select: { replyId: true },
+  const unknownReplies = await tx.chatReply.count({
+    where: { ...where.reply, calls: { some: { costUsd: null } } },
   });
   return {
     callsPerMinute: configured?.callsPerMinute ?? 20,
     dailySpendUsd: configured?.dailySpendUsd.toNumber() ?? 2,
     spentTodayUsd: sum._sum.costUsd?.toNumber() ?? 0,
-    unknownReplies: unknown.length,
+    unknownReplies,
   };
 }
 export function reached({ spentTodayUsd, dailySpendUsd }: Awaited<ReturnType<typeof limits>>) {
@@ -34,18 +35,19 @@ export async function admit(tx: Tx, agentId: string, count: number) {
       'daily_spend_reached',
       'This agent reached its daily spend limit. Try again after midnight UTC.',
     );
-  const recent = await tx.chatReply.findMany({
+  // The oldest of the newest replies that occupy the required places is
+  // the one that must expire. This also handles a newly lowered limit.
+  const places = Math.min(count, callsPerMinute);
+  const first = await tx.chatReply.findFirst({
     where: { agentId, createdAt: { gt: new Date(Date.now() - 60000) } },
-    orderBy: { createdAt: 'asc' },
+    orderBy: { createdAt: 'desc' },
+    skip: callsPerMinute - places,
     select: { createdAt: true },
   });
-  // A replay longer than the limit would never fit, so it needs a whole free minute instead.
-  const places = Math.min(count, callsPerMinute);
-  if (recent.length + places > callsPerMinute) {
-    const first = recent[recent.length + places - callsPerMinute - 1];
+  if (first) {
     const retryAfter = Math.max(
       1,
-      Math.ceil(((first?.createdAt.getTime() ?? Date.now()) + 60000 - Date.now()) / 1000),
+      Math.ceil((first.createdAt.getTime() + 60000 - Date.now()) / 1000),
     );
     fail(429, 'calls_per_minute_reached', 'This agent reached its calls per minute limit.', {
       retryAfter,
