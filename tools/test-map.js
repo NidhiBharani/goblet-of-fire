@@ -102,13 +102,13 @@ const rows = [
   ],
   ['api-size', 'experiments', 'sample-size'],
   ['api', 'results', 'trial-progress trials'],
-  ['api', 'configs platform', 'building'],
+  ['api', 'configs', 'building'],
   ['api', 'models', 'adapters models proxy-link'],
   ['api', 'tasks', 'task-imports test-tasks'],
   ['api', 'reviews', 'reviewed'],
   ['api', 'reports', 'trail'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
-  ['api', 'platform', 'demo health sample-project seeded-project start-up status upgrade'],
+  ['api', 'platform', 'projects demo health sample-project seeded-project start-up status upgrade'],
   ['trials-1', 'experiments', 'experiment-run'],
   ['trials-2', 'results reports', 'experiment-results'],
   ['trials-3', 'results', 'orchestrator'],
@@ -158,8 +158,10 @@ export function inventory(files) {
   for (const role of roles) add('e2e/tests/' + role + '-journey.spec.ts', 'journeys', role);
   add('e2e/clean-clone/first-start.spec.ts', 'browser-clean', 'platform');
   for (const file of files) {
-    if (/^python\/(harnesses\/[^/]+|adapter_kit)\/tests\/test_.*\.py$/.test(file))
-      add(file, 'harness', 'models');
+    if (/^python\/adapter_kit\/tests\/test_.*\.py$/.test(file))
+      add(file, isAdapterKit(file) ? 'harness' : 'harness-kit', 'models');
+    const specific = /^python\/harnesses\/([^/]+)\/tests\/test_.*\.py$/.exec(file);
+    if (specific) add(file, 'harness-' + specific[1], 'models');
     if (/^(python\/harnesses\/[^/]+\/tests|apps\/api\/test)\/trial-api.test.ts$/.test(file))
       add(file, 'trials-5', 'models');
     if (/^apps\/(gateway|canned-model)\/test\/.*\.test.ts$/.test(file)) add(file, 'node', 'models');
@@ -206,4 +208,19 @@ export function selectChanges(paths, tests, explain = () => {}) {
   }
 
   return { tags: [...tags], checks };
+}
+
+// The kit parametrizes these cases over every release of the chosen harness.
+// The install check adds its own real folder and runs separately.
+export function isAdapterKit(file) {
+  return file === 'python/adapter_kit/tests/test_adapters.py';
+}
+export function isPythonPart(part) {
+  return part === 'python' || part.startsWith('harness-');
+}
+export function harnessParts(files) {
+  return files
+    .filter((file) => /^python\/harnesses\/[^/]+\/manifest\.json$/.test(file))
+    .map((file) => 'harness-' + file.split('/')[2])
+    .sort();
 }

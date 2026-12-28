@@ -7,7 +7,7 @@ import { Database } from '../database/database.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
-import type { ChatModelCall } from '../generated/prisma/client.js';
+import { chatCalls, totalCost } from '../experiments/priced-calls.js';
 import { agent, ChatConfigs, fail, missing, setupSchema, visible, type Tx } from './config.js';
 import { admit, invalidKey } from './limits.js';
 
@@ -21,19 +21,16 @@ export const startSchema = z
   .refine((x) => !(x.setup && x.configVersionId));
 export const messageSchema = z.strictObject({ text: typedText.pipe(z.string().min(1)) });
 export const files = z.array(z.object({ path: z.string(), content: z.string().nullable() }));
-export function usage({ seconds, calls }: { seconds: number | null; calls: ChatModelCall[] }) {
-  const tokens = calls.reduce<number | null>(
-    (total, c) =>
-      total === null || c.inputTokens === null || c.outputTokens === null
-        ? null
-        : total + c.inputTokens + c.outputTokens,
-    0,
-  );
-  const cost = calls.reduce<number | null>(
-    (total, c) => (total === null || c.costUsd === null ? null : total + c.costUsd.toNumber()),
-    0,
-  );
-  return { seconds, tokens, cost: calls.length ? cost : null };
+export async function usage(db: Tx, { id, seconds }: { id: string; seconds: number | null }) {
+  const rows = await db.$queryRaw`
+    SELECT CASE WHEN COUNT(i)=COUNT(*) AND COUNT(o)=COUNT(*)
+                THEN COALESCE(SUM(i)+SUM(o),0)::float8 END AS tokens,
+           CASE WHEN COUNT(*)>0 THEN ${totalCost} END AS cost
+    FROM (${chatCalls}) calls WHERE "replyId"=${id}::uuid`;
+  const totals = z
+    .tuple([z.object({ tokens: z.number().nullable(), cost: z.number().nullable() })])
+    .parse(rows)[0];
+  return { seconds, ...totals };
 }
 const sessions = {
   orderBy: { number: 'asc' },
@@ -196,7 +193,6 @@ export class Chats {
         where: { id: replyId },
         include: {
           session: { include: { chat: true } },
-          calls: true,
           events: { orderBy: { position: 'asc' } },
         },
       });
