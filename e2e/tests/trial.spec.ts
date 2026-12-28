@@ -15,7 +15,8 @@ async function startTrial(page: Page, taskName: string): Promise<void> {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: taskName, exact: true }).click();
-  await page.getByLabel('Config', { exact: true }).selectOption('Script tools v1');
+  await page.getByLabel('Model config version', { exact: true }).selectOption('House model v1');
+  await page.getByLabel('Harness config version', { exact: true }).selectOption('Script tools v1');
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
 }
@@ -53,7 +54,8 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await waitForEnd(page, 'Passed');
 
   const versions = page.getByRole('region', { name: 'Versions' });
-  await expect(versions).toContainText('No profile');
+  await expect(versions.getByRole('link', { name: 'Script tools v1' })).toBeVisible();
+  await expect(versions.getByRole('link', { name: 'House model v1' })).toBeVisible();
   await expect(versions).toContainText(scriptAdapter.label + ' ' + scriptAdapter.version);
   await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off\. .*\. \d/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
