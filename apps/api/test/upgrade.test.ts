@@ -602,6 +602,14 @@ test('an unassigned private draft stays archived and restores at the end of Proj
   );
 });
 
+test('an enabled deployment protects the frozen profile from archive', async () => {
+  const result = await admin.call(
+    'POST',
+    project + '/items/profile/00000000-0000-7000-8000-000000000090/archive',
+  );
+  expect(result.status).toBe(409);
+});
+
 test('deployment history pins the old profile per publication and never assigns an ambiguous mapping', async () => {
   const rows = await deployments();
   for (const d of rows.filter((d) => d.slug === 'file-analyst')) {
