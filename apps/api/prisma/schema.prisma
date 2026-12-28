@@ -563,6 +563,7 @@ model StatisticalCalibration {
 
 /// Why an experiment is paused.
 enum PauseReason {
+  config_unavailable
   project_budget
   by_hand
   spending_cap

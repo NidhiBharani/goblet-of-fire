@@ -3,6 +3,7 @@ import type { PauseReason, Prisma } from '../generated/prisma/client.js';
 
 interface Pause {
   reason: PauseReason;
+  detail?: string;
   /** Who pauses it. Left out when the platform does. */
   byId?: string;
 }
@@ -11,7 +12,7 @@ interface Pause {
 export async function pauseExperiment(
   transaction: Prisma.TransactionClient,
   experimentId: string,
-  { reason, byId }: Pause,
+  { reason, byId, detail }: Pause,
 ): Promise<void> {
   const { count } = await transaction.experiment.updateMany({
     where: { id: experimentId, state: 'running' },
@@ -39,6 +40,7 @@ export async function pauseExperiment(
       experimentId,
       type: 'paused',
       pauseReason: reason,
+      reason: detail ?? null,
       byId: byId ?? null,
       at: new Date(),
     },

@@ -85,8 +85,18 @@ export async function previewRepeat(
   for (const [setting, limit] of held)
     execution[setting] = Math.min(execution[setting], limits[limit]);
   const plan = { ...original, execution };
-  if (plan.matrix)
+  const warnings = new Set<string>();
+  if (plan.matrix) {
     blockers.push(...(await repeatMatrix(database, source.projectId, plan.matrix, tokenLimit)));
+    const changed = new Set<string>();
+    for (const { selected, resolved } of plan.matrix.cells) {
+      if (!selected || !resolved?.modelWarning) continue;
+      warnings.add(resolved.modelWarning);
+      changed.add(resolved.model);
+    }
+    for (const check of checks)
+      if (check.part === 'Model entry' && changed.has(check.name)) check.matched = false;
+  }
   checks.push(
     {
       part: 'Settings',
@@ -121,6 +131,7 @@ export async function previewRepeat(
     plan,
     estimate,
     changes,
+    warnings: [...warnings],
     blockers,
     tokenLimit,
   };

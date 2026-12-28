@@ -249,6 +249,7 @@ export const experimentSchema = experimentSummarySchema.extend({
       /** The name of the person who paused it, or null when the platform did. */
       by: z.string().nullable(),
       reason: pauseReasonSchema,
+      detail: z.string().optional(),
     })
     .nullable(),
   /** The experiment whose plan it started from, or null. */
@@ -329,6 +330,7 @@ export const repeatPreviewSchema = z.object({
     }),
   ),
   changes: z.array(z.string()),
+  warnings: z.array(z.string()).default([]),
   blockers: z.array(z.string()),
   tokenLimit: z.number().nullable(),
 });

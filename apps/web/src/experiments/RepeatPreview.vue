@@ -5,6 +5,7 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
+import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
@@ -75,6 +76,7 @@ async function repeat() {
     <p class="muted">
       The locked plan runs again with a new seed. Confirming starts a new experiment.
     </p>
+    <AppNote v-for="warning in preview.warnings" :key="warning" tone="warn">{{ warning }}</AppNote>
     <div class="rows">
       <details v-for="{ part, items, missing } in parts" :key="part" :open="missing > 0">
         <summary>

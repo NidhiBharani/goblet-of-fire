@@ -162,6 +162,7 @@ export const resolvedConfigSchema = configPairSchema.extend({
   modelSettings: modelSettingsSchema,
   harnessSettings: harnessSettingsSchema,
   contentHash: z.string(),
+  modelWarning: z.string().optional(),
   warnings: z.string().array(),
   versions: z.object({ adapterEntryId: id, modelEntryVersionId: id, pairEntryId: id.nullable() }),
   image: z.string(),

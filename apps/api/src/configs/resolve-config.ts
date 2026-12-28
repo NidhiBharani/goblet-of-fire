@@ -68,6 +68,7 @@ export async function resolveConfig(
       modelSettings,
       harnessSettings,
     }),
+    ...(model.warning && { modelWarning: model.warning }),
     warnings: [model.warning, harness.warning].filter((v): v is string => v !== null),
     versions: checked.versions,
   };
@@ -138,6 +139,12 @@ export async function resolveSnapshot(
   return resolved;
 }
 
+export function unavailableRun(reason: string) {
+  return (
+    reason + ' Restore the pinned version to resume or choose another version in a new experiment.'
+  );
+}
+
 /** Recheck mutable availability at admission. A locked trial keeps its original limits,
  * adapter settings and model entry version even if new versions have appeared since lock. */
 export async function unavailableForTrial(
@@ -154,7 +161,7 @@ export async function unavailableForTrial(
         modelConfigVersionId,
         harnessConfigVersionId,
       );
-      if (modelState !== 'approved') return model.name + ' is ' + modelState + '.';
+      if (modelState !== 'approved') return model.model + ' is ' + modelState + '.';
       await checkResources(tx, projectId, harnessSettingsSchema.parse(config.harnessSettings));
     } else {
       const model = await lockedModel(tx, config.modelEntryId);

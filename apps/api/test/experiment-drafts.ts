@@ -5,7 +5,8 @@ import type { Visitor } from './platform.js';
 
 /** What to compare, on what and how often, each thing by its name. */
 export interface NamedPlan {
-  baseline?: string;
+  /** Null for a draft awaiting its matrix. */
+  baseline?: string | null;
   compared?: string[];
   comparisons?: [string, string][];
   main: string[];
@@ -44,13 +45,13 @@ async function planOf(
   const read = async (kind: string) =>
     (await visitor.call('GET', `/api/projects/${projectId}/${kind}`)).body;
   const [allConfigs, allTasks] = [
-    configs.parse(await read('configs')),
+    baseline === null ? [] : configs.parse(await read('configs')),
     tasks.parse(await read(set ? 'task-versions?taskSetVersionId=' + set : 'tasks')),
   ];
   const config = (name: string) => named(allConfigs, name).versionId;
   const used = [...main, ...other].map((name) => named(allTasks, name));
   return {
-    baselineId: config(baseline),
+    baselineId: baseline === null ? null : config(baseline),
     compared: compared.map((name) => ({ configVersionId: config(name), label: name })),
     comparisons: comparisons?.map(([reference, other]) => ({
       referenceId: config(reference),
