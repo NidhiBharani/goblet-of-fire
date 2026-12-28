@@ -116,7 +116,7 @@ export async function workbook(tasks: Input[]) {
               : null,
           c.pattern,
           c.pointer,
-          values(c.paths),
+          c.paths ? JSON.stringify(c.paths) : null,
           c.command,
           values(c.test_files),
         ]);
