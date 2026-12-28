@@ -5,8 +5,6 @@ import { type PresetOffer } from '@goblet/api/presets';
 import { computed, ref } from 'vue';
 import { matrixPreset } from './matrix-presets';
 import { useMatrixLibrary, submitMatrix } from './matrix';
-import { useAction } from '../api/use-action';
-import ErrorNote from '../ui/ErrorNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import OptionCards from '../ui/OptionCards.vue';
@@ -18,10 +16,10 @@ const props = defineProps<{
   experimentId: string;
   review: PlanReview;
   builds: { id: string }[];
+  attempt: (action: () => Promise<void>) => Promise<void>;
   refresh: (offer: PresetOffer) => Promise<void>;
 }>();
 const { library } = useMatrixLibrary(props.projectId);
-const { busy, run, failure } = useAction();
 const plan = defineModel<Plan>('plan', { required: true });
 
 /** The preset pressed last, if it missed something then. */
@@ -45,7 +43,7 @@ function press(preset: Preset) {
     refuse(request);
     return;
   }
-  return run(async () => {
+  return props.attempt(async () => {
     const { matrix } = await submitMatrix(props.projectId, props.experimentId, request);
     const cells = matrix.cells.filter(
       (c) =>
@@ -100,7 +98,7 @@ const statements = computed(() =>
   <AppCard title="Preset comparison">
     <OptionCards
       label="Presets"
-      :disabled="busy || !library"
+      :disabled="!library"
       :options="
         review.presets.map((offer) => ({
           value: offer.preset,
@@ -115,7 +113,6 @@ const statements = computed(() =>
       A preset saves the matching combinations in place of the current ones. Save the draft to keep
       the task choices.
     </p>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <!-- Always there, so that what a preset does is read out when it appears. -->
     <div class="outcome" aria-live="polite">
       <AppNote v-if="notFilledIn" tone="warn">
