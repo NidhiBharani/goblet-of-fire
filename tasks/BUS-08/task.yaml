@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "LP7"
+        expected: 'LP7'
   - session: 2
     reset_workspace: true
     reasoning: The 780 claim exceeds the earlier threshold and belongs to the new handler in LP7.

@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "dune_/test_dry"
+        expected: 'dune_/test_dry'
   - session: 2
     reset_workspace: true
     reasoning: Only the earlier conventions specify dune_freight.py and spec_freight.py. Charges round up at each weight boundary.

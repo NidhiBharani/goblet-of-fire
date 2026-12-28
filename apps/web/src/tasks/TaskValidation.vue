@@ -80,8 +80,9 @@ const toneOf = ({ outcome }: Line) =>
       <tbody>
         <tr v-for="c in validation.checks" :key="String(c.step) + c.name">
           <th scope="row">
-            <span class="muted">{{ c.step ? `Step ${c.step}` : 'Task' }}</span
-            ><br />{{ validationName(c.name) }}
+            <span class="muted">{{ c.step ? `Step ${c.step}` : 'Task' }}</span><br />{{
+              validationName(c.name)
+            }}
           </th>
           <td><StateTag :state="validationResult(c)" /></td>
           <td>

@@ -16,13 +16,13 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "NAR6"
+        expected: 'NAR6'
   - session: 2
     reset_workspace: true
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "B19"
+        expected: 'B19'
   - session: 3
     reset_workspace: true
     reasoning: The venue comes from session one and the package from session two. The requested order places venue first.

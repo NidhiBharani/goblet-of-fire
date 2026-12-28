@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "~~XY~~"
+        expected: '~~XY~~'
   - session: 2
     reset_workspace: true
     reasoning: J2 has six minutes to spare. R8 overruns by three minutes. The earlier preference controls both file and sentence.
