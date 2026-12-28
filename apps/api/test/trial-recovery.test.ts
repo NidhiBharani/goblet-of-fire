@@ -264,6 +264,95 @@ describe('with a time limit of 12 seconds and time to stop', () => {
     await platform.waitUntilClean();
   });
 
+  /** Stop the worker with the first reply persisted and the runner waiting for a decision. */
+  async function interruptedAtBoundary() {
+    const instruction = (prompt: string, expected: string) => ({
+      prompt,
+      answer: { finalAnswer: expected },
+      checks: [{ name: 'Reply', type: 'final_answer_equals' as const, expected }],
+    });
+    const task = await platform.addTask({
+      steps: [
+        {
+          ...instruction('[canned-model: chat-turns]', 'First reply.'),
+          files: [{ path: 'note.txt', content: 'before reset' }],
+          stopOnFailure: true,
+        },
+        {
+          ...instruction('Continue.', 'Second reply.'),
+          resetWorkspace: true,
+          files: [{ path: 'note.txt', content: 'after reset' }],
+        },
+      ],
+    });
+    await platform.compose('pause', 'grading');
+    try {
+      const id = await platform.startTrial(task);
+      await platform.waitForTrial(
+        id,
+        (trial) => trial.attempts[0]?.output?.finalAnswer === 'First reply.',
+      );
+      const [container] = await platform.trialContainers();
+      if (!container) throw new Error('Missing trial container.');
+      await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+      onTestFinished(async () => {
+        await platform.compose('start', 'orchestrator');
+      });
+      return { id, container };
+    } finally {
+      await platform.compose('unpause', 'grading');
+    }
+  }
+
+  test('a workspace reset interrupted before the next TaskStep starts preserves the saved reply and files', async () => {
+    const { id, container } = await interruptedAtBoundary();
+    // Reproduce the state between consuming the decision and printing task_step_started.
+    await docker([
+      'exec',
+      container,
+      'bash',
+      '-c',
+      'rm /home/agent/trial-output.json && printf "after reset" > /workspace/note.txt',
+    ]);
+    await docker(['kill', container]);
+    await platform.compose('start', 'orchestrator');
+
+    const trial = await platform.waitForEnd(id);
+    expect(trial.attempts[0]).toMatchObject({
+      ending: 'not_scored_container_fault',
+      output: {
+        finalAnswer: 'First reply.',
+        changedFiles: [{ path: 'note.txt', content: 'before reset' }],
+      },
+    });
+    expect(trial.result).toBe('passed');
+  });
+
+  test('a TaskStep admitted before the worker stops gets its time after the decision is delivered', async () => {
+    const { id, container } = await interruptedAtBoundary();
+    const attempt = container.replace(platform.name + '-trial-', '');
+    // Leave the real gateway one instruction ahead of the runner, as after the
+    // first control request succeeded but the worker died before copying the decision.
+    const admitted = await platform.runIn(
+      'api',
+      `
+      fetch(process.env.GATEWAY_CONTROL_URL + '/attempts/${attempt}/task-steps', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({position: 2, step_budget: null, token_budget: null}),
+      }).then(({ status }) => console.log(status))`,
+    );
+    expect(admitted).toBe('204');
+    await setTimeout(13000);
+    await platform.compose('start', 'orchestrator');
+
+    const trial = await platform.waitForEnd(id);
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'passed'));
+    expect(lastAttempt(trial).output?.finalAnswer).toBe('Second reply.');
+    expect(typesIn(lastAttempt(trial)).filter((type) => type === 'model_call')).toHaveLength(2);
+    await platform.waitUntilClean();
+  });
+
   test('a trial that ends while the orchestrator is away loses nothing', async () => {
     const id = await platform.startTrial('Rate limit');
     await platform.waitForTrial(id, ({ attempts }) => (attempts[0]?.trace.length ?? 0) > 0);
