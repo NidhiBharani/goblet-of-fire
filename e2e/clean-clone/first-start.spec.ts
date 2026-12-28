@@ -1,3 +1,5 @@
+import { openMatrix } from '../choose-matrix.js';
+import { region, waitForVerdict } from '../results-page.js';
 import { cleanupProbe } from '../cleanup-probe.js';
 import { setPassword } from '../sign-in.js';
 import { appendFileSync } from 'node:fs';
@@ -35,6 +37,8 @@ async function signIn(page: Page, email: string): Promise<void> {
 async function runSeededTrial(page: Page, result: string): Promise<void> {
   await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: 'Total a messy sales file' }).click();
+  await page.getByLabel('Model config version', { exact: true }).selectOption('House model v1');
+  await page.getByLabel('Harness config version', { exact: true }).selectOption('House harness v1');
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(heading(page, /^Trial \d+$/)).toBeVisible();
   await expect(page.locator('.page-head').getByRole('status')).toHaveText(result, {
@@ -120,13 +124,79 @@ async function enableCannedModel() {
   compose('up', '--wait', '--wait-timeout', '180');
 }
 
-test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
-  await enableCannedModel();
+test.describe('Canned model', () => {
+  test.beforeAll(enableCannedModel);
 
-  await signIn(page, admin);
+  test('with the canned model switched on in .env, the seeded trial passes', async ({ page }) => {
+    await signIn(page, admin);
+    await expect(proxyLink(page)).toContainText('Canned model');
+    await runSeededTrial(page, 'Passed');
+  });
 
-  await expect(proxyLink(page)).toContainText('Canned model');
-  await runSeededTrial(page, 'Passed');
+  test('a fresh project compares three budgets and takes the scored settings into Playground', async ({
+    page,
+  }) => {
+    await signIn(page, admin);
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    await page
+      .getByRole('navigation', { name: 'Main' })
+      .getByRole('link', { name: 'Experiments' })
+      .click();
+    await button('New experiment').click();
+    await page.getByLabel('Name', { exact: true }).fill('Sales file budgets');
+    await button('Create draft').click();
+    const tasks = region(page, 'Tasks');
+    await tasks.getByLabel('Main Total a messy sales file', { exact: true }).check();
+    await tasks.getByLabel('Trials per main task').fill('1');
+    await page.getByLabel('Expected outcome').fill('Ten steps are enough for this file.');
+    await page.getByLabel('Spending cap in tokens').fill('1000000');
+    await button('Save draft').click();
+    await expect(page.getByRole('status')).toHaveText('Saved');
+
+    const choices = await openMatrix(page, ['House model v1'], ['House harness v1']);
+    await choices.getByText('Settings to vary').click();
+    await choices.getByLabel('Step budget').fill('10, 20, 30');
+    await button('Preview matrix').click();
+    await choices.getByLabel('Compare by step budget').check();
+    await expect(choices).toContainText('3 distinct runs · 3 trials · 3 planned comparisons');
+    await button('Apply matrix').click();
+    await expect(choices).toBeHidden();
+    await button('Lock plan and run').click();
+    await expect(
+      page.getByRole('main').getByText('Completed', { exact: true }).first(),
+    ).toBeVisible({ timeout: 120_000 });
+    await page
+      .getByRole('navigation', { name: 'Experiment' })
+      .getByRole('link', { name: 'Results' })
+      .click();
+    await waitForVerdict(page, 30_000);
+
+    const matrix = region(page, 'Task matrix');
+    await expect(matrix).toContainText('3 distinct runs · 3 trials');
+    await matrix.getByRole('button', { name: /Trials and settings for .*Step budget 10/ }).click();
+    const cell = page.getByRole('dialog', { name: 'Trials and settings' });
+    await expect(cell).toContainText('Passed');
+    await button('Save evaluated settings').click();
+    await cell.getByLabel('Save model config').check();
+    await cell.getByLabel('Model config name').fill('Sales model');
+    await cell.getByLabel('Save harness config').check();
+    await cell.getByLabel('Harness config name').fill('Ten steps');
+    await cell.getByLabel('Reason').fill('Passed the sample file task');
+    await button('Save to library').click();
+    await cell.getByRole('link', { name: 'Open in Playground' }).click();
+    await expect(page.getByLabel('Model config version').locator('option:checked')).toHaveText(
+      'Sales model · v1',
+    );
+    await expect(page.getByLabel('Harness config version').locator('option:checked')).toHaveText(
+      'Ten steps · v1',
+    );
+    await page.locator('summary').filter({ hasText: 'Harness settings' }).click();
+    await expect(page.getByLabel('Step budget', { exact: true })).toHaveValue('10');
+    await page.getByRole('link', { name: 'Deploy to API' }).click();
+    const release = page.getByRole('dialog', { name: 'New deployment' });
+    await expect(release.getByText('Model and harness settings')).toBeVisible();
+    await expect(release).not.toContainText('Not evaluated');
+  });
 });
 
 test('the trials left nothing behind', async ({ request }) => {
