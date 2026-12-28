@@ -4,6 +4,7 @@ import { globSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { compose } from '../compose.js';
+import { text } from '../response-fields.js';
 import { signIn } from '../sign-in.js';
 import { resultOf, rowsOf, waitForEnd } from '../trial-page.js';
 
@@ -15,6 +16,10 @@ async function startTrial(page: Page, taskName: string): Promise<void> {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: taskName, exact: true }).click();
+  await runSelectedTask(page);
+}
+
+async function runSelectedTask(page: Page) {
   await page.getByLabel('Model config version', { exact: true }).selectOption('House model v1');
   await page.getByLabel('Harness config version', { exact: true }).selectOption('Script tools v1');
   await page.getByRole('button', { name: 'Start trial' }).click();
@@ -406,4 +411,96 @@ test('the attempt list and run log explain a container refusal without daemon te
   expect(attemptReason('The container ended with code 143.')).toBe(
     'The container ended with code 143.',
   );
+});
+
+test('task step evidence survives a reset and explains a stopped trial above its pass mark', async ({
+  page,
+}) => {
+  await signIn(page, 'admin');
+  const tasks = page
+    .getByRole('navigation', { name: 'Main' })
+    .getByRole('link', { name: 'Task Sets' });
+  const base = (await tasks.getAttribute('href'))?.replace(/\/tasks$/, '') ?? '';
+  const api = '/api' + base;
+  const created = await page.request.post(api + '/tasks', {
+    data: {
+      key: 'STEP-EVIDENCE',
+      name: 'Inspect the total',
+      taskSetId: base.slice('/projects/'.length),
+      tags: { focus: 'Totals', measures: 'control' },
+      reviewMode: 'none',
+    },
+  });
+  expect(created.ok()).toBe(true);
+  const task = api + '/tasks/' + text(await created.json(), 'taskId');
+  const assessment = (name: string, expected: string) => ({
+    answer: { finalAnswer: expected },
+    checks: [{ name, type: 'final_answer_equals', expected }],
+  });
+  const data = {
+    startingFiles: [{ path: 'total.txt', content: '42' }],
+    steps: [
+      {
+        prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+        ...assessment('First total', '41'),
+        weight: 2,
+      },
+      {
+        prompt: 'Compute the total.',
+        ...assessment('Revised total', '42'),
+        resetWorkspace: true,
+        stopOnFailure: true,
+        required: true,
+      },
+      { prompt: 'Explain the result.', ...assessment('Explanation', 'One short.') },
+    ],
+    ...assessment('Final total', '41'),
+    overallPassMark: 50,
+  };
+  expect((await page.request.put(task + '/draft', { data })).ok()).toBe(true);
+  const saved = await page.request.post(task + '/versions', {
+    data: { basedOnVersionId: null, note: 'Check the totals' },
+  });
+  expect(saved.ok()).toBe(true);
+  const versionId = text(await saved.json(), 'versionId');
+  const version = api + '/task-versions/' + versionId;
+  expect((await page.request.post(version + '/validation')).ok()).toBe(true);
+  await expect
+    .poll(
+      async () => text(await (await page.request.get(version + '/validation')).json(), 'state'),
+      { timeout: 30000 },
+    )
+    .toBe('passed');
+  expect((await page.request.post(version + '/ready')).ok()).toBe(true);
+  await page.goto(base + '/tasks/' + versionId);
+  await runSelectedTask(page);
+  await waitForEnd(page, 'Failed: wrong result');
+
+  const card = (name: string) => page.getByRole('region', { name, exact: true });
+  const overall = card('Grader results');
+  await expect(overall).toContainText('Score 60 of 100. Pass mark 50.');
+  await expect(overall).toContainText('Stopped after step 2 failed.');
+  await expect(overall.getByRole('row').filter({ hasText: 'Step 1' })).toContainText(
+    /Step 1\s*2\s*2/,
+  );
+  const first = card('Task step 1');
+  await expect(first).toContainText('First total');
+  await expect(first).toContainText('Score 100 of 100');
+  await first.locator('summary').filter({ hasText: 'total.txt' }).click();
+  await expect(first.locator('pre')).toHaveText(['42', '41']);
+  const second = card('Task step 2');
+  await expect(second).toContainText('Workspace reset');
+  await expect(second).toContainText('No changes');
+  await expect(second).toContainText('Revised total');
+  await expect(second).toContainText('Score 0 of 100');
+  await expect(second).toContainText('Required');
+  await expect(second).toContainText('Stop on failure');
+  await second.locator('summary').filter({ hasText: 'Reference solution' }).click();
+  await expect(second.locator('details')).toContainText('42');
+  await expect(card('Task step 3')).toContainText('Skipped');
+  await expect(card('Task step 3')).toContainText('Explain the result.');
+  await expect(card('Task assessment')).toContainText('Final total');
+  await expect(card('Changed files')).toContainText('No changes');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
