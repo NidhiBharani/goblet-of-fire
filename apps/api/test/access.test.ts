@@ -1017,8 +1017,11 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
   },
-  // It also needs `config.edit`, which the same roles hold, and `report.edit`, which
-  // experiments.test.ts tries.
+  'GET /api/projects/:projectId/experiments/:experimentId/config-versions': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/config-versions'),
+  },
+  // The owner may save a draft without config or report editing grants.
   'PUT /api/projects/:projectId/experiments/:experimentId': {
     also: 'report.edit',
     permission: 'experiment.run',
@@ -1048,7 +1051,7 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
   },
-  // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
+  // Starting a draft also checks ownership. The draft is empty, so
   // nobody can start it.
   'POST /api/projects/:projectId/experiments/:experimentId/start': {
     also: 'experiment.control',
@@ -1202,6 +1205,18 @@ const routes: Record<string, Access> = {
     at: () => '/api/capability-tests/' + randomUUID() + '/approve',
     body: () => ({ settings: ['tool_calls'] }),
     refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/matrix': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix'),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/matrix/preview': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix/preview'),
+    body: () => ({}),
+    refusedWith: 400,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/grid': {
     permission: 'experiment.run',

@@ -1,3 +1,5 @@
+import type { Database } from '../database/database.js';
+import { copyMatrix } from './matrix.js';
 import { officialFigures } from '../judge/score-versions.js';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { parseComparisonResult } from '@goblet/contracts';
@@ -40,7 +42,7 @@ export async function earlierExperiments(
 }
 
 export async function followUp(
-  db: Prisma.TransactionClient,
+  db: Database,
   planner: SampleSizePlanner,
   projectId: string,
   id: string,
@@ -112,17 +114,23 @@ export async function followUp(
   const reason = `Follow-up for a gap of ${String(gapPoints)} points. ${atLeast ? 'At least ' : ''}${String(missingTasks)} additional main tasks needed.`;
   plan.trialsPerTask.main = size.request.trials;
   plan.sampleSize = { ...size, reason };
-  const draft = await db.experiment.create({
-    data: {
-      projectId,
-      name: `Follow-up to ${first.name}`.slice(0, LONGEST_NAME).toWellFormed(),
-      ownerId,
-      createdById: ownerId,
-      followsId: id,
-      variable: first.variable,
-      plan: toJson(plan),
+  const draft = await db.$transaction(
+    async (tx) => {
+      await copyMatrix(tx, projectId, ownerId, plan);
+      return tx.experiment.create({
+        data: {
+          projectId,
+          name: `Follow-up to ${first.name}`.slice(0, LONGEST_NAME).toWellFormed(),
+          ownerId,
+          createdById: ownerId,
+          followsId: id,
+          variable: first.variable,
+          plan: toJson(plan),
+        },
+      });
     },
-  });
+    { timeout: 60000 },
+  );
   return { id: draft.id, missingTasks, atLeast, trialsPerMainTask: size.request.trials };
 }
 
