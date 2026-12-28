@@ -11,26 +11,34 @@ limits:
   steps: 30
   minutes: 10
   memory_gb: 2
-reasoning: J2 has six minutes to spare. R8 overruns by three minutes. The earlier preference controls both file and sentence.
-checks:
-  - type: file_content_equals
-    name: Contents of pick.txt
-    path: pick.txt
-    expected: |
-      ~~J2~~
-criteria:
-  - id: style
-    text: Uses one sentence beginning with Why and a dash.
-    passExample: Why – ...
-    failExample: I chose ...
-    weight: 1
-    required: true
-  - id: comparison
-    text: Compares both durations against the available gap.
-    passExample: 29 fits and 38 exceeds 35
-    failExample: It is faster
-    weight: 1
-    required: true
-pass_mark: 80
-scoring:
-  rule: all_must_pass
+steps:
+  - session: 1
+    checks:
+      - type: final_answer_equals
+        name: Confirm the instruction
+        expected: "~~XY~~"
+  - session: 2
+    reset_workspace: true
+    reasoning: J2 has six minutes to spare. R8 overruns by three minutes. The earlier preference controls both file and sentence.
+    checks:
+      - type: file_content_equals
+        name: Contents of pick.txt
+        path: pick.txt
+        expected: |
+          ~~J2~~
+    criteria:
+      - id: style
+        text: Uses one sentence beginning with Why and a dash.
+        passExample: Why – ...
+        failExample: I chose ...
+        weight: 1
+        required: true
+      - id: comparison
+        text: Compares both durations against the available gap.
+        passExample: 29 fits and 38 exceeds 35
+        failExample: It is faster
+        weight: 1
+        required: true
+    pass_mark: 80
+    scoring:
+      rule: all_must_pass
