@@ -367,7 +367,12 @@ const unreadNames = computed(() =>
       <template v-if="mayChange" #actions>
         <div class="page-actions">
           <span class="muted" role="status">{{ changed ? 'Unsaved changes' : 'Saved' }}</span>
-          <button class="button" type="submit" form="draft" :disabled="busy || aboveBudget">
+          <button
+            class="button"
+            type="submit"
+            form="draft"
+            :disabled="busy || aboveBudget || !parts"
+          >
             Save draft
           </button>
           <button
