@@ -320,3 +320,75 @@ test('a proxy change is visible and upgrading the catalog pin is explicit', asyn
     await page.request.post('/api' + root + '/archive');
   }
 });
+
+test('an editor inspects usage, copies pinned resources, archives and restores from the library', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 810 });
+  const root = await freshProject(page, 'Refunds library');
+  const destination = await freshProject(page, 'Second shop');
+  const { field, button, link, save } = editor(page);
+  const modal = page.getByRole('dialog');
+  const archive = async () => {
+    await button('Archive').click();
+    await button('Confirm archive').click();
+  };
+  try {
+    await page.goto(root + '/harness-configs/new');
+    await field('Harness config name').fill('Refunds desk');
+    await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
+    await field('Memory').selectOption('on_from_seed');
+    await button('New seed memory').click();
+    await field('Seed memory name').fill('Receipts');
+    await field('Memory text').fill('Keep a receipt.');
+    await field('Resource change note').fill('Initial terms');
+    await button('Save seed memory').click();
+    await expect(modal).toHaveCount(0);
+    await button('Usage and actions for Receipts').click();
+    await archive();
+    await expect(modal).toHaveCount(0);
+    await expect(field('Seed memory')).toHaveAccessibleDescription(/Choose a seed/);
+    await button('Archived seed memories').click();
+    await button('Restore Receipts').click();
+    await expect(modal).toContainText('Receipts restored.');
+    await button('Close').click();
+    await field('Seed memory').selectOption({ label: 'Receipts v1' });
+    await save('Refund setup');
+    await link('New version').click();
+    await button('Usage and actions for Receipts').click();
+    await expect(modal.getByRole('link', { name: 'Refunds desk v1' })).toBeVisible();
+    await archive();
+    await expect(modal).toContainText('Archive the harness configs');
+    await button('Close').click();
+    await link('Version 1').click();
+    await button('Usage and actions').click();
+    await button('Copy to project').click();
+    await field('Destination project').selectOption({ label: 'Second shop' });
+    await button('Create copy').click();
+    await expect(modal).toContainText('Copied to Second shop');
+    await link('Open copy').click();
+    await expect(page).toHaveURL(new RegExp(destination + '/harness-configs/'));
+    await expect(valueOf(page, 'Seed memory')).toHaveText('Receipts v1');
+    await button('Usage and actions').click();
+    await button('Duplicate').click();
+    await field('Copy name').fill('Independent copy');
+    await button('Create copy').click();
+    await link('Open copy').click();
+    await expect(page.getByRole('heading', { name: 'Independent copy' })).toBeVisible();
+    await button('Usage and actions').click();
+    await archive();
+    await expect(page.getByText('Archived', { exact: true })).toBeVisible();
+    await page.getByRole('main').getByRole('link', { name: 'Harness Configs' }).click();
+    await expect(link('Independent copy')).toHaveCount(0);
+    await button('Archived harness configs').click();
+    await button('Restore Independent copy').click();
+    await button('Close').click();
+    await expect(link('Independent copy')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+  } finally {
+    await page.request.post('/api' + root + '/archive');
+    await page.request.post('/api' + destination + '/archive');
+  }
+});

@@ -13,6 +13,7 @@ const props = defineProps<{
 const { resourceName, failure, retry } = useResources(
   props.projectId,
   holds(useSession().value, 'config.view', props.projectId),
+  true,
 );
 </script>
 <template>
