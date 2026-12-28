@@ -29,6 +29,7 @@ const otherProject = {
 const anyId: unknown = expect.any(String);
 
 const keys = {
+  LOW_RATE_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   ARCHIVED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   ACTIVE_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
   REVOKED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
@@ -314,7 +315,7 @@ test('a migrated Chat deployment keeps its shared daily cap even on replay', asy
   expect(await admin.call('GET', project + '/chats/' + conversation)).toEqual(original);
 });
 
-test('a saved chat keeps its replies and both channels have one shared allowance with no duplicated charges', async () => {
+test('a replay admitted yesterday counts towards today’s shared spend when its model call runs today', async () => {
   const rows = (await deployments()).filter((d) => d.slug === 'file-analyst');
   const chat = rows.find((d) => d.channel === 'chat');
   if (!chat) throw new Error('Missing Chat deployment');
@@ -324,15 +325,19 @@ test('a saved chat keeps its replies and both channels have one shared allowance
     configVersionId: '00000000-0000-7000-8000-000000000093',
     sessions: [{ replies: [{ text: 'Currency?', reply: 'USD' }] }],
   });
-  const limits = { callsPerMinute: 11, dailySpendUsd: 0.75 };
+  const limits = { dailySpendUsd: 0.75 };
   for (const d of rows)
-    expect(d).toMatchObject({ legacyAgentId: chat.legacyAgentId, sharedAllowance: limits });
+    expect(d).toMatchObject({
+      legacyAgentId: chat.legacyAgentId,
+      callsPerMinute: 11,
+      sharedAllowance: limits,
+    });
   const dashboard = dashboardSchema.parse((await admin.call('GET', project + '/dashboard')).body);
   expect(dashboard.liveUsage).toMatchObject({
-    value: 2,
+    value: 3,
     chats: 1,
-    deployments: 2,
-    callsByDay: [0, 0, 0, 0, 0, 0, 2],
+    deployments: 3,
+    callsByDay: [0, 0, 0, 0, 0, 1, 2],
   });
   for (const row of rows) {
     const usage = dashboard.deployments.find((d) => d.id === row.id);
@@ -347,7 +352,7 @@ test('a saved chat keeps its replies and both channels have one shared allowance
   const budget = await admin.call('GET', project + '/budget');
   const { byPurpose } = projectBudgetSchema.parse(budget.body);
   expect(byPurpose).toContainEqual({ purpose: 'chat', spentUsd: 0.25, unknownPriceCalls: 0 });
-  expect(byPurpose).toContainEqual({ purpose: 'api_call', spentUsd: 0.5, unknownPriceCalls: 0 });
+  expect(byPurpose).toContainEqual({ purpose: 'api_call', spentUsd: 0.5, unknownPriceCalls: 1 });
 });
 
 test.each([
@@ -602,6 +607,14 @@ test('an unassigned private draft stays archived and restores at the end of Proj
   );
 });
 
+test('an enabled deployment protects the frozen profile from archive', async () => {
+  const result = await admin.call(
+    'POST',
+    project + '/items/profile/00000000-0000-7000-8000-000000000090/archive',
+  );
+  expect(result.status).toBe(409);
+});
+
 test('deployment history pins the old profile per publication and never assigns an ambiguous mapping', async () => {
   const rows = await deployments();
   for (const d of rows.filter((d) => d.slug === 'file-analyst')) {
@@ -631,6 +644,52 @@ test('deployment history pins the old profile per publication and never assigns 
 const oldPlan = project + '/experiments/00000000-0000-7000-8000-00000000013';
 const mappedConfig = '00000000-0000-7000-8000-000000000093';
 const firstProfile = '00000000-0000-7000-8000-000000000091';
+
+test('Chat shows the recorded choice on reopening and the frozen choice before starting', async () => {
+  const rows = await deployments();
+  const list = z
+    .array(z.object({ id: z.guid(), deploymentId: z.guid().nullable(), config: z.unknown() }))
+    .parse((await admin.call('GET', project + '/chats')).body);
+  const options = z
+    .object({ deployments: z.array(z.looseObject({ id: z.guid() })) })
+    .parse((await admin.call('GET', project + '/chat-options')).body);
+  for (const slug of ['before-profiles', 'recorded', 'explicit-null']) {
+    const deployment = rows.find((d) => d.slug === slug && d.channel === 'chat');
+    const previous = list.find((c) => c.deploymentId === deployment?.id);
+    if (!deployment || !previous) throw new Error('Missing saved conversation for ' + slug);
+    const profileVersionId = slug === 'explicit-null' ? null : firstProfile;
+    expect(previous.config).toMatchObject({ profileVersionId });
+    expect((await admin.call('GET', project + '/chats/' + previous.id)).body).toMatchObject({
+      config: { profileVersionId },
+    });
+    expect(options.deployments.find((d) => d.id === deployment.id)).toMatchObject({
+      profileVersionId,
+      unresolved: false,
+    });
+  }
+});
+
+test('a migrated API deployment at its rate limit still leaves Chat its own slot', async () => {
+  const rows = (await deployments()).filter((d) => d.slug === 'recorded');
+  const chat = rows.find((d) => d.channel === 'chat');
+  const api = rows.find((d) => d.channel === 'api');
+  if (!chat || !api) throw new Error('Missing migrated deployments');
+  const dashboard = dashboardSchema.parse((await admin.call('GET', project + '/dashboard')).body);
+  expect(dashboard.deployments.find((d) => d.id === api.id)).toMatchObject({
+    callsPerMinute: 1,
+    callsLastMinute: 1,
+  });
+  expect(dashboard.deployments.find((d) => d.id === chat.id)).toMatchObject({
+    unknownReplies: 0,
+    sharedAllowance: { spentTodayUsd: 0, unknownReplies: 1 },
+  });
+  const chats = project + '/chats';
+  const started = await admin.call('POST', chats, { deploymentId: chat.id });
+  const { id } = z.object({ id: z.guid() }).parse(started.body);
+  expect((await admin.call('POST', chats + '/' + id + '/messages', { text: 'Help' })).status).toBe(
+    202,
+  );
+});
 
 test('an unmapped publication needs one recorded profile choice, including an explicit No profile', async () => {
   const rows = (await deployments()).filter((d) => d.channel === 'chat');

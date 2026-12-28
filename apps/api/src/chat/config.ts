@@ -141,7 +141,28 @@ export class ChatConfigs {
   }
 }
 export function visible(value: unknown) {
-  const { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId } =
-    snapshot.parse(value);
-  return { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId };
+  const {
+    name,
+    version,
+    harness,
+    model,
+    memory,
+    slug,
+    settings,
+    harnessBuildId,
+    modelEntryId,
+    profileVersionId,
+  } = snapshot.parse(value);
+  return {
+    name,
+    version,
+    harness,
+    model,
+    memory,
+    slug,
+    settings,
+    harnessBuildId,
+    modelEntryId,
+    profileVersionId,
+  };
 }
