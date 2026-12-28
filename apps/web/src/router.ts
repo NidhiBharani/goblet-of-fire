@@ -147,12 +147,6 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'status.view' } },
     },
     {
-      path: '/projects/:projectId/profiles',
-      component: page(() => import('./profiles/ProfilesPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.view' } },
-    },
-    {
       path: '/projects/:projectId/playground',
       component: page(() => import('./chat/PlaygroundPage.vue')),
       props: true,
@@ -189,12 +183,6 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'api.manage' } },
     },
     {
-      path: '/projects/:projectId/agents/:agentId/api',
-      component: page(() => import('./chat/ApiPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'api.manage' } },
-    },
-    {
       path: '/projects/:projectId/:kind(model-configs|harness-configs)',
       component: page(() => import('./configs/ConfigLibrary.vue')),
       props: true,
@@ -215,37 +203,6 @@ export const router = createRouter({
     {
       path: '/projects/:projectId/:kind(model-configs|harness-configs)/:configId/:versionId?',
       component: page(() => import('./configs/ConfigVersionPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.view' } },
-    },
-    {
-      path: '/projects/:projectId/configs',
-      component: page(() => import('./configs/ConfigsPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.view' } },
-    },
-    {
-      path: '/projects/:projectId/configs/new',
-      component: page(() => import('./configs/EditPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.edit' } },
-    },
-    {
-      path: '/projects/:projectId/configs/:versionId/edit',
-      component: page(() => import('./configs/EditPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.edit' } },
-    },
-    {
-      path: '/projects/:projectId/configs/:versionId/versions',
-      component: page(() => import('./configs/VersionsPage.vue')),
-      props: true,
-      meta: { opensTo: { permission: 'config.view' } },
-    },
-    {
-      path: '/projects/:projectId/configs/:versionId',
-      name: 'config',
-      component: page(() => import('./configs/ConfigPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'config.view' } },
     },

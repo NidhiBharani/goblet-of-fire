@@ -49,12 +49,12 @@ Use Node 26 with the pinned pnpm, run `pnpm install --frozen-lockfile` and `uv s
 |---|---|
 | experiments | Plan, presets, settings, limits, run |
 | results | Verdicts, failures, trials, validity |
-| configs | Configs, agents and behaviour profiles |
+| configs | Model configs, harness configs, skills and seed memory |
 | models | Model entries, harnesses, adapters and proxy link |
 | tasks | Tasks and grading |
 | reviews | Task reviews and judge |
 | reports | Reports and change history |
-| chat | Chat and config API |
+| chat | Chat, Playground and API deployments |
 | accounts | Accounts and people |
 | platform | Setup, projects, navigation and demo |
 

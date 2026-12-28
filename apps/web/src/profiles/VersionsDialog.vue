@@ -11,7 +11,7 @@ import ModalDialog from '../ui/ModalDialog.vue';
 import PartDifferences from './PartDifferences.vue';
 import type { Part } from './version-drafts';
 
-/** Every version of a profile, a skill or a seed memory: to read, to compare and to go back to. */
+/** Every version of a skill or seed memory: to read, to compare and to go back to. */
 const props = defineProps<{
   title: string;
   /** Newest first. */

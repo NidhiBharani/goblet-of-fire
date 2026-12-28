@@ -2,10 +2,10 @@
 import { settingNames, type ConfigVersionAnswer } from '@goblet/api/config';
 import type { PlannedComparison } from '@goblet/api/plan-review';
 import { computed } from 'vue';
-import { shown } from '../configs/coverage';
-import { skillModes, useMatrixResources } from './matrix';
+import { memoryModes, skillModes } from '../configs/library';
+import { useMatrixResources } from './matrix';
 import AppCard from '../ui/AppCard.vue';
-import { configVersionName, harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild, inWords } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import ConfigGrid from './ConfigGrid.vue';
 
@@ -30,6 +30,15 @@ const fields = [
   'skills',
   'tools',
 ] as const;
+function shown(field: (typeof fields)[number], settings: ConfigVersionAnswer['settings']) {
+  if (field === 'skills') return skillModes[settings.skills];
+  if (field === 'memoryMode') return memoryModes[settings.memoryMode];
+  const value = settings[field];
+  if (value === null) return field === 'tools' ? 'Harness defaults without web' : 'Model default';
+  if (Array.isArray(value)) return value.map(inWords).join(', ') || 'None';
+  if (typeof value === 'number') return value.toLocaleString('en', { maximumFractionDigits: 10 });
+  return value === 'xhigh' ? 'Extra high' : inWords(value);
+}
 const { skills, seeds } = useMatrixResources(props.projectId, () =>
   props.configs.some(
     ({ version }) =>
@@ -104,11 +113,7 @@ const differs = (
           :key="id"
           :class="{ changed: differs(comparison, field) }"
         >
-          {{
-            field === 'skills'
-              ? skillModes[version.settings.skills]
-              : shown(field, version.settings[field], [])
-          }}
+          {{ shown(field, version.settings) }}
         </td>
       </tr>
       <tr v-for="field in extra" :key="field.key">
