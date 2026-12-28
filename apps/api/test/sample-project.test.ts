@@ -1,3 +1,4 @@
+import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { containsRow } from './contains-row.js';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
@@ -269,12 +270,36 @@ test('fresh setup and new projects can author only the two independent configs',
         ).body,
       );
       const draft = id.parse((await post('/experiments', { name })).body);
-      const matrix = await post('/experiments/' + draft.id + '/matrix', {
+      const experiment = '/experiments/' + draft.id;
+      const matrix = await post(experiment + '/matrix', {
         modelConfigVersionIds: [model.versionId],
         harnessConfigVersionIds: [harness.versionId],
         settings: { stepBudget: [5, 10] },
       });
       expect(matrix).toMatchObject({ status: 201, body: { runs: 2 } });
+      const snapshots = configVersionListSchema.parse(
+        (await admin.call('GET', root + experiment + '/config-versions')).body,
+      );
+      const [snapshot] = snapshots;
+      if (!snapshot) throw new Error('Missing private snapshot');
+      expect(snapshots).toHaveLength(2);
+      expect(
+        await post('/configs/' + snapshot.configId + '/versions', {
+          configVersionId: snapshot.versionId,
+          harnessBuildId: snapshot.harnessBuildId,
+          modelEntryId: snapshot.modelEntryId,
+          settings: { ...snapshot.settings, stepBudget: 999 },
+          reason,
+        }),
+      ).toMatchObject({ status: 404 });
+      for (const kind of ['config', 'profile']) {
+        expect(await post('/drafts', { kind, fromVersionId: snapshot.versionId })).toMatchObject({
+          status: 400,
+        });
+      }
+      expect((await admin.call('GET', root + experiment + '/config-versions')).body).toEqual(
+        snapshots,
+      );
       await retired();
     }
   } finally {

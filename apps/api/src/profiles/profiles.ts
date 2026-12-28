@@ -67,7 +67,6 @@ export async function saveProfile(
   savedById: string | null,
   input: NewProfile | ProfileChange,
   id?: string,
-  origin?: import('./versions.js').DraftOrigin,
 ) {
   if (id) {
     inProject(projectId, id);
@@ -100,7 +99,7 @@ export async function saveProfile(
     data: {
       profileId: item.id,
       ...content,
-      ...versionFields(content, reason, savedById, item.versions[0], origin),
+      ...versionFields(content, reason, savedById, item.versions[0]),
     },
   });
   return {
