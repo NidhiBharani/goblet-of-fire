@@ -13,7 +13,7 @@ test.setTimeout(120_000);
 /** Signs in as an Engineer and starts a trial of a task, which leaves its page open. */
 async function startTrial(page: Page, taskName: string): Promise<void> {
   await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: taskName, exact: true }).click();
   await page.getByLabel('Config', { exact: true }).selectOption('Script tools v1');
   await page.getByRole('button', { name: 'Start trial' }).click();
@@ -35,7 +35,7 @@ test('a task that needs more than the platform allows says so and starts nothing
   page,
 }) => {
   await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: 'Address probe, internet' }).click();
 
   await page.getByRole('button', { name: 'Start trial' }).click();

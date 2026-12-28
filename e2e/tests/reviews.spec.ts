@@ -21,7 +21,7 @@ async function setup(admin: Page) {
   await signIn(admin, 'admin');
   const tasks = admin
     .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Tasks', exact: true });
+    .getByRole('link', { name: 'Task Sets', exact: true });
   await expect(tasks).toBeVisible();
   const base = (await tasks.getAttribute('href'))?.replace(/\/tasks$/, '') ?? '';
   const api = '/api' + base;
@@ -386,7 +386,7 @@ test('an Author retries a failed AI review', async ({ page }) => {
   const failed = await send(await create('REVIEW-RETRY', 'ai_only'), 'review-retry');
   await page.goto(failed.url);
   await expect(page.getByText(/did not answer in the form a review needs/)).toBeVisible();
-  await page.getByRole('link', { name: 'Tasks', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Task Sets', exact: true }).first().click();
   await expect(page.getByRole('row', { name: /REVIEW-RETRY/ })).toContainText('AI review failed');
   await page.goBack();
   await button(page, 'Retry AI review').click();
@@ -513,7 +513,7 @@ test('two changes to the same words stay apart, and an engineer sees how each ch
     await signIn(engineer, 'engineer');
     const tasks = engineer
       .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Tasks', exact: true });
+      .getByRole('link', { name: 'Task Sets', exact: true });
     await expect(tasks).toBeVisible();
     await engineer.goto(url);
     await expect(engineer.getByText(/Answers are hidden from your role/)).toBeVisible();
