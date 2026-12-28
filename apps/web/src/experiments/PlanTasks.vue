@@ -25,7 +25,7 @@ const planned = computed(
   () => new Map(plan.value.tasks.map(({ taskVersionId, main }) => [taskVersionId, main])),
 );
 const covered = computed(() =>
-  props.tasks.filter(({ agent }) => plan.value.agentIds.includes(agent.id)),
+  props.tasks.filter(({ agent }) => !agent || plan.value.agentIds.includes(agent.id)),
 );
 const tagsOf = ({ tags }: TaskVersionSummary) => [tags.focus, measureNames[tags.measures]];
 const tags = computed(() => [...new Set(covered.value.flatMap(tagsOf))].sort());
@@ -75,7 +75,7 @@ function cover(agentId: string, checked: boolean): void {
   const others = plan.value.agentIds.filter((id) => id !== agentId);
   plan.value.agentIds = checked ? [...others, agentId] : others;
   useAll(
-    props.tasks.filter(({ agent }) => agent.id === agentId),
+    props.tasks.filter(({ agent }) => agent?.id === agentId),
     checked,
   );
 }
@@ -249,7 +249,7 @@ const size = computed(() => {
           </td>
           <th scope="row">{{ task.name }}</th>
           <td class="number">{{ task.number }}</td>
-          <td>{{ task.agent.name }}</td>
+          <td>{{ task.agent?.name ?? 'None' }}</td>
           <td>
             {{ task.tags.focus }}
             <p class="muted">{{ measureNames[task.tags.measures] }}</p>

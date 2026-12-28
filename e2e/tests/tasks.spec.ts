@@ -1,4 +1,4 @@
-import { text, named } from '../response-fields.js';
+import { text } from '../response-fields.js';
 import { startExperiment } from '../start-experiment.js';
 import { resolve } from 'node:path';
 import { expect, test, type Page, type Locator } from '@playwright/test';
@@ -19,25 +19,24 @@ function limitsAnswer(answer: unknown): { addresses: unknown[] } {
   return { ...limits, addresses: limits.addresses };
 }
 
-test('the task list shows agents and tags and narrows to one agent, and a task shows its own', async ({
+test('the task list filters by set and tags and keeps the selection in the address', async ({
   page,
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('link', { name: 'Tasks' }).click();
-  const filter = page.getByRole('group', { name: 'Agent' });
-  const button = (name: RegExp) => filter.getByRole('button', { name });
+  const focus = page.getByLabel('Filter by focus');
+  const measures = page.getByLabel('Filter by measure');
   // Low-signal tasks have a table of their own on this page.
   const list = page
     .getByRole('table')
     .filter({ has: page.getByRole('columnheader', { name: 'Graders' }) });
   const tasks = list.getByRole('rowheader');
 
-  // The tasks made for tests have an agent of their own.
-  await expect(button(/^All/)).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Filter by task set').selectOption({ label: 'Project tasks' });
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
   const seeded = list.getByRole('row').filter({ hasText: 'Order total' });
   await expect(seeded.getByRole('cell')).toHaveText([
-    /File analyst\s*File analysis/,
+    /Project tasks\s*File analysis/,
     'Control',
     'Final answer matches',
     'No review',
@@ -45,13 +44,15 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
   ]);
 
   await expect(page.getByRole('button', { name: /Publish version/ })).toHaveCount(0);
-  await button(/^File analyst/).press('Space');
+  await measures.selectOption('control');
+  await focus.selectOption('File analysis');
 
   await expect(tasks).toHaveText([/Order total/]);
   await expect(page.getByText(/^1 of \d+ tasks$/)).toBeVisible();
   // The address holds the choice, so a link and the way back keep it.
   await page.reload();
-  await expect(button(/^File analyst/)).toHaveAttribute('aria-pressed', 'true');
+  await expect(focus).toHaveValue('File analysis');
+  await expect(measures).toHaveValue('control');
   await expect(tasks).toHaveText([/Order total/]);
 
   await page.route('**/task-versions/*/validation', async (route) => {
@@ -77,25 +78,23 @@ test('the task list shows agents and tags and narrows to one agent, and a task s
   );
   await expect(page.getByText(/Answers are hidden/)).toBeVisible();
   await expect(page.locator('.expected').first()).toBeVisible();
-  await expect(valueOf(page, 'Agent')).toHaveText('File analyst');
+  await expect(valueOf(page, 'Task set')).toHaveText('Project tasks');
   await expect(valueOf(page, 'Focus')).toHaveText('File analysis');
   await expect(valueOf(page, 'Measures')).toHaveText('Control');
   await page.goBack();
   await expect(tasks).toHaveText([/Order total/]);
 
-  await button(/^All/).click();
+  await focus.selectOption('');
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
 });
 
 async function savedTask(page: Page, base: string, publish: boolean) {
   const api = '/api' + base;
-  const agents: unknown = await (await page.request.get(api + '/agents')).json();
-  const agentId = text(named(agents, 'File analyst'), 'id');
   const created = await page.request.post(api + '/tasks', {
     data: {
       key: 'TOTAL-1',
       name: 'Calculate total',
-      agentId,
+      taskSetId: base.slice('/projects/'.length),
       tags: { focus: 'Totals', measures: 'control' },
       reviewMode: 'none',
     },
@@ -253,10 +252,15 @@ async function addConfigs(admin: Page, base: string) {
 authorTest(
   'An Author writes, validates and publishes a weighted task',
   async ({ page, base, button, field }) => {
+    await button('New task set').click();
+    await field('Set name').fill('Arithmetic');
+    await button('Create set').click();
     await button('New task').click();
+    await expect(field('Task set')).toHaveValue(/.+/);
+    await expect(field('Agent')).toHaveCount(0);
     await field('Task key').fill('TOTAL-1');
     await field('Name').fill('Calculate total');
-    await field('Agent').selectOption({ label: 'File analyst' });
+    await field('Task set').selectOption({ label: 'Arithmetic' });
     await field('Focus').fill('Totals');
     await field('Measures').selectOption('control');
     await button('Create draft').click();
@@ -312,7 +316,11 @@ authorTest(
     await expect(page.getByText('Version 1. Check arithmetic')).toBeVisible();
     await expect(page.getByText('Not reviewed', { exact: true }).first()).toBeVisible();
     await page.goto(base + '/tasks');
-    await button('Publish version 1').click();
+    await field('Filter by task set').selectOption({ label: 'Arithmetic' });
+    await button('Publish version 1 of Arithmetic').click();
+    await expect(page.getByRole('dialog').getByRole('listitem')).toHaveText([
+      'Calculate total, version 1',
+    ]);
     await expect(page.getByRole('dialog')).toContainText(/Added\s*Calculate total, version 1/);
     await field('Publication reason').fill('First release');
     await button('Publish').click();

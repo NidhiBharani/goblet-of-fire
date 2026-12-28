@@ -67,7 +67,7 @@ export type SettingsReview = z.infer<typeof settingsReviewSchema>;
 /** A task that a plan can use: at the version the plan names, or else at its newest. */
 export interface PlannableTask {
   versionId: string;
-  agent: { id: string };
+  agent: { id: string } | null;
   tags: { measures: Measure };
 }
 
@@ -182,7 +182,7 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
     reset: (plan, { tasks }) =>
       withTasks(
         plan,
-        tasks.filter(({ agent }) => plan.agentIds.includes(agent.id)),
+        tasks.filter(({ agent }) => !agent || plan.agentIds.includes(agent.id)),
       ),
     say: (used, all) =>
       used.length === all.length

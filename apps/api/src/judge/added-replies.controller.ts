@@ -62,7 +62,9 @@ export class AddedRepliesController {
         id: { notIn: used.map((r) => r.trialId), ...(trialId ? { equals: trialId } : {}) },
         project: { demo: false, archivedAt: null },
         configVersion: { config: { archivedAt: null } },
-        taskVersion: { task: { archivedAt: null, agent: { archivedAt: null } } },
+        taskVersion: {
+          task: { archivedAt: null, OR: [{ agentId: null }, { agent: { archivedAt: null } }] },
+        },
         OR: [{ runId: null }, { run: { experiment: { archivedAt: null } } }],
         crossCheckId: null,
         pilot: false,

@@ -26,10 +26,6 @@ async function setup(admin: Page) {
   const base = (await tasks.getAttribute('href'))?.replace(/\/tasks$/, '') ?? '';
   const api = '/api' + base;
   const request = admin.request;
-  const agent = named(await body(await request.get(api + '/tasks')), 'Wrong answer');
-  if (!agent || typeof agent !== 'object' || !('agent' in agent))
-    throw new Error('Missing test agent');
-  const agentId = field(agent.agent, 'id');
   const modelEntryId = field(
     named(await body(await request.get('/api/judges')), 'qwen4-max'),
     'modelEntryId',
@@ -47,7 +43,7 @@ async function setup(admin: Page) {
         data: {
           key,
           name: key,
-          agentId,
+          taskSetId: base.slice('/projects/'.length),
           tags: { focus: 'Totals', measures: 'control' },
           reviewMode,
         },

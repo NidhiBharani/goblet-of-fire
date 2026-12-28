@@ -6,15 +6,12 @@ import { z } from 'zod';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { WholePlatform } from './whole-platform.js';
 import type { Visitor } from './platform.js';
-let platform: WholePlatform, admin: Visitor, base: string, agentId: string;
+let platform: WholePlatform, admin: Visitor, base: string;
 const id = z.object({ id: z.string() });
 beforeAll(async () => {
   platform = await WholePlatform.start();
   admin = platform.admin;
   base = '/api/projects/' + platform.project;
-  agentId =
-    z.array(z.object({ agent: id })).parse((await admin.call('GET', base + '/tasks')).body)[0]
-      ?.agent.id ?? '';
 });
 afterAll(async () => {
   await platform.stop();
@@ -44,7 +41,7 @@ async function create(key: string, reviewMode?: string, input: object = content)
       await admin.call('POST', base + '/tasks', {
         key,
         name: key,
-        agentId,
+        taskSetId: platform.project,
         tags: { focus: 'Totals', measures: 'control' },
         reviewMode,
       })
