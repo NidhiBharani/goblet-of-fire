@@ -1,5 +1,6 @@
 """Runs a task's checks on what a trial left behind."""
 
+import hashlib
 import json
 from fractions import Fraction
 from typing import Literal
@@ -21,6 +22,7 @@ from contracts import (
     GradeRequest,
     GradeResult,
     OnlyChanged,
+    OutputFile,
     ScorePart,
     UnitTests,
     Weighted,
@@ -46,11 +48,12 @@ def grade(request: GradeRequest) -> GradeResult:
                     check.name, check.path, "Absent", "Present" if check.path in files else "Absent"
                 )
             case OnlyChanged():
-                before = {f.path: f.content for f in request.starting_files}
+                before = {f.path: f for f in request.starting_files}
+                after = {f.path: f for f in request.files}
                 changed = {
                     p
-                    for p in files.keys() | before.keys()
-                    if p not in files or p not in before or files[p] != before[p]
+                    for p in after.keys() | before.keys()
+                    if p not in after or p not in before or not _same_file(before[p], after[p])
                 }
                 result = _state(
                     check.name,
@@ -125,6 +128,22 @@ def grade(request: GradeRequest) -> GradeResult:
         scoring=rule,
         test_runs=request.test_runs,
     )
+
+
+def _same_file(before: OutputFile, after: OutputFile) -> bool:
+    """A file can cross the aggregate text limit without a change to its bytes."""
+    if before.content is not None and after.content is not None:
+        return before.content == after.content
+
+    def digest(file: OutputFile) -> str | None:
+        return (
+            hashlib.sha256(file.content.encode()).hexdigest()
+            if file.content is not None
+            else file.sha256
+        )
+
+    original = digest(before)
+    return original is not None and original == digest(after)
 
 
 def _state(name: str, path: str, expected: str, found: str | None) -> CheckResult:

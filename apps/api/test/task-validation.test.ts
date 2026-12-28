@@ -240,6 +240,7 @@ describe('task validation and offline suites', () => {
       content: null,
       size: 1,
       omitted: 'not_text',
+      sha256: 'a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89',
     });
     expect(trial).toMatchObject({
       result: 'passed',

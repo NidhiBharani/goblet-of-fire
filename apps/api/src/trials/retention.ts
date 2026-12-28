@@ -10,6 +10,7 @@ export function withoutFiles(output: TrialOutput): TrialOutput {
       ...step,
       prompt: null,
       starting_files: [],
+      omitted_starting_files: [],
       changed_files: [],
       removed_files: [],
     })),

@@ -420,6 +420,40 @@ def test_a_request_that_is_not_json_is_refused() -> None:
     assert response.json()["detail"][0]["loc"][0] == "body"
 
 
+def test_only_changed_compares_omitted_files_by_bytes_across_steps() -> None:
+    binary = {
+        "path": "binary.dat",
+        "content": None,
+        "size": 1,
+        "omitted": "not_text",
+        "sha256": "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89",
+    }
+    large = {
+        "path": "large",
+        "content": None,
+        "size": 6_000_000,
+        "omitted": "too_large",
+        "sha256": "149c891307857cb4a99aa261b6b74954a42aba366a12d1cc2b600d737f689c83",
+    }
+    request = {
+        "checks": [{"type": "only_changed", "name": "scope", "paths": ["answer"]}],
+        "starting_files": [binary, large],
+        "files": [binary, large, {"path": "answer", "content": "new"}],
+        "final_answer": None,
+    }
+    client = TestClient(app)
+    response = client.post("/grade", json=request)
+    assert response.status_code == 200, response.text
+    assert response.json()["passed"]
+
+    replaced = {
+        **binary,
+        "sha256": "aa687b58b0e73e2e383f8c500d75b591e188efe0168b3ffbcd3771caaa6dd4c7",
+    }
+    result = client.post("/grade", json={**request, "files": [replaced]}).json()
+    assert result["checks"][0]["found"] == '["binary.dat", "large"]'
+
+
 def test_weighted_workspace_and_required_check() -> None:
     checks: list[dict[str, object]] = [
         {

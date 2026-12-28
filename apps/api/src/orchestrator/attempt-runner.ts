@@ -10,6 +10,7 @@ import { toJson } from '../database/to-json.js';
 import { Database } from '../database/database.js';
 import type { NetworkUse } from '../trials/trial.schema.js';
 import { leftOutSchema } from '../trials/failures.schema.js';
+import { workspaceAfter } from '../trials/step-changes.js';
 import { withoutFiles } from '../trials/retention.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { AttemptLimits } from './attempt-limits.js';
@@ -358,13 +359,28 @@ export class AttemptRunner {
         'TaskStep ' + String(position) + ' reached its ' + (limit ?? 'time') + ' limit.';
     }
     if (left && !left.steps?.length) {
+      if (!local) throw new PlatformFault('Missing TaskStep input.');
+      // A killed runner left no snapshot. Replay only the files it actually installed,
+      // preserving conflicts and the last committed workspace unless the author reset it.
+      const before =
+        previous && !local.input.reset_workspace
+          ? workspaceAfter(previous, spec.starting_files)
+          : spec.starting_files;
+      const incoming = (local.input.files ?? []).filter(({ path }) =>
+        trace.introducedFiles.has(path),
+      );
       left.steps = [
         {
           final_answer: left.final_answer,
           changed_files: left.changed_files,
           removed_files: left.removed_files,
           position,
-          starting_files: spec.starting_files,
+          prompt: trace.prompt ?? local.input.prompt,
+          starting_files: [
+            ...before.flatMap(({ path, content }) => (content === null ? [] : [{ path, content }])),
+            ...incoming,
+          ],
+          omitted_starting_files: before.filter((file) => file.content === null),
           status: budget ? 'budget_reached' : 'interrupted',
         },
       ];

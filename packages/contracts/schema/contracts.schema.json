@@ -936,7 +936,7 @@
         "starting_files": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/StartingFile"
+            "$ref": "#/$defs/OutputFile"
           },
           "default": []
         },
@@ -977,6 +977,12 @@
         "size": {
           "type": ["integer", "null"],
           "minimum": 0,
+          "default": null
+        },
+        "sha256": {
+          "description": "SHA-256 of the original bytes when the body is omitted and readable.",
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$",
           "default": null
         },
         "omitted": {
@@ -3708,6 +3714,12 @@
             "$ref": "#/$defs/StartingFile"
           }
         },
+        "omitted_starting_files": {
+          "description": "Pre-step files whose bodies could not be carried as text.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/OutputFile" },
+          "default": []
+        },
         "final_answer": {
           "description": "The agent's last message, or null when it gave none.",
           "type": ["string", "null"]
@@ -3747,6 +3759,12 @@
         "session": {
           "type": "integer",
           "minimum": 1
+        },
+        "introduced_files": {
+          "description": "Incoming paths written before this instruction, excluding conflicts.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/WorkspacePath" },
+          "default": []
         },
         "reset_workspace": {
           "type": "boolean"
