@@ -135,23 +135,6 @@ export class LiveController {
     });
     return limits(this.db, agentId);
   }
-  @Get('deployments')
-  @Needs('agent.view', projectInAddress)
-  async deployments(@Param('projectId') projectId: string) {
-    const deployments = await this.db.deployment.findMany({
-      where: { projectId },
-      orderBy: [{ name: 'asc' }, { channel: 'asc' }],
-      include: { changes: { orderBy: { id: 'desc' } }, sharedAllowance: true },
-    });
-    return deployments.map(({ dailySpendUsd, sharedAllowance, ...deployment }) => ({
-      ...deployment,
-      dailySpendUsd: dailySpendUsd.toNumber(),
-      sharedAllowance: sharedAllowance && {
-        callsPerMinute: sharedAllowance.callsPerMinute,
-        dailySpendUsd: sharedAllowance.dailySpendUsd.toNumber(),
-      },
-    }));
-  }
   @Get('live-configs')
   @Needs('agent.view', projectInAddress)
   async list(@Param('projectId') projectId: string) {
