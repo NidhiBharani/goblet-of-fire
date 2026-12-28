@@ -49,7 +49,7 @@ beforeAll(async () => {
       'task-ownership.sql',
       'milestone-8-live.sql',
       'legacy-plans.sql',
-      'legacy-roles.sql',
+      'retirement.sql',
     );
     // Retry each conversion before deploying later migrations.
     for (const migration of [
@@ -141,6 +141,10 @@ test('custom roles retain their scope without granting publishing or key managem
 test('retired routes cannot change active or unpublished integrations', async () => {
   for (const { id } of [sampleProject, otherProject]) {
     const root = '/api/projects/' + id;
+    const [config] = z
+      .array(z.object({ versionId: z.guid() }))
+      .parse((await admin.call('GET', root + '/configs')).body);
+    if (!config) throw new Error('Missing config');
     const before = await admin.call('GET', root + '/deployments');
     const deployment = deployed
       .parse(before.body)
@@ -153,7 +157,7 @@ test('retired routes cannot change active or unpublished integrations', async ()
     expect(
       (
         await admin.call('POST', path + '/live-config', {
-          configVersionId: sampleProject.taskVersionId,
+          configVersionId: config.versionId,
           confirmed: true,
         })
       ).status,
@@ -178,6 +182,19 @@ test('retired routes cannot change active or unpublished integrations', async ()
   expect((await admin.call('GET', project + '/agents')).body).toContainEqual({
     id: '00000000-0000-7000-8000-000000000094',
     name: 'Retired analyst',
+  });
+});
+
+test('an unpublished integration protects its historical profile from cleanup', async () => {
+  const root = '/api/projects/' + otherProject.id + '/items';
+  const id = '00000000-0000-7000-8000-000000000153';
+  const unused = await admin.call('GET', root + '?show=unused');
+  expect(unused.status).toBe(200);
+  expect(unused.body).not.toContainEqual(expect.objectContaining({ id }));
+  expect(unused.body).not.toContainEqual(expect.objectContaining({ kind: 'agent' }));
+  expect(await admin.call('DELETE', root + '/profile/' + id)).toMatchObject({
+    status: 409,
+    body: { dependents: [{ name: 'File analyst', openAt: null }] },
   });
 });
 
