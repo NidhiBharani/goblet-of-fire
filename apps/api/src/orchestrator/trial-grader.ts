@@ -1,6 +1,7 @@
 import { Inspection } from './inspection.js';
 import { Database } from '../database/database.js';
 import { planSchema } from '../experiments/plan.js';
+import { needsFiles } from '../judge/assessments.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import { sameRealModel } from '../models/versions.js';
@@ -66,6 +67,7 @@ interface Scoring {
   terms: TrialTerms;
   /** A history refresh can reuse marks, never make paid calls. */
   previous?: GradeResult | null;
+  filesOmitted?: boolean;
 }
 
 /** A named file can still prove presence or absence when the runner could not save its text. */
@@ -286,6 +288,8 @@ export class TrialGrader {
     const startingFiles = position === null ? content.startingFiles : last.starting_files;
     // Only the revised execution path needs evidence. A history refresh reuses existing marks.
     if (previous !== undefined || (scoring && scoring.number !== 1)) {
+      if (context.filesOmitted && needsFiles(assessment, previous === undefined))
+        throw new RerunRequired();
       if (assessment.checks.some((check) => needsOmittedContent(check, last)))
         throw new RerunRequired();
       if (
