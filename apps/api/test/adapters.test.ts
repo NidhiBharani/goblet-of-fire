@@ -64,6 +64,26 @@ test('setup registers every release once, and all the shipped builds can be chos
 });
 
 test('the adapters section explains failed and missing checks and neither build can be chosen', async () => {
+  const project = await sampleProject(admin);
+  const root = '/api/projects/' + project;
+  const [base] = configVersionListSchema.parse(
+    (await admin.call('GET', root + '/config-versions')).body,
+  );
+  if (!base) throw new Error('Expected a sample version');
+  const paired = await makeDraft(admin, project, { main: ['Order total'], compared: [] });
+  const { plan: proposed, name: draftName } = await readExperiment(admin, paired);
+  const comparison = await admin.call('POST', root + '/configs/' + base.configId + '/versions', {
+    configVersionId: base.versionId,
+    harnessBuildId: base.harnessBuildId,
+    modelEntryId: base.modelEntryId,
+    settings: { ...base.settings, stepBudget: 19 },
+    reason: 'Check the installed build at start',
+  });
+  expect(comparison.status).toBe(201);
+  const { versionId } = z.object({ versionId: z.guid() }).parse(comparison.body);
+  proposed.compared = [{ configVersionId: versionId, label: 'Other step budget' }];
+  expect((await admin.call('PUT', paired, { name: draftName, plan: proposed })).status).toBe(200);
+  expect((await readExperiment(admin, paired)).review.ready).toBe(true);
   const folder = mkdtempSync(join(tmpdir(), 'build-kit-'));
   try {
     for (const file of globSync('*/manifest.json', { cwd: harnessesFolder })) {
@@ -115,11 +135,14 @@ test('the adapters section explains failed and missing checks and neither build 
       (await admin.call('GET', `/api/projects/${projectId}/config-versions`)).body,
     );
     if (!house) throw new Error('Expected a sample version');
-    const paired = await makeDraft(admin, projectId, { main: ['Order total'], compared: [] });
+    expect((await readExperiment(admin, paired)).review.ready).toBe(false);
     expect(
       (await readExperiment(admin, paired)).review.readiness.map((c) => c.text).join(),
     ).toContain('unavailable');
-    expect((await admin.call('POST', paired + '/start')).status).toBe(409);
+    const refused = await admin.call('POST', paired + '/start');
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain('unavailable');
+    expect((await readExperiment(admin, paired)).lock).toBeNull();
     for (const release of sections.flatMap(({ builds }) => builds)) {
       const saved = await admin.call('PUT', address, {
         name: 'Try a build',
@@ -141,6 +164,7 @@ test('the adapters section explains failed and missing checks and neither build 
     rmSync(folder, { recursive: true, force: true });
     await platform.setUp();
   }
+  expect((await admin.call('POST', paired + '/start')).status).toBe(202);
 });
 
 async function builds() {

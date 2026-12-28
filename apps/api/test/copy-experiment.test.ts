@@ -637,6 +637,7 @@ test('a disabled model or unavailable build is marked on the copy and blocks its
   const source = await makeDraft(engineer, project, plan);
   const { plan: original } = await readExperiment(engineer, source);
   expect((await engineer.call('POST', source + '/start')).status).toBe(202);
+  const ready = await makeDraft(engineer, project, plan);
   const repeat = async () =>
     repeatPreviewSchema.parse((await engineer.call('GET', source + '/repeat-preview')).body);
   const { modelEntryId, harnessBuildId } = z
@@ -661,7 +662,11 @@ test('a disabled model or unavailable build is marked on the copy and blocks its
     const copied = await copy(engineer, source);
     expect((await obstaclesIn(copied)).join()).toContain('disabled');
     await admin.call('POST', model + '/approve');
+    expect((await readExperiment(engineer, ready)).review.ready).toBe(true);
     await db.harnessBuildStatus.update({ where: { harnessBuildId }, data: { installed: false } });
+    const refused = await engineer.call('POST', ready + '/start');
+    expect(refused.status).toBe(409);
+    expect(JSON.stringify(refused.body)).toContain('unavailable');
     expect((await preview(source)).configs[0]?.misfits.join()).toContain('unavailable');
     expect((await obstaclesIn(copied)).join()).toContain('unavailable');
   } finally {
