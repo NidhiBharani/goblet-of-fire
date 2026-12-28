@@ -56,6 +56,7 @@ export async function createTask(
       key: 'TASK-' + String(count + 1),
       reviewMode: 'none',
       projectId,
+      taskSetId: projectId,
       agentId,
       focus: tags.focus,
       measures: tags.measures,
