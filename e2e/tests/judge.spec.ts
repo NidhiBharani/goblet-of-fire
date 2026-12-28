@@ -226,9 +226,10 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await button('Use as good').click({ timeout: 90000 });
   await expect(page.getByText(/6 collected/)).toBeVisible();
   await nav.getByRole('link', { name: 'Rubrics' }).click();
+  const rubric = page.getByRole('link', { name: 'Mark the sum' });
+  await expect(rubric).toBeVisible();
   await expect(page.getByRole('link', { name: 'Order total' })).toHaveCount(0);
-  await button('Confirm import').click();
-  await page.getByRole('link', { name: 'Mark the sum' }).click();
+  await rubric.click();
   await button('Start trial').click();
   await expect(page.getByText('Checked total')).toBeVisible({ timeout: 90000 });
   await expect(page.getByText('“42”')).toBeVisible();
