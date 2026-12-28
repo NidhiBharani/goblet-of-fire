@@ -1,3 +1,4 @@
+import { GoneException } from '@nestjs/common';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import type { AdapterSettings } from './adapter-settings.js';
 import { contentHash } from '../content-hash.js';
@@ -20,6 +21,18 @@ interface NewConfig extends NewVersion {
   createdById: string;
   savedById?: string | null;
   name: string;
+}
+
+/** An execution snapshot must never enable the old authoring API in a new project. */
+export async function requireLegacyConfig(database: Prisma.TransactionClient, projectId: string) {
+  const existing = await database.configVersion.findFirst({
+    where: { config: { projectId }, modelConfigVersionId: null, harnessConfigVersionId: null },
+    select: { id: true },
+  });
+  if (!existing)
+    throw new GoneException(
+      'Save a model config and a harness config separately. Add instructions to the harness config.',
+    );
 }
 
 /** Makes a config with its first version. */
@@ -49,28 +62,13 @@ export async function createConfig(
       }),
     );
   }
-  return storeLockedConfig(database, {
-    projectId,
-    createdById,
-    savedById,
-    name,
-    ...version,
-    settings,
-  });
-}
-
-/** A copy already has its own exact profile versions in the destination. */
-export function storeLockedConfig(
-  database: Prisma.TransactionClient,
-  { projectId, createdById, savedById = null, name, ...version }: NewConfig,
-) {
   return database.config.create({
     data: {
       projectId,
       createdById,
       ownerId: createdById,
       name,
-      versions: { create: { number: 1, savedById, ...versionContent(version) } },
+      versions: { create: { number: 1, savedById, ...versionContent({ ...version, settings }) } },
     },
     select: { id: true },
   });
