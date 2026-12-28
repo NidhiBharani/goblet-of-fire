@@ -19,10 +19,10 @@ let engineer: Visitor;
 /** The address of the project the Engineer has a role in. */
 let project: string;
 let otherProject: string;
-/** The config versions of the project by name, and the task versions of the agents a plan covers. */
+/** The config versions of the project by name, and the published task versions by name. */
 let configs: Map<string, string>;
 let tasks: Map<string, string>;
-let agents: Map<string, string>;
+let taskSetVersionId: string;
 
 beforeAll(async () => {
   platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: testPassword, TEST_TASKS: '1' });
@@ -36,8 +36,12 @@ beforeAll(async () => {
   otherProject = `/api/projects/${await projectNamed('Other project')}`;
   await addConfigs();
   configs = await versionsOf(project, 'configs');
-  tasks = await coveredTasks();
-  agents = await agentsOf(project);
+  const versions = await admin.call(
+    'GET',
+    project + '/task-sets/' + (project.split('/').at(-1) ?? '') + '/versions',
+  );
+  taskSetVersionId = idSchema.array().parse(versions.body)[0]?.id ?? '';
+  tasks = await versionsOf(project, 'task-versions?taskSetVersionId=' + taskSetVersionId);
 });
 
 afterAll(async () => {
@@ -55,31 +59,9 @@ async function projectNamed(name: string): Promise<string> {
 
 const versions = z.array(z.object({ versionId: z.string(), name: z.string() }));
 
-async function versionsOf(inProject: string, kind: 'configs' | 'tasks') {
+async function versionsOf(inProject: string, kind: string) {
   const { body } = await admin.call('GET', `${inProject}/${kind}`);
   return new Map(versions.parse(body).map(({ name, versionId }) => [name, versionId]));
-}
-
-/** The tasks of the two agents in planWith. Setup makes others, in test-experiments.test.ts. */
-async function coveredTasks() {
-  const { body } = await admin.call('GET', `${project}/tasks`);
-  const list = z
-    .array(
-      z.object({
-        versionId: z.string(),
-        name: z.string(),
-        agent: z.object({ name: z.string() }),
-      }),
-    )
-    .parse(body)
-    .filter(({ agent }) => ['File analyst', 'Platform tester'].includes(agent.name));
-  return new Map(list.map(({ name, versionId }) => [name, versionId]));
-}
-
-async function agentsOf(inProject: string) {
-  const { body } = await admin.call('GET', `${inProject}/agents`);
-  const list = z.array(z.object({ id: z.string(), name: z.string() })).parse(body);
-  return new Map(list.map(({ name, id }) => [name, id]));
 }
 
 /** Configs beside those of setup, each different in a known way. No route makes a config yet. */
@@ -163,7 +145,7 @@ function planWith(changes: object = {}) {
     baselineId: config('House config'),
     compared: [{ configVersionId: config('Fewer steps'), label: '20 steps' }],
     hypothesis: 'Twenty steps are enough.',
-    agentIds: [idOf(agents, 'File analyst'), idOf(agents, 'Platform tester')],
+    taskSetVersionId,
     tasks: [
       { taskVersionId: task('Order total'), main: true },
       { taskVersionId: task('Wrong answer'), main: false },
@@ -334,11 +316,10 @@ test('the same config version twice is refused, as the baseline or among the oth
   expect(await refusalOf({ compared: [shouted] })).toBe('House config v1 is in the plan twice.');
 });
 
-test('a version, task or agent of another project is refused', async () => {
-  const [theirConfigs, theirTasks, theirAgents] = [
+test('a config, task or publication of another project is refused', async () => {
+  const [theirConfigs, theirTasks] = [
     await versionsOf(otherProject, 'configs'),
     await versionsOf(otherProject, 'tasks'),
-    await agentsOf(otherProject),
   ];
   const theirs = idOf(theirConfigs, 'House config');
 
@@ -351,23 +332,20 @@ test('a version, task or agent of another project is refused', async () => {
   expect(
     await refusalOf({ tasks: [{ taskVersionId: idOf(theirTasks, 'Order total'), main: true }] }),
   ).toBe('The plan names a task version that this project does not have.');
-  expect(await refusalOf({ agentIds: [idOf(theirAgents, 'File analyst')], tasks: [] })).toBe(
-    'The plan names an agent that this project does not have.',
+  const other = await newDraft(admin, 'Their plan', otherProject);
+  const { plan } = z
+    .object({ plan: z.object({ taskSetVersionId: z.string() }) })
+    .parse((await admin.call('GET', other)).body);
+  expect(await refusalOf({ taskSetVersionId: plan.taskSetVersionId, tasks: [] })).toBe(
+    'Choose tasks from the named task set version.',
   );
 });
 
-test('a task is in a plan once, under an agent the plan covers', async () => {
+test('a task can only appear once in a plan', async () => {
   const main = { taskVersionId: task('Order total'), main: true };
 
   expect(await refusalOf({ tasks: [main, { ...main, main: false }] })).toBe(
     'Order total is in the plan twice.',
-  );
-  expect(await refusalOf({ agentIds: [idOf(agents, 'Platform tester')], tasks: [main] })).toBe(
-    'Order total is a task of File analyst, which the plan does not cover.',
-  );
-  const analyst = idOf(agents, 'File analyst');
-  expect(await refusalOf({ agentIds: [analyst, analyst], tasks: [main] })).toBe(
-    'File analyst is in the plan twice.',
   );
 });
 
@@ -457,18 +435,9 @@ test('what is missing before a start is named, one by one', async () => {
     const review = await reviewOf({ tasks: someTasks(12, 10), ...changes });
     expect(review).toMatchObject({ ready: false, missing: [text], warnings: [] });
   }
-  expect(await reviewOf({ tasks: [], agentIds: [] })).toMatchObject({
+  expect(await reviewOf({ tasks: [] })).toMatchObject({
     ready: false,
     missing: ['No task', 'No main task'],
-  });
-});
-
-test('a chosen agent with no task in the plan is named, as each config runs the tasks of each', async () => {
-  const analystOnly = [{ taskVersionId: task('Order total'), main: true }];
-
-  expect(await reviewOf({ tasks: analystOnly })).toMatchObject({
-    ready: false,
-    missing: ['No task of Platform tester'],
   });
 });
 
@@ -851,7 +820,7 @@ const platformDefault = <T>(value: T) => ({
   reset: { value, source: 'platform default' },
 });
 
-/** The defaults of the Settings sheet (docs/prd/settings.md), before any agent is chosen. */
+/** The defaults of the Settings sheet (docs/prd/settings.md), before any tasks are selected. */
 const defaults = {
   rubricPassMark: platformDefault(null),
   judgeModelEntryId: platformDefault(null),
@@ -872,7 +841,7 @@ const defaults = {
   confidenceLevel: platformDefault(95),
   minimumDifference: platformDefault(null),
   maximumUnscored: platformDefault(5),
-  groupBy: platformDefault('agent'),
+  groupBy: platformDefault('measure'),
 };
 
 test('each setting of a new experiment is the platform default, and says so', async () => {
@@ -891,7 +860,7 @@ const ownValue = <T>(value: T, reset: T) => ({
 const tuned = {
   trialsPerTask: { main: 8, other: 2 },
   execution: { concurrentTrials: 2 },
-  analysis: { confidenceLevel: 90, minimumDifference: 3, maximumUnscored: 10, groupBy: 'measure' },
+  analysis: { confidenceLevel: 90, minimumDifference: 3, maximumUnscored: 10, groupBy: 'grader' },
 };
 
 test('a setting that is changed is changed for its experiment only', async () => {
@@ -910,7 +879,7 @@ test('a setting that is changed is changed for its experiment only', async () =>
     confidenceLevel: ownValue(90, 95),
     minimumDifference: ownValue(3, null),
     maximumUnscored: ownValue(10, 5),
-    groupBy: ownValue('measure', 'agent'),
+    groupBy: ownValue('grader', 'measure'),
   });
   expect((await settingsOf(other)).settings).toEqual(defaults);
   const later = await newDraft(engineer, 'Later');
@@ -987,8 +956,8 @@ test('every value that differs from its default is listed, with the default besi
     {
       setting: 'groupBy',
       name: 'Group results by',
-      value: 'What a task measures',
-      default: 'Agent',
+      value: 'Grader',
+      default: 'What a task measures',
     },
   ]);
 });
@@ -1022,7 +991,7 @@ test('an analysis setting outside its options is refused with the options', asyn
     [{ maximumUnscored: '' }, 'The maximum of unscored trials is from 0 to 100%'],
     [{ minimumDifference: 0 }, 'The minimum difference is none, or more than 0 and at most 100'],
     [{ minimumDifference: 101 }, 'The minimum difference is none, or more than 0 and at most 100'],
-    [{ groupBy: 'model' }, 'Results are grouped by agent, grader or measure'],
+    [{ groupBy: 'model' }, 'Results are grouped by grader or measure'],
     [{ rubricPassMark: 101 }, 'rubricPassMark'],
   ];
   for (const [analysis, message] of refusals) {

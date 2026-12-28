@@ -12,7 +12,6 @@ const shownApart: SettingName[] = ['tasksUsed', 'trialsPerMainTask', 'trialsPerO
 
 interface Parts extends Pick<PresetParts, 'harnessBuilds' | 'modelEntries'> {
   configVersions: ConfigVersionAnswer[];
-  agents: { id: string; name: string }[];
   /** Every version of the project's tasks, each task's newest first. */
   taskVersions: TaskVersionSummary[];
   executionDefaults: SettingsBasis['executionDefaults'];
@@ -22,7 +21,7 @@ interface Parts extends Pick<PresetParts, 'harnessBuilds' | 'modelEntries'> {
 
 /** What a copy of a plan would hold, and what has changed around the plan since it was made. */
 export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'> {
-  const { configVersions, agents, taskVersions, executionDefaults, limits } = parts;
+  const { configVersions, taskVersions, executionDefaults, limits } = parts;
   const misfits = findMisfits({ configVersions, tasks: taskVersions }, limits);
   const misfitsOf = (id: string) =>
     misfits.filter(({ versionId }) => versionId === id).map(({ text }) => text);
@@ -51,7 +50,7 @@ export function previewCopy(plan: Plan, parts: Parts): Omit<CopyPreview, 'name'>
         },
       ];
     }),
-    agents: agents.filter(({ id }) => plan.agentIds.includes(id)).map(({ name }) => name),
+    agents: [],
     tasks: plan.tasks.flatMap(({ taskVersionId, main }) => {
       const version = taskVersions.find(({ versionId }) => versionId === taskVersionId);
       if (!version) return [];
