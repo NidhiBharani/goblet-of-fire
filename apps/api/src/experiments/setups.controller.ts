@@ -1,4 +1,5 @@
-import { editablePlan, effectivePlan } from './plan.js';
+import { reusedPlan } from './draft-profile.js';
+import { effectivePlan } from './plan.js';
 import {
   Body,
   ConflictException,
@@ -19,7 +20,13 @@ import { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import { newSetupSchema, setupSchema, setupsSchema, type NewSetup } from './options.schema.js';
+import {
+  newSetupSchema,
+  setupSchema,
+  setupsSchema,
+  storedSetupSchema,
+  type NewSetup,
+} from './options.schema.js';
 
 @Controller('projects/:projectId/saved-setups')
 export class SetupsController {
@@ -42,7 +49,9 @@ export class SetupsController {
       where: { projectId, archivedAt: null, id: input.experimentId },
     });
     if (!experiment) throw noSuchExperiment();
-    const plan = setupSchema.shape.plan.strip().parse(editablePlan(effectivePlan(experiment)));
+    const plan = storedSetupSchema.shape.plan
+      .strip()
+      .parse(await reusedPlan(this.db, projectId, effectivePlan(experiment)));
     const [row] = await this.db.savedSetup.createManyAndReturn({
       data: [{ projectId, ownerId: caller.id, name: input.name, plan: toJson(plan) }],
       skipDuplicates: true,

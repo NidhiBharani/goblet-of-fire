@@ -3,7 +3,7 @@ import { currentJudge } from '../judge/judge-choice.js';
 import { registryPrices } from './registry-prices.js';
 import { startingPlan, storedDefaults } from './defaults.js';
 import { setupProblems } from './setup-problems.js';
-import { setupSchema } from './options.schema.js';
+import { storedSetupSchema } from './options.schema.js';
 import { NotFoundException as MissingSetup } from '@nestjs/common';
 import type { MadeExperiment } from './experiment.schema.js';
 import { earlierExperiments } from './follow-up.js';
@@ -18,7 +18,7 @@ import {
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { checkConfig, explainRefusal, refuseInvalid } from '../capabilities/check-config.js';
-import { draftProfile } from './draft-profile.js';
+import { draftProfile, reusedPlan } from './draft-profile.js';
 import type { ConfigVersionAnswer } from '../configs/config.schema.js';
 import { randomInt } from 'node:crypto';
 import {
@@ -274,7 +274,10 @@ export class Experiments {
         where: { projectId, id: savedSetupId },
       });
       if (!setup) throw new MissingSetup('No such setup.');
-      const plan = editablePlan({ ...setupSchema.parse(setup).plan, hypothesis: '' });
+      const plan = await reusedPlan(this.database, projectId, {
+        ...storedSetupSchema.parse(setup).plan,
+        hypothesis: '',
+      });
       const limits = await this.limits.read();
       const parts = {
         ...(await readParts(this.database, projectId, false)),
@@ -332,7 +335,7 @@ export class Experiments {
   async previewCopy(projectId: string, id: string): Promise<CopyPreview> {
     const source = await this.findExperiment(projectId, id);
     const { name } = source;
-    const plan = withoutHypothesis(effectivePlan(source, this.executionDefaults));
+    const plan = editablePlan({ ...effectivePlan(source, this.executionDefaults), hypothesis: '' });
     const [parts, { defaults }, limits] = await Promise.all([
       readParts(this.database, projectId, false),
       storedDefaults(this.database, projectId),
@@ -362,7 +365,10 @@ export class Experiments {
     const source = await this.findExperiment(projectId, id);
     const plan = await takeNewerTasks(
       this.database,
-      withoutHypothesis(effectivePlan(source, this.executionDefaults)),
+      await reusedPlan(this.database, projectId, {
+        ...effectivePlan(source, this.executionDefaults),
+        hypothesis: '',
+      }),
       newerTaskVersionIds,
     );
     if (newerTaskVersionIds.length) {
@@ -1114,11 +1120,6 @@ async function readPlannedConfigs(database: Prisma.TransactionClient, ...plans: 
     ...compared.map(({ configVersionId }) => configVersionId),
   ]);
   return readConfigVersions(database, { id: { in: ids } });
-}
-
-/** The preview and the copy carry the same setup, without the source's hypothesis. */
-function withoutHypothesis(plan: Plan): Plan {
-  return { ...editablePlan(plan), hypothesis: '' };
 }
 
 /** The end of a name that would be too long is left out, whole characters at a time. */

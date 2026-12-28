@@ -1,6 +1,27 @@
 import type { ConfigChange, ConfigVersionAnswer } from '../configs/config.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import type { Plan } from './plan.js';
+import { readConfigVersions } from '../configs/config-versions.js';
+import { editablePlan, type Plan } from './plan.js';
+
+/** Keep the recorded choice for the first save, without copying the old participants
+ * or creating a config version merely because a draft or setup was copied. */
+export async function reusedPlan(db: Prisma.TransactionClient, projectId: string, source: Plan) {
+  const plan = editablePlan(source);
+  if (source.sourceProfiles) return { ...plan, sourceProfiles: source.sourceProfiles };
+  if (!source.agentIds?.length) return plan;
+  const ids = source.compared.map((c) => c.configVersionId);
+  if (source.baselineId) ids.push(source.baselineId);
+  const configs = await readConfigVersions(db, { id: { in: ids }, config: { projectId } });
+  for (const config of configs) {
+    const issue = await draftProfile(db, projectId, source, config);
+    const choice = issue?.change?.settings.profiles;
+    if (choice?.mode === 'named') {
+      plan.sourceProfiles ??= {};
+      plan.sourceProfiles[config.versionId] = choice.profileVersionId;
+    }
+  }
+  return plan;
+}
 
 /**
  * Only a choice recorded for every participant in the original draft can be
@@ -23,7 +44,8 @@ export async function draftProfile(
   const applicable = participants?.length
     ? profiles.versions.filter((v) => participants.includes(v.agentId))
     : profiles.versions;
-  const ids = [...new Set(applicable.map((v) => v.profileVersionId))];
+  const carried = held ? original.sourceProfiles?.[versionId] : undefined;
+  const ids = carried ? [carried] : [...new Set(applicable.map((v) => v.profileVersionId))];
   const versions = await db.behaviourProfileVersion.findMany({
     where: { id: { in: ids }, profile: { projectId } },
     select: { id: true, number: true, profile: { select: { name: true } } },
@@ -36,8 +58,9 @@ export async function draftProfile(
     profileVersionId &&
     ids.length === 1 &&
     names.has(profileVersionId) &&
-    participants?.length &&
-    participants.every((id) => applicable.some((v) => v.agentId === id))
+    (carried ||
+      (participants?.length &&
+        participants.every((id) => applicable.some((v) => v.agentId === id))))
   ) {
     return {
       message:

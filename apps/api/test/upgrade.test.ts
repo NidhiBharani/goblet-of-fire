@@ -839,6 +839,41 @@ test('a draft with competing profiles explains the version choice and cannot lau
   expect((await admin.call('POST', address + '/start')).status).toBe(202);
 });
 
+test('a copy and a saved setup retain the one applicable profile before the source is saved', async () => {
+  const source = oldPlan + '3';
+  const original = await readExperiment(admin, source);
+  const id = z.object({ id: z.guid() });
+  const setup = id.parse(
+    (
+      await admin.call('POST', project + '/saved-setups', {
+        name: 'Currency policy',
+        experimentId: original.id,
+      })
+    ).body,
+  );
+  for (const result of [
+    await admin.call('POST', source + '/copies'),
+    await admin.call('POST', project + '/experiments', {
+      name: 'Currency',
+      savedSetupId: setup.id,
+    }),
+  ]) {
+    const address = project + '/experiments/' + id.parse(result.body).id;
+    const { name, plan } = await readExperiment(admin, address);
+    expect(plan).not.toHaveProperty('agentIds');
+    const saved = await admin.call('PUT', address, { name, plan });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const updated = await readExperiment(admin, address);
+    expect(
+      (await admin.call('GET', project + '/config-versions/' + (updated.plan.baselineId ?? '')))
+        .body,
+    ).toMatchObject({
+      settings: { profiles: { mode: 'named', profileVersionId: firstProfile } },
+    });
+  }
+  expect((await readExperiment(admin, source)).plan).toEqual(original.plan);
+});
+
 test('saving an older draft with only one applicable profile preserves that exact version', async () => {
   const address = oldPlan + '3';
   const { name, plan } = await readExperiment(admin, address);
