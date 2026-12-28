@@ -50,7 +50,7 @@ function select(cells: MatrixCell[]) {
   request.selected = Array.from(next);
   if (request.baseline && !next.has(request.baseline)) delete request.baseline;
   if (request.pairs)
-    request.pairs = request.pairs.filter((p) => next.has(p.reference) && next.has(p.candidate));
+    request.pairs = request.pairs.filter((p) => next.has(p.reference) && next.has(p.compared));
   emit('change', request);
 }
 function baseline(event: Event) {
@@ -65,23 +65,23 @@ function compare(d: MatrixDimension) {
   emit('change', { ...request, compareBy: Array.from(by) });
 }
 const reference = ref('');
-const candidate = ref('');
+const compared = ref('');
 const pairs = computed(() => matrix.value.request.pairs ?? []);
 const selectable = computed(() =>
   selected.value.filter((c) => !c.equivalentTo && c.key !== matrix.value.baseline),
 );
 const validPair = computed(
   () =>
-    reference.value !== candidate.value &&
-    [reference.value, candidate.value].every((k) => selectable.value.some((c) => c.key === k)) &&
+    reference.value !== compared.value &&
+    [reference.value, compared.value].every((k) => selectable.value.some((c) => c.key === k)) &&
     !pairs.value.some((p) =>
-      [p.reference, p.candidate].every((k) => k === reference.value || k === candidate.value),
+      [p.reference, p.compared].every((k) => k === reference.value || k === compared.value),
     ),
 );
 function addPair() {
-  const pair = { reference: reference.value, candidate: candidate.value };
+  const pair = { reference: reference.value, compared: compared.value };
   emit('change', { ...matrixRequest(matrix.value), pairs: [...pairs.value, pair] });
-  candidate.value = '';
+  compared.value = '';
 }
 </script>
 <template>
@@ -181,7 +181,7 @@ function addPair() {
             </select>
           </FormField>
           <FormField v-slot="{ field }" label="Compared run">
-            <select v-bind="field" v-model="candidate">
+            <select v-bind="field" v-model="compared">
               <option value="">Choose a run</option>
               <option v-for="c in selectable" :key="c.key" :value="c.key">{{ name(c.key) }}</option>
             </select>
@@ -190,8 +190,8 @@ function addPair() {
         <button type="button" class="button" :disabled="!validPair" @click="addPair">
           Add pair
         </button>
-        <p v-for="(p, i) in pairs" :key="p.reference + p.candidate">
-          {{ name(p.candidate) }} against {{ name(p.reference) }}
+        <p v-for="(p, i) in pairs" :key="p.reference + p.compared">
+          {{ name(p.compared) }} against {{ name(p.reference) }}
           <button
             type="button"
             class="link"

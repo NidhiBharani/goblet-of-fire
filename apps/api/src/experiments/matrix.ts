@@ -92,9 +92,9 @@ async function inspectCell(db: Db, projectId: string, selection: Selection) {
 
 function* additionalPairs({ request, dimensions, cells }: Matrix): Generator<ComparisonPair> {
   const byKey = new Map(cells.map((c) => [c.key, c.configVersionId]));
-  for (const { reference, candidate } of request.pairs ?? []) {
+  for (const { reference, compared } of request.pairs ?? []) {
     const referenceId = byKey.get(reference);
-    const configVersionId = byKey.get(candidate);
+    const configVersionId = byKey.get(compared);
     if (!referenceId || !configVersionId)
       throw new BadRequestException(
         'Choose compatible selected cells for both sides of a comparison.',
