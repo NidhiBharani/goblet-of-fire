@@ -9,11 +9,14 @@ import { versionContent } from '../tasks/task.schema.js';
 import { diagnosisSchema, labelSchema, categorySchema, leftOutSchema } from './failures.schema.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { configSettingsSchema, configSummarySchema } from '../configs/config.schema.js';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
-export const newTrialSchema = z.object({ configVersionId: z.guid(), taskVersionId: z.guid() });
+export const newTrialSchema = z.strictObject({
+  configVersionId: z.guid(),
+  taskVersionId: z.guid(),
+});
 export type NewTrial = z.infer<typeof newTrialSchema>;
 
 /** What `POST /api/projects/:projectId/trials` answers, once the trial is queued. */
@@ -229,6 +232,9 @@ export const trialSchema = z.object({
   allowedDomains: z.array(z.string()),
   config: versionSchema,
   profileVersionId: z.string().nullable(),
+  /** Absent on older demo pages. Null means the trial ran without a profile. */
+  profile: versionSchema.nullable().optional(),
+  harness: configSummarySchema.shape.harness.optional(),
   task: versionSchema,
   /** Of the model calls of every attempt. Those of all but the last attempt are the trial's retries. */
   totals: callTotalsSchema,
