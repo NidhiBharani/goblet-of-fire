@@ -35,9 +35,15 @@ type Address = { projectId: string; setId: string };
 function sameOrder(a: string[], b: string[]) {
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
-async function findSet(db: Prisma.TransactionClient, { projectId, setId: id }: Address) {
+async function findSet(
+  db: Prisma.TransactionClient,
+  { projectId, setId: id }: Address,
+  history = false,
+) {
   const set = isId(id) && (await db.taskSet.findUnique({ where: { id, projectId } }));
   if (!set) throw new NotFoundException();
+  if (set.archivedAt && !history)
+    throw new ConflictException('Restore the archived task set first.');
   return set;
 }
 async function changes(db: Prisma.TransactionClient, p: Address) {
@@ -111,9 +117,12 @@ export class SetsController {
       select: { id: true },
     });
     const ids = new Set(tasks.map((t) => t.id));
-    return (await this.db.taskSet.findMany({ where: { projectId }, orderBy: { name: 'asc' } })).map(
-      (s) => ({ ...s, taskIds: s.taskIds.filter((id) => ids.has(id)) }),
-    );
+    return (
+      await this.db.taskSet.findMany({
+        where: { projectId, archivedAt: null },
+        orderBy: { name: 'asc' },
+      })
+    ).map((s) => ({ ...s, taskIds: s.taskIds.filter((id) => ids.has(id)) }));
   }
   @Post()
   @Needs('task.edit', projectInAddress)
@@ -151,7 +160,7 @@ export class SetsController {
   @Get(':setId/versions')
   @Needs('task.view', projectInAddress)
   async versions(@Param() p: Address) {
-    await findSet(this.db, p);
+    await findSet(this.db, p, true);
     return this.db.taskSetVersion.findMany({
       where: { setId: p.setId },
       orderBy: { number: 'desc' },

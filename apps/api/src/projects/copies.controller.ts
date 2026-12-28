@@ -1,4 +1,6 @@
 import { ForbiddenException, Body, Controller, Inject, Param, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { keySchema } from '../tasks/task.schema.js';
 import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
@@ -8,6 +10,11 @@ import { projectInAddress } from './projects.controller.js';
 import { copySchema, type CopyDestination } from './project.schema.js';
 import { ProjectCopy } from './project-copy.js';
 
+const copyTask = copySchema.extend({
+  taskSetId: z.guid().toLowerCase(),
+  key: keySchema.optional(),
+});
+
 @Controller('projects/:projectId')
 export class CopiesController {
   constructor(@Inject(Database) private readonly database: Database) {}
@@ -16,10 +23,12 @@ export class CopiesController {
     source: string,
     destination: CopyDestination,
     caller: Caller,
-    permission: ProjectPermission,
+    permission: ProjectPermission | ProjectPermission[],
     make: (copy: ProjectCopy) => Promise<T>,
   ) {
-    checkTarget(caller, permission, await projectInAddress(destination, this.database));
+    const target = await projectInAddress(destination, this.database);
+    for (const grant of Array.isArray(permission) ? permission : [permission])
+      checkTarget(caller, grant, target);
     if (
       !(await this.database.project.findFirst({
         where: { id: destination.projectId, archivedAt: null, demo: false },
@@ -28,6 +37,23 @@ export class CopiesController {
       throw new ForbiddenException();
     return this.database.$transaction((tx) =>
       make(new ProjectCopy(tx, source, destination.projectId, caller.id)),
+    );
+  }
+
+  @Post('task-versions/:versionId/copy')
+  @Needs(['task.edit', 'answer.view', 'task.view'], projectInAddress)
+  task(
+    @Param('projectId') projectId: string,
+    @Param('versionId') versionId: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copyTask }) destination: z.infer<typeof copyTask>,
+  ) {
+    return this.copy(
+      projectId,
+      destination,
+      caller,
+      ['task.edit', 'answer.view', 'task.view'],
+      (copy) => copy.task(versionId, destination.taskSetId, destination.key),
     );
   }
 

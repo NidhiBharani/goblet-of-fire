@@ -43,6 +43,14 @@ async function removeExperiment(tx: Tx, experimentId: string, projectId: string)
 }
 
 export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, callerId: string) {
+  if (kind === 'task_set') {
+    if (await tx.task.findFirst({ where: { taskSetId: id } }))
+      throw new ConflictException('This set still owns tasks, including archived tasks.');
+    if (await tx.taskSetVersion.findFirst({ where: { setId: id } }))
+      throw new ConflictException('A set with published versions can only be archived.');
+    await tx.taskSet.delete({ where: { id } });
+    return;
+  }
   const dependents = deleteConflict.shape.dependents.parse(
     await tx.$queryRaw`SELECT DISTINCT d.kind, d.id,
     CASE WHEN trial.id IS NOT NULL THEN task.name || ', trial ' || trial.index || ' · ' || config.name

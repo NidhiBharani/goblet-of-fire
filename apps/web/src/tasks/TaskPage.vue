@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { measureNames, networkPolicyNames, taskVersionSchema } from '@goblet/api/task';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import CopyTask from './CopyTask.vue';
 import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
@@ -29,6 +30,7 @@ import TaskValidation from './TaskValidation.vue';
 
 const props = defineProps<{ projectId: string; versionId: string }>();
 const session = useSession();
+const copying = ref(false);
 const {
   data: task,
   failure,
@@ -84,6 +86,9 @@ const limits = computed(() => {
       <span class="muted">Version {{ task.number }}. {{ task.note }}</span>
       <template #actions
         ><div class="page-actions">
+          <button v-if="mayEdit && !task.answersHidden" class="button" @click="copying = true">
+            Copy task
+          </button>
           <ItemActions
             :id="task.taskId"
             :project-id="projectId"
@@ -108,6 +113,13 @@ const limits = computed(() => {
             :task-version-id="versionId"
           /></div></template
     ></PageHead>
+    <CopyTask
+      v-if="copying && mayEdit && !task.answersHidden"
+      :key="versionId"
+      :project-id
+      :task
+      @close="copying = false"
+    />
     <PageTabs label="Task"
       ><RouterLink :to="base + '/tasks/' + versionId">Definition</RouterLink>
       <RouterLink
