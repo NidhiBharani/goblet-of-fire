@@ -103,7 +103,7 @@ const fields = computed(() => {
         ),
       ),
     },
-  ];
+  ].filter((f) => f.key !== 'agent' || f.options.size);
 });
 const filtered = computed(() => filters.some((key) => route.query[key]));
 const title = computed(() => {
@@ -182,7 +182,7 @@ function setFilter(key: string, event: Event) {
   <EmptyState v-else-if="!runs.length" :title="filtered ? 'No matching runs' : 'No runs yet'">
     {{
       filtered
-        ? 'No run has this config, model, harness and agent.'
+        ? 'No run matches these filters.'
         : 'Each config of an experiment is a run, from the moment it starts.'
     }}
     <template #actions>

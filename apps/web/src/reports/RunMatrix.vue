@@ -5,7 +5,7 @@ import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
-import { counted } from '../ui/words';
+import { counted, configVersionName } from '../ui/words';
 import RateRange from '../ui/charts/RateRange.vue';
 import ShadeCell from '../ui/charts/ShadeCell.vue';
 import {
@@ -57,6 +57,7 @@ const groups = computed(() =>
         const run = props.runs[i];
         const figure = value?.[split.value];
         return {
+          version: row.versions?.[i],
           value: figure?.value,
           words: figure
             ? (measure.value?.format(figure.value) ?? '')
@@ -200,6 +201,12 @@ onBeforeUnmount(() => {
           </tr>
         </thead>
         <tbody>
+          <tr v-if="runs.some((r) => r.taskSet)">
+            <th class="side" scope="row">Task set</th>
+            <td v-for="r in runs" :key="r.id">
+              {{ r.taskSet ? configVersionName(r.taskSet) : 'Individual tasks' }}
+            </td>
+          </tr>
           <tr class="chart">
             <td class="side muted" aria-hidden="true">
               <div class="scale"><span>100%</span><span>50%</span><span>0%</span></div>
@@ -284,6 +291,15 @@ onBeforeUnmount(() => {
                 >{{ cell.words }}</ShadeCell
               >
               <span v-else class="muted">{{ cell.words }}</span>
+              <p v-if="cell.version" class="muted">
+                Task v{{ cell.version.number
+                }}<template v-if="cell.version.profile !== undefined">
+                  ·
+                  {{
+                    cell.version.profile ? configVersionName(cell.version.profile) : 'No profile'
+                  }}</template
+                >
+              </p>
             </td>
           </tr>
         </tbody>

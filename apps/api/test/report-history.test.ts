@@ -78,7 +78,9 @@ test('publication preserves the planned comparisons, run history and first versi
     agents: [],
     taskVersions: plan.tasks.map(({ taskVersionId }) => ({
       versionId: taskVersionId,
-      configs: [plan.baselineId, ...plan.compared.map((v) => v.configVersionId)].map((configVersionId) => ({ configVersionId, profile: null })),
+      configs: [plan.baselineId, ...plan.compared.map((v) => v.configVersionId)].map(
+        (configVersionId) => ({ configVersionId, profile: null }),
+      ),
     })),
     comparison: countedAsFailures,
   });
@@ -149,8 +151,14 @@ test('publication preserves the planned comparisons, run history and first versi
   const comparison = runs + '/compare?a=' + a.id + '&b=' + b.id;
   expect(await get(comparison)).toMatchObject({
     planned: true,
-    a: { taskSet: { id: plan.taskSetVersionId }, taskVersions: plan.tasks.map(() => ({ profile: null })) },
-    b: { taskSet: { id: plan.taskSetVersionId }, taskVersions: plan.tasks.map(() => ({ profile: null })) },
+    a: {
+      taskSet: { id: plan.taskSetVersionId },
+      taskVersions: plan.tasks.map(() => ({ profile: null })),
+    },
+    b: {
+      taskSet: { id: plan.taskSetVersionId },
+      taskVersions: plan.tasks.map(() => ({ profile: null })),
+    },
     verdict: 'better',
     oneThingChanged: true,
   });

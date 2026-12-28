@@ -102,7 +102,7 @@ const results = computed(() =>
 );
 provide(
   'comparisonScore',
-  computed(() => (results.value ? String(results.value.scoreVersion ?? 1) : undefined)),
+  computed(() => (results.value ? '1' : undefined)),
 );
 const awaiting = computed(() => results.value?.awaitingDiagnosis ?? 0);
 const latest = computed(() => report.value?.latestVersion ?? report.value?.number ?? 0);
@@ -237,9 +237,9 @@ const publish = () =>
           >
           <ShareDialog
             :key="report.number"
+            :id="experimentId"
             :project-id
             type="report"
-            :id="experimentId"
             :version="report.number"
           />
         </template>
@@ -303,13 +303,13 @@ const publish = () =>
         <p v-if="report.conclusion" class="text">{{ report.conclusion }}</p>
       </AppCard>
       <ReportResults :report :labels />
-      <ReportSetup :report :labels />
+      <ReportSetup :report :labels :project-id />
     </template>
     <div class="columns">
       <div class="column">
         <template v-if="writing">
           <ReportResults :report :labels />
-          <ReportSetup :report :labels />
+          <ReportSetup :report :labels :project-id />
           <TrialPicker
             v-if="experiment.state === 'completed' && results && draft"
             v-model="draft.chosenTrialIds"
@@ -343,7 +343,15 @@ const publish = () =>
                 <span
                   ><RouterLink
                     class="link"
-                    :to="{ name: 'trial', params: { projectId, trialId: t.id }, query }"
+                    :to="{
+                      name: 'trial',
+                      params: { projectId, trialId: t.id },
+                      query: {
+                        ...query,
+                        scoring: 'recorded',
+                        scoreVersion: t.scoreVersion ?? results?.scoreVersion ?? 1,
+                      },
+                    }"
                     >{{ experiment.demo ? 'Demo · ' : '' }}{{ t.name }}</RouterLink
                   >
                   <span class="muted block"
@@ -358,7 +366,7 @@ const publish = () =>
                 <EvidenceLink>All {{ counted(report.n.trials, 'trial') }}</EvidenceLink>
               </li>
             </ul>
-            <div class="page-actions"><ExportLinks :project-id :experiment-id /></div>
+            <div class="page-actions"><ExportLinks :project-id :experiment-id original /></div>
           </AppCard>
         </template>
       </div>

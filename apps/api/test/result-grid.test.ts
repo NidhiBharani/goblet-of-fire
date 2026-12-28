@@ -93,7 +93,7 @@ test('one task shows all fifteen trials and the pinned profiles of three configs
     compared: ['Shop assistant setup', 'File analyst setup'],
     trialsPerTask: { main: 5, other: 1 },
   });
-  const { countedAsFailures: results } = await waitForResults(address);
+  const { countedAsFailures: results, taskSetVersionId } = await waitForResults(address);
   expect(results.method.comparisons).toBe(2);
   for (const comparison of results.comparisons) {
     expect(comparison).toMatchObject({
@@ -126,15 +126,32 @@ test('one task shows all fifteen trials and the pinned profiles of three configs
   ]);
   const snapshot = await platform.admin.call('GET', address + '/report');
   expect(snapshot.body).toMatchObject({
-    taskVersions: [{
-      name, versionId, number: 1,
-      configs: [
-        { configVersionId: baseline.versionId, profile: null },
-        ...profiles.map(({ name, versionId }) => ({ profile: { name, versionId, number: 1 } })),
-      ],
-    }],
+    taskVersions: [
+      {
+        name,
+        versionId,
+        number: 1,
+        configs: [
+          { configVersionId: baseline.versionId, profile: null },
+          ...profiles.map(({ name, versionId }) => ({ profile: { name, versionId, number: 1 } })),
+        ],
+      },
+    ],
   });
   expect(JSON.stringify(snapshot.body)).not.toContain('Use the refund limit as');
+  const exported = await viewer.call('GET', address + '/export?format=json');
+  const file = z
+    .object({
+      taskSet: z.object({ id: z.guid(), number: z.number() }),
+      trials: z.array(z.looseObject({ configVersionId: z.guid() })),
+    })
+    .parse(exported.body);
+  expect(file.taskSet.id).toBe(taskSetVersionId);
+  for (const row of rows)
+    expect(file.trials.find((t) => t.configVersionId === row.configVersionId)).toMatchObject({
+      taskVersionId: versionId,
+      profile: row.profile,
+    });
   for (const row of rows) {
     expect(row.countedAsFailures).toMatchObject({
       passed: 5,
