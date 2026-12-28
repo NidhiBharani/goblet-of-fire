@@ -50,16 +50,13 @@ async function assign() {
 async function rubric() {
   const selected = await assign();
   const { admin, base } = selected;
-  const agentId = z
-    .array(z.object({ agent: z.object({ id: z.string() }) }))
-    .parse((await admin.call('GET', base + '/tasks')).body)[0]?.agent.id;
   const name = 'Judged total';
   const { taskId } = z.object({ taskId: z.string() }).parse(
     (
       await admin.call('POST', base + '/tasks', {
         key: 'MARK-1',
         name,
-        agentId,
+        taskSetId: selected.project,
         tags: { focus: 'Totals', measures: 'control' },
         reviewMode: 'none',
       })

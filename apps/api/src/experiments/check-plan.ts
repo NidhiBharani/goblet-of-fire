@@ -23,7 +23,11 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
     database.taskVersion.findMany({
       where: {
         id: { in: taskVersionIds },
-        task: { projectId, archivedAt: null, agent: { archivedAt: null } },
+        task: {
+          projectId,
+          archivedAt: null,
+          OR: [{ agentId: null }, { agent: { archivedAt: null } }],
+        },
       },
       include: { task: { include: { agent: true } } },
     }),
@@ -47,7 +51,7 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   // By the task, so that two versions of one task are refused too.
   refuseTwice(planned, ({ name }) => name);
   for (const { name, agent } of planned) {
-    if (agents.some(({ id }) => id === agent.id)) continue;
+    if (!agent || agents.some(({ id }) => id === agent.id)) continue;
     throw new BadRequestException(
       `${name} is a task of ${agent.name}, which the plan does not cover.`,
     );

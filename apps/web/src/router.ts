@@ -222,20 +222,13 @@ export const router = createRouter({
     {
       path: '/projects/:projectId/rubrics',
       component: page(() => import('./tasks/TasksPage.vue')),
-      props: ({ params, query }) => ({
-        ...params,
-        rubrics: true,
-        agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
-      }),
+      props: ({ params }) => ({ ...params, rubrics: true }),
       meta: { opensTo: { permission: 'rubric.view' } },
     },
     {
       path: '/projects/:projectId/tasks',
       component: page(() => import('./tasks/TasksPage.vue')),
-      props: ({ params, query }) => ({
-        ...params,
-        agentId: typeof query['agent'] === 'string' ? query['agent'] : undefined,
-      }),
+      props: true,
       meta: { opensTo: { permission: 'task.view' } },
     },
     {

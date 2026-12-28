@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { agentListSchema } from '@goblet/api/agent';
 import {
   measureNames,
   networkPolicyNames,
@@ -15,7 +14,6 @@ import { useRouter } from 'vue-router';
 import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import { useAnswer } from '../api/use-answer';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
@@ -42,11 +40,6 @@ const props = defineProps<{ projectId: string; taskId: string; rubric?: boolean 
 const router = useRouter();
 const base = computed(() => '/projects/' + props.projectId);
 const path = computed(() => base.value + '/tasks/' + props.taskId);
-const {
-  data: agents,
-  failure: agentError,
-  retry,
-} = useAnswer(() => base.value + '/agents', agentListSchema);
 const { busy, run, failure, notice } = useAction();
 const task = ref<TaskSummary>(),
   draft = ref<Editor>(),
@@ -134,7 +127,6 @@ async function persist() {
   await callApi('PATCH', path.value, {
     body: {
       name: t.name,
-      agentId: t.agent.id,
       tags: t.tags,
       ...(originalMode === t.reviewMode ? {} : { reviewMode: t.reviewMode }),
     },
@@ -192,7 +184,6 @@ function tryReply() {
 const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)' };
 </script>
 <template>
-  <ErrorNote v-if="agentError" :retry>{{ agentError }}</ErrorNote>
   <ActionNote v-if="!draft" :failure />
   <LoadingState v-if="busy && !draft" />
   <template v-if="task && draft">
@@ -307,18 +298,16 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
                 @change="draft.answer.removedFiles = lines($event)"
               />
             </FormField>
-            <p class="muted">Hidden from agents and Engineers.</p>
+            <p class="muted">Hidden from the harness and Engineers.</p>
           </AppCard>
           <AppCard title="Limits and tags">
             <FormField v-slot="{ field }" label="Name"
               ><input v-bind="field" v-model="task.name"
             /></FormField>
             <div class="fields">
-              <FormField v-slot="{ field }" label="Agent"
-                ><select v-bind="field" v-model="task.agent.id">
-                  <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
-                </select></FormField
-              >
+              <FormField v-slot="{ field }" label="Task set">
+                <input v-bind="field" :value="task.taskSetName" readonly />
+              </FormField>
               <FormField v-slot="{ field }" label="Focus"
                 ><input v-bind="field" v-model="task.tags.focus"
               /></FormField>
