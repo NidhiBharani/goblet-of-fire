@@ -335,7 +335,7 @@ export class ChatWorker implements OnApplicationBootstrap {
         );
     const answer = output?.final_answer;
     const replyId = reply.id;
-    const purpose = chat.keyId ? 'api' : 'chat';
+    const purpose = chat.keyId ? 'api' : chat.deploymentId || chat.agentId ? 'chat' : 'playground';
     await this.db.$transaction(async (tx) => {
       // Serialize completion with End and key revocation. A late answer still has spend.
       const open = await tx.chat.updateMany({
