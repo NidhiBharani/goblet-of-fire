@@ -167,18 +167,10 @@ export async function owned(tx: Tx, ownerId: string): Promise<OwnedAnswer> {
   function add(kind: OwnedItem['kind'], rows: Omit<OwnedItem, 'kind'>[]) {
     for (const row of rows) items.push({ ...row, kind });
   }
-  add(
-    'config',
-    await tx.config.findMany({
-      ...query,
-      where: { ownerId, versions: { none: { modelConfigVersionId: { not: null } } } },
-    }),
-  );
   add('model_config', await tx.modelConfig.findMany(query));
   add('harness_config', await tx.harnessConfig.findMany(query));
   add('task', await tx.task.findMany(query));
   add('experiment', await tx.experiment.findMany(query));
-  add('profile', await tx.behaviourProfile.findMany(query));
   const reviews = await assignments(tx, ownerId);
   const tasks = await tx.task.findMany({
     where: { id: { in: reviews.map((r) => r.taskId) } },
@@ -222,9 +214,6 @@ export async function handOver(
       throw new ConflictException('Choose a person with access to this project.');
     const update = { where: { id, ownerId }, data: { ownerId: toAccountId } };
     switch (kind) {
-      case 'config':
-        await tx.config.update(update);
-        break;
       case 'model_config':
         await tx.modelConfig.update(update);
         break;
@@ -236,9 +225,6 @@ export async function handOver(
         break;
       case 'experiment':
         await tx.experiment.update(update);
-        break;
-      case 'profile':
-        await tx.behaviourProfile.update(update);
         break;
     }
   }
