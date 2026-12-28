@@ -10,6 +10,7 @@ import LockedOption from '../ui/LockedOption.vue';
 import { configVersionName } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import { compositionOf } from './config-words';
+import { useMayReset } from './may-reset';
 import PlannedConfigs from './PlannedConfigs.vue';
 
 /** The baseline and the configs compared with it. */
@@ -21,6 +22,7 @@ const props = defineProps<{
 }>();
 const plan = defineModel<Plan>('plan', { required: true });
 
+const mayChange = useMayReset();
 const byId = computed(() => new Map(props.versions.map((version) => [version.versionId, version])));
 const chosen = computed(
   () =>
@@ -56,7 +58,7 @@ function isChanged(versionId: string | null): boolean {
 
 <template>
   <AppCard title="Configs">
-    <template #aside
+    <template v-if="mayChange" #aside
       ><slot />
       <LockedOption v-if="!next" reason="No more config versions available"
         ><button type="button" class="button" disabled>Add config</button></LockedOption
@@ -64,7 +66,7 @@ function isChanged(versionId: string | null): boolean {
         Add config
       </button>
     </template>
-    <PlannedConfigs actions>
+    <PlannedConfigs :actions="mayChange">
       <tr>
         <th scope="row">
           <div class="choice">
@@ -93,7 +95,7 @@ function isChanged(versionId: string | null): boolean {
           <p v-if="isChanged(plan.baselineId)" class="muted">Unsaved change</p>
         </td>
         <td></td>
-        <td></td>
+        <td v-if="mayChange"></td>
       </tr>
       <tr v-for="(config, index) in plan.compared" :key="index">
         <th scope="row">
@@ -140,7 +142,7 @@ function isChanged(versionId: string | null): boolean {
             <BaselineDifference v-if="comparison" :comparison="comparison" />
           </template>
         </td>
-        <td class="action">
+        <td v-if="mayChange" class="action">
           <button
             class="button"
             type="button"

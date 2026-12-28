@@ -4,9 +4,12 @@ import { isId } from '../is-id.js';
 import { customGrants } from './platform.schema.js';
 import type { Permission, Grants } from '../access/permissions.js';
 
+export function builtInRoleName(id: string) {
+  return id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' ');
+}
+
 export async function roleName(tx: Tx, id: string) {
-  const label = id.charAt(0).toUpperCase() + id.slice(1).replaceAll('_', ' ');
-  if (!isId(id)) return label;
+  if (!isId(id)) return builtInRoleName(id);
   const role = await tx.customRole.findUnique({ where: { id } });
   if (!role) throw new BadRequestException('Choose an existing role.');
   return role.name;

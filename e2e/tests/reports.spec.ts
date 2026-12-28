@@ -55,11 +55,34 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   expect(url.searchParams.get('version')).toBe('1');
   expect(url.searchParams.get('awaiting-diagnosis')).toBe('left-out');
   await page.keyboard.press('Escape');
+  // The draft has nothing new, so the tab opens what was published.
+  const tab = (name: string) =>
+    page.getByRole('navigation', { name: 'Experiment' }).getByRole('link', { name, exact: true });
+  await tab('Results').click();
+  await expect(region(page, 'Verdict')).toBeVisible();
+  await tab('Report').click();
+  await expect(page.getByText('Published · version 1')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Publish' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Edit draft' }).click();
   // The draft opens as it was published, with its trials.
   await expect(publication.first()).toBeVisible();
-  await expect(region(page, 'Publication')).not.toContainText('Missing');
+  await expect(page.getByText('No changes since version 1')).toBeVisible();
+  await expect(publication.filter({ hasText: 'Missing' })).toHaveText([
+    'Missing. Changes since version 1',
+  ]);
+  await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
   await page.getByLabel('Recommendation', { exact: true }).fill('Repeat the experiment');
+  await page.getByRole('button', { name: 'Save draft' }).click();
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  await tab('Results').click();
+  await expect(region(page, 'Verdict')).toBeVisible();
+  await tab('Report').click();
+  await expect(page.getByLabel('Recommendation', { exact: true })).toHaveValue(
+    'Repeat the experiment',
+  );
+  await expect(region(page, 'Publication')).toContainText('Changed since version 1');
+  await expect(region(page, 'Publication')).not.toContainText('Missing');
   await page.getByRole('button', { name: 'Publish' }).click();
   await expect(page.getByText('Published · version 2')).toBeVisible();
   await page.getByRole('link', { name: 'Version 1', exact: true }).click();
