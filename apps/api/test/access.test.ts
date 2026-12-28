@@ -1171,6 +1171,13 @@ const routes: Record<string, Access> = {
     at: inProject(({ experimentId }) => `experiments/${experimentId}/results/tasks`),
     refusedWith: 409,
   },
+  'POST /api/projects/:projectId/experiments/:experimentId/results/save-configs': {
+    permission: 'experiment.view',
+    also: 'config.edit',
+    at: inProject(({ experimentId }) => `experiments/${experimentId}/results/save-configs`),
+    body: ({ configVersionId }) => ({ configVersionId, modelName: 'Reuse settings', reason }),
+    refusedWith: 409,
+  },
   'GET /api/projects/:projectId/experiments/:experimentId/results/exploratory': {
     permission: 'experiment.view',
     at: inProject(
