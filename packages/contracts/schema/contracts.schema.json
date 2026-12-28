@@ -2574,7 +2574,7 @@
           "maximum": 1000
         },
         "pairs": {
-          "description": "The ordered planned pairs. The first candidate has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct candidates.",
+          "description": "The ordered planned pairs. The first compared config has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct compared configs.",
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/CalibrationPair" },

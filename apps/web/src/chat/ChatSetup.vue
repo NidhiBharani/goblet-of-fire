@@ -136,7 +136,12 @@ function save() {
         : { harnessBuildId: base.harnessBuildId, settings: harnessSettings.value };
     const version = await callApi('POST', path + '/' + base.configId + '/versions', {
       answer: versionSchema,
-      body: { ...content, baseVersionId: latest.value.versionId, reason: reason.value },
+      body: {
+        ...content,
+        baseVersionId: latest.value.versionId,
+        basedOnVersionId: base.versionId,
+        reason: reason.value,
+      },
     });
     await Promise.all(
       [
@@ -197,7 +202,7 @@ function save() {
   </AppCard>
   <ModalDialog
     v-if="saving && source"
-    :title="'Save ' + saving + ' version'"
+    :title="'New ' + saving + ' version'"
     @close="
       saving = undefined;
       failure = undefined;

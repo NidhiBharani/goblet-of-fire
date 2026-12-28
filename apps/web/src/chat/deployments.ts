@@ -41,6 +41,14 @@ export type Edit =
       row: Deployment;
     }
   | { kind: 'Restore versions'; row: Deployment; change: z.infer<typeof change> };
+export const deploymentTitles: Record<Edit['kind'], string> = {
+  'New deployment': 'New deployment',
+  'Switch versions': 'Deployment versions',
+  'Restore versions': 'Version restoration',
+  'Enable deployment': 'Deployment activation',
+  'Disable deployment': 'Deployment deactivation',
+  'Edit limits': 'Deployment limits',
+};
 export function channelName(channel: Deployment['channel']) {
   return channel === 'api' ? 'API' : 'Chat';
 }

@@ -44,6 +44,13 @@ afterAll(async () => {
   await platform.stop();
 });
 
+test('a config editor can read just the token ceiling for a harness', async () => {
+  expect(await engineer.call('GET', address + '/token-budget')).toEqual({
+    status: 200,
+    body: { tokensPerTrial: 500_000 },
+  });
+});
+
 test('a fresh platform has the limits of the Settings sheet, set by the platform', async () => {
   const byThePlatform = { by: null, at: anyTime };
 

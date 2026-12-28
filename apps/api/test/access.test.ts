@@ -1003,6 +1003,7 @@ const routes: Record<string, Access> = {
     at: inProject(({ trialId }) => `trials/${trialId}/progress`),
   },
   'GET /api/experiment-limits': { permission: 'experiment.run' },
+  'GET /api/experiment-limits/token-budget': { permission: 'config.edit' },
   'GET /api/experiment-limits/versions': { permission: 'limits.configure' },
   'POST /api/experiment-limits': {
     permission: 'limits.configure',

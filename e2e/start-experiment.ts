@@ -131,7 +131,9 @@ export async function startExperiment(
       c.selection.harnessConfigVersionId === harness.versionId,
   );
   const reference = included.find((c) => c.selection.modelConfigVersionId === second?.versionId);
-  const candidate = included.find((c) => c.selection.harnessConfigVersionId !== harness.versionId);
+  const changedBuild = included.find(
+    (c) => c.selection.harnessConfigVersionId !== harness.versionId,
+  );
   if (!baseline) throw Error('Missing baseline');
   const applied = cells(
     await call('POST', matrixPath, {
@@ -140,7 +142,7 @@ export async function startExperiment(
       baseline: baseline.key,
       ...(compareSecondBuild &&
         reference &&
-        candidate && { pairs: [{ reference: reference.key, candidate: candidate.key }] }),
+        changedBuild && { pairs: [{ reference: reference.key, compared: changedBuild.key }] }),
     }),
   );
   const baselineId = applied.find((c) => c.key === baseline.key)?.configVersionId;

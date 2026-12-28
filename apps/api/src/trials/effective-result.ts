@@ -1,4 +1,11 @@
-import { type Diagnosis, type TrialScore, Prisma } from '../generated/prisma/client.js';
+import { z } from 'zod';
+import { diagnosisInput } from './failures.schema.js';
+import {
+  type Diagnosis,
+  type TrialScore,
+  Prisma,
+  TrialResult as StoredResult,
+} from '../generated/prisma/client.js';
 import type { TrialResult } from './trial.schema.js';
 
 export function resultFields(number: number, recorded: boolean | Date = false) {
@@ -42,6 +49,19 @@ export function countsAs(result: TrialResult | null, leaveOut = false) {
   return 'failed';
 }
 
+const evidenceRows = z.array(
+  z
+    .object({
+      contentHash: z.string().regex(/^[a-f0-9]{64}$/),
+      number: z.int().positive(),
+      ending: z.enum(StoredResult),
+      taskVersionId: z.guid(),
+      cause: diagnosisInput.shape.cause.nullable(),
+      diagnosedVersion: z.guid().nullable(),
+    })
+    .refine((row) => (row.cause === null) === (row.diagnosedVersion === null)),
+);
+
 /** Use only the official score of an included task, and the same live diagnosis as task results. */
 export async function evaluatedSettings(
   tx: Prisma.TransactionClient,
@@ -51,12 +71,7 @@ export async function evaluatedSettings(
 ) {
   const evaluated = new Set<string>();
   if (!hashes.length) return evaluated;
-  type Evidence = Pick<TrialScore, 'number' | 'ending' | 'taskVersionId'> & {
-    contentHash: string;
-    cause: string | null;
-    diagnosedVersion: string | null;
-  };
-  const rows = await tx.$queryRaw<Evidence[]>`
+  const rows = await tx.$queryRaw`
     SELECT DISTINCT v."contentHash", s.number, s.ending, s."taskVersionId",
                     d.cause, d."taskVersionId" AS "diagnosedVersion"
     FROM "ConfigVersion" v JOIN "Run" r ON r."configVersionId"=v.id
@@ -71,7 +86,7 @@ export async function evaluatedSettings(
       AND v."contentHash"=ANY(${hashes}::text[]) AND v."modelConfigVersionId" IS NOT NULL
       AND NOT (official.excluded @> jsonb_build_array(jsonb_build_object('taskId',task."taskId")))
       ${run ? Prisma.sql`AND r."experimentId"=${run.experimentId}::uuid AND v.id=${run.configVersionId}::uuid` : Prisma.empty}`;
-  for (const score of rows) {
+  for (const score of evidenceRows.parse(rows)) {
     const { cause, diagnosedVersion } = score;
     const diagnosis =
       cause && diagnosedVersion ? { cause, taskVersionId: diagnosedVersion } : undefined;

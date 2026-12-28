@@ -267,6 +267,7 @@ test('a model disabled after lock blocks new attempts until its approval', async
   } finally {
     await platform.compose('start', 'orchestrator');
   }
+  const disabledReason: unknown = expect.stringMatching(/disabled.*new experiment/i);
   try {
     await vi.waitFor(
       async () => {
@@ -274,7 +275,7 @@ test('a model disabled after lock blocks new attempts until its approval', async
           state: 'paused',
           pause: {
             reason: 'config unavailable',
-            detail: expect.stringMatching(/disabled.*new experiment/i),
+            detail: disabledReason,
           },
           lock: { trials: { finished: 0, running: 0, waiting: 2 } },
         });
