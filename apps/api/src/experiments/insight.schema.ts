@@ -12,7 +12,10 @@ export const lowSignalTasksSchema = z.array(
   }),
 );
 export type LowSignalTasks = z.infer<typeof lowSignalTasksSchema>;
-export const trialPairQuery = z.strictObject({ configVersionId: z.guid().toLowerCase() });
+export const trialPairQuery = z.strictObject({
+  referenceId: z.guid().toLowerCase().optional(),
+  configVersionId: z.guid().toLowerCase(),
+});
 export const trialPairSchema = z.object({ left: z.guid(), right: z.guid() });
 export type TrialPair = z.infer<typeof trialPairSchema>;
 

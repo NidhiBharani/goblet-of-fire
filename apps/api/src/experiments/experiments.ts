@@ -71,6 +71,7 @@ import {
   effectivePlan,
   emptyPlan,
   nowComparing,
+  plannedPairs,
   uniqueComparisons,
   planSchema,
   spendingCapSchema,
@@ -772,16 +773,20 @@ export class Experiments {
 
   async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
     const plan = await this.completedPlan(projectId, id);
-    // Every pair involving the original baseline was already planned, in either order.
-    const ids = plan.compared.map((one) => one.configVersionId);
+    const ids = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
     const { baselineId, configVersionId } = pair;
     if (
       baselineId === configVersionId ||
-      !ids.includes(baselineId) ||
-      !ids.includes(configVersionId)
+      !ids.has(baselineId) ||
+      !ids.has(configVersionId) ||
+      plannedPairs(plan).some(
+        (p) =>
+          (p.referenceId === baselineId && p.configVersionId === configVersionId) ||
+          (p.referenceId === configVersionId && p.configVersionId === baselineId),
+      )
     ) {
       throw new BadRequestException(
-        'Choose two different configs compared with the baseline in this experiment.',
+        'Choose two different configs in this experiment that were not already compared.',
       );
     }
     const versions = await readConfigVersions(this.database, {
@@ -1139,14 +1144,14 @@ function withVersions(
   const versionOf = (id?: string | null) => versions.find(({ versionId }) => versionId === id);
   return {
     ...plan,
-    comparisons:
-      plan.comparisons &&
-      uniqueComparisons(plan.baselineId, plan.comparisons).map(
+    ...(plan.comparisons && {
+      comparisons: uniqueComparisons(plan.baselineId, plan.comparisons).map(
         ({ referenceId, configVersionId }) => ({
           referenceId: madeFrom.get(referenceId) ?? referenceId,
           configVersionId: madeFrom.get(configVersionId) ?? configVersionId,
         }),
       ),
+    }),
     baselineId: madeFrom.get(plan.baselineId ?? '') ?? plan.baselineId,
     compared: plan.compared.map((one) => {
       const made = versionOf(madeFrom.get(one.configVersionId));
