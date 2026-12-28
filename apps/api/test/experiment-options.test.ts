@@ -217,6 +217,16 @@ test('a shared setup keeps the plan except the hypothesis and flags newly lowere
 
 import { defaultsSchema } from '../src/experiments/options.schema.js';
 import { z } from 'zod';
+test('project defaults reject retired task grouping and implicit profile selection', async () => {
+  const url = path() + '/defaults';
+  const { problems, ...input } = defaultsSchema.parse((await admin.call('GET', url)).body);
+  expect(problems).toEqual([]);
+  for (const update of [
+    { analysis: { ...input.analysis, groupBy: 'agent' } },
+    { settings: { ...input.settings, profiles: { mode: 'each_agents_own', versions: [] } } },
+  ])
+    expect((await admin.call('PUT', url, { ...input, ...update })).status).toBe(400);
+});
 test('project values become reset targets, task review starts there and a disabled model is flagged', async () => {
   const url = path() + '/defaults';
   const { plan } = await readExperiment(engineer, await makeDraft(engineer, project, small));

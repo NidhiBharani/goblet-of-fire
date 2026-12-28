@@ -18,13 +18,13 @@ The numbers below count statements in [Assumptions](prd/assumptions.md) in order
 | 10 | Holds | Harness folders share an adapter interface and vocabulary of settings. Each declares support. |
 | 11 | Overridden | House config uses memory on. The [config schema](../apps/api/src/configs/config.schema.ts) defaults omitted memory mode to off. Comparisons use saved settings. Pi and OpenCode lack native memory. |
 | 12 | Holds | One host, with a fresh Docker container per attempt and separate offline containers for hidden tests. |
-| 13 | Holds | Compare config versions. Agent is a grouping dimension. |
+| 13 | Overridden | Compare config versions on the same tasks. New plans can group results by measure or grader. |
 | 14 | Holds | Off is a valid memory mode. It cannot itself cause a failure label. |
 | 15 | Holds | The task chooses AI and human, AI only, human only or none. Readiness follows the selected mode. |
 | 16 | Holds | Task review examines prompt, scoring and alignment. Judge calibration and reply labels are separate activities. |
 | 17 | Holds | In AI-only review an author can dismiss a finding with a reason. |
 | 18 | Holds | Judge eligibility uses separate human-labelled replies. Real agreement is untested. |
-| 19 | Overridden | Chat can try a config. An agent's API serves its live config, so a trial choice in chat alone cannot change what apps use. |
+| 19 | Overridden | Playground is private. Each Chat or API deployment selects its own saved config version. |
 | 20 | Holds | Chat exposes harness, model and settings. Inspecting inner steps requires permission. |
 | 21 | Holds | Config, model entry, harness release and task content have versions. Question, reasoning, answer, criteria and checks travel together in a task version with part history. |
 | 22 | Holds | Run history provides a shared view of stored runs. It is not a backup of the database. |
@@ -33,9 +33,9 @@ The numbers below count statements in [Assumptions](prd/assumptions.md) in order
 | 25 | Holds | Project roles are scoped. Admin is platform-wide. |
 | 26 | Holds | Mailpit receives local mail until a mail server is configured. |
 | 27 | Holds | Looser analysis settings appear among report limitations. |
-| 28 | Holds | Configs can use each agent's profile or a named profile version. |
+| 28 | Overridden | Each config version specifies a harness profile version or No profile. |
 | 29 | Holds | Four skill tasks fall below ten for a verdict. |
-| 30 | Holds | The shop assistant handles online orders, returns and complaints. |
+| 30 | Overridden | The Focused business profile covers online orders, returns and complaints. A config must select it explicitly. |
 | 31 | Holds | Criteria belong to a task's rubric and receive binary marks with weights. |
 | 32 | Holds | A harness crash fails the trial. A container fault is distinct. |
 | 33 | Holds | Engineers alone cannot read the reference solution. Expected check values are visible. |
@@ -47,8 +47,8 @@ The numbers below count statements in [Assumptions](prd/assumptions.md) in order
 | 39 | Overridden | A person must label the initial 30 for judge calibration. A checks-only experiment without a judge can run before this. |
 | 40 | Holds | Kappa is descriptive. Agreement and failure of known bad replies determine eligibility. |
 | 41 | Holds | Edits produce a new task version with changed parts subject to its review mode. |
-| 42 | Holds | Each planned comparison covers selected agents together. A planned agent comparison needs ten eligible main tasks and adds a Holm step. |
-| 43 | Holds | Chat and API calls spend against the monthly project budget and daily agent limit. They never enter a verdict. |
+| 42 | Overridden | Each planned comparison uses all selected tasks. Historical reports keep their original per-agent verdicts and comparison counts. |
+| 43 | Overridden | Playground, Chat and API calls count toward the project budget and stay out of verdicts. Each deployment also has its own limits. Migrated pairs retain a shared ceiling. |
 | 44 | Holds | Chat needs sign-in and apps use API keys. |
 | 45 | Holds | The [catalogue](../tasks) has 32 tasks including 12 memory tasks. The six-task simulation conflicts with today's verdict floor. |
 | 46 | Holds | Reasoning explains correctness to the judge. Answer holds a reference solution or passing example. |
@@ -89,7 +89,7 @@ The [ADRs](adr) and [issue discussions](https://github.com/NidhiBharani/goblet-o
 
 - **Boundaries (#1, #3, #8, #14, #17).** ADRs 0001–0004 and 0006–0008 choose generated contracts, one orchestrator with Docker access through a proxy, PostgreSQL for evidence, stdout events, gateway tokens, isolated egress and real harnesses. Folder discovery replaces a central image list. Signal exit 143 is interpreted in context. Contract fixtures, kit and canned model checks supplement the four behaviour seams in the [workflow](agents/workflow.md).
 - **Evidence (#20, #21, #27, #34).** ADRs 0009–0012 preserve NUL-containing evidence as JSON, require a person for diagnosis and pair call rows with trace events. “Cost per passed task” divides by passed trials, including repeats. Unknown usage stays unknown. The [cost estimate](cost-estimate.md) records the assumed token split and duration.
-- **Plans (#20, #23, #39, #46, #53).** ADRs 0013–0014 use one validated plan document and database-backed run order. The owner or admin edits and starts a draft. Task visibility includes the agent name even where listing agents needs separate permission. Thirty steps is a default. Admin token ceilings apply to every config. Compatible presets share main tasks and baseline. Planned agent comparisons count even when the display groups differently. All-task figures use tasks with a majority scored per config.
+- **Plans (#20, #23, #39, #46, #53).** ADRs 0013–0014 use one validated plan document and database-backed run order. The owner or admin edits and starts a draft. ADR-0015 assigns tasks to a task set and fixes the profile choice in the config version. Thirty steps is a default. Admin token ceilings apply to every config. Compatible presets share main tasks and baseline. Historical agent comparisons retain their original grouping. All-task figures use tasks with a majority scored per config.
 - **Inference (#20, #28, #29).** ADR-0005 takes tasks as the unit. Two-sided sign flips, Holm interval levels, the six-task discrepancy and different variation assumptions for planning and statistical calibration are detailed in the [design](design/design-document.md#statistical-method-and-choice-of-n).
 - **Operations (#32, #35, #36, #39, #51).** Hold new work on a rate-limited model. Pause on repeated provider faults and resume after recovery. Recover a surviving attempt where possible, otherwise apply retry terms. Cancellation leaves unfinished trials without a result. Repeating preserves pinned versions with a new seed and requires accepting tighter limits. The build question about unrestricted Internet remains resolved provisionally as standalone trials only. An experiment permits a finite list or none.
 - **Versions and tasks (#69, #74, #78, #79, #83).** Reinstallation changes build availability. New releases ship in folders. Draft task editing uses the task screen. Imports allow 1,024 UTF-8 files and 10 MiB expanded. Published membership must cover copied task choices. Shipped tasks carry their source and mode without fabricated reviewers. Earlier installations retain their existing tasks.

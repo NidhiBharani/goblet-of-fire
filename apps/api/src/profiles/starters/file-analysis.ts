@@ -1,6 +1,5 @@
 export const fileAnalysis = {
   name: 'File analysis',
-  agent: 'File analyst',
   instructions:
     'Analyse the supplied files. Check units, missing values and duplicates. State which records support each conclusion.',
   memory: 'Keep original files intact. Use UTF-8 for new reports.',

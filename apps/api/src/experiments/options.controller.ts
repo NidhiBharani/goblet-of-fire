@@ -4,7 +4,7 @@ import { setDefaultsSchema, type SetDefaults } from './options.schema.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { emptyPlan } from './plan.js';
 import { platformGrants } from '../access/caller.js';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { toJson } from '../database/to-json.js';
 import { followUp } from './follow-up.js';
 import { SampleSizePlanner } from './sample-size-planner.js';
@@ -97,6 +97,12 @@ export class OptionsController {
     @CurrentCaller() caller: Caller,
   ) {
     const { reviewMode, ...plan } = input;
+    if (plan.analysis.groupBy === 'agent')
+      throw new BadRequestException('Group by measure, grader or turn grouping off.');
+    if (plan.settings.profiles.mode === 'each_agents_own')
+      throw new BadRequestException(
+        'Choose one profile version or No profile for the default config.',
+      );
     await this.db.$transaction(async (tx) => {
       const before = await storedDefaults(tx, projectId);
       if (before.reviewMode !== reviewMode && !platformGrants(caller)['policy.edit'])

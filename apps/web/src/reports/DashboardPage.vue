@@ -350,7 +350,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
       </AppCard>
     </div>
     <DeploymentUsage
-      v-if="may('agent.view') && !project?.demo"
+      v-if="may('deployment.view') && !project?.demo"
       :project-id
       :deployments="shown.deployments"
       :budget

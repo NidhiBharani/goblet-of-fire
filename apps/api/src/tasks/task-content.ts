@@ -33,8 +33,6 @@ export type NewTaskContent = z.input<typeof taskContentSchema>;
 
 interface NewTask {
   projectId: string;
-  /** An agent of the same project. */
-  agentId: string;
   tags: TaskTags;
   createdById: string;
   name: string;
@@ -46,10 +44,10 @@ interface NewTask {
 /** Makes a task with its first version. */
 export async function createTask(
   database: Prisma.TransactionClient,
-  { projectId, agentId, tags, createdById, name, note, content }: NewTask,
+  { projectId, tags, createdById, name, note, content }: NewTask,
 ): Promise<void> {
   const { checks, startingFiles, ...rest } = taskContentSchema.parse(content);
-  const count = await database.task.count({ where: { projectId } });
+  const count = await database.task.count({ where: { taskSetId: projectId } });
   const { versions } = await database.task.create({
     include: { versions: true },
     data: {
@@ -57,7 +55,6 @@ export async function createTask(
       reviewMode: 'none',
       projectId,
       taskSetId: projectId,
-      agentId,
       focus: tags.focus,
       measures: tags.measures,
       createdById,

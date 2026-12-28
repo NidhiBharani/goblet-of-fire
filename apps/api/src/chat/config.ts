@@ -7,7 +7,6 @@ import { lockProfiles } from '../configs/lock-profiles.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { isId } from '../is-id.js';
 
 export type Tx = Prisma.TransactionClient;
 export const setupSchema = z.strictObject({
@@ -39,25 +38,6 @@ export function fail(status: number, code: string, message: string, extra: objec
 }
 export function missing(): never {
   return fail(404, 'not_found', 'No such item.');
-}
-export async function agent(tx: Tx, projectId: string, id: string) {
-  if (!isId(id)) missing();
-  return (await tx.agent.findUnique({ where: { id, projectId } })) ?? missing();
-}
-export async function current(tx: Tx, agentId: string) {
-  const latest = await tx.liveConfig.findFirst({
-    where: { agentId },
-    orderBy: { id: 'desc' },
-    select: { configVersionId: true },
-  });
-  if (!latest) return;
-  // Installations predating the archive guard can still have an archived live config.
-  return (
-    await tx.configVersion.findUnique({
-      where: { id: latest.configVersionId, config: { archivedAt: null } },
-      select: { id: true },
-    })
-  )?.id;
 }
 export function buildReason(status: Parameters<typeof available>[0]) {
   return available(status)
@@ -94,16 +74,13 @@ export class ChatConfigs {
   async resolve(
     tx: Tx,
     projectId: string,
-    agentId: string | null,
-    versionId?: string,
-    setup?: Setup,
-    status = 422,
+    {
+      configVersionId: id,
+      setup,
+    }: { configVersionId?: string | undefined; setup?: Setup | undefined },
     deployment?: { frozen: { profileVersionId: string | null } | null },
   ) {
-    const id = setup
-      ? undefined
-      : (versionId ?? (agentId ? await current(tx, agentId) : undefined));
-    if (!id && !setup) fail(409, 'no_live_config', 'This agent has no live config.');
+    if (!id && !setup) missing();
     const saved = id
       ? ((await tx.configVersion.findFirst({
           where: { id, config: { projectId, archivedAt: null } },
@@ -117,7 +94,7 @@ export class ChatConfigs {
         modelEntryId: saved?.modelEntryId,
         settings: saved?.settings,
       });
-    if (input.settings.profiles.mode === 'each_agents_own' && !agentId) {
+    if (input.settings.profiles.mode === 'each_agents_own') {
       if (!deployment?.frozen)
         fail(
           409,
@@ -130,29 +107,21 @@ export class ChatConfigs {
     }
     // Pin the same model and pair versions that passed validation.
     const checked = await this.inspect(tx, input);
-    if (checked.reason !== null) fail(status, 'config_cannot_run', checked.reason);
+    if (checked.reason !== null) fail(deployment ? 409 : 422, 'config_cannot_run', checked.reason);
     const {
       build,
       modelName,
       versions: { modelEntryVersionId, pairEntryId },
     } = checked;
     const { settings } = input;
-    if (!agentId || setup || settings.profiles.mode !== 'each_agents_own')
-      await lockProfiles(tx, projectId, settings.profiles, build, deployment?.frozen);
-    const profiles = settings.profiles;
-    const profileVersionId =
-      profiles.mode === 'named'
-        ? profiles.profileVersionId
-        : profiles.mode === 'each_agents_own'
-          ? (profiles.versions.find((v) => v.agentId === agentId)?.profileVersionId ?? null)
-          : null;
-    if (
-      profileVersionId &&
-      !(await tx.behaviourProfileVersion.findFirst({
-        where: { id: profileVersionId, profile: { projectId, archivedAt: null } },
-      }))
-    )
-      missing();
+    const profiles = await lockProfiles(
+      tx,
+      projectId,
+      settings.profiles,
+      build,
+      deployment?.frozen,
+    );
+    const profileVersionId = profiles.mode === 'named' ? profiles.profileVersionId : null;
     return {
       configVersionId: id ?? null,
       config: {
@@ -175,47 +144,4 @@ export function visible(value: unknown) {
   const { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId } =
     snapshot.parse(value);
   return { name, version, harness, model, memory, slug, settings, harnessBuildId, modelEntryId };
-}
-
-const DAYS = 7;
-const DAY_MS = 86_400_000;
-
-/** API calls to these agents on each of the last seven days, the oldest first. */
-export async function callsByDay(db: Tx, agentIds: string[]) {
-  const end = new Date();
-  // One aggregate row per 24-hour interval, even for busy agents.
-  const rows = z.array(z.object({ age: z.int(), count: z.int() })).parse(
-    await db.$queryRaw`
-    SELECT floor(extract(epoch FROM (${end}::timestamptz - r."createdAt")) / 86400)::int AS age,
-           count(*)::int AS count
-    FROM "ChatReply" r
-    JOIN "ChatSession" s ON s.id=r."sessionId"
-    JOIN "Chat" c ON c.id=s."chatId"
-    WHERE r."agentId"=ANY(${agentIds}::uuid[]) AND c."keyId" IS NOT NULL
-      AND r."createdAt" > ${new Date(end.getTime() - DAYS * DAY_MS)} AND r."createdAt" <= ${end}
-    GROUP BY age`,
-  );
-  const days = Array.from({ length: DAYS }, () => 0);
-  for (const row of rows) days[DAYS - 1 - row.age] = row.count;
-  return days;
-}
-
-export async function liveUsage(db: Tx, projectId: string) {
-  const agents = await db.agent.findMany({
-    where: { projectId, archivedAt: null },
-    select: { id: true, name: true, slug: true },
-  });
-  const createdAt = { gte: new Date(Date.now() - DAYS * DAY_MS) };
-  return Promise.all(
-    agents.map(async (a) => {
-      const id = await current(db, a.id);
-      const chats = await db.chat.count({
-        where: { agentId: a.id, keyId: null, createdAt },
-      });
-      const calls = await db.chatReply.count({
-        where: { agentId: a.id, createdAt, session: { chat: { keyId: { not: null } } } },
-      });
-      return { ...a, chats, calls, configVersionId: id ?? null };
-    }),
-  );
 }

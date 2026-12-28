@@ -44,10 +44,17 @@ async function readTasks() {
     .parse(session.body);
   project = `/api/projects/${projects[0]?.id ?? ''}`;
   const list = z
-    .array(z.object({ versionId: z.string(), agent: z.object({ name: z.string() }) }))
+    .array(
+      z.object({
+        versionId: z.string(),
+        agent: z.null(),
+        taskSetName: z.literal('Project tasks'),
+        tags: z.object({ focus: z.string() }),
+      }),
+    )
     .parse((await admin.call('GET', `${project}/tasks`)).body)
     // Those that experiments run are in test-experiments.test.ts.
-    .filter(({ agent }) => ['File analyst', 'Platform tester'].includes(agent.name));
+    .filter(({ tags }) => ['File analysis', 'Platform tests'].includes(tags.focus));
   const versions = await Promise.all(
     list.map(async ({ versionId }) => {
       const { body } = await admin.call('GET', `${project}/task-versions/${versionId}`);
@@ -113,17 +120,6 @@ test('each case a later test needs is an ordinary task whose question picks its 
   for (const [name, words] of Object.entries(cases)) {
     expect(scripts.get(scriptOf(name) ?? ''), name).toContain(words);
   }
-});
-
-test('they have an agent of their own, beside the seeded one', async () => {
-  const { body } = await admin.call('GET', `${project}/agents`);
-
-  expect(body).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ name: 'File analyst', taskCount: 1 }),
-      expect.objectContaining({ name: 'Platform tester', taskCount: tasks.size - 1 }),
-    ]),
-  );
 });
 
 test('only the tasks that try a network policy have more than no internet', () => {

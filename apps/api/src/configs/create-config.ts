@@ -59,7 +59,7 @@ export async function createConfig(
   });
 }
 
-/** A copy already has its own agent ids and exact profile versions in the destination. */
+/** A copy already has its own exact profile versions in the destination. */
 export function storeLockedConfig(
   database: Prisma.TransactionClient,
   { projectId, createdById, savedById = null, name, ...version }: NewConfig,

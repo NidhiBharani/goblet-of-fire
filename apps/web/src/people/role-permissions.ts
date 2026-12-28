@@ -13,9 +13,7 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
   {
     name: 'Building',
     permissions: {
-      'profile.edit': 'Create and change behaviour profiles, skills and seed memory',
-      'agent.edit': 'Create and change agents',
-      'agent.view': 'See agents and which config is live for each',
+      'profile.edit': 'Create and change agent profiles, skills and seed memory',
       'config.edit': 'Create and change configs',
       'config.view': 'See profiles, configs and their versions',
       'task.edit': 'Import, create and change tasks',
@@ -50,9 +48,10 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
   {
     name: 'Chat and API',
     permissions: {
-      'chat.use': 'Chat with any config',
+      'deployment.view': 'See deployments and their history',
+      'chat.use': 'Use Chat and Playground',
       'chat.details': 'See how a reply was made: steps, memory, tools and cost',
-      'config.live': 'Make a config live for an agent, or restore an earlier one',
+      'config.live': 'Create, switch, restore, enable and disable deployments',
       'api.manage': 'Create and revoke API keys and set their limits',
     },
   },
@@ -60,7 +59,7 @@ export const areas: { name: string; permissions: Record<string, string> }[] = [
     name: 'Removing',
     permissions: {
       'item.archive':
-        'Archive or restore agents, profiles, configs, tasks, rubrics and experiments',
+        'Archive or restore profiles, configs, tasks, task sets, rubrics and experiments',
     },
   },
 ];

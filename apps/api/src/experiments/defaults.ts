@@ -21,6 +21,14 @@ export async function storedDefaults(db: Prisma.TransactionClient, projectId: st
   if (!project) throw new NotFoundException();
   const defaults = projectPlanSchema.nullable().parse(project.experimentDefaults);
   if (defaults?.analysis.groupBy === 'agent') defaults.analysis.groupBy = 'measure';
+  // With no default config there is no profile to resolve or edit.
+  if (
+    defaults &&
+    !defaults.harnessBuildId &&
+    !defaults.modelEntryId &&
+    defaults.settings.profiles.mode === 'each_agents_own'
+  )
+    defaults.settings.profiles = { mode: 'none' };
   return {
     reviewMode: project.startingMode,
     defaults,

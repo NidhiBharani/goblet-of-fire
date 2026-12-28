@@ -7,7 +7,7 @@ import StateBadge from '../ui/StateBadge.vue';
 
 /**
  * The deployments these versions of a config are live for, and nothing when there is none. It reads what
- * `agent.view` allows.
+ * `deployment.view` allows.
  */
 const props = defineProps<{
   projectId: string;

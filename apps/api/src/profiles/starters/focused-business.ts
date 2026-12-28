@@ -1,6 +1,5 @@
 export const focusedBusiness = {
   name: 'Focused business',
-  agent: 'Shop assistant',
   instructions:
     'You work for an online shop that sells lamps and furniture. Follow the written policies. Ask when facts are missing.',
   memory:

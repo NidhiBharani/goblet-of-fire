@@ -17,7 +17,8 @@ const configSchema = z.object({
 const taskSchema = z.object({
   versionId: z.string(),
   name: z.string(),
-  agent: z.object({ name: z.string() }),
+  agent: z.null(),
+  taskSetName: z.literal('Project tasks'),
   tags: z.object({ focus: z.string(), measures: z.string() }),
 });
 
@@ -117,13 +118,13 @@ test('there is a config for each pair of two models and two builds of one harnes
   }
 });
 
-test('two agents have 12 tasks each, and the 12 of one are memory tasks', async () => {
+test('each focus has 12 tasks and the customer tasks all measure memory', async () => {
   const tasks = z.array(taskSchema).parse(await read('tasks'));
-  const measuredBy = (agent: string) =>
-    tasks.filter((task) => task.agent.name === agent).map(({ tags }) => tags.measures);
+  const measuredBy = (focus: string) =>
+    tasks.filter((task) => task.tags.focus === focus).map(({ tags }) => tags.measures);
 
-  expect(measuredBy('Shop assistant')).toEqual(Array(12).fill('memory'));
-  expect(measuredBy('Code helper').sort()).toEqual([
+  expect(measuredBy('Customer memory')).toEqual(Array(12).fill('memory'));
+  expect(measuredBy('Code reports').sort()).toEqual([
     ...Array<string>(8).fill('control'),
     ...Array<string>(4).fill('skill'),
   ]);
@@ -136,8 +137,8 @@ test('the name of each task says on which model it passes, and its question pick
       return [`${word} ${number}, ${on}`, script];
     });
   const tasks = z.array(taskSchema).parse(await read('tasks'));
-  const ofExperiments = tasks.filter(({ agent }) =>
-    ['Shop assistant', 'Code helper'].includes(agent.name),
+  const ofExperiments = tasks.filter(({ tags }) =>
+    ['Customer memory', 'Code reports'].includes(tags.focus),
   );
   const scripts = await Promise.all(
     ofExperiments.map(async ({ name, versionId }) => {

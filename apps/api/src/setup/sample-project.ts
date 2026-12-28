@@ -20,7 +20,7 @@ export async function prepareSampleProject(
     const previous = await database.project.findMany({
       where: { demo: false, profiles: { none: {} } },
     });
-    for (const project of previous) await addStarters(database, project.id, adminId);
+    for (const project of previous) await addStarters(database, project.id);
     return { id: first.projectId };
   }
   return createProjectToRun(database, 'Sample project', adminId, harnessesFolder, singleTask);
@@ -41,7 +41,7 @@ export async function createProjectToRun(
   const modelEntry = await modelEntryNamed(database, MODEL);
 
   const project = await database.project.create({ data: { name, createdById: adminId } });
-  await addStarters(database, project.id, adminId);
+  await addStarters(database, project.id);
   const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };
   await createConfig(database, {
     ...bySetup,
@@ -59,13 +59,9 @@ export async function createProjectToRun(
     },
   });
   if (!singleTask) return project;
-  const agent = await database.agent.findFirstOrThrow({
-    where: { projectId: project.id, name: 'File analyst' },
-  });
   // The canned model's default script answers it: "The total is 42."
   await createTask(database, {
     ...bySetup,
-    agentId: agent.id,
     tags: { focus: 'File analysis', measures: 'control' },
     name: 'Order total',
     content: {
