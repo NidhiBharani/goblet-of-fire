@@ -74,7 +74,7 @@ export class ConfigsController {
       }),
       this.adapters.profileSupport(this.database, ''),
       this.database.configVersion.findMany({
-        where: { config: { projectId } },
+        where: { config: { projectId }, modelConfigVersionId: null },
         select: {
           id: true,
           savedBy: { select: { name: true } },
@@ -145,7 +145,11 @@ export class ConfigsController {
   @Needs('config.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<ConfigSummary[]> {
     const configs = await this.database.config.findMany({
-      where: { projectId, archivedAt: null },
+      where: {
+        projectId,
+        archivedAt: null,
+        versions: { none: { modelConfigVersionId: { not: null } } },
+      },
       include: { versions: { include: versionParts, orderBy: { number: 'desc' }, take: 1 } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
@@ -199,7 +203,7 @@ export class ConfigsController {
     const from =
       isId(configId) &&
       (await this.database.configVersion.findUnique({
-        where: { id: configVersionId, configId, config: { projectId } },
+        where: { id: configVersionId, configId, config: { projectId }, modelConfigVersionId: null },
         select: { id: true },
       }));
     if (!from) throw new NotFoundException('This config has no such version.');
@@ -223,7 +227,11 @@ export class ConfigsController {
     @Param('configId') configId: string,
   ): Promise<ConfigVersionAnswer> {
     const [version] = isId(configId)
-      ? await readConfigVersions(this.database, { configId, config: { projectId } })
+      ? await readConfigVersions(this.database, {
+          modelConfigVersionId: null,
+          configId,
+          config: { projectId },
+        })
       : [];
     if (!version) throw new NotFoundException('This project has no such config.');
     return version;
@@ -247,7 +255,10 @@ export class ConfigsController {
   @Get('config-versions')
   @Needs('config.view', projectInAddress)
   async listVersions(@Param('projectId') projectId: string): Promise<ConfigVersionAnswer[]> {
-    return readConfigVersions(this.database, { config: { projectId, archivedAt: null } });
+    return readConfigVersions(this.database, {
+      modelConfigVersionId: null,
+      config: { projectId, archivedAt: null },
+    });
   }
 
   @Get('config-versions/:versionId')
@@ -257,7 +268,11 @@ export class ConfigsController {
     @Param('versionId') id: string,
   ): Promise<ConfigVersionAnswer> {
     const [version] = isId(id)
-      ? await readConfigVersions(this.database, { id, config: { projectId } })
+      ? await readConfigVersions(this.database, {
+          modelConfigVersionId: null,
+          id,
+          config: { projectId },
+        })
       : [];
     if (!version) throw new NotFoundException('This project has no such config version.');
     return version;
