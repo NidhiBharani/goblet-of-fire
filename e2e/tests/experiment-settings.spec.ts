@@ -1,19 +1,36 @@
 import { expect, test, type Page } from '@playwright/test';
+import { matrixChoices, openMatrix } from '../choose-matrix.js';
 import { expectExperimentScreen } from '../experiment-screen.js';
 import { signIn } from '../sign-in.js';
 
-test('an engineer changes a setting of one config, sees what differs, and saves it as a new version', async ({
+test('an engineer changes a setting of one config, sees what differs, and keeps variations private', async ({
   page,
 }) => {
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  const choices = await matrixChoices(page, 'Tune');
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Tuned steps');
   await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = page.getByRole('region', { name: 'Configs' });
-  await configs.getByLabel('Baseline').selectOption('House config v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
+  const dialog = await openMatrix(page, [choices.model], [choices.harness]);
+  await dialog.getByText('Settings to vary').click();
+  await dialog.getByLabel('Step budget').fill('30, 20');
+  await dialog
+    .getByLabel('Thinking effort', { exact: true })
+    .getByLabel('None', { exact: true })
+    .check();
+  await dialog.getByLabel('Temperature', { exact: true }).fill('default, 0.05');
+  await dialog.getByRole('button', { name: 'Preview matrix' }).click();
+  await expect(dialog).toContainText('4 distinct runs');
+  await dialog
+    .getByRole('checkbox', { name: /Select cell .*Temperature 0.05.*Step budget 30/ })
+    .uncheck();
+  await dialog
+    .getByRole('checkbox', { name: /Select cell .*Temperature Model default.*Step budget 20/ })
+    .uncheck();
+  await dialog.getByRole('button', { name: 'Apply matrix' }).click();
+  await expect(dialog).toBeHidden();
   await configs.getByLabel('Label').fill('Tuned');
 
   // The unsaved plan goes along to the next tab.
@@ -34,82 +51,50 @@ test('an engineer changes a setting of one config, sees what differs, and saves 
     await inspection.getByRole('button', { name: 'Reset' }).first().click();
   await expect(inspection.getByText(/Platform default/)).toHaveCount(3);
   const grid = page.getByRole('region', { name: 'Configs under test' });
-  const setting = (name: string) => grid.getByLabel(`${name}, Tuned`, { exact: true });
-  const changed = grid.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell').last();
-  await expect(setting('Step budget')).toHaveValue('20');
-  await expect(changed).toHaveText('Step budget');
-  for (const name of ['Memory', 'Skills', 'Agent profile', 'Tools'])
+  const value = (name: string) =>
+    grid
+      .getByRole('row', { name: new RegExp('^' + name) })
+      .getByRole('cell')
+      .last();
+  await expect(value('Step budget')).toHaveText('20');
+  await expect(value('Temperature')).toHaveText('0.05');
+  await expect(value('Thinking effort')).toHaveText('None');
+  await expect(value('Changed from baseline')).toContainText('Temperature, step budget');
+  await expect(value('Changed from baseline')).toContainText('The cause cannot be isolated');
+  for (const name of ['Memory', 'Skills', 'Instructions', 'Skill versions', 'Tools'])
     await expect(grid.getByRole('rowheader', { name, exact: true })).toBeVisible();
-  await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro', 'qwen4-max']);
-  await setting('Step budget').fill('30');
-  await expect(changed).toContainText('Matches the baseline');
-  await setting('Thinking effort').selectOption('low');
-  await expect(setting('Temperature')).toBeDisabled();
-  await expect(changed).toHaveText('Thinking effort');
-  await setting('Thinking effort').selectOption('none');
-  await setting('Temperature').fill('0.05');
-  await expect(changed).toContainText('Temperature, thinking effort');
-  await expect(changed).toContainText('The cause cannot be isolated');
+  await expect(grid.getByRole('columnheader').last()).toContainText('Tuned');
   await expect(page.getByRole('status')).toHaveText('Unsaved changes');
-
-  // On a phone the names of the settings give way, and two configs fit side by side.
   const { width, height } = page.viewportSize() ?? { width: 1280, height: 720 };
   await page.setViewportSize({ width: 390, height: 844 });
-  const box = await setting('Model').boundingBox();
+  const box = await value('Model').boundingBox();
   expect((box?.x ?? 390) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width, height });
-
-  // A new version needs its reason.
-  const save = page.getByRole('button', { name: 'Save draft' });
-  await save.click();
-  await expect(setting('Reason')).toBeFocused();
-  // Temperature on this model only takes effect with thinking off.
-  await setting('Thinking effort').selectOption('none');
-  await setting('Reason').fill('To see what temperature does with thinking off');
-  await save.click();
+  await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
-  await expect(grid.getByRole('columnheader').last()).toContainText('Fewer steps v2');
-  await expect(changed).toContainText('Temperature, thinking effort');
-
   await tabs.getByRole('link', { name: 'Plan' }).click();
   await expect(page).toHaveURL(/\/experiments\/[a-f0-9-]+$/);
   await page.reload();
-  await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
-    'Fewer steps v2',
-  );
-  await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
-    'House config v1',
-  );
-  await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toContainText(
-    'Temperature, thinking effort',
-  );
+  await expect(configs.getByRole('row').last()).toContainText('Temperature, step budget');
+  await expect(configs.getByLabel('Label')).toHaveValue('Tuned');
+  await expect(configs.getByRole('row').last()).toContainText('Tune model v1 / Tune harness v1');
 
-  // The selected model becomes unavailable while the engineer is editing the plan.
-  await tabs.getByRole('link', { name: 'Settings' }).click();
-  await setting('Model').selectOption({ label: 'qwen4-max' });
+  // A model that is retired after selection is blocked without silently changing either pin.
   await page.route('**/api/model-entries', async (route) => {
     const response = await route.fetch();
     const entries: unknown = await response.json();
     if (!Array.isArray(entries)) throw new Error('Expected model entries');
     const json = entries.map((entry: unknown) =>
-      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'qwen4-max'
+      entry && typeof entry === 'object' && 'name' in entry && entry.name === 'deepseek-v4-pro'
         ? { ...entry, state: 'retired' }
         : entry,
     );
     await route.fulfill({ response, json });
   });
-  await tabs.getByRole('link', { name: 'Plan' }).click();
-  await expect(page).toHaveURL(/\/experiments\/[a-f0-9-]+$/);
-  await expect(configs.getByRole('row').last()).toContainText('qwen4-max');
-  await tabs.getByRole('link', { name: 'Settings' }).click();
-  const selected = setting('Model').locator('option:checked');
-  await expect(selected).toHaveText('qwen4-max (retired)');
-  await expect(selected).toBeDisabled();
-  await expect(grid.getByLabel('Model, Baseline').locator('option')).toHaveText([
-    'deepseek-v4-pro',
-  ]);
-  await setting('Model').selectOption({ label: 'deepseek-v4-pro' });
-  await expect(setting('Model').locator('option')).toHaveText(['deepseek-v4-pro']);
+  await page.reload();
+  await expect(region(page, 'Readiness checks')).toContainText('deepseek-v4-pro is retired');
+  await expect(configs.getByRole('row').last()).toContainText('Tune model v1 / Tune harness v1');
+  await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 });
 
 const region = (page: Page, name: string) => page.getByRole('region', { name });
@@ -284,7 +269,9 @@ test('configs that cannot be read are named under the tabs, and a new try brings
   await page.getByRole('button', { name: 'Create draft' }).click();
   await expect(page.getByRole('region', { name: 'Configs' })).toBeVisible();
 
-  await page.route('**/api/projects/*/config-versions', (route) => route.fulfill({ status: 503 }));
+  await page.route('**/api/projects/*/experiments/*/config-versions', (route) =>
+    route.fulfill({ status: 503 }),
+  );
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
   await expect(page).toHaveURL(/\/settings$/);
@@ -296,7 +283,7 @@ test('configs that cannot be read are named under the tabs, and a new try brings
   expect(below?.y).toBeGreaterThan(above?.y ?? Infinity);
   await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
 
-  await page.unroute('**/api/projects/*/config-versions');
+  await page.unroute('**/api/projects/*/experiments/*/config-versions');
   await note.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('region', { name: 'Configs under test' })).toBeVisible();
   await expect(note).toBeHidden();

@@ -1,7 +1,6 @@
 import {
   modelConfigVersionSchema,
   harnessConfigVersionSchema,
-  type HarnessSettings,
   type ModelConfigVersion,
   type HarnessConfigVersion,
 } from '@goblet/api/config';
@@ -13,6 +12,7 @@ import {
   type MatrixRequest,
 } from '@goblet/api/matrix';
 import { seedMemoryListSchema, skillListSchema } from '@goblet/api/profile';
+import { skillModes, memoryModes } from '../configs/library';
 import { computed } from 'vue';
 import { callApi } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
@@ -34,11 +34,9 @@ export const dimensionNames: Record<MatrixDimension, string> = {
   instructions: 'Instructions',
   tools: 'Tools',
 };
-const skillModes: Record<HarnessSettings['skills'], string> = {
-  own_and_profile: 'Built-in and selected',
-  profile_only: 'Selected only',
-  off: 'Off',
-};
+export { skillModes };
+type Settings = NonNullable<MatrixRequest['settings']>;
+export type Alternatives = { [D in keyof Settings]-?: NonNullable<Settings[D]> };
 
 export type Library = {
   models: ModelConfigVersion[];
@@ -118,7 +116,7 @@ export function useMatrixLabels(projectId: string, matrix: () => Matrix | undefi
             ? 'Extra high'
             : inWords(settings.thinkingEffort ?? 'Model default');
         case 'memoryMode':
-          return inWords(settings.memoryMode ?? 'Off');
+          return memoryModes[settings.memoryMode ?? 'off'];
         default:
           return String(settings[dimension] ?? 'Model default');
       }

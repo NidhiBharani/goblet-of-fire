@@ -39,7 +39,11 @@ const {
     (choice.value === 'left-out' ? '?awaitingDiagnosis=leftOut' : ''),
   experimentListSchema,
 );
-const mayPlan = computed(() => holds(session.value, 'experiment.run', props.projectId));
+const mayPlan = computed(
+  () =>
+    holds(session.value, 'experiment.run', props.projectId) &&
+    holds(session.value, 'config.view', props.projectId),
+);
 
 // A second field can change before the session check for the first navigation returns.
 const filters = ref(route.query);

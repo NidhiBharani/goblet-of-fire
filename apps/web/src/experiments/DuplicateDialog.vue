@@ -94,7 +94,7 @@ async function duplicate(): Promise<void> {
           <tr v-for="config in preview.configs" :key="config.versionId">
             <th scope="row">{{ config.label ?? 'Baseline' }}</th>
             <td>
-              {{ configVersionName(config) }}
+              {{ preview.plan.matrix ? config.name : configVersionName(config) }}
               <p class="muted">{{ harnessBuild(config.harness) }}, {{ config.model }}</p>
               <p v-for="text in config.misfits" :key="text">
                 <StateLine tone="bad" state="Not allowed">{{ text }}</StateLine>

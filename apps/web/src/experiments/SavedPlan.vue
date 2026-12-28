@@ -3,7 +3,6 @@ import { agentListSchema } from '@goblet/api/agent';
 import { experimentSchema } from '@goblet/api/experiment';
 import { configVersionListSchema } from '@goblet/api/config';
 import { computed } from 'vue';
-import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import PlannedComparisons from './PlannedComparisons.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -13,7 +12,6 @@ import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { configVersionName, counted } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
-import { useCoverage } from '../configs/coverage';
 import { compositionOf } from './config-words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
@@ -24,7 +22,6 @@ import SavedSettings from './SavedSettings.vue';
 
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
-const { data: coverage } = useCoverage(props.projectId);
 const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
@@ -33,7 +30,10 @@ const {
   data: versions,
   failure: noVersions,
   retry: retryVersions,
-} = useAnswer(() => '/projects/' + props.projectId + '/config-versions', configVersionListSchema);
+} = useAnswer(
+  () => '/projects/' + props.projectId + '/experiments/' + props.experimentId + '/config-versions',
+  configVersionListSchema,
+);
 const { data: allAgents } = useAnswer(
   () =>
     data.value?.plan.agentIds?.length ? '/projects/' + props.projectId + '/agents' : undefined,
@@ -59,8 +59,14 @@ const configs = computed(() => {
       id,
       label,
       version,
-      name: version ? configVersionName(version) : '',
-      comparison: review.comparisons.find(({ configVersionId }) => configVersionId === id),
+      name: version
+        ? version.modelConfigVersionId
+          ? version.name
+          : configVersionName(version)
+        : '',
+      comparison: review.comparisons.find(
+        ({ configVersionId, referenceId }) => configVersionId === id && referenceId === baselineId,
+      ),
     };
   });
 });
@@ -92,20 +98,13 @@ const readConfigs = computed(() =>
               <th scope="row">
                 <ConfigName :name="label" :place="place"
                   ><span
-                    ><RouterLink
-                      class="name"
-                      :to="{ name: 'config', params: { projectId, versionId: id } }"
-                      >{{ label }}</RouterLink
-                    ><span v-if="name !== label" class="muted version">{{ name }}</span></span
+                    >{{ label
+                    }}<span v-if="name !== label" class="muted version">{{ name }}</span></span
                   ></ConfigName
                 >
               </th>
               <td>
-                {{
-                  versions && !version
-                    ? 'Not recorded'
-                    : compositionOf(version, coverage?.profiles ?? [])
-                }}
+                {{ versions && !version ? 'Not recorded' : compositionOf(version) }}
               </td>
               <td :class="{ difference: comparison }">
                 <BaselineDifference v-if="comparison" :comparison="comparison" />
