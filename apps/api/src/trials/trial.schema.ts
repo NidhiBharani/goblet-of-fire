@@ -9,14 +9,21 @@ import { versionContent } from '../tasks/task.schema.js';
 import { diagnosisSchema, labelSchema, categorySchema, leftOutSchema } from './failures.schema.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
-import { configSettingsSchema, configSummarySchema } from '../configs/config.schema.js';
+import {
+  configPairSchema,
+  harnessSettingsSchema,
+  configSettingsSchema,
+  configSummarySchema,
+} from '../configs/config.schema.js';
 import { checkTypeSchema, networkPolicySchema } from '../tasks/task.schema.js';
 
 /** What `POST /api/projects/:projectId/trials` takes. */
-export const newTrialSchema = z.strictObject({
-  configVersionId: z.guid(),
-  taskVersionId: z.guid(),
-});
+export const newTrialSchema = configPairSchema.extend({ taskVersionId: z.guid() }).or(
+  z.strictObject({
+    configVersionId: z.guid(),
+    taskVersionId: z.guid(),
+  }),
+);
 export type NewTrial = z.infer<typeof newTrialSchema>;
 
 /** What `POST /api/projects/:projectId/trials` answers, once the trial is queued. */
@@ -193,6 +200,7 @@ export const trialSchema = z.object({
   leftOut: leftOutSchema,
   memoryUnavailable: z.string().nullable(),
   settings: configSettingsSchema,
+  harnessSettings: harnessSettingsSchema.optional(),
   grading: z.object({
     checks: z.array(checkResultSchema),
     criteria: z.array(
@@ -230,7 +238,16 @@ export const trialSchema = z.object({
   networkPolicy: networkPolicySchema.nullable(),
   /** The domains it could reach under Limited. Empty under any other policy. */
   allowedDomains: z.array(z.string()),
-  config: versionSchema,
+  config: versionSchema.extend({
+    modelConfigVersionId: z.guid().optional(),
+    harnessConfigVersionId: z.guid().optional(),
+    modelConfigId: z.guid().optional(),
+    harnessConfigId: z.guid().optional(),
+    modelConfigName: z.string().optional(),
+    harnessConfigName: z.string().optional(),
+    modelConfigNumber: z.number().optional(),
+    harnessConfigNumber: z.number().optional(),
+  }),
   profileVersionId: z.string().nullable(),
   /** Absent on older demo pages. Null means the trial ran without a profile. */
   profile: versionSchema.nullable().optional(),
