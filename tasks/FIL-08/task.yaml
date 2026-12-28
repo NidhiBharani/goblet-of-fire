@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "3"
+        expected: '3'
   - session: 2
     reset_workspace: true
     reasoning: Only R, T and V meet the inclusive purchase threshold with no unresolved disputes.

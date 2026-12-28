@@ -198,6 +198,22 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       .array()
       .parse((await admin.call('POST', path + '&confirm=' + preview.token)).body);
     expect(imported).toHaveLength(32);
+    const excel = await fetch(origin + base + '/task-imports/workbook?taskSetId=' + project, {
+      headers: { cookie: admin.cookie },
+    });
+    expect(excel.status).toBe(200);
+    const book = new FormData();
+    book.append('file', await excel.blob(), 'samples.xlsx');
+    const destination = base + '/task-imports?taskSetId=' + project;
+    const previewExcel = await admin.upload(destination, book);
+    expect(previewExcel.status, JSON.stringify(previewExcel.body)).toBe(201);
+    const { token } = importPreviewSchema.parse(previewExcel.body);
+    const restored = privateDraftSchema
+      .array()
+      .parse((await admin.upload(destination + '&confirm=' + token, book)).body);
+    expect(restored).toHaveLength(32);
+    for (const { taskId, content } of imported)
+      expect(restored.find((d) => d.taskId === taskId)?.content).toMatchObject(content);
     expect(await get('/task-sets/' + project + '/versions')).toEqual(publications);
     expect(await get(version)).toMatchObject({
       ...taskVersionSchema.parse(before),

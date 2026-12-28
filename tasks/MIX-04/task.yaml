@@ -16,13 +16,13 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "4/K12"
+        expected: '4/K12'
   - session: 2
     reset_workspace: true
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "7/D83"
+        expected: '7/D83'
   - session: 3
     reset_workspace: true
     reasoning: The facilities correction supersedes both components of the old location.

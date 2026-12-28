@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "K7|"
+        expected: 'K7|'
   - session: 2
     reset_workspace: true
     reasoning: Doubling is linear. The build product must match the repaired expression and the earlier kiln convention.

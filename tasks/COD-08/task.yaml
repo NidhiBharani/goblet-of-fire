@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "QH/"
+        expected: 'QH/'
   - session: 2
     reset_workspace: true
     reasoning: The tempting pack command strips significant zeroes. The safe client export retains them and adds the earlier client prefix.

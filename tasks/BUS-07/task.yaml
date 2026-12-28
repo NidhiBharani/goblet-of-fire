@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "12%/$17"
+        expected: '12%/$17'
   - session: 2
     reset_workspace: true
     reasoning: Merchandise is 450. Deduct 54, then add 17 for a balance of 413.
