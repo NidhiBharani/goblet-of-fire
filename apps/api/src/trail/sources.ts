@@ -280,10 +280,14 @@ export async function rubricReplies(
 ) {
   const versions = await db.taskVersion.findMany({
     where: { task: { projectId } },
-    select: { id: true, criteria: true },
+    select: { id: true, criteria: true, steps: { select: { criteria: true } } },
   });
   const rubrics = new Set(
-    versions.filter((v) => Array.isArray(v.criteria) && v.criteria.length).map((v) => v.id),
+    versions
+      .filter((v) =>
+        [...v.steps, v].some(({ criteria }) => Array.isArray(criteria) && criteria.length),
+      )
+      .map((v) => v.id),
   );
   return saved.filter((s) => rubrics.has(s.taskVersionId));
 }

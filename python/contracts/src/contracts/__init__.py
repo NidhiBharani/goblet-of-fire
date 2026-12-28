@@ -13,10 +13,6 @@ class WorkspacePath(RootModel[str]):
     """
 
 
-class LaterSession(RootModel[str]):
-    root: Annotated[str, Field(min_length=1)]
-
-
 class StartingFile(Contract):
     model_config = ConfigDict(
         extra="forbid",
@@ -1248,29 +1244,6 @@ class IntervalCoverage(Contract):
     """
 
 
-class TrialOutput(Contract):
-    """
-    What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    final_answer: str | None
-    """
-    The agent's last message, or null when it gave none.
-    """
-    changed_files: list[OutputFile]
-    """
-    Files in the workspace that are new or differ from the starting files.
-    """
-    removed_files: list[WorkspacePath]
-    """
-    Starting files that are gone.
-    """
-    memory_files: list[StartingFile] | None = None
-
-
 class GatewayError(Contract):
     """
     Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
@@ -1483,10 +1456,27 @@ class RubricResult(Contract):
     required_met: bool
 
 
+class JudgeTurn(Contract):
+    """
+    Only the prompts and evidence the judge can see, never another assessment.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    session: Annotated[int, Field(ge=1)]
+    prompt: str
+    reply: str
+    files: list[StartingFile]
+    removed_files: list[WorkspacePath]
+
+
 class JudgeRequest(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
+    scope: Literal["step", "task"] = "step"
+    trajectory: Annotated[list[JudgeTurn], Field(validate_default=True)] = []
     question: Annotated[str, Field(min_length=1)]
     reasoning: str
     answer: str
@@ -1592,6 +1582,108 @@ class RunFiguresRequest(Contract):
     """
 
 
+class TaskStepInput(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    prompt: Annotated[str, Field(min_length=1)]
+    reset_workspace: bool = False
+    files: Annotated[list[StartingFile], Field(validate_default=True)] = []
+    step_budget: Annotated[int | None, Field(ge=1)] = None
+    token_budget: Annotated[int | None, Field(ge=1)] = None
+
+
+class StepDecision(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    position: Annotated[int, Field(ge=1)]
+    following: TaskStepInput | None
+
+
+class StepOutput(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    position: Annotated[int, Field(ge=1)]
+    status: Literal["completed", "budget_reached", "interrupted"]
+    starting_files: list[StartingFile]
+    final_answer: str | None
+    """
+    The agent's last message, or null when it gave none.
+    """
+    changed_files: list[OutputFile]
+    """
+    Files in the workspace that are new or differ from the starting files.
+    """
+    removed_files: list[WorkspacePath]
+    """
+    Starting files that are gone.
+    """
+
+
+class TaskStepStarted(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["task_step_started"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    reset_workspace: bool
+
+
+class TaskStepEnded(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["task_step_ended"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    reason: Literal["finished", "limit_reached", "error", "cancelled"]
+    """
+    A limit_reached or error event says more.
+    """
+
+
+class TaskStepSkipped(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["task_step_skipped"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    reason: Annotated[str, Field(min_length=1)]
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -1627,11 +1719,11 @@ class TrialSpec(Contract):
     The key for the model gateway. It works for this trial only.
     """
     chat_turn: Annotated[int, Field(ge=0)] = 0
-    later_sessions: list[LaterSession]
     instructions: str
     memory: TrialMemory
     skills: TrialSkills
     tools: list[Literal["files", "terminal", "web_search", "code_execution"]] | None
+    task_step: TaskStepInput | None = None
 
 
 class TraceEvent(
@@ -1648,6 +1740,9 @@ class TraceEvent(
         | SkillUsed
         | LimitReached
         | ErrorEvent
+        | TaskStepStarted
+        | TaskStepEnded
+        | TaskStepSkipped
     ]
 ):
     root: Annotated[
@@ -1662,7 +1757,10 @@ class TraceEvent(
         | SkillOffered
         | SkillUsed
         | LimitReached
-        | ErrorEvent,
+        | ErrorEvent
+        | TaskStepStarted
+        | TaskStepEnded
+        | TaskStepSkipped,
         Field(discriminator="type"),
     ]
     """
@@ -1706,27 +1804,6 @@ class GradeRequest(Contract):
     scoring: Annotated[
         AllMustPass | Weighted, Field(discriminator="rule", validate_default=True)
     ] = cast("AllMustPass | Weighted", {"rule": "all_must_pass"})
-    rubric_result: RubricResult | None = None
-
-
-class GradeResult(Contract):
-    """
-    The grading service's answer to a grade request.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    passed: bool
-    checks: list[CheckResult]
-    """
-    One for each check, in the order of the request.
-    """
-    score: float
-    pass_mark: float
-    parts: list[ScorePart]
-    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
-    test_runs: list[TestRun]
     rubric_result: RubricResult | None = None
 
 
@@ -1983,6 +2060,30 @@ class CalibratedEffect(Contract):
     """
     Every rule that stopped a verdict of the first comparison. Empty when none did.
     """
+
+
+class TrialOutput(Contract):
+    """
+    What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    final_answer: str | None
+    """
+    The agent's last message, or null when it gave none.
+    """
+    changed_files: list[OutputFile]
+    """
+    Files in the workspace that are new or differ from the starting files.
+    """
+    removed_files: list[WorkspacePath]
+    """
+    Starting files that are gone.
+    """
+    memory_files: list[StartingFile] | None = None
+    steps: Annotated[list[StepOutput], Field(validate_default=True)] = []
 
 
 class ComparedTask(Contract):
@@ -2396,3 +2497,57 @@ class ComparisonResult(Contract):
     For each way of grouping, the config that depends most on the group.
     """
     method: ComparisonMethod
+
+
+class AggregateRequest(Contract):
+    """
+    TaskStep grades in order, then the optional whole TaskVersion grade.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assessments: Annotated[list[AssessmentResult], Field(min_length=1)]
+    pass_mark: Annotated[float, Field(gt=0.0, le=100.0)]
+
+
+class AssessmentResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    step: Annotated[int | None, Field(ge=1)]
+    """
+    One-based, or null for the whole TaskVersion.
+    """
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+    stop_on_failure: bool = False
+    status: Literal["completed", "budget_reached", "skipped"] = "completed"
+    grade: GradeResult | None
+
+
+class GradeResult(Contract):
+    """
+    The grading service's answer to a grade request.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assessments: Annotated[list[AssessmentResult], Field(validate_default=True)] = []
+    stopped_at: Annotated[int | None, Field(ge=1)] = None
+    passed: bool
+    checks: list[CheckResult]
+    """
+    One for each check, in the order of the request.
+    """
+    score: float
+    pass_mark: float
+    parts: list[ScorePart]
+    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
+    test_runs: list[TestRun]
+    rubric_result: RubricResult | None = None
+
+
+AggregateRequest.model_rebuild()
+AssessmentResult.model_rebuild()

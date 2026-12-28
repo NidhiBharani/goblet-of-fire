@@ -4,7 +4,8 @@ import { reviewWithAi } from '../reviews/ai.js';
 import { checkJob } from '../reports/check-reply.js';
 import { parseGradeResult } from '@goblet/contracts';
 import { trialTermsSchema } from '../trials/trial.schema.js';
-import { decideResult } from './trial-grader.js';
+import { leftOutSchema } from '../trials/failures.schema.js';
+import { needsFiles } from '../judge/assessments.js';
 import { rescore } from './rescore.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
@@ -20,7 +21,7 @@ import { taskTerms } from '../tasks/task-limits.js';
 import type { TaskValidationAnswer } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { PlatformFault } from './internal-call.js';
-import { TrialGrader } from './trial-grader.js';
+import { RerunRequired, TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
 const taskJob = z.object({
@@ -148,18 +149,25 @@ export class TaskWork implements OnApplicationBootstrap {
     const attempt = trial.attempts[0];
     if (!attempt) throw new Error('No saved attempt');
     const stored = trial.scores[0]?.grade;
-    const rubric =
-      readContent(version).criteria.length && stored
-        ? (parseGradeResult(stored).rubric_result ?? null)
-        : null;
-    const grade = await this.grader.evaluate(
-      version,
-      attempt.output,
-      trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
-      rubric,
-    );
-    if (grade instanceof PlatformFault) throw grade;
-    return decideResult({ ...attempt, ending: null, reason: null }, grade).ending;
+    if (
+      needsFiles(readContent(version), false) &&
+      leftOutSchema.parse(trial.leftOut).some((missing) => missing.what === 'changed_files')
+    )
+      return 'rerun';
+    try {
+      const result = await this.grader.score({ ...attempt, ending: null, reason: null }, version, {
+        trialId: id,
+        projectId: trial.projectId,
+        terms: trialTermsSchema.parse(trial.terms ?? this.settings.defaultTrialTerms),
+        previous: stored ? parseGradeResult(stored) : null,
+        scoring: null,
+        passMark: null,
+      });
+      return result.ending;
+    } catch (error) {
+      if (error instanceof RerunRequired) return 'rerun';
+      throw error;
+    }
   }
   private async validate(versionId: string) {
     const claimed = await this.db.taskValidation.updateMany({

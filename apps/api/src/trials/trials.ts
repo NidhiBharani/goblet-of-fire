@@ -12,14 +12,14 @@ import {
   leftOutSchema,
 } from './failures.schema.js';
 import { configSettingsSchema, harnessSettingsSchema } from '../configs/config.schema.js';
+import { rubrics } from '../judge/assessments.js';
 import { readContent } from '../tasks/versions.js';
 import { versionLabel } from '../reviews/labels.js';
 import { reviewsSchema } from '../reviews/label.schema.js';
 import { officialScore, trialScoring } from '../judge/score-versions.js';
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
-import { isGradeResult } from '@goblet/contracts';
-import { z } from 'zod';
+import { isGradeResult, type Check, type GradeResult } from '@goblet/contracts';
 import { trialVersions, materializeConfig, resolveConfig } from '../configs/resolve-config.js';
 import { describeVersion, withSaver } from '../models/versions.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
@@ -32,12 +32,12 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { parseCheckResult, parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
+import { parseTraceEvent, parseTrialOutput } from '@goblet/contracts';
 import { Database } from '../database/database.js';
 import { type Attempt, Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { SETTINGS, type Settings } from '../settings.js';
-import { readChecks } from '../tasks/task-content.js';
+import type { VersionContent } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import { awaitsGrading } from './awaits-grading.js';
 import { readCallTotals } from './call-totals.js';
@@ -133,12 +133,11 @@ export class Trials {
   private async checkTask(projectId: string, taskVersionId: string, pilot: boolean) {
     const task = await this.database.taskVersion.findUnique({
       where: { id: taskVersionId, task: { projectId, archivedAt: null } },
-      select: { criteria: true, networkPolicy: true, limits: true, state: true },
+      include: { state: true },
     });
     if (!task) throw new NotFoundException('This project has no such task version.');
 
-    if (!pilot && Array.isArray(task.criteria) && task.criteria.length)
-      requireJudge(await judgeChoice(this.database));
+    if (!pilot && rubrics(readContent(task)).length) requireJudge(await judgeChoice(this.database));
     if (!pilot && !['accepted', 'not_reviewed', 'replaced'].includes(task.state?.state ?? ''))
       throw new ConflictException('The task is not ready.');
     const reason = reasonTooWide(task.networkPolicy, this.settings.widestNetworkPolicy);
@@ -276,24 +275,33 @@ export class Trials {
     if (!trial) throw noSuchTrial();
     const { index, state, run, place, configVersion, taskVersion, profileVersion, attempts } =
       trial;
-    const checks = readChecks(gradedVersion?.checks ?? taskVersion.checks);
-    const stored: unknown = score?.grade;
-    const results = stored ? z.object({ checks: z.array(z.unknown()) }).parse(stored).checks : [];
-    const checkResults = results.flatMap((r, i) => {
-      const check = checks[i];
-      const result = parseCheckResult(r);
-      if (!answers && check?.type === 'unit_tests') result.found = null;
-      return check ? [{ ...result, type: check.type }] : [];
+    const content = readContent(gradedVersion ?? taskVersion);
+    const rules = [
+      ...content.steps.map((rule, index) => ({ step: index + 1, rule })),
+      ...(content.checks.length || content.criteria.length ? [{ step: null, rule: content }] : []),
+    ];
+    const stored = isGradeResult(score?.grade) ? score.grade : undefined;
+    const rows = rules.map(({ step, rule }) => {
+      const entry = stored?.assessments?.find((a) => a.step === step);
+      const grade = entry?.grade ? visibleGrade(entry.grade, rule.checks, answers) : null;
+      return { step, rule, entry, grade };
     });
-    const grade = isGradeResult(stored)
+    const assessments = rows.map(({ step, rule, grade }) => ({
+      step,
+      ...assessmentDetails(rule, grade, answers),
+    }));
+    const checkResults = assessments.flatMap((a) => a.checks);
+    const grade = stored
       ? {
-          ...stored,
-          checks: stored.checks.map((r, i) =>
-            !answers && checks[i]?.type === 'unit_tests' ? { ...r, found: null } : r,
+          ...visibleGrade(
+            stored,
+            rows.flatMap((row) => (row.grade ? row.rule.checks : [])),
+            answers,
           ),
-          test_runs: stored.test_runs.map((run) => (answers ? run : { ...run, output: '' })),
+          assessments: rows.flatMap(({ entry, grade }) => (entry ? [{ ...entry, grade }] : [])),
         }
       : undefined;
+    const primary = rules.length === 1 ? (rules[0]?.rule ?? content) : content;
     const last = attempts.at(-1);
     const result = effectiveResult(resultOf(state, last), score, trial.diagnoses[0]);
     const labels = trial.labels.map((l) => labelSchema.parse({ ...l, at: l.at.toISOString() }));
@@ -302,7 +310,6 @@ export class Trials {
     const memory = trial.adapterEntry
       ? adapterSchema.parse(trial.adapterEntry.entry).settings['memory_mode']
       : undefined;
-    const content = readContent(gradedVersion ?? taskVersion);
     const { modelConfigVersion: model, harnessConfigVersion: harness } = configVersion;
     return {
       memoryUnavailable:
@@ -330,18 +337,10 @@ export class Trials {
       leftOut: leftOutSchema.parse(trial.leftOut),
       grading: {
         checks: checkResults,
-        criteria: content.criteria.map(
-          ({ id, text, weight, required, passExample, failExample }) => ({
-            id,
-            text,
-            weight,
-            required,
-            ...(answers ? { passExample, failExample } : {}),
-            ...grade?.rubric_result?.marks.find((m) => m.id === id),
-          }),
-        ),
-        ...(answers ? { answer: content.answer } : {}),
-        rule: grade?.scoring ?? content.scoring,
+        assessments,
+        criteria: assessments.flatMap((a) => a.criteria),
+        ...(answers ? { answer: primary.answer } : {}),
+        rule: grade?.scoring ?? primary.scoring,
         score: grade?.score ?? null,
         passMark: grade?.pass_mark ?? null,
         fault:
@@ -450,7 +449,7 @@ export class Trials {
           state: true,
           attempts: {
             include: { _count: { select: { trace: true } } },
-            omit: { output: true, networkUse: true },
+            omit: { output: true, networkUse: true, stepGrades: true },
             orderBy: { number: 'desc' },
             take: 1,
           },
@@ -496,4 +495,39 @@ function noSuchTrial(): NotFoundException {
 function describeOutput(stored: unknown): TrialAnswer['attempts'][number]['output'] {
   const { final_answer, changed_files, removed_files } = parseTrialOutput(stored);
   return { finalAnswer: final_answer, changedFiles: changed_files, removedFiles: removed_files };
+}
+
+/** Hidden suite output can occur in both the summary and an individual assessment. */
+function visibleGrade(grade: GradeResult, checks: Check[], answers: boolean): GradeResult {
+  return {
+    ...grade,
+    assessments: [],
+    checks: grade.checks.map((r, i) =>
+      !answers && checks[i]?.type === 'unit_tests' ? { ...r, found: null } : r,
+    ),
+    test_runs: grade.test_runs.map((run) => (answers ? run : { ...run, output: '' })),
+  };
+}
+
+function assessmentDetails(
+  rule: Pick<VersionContent, 'checks' | 'criteria' | 'answer'>,
+  grade: GradeResult | null,
+  answers: boolean,
+) {
+  return {
+    checks:
+      grade?.checks.flatMap((result, i) => {
+        const check = rule.checks[i];
+        return check ? [{ ...result, type: check.type }] : [];
+      }) ?? [],
+    criteria: rule.criteria.map(({ id, text, weight, required, passExample, failExample }) => ({
+      id,
+      text,
+      weight,
+      required,
+      ...(answers ? { passExample, failExample } : {}),
+      ...grade?.rubric_result?.marks.find((m) => m.id === id),
+    })),
+    ...(answers ? { answer: rule.answer } : {}),
+  };
 }

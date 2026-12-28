@@ -8,7 +8,7 @@ import { judgeChoice } from '../judge/judge-choice.js';
 import { sameRealModel } from '../models/versions.js';
 import type { Settings } from '../settings.js';
 import { trialTermsSchema } from '../trials/trial.schema.js';
-import type { TrialGrader } from './trial-grader.js';
+import { RerunRequired, type TrialGrader } from './trial-grader.js';
 
 /** Each saved trial score is a checkpoint. No attempt is started or changed here. */
 export async function rescore(db: Database, settings: Settings, grader: TrialGrader, id: string) {
@@ -55,15 +55,31 @@ export async function rescore(db: Database, settings: Settings, grader: TrialGra
       continue;
     }
     const originalLimit = ending === 'failed_out_of_budget';
-    const score = await grader.score(
-      { ...attempt, ending: originalLimit ? ending : null, reason: originalLimit ? reason : null },
-      task,
-      trialTermsSchema.parse(trial.terms ?? settings.defaultTrialTerms),
-      trial.projectId,
-      version,
-      plan.analysis.rubricPassMark,
-    );
-    await db.trialScore.create({ data: score });
+    try {
+      const score = await grader.score(
+        {
+          ...attempt,
+          ending: originalLimit ? ending : null,
+          reason: originalLimit ? reason : null,
+        },
+        task,
+        {
+          trialId,
+          terms: trialTermsSchema.parse(trial.terms ?? settings.defaultTrialTerms),
+          projectId: trial.projectId,
+          scoring: version,
+          passMark: plan.analysis.rubricPassMark,
+        },
+      );
+      await db.trialScore.create({ data: score });
+    } catch (error) {
+      if (!(error instanceof RerunRequired)) throw error;
+      await db.scoreVersion.update({
+        where: { id },
+        data: { state: 'failed', error: error.message },
+      });
+      return;
+    }
   }
   if (judgeModelEntryId) {
     const judge = await judgeChoice(db, judgeModelEntryId);

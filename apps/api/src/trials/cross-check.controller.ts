@@ -33,6 +33,8 @@ import {
   type CrossCheckEstimate,
   type Selection,
 } from './cross-check.schema.js';
+import { rubrics } from '../judge/assessments.js';
+import { readContent } from '../tasks/versions.js';
 import { Trials } from './trials.js';
 import { TrialQueue } from './trial-queue.js';
 import { TrialStates } from './trial-states.js';
@@ -83,11 +85,10 @@ export class CrossCheckController {
       },
       versions,
     );
-    const rubric =
-      Array.isArray(trial.taskVersion.criteria) && trial.taskVersion.criteria.length > 0;
+    const rubric = rubrics(readContent(trial.taskVersion)).length;
     const judge = judgingCost(
       rubric ? requireJudge(await judgeChoice(tx)) : null,
-      rubric ? versions.length * trialsPerConfig : 0,
+      rubric * versions.length * trialsPerConfig,
     );
     const costUsd =
       estimate.costUsd === null || judge.costUsd === null ? null : estimate.costUsd + judge.costUsd;
