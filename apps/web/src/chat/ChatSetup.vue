@@ -1,314 +1,236 @@
 <script setup lang="ts">
-import { configSettingsSchema, settingNames, thinkingEfforts } from '@goblet/api/config';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import type { Options } from '@goblet/api/allowed-options';
+import {
+  harnessSettingsSchema,
+  modelSettingsSchema,
+  type ConfigSelection,
+  type ConfigPair,
+  type ConfigOverrides,
+  type ModelSettings,
+  type HarnessSettings,
+} from '@goblet/api/config';
+import { holds, useSession } from '../access/session';
+import { queryClient } from '../api/query-client';
+import { useAction } from '../api/use-action';
+import { callApi } from '../api/call-api';
+import ModelFields from '../configs/ModelFields.vue';
+import HarnessFields from '../configs/HarnessFields.vue';
+import { versionSchema } from '../configs/library';
+import AppCard from '../ui/AppCard.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
-import LockedChoices from '../ui/LockedChoices.vue';
-import { harnessBuild, inWords, plainWords } from '../ui/words';
+import ModalDialog from '../ui/ModalDialog.vue';
+import PairFields from './PairFields.vue';
 import type { Choices } from './answers';
-import { selection, pairFor, profileNames, type Selection } from './setup';
 
-const props = defineProps<{ options: Choices; disabled: boolean }>();
-const setup = defineModel<Selection>({ required: true });
-const settings = computed(() => setup.value.settings);
-const capabilities = computed(() => pairFor(props.options, setup.value)?.options);
-const numeric = ['temperature', 'maxOutputTokens', 'stepBudget', 'tokenBudget'] as const;
-const memoryModes = configSettingsSchema.shape.memoryMode.unwrap().options;
-const skills = configSettingsSchema.shape.skills.unwrap().options;
-const tools = configSettingsSchema.shape.tools.unwrap().unwrap().element.options;
-function nameOf(key: string) {
-  const setting = configSettingsSchema.keyof().safeParse(key).data;
-  return setting ? settingNames[setting].toLowerCase() : plainWords(key);
+const props = defineProps<{
+  projectId: string;
+  options: Choices;
+  disabled: boolean;
+  allowed?: Options | undefined;
+}>();
+const setup = defineModel<ConfigSelection>({ required: true });
+const root = '/projects/' + props.projectId;
+const session = useSession();
+const maySave = computed(() => holds(session.value, 'config.edit', props.projectId));
+const models = computed(() => props.options.modelConfigs);
+const harnesses = computed(() => props.options.harnessConfigs);
+const model = computed(() =>
+  models.value.find((v) => v.versionId === setup.value.modelConfigVersionId),
+);
+const harness = computed(() =>
+  harnesses.value.find((v) => v.versionId === setup.value.harnessConfigVersionId),
+);
+
+// Preserve the other side's private edits on a swap or an explicit save.
+const modelChanges = computed(() =>
+  Object.fromEntries(
+    Object.entries(setup.value.overrides ?? {}).filter(([key]) => key in modelSettingsSchema.shape),
+  ),
+);
+const harnessChanges = computed(() =>
+  Object.fromEntries(
+    Object.entries(setup.value.overrides ?? {}).filter(
+      ([key]) => key in harnessSettingsSchema.shape,
+    ),
+  ),
+);
+function select(pair: ConfigPair, overrides: ConfigOverrides) {
+  setup.value = {
+    modelConfigVersionId: pair.modelConfigVersionId,
+    harnessConfigVersionId: pair.harnessConfigVersionId,
+    ...(Object.keys(overrides).length && { overrides }),
+  };
 }
-function locked(name: string) {
-  const opt = capabilities.value?.[name];
-  if (!opt?.allowed) return opt?.reason ?? 'Support is unknown.';
-  for (const [key, values] of Object.entries(opt.onlyWhen ?? {})) {
-    const value =
-      Object.entries(settings.value).find(([k]) => k === key)?.[1] ??
-      capabilities.value?.[key]?.default;
-    if (!values.some((v) => v === value))
-      return opt.reason ?? 'Requires ' + nameOf(key) + ' set to ' + values.join(' or ') + '.';
-  }
-  return '';
-}
-function unsupported(name: string, value: string) {
-  const list = capabilities.value?.[name]?.values;
-  return (
-    locked(name) || (list && !list.includes(value) ? 'Unavailable for this harness and model.' : '')
-  );
-}
-function modelReason(id: string) {
-  const pair = props.options.pairs.find(
-    (p) => p.harnessBuildId === setup.value.harnessBuildId && p.modelEntryId === id,
-  );
-  return pair ? pair.reason : 'No matching harness build.';
-}
-/** Every choice the selects have disabled. The reasons are listed below them. */
-const lockedChoices = computed(() => {
-  const { configs, harnessBuilds, models } = props.options;
-  const all: { name: string; reason: string | null }[] = [
-    ...profileNames(props.options).map((p) => ({
-      name: p.name,
-      reason: p.incompatibleBuilds[setup.value.harnessBuildId] ?? null,
-    })),
-    ...configs.map((c) => ({ name: c.name + ' v' + String(c.version), reason: c.reason })),
-    ...harnessBuilds.map((b) => ({ name: harnessBuild(b), reason: b.reason })),
-    ...models.map((m) => ({ name: m.name, reason: modelReason(m.id) })),
-    ...(locked('memoryMode')
-      ? []
-      : memoryModes.map((mode) => ({
-          name: 'Memory ' + plainWords(mode),
-          reason: mode === 'off' ? null : unsupported('memoryMode', mode),
-        }))),
-  ];
-  return all.flatMap(({ name, reason }) => (reason ? [{ name, reason }] : []));
-});
-/** The reasons why some of a setting's values are not offered, once each. */
-function gaps(name: string, values: readonly string[]) {
-  const without = values.filter((value) => unsupported(name, value)).map(plainWords);
-  return without.length ? 'Not supported here: ' + without.join(', ') + '.' : undefined;
-}
-function limits(key: (typeof numeric)[number]) {
-  const { min, max } = capabilities.value?.[key] ?? {};
-  if (max == null) return undefined;
-  return (min == null ? 'Up to ' : String(min) + ' to ') + max.toLocaleString('en');
-}
-function choose(event: Event) {
-  if (!(event.target instanceof HTMLSelectElement)) return;
-  const id = event.target.value;
-  if (id) setup.value = selection(props.options, id);
-  else setup.value.configVersionId = '';
-}
-function changePair(event: Event, field: 'harnessBuildId' | 'modelEntryId') {
-  if (!(event.target instanceof HTMLSelectElement)) return;
-  const next = selection(props.options, '');
-  next.harnessBuildId = setup.value.harnessBuildId;
-  next.modelEntryId = setup.value.modelEntryId;
-  next[field] = event.target.value;
-  next.settings.profiles = settings.value.profiles;
-  if (pairFor(props.options, next)?.reason) {
-    const compatible = props.options.pairs.find(
-      (p) => p.harnessBuildId === next.harnessBuildId && !p.reason,
+const pair = computed<ConfigPair>({
+  get: () => ({
+    modelConfigVersionId: setup.value.modelConfigVersionId,
+    harnessConfigVersionId: setup.value.harnessConfigVersionId,
+  }),
+  set: (next) => {
+    select(
+      next,
+      next.modelConfigVersionId === setup.value.modelConfigVersionId
+        ? modelChanges.value
+        : harnessChanges.value,
     );
-    if (compatible) next.modelEntryId = compatible.modelEntryId;
-  }
-  setup.value = next;
-}
-const profile = computed({
-  get: () =>
-    settings.value.profiles.mode === 'named'
-      ? settings.value.profiles.profileVersionId
-      : settings.value.profiles.mode === 'none'
-        ? ''
-        : 'legacy',
-  set: (id: string) =>
-    (settings.value.profiles = id ? { mode: 'named', profileVersionId: id } : { mode: 'none' }),
+  },
 });
-function numberInput(event: Event, key: (typeof numeric)[number]) {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
-  if ((key === 'temperature' || key === 'maxOutputTokens') && !input.value)
-    settings.value[key] = null;
-  else settings.value[key] = input.valueAsNumber;
+function changes(base: ModelSettings | HarnessSettings, edited: ModelSettings | HarnessSettings) {
+  const current = new Map(Object.entries(base));
+  return Object.fromEntries(
+    Object.entries(edited).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(current.get(key)),
+    ),
+  );
+}
+const defaults = computed<HarnessSettings>(() => ({
+  skills: 'own_and_profile',
+  memoryMode: 'off',
+  stepBudget: 30,
+  tokenBudget: 200000,
+  tools: null,
+  ...harness.value?.settings,
+  instructions: harness.value?.settings.instructions ?? '',
+  skillVersionIds: harness.value?.settings.skillVersionIds ?? [],
+  seedMemoryVersionId: harness.value?.settings.seedMemoryVersionId ?? null,
+}));
+const modelSettings = computed<ModelSettings>({
+  get: () => ({
+    temperature: null,
+    maxOutputTokens: null,
+    thinkingEffort: null,
+    ...model.value?.settings,
+    ...modelChanges.value,
+  }),
+  set: (next: ModelSettings) => {
+    if (model.value)
+      select(pair.value, { ...harnessChanges.value, ...changes(model.value.settings, next) });
+  },
+});
+const harnessSettings = computed<HarnessSettings>({
+  get: () => ({ ...defaults.value, ...harnessChanges.value }),
+  set: (next: HarnessSettings) => {
+    if (harness.value)
+      select(pair.value, { ...modelChanges.value, ...changes(defaults.value, next) });
+  },
+});
+const saving = ref<'model' | 'harness'>();
+const reason = ref('');
+const { run, busy, failure } = useAction();
+const source = computed(() => (saving.value === 'model' ? model.value : harness.value));
+const latest = computed(() =>
+  (saving.value === 'model' ? models.value : harnesses.value).find(
+    (v) => v.configId === source.value?.configId,
+  ),
+);
+function save() {
+  return run(async () => {
+    const base = source.value;
+    if (!base || !latest.value || !saving.value) return;
+    const path = root + '/' + saving.value + '-configs';
+    const content =
+      'model' in base
+        ? { modelEntryVersionId: base.modelEntryVersionId, settings: modelSettings.value }
+        : { harnessBuildId: base.harnessBuildId, settings: harnessSettings.value };
+    const version = await callApi('POST', path + '/' + base.configId + '/versions', {
+      answer: versionSchema,
+      body: { ...content, baseVersionId: latest.value.versionId, reason: reason.value },
+    });
+    await Promise.all(
+      [
+        path,
+        path + '/' + base.configId,
+        root + '/' + saving.value + '-config-versions',
+        root + '/chat-options',
+      ].map((url) => queryClient.invalidateQueries({ queryKey: ['answer', url] })),
+    );
+    pair.value =
+      'model' in version
+        ? { ...pair.value, modelConfigVersionId: version.versionId }
+        : { ...pair.value, harnessConfigVersionId: version.versionId };
+    saving.value = undefined;
+    reason.value = '';
+  });
 }
 </script>
 <template>
-  <fieldset class="card stack" :disabled="disabled" aria-label="Chat config">
-    <div class="fields">
-      <FormField v-slot="{ field }" label="Saved config">
-        <select v-bind="field" :value="setup.configVersionId" @change="choose">
-          <option value="">Custom settings</option>
-          <option
-            v-for="c in props.options.configs"
-            :key="c.configVersionId"
-            :value="c.configVersionId"
-            :disabled="!!c.reason"
-          >
-            {{ c.name }} v{{ c.version }}
-          </option>
-        </select>
-      </FormField>
-      <FormField v-slot="{ field }" label="Harness">
-        <select
-          v-bind="field"
-          :value="setup.harnessBuildId"
-          @change="changePair($event, 'harnessBuildId')"
-        >
-          <option
-            v-for="b in props.options.harnessBuilds"
-            :key="b.id"
-            :value="b.id"
-            :disabled="!!b.reason"
-          >
-            {{ harnessBuild(b) }}
-          </option>
-        </select>
-      </FormField>
-      <FormField v-slot="{ field }" label="Model">
-        <select
-          v-bind="field"
-          :value="setup.modelEntryId"
-          @change="changePair($event, 'modelEntryId')"
-        >
-          <option
-            v-for="m in props.options.models"
-            :key="m.id"
-            :value="m.id"
-            :disabled="!!modelReason(m.id)"
-          >
-            {{ m.name }}
-          </option>
-        </select>
-      </FormField>
-      <FormField v-slot="{ field }" label="Agent profile">
-        <select v-bind="field" v-model="profile" @change="setup.configVersionId = ''">
-          <option value="">No profile</option>
-          <option v-if="profile === 'legacy'" value="legacy" disabled>Choose a profile</option>
-          <option
-            v-for="p in profileNames(props.options)"
-            :key="p.id"
-            :value="p.id"
-            :disabled="!!p.incompatibleBuilds[setup.harnessBuildId]"
-          >
-            {{ p.name }}
-          </option>
-        </select>
-      </FormField>
-      <FormField
-        v-slot="{ field }"
-        label="Memory"
-        :locked="locked('memoryMode') || undefined"
-        @change="setup.configVersionId = ''"
-      >
-        <input v-if="locked('memoryMode')" v-bind="field" disabled value="Not available" />
-        <select v-else v-bind="field" v-model="settings.memoryMode">
-          <option
-            v-for="mode in memoryModes"
-            :key="mode"
-            :value="mode"
-            :disabled="mode !== 'off' && !!unsupported('memoryMode', mode)"
-          >
-            {{ inWords(mode) }}
-          </option>
-        </select>
-      </FormField>
-    </div>
-    <slot name="summary" />
-    <p class="muted">Changing harness or model resets custom settings except the profile.</p>
-    <details @input="setup.configVersionId = ''" @change="setup.configVersionId = ''">
-      <summary>More settings</summary>
-      <div class="fields">
-        <FormField
-          v-for="key in numeric"
-          :key="key"
-          v-slot="{ field }"
-          :label="settingNames[key]"
-          :locked="locked(key) || undefined"
-          :hint="limits(key)"
-        >
-          <input v-if="locked(key)" v-bind="field" disabled value="Not available" />
-          <input
-            v-else
-            v-bind="field"
-            type="number"
-            :value="settings[key]"
-            :min="capabilities?.[key]?.min ?? (key === 'temperature' ? 0 : 1)"
-            :max="capabilities?.[key]?.max ?? undefined"
-            :step="key === 'temperature' ? 'any' : 1"
-            placeholder="Model default"
-            @input="numberInput($event, key)"
-          />
-        </FormField>
-        <FormField
-          v-slot="{ field }"
-          label="Thinking effort"
-          :locked="locked('thinkingEffort') || undefined"
-        >
-          <input v-if="locked('thinkingEffort')" v-bind="field" disabled value="Not available" />
-          <select v-else v-bind="field" v-model="settings.thinkingEffort">
-            <option :value="null">Model default</option>
-            <option
-              v-for="level in capabilities?.['thinkingEffort']?.values ?? thinkingEfforts"
-              :key="level"
-              :value="level"
-            >
-              {{ inWords(level) }}
-            </option>
-          </select>
-        </FormField>
-        <FormField
-          v-slot="{ field }"
-          label="Skills"
-          :locked="locked('skills') || undefined"
-          :hint="gaps('skills', skills)"
-        >
-          <select v-bind="field" v-model="settings.skills" :disabled="!!locked('skills')">
-            <option
-              v-for="skill in skills"
-              :key="skill"
-              :value="skill"
-              :disabled="!!unsupported('skills', skill)"
-            >
-              {{ inWords(skill) }}
-            </option>
-          </select>
-        </FormField>
-      </div>
-      <div class="tools" role="group" aria-label="Tools">
-        <span class="muted">Tools</span>
-        <label
-          ><input
-            type="checkbox"
-            :checked="settings.tools === null"
-            :disabled="!!locked('tools')"
-            @change="settings.tools = settings.tools === null ? [] : null"
-          />
-          Harness defaults without web</label
-        >
-        <template v-if="!locked('tools') && settings.tools">
-          <label v-for="tool in tools" :key="tool"
-            ><input
-              v-model="settings.tools"
-              type="checkbox"
-              :value="tool"
-              :disabled="!!unsupported('tools', tool)"
-            />
-            {{ inWords(tool) }}</label
-          >
-        </template>
-        <span v-if="locked('tools') || (settings.tools && gaps('tools', tools))" class="muted">{{
-          locked('tools') || gaps('tools', tools)
-        }}</span>
-      </div>
-    </details>
-    <LockedChoices :choices="lockedChoices" />
-    <slot />
-  </fieldset>
+  <AppCard>
+    <fieldset class="stack" :disabled>
+      <PairFields v-model="pair" :models :harnesses />
+      <slot name="summary" />
+      <details v-if="model">
+        <summary>
+          Model settings{{ Object.keys(modelChanges).length ? ' · Private changes' : '' }}
+        </summary>
+        <ModelFields v-model="modelSettings" v-bind="allowed ? { options: allowed } : {}" />
+        <div v-if="Object.keys(modelChanges).length" class="page-actions">
+          <button class="button" type="button" @click="select(pair, harnessChanges)">
+            Reset model settings
+          </button>
+          <button v-if="maySave" class="button" type="button" @click="saving = 'model'">
+            Save model version
+          </button>
+        </div>
+      </details>
+      <details v-if="harness">
+        <summary>
+          Harness settings{{ Object.keys(harnessChanges).length ? ' · Private changes' : '' }}
+        </summary>
+        <HarnessFields
+          v-model="harnessSettings"
+          :project-id
+          v-bind="allowed ? { options: allowed } : {}"
+        />
+        <div v-if="Object.keys(harnessChanges).length" class="page-actions">
+          <button class="button" type="button" @click="select(pair, modelChanges)">
+            Reset harness settings
+          </button>
+          <button v-if="maySave" class="button" type="button" @click="saving = 'harness'">
+            Save harness version
+          </button>
+        </div>
+      </details>
+      <slot />
+    </fieldset>
+  </AppCard>
+  <ModalDialog
+    v-if="saving && source"
+    :title="'Save ' + saving + ' version'"
+    @close="
+      saving = undefined;
+      failure = undefined;
+    "
+  >
+    <form id="save-playground" class="stack" @submit.prevent="save">
+      <p>
+        Save changes to {{ source.name }} v{{ source.number }} as a new version. Existing
+        deployments keep their versions.
+      </p>
+      <p v-if="source.versionId !== latest?.versionId">
+        The latest version is v{{ latest?.number }}. The new version will start from these
+        Playground settings.
+      </p>
+      <FormField v-slot="{ field }" label="Change note"
+        ><input v-bind="field" v-model.trim="reason" required maxlength="500"
+      /></FormField>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    </form>
+    <template #actions="{ close }">
+      <button class="button primary" form="save-playground" :disabled="busy || !reason">
+        Save version
+      </button>
+      <button class="button" type="button" :disabled="busy" @click="close">Cancel</button>
+    </template>
+  </ModalDialog>
 </template>
 <style scoped>
 fieldset {
   min-width: 0;
   margin: 0;
 }
-.fields {
-  --field-width: 140px;
-}
-.tools,
-.tools label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
-}
-.tools label {
-  gap: 6px;
-}
 details[open] > * + * {
   margin-top: 10px;
-}
-@media (max-width: 860px) {
-  .tools label {
-    min-height: 44px;
-  }
 }
 </style>
