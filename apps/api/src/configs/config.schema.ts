@@ -73,6 +73,32 @@ export const harnessSettingsSchema = z.strictObject({
 });
 export type HarnessSettings = z.infer<typeof harnessSettingsSchema>;
 
+// Keep requested values in the library and matrix. Use the same execution settings
+// for run identity, deployment evidence and finding an evaluated pair in the library.
+export function effectiveHarnessSettings(
+  build: { name: string; version: string },
+  requested: HarnessSettings,
+): HarnessSettings {
+  const settings = { ...requested };
+  if (settings.tools && (build.name === 'pi' || build.name === 'opencode'))
+    settings.tools = [...new Set(settings.tools)].sort();
+  // This OpenCode release removes tools by exclusion and denies an empty skill list.
+  if (build.name === 'opencode' && build.version === '1.19.6') {
+    if (
+      settings.tools?.length === 2 &&
+      settings.tools[0] === 'files' &&
+      settings.tools[1] === 'terminal'
+    )
+      settings.tools = null;
+    if (settings.skills === 'profile_only' && !settings.skillVersionIds.length)
+      settings.skills = 'off';
+  }
+  if (settings.skills === 'off') settings.skillVersionIds = [];
+  if (!['on_from_seed', 'shared'].includes(settings.memoryMode))
+    settings.seedMemoryVersionId = null;
+  return settings;
+}
+
 export const configOverridesSchema = modelSettingsSchema
   .extend(harnessSettingsSchema.shape)
   .partial();

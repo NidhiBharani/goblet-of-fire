@@ -8,6 +8,7 @@ import type { Prisma, ConfigVersion } from '../generated/prisma/client.js';
 import { selectedVersions } from './components.js';
 import {
   configSettingsSchema,
+  effectiveHarnessSettings,
   harnessSettingsSchema,
   modelSettingsSchema,
   type ConfigSelection,
@@ -30,17 +31,9 @@ export async function resolveConfig(
   const { modelEntryVersionId, modelEntryId } = model;
   const { harnessBuildId } = harness;
   const modelSettings = modelSettingsSchema.strip().parse({ ...model.settings, ...overrides });
-  const harnessSettings = harnessSettingsSchema
-    .strip()
-    .parse({ ...harness.settings, ...overrides });
-  await checkHarness(tx, projectId, harnessBuildId, harnessSettings);
-  // Pi and OpenCode enable tools by membership. Other adapters may honor the order.
-  if (harnessSettings.tools && ['pi', 'opencode'].includes(harness.harness.name))
-    harnessSettings.tools = [...new Set(harnessSettings.tools)].sort();
-  // Inactive resources must not turn one execution into several paid runs.
-  if (harnessSettings.skills === 'off') harnessSettings.skillVersionIds = [];
-  if (!['on_from_seed', 'shared'].includes(harnessSettings.memoryMode))
-    harnessSettings.seedMemoryVersionId = null;
+  const requested = harnessSettingsSchema.strip().parse({ ...harness.settings, ...overrides });
+  await checkHarness(tx, projectId, harnessBuildId, requested);
+  const harnessSettings = effectiveHarnessSettings(harness.harness, requested);
   const settings = configSettingsSchema.strip().parse({ ...modelSettings, ...harnessSettings });
   const checked = await inspectConfig(tx, {
     harnessBuildId,
