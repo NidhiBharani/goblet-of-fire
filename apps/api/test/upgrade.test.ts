@@ -157,7 +157,7 @@ test('upgrading twice keeps each publication on both channels in order and leave
 test('upgrading retains key scope, revocation and access to the original session at its old address', async () => {
   const api = (await deployments()).find((d) => d.slug === 'file-analyst' && d.channel === 'api');
   if (!api) throw new Error('Missing API deployment');
-  const saved = await admin.call('GET', project + '/agents/' + api.legacyAgentId + '/api-keys');
+  const saved = await admin.call('GET', project + '/deployments/' + api.id + '/api-keys');
   expect(saved.body).toHaveLength(2);
   expect(saved.body).toContainEqual(
     expect.objectContaining({
@@ -175,13 +175,39 @@ test('upgrading retains key scope, revocation and access to the original session
       revokedAt: '2026-12-20T08:00:00.000Z',
     }),
   );
-  const file = (key: string) =>
-    fetch(origin + '/api/v1/agents/file-analyst/sessions/existing/files/amount.txt', {
+  const legacy = origin + '/api/v1/agents/file-analyst';
+  const current = origin + '/api/v1/deployments/' + api.id;
+  const file = (address: string, key: string) =>
+    fetch(address + '/sessions/existing/files/amount.txt', {
       headers: { authorization: 'Bearer ' + key },
     });
-  expect(await (await file(keys.ACTIVE_KEY_HASH)).text()).toBe('USD');
-  expect((await file(keys.REVOKED_KEY_HASH)).status).toBe(401);
-  expect((await file(keys.UNPUBLISHED_KEY_HASH)).status).toBe(404);
+  for (const address of [legacy, current]) {
+    expect(await (await file(address, keys.ACTIVE_KEY_HASH)).text()).toBe('USD');
+    expect((await file(address, keys.REVOKED_KEY_HASH)).status).toBe(401);
+  }
+  expect((await file(legacy, keys.UNPUBLISHED_KEY_HASH)).status).toBe(404);
+  expect((await file(current, keys.UNPUBLISHED_KEY_HASH)).status).toBe(401);
+  const ask = async (key: string, body: object = {}) => {
+    const result = await fetch(legacy + '/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({ message: 'Currency?', ...body }),
+    });
+    const answer: unknown = await result.json();
+    return { status: result.status, body: answer };
+  };
+  expect(await ask(keys.ACTIVE_KEY_HASH, { config: 'house-config@1' })).toMatchObject({
+    status: 422,
+    body: { error: { code: 'config_override' } },
+  });
+  expect(await ask(keys.UNPUBLISHED_KEY_HASH)).toMatchObject({
+    status: 409,
+    body: { error: { code: 'deployment_disabled' } },
+  });
+  expect(await ask(keys.ACTIVE_KEY_HASH)).toMatchObject({
+    status: 429,
+    body: { error: { code: 'daily_spend_reached' } },
+  });
 });
 
 test('a saved chat keeps its replies and both channels have one shared allowance with no duplicated charges', async () => {

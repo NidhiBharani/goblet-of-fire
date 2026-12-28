@@ -28,13 +28,11 @@ const option = z.object({
   maxCharacters: z.number().nullable(),
 });
 export const chatOptions = z.object({
-  agents: named.extend({ slug: z.string(), profileId: id.nullable() }).array(),
   profiles: named
     .extend({
       versions: z.object({ id, number: z.number(), refusals: z.record(id, z.string()) }).array(),
     })
     .array(),
-  liveConfigVersionId: id.nullable(),
   configs: version.extend(pair).array(),
   harnessBuilds: named.extend({ version: z.string(), reason }).array(),
   models: named.extend({ reason }).array(),
