@@ -26,9 +26,9 @@ const judges = z.array(
   }),
 );
 export const pending = (state: string) => state === 'running' || state === 'waiting';
-export function useJudges() {
+export function useJudges(enabled: () => boolean = () => true) {
   return useAnswer(
-    () => '/judges',
+    () => (enabled() ? '/judges' : undefined),
     judges,
     (list) => (list?.some((j) => j.calibrations.some((c) => pending(c.state))) ? 1500 : false),
   );
