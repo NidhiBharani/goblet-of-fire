@@ -73,7 +73,10 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   // By tag: only the tasks with it are shown, and one tick is for all of them.
   await tasks.getByLabel('Tag', { exact: true }).selectOption('Platform tests');
   await expect(used('Order total')).toBeHidden();
+  await used('all shown').check();
+  await expect(used('Overspend')).toBeChecked();
   await used('all shown').uncheck();
+  await expect(used('Overspend')).not.toBeChecked();
   await tasks.getByLabel('Tag', { exact: true }).selectOption('All');
   await expect(used('Order total')).toBeChecked();
   await expect(used('Wrong answer')).not.toBeChecked();

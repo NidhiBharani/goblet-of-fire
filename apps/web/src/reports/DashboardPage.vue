@@ -21,7 +21,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FigureStrip from '../ui/FigureStrip.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
-import StateBadge from '../ui/StateBadge.vue';
+import DeploymentUsage from './DeploymentUsage.vue';
 import IntervalPlot from '../ui/charts/IntervalPlot.vue';
 import { counted, madeOfVersion } from '../ui/words';
 import RateGrid from './RateGrid.vue';
@@ -149,10 +149,10 @@ const figures = computed(() => {
         ]
       : []),
     {
-      name: 'Live usage, last 7 days',
+      name: 'Deployment calls, last 7 days',
       value: (usage.value ?? 0).toLocaleString('en'),
       unit: usage.value === 1 ? 'call' : 'calls',
-      note: `${counted(usage.chats, 'chat')}. ${counted(usage.agents, 'agent')} in use`,
+      note: `${counted(usage.chats, 'chat')}. ${counted(usage.deployments, 'deployment')} in use`,
       trend: usage.value ? { values: usage.callsByDay, colour: configColour(2) } : undefined,
     },
     budgetFigure.value,
@@ -214,7 +214,7 @@ const trialsOf = (config: string, agent: string | undefined) => ({
       </AppNote>
     </section>
     <EmptyState v-if="!shown.runs.length" title="No results yet">
-      Verdicts, pass rates and spending appear here after the first experiment.
+      Verdicts and pass rates appear here after the first experiment.
       <template #actions
         ><RouterLink
           class="button"
@@ -257,7 +257,10 @@ const trialsOf = (config: string, agent: string | undefined) => ({
       <RunBars :key="projectId" :runs="shown.runs" :colour :query />
     </AppCard>
     <div class="columns">
-      <AppCard v-if="grid.length" title="Pass rate by config and agent">
+      <AppCard
+        v-if="grid.length"
+        :title="agents.length ? 'Pass rate by config and agent' : 'Pass rate by config'"
+      >
         <template #aside
           >{{ latest[0]?.experiment.name }}
           <RouterLink v-if="latest[0]" class="link" :to="{ path: latest[0].openAt, query }"
@@ -345,33 +348,13 @@ const trialsOf = (config: string, agent: string | undefined) => ({
           </tbody>
         </DataTable>
       </AppCard>
-      <AppCard v-if="shown.runs.length || shown.liveConfigs.length" title="Live configs">
-        <template v-if="may('chat.use')" #aside
-          ><RouterLink class="link" :to="root + '/chat'">Open chat</RouterLink></template
-        >
-        <p v-if="!shown.liveConfigs.length" class="muted">No agents yet.</p>
-        <DataTable v-else>
-          <thead>
-            <tr>
-              <th scope="col">Agent</th>
-              <th scope="col" class="number">Chats,<br />7 days</th>
-              <th scope="col" class="number">API calls,<br />7 days</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="a in shown.liveConfigs" :key="a.id">
-              <th scope="row">
-                {{ a.name }}
-                <p v-if="a.live" class="muted">{{ madeOfVersion(a.live) }}</p>
-                <p v-else><StateBadge tone="warn">No live config</StateBadge></p>
-              </th>
-              <td class="number">{{ a.chats.toLocaleString('en') }}</td>
-              <td class="number">{{ a.calls.toLocaleString('en') }}</td>
-            </tr>
-          </tbody>
-        </DataTable>
-      </AppCard>
     </div>
+    <DeploymentUsage
+      v-if="may('agent.view') && !project?.demo"
+      :project-id
+      :deployments="shown.deployments"
+      :budget
+    />
   </template>
 </template>
 

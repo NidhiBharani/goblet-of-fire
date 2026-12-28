@@ -139,7 +139,13 @@ export function variableOf(presets: Preset[]): string | null {
 }
 
 /** What pressing each preset would do to a plan. */
-export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
+export function offerPresets(plan: Plan, choices: PresetParts): PresetOffer[] {
+  const parts = {
+    ...choices,
+    configVersions: choices.configVersions.filter(
+      (v) => v.settings.profiles.mode !== 'each_agents_own' && !unavailableConfig(v, choices),
+    ),
+  };
   return presetSchema.options.map((preset) => {
     const chosen = plan.presets.includes(preset);
     const presets = press(plan.presets, preset);
@@ -203,10 +209,7 @@ function pickTasks(presets: Preset[], { tasks }: PresetParts): Pick<Plan, 'tasks
 /** One baseline with one config for each preset, or null when no version can be that baseline. */
 function pickConfigs(plan: Plan, presets: Preset[], parts: PresetParts): PresetOffer['configs'] {
   const planned = [plan.baselineId, ...plan.compared.map((one) => one.configVersionId)];
-  const versions = inOrderOfChoice(
-    planned,
-    parts.configVersions.filter((v) => !unavailableConfig(v, parts)),
-  );
+  const versions = inOrderOfChoice(planned, parts.configVersions);
   for (const baseline of versions) {
     const others = presets.map((preset) => findOther(preset, baseline, versions, parts));
     const found = others.filter((other) => other !== undefined);

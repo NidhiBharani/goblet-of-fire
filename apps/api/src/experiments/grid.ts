@@ -13,7 +13,7 @@ import { currentJudge } from '../judge/judge-choice.js';
 import { estimatePlan } from './estimate.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import type { Composition, Grid, GridAnswer } from './options.schema.js';
-import { planSchema } from './plan.js';
+import { editablePlan, planSchema } from './plan.js';
 import { readTrialAverages } from './trial-averages.js';
 
 type Db = Prisma.TransactionClient;
@@ -101,7 +101,7 @@ export async function buildGrid(
   const settings = configSettingsSchema.parse(base.settings);
   await lockProfiles(db, projectId, settings.profiles, base.harnessBuild);
   refuseInvalid(await checkConfig(db, { ...base, settings }));
-  const plan = planSchema.parse(draft.plan);
+  const plan = editablePlan(planSchema.parse(draft.plan));
   plan.baselineId = base.id;
   plan.compared = [];
   plan.presets = [];

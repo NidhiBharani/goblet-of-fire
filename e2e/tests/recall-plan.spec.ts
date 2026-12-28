@@ -10,8 +10,11 @@ test('an Engineer saves and locks a 24-trial model comparison from a preset', as
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Customer recall plan');
   await page.getByRole('button', { name: 'Create draft' }).click();
-  await region('Agents').getByLabel('Shop assistant').check();
   await region('Preset comparison').getByRole('button', { name: 'Model comparison' }).click();
+  const tasks = region('Tasks');
+  await tasks.getByLabel('Use all shown').uncheck();
+  await tasks.getByLabel('Tag', { exact: true }).selectOption('Customer memory');
+  await tasks.getByLabel('Main all shown').check();
   await expect(region('Preset comparison')).toContainText('12 main tasks decide the verdict');
   await page.getByLabel('Expected outcome').fill('The second model recalls more orders.');
   await region('Tasks').getByLabel('Trials per main task').fill('1');

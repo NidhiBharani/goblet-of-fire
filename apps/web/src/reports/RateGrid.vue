@@ -42,7 +42,7 @@ const cells = computed(() =>
     <thead>
       <tr>
         <th scope="col">Config</th>
-        <th scope="col" class="cell">All agents</th>
+        <th scope="col" class="cell">{{ columns.length ? 'All agents' : 'All tasks' }}</th>
         <th v-for="{ id, name } in columns" :key="id" scope="col" class="cell">{{ name }}</th>
       </tr>
     </thead>

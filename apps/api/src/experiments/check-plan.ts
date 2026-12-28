@@ -40,7 +40,7 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
   const set =
     plan.taskSetVersionId &&
     (await database.taskSetVersion.findFirst({
-      where: { id: plan.taskSetVersionId, set: { projectId } },
+      where: { id: plan.taskSetVersionId, set: { projectId, archivedAt: null } },
     }));
   if (
     (plan.taskSetVersionId && !set) ||
