@@ -36,6 +36,7 @@ import { AccountsModule } from './accounts/accounts.module.js';
 import { AgentsController } from './agents/agents.controller.js';
 import { AdaptersController } from './adapters/adapters.controller.js';
 import { CapabilitiesController } from './capabilities/capabilities.controller.js';
+import { ComponentsController } from './configs/components.controller.js';
 import { ConfigPartsController } from './configs/config-parts.controller.js';
 import { ConfigsController } from './configs/configs.controller.js';
 import { DatabaseModule } from './database/database.module.js';
@@ -97,6 +98,7 @@ class AppModule {
         CapabilitiesController,
         ConfigsController,
         ConfigPartsController,
+        ComponentsController,
         AdaptersController,
         TasksController,
         PolicyController,
