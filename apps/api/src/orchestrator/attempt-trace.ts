@@ -1,5 +1,12 @@
 import { observeRealModel, sameRealModel } from '../models/versions.js';
-import { parseTraceEvent, type ModelCall, type TraceEvent } from '@goblet/contracts';
+import {
+  parseTraceEvent,
+  type ModelCall,
+  type TraceEvent,
+  type TaskStepInput,
+  type TaskStepEnded,
+  type LimitReached,
+} from '@goblet/contracts';
 import type { Database } from '../database/database.js';
 import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -17,6 +24,58 @@ export class AttemptTrace {
   /** The time of the last event printed. */
   private lastPrintedAt = -Infinity;
   private lastMessage: string | null = null;
+  private skipped = 0;
+  private pausedMs = 0;
+  private limit: LimitReached | undefined;
+  position = 0;
+  boundary: TaskStepEnded | undefined;
+
+  private observe(events: TraceEvent[]) {
+    for (const event of events) {
+      if (event.type === 'task_step_started') {
+        if (this.boundary)
+          this.pausedMs += Math.max(0, Date.parse(event.time) - Date.parse(this.boundary.time));
+        this.boundary = undefined;
+        this.position = event.position;
+      }
+      if (event.type === 'task_step_ended') this.boundary = event;
+      if (event.type === 'task_step_skipped') this.skipped++;
+      if (event.type === 'limit_reached') this.limit = event;
+    }
+  }
+
+  /** Grade service work between instructions does not consume the harness's time. */
+  activeMs(start: number, end: number, wait: number, resumedAt?: number) {
+    const paused = this.boundary
+      ? Math.max(0, (resumedAt ?? end) - Date.parse(this.boundary.time))
+      : 0;
+    return end - start - wait - this.pausedMs - paused;
+  }
+
+  get timedOut() {
+    return this.timeLimit;
+  }
+
+  async noteLimit(limit: LimitReached) {
+    if (this.limit) return;
+    await this.append([limit]);
+    // Added only after all the container's lines have been read.
+    this.printed++;
+  }
+
+  async skip(steps: TaskStepInput[], reason: string) {
+    if (this.skipped) return;
+    const time = new Date().toISOString();
+    await this.append(
+      steps.slice(this.position).map(({ position, session }) => ({
+        type: 'task_step_skipped',
+        time,
+        position,
+        session,
+        reason,
+      })),
+    );
+  }
 
   private constructor(
     private readonly database: Database,
@@ -33,12 +92,21 @@ export class AttemptTrace {
     attemptId: string,
     hasGrown: () => Promise<void>,
   ): Promise<AttemptTrace> {
-    const stored = await database.traceEvent.findMany({ where: { attemptId } });
+    const stored = await database.traceEvent.findMany({
+      where: { attemptId },
+      orderBy: { position: 'asc' },
+    });
     const events = stored.map(({ event }) => parseTraceEvent(event));
     const calls = events.filter(({ type }) => type === 'model_call').length;
     const timeLimit = events.some(isTimeLimit);
-    const printed = events.length - calls - (timeLimit ? 1 : 0);
-    return new AttemptTrace(database, attemptId, printed, calls, timeLimit, hasGrown);
+    const printed =
+      events.length -
+      calls -
+      (timeLimit ? 1 : 0) -
+      events.filter((e) => e.type === 'task_step_skipped').length;
+    const trace = new AttemptTrace(database, attemptId, printed, calls, timeLimit, hasGrown);
+    trace.observe(events);
+    return trace;
   }
 
   get isEmpty(): boolean {
@@ -61,7 +129,8 @@ export class AttemptTrace {
   add(line: string): void {
     const event = readEvent(line);
     if (!event) return;
-    if (event.type === 'session_started') this.lastMessage = null;
+    if (event.type === 'session_started' || event.type === 'task_step_started')
+      this.lastMessage = null;
     if (event.type === 'message' && event.sender === 'assistant') this.lastMessage = event.text;
     this.lastPrintedAt = Date.parse(event.time);
     if (this.toSkip > 0) this.toSkip -= 1;
@@ -112,7 +181,7 @@ export class AttemptTrace {
   private async append(events: TraceEvent[]): Promise<void> {
     if (events.length === 0) return;
     const { attemptId } = this;
-    const first = this.printed + this.calls + (this.timeLimit ? 1 : 0) + 1;
+    const first = this.printed + this.calls + this.skipped + (this.timeLimit ? 1 : 0) + 1;
     const limits = events.flatMap((event) =>
       event.type === 'model_call' && event.rate_limit_wait_ms > 0 ? [event] : [],
     );
@@ -144,6 +213,7 @@ export class AttemptTrace {
           await observeRealModel(tx, model.id, realModel);
       }
     });
+    this.observe(events);
     void this.hasGrown();
   }
 
@@ -171,7 +241,9 @@ export function readEvent(line: string): TraceEvent | undefined {
   try {
     const event = parseTraceEvent(JSON.parse(line));
     // Only the platform reports these, so one from inside the container is made up.
-    return event.type === 'model_call' || isTimeLimit(event) ? undefined : event;
+    return event.type === 'model_call' || event.type === 'task_step_skipped' || isTimeLimit(event)
+      ? undefined
+      : event;
   } catch {
     return undefined;
   }

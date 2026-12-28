@@ -1,5 +1,6 @@
 """The files a trial starts with, and what became of them."""
 
+import json
 import os
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -24,6 +25,46 @@ class Workspace:
             file = self._root / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(content)
+
+    def introduce(self, question: str, files: Sequence[StartingFile]) -> str:
+        """Offer conflicts to the harness. Never write through an existing link."""
+        conflicts: list[dict[str, str]] = []
+        for incoming in files:
+            target = self._root / incoming.path
+            parents = target.relative_to(self._root).parents
+            if (
+                target.is_symlink()
+                or target.exists()
+                or any(
+                    (self._root / parent).is_symlink()
+                    or ((self._root / parent).exists() and not (self._root / parent).is_dir())
+                    for parent in parents
+                )
+            ):
+                conflicts.append({"path": incoming.path, "content": incoming.content})
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x") as new:
+                new.write(incoming.content)
+        if not conflicts:
+            return question
+        return question + (
+            "\n\nIncoming files conflict with existing paths. Decide how to use them.\n"
+            + json.dumps(conflicts, ensure_ascii=False)
+        )
+
+    def snapshot(self) -> list[StartingFile]:
+        """Text inputs for comparison with this instruction's output."""
+        room = _LARGEST_OUTPUT
+        result: list[StartingFile] = []
+        for path, content, _ in self._read():
+            if content is None or len(content) > room:
+                continue
+            text = _as_text(content)
+            if text is not None:
+                result.append(StartingFile(path=_as_name(path), content=text))
+                room -= len(content)
+        return result
 
     def changed_files(self) -> list[OutputFile]:
         """Files that are new or differ from the starting files."""

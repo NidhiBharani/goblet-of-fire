@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { BlockList, isIPv6 } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import type { ModelCall } from '@goblet/contracts';
-import type { AttemptRecord, Terms } from './attempts.schema.js';
+import type { AttemptRecord, Terms, TaskStepLimits } from './attempts.schema.js';
 
 type Ending = ModelCall['ending'];
 
@@ -32,6 +32,14 @@ export class Attempt {
   private readonly waits = new WaitClock();
   private steps = 0;
   private tokens = 0;
+  private local?: {
+    limits: TaskStepLimits;
+    steps: number;
+    tokens: number;
+    started_at: number;
+    waited_ms: number;
+    over_budget: boolean;
+  };
   private overBudget: AttemptRecord['over_budget'] = null;
   private providerFault: AttemptRecord['provider_fault'] = null;
   /** The latest call to begin, of those that ended after reaching for the model. */
@@ -49,6 +57,37 @@ export class Attempt {
 
   isFrom(address: string): boolean {
     return this.network.check(address, isIPv6(address) ? 'ipv6' : 'ipv4');
+  }
+
+  /** Retrying a delivery must never refresh a budget or move a boundary. */
+  advance(limits: TaskStepLimits): boolean {
+    const position = this.local?.limits.position ?? 0;
+    if (position === limits.position) return true;
+    if (
+      position + 1 !== limits.position ||
+      this.open.size ||
+      this.overBudget ||
+      this.revoked.aborted
+    )
+      return false;
+    this.local = {
+      limits,
+      steps: this.steps,
+      tokens: this.tokens,
+      started_at: Date.now(),
+      waited_ms: this.waits.read(),
+      over_budget: false,
+    };
+    return true;
+  }
+
+  get effectiveBudgets() {
+    return this.local?.over_budget
+      ? {
+          step_budget: this.local.limits.step_budget ?? this.terms.step_budget,
+          token_budget: this.local.limits.token_budget ?? this.terms.token_budget,
+        }
+      : this.terms;
   }
 
   /** Begins a model call, or records that it is refused and names the budget it would pass. */
@@ -77,6 +116,11 @@ export class Attempt {
     this.calls.push(call.toRecord(result));
     this.tokens += (result.input_tokens ?? 0) + (result.output_tokens ?? 0);
     if (this.tokens > this.terms.token_budget) this.overBudget ??= 'tokens';
+    else if (
+      this.local &&
+      this.tokens - this.local.tokens > (this.local.limits.token_budget ?? Infinity)
+    )
+      this.localLimit('tokens');
     if (result.ending === 'provider_fault') this.providerFault ??= fault;
     if (!this.last || call.step > this.last.step) {
       this.last = { step: call.step, ending: result.ending };
@@ -91,7 +135,16 @@ export class Attempt {
   }
 
   read(): AttemptRecord {
+    const local = this.local;
     return {
+      ...(local && {
+        task_step: {
+          position: local.limits.position,
+          started_at: local.started_at,
+          waited_ms: local.waited_ms,
+          over_budget: local.over_budget,
+        },
+      }),
       ...(this.terms.replyId && { replyId: this.terms.replyId }),
       steps: this.steps,
       tokens: this.tokens,
@@ -103,10 +156,22 @@ export class Attempt {
     };
   }
 
+  private localLimit(budget: 'steps' | 'tokens') {
+    if (!this.overBudget && this.local) this.local.over_budget = true;
+    this.overBudget ??= budget;
+    return budget;
+  }
+
   /** Any call uses at least one token, so a token budget that is used up has no room for one. */
   private budgetReached(): 'steps' | 'tokens' | undefined {
     if (this.steps >= this.terms.step_budget) return 'steps';
     if (this.tokens >= this.terms.token_budget) return 'tokens';
+    if (this.local) {
+      const { steps, tokens, limits } = this.local;
+      if (this.steps - steps >= (limits.step_budget ?? Infinity)) return this.localLimit('steps');
+      if (this.tokens - tokens >= (limits.token_budget ?? Infinity))
+        return this.localLimit('tokens');
+    }
     return undefined;
   }
 }

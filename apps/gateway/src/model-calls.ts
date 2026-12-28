@@ -47,7 +47,7 @@ export class ModelCalls {
   async answer(attempt: Attempt, request: ChatRequest, response: ServerResponse): Promise<void> {
     const call = attempt.beginCall();
     if ('overBudget' in call) {
-      sendError(response, budgetReached(call.overBudget, attempt.terms));
+      sendError(response, budgetReached(call.overBudget, attempt.effectiveBudgets));
       return;
     }
     const end = (result: CallResult) => {

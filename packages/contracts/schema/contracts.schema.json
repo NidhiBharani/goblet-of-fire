@@ -3628,6 +3628,11 @@
           "type": "string",
           "minLength": 1
         },
+        "await_decision": {
+          "description": "Pause after saving evidence for a private decision. The last step can exit without waiting.",
+          "type": "boolean",
+          "default": true
+        },
         "reset_workspace": {
           "type": "boolean",
           "default": false

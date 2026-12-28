@@ -8,6 +8,7 @@ import traceback
 from datetime import UTC, datetime
 from pathlib import Path
 from types import FrameType
+from typing import Literal
 
 from contracts import (
     ErrorEvent,
@@ -21,6 +22,11 @@ from contracts import (
     SkillOffered,
     SkillUsed,
     StartingFile,
+    StepDecision,
+    StepOutput,
+    TaskStepEnded,
+    TaskStepInput,
+    TaskStepStarted,
     TrialOutput,
     TrialSpec,
     WorkspacePath,
@@ -42,7 +48,7 @@ _CONTAINER_FAULT = 1
 class Trial:
     def __init__(self, manifest: HarnessManifest, adapter: HarnessAdapter, spec: TrialSpec) -> None:
         self._manifest = manifest
-        self._session = 1
+        self._session: int = 1
         self._adapter = adapter
         self._spec = spec
         self._cancelled = threading.Event()
@@ -59,54 +65,113 @@ class Trial:
     def run(self, home: Path, workspace: Path, output_file: Path) -> int:
         """Prints every event, writes the output and returns the exit code."""
         files = Workspace(workspace, self._spec.starting_files)
-        steps = 0
-        questions = [self._spec.question, *(q.root for q in self._spec.later_sessions)]
-        for number, question in enumerate(questions, 1):
-            self._session = number
-            report = self._run_session(home, workspace, files, question)
-            steps += report.usage.steps
+        calls = 0
+        step = self._spec.task_step
+        turn = 1
+        while True:
+            self._before: list[StartingFile] = []
+            report = self._run_session(home, workspace, files, step, turn)
+            calls += report.usage.steps
             ending = report.ending
-            last = (
-                number == len(questions)
-                or not isinstance(ending, Finished)
-                or self._cancelled.is_set()
-            )
             try:
-                if last:
-                    self._save_output(files, output_file)
                 self._adapter.clean_up()
+                self._save_output(files, output_file, step, ending)
             except Exception as error:
                 if isinstance(ending, Finished):
                     ending = _failure(error, "saving the output")
-                last = True
-            code = self._end(ending, steps)
-            if last:
+            # No harness process is running now. Discard anything it left at the
+            # mailbox path before announcing that this step is ready to grade.
+            mailbox = home / f"decision-{step.position}.json" if step else None
+            if mailbox:
+                mailbox.unlink(missing_ok=True)
+            code, reason = self._end(ending, calls, step)
+            following: TaskStepInput | None = None
+            if not code and mailbox and step and step.await_decision:
+                following = self._following(mailbox, step.position)
+                if self._cancelled.is_set():
+                    code, reason = ExitCode.cancelled, "cancelled"
+            if not following or following.session != self._session:
+                _print(
+                    SessionEnded(
+                        type="session_ended", time=now(), session=self._session, reason=reason
+                    )
+                )
+            if not following:
                 return code
-        raise RuntimeError("A trial needs a question")
+            # Evidence belongs to the orchestrator. Even on a retained workspace,
+            # never expose the runner's copy of a previous step to the next one.
+            output_file.unlink(missing_ok=True)
+            turn = turn + 1 if following.session == self._session else 1
+            self._session = following.session
+            self._adapter = type(self._adapter)()
+            step = following
 
-    def _run_session(self, home: Path, workspace: Path, files: Workspace, question: str) -> Report:
+    def _following(self, mailbox: Path, position: int) -> TaskStepInput | None:
+        while not self._cancelled.is_set():
+            try:
+                decision = StepDecision.model_validate_json(mailbox.read_bytes())
+            except FileNotFoundError, ValueError:
+                # A Docker archive being copied in may be incomplete.
+                self._cancelled.wait(0.1)
+                continue
+            mailbox.unlink()
+            if decision.position != position or (
+                decision.following and decision.following.position != position + 1
+            ):
+                raise ValueError("Wrong TaskStep decision")
+            return decision.following
+        return None
+
+    def _run_session(
+        self, home: Path, workspace: Path, files: Workspace, step: TaskStepInput | None, turn: int
+    ) -> Report:
+        started = now()
         version, problem = self._manifest.version, None
+        question = step.prompt if step else self._spec.question
         try:
-            if self._session > 1:
-                self._adapter = type(self._adapter)()
-                reset_session(home, workspace)
-            files.write_starting_files()
+            if step and step.position > 1:
+                if turn == 1:
+                    reset_home(home)
+                if step.reset_workspace:
+                    empty(workspace)
+            if not step or step.position == 1 or step.reset_workspace:
+                files.write_starting_files()
+            if step:
+                question = files.introduce(question, step.files)
+                self._before = files.snapshot()
             version = self._adapter.prepare(
-                self._spec.model_copy(update={"question": question, "later_sessions": []}),
+                self._spec.model_copy(
+                    update={
+                        "question": question,
+                        "task_step": None,
+                        "chat_turn": turn if step else self._spec.chat_turn,
+                    }
+                ),
                 home,
                 workspace,
             )
         except Exception as error:
             problem = _failure(error, "preparing the harness")
-        _print(
-            SessionStarted(
-                type="session_started",
-                time=now(),
-                session=self._session,
-                harness_version=version,
-                settings=self._spec.settings,
+        if turn == 1:
+            _print(
+                SessionStarted(
+                    type="session_started",
+                    time=started,
+                    session=self._session,
+                    harness_version=version,
+                    settings=self._spec.settings,
+                )
             )
-        )
+        if step:
+            _print(
+                TaskStepStarted(
+                    type="task_step_started",
+                    time=started,
+                    position=step.position,
+                    session=self._session,
+                    reset_workspace=step.reset_workspace,
+                )
+            )
         if not problem:
             try:
                 for event in self._adapter.run_session(question):
@@ -124,21 +189,47 @@ class Trial:
                 self._adapter.cancel()
         return Report(problem, Usage(steps=0, input_tokens=0, output_tokens=0))
 
-    def _save_output(self, files: Workspace, output_file: Path) -> None:
+    def _save_output(
+        self,
+        files: Workspace,
+        output_file: Path,
+        step: TaskStepInput | None,
+        ending: Finished | BudgetReached | Failed,
+    ) -> None:
         output = TrialOutput(
             memory_files=self._spec.memory.files if self._spec.memory.on else None,
             final_answer=self._adapter.collect(),
             changed_files=files.changed_files(),
             removed_files=[WorkspacePath(path) for path in files.removed_files()],
         )
+        if step:
+            output.steps = [
+                StepOutput(
+                    position=step.position,
+                    status=(
+                        "budget_reached"
+                        if isinstance(ending, BudgetReached)
+                        else "completed"
+                        if isinstance(ending, Finished)
+                        else "interrupted"
+                    ),
+                    starting_files=self._before,
+                    final_answer=output.final_answer,
+                    changed_files=output.changed_files,
+                    removed_files=output.removed_files,
+                )
+            ]
         try:
+            output_file.unlink(missing_ok=True)
             output_file.write_text(output.model_dump_json(exclude_unset=True))
         except OSError:
             # Half an output would read as a whole one that is broken.
             output_file.unlink(missing_ok=True)
             raise
 
-    def _end(self, ending: Finished | BudgetReached | Failed, steps: int) -> int:
+    def _end(
+        self, ending: Finished | BudgetReached | Failed, steps: int, step: TaskStepInput | None
+    ) -> tuple[int, Literal["finished", "error", "limit_reached", "cancelled"]]:
         match ending:
             case Finished():
                 reason, code = "finished", ExitCode.finished
@@ -148,6 +239,11 @@ class Trial:
             case BudgetReached(limit):
                 reason, code = "limit_reached", ExitCode.budget_reached
                 budgets = {"steps": self._spec.step_budget, "tokens": self._spec.token_budget}
+                if step:
+                    budgets["steps"] = min(step.step_budget or budgets["steps"], budgets["steps"])
+                    budgets["tokens"] = min(
+                        step.token_budget or budgets["tokens"], budgets["tokens"]
+                    )
                 _print(
                     LimitReached(
                         type="limit_reached",
@@ -163,8 +259,17 @@ class Trial:
                 _print(
                     ErrorEvent(type="error", time=now(), fault=fault, where=where, message=message)
                 )
-        _print(SessionEnded(type="session_ended", time=now(), session=self._session, reason=reason))
-        return code
+        if step:
+            _print(
+                TaskStepEnded(
+                    type="task_step_ended",
+                    time=now(),
+                    session=self._session,
+                    position=step.position,
+                    reason=reason,
+                )
+            )
+        return code, reason
 
 
 def now() -> str:
@@ -184,16 +289,32 @@ def _failure(error: Exception, where: str) -> Failed:
     return Failed(fault, where, str(error) or type(error).__name__)
 
 
-def _print(event: SessionEvent | SessionStarted | SessionEnded | LimitReached | ErrorEvent) -> None:
+def _print(
+    event: TaskStepStarted
+    | TaskStepEnded
+    | SessionEvent
+    | SessionStarted
+    | SessionEnded
+    | LimitReached
+    | ErrorEvent,
+) -> None:
     sys.stdout.write(event.model_dump_json() + "\n")
     sys.stdout.flush()
 
 
 def reset_session(home: Path, workspace: Path) -> None:
-    for root in (workspace, home):
-        for child in root.iterdir():
-            if not child.is_symlink() and child.is_dir():
-                shutil.rmtree(child)
-            else:
-                child.unlink()
+    empty(workspace)
+    reset_home(home)
+
+
+def reset_home(home: Path) -> None:
+    empty(home)
     (home / "tmp").mkdir()
+
+
+def empty(root: Path) -> None:
+    for child in root.iterdir():
+        if not child.is_symlink() and child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
