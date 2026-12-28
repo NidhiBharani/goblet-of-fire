@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { configVersionSchema } from '../configs/config.schema.js';
 import { planSchema } from '../experiments/plan.js';
 import { resultsSchema, spendReportSchema } from '../experiments/results.schema.js';
-import { trialResultSchema } from '../trials/trial.schema.js';
+import { trialResultSchema, trialSchema } from '../trials/trial.schema.js';
 import {
   isComparisonResult,
   type ComparisonResult,
@@ -45,6 +45,9 @@ export const snapshotSchema = reportText.extend({
   hypothesis: z.string(),
   setup: planSchema,
   configs: z.array(configVersionSchema),
+  taskVersions: z.array(trialSchema.shape.task.extend({
+    configs: z.array(z.object({configVersionId: z.string(), profile: trialSchema.shape.profile.unwrap()})),
+  })).optional(),
   agents: z.array(z.object({ id: z.string(), name: z.string() })),
   n: z.object({ mainTasks: z.number(), tasks: z.number(), trials: z.number() }),
   results: resultsSchema,
