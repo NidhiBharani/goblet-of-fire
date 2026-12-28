@@ -7,6 +7,7 @@ import regex
 from pydantic import JsonValue
 
 from contracts import (
+    AggregateRequest,
     CheckResult,
     FileAbsent,
     FileContentContains,
@@ -246,3 +247,46 @@ def _text(
 
 def _found(pattern: regex.Pattern[str], text: str) -> bool:
     return pattern.search(text, timeout=PATTERN_SECONDS, concurrent=True) is not None
+
+
+def aggregate(request: AggregateRequest) -> GradeResult:
+    """Keep assessment arithmetic beside the one result the Trial contributes."""
+    rows = request.assessments
+    parts = [
+        ScorePart(
+            name=f"Step {row.step}" if row.step else "Task",
+            weight=row.weight,
+            required=row.required,
+            earned=row.weight * row.grade.score / 100 if row.grade else 0,
+        )
+        for row in rows
+    ]
+    score = 100 * sum(p.earned for p in parts) / sum(p.weight for p in parts)
+    grades = [row.grade for row in rows if row.grade]
+    stop = next(
+        (
+            row.step
+            for row in rows
+            if row.status == "budget_reached"
+            or (row.stop_on_failure and row.grade and not row.grade.passed)
+        ),
+        None,
+    )
+    passed = (
+        score >= request.pass_mark
+        and stop is None
+        and all(row.grade and (row.grade.passed or not row.required) for row in rows)
+        and all(c.outcome != "could_not_run" for g in grades for c in g.checks)
+    )
+    return GradeResult(
+        assessments=rows,
+        stopped_at=stop,
+        passed=passed,
+        score=score,
+        pass_mark=request.pass_mark,
+        scoring=Weighted(rule="weighted", passMark=request.pass_mark, rubricWeight=0),
+        parts=parts,
+        checks=[check for g in grades for check in g.checks],
+        test_runs=[run for g in grades for run in g.test_runs],
+        rubric_result=grades[0].rubric_result if len(grades) == 1 else None,
+    )
