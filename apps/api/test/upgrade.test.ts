@@ -126,7 +126,7 @@ test('a config from before profiles has the same hash and starts without a locke
       memoryMode: 'off',
       skills: 'own_and_profile',
       tools: null,
-      profiles: { mode: 'each_agents_own', versions: [] },
+      profiles: { mode: 'none' },
     },
   });
   expect(

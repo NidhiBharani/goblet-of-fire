@@ -1,7 +1,8 @@
 import { describeAgent } from '../agents/agents.controller.js';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { readConfigVersions, versionParts } from '../configs/config-versions.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
+import { lockProfiles } from '../configs/lock-profiles.js';
 import { storeLockedConfig } from '../configs/create-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { ProfileAnswer, SeedMemoryAnswer, SkillAnswer } from '../profiles/profile.schema.js';
@@ -34,6 +35,8 @@ export class ProjectCopy {
       include: { profile: true },
     });
     if (!version) throw new NotFoundException();
+    if (!version.profile.harnessName)
+      throw new BadRequestException('Create a profile for one harness before copying it.');
     const { name, instructions, skills, seedMemory } = await describeProfile(
       this.database,
       version.profile,
@@ -44,6 +47,7 @@ export class ProjectCopy {
     for (const skill of skills) skillVersionIds.push((await this.copySkill(skill)).versionId);
     return saveProfile(this.database, this.destination, this.savedById, {
       name,
+      harnessName: version.profile.harnessName,
       instructions,
       skillVersionIds,
       seedMemoryVersionId: seed?.versionId ?? null,
@@ -117,36 +121,10 @@ export class ProjectCopy {
     if (!item || !version) throw new NotFoundException();
     const { harnessBuild, modelEntry } = version;
     const settings = configSettingsSchema.parse(version.settings);
+    await lockProfiles(this.database, this.source, settings.profiles, harnessBuild);
     if (settings.profiles.mode === 'named') {
       const profile = await this.copyProfile(settings.profiles.profileVersionId);
       settings.profiles.profileVersionId = profile.versionId;
-    } else {
-      const copied = new Map<string, ProfileAnswer>();
-      for (const locked of settings.profiles.versions) {
-        const source = await this.database.agent.findUnique({
-          where: inProject(this.source, locked.agentId),
-        });
-        if (!source) throw new NotFoundException();
-        const profile =
-          copied.get(locked.profileVersionId) ?? (await this.copyProfile(locked.profileVersionId));
-        copied.set(locked.profileVersionId, profile);
-        // Use the destination's tasks for that kind of work. Leave its agent's own profile alone.
-        const projectId = this.destination;
-        const name = source.name;
-        const agent = await this.database.agent.upsert({
-          where: { projectId_name: { projectId, name } },
-          create: {
-            name,
-            profileId: profile.id,
-            ownerId: this.savedById,
-            createdById: this.savedById,
-            projectId,
-          },
-          update: {},
-        });
-        locked.agentId = agent.id;
-        locked.profileVersionId = profile.versionId;
-      }
     }
     const projectId = this.destination;
     const { id: configId } = await storeLockedConfig(this.database, {

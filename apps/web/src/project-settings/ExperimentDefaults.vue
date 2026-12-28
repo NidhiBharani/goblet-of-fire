@@ -216,6 +216,7 @@ function unfold({ target }: Event) {
                 :field="key"
                 :options="config"
                 :profiles="coverage?.profiles ?? []"
+                :build-id="draft.harnessBuildId ?? undefined"
                 :settings="draft.settings"
                 :limit="limits.limits.tokensPerTrial"
                 @change="draft.settings = $event"

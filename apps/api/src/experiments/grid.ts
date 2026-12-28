@@ -23,7 +23,6 @@ export async function prepareConfig(
   projectId: string,
   selection: Composition,
   limits: LimitsInForce,
-  resolveProfiles = true,
 ) {
   const { harnessBuildId, modelEntryId, settings } = selection;
   const harnessBuild = await db.harnessBuild.findUnique({
@@ -38,7 +37,7 @@ export async function prepareConfig(
   if (!modelEntry) throw new BadRequestException('Model entry missing.');
   const over = reasonOverLimit(limits, 'tokensPerTrial', settings.tokenBudget);
   if (over) throw new BadRequestException(over);
-  if (resolveProfiles) settings.profiles = await lockProfiles(db, projectId, settings.profiles);
+  await lockProfiles(db, projectId, settings.profiles, harnessBuild);
   refuseInvalid(await checkConfig(db, selection));
   const version = { harnessBuild, modelEntry, settings, note: 'Created from experiment settings.' };
   const { contentHash } = versionContent(version);
@@ -96,9 +95,11 @@ export async function buildGrid(
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can use a grid.');
   const base = await db.configVersion.findUnique({
     where: { id: grid.baselineId, config: { projectId, archivedAt: null } },
+    include: { harnessBuild: true },
   });
   if (!base) throw new BadRequestException('Choose a baseline in this project.');
   const settings = configSettingsSchema.parse(base.settings);
+  await lockProfiles(db, projectId, settings.profiles, base.harnessBuild);
   refuseInvalid(await checkConfig(db, { ...base, settings }));
   const plan = planSchema.parse(draft.plan);
   plan.baselineId = base.id;
@@ -121,7 +122,7 @@ export async function buildGrid(
         const selected = { ...composition, settings: parsed.data };
         let ready;
         try {
-          ready = await prepareConfig(db, projectId, selected, limits, !!grid.settings.profiles);
+          ready = await prepareConfig(db, projectId, selected, limits);
         } catch (error) {
           leftOut.push({ composition, reason: problem(error) });
           continue;

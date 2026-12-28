@@ -6,6 +6,19 @@ import type { ConfigSettings } from './config.schema.js';
 
 type Build = { name: string; version: string };
 
+export async function profileCapabilities(database: Prisma.TransactionClient, build: Build) {
+  const entry = await adapterEntry(database, build);
+  const settings = entry && adapterSchema.parse(entry.entry).settings;
+  const memory = settings?.['memory_mode'];
+  return {
+    // Instructions are part of the adapter contract unless explicitly refused.
+    instructions: !!settings && (!settings.instructions || settings.instructions.support === 'yes'),
+    skills: settings?.skills?.support === 'yes',
+    seedMemory: memory?.support === 'yes' && (memory.values?.includes('on_from_seed') ?? true),
+    maxCharacters: memory?.max_characters ?? null,
+  };
+}
+
 @Injectable()
 export class AdapterSettings {
   private async forBuild(database: Prisma.TransactionClient, build: Build) {
@@ -41,20 +54,13 @@ export class AdapterSettings {
     const characters = Array.from(text).length;
     return Promise.all(
       builds.map(async (build) => {
-        const settings = await this.forBuild(database, build);
-        const memory = settings?.['memory_mode'];
-        const maxCharacters = memory?.max_characters ?? null;
-        const seedMemory =
-          memory?.support === 'yes' && (memory.values?.includes('on_from_seed') ?? true);
-        const supported = (part: string) => !settings?.[part] || settings[part].support === 'yes';
+        const capabilities = await profileCapabilities(database, build);
+        const { seedMemory, maxCharacters } = capabilities;
         return {
           harnessBuildId: build.id,
           name: build.name,
           version: build.version,
-          instructions: supported('instructions'),
-          skills: supported('skills'),
-          seedMemory,
-          maxCharacters,
+          ...capabilities,
           overLimit: seedMemory && maxCharacters !== null && characters > maxCharacters,
         };
       }),
@@ -68,10 +74,7 @@ export class AdapterSettings {
   ) {
     const memory = (await this.forBuild(database, build))?.['memory_mode'];
     if (memory?.support !== 'yes') return 'off';
-    const ids =
-      profiles.mode === 'named'
-        ? [profiles.profileVersionId]
-        : profiles.versions.map((v) => v.profileVersionId);
+    const ids = profiles.mode === 'named' ? [profiles.profileVersionId] : [];
     const seed = await database.behaviourProfileVersion.findFirst({
       where: { id: { in: ids }, seedMemoryVersionId: { not: null } },
       select: { id: true },

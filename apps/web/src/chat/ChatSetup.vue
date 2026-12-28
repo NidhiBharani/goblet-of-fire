@@ -94,9 +94,7 @@ const profile = computed({
   get: () =>
     settings.value.profiles.mode === 'named' ? settings.value.profiles.profileVersionId : '',
   set: (id: string) =>
-    (settings.value.profiles = id
-      ? { mode: 'named', profileVersionId: id }
-      : { mode: 'each_agents_own', versions: [] }),
+    (settings.value.profiles = id ? { mode: 'named', profileVersionId: id } : { mode: 'none' }),
 });
 function numberInput(event: Event, key: (typeof numeric)[number]) {
   const input = event.target;
@@ -221,9 +219,9 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
             </option>
           </select>
         </FormField>
-        <FormField v-slot="{ field }" label="Behaviour profile">
+        <FormField v-slot="{ field }" label="Agent profile">
           <select v-bind="field" v-model="profile">
-            <option value="">Each agent’s own</option>
+            <option value="">No profile</option>
             <option v-for="p in profileNames(props.options)" :key="p.id" :value="p.id">
               {{ p.name }}
             </option>
