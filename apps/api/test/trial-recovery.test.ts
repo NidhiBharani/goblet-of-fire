@@ -1,6 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, describe, expect, onTestFinished, test } from 'vitest';
 import { docker } from './whole-platform.js';
+import { scriptHarness } from './platform.js';
 import { platform } from './orchestrator-fixture.js';
 import type { TrialAnswer } from '../src/trials/trial.schema.js';
 import {
@@ -192,17 +193,18 @@ describe('with small limits', () => {
   });
 
   test('a killed TaskStep compares against retained work and this instruction’s incoming files', async () => {
+    const harness = scriptHarness().manifest.name;
     const { question, startingFiles } = await platform.readTask('Frozen harness');
     const task = await platform.addTask({
       startingFiles,
       steps: [
         {
-          prompt: 'Write both files. [canned-model: pi-binary-output]',
+          prompt: 'Write both files. [canned-model: ' + harness + '-binary-output]',
           checks: [{ name: 'Binary', type: 'file_exists', path: 'binary.dat' }],
         },
         {
           session: 2,
-          prompt: 'Write the large file. [canned-model: pi-large-text]',
+          prompt: 'Write the large file. [canned-model: ' + harness + '-large-text]',
           checks: [{ name: 'Large only', type: 'only_changed', paths: ['large.txt'] }],
         },
         {
