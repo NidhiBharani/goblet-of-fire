@@ -705,10 +705,11 @@ test('resume waits for the disabled model of a locked matrix without changing it
   expect((await admin.call('POST', address + '/pause')).status).toBe(200);
   const model = '/api/model-entries/' + modelEntryId;
   await make(model + '/disable', {});
+  const disabledReason: unknown = expect.stringMatching(/disabled.*new experiment/i);
   try {
     expect(await admin.call('POST', address + '/resume')).toMatchObject({
       status: 409,
-      body: { message: expect.stringMatching(/disabled.*new experiment/i) },
+      body: { message: disabledReason },
     });
     expect(await read(address)).toMatchObject({
       state: 'paused',
