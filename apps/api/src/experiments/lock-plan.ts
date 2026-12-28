@@ -93,12 +93,14 @@ export async function lockPlan(
     select: { id: true, limits: true },
   });
   const byVersion = new Map(versions.map((v) => [v.id, v.limits]));
-  const profileFor = await trialProfiles(
-    transaction,
-    projectId,
-    configVersionIds,
-    tasks.map((task) => task.taskVersionId),
-  );
+  const profileFor = repeatedFromId
+    ? null
+    : await trialProfiles(
+        transaction,
+        projectId,
+        configVersionIds,
+        tasks.map((task) => task.taskVersionId),
+      );
   // Every trial of a given config and task was locked with the same versions.
   const pinned = repeatedFromId
     ? await transaction.trial.findMany({
@@ -143,12 +145,13 @@ export async function lockPlan(
     }
     const place = before + 1;
     const previous = original.get(configVersionId + ' ' + taskVersionId);
-    if (repeatedFromId && !previous) throw new Error('The original trial versions are missing');
+    if (!profileFor && !previous)
+      throw new ConflictException('The original trial versions are missing.');
     const versions = previous ?? {
       configVersionId,
       taskVersionId,
       ...snapshots.get(configVersionId),
-      profileVersionId: profileFor(configVersionId, taskVersionId),
+      profileVersionId: profileFor?.(configVersionId, taskVersionId) ?? null,
     };
     return [
       {

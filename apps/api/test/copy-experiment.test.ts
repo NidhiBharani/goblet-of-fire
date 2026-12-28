@@ -277,7 +277,7 @@ test('every part of a plan that can be set is copied', async () => {
       confidenceLevel: 90,
       minimumDifference: 3,
       maximumUnscored: 10,
-      groupBy: 'measure',
+      groupBy: 'grader',
     },
     sampleSize: {
       request: exampleOf('SampleSizeRequest'),
@@ -538,6 +538,8 @@ test('before a copy is made, its components are listed, with the tasks that have
 
   const shown = await preview(source);
 
+  expect(shown).not.toHaveProperty('agents');
+  expect(shown.plan.taskSetVersionId).toBe(planned.taskSetVersionId);
   expect(shown).toMatchObject({
     name: 'Memory pilot',
     variable: 'Model',
@@ -545,7 +547,6 @@ test('before a copy is made, its components are listed, with the tasks that have
       { label: null, name: 'House config', number: 1, model: 'deepseek-v4-pro', misfits: [] },
       { label: 'Second model', name: 'Second model', number: 1, model: 'qwen4-max', misfits: [] },
     ],
-    agents: ['Shop assistant', 'Code helper'],
     trialsPerTask: { main: 3, other: 2 },
   });
   expect(shown.tasks).toEqual([
