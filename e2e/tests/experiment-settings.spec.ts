@@ -289,6 +289,7 @@ test('configs that cannot be read are named under the tabs, and a new try brings
   await page.route('**/api/projects/*/config-versions', (route) => route.fulfill({ status: 503 }));
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
   await page.reload();
   const note = page.getByRole('alert');
   await expect(note).toContainText('Configs could not be loaded.');

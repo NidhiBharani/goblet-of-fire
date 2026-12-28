@@ -418,7 +418,7 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Axis comparedModel');
   await expect(verdict).toContainText(
-    'Harness build, Temperature, Thinking effort, Max output tokens, Step budget, Token budget',
+    'harness build, temperature, thinking effort, max output tokens, step budget, token budget',
   );
   await expect(region(page, 'Results by grader')).toContainText('Final answer matches');
   await page.getByRole('button', { name: 'Exploratory comparison' }).click();
