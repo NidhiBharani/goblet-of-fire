@@ -16,10 +16,10 @@ export interface DraftOrigin {
   seenVersionId: string;
   basedOnVersionId: string;
 }
-export function versionFields(
+export function versionFields<Author extends string | null>(
   content: object,
   note: string,
-  savedById: string | null,
+  savedById: Author,
   previous?: Version,
   origin?: DraftOrigin,
 ) {

@@ -289,10 +289,12 @@ export const newHarnessConfigSchema = component.extend({
 });
 export const modelConfigChangeSchema = newModelConfigSchema.omit({ name: true }).extend({
   baseVersionId: id,
+  basedOnVersionId: id.optional(),
   settings: modelSettingsSchema,
 });
 export const harnessConfigChangeSchema = newHarnessConfigSchema.omit({ name: true }).extend({
   baseVersionId: id,
+  basedOnVersionId: id.optional(),
   settings: harnessSettingsSchema,
 });
 export type NewModelConfig = z.infer<typeof newModelConfigSchema>;
