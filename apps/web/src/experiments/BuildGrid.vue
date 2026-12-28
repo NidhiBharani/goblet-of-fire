@@ -112,7 +112,7 @@ const moreGroups = computed((): Group[] => [
     key: 'profiles',
     name: settingNames.profiles,
     options: [
-      { value: '', name: 'Each agent’s own' },
+      { value: '', name: 'No profile' },
       ...profiles.value.map((p) => ({ value: p.id, name: profileName(p.id, profiles.value) })),
     ],
   },
@@ -167,9 +167,7 @@ const settings = computed(() => {
     ...numbers.value.map(({ key, values }): [string, unknown[]] => [key, values]),
     [
       'profiles',
-      ids.map((id) =>
-        id ? { mode: 'named', profileVersionId: id } : { mode: 'each_agents_own', versions: [] },
-      ),
+      ids.map((id) => (id ? { mode: 'named', profileVersionId: id } : { mode: 'none' })),
     ],
     ['tools', tools.map(toolsOf)],
   ];
@@ -284,7 +282,7 @@ function varied({ settings: own }: Composition): string {
       output tokens.
     </p>
     <details>
-      <summary>Behaviour profiles and tools</summary>
+      <summary>Agent profiles and tools</summary>
       <div class="stack">
         <GridChoices
           v-for="g in moreGroups"

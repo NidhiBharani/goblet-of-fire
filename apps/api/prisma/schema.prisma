@@ -1028,6 +1028,8 @@ model SeedMemoryVersion {
 }
 
 model BehaviourProfile {
+  /// Null only for an older profile with no unambiguous harness.
+  harnessName String?
   archivedAt DateTime? @db.Timestamptz(3)
   archivedById String? @db.Uuid
   ownerId     String                    @db.Uuid

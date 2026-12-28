@@ -33,7 +33,7 @@ import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
-import { counted, harnessBuild } from '../ui/words';
+import { counted, harnessBuild, harnessName } from '../ui/words';
 import PartDifferences from './PartDifferences.vue';
 import {
   openDraft,
@@ -70,8 +70,18 @@ const installed = computed(
   () =>
     new Set(adapters.value?.flatMap((a) => a.builds.filter((b) => b.installed).map((b) => b.id))),
 );
+const harness = ref(props.creating ? '' : props.source.harnessName);
+const harnesses = computed(() => [
+  ...new Set(
+    detail.value?.harnessSupport
+      .filter((b) => installed.value.has(b.harnessBuildId))
+      .map((b) => b.name),
+  ),
+]);
 const support = computed(() =>
-  detail.value?.harnessSupport.filter((b) => installed.value.has(b.harnessBuildId)),
+  detail.value?.harnessSupport.filter(
+    (b) => b.name === harness.value && installed.value.has(b.harnessBuildId),
+  ),
 );
 const name = ref(props.creating ? '' : props.source.name);
 const reason = ref('');
@@ -416,7 +426,13 @@ function save() {
     if (props.creating || !from) {
       const seedMemoryVersionId = await saveMemory();
       const profile = await callApi('POST', root + '/profiles', {
-        body: { ...held(), name: name.value, seedMemoryVersionId, reason: reason.value },
+        body: {
+          ...held(),
+          name: name.value,
+          harnessName: harness.value,
+          seedMemoryVersionId,
+          reason: reason.value,
+        },
         answer: profileSchema,
       });
       emit('saved', profile.id);
@@ -445,8 +461,8 @@ function save() {
     <div v-if="!creating" class="page-actions">
       <ItemActions
         :project-id
-        kind="profile"
         :id="source.id"
+        kind="profile"
         :name="source.name"
         :owner-id="source.ownerId"
         list
@@ -460,6 +476,13 @@ function save() {
       >
     </div>
   </div>
+  <p v-if="!creating && harness" class="muted">
+    For compatible builds of {{ harnessName(harness) }}
+  </p>
+  <AppNote v-else-if="!creating" tone="warn"
+    >This older profile has no single harness. Create a profile for the harness before using it in a
+    new config.</AppNote
+  >
   <ErrorNote v-if="noDetail || noDrafts" :retry="[retry, retryDrafts]">{{
     noDetail || noDrafts
   }}</ErrorNote>
@@ -605,6 +628,18 @@ function save() {
           <FormField v-slot="{ field }" label="Profile name"
             ><input v-bind="field" v-model.trim="name" required
           /></FormField>
+          <FormField
+            v-slot="{ field }"
+            label="Profile harness"
+            hint="All versions of this profile use the same harness."
+          >
+            <select v-bind="field" v-model="harness" required>
+              <option value="">Choose a harness</option>
+              <option v-for="target in harnesses" :key="target" :value="target">
+                {{ harnessName(target) }}
+              </option>
+            </select>
+          </FormField>
           <FormField v-slot="{ field }" label="Profile template">
             <select v-bind="field" v-model="template" :disabled="busy" @change="start">
               <option value="">Blank</option>
@@ -619,7 +654,7 @@ function save() {
         <div class="page-actions">
           <button
             class="button primary"
-            :disabled="busy || upload.busy.value || pending || !reason || !name"
+            :disabled="busy || upload.busy.value || pending || !reason || !name || !harness"
           >
             {{ conflict && !conflict.skill ? 'Confirm new version' : 'Save profile version' }}
           </button>
@@ -634,7 +669,10 @@ function save() {
           </button>
         </div>
       </AppCard>
-      <AppCard v-if="maySeeAdapters" title="Harness support">
+      <AppCard
+        v-if="maySeeAdapters && (!creating || harness || noAdapters)"
+        title="Harness support"
+      >
         <ErrorNote v-if="noAdapters" :retry="retryAdapters">{{ noAdapters }}</ErrorNote>
         <LoadingState v-else-if="!support && !noDetail" />
         <DataTable v-else-if="support?.length"

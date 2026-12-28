@@ -2,7 +2,6 @@
 import { harnessBuildListSchema, configChangeSchema } from '@goblet/api/config';
 import { assignmentsSchema, modelSchema } from '@goblet/api/models';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
-import { agentListSchema } from '@goblet/api/agent';
 import { computed } from 'vue';
 import { z } from 'zod';
 import { useRoute } from 'vue-router';
@@ -36,11 +35,6 @@ const {
   failure: noBuilds,
   retry: retryBuilds,
 } = useAnswer(() => '/harness-builds', harnessBuildListSchema);
-const {
-  data: agents,
-  failure: noAgents,
-  retry: retryAgents,
-} = useAnswer(() => root + '/agents', agentListSchema);
 const {
   data: drafts,
   failure: noDrafts,
@@ -76,7 +70,6 @@ const problem = computed(
     noJobs.value ||
     noLimits.value ||
     noBuilds.value ||
-    noAgents.value ||
     noDrafts.value,
 );
 </script>
@@ -84,13 +77,15 @@ const problem = computed(
   <PageFailure
     v-if="problem"
     title="Config editor"
-    :retry="[retry, retryModels, retryJobs, retryLimits, retryBuilds, retryAgents, retryDrafts]"
+    :retry="[retry, retryModels, retryJobs, retryLimits, retryBuilds, retryDrafts]"
     ><template #breadcrumb><RouterLink :to="root + '/configs'">Configs</RouterLink></template
     >{{ problem }}</PageFailure
   >
-  <LoadingState
-    v-else-if="waiting || !models || !jobs || !limits || !data || !builds || !drafts || !agents"
-  />
+  <LoadingState v-else-if="waiting || !models || !jobs || !limits || !data || !builds || !drafts" />
+  <ErrorNote v-else-if="route.query.profile && !profile"
+    >This profile is unavailable. Choose another profile or
+    <RouterLink :to="root + '/configs/new'">No profile</RouterLink>.</ErrorNote
+  >
   <ErrorNote v-else-if="versionId && !source">This version is unavailable.</ErrorNote>
   <ErrorNote v-else-if="!builds.length || !models.some((m) => m.state === 'approved')"
     >An installed build and an approved model are required.</ErrorNote
@@ -102,22 +97,11 @@ const problem = computed(
     :source="source"
     :versions="data.versions"
     :profiles="data.profiles"
-    :own-profiles="data.ownProfiles"
     :models="models"
     :builds="builds"
     :limit="limits.limits.tokensPerTrial"
     :default-model="jobs.default_model?.modelEntryId"
     :profile="profile"
-    :own-seed="
-      agents.some((a) =>
-        data?.profiles.some(
-          (p) =>
-            p.seeded &&
-            p.profileId === a.profileId &&
-            data?.profiles.find((v) => v.profileId === p.profileId)?.id === p.id,
-        ),
-      )
-    "
     :draft="draft"
     :saved="saved"
   />

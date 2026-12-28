@@ -1,32 +1,62 @@
 import { BadRequestException } from '@nestjs/common';
-import type { Prisma } from '../generated/prisma/client.js';
-import { byCreation, newest } from '../profiles/versions.js';
+import type { HarnessBuild, Prisma } from '../generated/prisma/client.js';
 import { configSettingsSchema, type ConfigSettings } from './config.schema.js';
+import { profileCapabilities } from './adapter-settings.js';
 
-/** A named version stays as chosen. Each agent's own is resolved afresh at every save. */
+type Build = Pick<HarnessBuild, 'name' | 'version'>;
+export const profileRequirements = {
+  instructions: true,
+  skillVersionIds: true,
+  seedMemoryVersion: { select: { text: true } },
+  profile: { select: { name: true, harnessName: true } },
+} as const;
+type Profile = Prisma.BehaviourProfileVersionGetPayload<{ select: typeof profileRequirements }>;
+
+export function incompatibleProfile(
+  profile: Profile,
+  build: Build,
+  support: Awaited<ReturnType<typeof profileCapabilities>>,
+) {
+  const scope = profile.profile.harnessName;
+  const seed = profile.seedMemoryVersion;
+  let reason;
+  if (!scope) reason = 'This older profile has no single harness.';
+  else if (scope !== build.name) reason = 'This profile belongs to ' + scope + '.';
+  else if (profile.instructions && !support.instructions)
+    reason = 'This build cannot load instructions.';
+  else if (profile.skillVersionIds.length && !support.skills)
+    reason = 'This build cannot load skills.';
+  else if (seed && !support.seedMemory) reason = 'This build cannot load seed memory.';
+  else if (
+    seed &&
+    support.maxCharacters !== null &&
+    Array.from(seed.text).length > support.maxCharacters
+  )
+    reason = 'This build limits seed memory to ' + String(support.maxCharacters) + ' characters.';
+  return reason ? reason + ' Choose a compatible build, another profile or No profile.' : null;
+}
+
+/** New uses require a concrete choice. Historical mappings are read separately. */
 export async function lockProfiles(
   database: Prisma.TransactionClient,
   projectId: string,
   profiles: ConfigSettings['profiles'],
+  build: Build,
 ): Promise<ConfigSettings['profiles']> {
   if (profiles.mode === 'named') {
     const found = await database.behaviourProfileVersion.findUnique({
       where: { id: profiles.profileVersionId, profile: { projectId, archivedAt: null } },
-      select: { id: true },
+      select: profileRequirements,
     });
     if (!found) throw new BadRequestException('This project has no such profile version.');
+    const refusal = incompatibleProfile(found, build, await profileCapabilities(database, build));
+    if (refusal) throw new BadRequestException(refusal);
     return profiles;
   }
-  const agents = await database.agent.findMany({
-    where: { projectId, archivedAt: null },
-    orderBy: byCreation,
-    select: { id: true, profile: { select: { versions: { ...newest, select: { id: true } } } } },
-  });
-  const versions = agents.flatMap(
-    ({ id: agentId, profile }) =>
-      profile?.versions.map(({ id: profileVersionId }) => ({ agentId, profileVersionId })) ?? [],
+  if (profiles.mode === 'none') return profiles;
+  throw new BadRequestException(
+    'Choose one profile version or No profile before saving this config.',
   );
-  return { mode: 'each_agents_own', versions };
 }
 
 /** Resolve once at the start, so every repetition and retry uses the same profile. */
@@ -38,50 +68,23 @@ export async function trialProfiles(
 ) {
   const configs = await database.configVersion.findMany({
     where: { id: { in: configVersionIds }, config: { projectId, archivedAt: null } },
-    select: { id: true, settings: true },
+    select: { id: true, settings: true, harnessBuild: true },
   });
   const tasks = await database.taskVersion.findMany({
-    where: {
-      id: { in: taskVersionIds },
-      task: { projectId, archivedAt: null, agent: { archivedAt: null } },
-    },
-    select: { id: true, task: { select: { agentId: true } } },
-  });
-  const current = await lockProfiles(database, projectId, {
-    mode: 'each_agents_own',
-    versions: [],
-  });
-  const latest = new Map(
-    current.mode === 'each_agents_own'
-      ? current.versions.map((v) => [v.agentId, v.profileVersionId])
-      : [],
-  );
-  const agents = new Map(tasks.map(({ id, task }) => [id, task.agentId]));
-  const versions = new Map(
-    configs.map(({ id, settings }) => {
-      const { profiles } = configSettingsSchema.parse(settings);
-      return [
-        id,
-        profiles.mode === 'named'
-          ? profiles.profileVersionId
-          : new Map(profiles.versions.map((v) => [v.agentId, v.profileVersionId])),
-      ];
-    }),
-  );
-  const archived = await database.behaviourProfileVersion.findMany({
-    where: { profile: { projectId, archivedAt: { not: null } } },
+    where: { id: { in: taskVersionIds }, task: { projectId, archivedAt: null } },
     select: { id: true },
   });
-  const hidden = new Set(archived.map((v) => v.id));
+  const knownTasks = new Set(tasks.map(({ id }) => id));
+  const versions = new Map<string, string | null>();
+  for (const { id, settings, harnessBuild } of configs) {
+    const { profiles } = configSettingsSchema.parse(settings);
+    const choice = await lockProfiles(database, projectId, profiles, harnessBuild);
+    versions.set(id, choice.mode === 'named' ? choice.profileVersionId : null);
+  }
   return (configVersionId: string, taskVersionId: string) => {
     const selected = versions.get(configVersionId);
-    const agent = agents.get(taskVersionId);
-    if (!selected || !agent)
+    if (selected === undefined || !knownTasks.has(taskVersionId))
       throw new BadRequestException('This project has no such config or task version.');
-    const chosen =
-      typeof selected === 'string' ? selected : (selected.get(agent) ?? latest.get(agent) ?? null);
-    if (chosen && hidden.has(chosen))
-      throw new BadRequestException('Restore the archived profile first.');
-    return chosen;
+    return selected;
   };
 }
