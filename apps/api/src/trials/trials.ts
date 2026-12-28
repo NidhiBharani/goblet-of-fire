@@ -107,11 +107,7 @@ export class Trials {
       this.database.taskVersion.findUnique({
         where: {
           id: taskVersionId,
-          task: {
-            projectId,
-            archivedAt: null,
-            OR: [{ agentId: null }, { agent: { archivedAt: null } }],
-          },
+          task: { projectId, archivedAt: null },
         },
         select: { criteria: true, networkPolicy: true, limits: true, sessions: true, state: true },
       }),
@@ -190,7 +186,12 @@ export class Trials {
             run: {
               include: { experiment: { select: { id: true, name: true, taskReviews: true } } },
             },
-            configVersion: { include: { config: true } },
+            configVersion: {
+              include: { config: true, harnessBuild: { select: { name: true, version: true } } },
+            },
+            profileVersion: {
+              select: { id: true, number: true, profile: { select: { name: true } } },
+            },
             taskVersion: { include: { task: true, state: true } },
             attempts: {
               include: { trace: { orderBy: { position: 'asc' } } },
@@ -239,7 +240,8 @@ export class Trials {
       },
     );
     if (!trial) throw noSuchTrial();
-    const { index, state, run, place, configVersion, taskVersion, attempts } = trial;
+    const { index, state, run, place, configVersion, taskVersion, profileVersion, attempts } =
+      trial;
     const checks = readChecks(gradedVersion?.checks ?? taskVersion.checks);
     const stored: unknown = score?.grade;
     const results = stored ? z.object({ checks: z.array(z.unknown()) }).parse(stored).checks : [];
@@ -339,7 +341,14 @@ export class Trials {
       terms: trialTermsSchema.nullable().parse(trial.terms),
       networkPolicy: trial.networkPolicy,
       allowedDomains: trial.allowedDomains,
+      harness: configVersion.harnessBuild,
       profileVersionId: trial.profileVersionId,
+      // Historical configs could select a different version for every task.
+      profile: profileVersion && {
+        versionId: profileVersion.id,
+        name: profileVersion.profile.name,
+        number: profileVersion.number,
+      },
       config: {
         versionId: configVersion.id,
         name: configVersion.config.name,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { configListSchema } from '@goblet/api/config';
+import { configVersionListSchema } from '@goblet/api/config';
 import { startedTrialSchema } from '@goblet/api/trial';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -19,7 +19,10 @@ const {
   data: configs,
   failure: noConfigs,
   retry,
-} = useAnswer(() => `/projects/${props.projectId}/configs`, configListSchema);
+} = useAnswer(
+  () => (mayStart.value ? `/projects/${props.projectId}/config-versions` : undefined),
+  configVersionListSchema,
+);
 const chosen = ref<string>();
 const configVersionId = computed({
   get: () => chosen.value ?? configs.value?.[0]?.versionId,
