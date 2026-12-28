@@ -93,7 +93,7 @@ export type ScoreVersionAnswer = Rescore & {
   }[];
 };
 
-import { isRubricResult } from '@goblet/contracts';
+import { isJudgeTurn, isRubricResult, type JudgeTurn } from '@goblet/contracts';
 import { typedText } from '../typed-text.js';
 import { versionContent } from '../tasks/task.schema.js';
 export const addReply = z.strictObject({ trialId: z.guid(), knownBad: z.boolean() });
@@ -103,6 +103,8 @@ export const humanMarks = z
   .refine((m) => new Set(m.map((v) => v.id)).size === m.length);
 export const replyCandidate = z.object({
   trialId: z.guid(),
+  scope: z.enum(['step', 'task']),
+  trajectory: z.array(z.custom<JudgeTurn>(isJudgeTurn)).min(1),
   sessions: versionContent.shape.sessions,
   criteria: versionContent.shape.criteria,
   reply: z.string(),
@@ -121,12 +123,12 @@ export const addedReplySchema = replyCandidate.omit({ hidden: true }).extend({
 });
 export type AddedReplyAnswer = z.infer<typeof addedReplySchema>;
 export type ReplyCandidate = z.infer<typeof replyCandidate>;
-export const replyEvidence = z.object({
-  content: versionContent,
-  reply: z.string(),
-  files: replyCandidate.shape.files,
-  configVersionId: z.guid(),
-  judge: z.custom<RubricResult>(isRubricResult),
-});
+export const replyEvidence = replyCandidate
+  .pick({ scope: true, trajectory: true, reply: true, files: true })
+  .extend({
+    content: versionContent,
+    configVersionId: z.guid(),
+    judge: z.custom<RubricResult>(isRubricResult),
+  });
 export const startCalibrationSchema = z.strictObject({ projectId: z.guid() });
 export type StartCalibration = z.infer<typeof startCalibrationSchema>;
