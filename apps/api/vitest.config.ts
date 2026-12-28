@@ -21,6 +21,7 @@ export default defineConfig({
     projects: [
       {
         test: {
+          setupFiles: process.env['GOF_TIMES'] ? ['./test/test-hooks.ts'] : [],
           name: 'api',
           include: ['test/**/*.test.ts'],
           exclude: wholePlatform,
@@ -32,6 +33,7 @@ export default defineConfig({
       {
         // Each starts every service and real trials, so each has the machine to itself.
         test: {
+          setupFiles: process.env['GOF_TIMES'] ? ['./test/test-hooks.ts'] : [],
           name: 'trials',
           include: [...wholePlatform, '../../python/harnesses/*/tests/*.test.ts'],
           fileParallelism: false,
