@@ -2,11 +2,11 @@
 import type { CoverageVersion } from '@goblet/api/config';
 import { computed } from 'vue';
 import { useAnswer } from '../api/use-answer';
-import { liveConfigs } from '../chat/answers';
+import { deployments, channelName } from '../chat/deployments';
 import StateBadge from '../ui/StateBadge.vue';
 
 /**
- * The agents these versions of a config are live for, and nothing when there is none. It reads what
+ * The deployments these versions of a config are live for, and nothing when there is none. It reads what
  * `agent.view` allows.
  */
 const props = defineProps<{
@@ -15,15 +15,15 @@ const props = defineProps<{
   /** The version the mark stands beside. A mark for another one says its number. */
   beside: string;
 }>();
-const { data: agents, failure } = useAnswer(
-  () => '/projects/' + props.projectId + '/live-configs',
-  liveConfigs,
+const { data: rows, failure } = useAnswer(
+  () => '/projects/' + props.projectId + '/deployments',
+  deployments,
 );
 const marks = computed(() =>
   props.versions.flatMap(({ versionId, number }) => {
-    const names = (agents.value ?? [])
-      .filter((agent) => agent.live?.configVersionId === versionId)
-      .map((agent) => agent.name);
+    const names = (rows.value ?? [])
+      .filter((d) => d.enabled && d.configVersionId === versionId)
+      .map((d) => d.name + ' (' + channelName(d.channel) + ')');
     if (!names.length) return [];
     const which = versionId === props.beside ? 'Live' : `Version ${String(number)} live`;
     return [{ versionId, words: `${which} for ${names.join(', ')}` }];
@@ -41,7 +41,7 @@ const marks = computed(() =>
 </template>
 
 <style scoped>
-/* Several agents wrap, also in a table column that does not. */
+/* Several deployments wrap, also in a table column that does not. */
 p {
   white-space: normal;
 }
