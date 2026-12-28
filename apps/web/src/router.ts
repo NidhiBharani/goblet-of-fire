@@ -153,6 +153,12 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'config.view' } },
     },
     {
+      path: '/projects/:projectId/playground',
+      component: page(() => import('./chat/PlaygroundPage.vue')),
+      props: true,
+      meta: { opensTo: { permission: 'chat.use' } },
+    },
+    {
       path: '/projects/:projectId/chats/:chatId',
       component: page(() => import('./chat/ChatRecord.vue')),
       props: true,
@@ -165,8 +171,9 @@ export const router = createRouter({
       meta: { opensTo: { permission: 'chat.use' } },
     },
     {
-      path: '/projects/:projectId/api',
-      component: page(() => import('./chat/LiveConfigsPage.vue')),
+      path: '/projects/:projectId/deployments',
+      alias: '/projects/:projectId/api',
+      component: page(() => import('./chat/DeploymentsPage.vue')),
       props: true,
       meta: { opensTo: { permission: 'agent.view' } },
     },

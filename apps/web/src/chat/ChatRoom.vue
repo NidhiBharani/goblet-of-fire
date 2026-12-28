@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { z } from 'zod';
+import { RouterLink } from 'vue-router';
+import { showMoment } from '../experiments/show-moment';
+import { useAnswer } from '../api/use-answer';
 import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAction } from '../api/use-action';
@@ -13,18 +16,15 @@ import CodeBlock from '../ui/CodeBlock.vue';
 import PageHead from '../ui/PageHead.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
-import StateBadge from '../ui/StateBadge.vue';
 import ChatTabs from './ChatTabs.vue';
 import ChatSetup from './ChatSetup.vue';
-import PublishConfig from './PublishConfig.vue';
 import ReplyDetails from './ReplyDetails.vue';
-import { chatOptions, conversation, type Choices, type Chat } from './answers';
+import { conversations, conversation, type Choices, type Chat } from './answers';
 import { madeOf, selection, problem, profileNames } from './setup';
 
 const props = defineProps<{
   projectId: string;
   options: Choices;
-  initialAgent: string;
   version: string;
 }>();
 const root = '/projects/' + props.projectId;
@@ -42,26 +42,24 @@ function request() {
   });
 }
 
-const agent = ref(props.initialAgent);
-const live = ref(props.options.liveConfigVersionId);
-const fallback = props.options.configs.find((c) => !c.reason)?.configVersionId ?? '';
-const setup = ref(selection(props.options, props.version || (live.value ?? fallback)));
+const {
+  data: records,
+  failure: historyError,
+  retry,
+  readAgain,
+} = useAnswer(() => root + '/chats', conversations);
+const history = computed(() => records.value?.filter((c) => !c.deploymentId) ?? []);
+const setup = ref(selection(props.options, props.version));
 const chat = ref<Chat>();
 const text = ref('');
 const selected = ref('');
 const sent = ref('');
 const streamError = ref('');
-/** What came of making a config live, until another one is chosen. */
-const madeLive = ref('');
-const notMadeLive = ref<string>();
 const input = computed(() => {
   const { configVersionId, harnessBuildId, modelEntryId, settings } = setup.value;
-  return {
-    agentId: agent.value,
-    ...(configVersionId
-      ? { configVersionId }
-      : { setup: { harnessBuildId, modelEntryId, settings } }),
-  };
+  return configVersionId
+    ? { configVersionId }
+    : { setup: { harnessBuildId, modelEntryId, settings } };
 });
 const signature = computed(() => JSON.stringify(input.value));
 const changed = computed(() => !!chat.value && signature.value !== sent.value);
@@ -81,9 +79,6 @@ const replies = computed(
 const chosen = computed(
   () => replies.value.find((r) => r.id === selected.value) ?? replies.value.at(-1),
 );
-const currentAgent = computed(() =>
-  props.options.agents.find((a) => a.id === (chat.value?.agentId ?? agent.value)),
-);
 const picked = computed(() => {
   const { harnessBuildId, modelEntryId, settings, configVersionId } = setup.value;
   const build = props.options.harnessBuilds.find((b) => b.id === harnessBuildId);
@@ -100,40 +95,31 @@ const active = computed(() => chat.value?.config ?? picked.value);
 const profile = computed(() => {
   const p = active.value.settings.profiles;
   if (p.mode === 'none') return 'No profile';
-  const id =
-    p.mode === 'named'
-      ? p.profileVersionId
-      : p.versions.find((v) => v.agentId === currentAgent.value?.id)?.profileVersionId;
-  return profileNames(props.options).find((v) => v.id === id)?.name;
-});
-watch(agent, async (id) => {
-  const before = signature.value;
-  live.value = null;
-  try {
-    const options = await callApi('GET', root + '/chat-options?agentId=' + id, {
-      answer: chatOptions,
-    });
-    if (id !== agent.value) return;
-    live.value = options.liveConfigVersionId;
-    if (!chat.value && live.value && before === signature.value)
-      setup.value = selection(options, live.value);
-  } catch (error) {
-    failure.value = reasonOf(error);
-  }
+  if (p.mode !== 'named') return 'Legacy profile selection';
+  return profileNames(props.options).find((v) => v.id === p.profileVersionId)?.name;
 });
 watch(signature, () => {
   failure.value = undefined;
-  madeLive.value = '';
-  notMadeLive.value = undefined;
 });
-const isLive = computed(
-  () =>
-    !!live.value &&
-    live.value === (chat.value ? chat.value.configVersionId : setup.value.configVersionId),
-);
-function published(id: string, notice: string) {
-  live.value = id;
-  madeLive.value = notice;
+function open(event: Event) {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+  const id = event.target.value;
+  return run(async () => {
+    const result = await callApi('GET', path(id), { answer: conversation });
+    if (result.deploymentId) throw new Error('Choose a Playground conversation.');
+    const { harnessBuildId, modelEntryId, settings } = result.config;
+    setup.value = {
+      harnessBuildId,
+      modelEntryId,
+      settings: structuredClone(settings),
+      configVersionId: result.configVersionId ?? '',
+    };
+    sent.value = signature.value;
+    text.value = '';
+    selected.value = '';
+    streamError.value = '';
+    chat.value = result;
+  });
 }
 
 async function read() {
@@ -164,7 +150,6 @@ async function end() {
 }
 async function start() {
   const previous = chat.value;
-  if (previous) await end();
   const result = await callApi('POST', root + '/chats', {
     answer: conversation,
     body: { ...input.value, replayOf: previous?.id },
@@ -173,6 +158,7 @@ async function start() {
   selected.value = '';
   streamError.value = '';
   chat.value = result;
+  void readAgain();
   return result;
 }
 function send() {
@@ -217,40 +203,30 @@ function fresh() {
 }
 </script>
 <template>
-  <PageHead title="Chat">
-    <span class="muted">Try a config before it goes live. Chats never count as results.</span>
+  <PageHead title="Playground">
+    <span class="muted"
+      >Private conversations count towards project spend and stay out of experiment results.</span
+    >
     <template #actions>
-      <PublishConfig
-        v-if="holds(session, 'config.live', projectId) && (chat || setup.configVersionId)"
-        :key="signature"
-        :root="root"
-        :agent-id="agent"
-        :target="chat ? { chatId: chat.id } : { configVersionId: setup.configVersionId }"
-        :disabled="disabled || changed || !!refused"
-        @published="published"
-        @failed="notMadeLive = $event"
-      />
+      <RouterLink
+        v-if="holds(session, 'config.live', projectId) && setup.configVersionId && !refused"
+        class="button"
+        :to="{ path: root + '/deployments', query: { version: setup.configVersionId } }"
+        >Deploy this version</RouterLink
+      >
     </template>
   </PageHead>
-  <ChatTabs :project-id="projectId" :agent-id="agent" />
-  <ErrorNote v-if="notMadeLive">{{ notMadeLive }}</ErrorNote>
-  <AppNote v-else-if="madeLive" tone="good" announce>{{ madeLive }}</AppNote>
-  <ChatSetup
-    v-model="setup"
-    v-model:agent="agent"
-    :options="options"
-    :live="live"
-    :disabled="disabled"
-  >
+  <ChatTabs :project-id />
+  <ErrorNote v-if="historyError" what="Conversations" :retry>{{ historyError }}</ErrorNote>
+  <ChatSetup v-model="setup" :options :disabled>
     <template #summary>
       <p class="page-actions">
         <b>{{ madeOf(picked) }}</b>
-        <StateBadge v-if="isLive && !changed" tone="good" sign="live">Live</StateBadge>
       </p>
     </template>
     <ErrorNote v-if="refused">{{ refused }}</ErrorNote>
     <AppNote v-if="changed" tone="warn"
-      >The settings changed. Start a new chat and run the same messages again.
+      >Replay these messages with the new settings. The original conversation stays available.
       <template #actions>
         <button class="button" type="button" :disabled="!!refused" @click="run(start)">
           Apply and replay
@@ -260,7 +236,7 @@ function fresh() {
   </ChatSetup>
   <ErrorNote v-if="failure || streamError">{{ failure || streamError }}</ErrorNote>
   <div class="columns">
-    <AppCard flush :title="currentAgent?.name ?? 'Chat'">
+    <AppCard flush title="Conversation">
       <template #aside>
         <button
           v-if="chat"
@@ -282,6 +258,21 @@ function fresh() {
         </button>
         <button class="button" type="button" :disabled="busy" @click="fresh">New chat</button>
       </template>
+      <FormField
+        v-if="history.length"
+        v-slot="{ field }"
+        label="Previous conversation"
+        class="history"
+      >
+        <select v-bind="field" :value="chat?.id ?? ''" :disabled="disabled" @change="open">
+          <option value="" disabled>Choose a conversation</option>
+          <option v-for="item in history" :key="item.id" :value="item.id">
+            {{ item.config.name
+            }}{{ item.config.version ? ' v' + String(item.config.version) : '' }} ·
+            {{ showMoment(item.createdAt) }}
+          </option>
+        </select>
+      </FormField>
       <div class="messages" tabindex="0" role="log" aria-label="Conversation">
         <div>
           <p v-if="!chat" class="muted">Send a message to start a chat.</p>
@@ -294,7 +285,7 @@ function fresh() {
               <p class="bubble mine">{{ r.text }}</p>
               <div v-if="r.reply !== null || r.failed" class="answer">
                 <AppNote v-if="r.failed" tone="bad"
-                  >Reply failed. The agent could not finish this reply.</AppNote
+                  >The harness could not finish this reply.</AppNote
                 >
                 <p
                   v-else-if="r.reply"
@@ -381,6 +372,9 @@ function fresh() {
   </div>
 </template>
 <style scoped>
+.history {
+  margin: 12px 14px 0;
+}
 .messages {
   display: flex;
   flex-direction: column-reverse;

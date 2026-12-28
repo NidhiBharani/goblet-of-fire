@@ -30,7 +30,7 @@ const names: Record<Decision, string> = {
   more_evidence: 'Request more evidence',
 };
 const options: { value: Decision; name: string; text: string }[] = [
-  { value: 'keep', name: names.keep, text: 'Test in chat, then make live' },
+  { value: 'keep', name: names.keep, text: 'Try the selected version in Playground' },
   { value: 'drop', name: names.drop, text: 'No change to what is live' },
   { value: 'more_evidence', name: names.more_evidence, text: 'Decide after another run' },
 ];
@@ -71,21 +71,16 @@ function save() {
       <p>{{ current.reason }}</p>
     </div>
     <p v-else-if="!mayDecide" class="muted">A decision maker has not decided yet.</p>
-    <div
-      v-if="current?.decision === 'keep' && holds(session, 'chat.use', projectId)"
-      class="next screen-only"
-    >
+    <div v-if="holds(session, 'chat.use', projectId)" class="next screen-only">
       <RouterLink
         v-for="c in configs"
         :key="c.versionId"
         class="link"
         :to="{
-          path: '/projects/' + projectId + '/chat',
-          query: { config: c.versionId, agent: report.agents[0]?.id },
+          path: '/projects/' + projectId + '/playground',
+          query: { version: c.versionId },
         }"
-        >Test {{ configName(report, c.versionId) }} in chat{{
-          holds(session, 'config.live', projectId) ? ' and make live' : ''
-        }}</RouterLink
+        >Try {{ configName(report, c.versionId) }} in Playground</RouterLink
       >
     </div>
     <button

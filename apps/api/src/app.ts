@@ -12,6 +12,7 @@ import { DraftsController } from './trail/drafts.controller.js';
 import { TrailController } from './trail/trail.controller.js';
 import { ApiController, chatBodyError } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
+import { DeploymentsController } from './chat/deployments.controller.js';
 import { LiveController } from './chat/live.controller.js';
 import { Chats } from './chat/chats.js';
 import { ChatConfigs } from './chat/config.js';
@@ -79,6 +80,7 @@ class AppModule {
         ApiController,
         ChatController,
         LiveController,
+        DeploymentsController,
         ProjectsController,
         CopiesController,
         ProfilesController,

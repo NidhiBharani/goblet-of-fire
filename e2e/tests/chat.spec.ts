@@ -211,22 +211,22 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
 });
 
 const message = (page: Page) => page.getByRole('textbox', { name: 'Message' });
-const agentSelect = (page: Page) => page.getByRole('combobox', { name: 'Agent', exact: true });
 const saved = (page: Page) => page.getByRole('combobox', { name: 'Saved config' });
 const waitForReply = { timeout: 60000 };
 
-test('a Decision maker opens a report selection, inspects a reply and makes the config live', async ({
+test('a Decision maker tries a saved config privately and replays under unsaved settings', async ({
   page,
 }) => {
   await signIn(page, 'decision maker');
   await link(page, 'Configs').click();
   const version = await configId(page, 'Script tools');
-  await link(page, 'Chat and API').press('Enter');
-  await agentSelect(page).selectOption({ label: 'File analyst' });
-  const agent = await agentSelect(page).inputValue();
-  await page.goto(new URL(page.url()).pathname + '?agent=' + agent + '&config=' + version);
+  const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
+  await page.goto(root + '/playground?version=' + version);
   await expect(saved(page)).toHaveValue(version);
-  await expect(agentSelect(page)).toHaveValue(agent);
+  await expect(link(page, 'Deploy this version')).toHaveAttribute(
+    'href',
+    root + '/deployments?version=' + version,
+  );
   await expect(page.getByText(scriptAdapter.memory)).toBeVisible();
   await message(page).fill('[canned-model: chat-turns]');
   await message(page).press('Enter');
@@ -244,14 +244,11 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
   await expect(details).toContainText('Reply 2 of 2', waitForReply);
   await button(page, 'View details').press('Enter');
   await expect(details).toContainText('Reply 1 of 2');
-  await button(page, 'Make live').click();
-  await expect(page.getByRole('dialog')).toContainText('seed memory');
-  await button(page, 'Confirm and make live').click();
-  await expect(page.getByText(/is live in chat and API/)).toBeVisible();
   await button(page, 'New session').click();
   await expect(page.getByText(/Session 2/)).toBeVisible();
   await page.locator('summary').filter({ hasText: 'More settings' }).click();
   await page.getByLabel('Step budget', { exact: true }).fill('19');
+  await expect(link(page, 'Deploy this version')).toHaveCount(0);
   await button(page, 'Apply and replay').click();
   await expect(page.getByRole('region', { name: 'Active config' })).toContainText('Unsaved');
   await expect(details).toContainText('Reply 2 of 2', waitForReply);
@@ -269,10 +266,14 @@ test('a Decision maker opens a report selection, inspects a reply and makes the 
   await expect(page.getByText('Chat ended by you.')).toBeVisible();
   await button(page, 'New chat').click();
   await expect(page.getByRole('log')).not.toContainText('First reply.');
-  await link(page, 'API').click();
-  await expect(page.getByRole('row').filter({ hasText: 'Script tools' })).toContainText('Live');
-  await expect(button(page, 'Create key')).toHaveCount(0);
-  await expect(page.getByLabel('Calls per minute')).toHaveAttribute('readonly', '');
+  await page.reload();
+  const previous = page.getByLabel('Previous conversation');
+  const original = previous.locator('option').filter({ hasText: 'Script tools v1' }).first();
+  await expect(original).toBeAttached();
+  await previous.selectOption({ label: (await original.innerText()).trim() });
+  await expect(page.getByRole('log')).toContainText('Second reply.');
+  await button(page, 'End chat').click();
+  await expect(page.getByText('Chat ended by you.')).toBeVisible();
 });
 
 test('a Reviewer chats, sees the config, requests access and sees refusals without reply details', async ({
@@ -284,12 +285,12 @@ test('a Reviewer chats, sees the config, requests access and sees refusals witho
     if (request.url().endsWith('/details')) detailsRead = true;
   });
   await link(page, 'Chat and API').click();
-  await agentSelect(page).selectOption({ label: 'Code helper' });
+  await link(page, 'Playground').click();
   await saved(page).selectOption({ label: 'Script tools v1' });
   const config = page.getByRole('region', { name: 'Active config' });
   for (const name of ['Harness', 'deepseek-v4-pro', 'Step budget'])
     await expect(config).toContainText(name);
-  await expect(button(page, 'Make live')).toHaveCount(0);
+  await expect(link(page, 'Deploy this version')).toHaveCount(0);
   await expect(link(page, 'API')).toHaveCount(0);
   await page.route(
     '**/chats/*/messages',
@@ -313,16 +314,17 @@ test('a Reviewer chats, sees the config, requests access and sees refusals witho
   await expect(page.getByRole('log')).toContainText('Send a message');
   await message(page).fill('[canned-model: refusal]');
   await button(page, 'Send').click();
-  await expect(page.getByRole('log')).toContainText('Reply failed', waitForReply);
+  await expect(page.getByRole('log')).toContainText('could not finish this reply', waitForReply);
   expect(detailsRead).toBe(false);
 });
 
-test('Chat keeps its heading and tabs and retries an options failure', async ({ page }) => {
+test('Playground keeps its heading and tabs and retries an options failure', async ({ page }) => {
   await signIn(page, 'engineer');
   await page.route('**/chat-options', (route) => route.fulfill({ status: 500 }));
   await link(page, 'Chat and API').click();
-  await expect(page.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
-  await expect(link(page, 'Live configs')).toBeVisible();
+  await link(page, 'Playground').click();
+  await expect(page.getByRole('heading', { name: 'Playground', exact: true })).toBeVisible();
+  await expect(link(page, 'Chat')).toBeVisible();
   await expect(button(page, 'Try again')).toBeVisible();
   await page.unroute('**/chat-options');
   await button(page, 'Try again').click();

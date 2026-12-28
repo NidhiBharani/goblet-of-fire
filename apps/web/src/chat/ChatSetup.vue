@@ -7,9 +7,8 @@ import { harnessBuild, inWords, plainWords } from '../ui/words';
 import type { Choices } from './answers';
 import { selection, pairFor, profileNames, type Selection } from './setup';
 
-const props = defineProps<{ options: Choices; live: string | null; disabled: boolean }>();
+const props = defineProps<{ options: Choices; disabled: boolean }>();
 const setup = defineModel<Selection>({ required: true });
-const agent = defineModel<string>('agent', { required: true });
 const settings = computed(() => setup.value.settings);
 const capabilities = computed(() => pairFor(props.options, setup.value)?.options);
 const numeric = ['temperature', 'maxOutputTokens', 'stepBudget', 'tokenBudget'] as const;
@@ -48,6 +47,10 @@ function modelReason(id: string) {
 const lockedChoices = computed(() => {
   const { configs, harnessBuilds, models } = props.options;
   const all: { name: string; reason: string | null }[] = [
+    ...profileNames(props.options).map((p) => ({
+      name: p.name,
+      reason: p.refusals[setup.value.harnessBuildId] ?? null,
+    })),
     ...configs.map((c) => ({ name: c.name + ' v' + String(c.version), reason: c.reason })),
     ...harnessBuilds.map((b) => ({ name: harnessBuild(b), reason: b.reason })),
     ...models.map((m) => ({ name: m.name, reason: modelReason(m.id) })),
@@ -82,6 +85,7 @@ function changePair(event: Event, field: 'harnessBuildId' | 'modelEntryId') {
   next.harnessBuildId = setup.value.harnessBuildId;
   next.modelEntryId = setup.value.modelEntryId;
   next[field] = event.target.value;
+  next.settings.profiles = settings.value.profiles;
   if (pairFor(props.options, next)?.reason) {
     const compatible = props.options.pairs.find(
       (p) => p.harnessBuildId === next.harnessBuildId && !p.reason,
@@ -92,7 +96,11 @@ function changePair(event: Event, field: 'harnessBuildId' | 'modelEntryId') {
 }
 const profile = computed({
   get: () =>
-    settings.value.profiles.mode === 'named' ? settings.value.profiles.profileVersionId : '',
+    settings.value.profiles.mode === 'named'
+      ? settings.value.profiles.profileVersionId
+      : settings.value.profiles.mode === 'none'
+        ? ''
+        : 'legacy',
   set: (id: string) =>
     (settings.value.profiles = id ? { mode: 'named', profileVersionId: id } : { mode: 'none' }),
 });
@@ -107,11 +115,6 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
 <template>
   <fieldset class="card stack" :disabled="disabled" aria-label="Chat config">
     <div class="fields">
-      <FormField v-slot="{ field }" label="Agent">
-        <select v-bind="field" v-model="agent">
-          <option v-for="a in props.options.agents" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
-      </FormField>
       <FormField v-slot="{ field }" label="Saved config">
         <select v-bind="field" :value="setup.configVersionId" @change="choose">
           <option value="">Custom settings</option>
@@ -121,7 +124,7 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
             :value="c.configVersionId"
             :disabled="!!c.reason"
           >
-            {{ c.name }} v{{ c.version }}{{ live === c.configVersionId ? ' · Live' : '' }}
+            {{ c.name }} v{{ c.version }}
           </option>
         </select>
       </FormField>
@@ -157,6 +160,20 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
           </option>
         </select>
       </FormField>
+      <FormField v-slot="{ field }" label="Agent profile">
+        <select v-bind="field" v-model="profile" @change="setup.configVersionId = ''">
+          <option value="">No profile</option>
+          <option v-if="profile === 'legacy'" value="legacy" disabled>Choose a profile</option>
+          <option
+            v-for="p in profileNames(props.options)"
+            :key="p.id"
+            :value="p.id"
+            :disabled="!!p.refusals[setup.harnessBuildId]"
+          >
+            {{ p.name }}
+          </option>
+        </select>
+      </FormField>
       <FormField
         v-slot="{ field }"
         label="Memory"
@@ -177,7 +194,7 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
       </FormField>
     </div>
     <slot name="summary" />
-    <p class="muted">Changing harness or model resets custom settings to their defaults.</p>
+    <p class="muted">Changing harness or model resets custom settings except the profile.</p>
     <details @input="setup.configVersionId = ''" @change="setup.configVersionId = ''">
       <summary>More settings</summary>
       <div class="fields">
@@ -216,14 +233,6 @@ function numberInput(event: Event, key: (typeof numeric)[number]) {
               :value="level"
             >
               {{ inWords(level) }}
-            </option>
-          </select>
-        </FormField>
-        <FormField v-slot="{ field }" label="Agent profile">
-          <select v-bind="field" v-model="profile">
-            <option value="">No profile</option>
-            <option v-for="p in profileNames(props.options)" :key="p.id" :value="p.id">
-              {{ p.name }}
             </option>
           </select>
         </FormField>
