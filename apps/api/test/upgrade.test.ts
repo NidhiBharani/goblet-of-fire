@@ -1,3 +1,6 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { z } from 'zod';
+import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
 import { readFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,6 +26,12 @@ const otherProject = {
 
 const anyId: unknown = expect.any(String);
 
+const keys = {
+  ACTIVE_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
+  REVOKED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
+  UNPUBLISHED_KEY_HASH: 'gof_' + randomBytes(32).toString('hex'),
+};
+let origin: string;
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -31,20 +40,21 @@ beforeAll(async () => {
   platform = await Platform.start({}, (url) => {
     prepare(url, LAST, 'milestone-1.sql');
     prepare(url, '20261227400000_runs', 'milestone-2.sql');
-    prepare(url, '20261228110200_deleted_spend', 'task-ownership.sql');
-    // Retry the ownership conversion before deploying later migrations.
-    const ownership = '20261229010000_task_ownership';
-    prepare(url, ownership);
-    runPrisma(
-      url,
-      'db',
-      'execute',
-      '--file',
-      resolve(import.meta.dirname, '../prisma/migrations', ownership, 'migration.sql'),
-    );
+    prepare(url, '20261228110200_deleted_spend', 'task-ownership.sql', 'milestone-8-live.sql');
+    // Retry each conversion before deploying later migrations.
+    for (const migration of ['20261229010000_task_ownership', '20261229030000_deployments']) {
+      prepare(url, migration);
+      runPrisma(
+        url,
+        'db',
+        'execute',
+        '--file',
+        resolve(import.meta.dirname, '../prisma/migrations', migration, 'migration.sql'),
+      );
+    }
   });
   const started = await platform.startApi();
-  ({ app } = started);
+  ({ app, origin } = started);
   admin = new Visitor(started.origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
 });
@@ -75,7 +85,9 @@ function prepare(databaseUrl: string, last: string, ...files: string[]): void {
     // can match its shipped capability entry and kit without altering the saved config.
     for (const file of files) {
       const data = join(folder, file);
-      const sql = readFileSync(resolve(import.meta.dirname, 'data', file), 'utf8');
+      let sql = readFileSync(resolve(import.meta.dirname, 'data', file), 'utf8');
+      for (const [placeholder, key] of Object.entries(keys))
+        sql = sql.replaceAll(placeholder, createHash('sha256').update(key).digest('hex'));
       writeFileSync(data, sql.replaceAll('a-harness', scriptHarness().manifest.name));
       runPrisma(databaseUrl, 'db', 'execute', '--file', data);
     }
@@ -83,6 +95,109 @@ function prepare(databaseUrl: string, last: string, ...files: string[]): void {
     rmSync(folder, { recursive: true });
   }
 }
+
+const project = '/api/projects/' + sampleProject.id;
+const deployed = z.array(
+  z.looseObject({ id: z.guid(), legacyAgentId: z.guid(), slug: z.string(), channel: z.string() }),
+);
+async function deployments() {
+  const result = await admin.call('GET', project + '/deployments');
+  expect(result.status).toBe(200);
+  return deployed.parse(result.body);
+}
+
+test('upgrading twice keeps each publication on both channels in order and leaves inactive targets off', async () => {
+  const rows = await deployments();
+  const history = [
+    { configVersionId: '00000000-0000-7000-8000-000000000093' },
+    { configVersionId: '00000000-0000-7000-8000-000000000002' },
+  ].map((v) => ({
+    ...v,
+    changedById: '01a2b457-dbed-70ef-a79e-3ff90bc78c11',
+    createdAt: '2026-12-18T12:00:00.000Z',
+  }));
+  const active = rows.filter((d) => d.slug === 'file-analyst');
+  expect(active.map((d) => d.channel).sort()).toEqual(['api', 'chat']);
+  expect(new Set(active.map((d) => d.id)).size).toBe(2);
+  for (const d of active) {
+    expect(d).toMatchObject({
+      enabled: true,
+      configVersionId: history[0]?.configVersionId,
+      changes: history,
+    });
+  }
+  const [first] = active;
+  if (!first) throw new Error('Missing deployment');
+  const oldPath = project + '/agents/' + first.legacyAgentId + '/live-config';
+  const emails = await admin.call('GET', '/api/emails');
+  expect(emails.status).toBe(200);
+  expect(emails.body).not.toContainEqual(expect.objectContaining({ kind: 'live_config_change' }));
+  expect((await admin.call('GET', oldPath)).body).toMatchObject(history);
+  expect(rows).toContainEqual(
+    expect.objectContaining({ slug: 'retired-analyst', channel: 'chat', enabled: false }),
+  );
+  const other = await admin.call('GET', '/api/projects/' + otherProject.id + '/deployments');
+  expect(other.body).toContainEqual(
+    expect.objectContaining({
+      slug: 'file-analyst',
+      channel: 'api',
+      enabled: false,
+      configVersionId: null,
+      changes: [],
+    }),
+  );
+});
+
+test('upgrading retains key scope, revocation and access to the original session at its old address', async () => {
+  const api = (await deployments()).find((d) => d.slug === 'file-analyst' && d.channel === 'api');
+  if (!api) throw new Error('Missing API deployment');
+  const saved = await admin.call('GET', project + '/agents/' + api.legacyAgentId + '/api-keys');
+  expect(saved.body).toHaveLength(2);
+  expect(saved.body).toContainEqual(
+    expect.objectContaining({
+      deploymentId: api.id,
+      id: '00000000-0000-7000-8000-000000000095',
+      details: true,
+      revokedAt: null,
+    }),
+  );
+  expect(saved.body).toContainEqual(
+    expect.objectContaining({
+      deploymentId: api.id,
+      id: '00000000-0000-7000-8000-000000000096',
+      details: false,
+      revokedAt: '2026-12-20T08:00:00.000Z',
+    }),
+  );
+  const file = (key: string) =>
+    fetch(origin + '/api/v1/agents/file-analyst/sessions/existing/files/amount.txt', {
+      headers: { authorization: 'Bearer ' + key },
+    });
+  expect(await (await file(keys.ACTIVE_KEY_HASH)).text()).toBe('USD');
+  expect((await file(keys.REVOKED_KEY_HASH)).status).toBe(401);
+  expect((await file(keys.UNPUBLISHED_KEY_HASH)).status).toBe(404);
+});
+
+test('a saved chat keeps its replies and both channels have one shared allowance with no duplicated charges', async () => {
+  const rows = (await deployments()).filter((d) => d.slug === 'file-analyst');
+  const chat = rows.find((d) => d.channel === 'chat');
+  if (!chat) throw new Error('Missing Chat deployment');
+  const old = await admin.call('GET', project + '/chats/00000000-0000-7000-8000-000000000098');
+  expect(old.body).toMatchObject({
+    deploymentId: chat.id,
+    configVersionId: '00000000-0000-7000-8000-000000000093',
+    sessions: [{ replies: [{ text: 'Currency?', reply: 'USD' }] }],
+  });
+  const limits = { callsPerMinute: 11, dailySpendUsd: 0.75 };
+  for (const d of rows)
+    expect(d).toMatchObject({ legacyAgentId: chat.legacyAgentId, sharedAllowance: limits });
+  const usage = await admin.call('GET', project + '/agents/' + chat.legacyAgentId + '/api-limits');
+  expect(usage.body).toMatchObject({ ...limits, spentTodayUsd: 0.75, unknownReplies: 0 });
+  const budget = await admin.call('GET', project + '/budget');
+  const { byPurpose } = projectBudgetSchema.parse(budget.body);
+  expect(byPurpose).toContainEqual({ purpose: 'chat', spentUsd: 0.25, unknownPriceCalls: 0 });
+  expect(byPurpose).toContainEqual({ purpose: 'api_call', spentUsd: 0.5, unknownPriceCalls: 0 });
+});
 
 test.each([
   ['the sample project', sampleProject],

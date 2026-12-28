@@ -11,6 +11,7 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
+  deploymentChanges DeploymentChange[]
   budgets ProjectBudget[]
   setups SavedSetup[]
   capabilityTests CapabilityTest[]
@@ -87,6 +88,7 @@ model SignInTries {
 }
 
 model Project {
+  deployments Deployment[]
   demo Boolean @default(false)
   calibrations JudgeCalibration[]
   experimentDefaults Json?
@@ -212,6 +214,8 @@ model Config {
 
 /// Insert-only: a trigger refuses any change.
 model ConfigVersion {
+  deployments Deployment[]
+  deploymentChanges DeploymentChange[]
   id             String          @id @default(uuid(7)) @db.Uuid
   configId       String          @db.Uuid
   config         Config          @relation(fields: [configId], references: [id])
@@ -1072,6 +1076,50 @@ model BehaviourProfileVersion {
   @@unique([profileId, number])
 }
 
+enum DeploymentChannel {
+  chat
+  api
+}
+
+model Deployment {
+  id              String             @id @default(uuid(7)) @db.Uuid
+  projectId       String             @db.Uuid
+  project         Project            @relation(fields: [projectId], references: [id])
+  name            String
+  slug            String             @default(dbgenerated())
+  channel         DeploymentChannel
+  configVersionId String?            @db.Uuid
+  configVersion   ConfigVersion?     @relation(fields: [configVersionId], references: [id], onDelete: Restrict)
+  enabled         Boolean            @default(false)
+  callsPerMinute  Int                @default(20)
+  dailySpendUsd   Decimal            @default(2)
+  /// Identifies the saved profile mapping and the single allowance shared by this migrated pair.
+  legacyAgentId   String?            @db.Uuid
+  sharedAllowance ApiLimits?         @relation(fields: [legacyAgentId], references: [agentId], onDelete: Restrict)
+  changes         DeploymentChange[]
+  keys            ApiKey[]
+  chats           Chat[]
+
+  @@unique([projectId, channel, slug])
+  @@unique([projectId, channel, name])
+  @@unique([legacyAgentId, channel])
+}
+
+model DeploymentChange {
+  id                 Int           @id @default(autoincrement())
+  deploymentId       String        @db.Uuid
+  deployment         Deployment    @relation(fields: [deploymentId], references: [id])
+  configVersionId    String        @db.Uuid
+  configVersion      ConfigVersion @relation(fields: [configVersionId], references: [id])
+  changedById        String        @db.Uuid
+  changedBy          Account       @relation(fields: [changedById], references: [id])
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  legacyLiveConfigId Int?
+
+  @@unique([deploymentId, legacyLiveConfigId])
+  @@index([deploymentId, id])
+}
+
 model LiveConfig {
   id              Int      @id @default(autoincrement())
   agentId         String   @db.Uuid
@@ -1083,25 +1131,32 @@ model LiveConfig {
 }
 
 model ApiKey {
+  deploymentId    String?       @db.Uuid
+  deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
   id        String    @id @default(uuid(7)) @db.Uuid
-  agentId   String    @db.Uuid
+  agentId   String?   @db.Uuid
   name      String
   hash      String    @unique
   details   Boolean
   revokedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([deploymentId])
 }
 
 model ApiLimits {
+  deployments Deployment[]
   agentId        String  @id @db.Uuid
   callsPerMinute Int     @default(20)
   dailySpendUsd  Decimal @default(2)
 }
 
 model Chat {
+  deploymentId    String?       @db.Uuid
+  deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
   id              String        @id @default(uuid(7)) @db.Uuid
   projectId       String        @db.Uuid
-  agentId         String        @db.Uuid
+  agentId         String?       @db.Uuid
   accountId       String?       @db.Uuid
   keyId           String?       @db.Uuid
   session         String?
@@ -1116,6 +1171,7 @@ model Chat {
 
   @@index([state])
   @@index([agentId, createdAt])
+  @@index([deploymentId])
 }
 
 model ChatSession {
@@ -1132,7 +1188,7 @@ model ChatReply {
   id        String           @id @default(uuid(7)) @db.Uuid
   sessionId String           @db.Uuid
   session   ChatSession      @relation(fields: [sessionId], references: [id])
-  agentId   String           @db.Uuid
+  agentId   String?          @db.Uuid
   number    Int
   text      String
   answer    String?          @db.Text

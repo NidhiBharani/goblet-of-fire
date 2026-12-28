@@ -14,7 +14,7 @@ function charge(model?: Prisma.Sql) {
 export const totalCost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN COALESCE(SUM(usd), 0)::float8 END`;
 
 export const chatCalls = Prisma.sql`
-  SELECT c."projectId", r."agentId", r."createdAt", m."replyId", m.position, m.purpose,
+  SELECT c."projectId", c."deploymentId", r."agentId", r."createdAt", m."replyId", m.position, m.purpose,
          m."inputTokens" AS i, m."outputTokens" AS o, ${charge()} AS usd
   FROM "ChatModelCall" m JOIN "ChatReply" r ON r.id=m."replyId"
   JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"

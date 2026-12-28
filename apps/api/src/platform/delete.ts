@@ -93,6 +93,8 @@ export async function removeItem(tx: Tx, { kind, id, projectId }: ItemAnswer, ca
       break;
     case 'agent':
       await tx.apiKey.deleteMany({ where: { agentId: id } });
+      // Publication or conversation history already blocks removal above.
+      await tx.deployment.deleteMany({ where: { legacyAgentId: id, changes: { none: {} } } });
       await tx.apiLimits.deleteMany({ where: { agentId: id } });
       await tx.agent.delete({ where: { id } });
       break;
