@@ -28,6 +28,7 @@
     "./permissions": "./src/access/permissions.ts",
     "./profile": "./src/profiles/profile.schema.ts",
     "./project": "./src/projects/project.schema.ts",
+    "./matrix": "./src/experiments/matrix.schema.ts",
     "./plan": "./src/experiments/plan.ts",
     "./plan-review": "./src/experiments/review-plan.ts",
     "./plan-settings": "./src/experiments/settings.ts",
