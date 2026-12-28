@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import type { Draft } from './experiment.schema.js';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import type { Caller } from '../access/caller.js';
 import { configSelectionSchema } from '../configs/config.schema.js';
@@ -22,6 +24,7 @@ import {
   plannedComparisons,
   planSchema,
   uniqueComparisons,
+  type Plan,
   type ComparisonPair,
 } from './plan.js';
 import { registryPrices } from './registry-prices.js';
@@ -218,4 +221,26 @@ export async function buildMatrix(
     runs: versions.length,
     trials: estimate.configs.reduce((total, c) => total + c.trials, 0),
   };
+}
+
+/** A draft PUT can carry labels and task choices, but never mint or substitute a private run. */
+export function retainMatrix(original: Plan, draft: Draft) {
+  const { plan, configChanges } = draft;
+  const invalid = () =>
+    new BadRequestException('Use the experiment matrix to change selected cells or comparisons.');
+  if (plan.matrix && !isDeepStrictEqual(plan.matrix, original.matrix)) throw invalid();
+  if (!original.matrix) return;
+  if (
+    configChanges.length ||
+    plan.baselineId !== original.baselineId ||
+    plan.compared.length !== original.compared.length ||
+    plan.compared.some(
+      (one, index) => one.configVersionId !== original.compared[index]?.configVersionId,
+    ) ||
+    (plan.comparisons && !isDeepStrictEqual(plan.comparisons, original.comparisons))
+  )
+    throw invalid();
+  // Large matrices need not make the trip back to the server.
+  plan.matrix = original.matrix;
+  if (original.comparisons) plan.comparisons = original.comparisons;
 }
