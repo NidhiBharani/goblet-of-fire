@@ -286,7 +286,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   await expect(verdict).toContainText('Only 1 main task was compared, and a verdict needs 10.');
   await expect(verdict).toContainText('Compare at least 10 main tasks.');
   await expect(region(page, 'Analysis conditions')).toContainText(
-    /Changed from the defaults\s*Spending cap\s*1,000,000 tokens, default None\s*Scoring/,
+    /Changed from the defaults\s*Spending cap\s*1,000,000 tokens, default none\s*Scoring\s*\d+ of \d+ trials scored/,
   );
   await expect(filter(page)).toHaveText('Awaiting diagnosis: none');
   await expect(filter(page).getByRole('button')).toHaveCount(0);
@@ -418,7 +418,7 @@ test('only planned pairs have verdicts and an exploratory comparison uses the sa
   const verdict = region(page, 'Verdict');
   await expect(verdict).toContainText('Axis comparedModel');
   await expect(verdict).toContainText(
-    'Harness build, Temperature, Thinking effort, Max output tokens, Step budget, Token budget',
+    'harness build, temperature, thinking effort, max output tokens, step budget, token budget',
   );
   await expect(region(page, 'Results by grader')).toContainText('Final answer matches');
   await page.getByRole('button', { name: 'Exploratory comparison' }).click();

@@ -9,6 +9,7 @@ import { configVersionName, harnessBuild } from '../ui/words';
 import { useAnswer } from '../api/use-answer';
 import BaselineDifference from './BaselineDifference.vue';
 import ConfigGrid from './ConfigGrid.vue';
+import { useMayReset } from './may-reset';
 import { changesAnything, type ConfigParts } from './config-changes';
 import type { Options } from '@goblet/api/allowed-options';
 import PairSupport from '../configs/PairSupport.vue';
@@ -25,6 +26,7 @@ const props = defineProps<{
 }>();
 const changes = defineModel<ConfigChange[]>('changes', { required: true });
 
+const mayChange = useMayReset();
 const { data: limits } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
 const mostTokens = computed(() => limits.value?.limits.tokensPerTrial);
 
@@ -106,7 +108,7 @@ function valueOf({ target }: Event): string {
 
 <template>
   <AppCard title="Configs under test">
-    <p class="muted">
+    <p v-if="mayChange" class="muted">
       A changed config is saved with the plan as its next version, with each agent’s own profile at
       its newest version. It needs its own runs. Earlier results stay unchanged.
     </p>

@@ -35,7 +35,10 @@ const props = defineProps<{
 const route = useRoute();
 const project = useProject();
 const router = useRouter();
-const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
+const { data, failure, retry } = useAnswer(
+  () => props.address + '/results/tasks',
+  taskResultsSchema,
+);
 const { busy, run, failure: pairError } = useAction();
 /** Opens one trial of each config side by side. The API picks two that ended differently, if any did. */
 function compare(task: string) {
@@ -116,7 +119,7 @@ const colourOf = (id: string) => configColour(props.labels.place(id));
       <span class="key"><i class="lower"></i>Lower</span>
       <span class="key"><i class="higher"></i>Higher</span>
     </template>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <DataTable v-else :min-width="820" fixed>
       <thead>

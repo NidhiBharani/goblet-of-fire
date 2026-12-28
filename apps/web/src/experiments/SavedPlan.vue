@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agentListSchema } from '@goblet/api/agent';
 import { experimentSchema } from '@goblet/api/experiment';
 import { configVersionListSchema } from '@goblet/api/config';
 import { computed } from 'vue';
@@ -6,6 +7,7 @@ import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { configVersionName, counted } from '../ui/words';
@@ -24,9 +26,20 @@ const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
 );
-const { data: versions, failure: noVersions } = useAnswer(
-  () => '/projects/' + props.projectId + '/config-versions',
-  configVersionListSchema,
+const {
+  data: versions,
+  failure: noVersions,
+  retry: retryVersions,
+} = useAnswer(() => '/projects/' + props.projectId + '/config-versions', configVersionListSchema);
+const { data: allAgents } = useAnswer(
+  () => '/projects/' + props.projectId + '/agents',
+  agentListSchema,
+);
+const agents = computed(() =>
+  allAgents.value
+    ?.filter(({ id }) => data.value?.plan.agentIds.includes(id))
+    .map(({ name }) => name)
+    .join(', '),
 );
 const configs = computed(() => {
   if (!data.value) return [];
@@ -59,7 +72,7 @@ const readConfigs = computed(() =>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <ExperimentHead :project-id="projectId" :experiment="data" />
-    <ErrorNote v-if="noVersions">{{ noVersions }}</ErrorNote>
+    <ErrorNote v-if="noVersions" what="Configs" :retry="retryVersions">{{ noVersions }}</ErrorNote>
     <template v-if="settings">
       <LoadingState v-if="!versions && !noVersions" />
       <SavedConfigs v-else-if="versions" :project-id="projectId" :configs="readConfigs">{{
@@ -98,6 +111,10 @@ const readConfigs = computed(() =>
         </AppCard>
         <AppCard title="Tasks">
           <dl class="values">
+            <template v-if="agents">
+              <dt>Agents</dt>
+              <dd>{{ agents }}</dd>
+            </template>
             <dt>Main tasks</dt>
             <dd>
               {{ data.review.mainTaskCount }}, {{ counted(data.plan.trialsPerTask.main, 'trial') }}
@@ -105,8 +122,11 @@ const readConfigs = computed(() =>
             </dd>
             <dt>Other tasks</dt>
             <dd>
-              {{ data.review.otherTaskCount }},
-              {{ counted(data.plan.trialsPerTask.other, 'trial') }} each
+              <template v-if="data.review.otherTaskCount"
+                >{{ data.review.otherTaskCount }},
+                {{ counted(data.plan.trialsPerTask.other, 'trial') }} each</template
+              >
+              <template v-else>None</template>
             </dd>
           </dl>
         </AppCard>

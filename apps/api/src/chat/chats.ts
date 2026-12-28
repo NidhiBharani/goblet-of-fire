@@ -9,7 +9,7 @@ import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
 import type { ChatModelCall } from '../generated/prisma/client.js';
 import { agent, ChatConfigs, fail, missing, setupSchema, visible, type Tx } from './config.js';
-import { admit } from './limits.js';
+import { admit, invalidKey } from './limits.js';
 
 export const startSchema = z
   .strictObject({
@@ -74,8 +74,16 @@ export class Chats {
     return this.db.$transaction(async (tx) => {
       // Serialize admission only. A slow harness never holds this lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
-      await admitSpend(tx, projectId);
       const { agentId, configVersionId, setup, replayOf } = input;
+      // Revocation ends every open chat for the key. It must either see
+      // this chat or commit before admission checks the key again.
+      if (app) {
+        const active = await tx.$queryRaw<unknown[]>`
+          SELECT 1 FROM "ApiKey" WHERE id=${app.keyId}::uuid AND "agentId"=${agentId}::uuid
+          AND "revokedAt" IS NULL FOR SHARE`;
+        if (!active.length) invalidKey();
+      }
+      await admitSpend(tx, projectId);
       const chosen = await agent(tx, projectId, agentId);
       if (chosen.archivedAt) missing();
       const selected = await this.configs.resolve(tx, projectId, agentId, configVersionId, setup);

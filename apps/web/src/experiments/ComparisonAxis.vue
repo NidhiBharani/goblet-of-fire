@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { configPartNames } from '@goblet/api/config-difference';
 import type { PlannedComparison } from '@goblet/api/plan-review';
+import { midSentence } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 defineProps<{ comparison: PlannedComparison }>();
 </script>
@@ -13,6 +14,7 @@ defineProps<{ comparison: PlannedComparison }>();
       {{
         comparison.heldConstant
           .map((part) => (part === 'harnessVersion' ? 'Harness build' : configPartNames[part]))
+          .map((name, index) => (index === 0 ? name : midSentence(name)))
           .join(', ') || 'Nothing'
       }}
     </dd>

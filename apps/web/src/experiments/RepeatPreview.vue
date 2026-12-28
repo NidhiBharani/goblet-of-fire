@@ -17,6 +17,7 @@ const {
   data: preview,
   failure,
   readAgain,
+  retry,
 } = useAnswer(() => address() + '/repeat-preview', repeatPreviewSchema);
 const accepted = ref(false);
 const busy = ref(false);
@@ -68,7 +69,7 @@ async function repeat() {
 </script>
 
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!preview" />
   <template v-else>
     <p class="muted">

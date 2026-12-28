@@ -9,7 +9,7 @@ import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import { sayPauseReason } from './pause-words';
-import { showDayAndTime, showMoment } from './show-moment';
+import { showMoment } from './show-moment';
 
 const project = useProject();
 
@@ -91,9 +91,7 @@ const whoDid = (event: RunEvent) => ('by' in event && event.by !== null ? event.
         <tr v-for="event in shown" :key="event.id">
           <th scope="row" class="mono muted">
             <span v-if="project?.demo">Demo · </span>
-            <time :datetime="event.at" :title="showMoment(event.at)">{{
-              showDayAndTime(event.at)
-            }}</time>
+            <time :datetime="event.at">{{ showMoment(event.at) }}</time>
           </th>
           <td class="event">
             <StateBadge v-bind="looks[event.type]">{{ runEventNames[event.type] }}</StateBadge>

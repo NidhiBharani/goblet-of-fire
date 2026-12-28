@@ -17,7 +17,7 @@ const props = defineProps<{ person: Person; accounts: Person[] }>();
 const emit = defineEmits<{ close: []; changed: [] }>();
 const session = useSession();
 const base = '/accounts/' + props.person.id;
-const { data, failure: loadError, readAgain } = useAnswer(() => base + '/owned', owned);
+const { data, failure: loadError, readAgain, retry } = useAnswer(() => base + '/owned', owned);
 const selected = ref<string[]>([]);
 const receiver = ref('');
 const { run, busy, failure, notice } = useAction();
@@ -70,7 +70,7 @@ function deactivate() {
       Deactivation ends all sessions and returns open reviews for reassignment. Work keeps its
       creator’s name.
     </p>
-    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <ErrorNote v-if="loadError" :retry>{{ loadError }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <template v-if="data">
       <h3>Owned work ({{ data.items.length }})</h3>

@@ -155,7 +155,7 @@ function change(person: Person, action: 'activate' | 'decline') {
           <AppNote tone="warn">
             <b>{{ person.name }}</b>, {{ person.email }}, is waiting for a role.
             <template #actions>
-              <button class="button" :disabled="busy || !available" @click="edit(person)">
+              <button class="button primary" :disabled="busy || !available" @click="edit(person)">
                 Assign role
               </button>
               <button class="button" :disabled="busy" @click="declining = person">Decline</button>
@@ -163,8 +163,8 @@ function change(person: Person, action: 'activate' | 'decline') {
           </AppNote>
         </li>
       </ul>
-      <AppCard title="Members">
-        <LoadingState v-if="!accounts && !loadError" />
+      <AppCard v-if="accounts || !loadError" title="Members">
+        <LoadingState v-if="!accounts" />
         <DataTable v-if="accounts" :min-width="manage ? 600 : 460" fixed>
           <thead>
             <tr>
@@ -214,8 +214,12 @@ function change(person: Person, action: 'activate' | 'decline') {
               invited = $event;
               rolesChanged();
             "
-          /> </DataTable
-        ><ActionNote :failure="invitations?.failure" :notice="invitations?.notice" />
+          />
+        </DataTable>
+        <ErrorNote v-if="invitations?.loadError" what="Invitations" :retry="invitations.retry">{{
+          invitations.loadError
+        }}</ErrorNote>
+        <ActionNote :failure="invitations?.failure" :notice="invitations?.notice" />
       </AppCard>
       <RolesCard
         v-if="available && holds(session, 'role.edit', projectId)"
@@ -252,10 +256,10 @@ function change(person: Person, action: 'activate' | 'decline') {
     </p>
     <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     <template #actions>
-      <button class="button" @click="declining = undefined">Cancel</button>
       <button class="button primary" :disabled="busy" @click="change(declining, 'decline')">
         Confirm decline
       </button>
+      <button class="button" @click="declining = undefined">Cancel</button>
     </template>
   </ModalDialog>
   <ModalDialog
@@ -305,6 +309,10 @@ function change(person: Person, action: 'activate' | 'decline') {
 </template>
 
 <style scoped>
+td {
+  overflow-wrap: anywhere;
+}
+
 .requests {
   display: grid;
   gap: 8px;
@@ -314,7 +322,7 @@ function change(person: Person, action: 'activate' | 'decline') {
 }
 
 .who {
-  width: 36%;
+  width: 35%;
 }
 
 .role {
@@ -322,6 +330,6 @@ function change(person: Person, action: 'activate' | 'decline') {
 }
 
 .state {
-  width: 19%;
+  width: 22%;
 }
 </style>

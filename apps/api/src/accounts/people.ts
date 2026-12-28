@@ -63,9 +63,12 @@ export async function people(tx: Tx, projectId?: string): Promise<Person[]> {
   });
 }
 
+const assignedStates = ['open', 'ai_running', 'ai_failed'];
+
 function assignments(tx: Tx, reviewerId: string) {
   return tx.taskReview.findMany({
-    where: { reviewerId, state: { in: ['open', 'ai_running', 'ai_failed'] } },
+    where: { reviewerId, state: { in: assignedStates } },
+    select: { id: true, taskId: true, projectId: true },
     orderBy: { taskId: 'asc' },
   });
 }
@@ -106,7 +109,7 @@ export async function changeAccess(
     if (change.deactivate) {
       for (const row of await assignments(tx, id)) {
         const r = await findReview(tx, { projectId: row.projectId, reviewId: row.id }, true);
-        if (r.reviewerId !== id || !['open', 'ai_running', 'ai_failed'].includes(r.state)) continue;
+        if (r.reviewerId !== id || !assignedStates.includes(r.state)) continue;
         const record = recordSchema.parse(r.record);
         r.reviewerId = null;
         if (r.state === 'open') {

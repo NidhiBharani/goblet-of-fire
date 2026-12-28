@@ -11,7 +11,7 @@ import { trialResults, trialStates } from './trial-results';
 
 /** How every trial of this trial's task went, each a way to its own page. */
 const props = defineProps<{ projectId: string; trial: TrialAnswer; experimentId: string }>();
-const { configs, failure, readAgain } = useTaskTrials(props);
+const { configs, failure, retry, readAgain } = useTaskTrials(props);
 // A diagnosis on this page changes how its trial counts.
 watch(() => props.trial.result, readAgain);
 
@@ -22,7 +22,7 @@ const labelOf = ({ result, state }: TaskTrial) =>
 
 <template>
   <AppCard v-if="failure || configs.length" title="Task trials">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <ul v-else class="rows">
       <li v-for="config in configs" :key="config.id" class="stack">
         <div class="split">

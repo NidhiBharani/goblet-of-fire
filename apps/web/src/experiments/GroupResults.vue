@@ -30,10 +30,11 @@ const props = defineProps<{
   groups: NonNullable<ExperimentAnswer['lock']>['groups'];
   labels: PlanLabels;
 }>();
-const { data: agents, failure } = useAnswer(
-  () => '/projects/' + props.projectId + '/agents',
-  agentListSchema,
-);
+const {
+  data: agents,
+  failure,
+  retry,
+} = useAnswer(() => '/projects/' + props.projectId + '/agents', agentListSchema);
 const agentName = (id: string) => agents.value?.find((agent) => agent.id === id)?.name ?? id;
 const by = computed(() => props.plan.analysis.groupBy);
 const title = computed(() =>
@@ -198,7 +199,7 @@ const tooSmall = computed(() => {
         />
       </div>
     </template>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <template v-if="by !== 'off'">
       <DataTable :min-width="180 + 130 * grid.headers.length">
         <thead>

@@ -13,14 +13,16 @@ defineProps<{ name: string; /** 0 is the baseline. */ place: number }>();
 </template>
 
 <style scoped>
+/* It shares its line with the words around it, so its text sets the baseline, not the mark. */
 .config {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
 }
 
 i {
   flex: none;
+  align-self: center;
   width: 9px;
   height: 9px;
   border-radius: 2px;

@@ -111,9 +111,15 @@ test('invitation arrives, can be replaced, and confirms the new author once', as
   expect((await person.call('GET', '/api/session')).body).toMatchObject({
     projects: [{ permissions: { 'task.edit': 'yes', 'experiment.run': 'yes' } }],
   });
+  expect(await readMail(inbox.url, email, 'Account access', 1)).toContain(
+    'given the Engineer role',
+  );
   const path = `/api/projects/${projectId}/people/${await accountId(email)}`;
   await admin.call('PUT', path, { roles: ['reviewer'] });
   expect((await person.call('GET', '/api/session')).body).toMatchObject({ roles: ['reviewer'] });
+  expect(await readMail(inbox.url, email, 'Account access', 2)).toContain(
+    'Sample project: Reviewer',
+  );
   await admin.call('PUT', path, { roles: [] });
   expect((await person.call('GET', '/api/session')).status).toBe(403);
   expect(await readMail(inbox.url, email, 'Account access', 3)).toContain('none');
@@ -295,12 +301,29 @@ test('sharing checks both parties and sends only a message and a sign-in protect
     openReviews: [{ id: review.id, projectId }],
   });
   expect((await admin.call('POST', account + '/deactivate')).status).toBe(204);
-  expect(await db.taskReview.findUniqueOrThrow({ where: { id: review.id } })).toMatchObject({
+  const reviewPath = root + '/reviews/' + review.id;
+  expect((await admin.call('GET', reviewPath)).body).toMatchObject({
     state: 'declined',
     reviewerId: null,
-    record: { declineReason: 'The reviewer’s account was deactivated.' },
+    declineReason: 'The reviewer’s account was deactivated.',
   });
   expect((await admin.call('GET', account + '/owned')).body).toMatchObject({ openReviews: [] });
+  const assign = () => admin.call('PUT', reviewPath + '/reviewer', { reviewerId });
+  expect((await assign()).status).toBe(409);
+  expect((await admin.call('POST', account + '/activate')).status).toBe(204);
+  expect(await assign()).toMatchObject({ status: 200, body: { state: 'open', reviewerId } });
+  await admin.call('POST', account + '/deactivate');
+  await admin.call('POST', account + '/activate');
+  const [assignment, deactivation] = await Promise.all([
+    assign(),
+    admin.call('POST', account + '/deactivate'),
+  ]);
+  expect([200, 409]).toContain(assignment.status);
+  expect(deactivation.status).toBe(204);
+  expect((await admin.call('GET', reviewPath)).body).toMatchObject({
+    state: 'declined',
+    reviewerId: null,
+  });
   expect((await admin.call('POST', account + '/activate')).status).toBe(204);
   await reviewer.signIn('reviewer@test.example', password);
   expect((await visitor().call('GET', root + '/trials/' + trial.id)).status).toBe(401);

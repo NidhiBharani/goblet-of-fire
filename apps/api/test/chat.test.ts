@@ -215,6 +215,11 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
   });
   await live(saved);
   expect((await admin.call('POST', item + '/archive')).status).toBe(201);
+  const previous = (await admin.call('GET', controls + '/live-config')).body;
+  const archivedConfig: unknown = expect.objectContaining({
+    reason: 'Restore this archived config first.',
+  });
+  expect(previous).toEqual(containsRow({ configVersionId: house, config: archivedConfig }));
   expect((await admin.call('POST', item + '/restore')).status).toBe(201);
   expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
     entries: containsRow({ action: 'config_made_live' }),
@@ -270,6 +275,9 @@ test('live changes are confirmed, mailed, restored and shared with the keyed add
 test('a details key gets steps, usage and files, and chat limits leave trials alone', async () => {
   expect((await live(saved)).status).toBe(201);
   const app = await issue(true);
+  const before = z
+    .object({ unknownReplies: z.int() })
+    .parse((await admin.call('GET', controls + '/api-limits')).body);
   const result = await send(app.key, {
     message: '[canned-model: ' + scriptHarness().manifest.name + '-plant]',
   });
@@ -292,7 +300,7 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
   expect((await admin.call('GET', url)).body).toMatchObject({
     callsPerMinute: 20,
     dailySpendUsd: 2,
-    unknownReplies: numberValue,
+    unknownReplies: before.unknownReplies + 1,
   });
   const trial = await platform.startTrial('Order total');
   for (const [callsPerMinute, dailySpendUsd, code] of [
@@ -318,6 +326,7 @@ test('a replay longer than the calls per minute waits for a free minute and stop
   const url = controls + '/api-limits';
   const old = await start({ configVersionId: saved });
   for (const text of ['[canned-model: chat-turns]', 'Continue', 'Go on']) await message(old, text);
+  expect((await ready(old)).sessions[0]?.replies[2]?.reply).toBe('Third reply.');
   await close(old);
   const { spentTodayUsd } = z
     .object({ spentTodayUsd: z.number() })
@@ -411,6 +420,19 @@ test('publishing an unsaved setup needs config.edit only to create the version',
   expect(result.body).toMatchObject({ state: 'live', config: { settings: { stepBudget: 19 } } });
   const { configVersionId } = z.object({ configVersionId: z.guid() }).parse(result.body);
   expect((await publish(decider, a)).body).toMatchObject({ configVersionId });
+  await live(saved);
+  const version = configVersionSchema.parse(
+    (await admin.call('GET', root + '/config-versions/' + configVersionId)).body,
+  );
+  expect(
+    (await admin.call('POST', root + '/items/config/' + version.configId + '/archive')).status,
+  ).toBe(201);
+  expect((await publish(decider, a)).status).toBe(403);
+  const republished = await publish(admin, b);
+  expect(republished.status).toBe(201);
+  expect(z.object({ configVersionId: z.guid() }).parse(republished.body).configVersionId).not.toBe(
+    configVersionId,
+  );
   await decider.call('POST', a + '/end');
   await close(b);
   await live(saved);
@@ -430,6 +452,19 @@ async function duringReply(chatId?: string) {
     .then(r => r.json()).then(r => console.log(Boolean(r.models?.length || r.steps === 2)))`;
   await expect.poll(() => platform.runIn('orchestrator', script), { timeout: 60000 }).toBe('true');
 }
+
+test('revoking a key as a session starts leaves no active session', async () => {
+  await live(saved);
+  const app = await issue(false);
+  const [reply, revoke] = await Promise.all([
+    send(app.key, { session: 'admission', message: slow }),
+    admin.call('DELETE', controls + '/api-keys/' + app.id),
+  ]);
+  expect(revoke.status).toBe(200);
+  expect([401, 502]).toContain(reply.status);
+  expect((await send(app.key, { session: 'admission' })).status).toBe(401);
+  await platform.waitUntilClean();
+});
 
 test('revoking a key during a reply keeps its spend and refuses the next call', async () => {
   expect((await live(saved)).status).toBe(201);

@@ -54,15 +54,17 @@ const emit = defineEmits<{ saved: [id: string] }>();
 const root = '/projects/' + props.projectId;
 const session = useSession();
 const editable = computed(() => holds(session.value, 'profile.edit', props.projectId));
-const { data: detail, failure: noDetail } = useAnswer(
-  () => root + '/profiles/' + props.source.id,
-  profileDetailSchema,
-);
+const {
+  data: detail,
+  failure: noDetail,
+  retry,
+} = useAnswer(() => root + '/profiles/' + props.source.id, profileDetailSchema);
+const maySeeAdapters = computed(() => holds(session.value, 'adapter.view'));
 const {
   data: adapters,
   failure: noAdapters,
-  refused: mayNotSeeAdapters,
-} = useAnswer(() => '/adapters', adapterListSchema);
+  retry: retryAdapters,
+} = useAnswer(() => (maySeeAdapters.value ? '/adapters' : undefined), adapterListSchema);
 const { data: available, readAgain } = useAnswer(() => root + '/skills', skillListSchema);
 const installed = computed(
   () =>
@@ -128,7 +130,11 @@ watch(
   },
 );
 
-const { data: drafts, failure: noDrafts } = useAnswer(
+const {
+  data: drafts,
+  failure: noDrafts,
+  retry: retryDrafts,
+} = useAnswer(
   () => root + '/drafts',
   z.array(
     z.object({
@@ -454,7 +460,9 @@ function save() {
       >
     </div>
   </div>
-  <ErrorNote v-if="noDetail || noDrafts">{{ noDetail || noDrafts }}</ErrorNote>
+  <ErrorNote v-if="noDetail || noDrafts" :retry="[retry, retryDrafts]">{{
+    noDetail || noDrafts
+  }}</ErrorNote>
   <AppNote v-if="pending" tone="warn">
     A private draft already exists.
     <template #actions>
@@ -626,8 +634,8 @@ function save() {
           </button>
         </div>
       </AppCard>
-      <AppCard v-if="!mayNotSeeAdapters" title="Harness support">
-        <ErrorNote v-if="noAdapters">{{ noAdapters }}</ErrorNote>
+      <AppCard v-if="maySeeAdapters" title="Harness support">
+        <ErrorNote v-if="noAdapters" :retry="retryAdapters">{{ noAdapters }}</ErrorNote>
         <LoadingState v-else-if="!support && !noDetail" />
         <DataTable v-else-if="support?.length"
           ><thead>

@@ -63,10 +63,14 @@ export async function registerBuilds(database: Prisma.TransactionClient, root: s
     const { name } = manifest;
     for (const version of [manifest.version, ...(manifest.other_versions ?? [])]) {
       const image = `${manifest.image}-${version.replaceAll(/[^a-z0-9.]/g, '-')}`;
-      const previous = await database.harnessBuild.findMany({
+      const previous = await database.harnessBuild.findFirst({
         where: { name },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { id: true },
+        orderBy: [
+          { number: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        select: { id: true, number: true },
       });
       const { id } = await database.harnessBuild.upsert({
         where: { name_version: { name, version } },
@@ -74,8 +78,10 @@ export async function registerBuilds(database: Prisma.TransactionClient, root: s
           name,
           version,
           image,
-          number: previous.length + 1,
-          startedFromId: previous[0]?.id ?? null,
+          number:
+            (previous?.number ??
+              (previous ? await database.harnessBuild.count({ where: { name } }) : 0)) + 1,
+          startedFromId: previous?.id ?? null,
           note: 'Registered by setup',
           settings: toJson(capabilities),
         },
