@@ -161,6 +161,19 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
   await accessLink.click();
   await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
   await expect(accessRow('Analysis app')).toContainText('Revoked');
+  await page.unrouteAll({ behavior: 'wait' });
+  await page.goto(root + '/dashboard');
+  const usage = page
+    .getByRole('region', { name: 'Deployment usage' })
+    .getByRole('row')
+    .filter({ hasText: 'Orders API' });
+  await expect(usage).toContainText('Disabled');
+  await expect(usage).toContainText('2 calls');
+  await expect(usage).toContainText('$0.20');
+  await expect(usage.getByRole('link', { name: 'API access' })).toHaveAttribute(
+    'href',
+    root + '/deployments/' + deploymentId + '/api',
+  );
 });
 
 const message = (page: Page) => page.getByRole('textbox', { name: 'Message' });

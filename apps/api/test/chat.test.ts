@@ -3,6 +3,7 @@ import { scriptHarness } from './platform.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import { harnessesFolder } from './platform.js';
 import { containsRow } from './contains-row.js';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -302,10 +303,12 @@ test('API version changes and restores keep Chat and open application sessions s
   });
   await updateApi({ configVersionId: house });
   const mail = 'http://' + (await platform.address('mailpit', 8025));
-  for (const role of ['engineer', 'decision-maker'])
-    expect(await readMail(mail, role + '@test.example', 'Live config changed', 2)).toContain(
-      'Order service',
-    );
+  for (const role of ['engineer', 'decision-maker']) {
+    const notice = await readMail(mail, role + '@test.example', 'Live config changed', 2);
+    expect(notice).toContain('API · Order service');
+    expect(notice).not.toContain('Chat and the API');
+    expect(notice).toContain('/deployments?deployment=' + apiDeploymentId);
+  }
   expect(await send(app.key, { session: 'repeat' })).toMatchObject({
     status: 409,
     body: { error: { code: 'deployment_changed' } },
@@ -334,6 +337,11 @@ test('API version changes and restores keep Chat and open application sessions s
 test('a details key gets steps, usage and private files while API limits leave Chat and trials alone', async () => {
   const app = await issue(true);
   const other = await issue(false);
+  const apiUsage = async () =>
+    dashboardSchema
+      .parse((await admin.call('GET', root + '/dashboard')).body)
+      .deployments.find((d) => d.id === apiDeploymentId);
+  const before = await apiUsage();
   const result = await send(app.key, {
     message: '[canned-model: ' + scriptHarness().manifest.name + '-plant]',
   });
@@ -356,6 +364,10 @@ test('a details key gets steps, usage and private files while API limits leave C
     status: 200,
     body: { reply: 'First reply.', usage: { cost: 0.1 } },
   });
+  const current = await apiUsage();
+  expect(current?.spentTodayUsd).toBeCloseTo((before?.spentTodayUsd ?? 0) + 0.1);
+  expect(current?.unknownReplies).toBe((before?.unknownReplies ?? 0) + 1);
+  expect(current?.calls).toBe((before?.calls ?? 0) + 2);
   const trial = await platform.startTrial('Order total');
   for (const [callsPerMinute, dailySpendUsd, code] of [
     [1, 2, 'calls_per_minute_reached'],
@@ -426,6 +438,10 @@ test('the project budget covers chat and keyed calls including new replies', asy
   const set = (amountUsd: number | null) => admin.call('PUT', root + '/budget', { amountUsd });
   try {
     await set(0);
+    expect(await admin.call('POST', root + '/chats', { configVersionId: saved })).toMatchObject({
+      status: 409,
+      body: { code: 'project_budget' },
+    });
     expect((await send(key.key)).body).toMatchObject({ error: { code: 'project_budget' } });
     expect((await admin.call('POST', chat + '/messages', { text: 'Hello' })).status).toBe(409);
     expect(
