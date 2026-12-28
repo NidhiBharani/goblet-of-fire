@@ -1,3 +1,4 @@
+import { projectGrants, type Caller } from '../access/caller.js';
 import { BadRequestException, HttpException, Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { available } from '../adapters/builds.js';
@@ -230,6 +231,10 @@ export function conversationConfig(
       pairId: versions.pairEntryId,
     },
   };
+}
+
+export function showHarness(caller: Caller, projectId: string) {
+  return caller.admin || projectGrants(caller, projectId)['config.view'] === 'yes';
 }
 
 const publicConfig = snapshot.omit({ image: true, pairId: true }).strip();

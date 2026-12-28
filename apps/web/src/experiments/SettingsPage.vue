@@ -4,7 +4,12 @@ import type { PlanReview } from '@goblet/api/plan-review';
 import { resetSettings, sayUsd } from '@goblet/api/plan-settings';
 import FigureStrip from '../ui/FigureStrip.vue';
 import SaveSetup from './SaveSetup.vue';
-import ConfigsUnderTest from './ConfigsUnderTest.vue';
+import SavedConfigs from './SavedConfigs.vue';
+import type { ConfigVersionAnswer } from '@goblet/api/config';
+import type { Plan } from '@goblet/api/plan';
+import { ref } from 'vue';
+import DuplicateDialog from './DuplicateDialog.vue';
+import { labelPlan } from './plan-labels';
 import { sayDuration, sayTokens } from './estimate-words';
 import { holds, useSession } from '../access/session';
 import SavedPlan from './SavedPlan.vue';
@@ -12,6 +17,30 @@ import ExperimentDraft from './ExperimentDraft.vue';
 import SettingsForm from './SettingsForm.vue';
 
 const session = useSession();
+const copying = ref(false);
+function columns(plan: Plan, versions: ConfigVersionAnswer[], review: PlanReview) {
+  const labels = labelPlan(plan);
+  const byId = new Map(versions.map((v) => [v.versionId, v]));
+  const comparisons = new Map(
+    review.comparisons
+      .filter((c) => c.referenceId === plan.baselineId)
+      .map((c) => [c.configVersionId, c]),
+  );
+  return [plan.baselineId, ...plan.compared.map((c) => c.configVersionId)].flatMap((id) => {
+    const version = id && byId.get(id);
+    return id && version
+      ? [
+          {
+            version,
+            id,
+            label: labels.name(id),
+            name: version.name,
+            comparison: comparisons.get(id),
+          },
+        ]
+      : [];
+  });
+}
 
 function figuresOf(review: PlanReview, estimate: Estimate | null) {
   const cost = estimate?.configs.length ? estimate.costUsd : null;
@@ -31,7 +60,7 @@ defineProps<{ projectId: string; experimentId: string }>();
 
 <template>
   <SavedPlan
-    v-if="!holds(session, 'experiment.run', projectId)"
+    v-if="!holds(session, 'experiment.run', projectId) || !holds(session, 'config.view', projectId)"
     :project-id="projectId"
     :experiment-id="experimentId"
     settings
@@ -44,13 +73,9 @@ defineProps<{ projectId: string; experimentId: string }>();
   >
     <template #default="{ draft, parts, review, estimate, changedVersions, budget }"
       ><FigureStrip :figures="figuresOf(review, estimate)" />
-      <ConfigsUnderTest
-        v-model:changes="draft.configChanges"
-        :project-id="projectId"
-        :plan="draft.plan"
-        :parts="parts"
-        :comparisons="review.comparisons"
-      />
+      <SavedConfigs :project-id :configs="columns(draft.plan, changedVersions, review)"
+        >Choose model and harness configs on the Plan tab.</SavedConfigs
+      >
       <SettingsForm
         v-model:plan="draft.plan"
         :configs="changedVersions"
@@ -61,8 +86,25 @@ defineProps<{ projectId: string; experimentId: string }>();
       />
     </template>
     <template #after="{ draft, parts, review, mayChange, changed, busy }">
-      <SaveSetup :key="experimentId" :project-id :experiment-id :disabled="changed || busy"
-        ><button
+      <SaveSetup
+        v-if="mayChange && holds(session, 'config.edit', projectId)"
+        :key="experimentId"
+        :matrix="!!draft.plan.matrix"
+        :project-id
+        :experiment-id
+        :disabled="changed || busy"
+      />
+      <div class="page-actions">
+        <button
+          v-if="draft.plan.matrix"
+          class="button"
+          type="button"
+          :disabled="busy || changed"
+          @click="copying = true"
+        >
+          Copy experiment
+        </button>
+        <button
           v-if="mayChange"
           class="button"
           type="button"
@@ -70,8 +112,9 @@ defineProps<{ projectId: string; experimentId: string }>();
           @click="draft.plan = resetSettings(draft.plan, parts)"
         >
           Reset all
-        </button></SaveSetup
-      >
+        </button>
+      </div>
+      <DuplicateDialog v-if="copying" :project-id :experiment-id @close="copying = false" />
     </template>
   </ExperimentDraft>
 </template>

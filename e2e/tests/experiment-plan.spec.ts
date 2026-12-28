@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { chooseMatrix, matrixChoices } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
@@ -11,6 +12,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await expect(heading(page, 'Experiments')).toBeVisible();
 
+  const choices = await matrixChoices(page, 'Plan');
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Step budget');
   await page.getByRole('button', { name: 'Create draft' }).click();
@@ -44,17 +46,9 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(page.getByText('Only its owner,')).toBeHidden();
 
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  // A label names the version that is chosen, until the person writes another.
-  await configs.getByLabel('Config version').selectOption('Second model v1');
-  await expect(configs.getByLabel('Label')).toHaveValue('Second model v1');
-  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
-  await expect(configs.getByLabel('Label')).toHaveValue('Fewer steps v1');
+  await chooseMatrix(page, [choices.model], [choices.harness, choices.fewer]);
+  await expect(configs.getByLabel('Label')).toHaveValue(/Plan fewer steps v1/);
   await configs.getByLabel('Label').fill('20 steps');
-  await configs.getByLabel('Config version').selectOption('Second model v1');
-  await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
-  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
   await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toHaveText('Step budget');
 
   await page.getByLabel('Expected outcome').fill('Twenty steps are enough.');
@@ -122,12 +116,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.reload();
   // What only the API knows of the saved plan.
   await expect(readiness.filter({ hasText: '2 tasks set to no review' })).toBeVisible();
-  await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
-    'House config v1',
-  );
-  await expect(configs.getByLabel('Config version').locator('option:checked')).toHaveText(
-    'Fewer steps v1',
-  );
+  await expect(configs.getByRole('row').nth(1)).toContainText('Plan model v1 / Plan harness v1');
+  await expect(configs.getByRole('row').last()).toContainText(choices.fewer);
   await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
   await expect(estimate.getByLabel('Input')).toHaveValue('2');
   await expect(estimate.getByLabel('Output')).toHaveValue('5');

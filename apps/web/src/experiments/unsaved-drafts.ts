@@ -41,7 +41,7 @@ export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
   function take({ id, name, plan }: ExperimentAnswer): void {
     // Its own copies, as the answer also stays in the query cache.
     const draft = draftSchema.parse({ name, plan });
-    entries.value.set(id, { saved: JSON.stringify(draft), draft });
+    entries.value.set(id, { saved: JSON.stringify(sendable(draft)), draft });
   }
 
   function draftOf(experimentId: string): Draft | undefined {
@@ -56,12 +56,12 @@ export const useUnsavedDrafts = defineStore('unsaved-drafts', () => {
   return { unmatched, entries, isChanged, toSave, open, take, draftOf, clear };
 });
 
-/** Without the changes to configs the person has taken out of the plan since. */
+// The server retains selections and pairs. Sending a large matrix again can exceed the request limit.
 function sendable(draft: Draft): Draft {
-  const { baselineId, compared } = draft.plan;
-  const planned = new Set([baselineId, ...compared.map(({ configVersionId }) => configVersionId)]);
-  const configChanges = draft.configChanges.filter(({ configVersionId }) =>
-    planned.has(configVersionId),
-  );
-  return { ...draft, configChanges };
+  const plan = { ...draft.plan };
+  if (plan.matrix) {
+    delete plan.matrix;
+    delete plan.comparisons;
+  }
+  return { ...draft, plan };
 }

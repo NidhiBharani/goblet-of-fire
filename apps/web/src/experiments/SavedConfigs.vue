@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { settingNames, type ConfigVersionAnswer } from '@goblet/api/config';
 import type { PlannedComparison } from '@goblet/api/plan-review';
-import { fields } from '../configs/options';
-import { shown, useCoverage } from '../configs/coverage';
+import { computed } from 'vue';
+import { shown } from '../configs/coverage';
+import { skillModes, useMatrixResources } from './matrix';
 import AppCard from '../ui/AppCard.vue';
-import { harnessBuild } from '../ui/words';
+import { configVersionName, harnessBuild } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
 import ConfigGrid from './ConfigGrid.vue';
 
@@ -19,8 +20,53 @@ const props = defineProps<{
     comparison: PlannedComparison | undefined;
   }[];
 }>();
-const { data: coverage } = useCoverage(props.projectId);
-
+const fields = [
+  'temperature',
+  'thinkingEffort',
+  'maxOutputTokens',
+  'stepBudget',
+  'tokenBudget',
+  'memoryMode',
+  'skills',
+  'tools',
+] as const;
+const { skills, seeds } = useMatrixResources(props.projectId, () =>
+  props.configs.some(
+    ({ version }) =>
+      version.harnessSettings?.skillVersionIds.length ||
+      version.harnessSettings?.seedMemoryVersionId,
+  ),
+);
+const names = computed(
+  () =>
+    new Map(
+      [...(skills.data.value ?? []), ...(seeds.data.value ?? [])].map((v) => [
+        v.versionId,
+        configVersionName(v),
+      ]),
+    ),
+);
+function pin(id: string | undefined | null) {
+  return id ? (names.value.get(id) ?? 'Version ' + id.slice(0, 8)) : 'None';
+}
+const extra = [
+  {
+    key: 'instructions',
+    name: 'Instructions',
+    value: (v: ConfigVersionAnswer) => v.harnessSettings?.instructions || 'None',
+  },
+  {
+    key: 'skillVersionIds',
+    name: 'Skill versions',
+    value: (v: ConfigVersionAnswer) =>
+      v.harnessSettings?.skillVersionIds.map(pin).join(', ') || 'None',
+  },
+  {
+    key: 'seedMemoryVersionId',
+    name: 'Seed memory',
+    value: (v: ConfigVersionAnswer) => pin(v.harnessSettings?.seedMemoryVersionId),
+  },
+] as const;
 const differs = (
   comparison: PlannedComparison | undefined,
   ...parts: PlannedComparison['differences']
@@ -58,7 +104,21 @@ const differs = (
           :key="id"
           :class="{ changed: differs(comparison, field) }"
         >
-          {{ shown(field, version.settings[field], coverage?.profiles ?? []) }}
+          {{
+            field === 'skills'
+              ? skillModes[version.settings.skills]
+              : shown(field, version.settings[field], [])
+          }}
+        </td>
+      </tr>
+      <tr v-for="field in extra" :key="field.key">
+        <th scope="row">{{ field.name }}</th>
+        <td
+          v-for="{ id, version, comparison } in configs"
+          :key="id"
+          :class="{ changed: differs(comparison, field.key) }"
+        >
+          {{ field.value(version) }}
         </td>
       </tr>
       <tr>

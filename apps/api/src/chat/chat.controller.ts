@@ -3,7 +3,7 @@ import { UseFilters } from '@nestjs/common';
 import { Body, Controller, Get, Post, Param, Inject, HttpCode, Sse } from '@nestjs/common';
 import { timer, concatMap, takeWhile, map } from 'rxjs';
 import { z } from 'zod';
-import { CurrentCaller, projectGrants, type Caller } from '../access/caller.js';
+import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
@@ -11,13 +11,9 @@ import { configOptions } from '../capabilities/check-config.js';
 import { isId } from '../is-id.js';
 import { readHarnessConfigs, readModelConfigs } from '../configs/components.js';
 import { configSelectionSchema } from '../configs/config.schema.js';
-import { eligible, conversationConfig, missing, visible } from './config.js';
+import { showHarness, eligible, conversationConfig, missing, visible } from './config.js';
 import { deployedProfile, deploymentProfileSelection } from './deployments.js';
 import { continuing, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
-
-function showHarness(caller: Caller, projectId: string) {
-  return caller.admin || projectGrants(caller, projectId)['config.view'] === 'yes';
-}
 
 type Address = { projectId: string; chatId: string };
 @Controller('projects/:projectId')
@@ -25,7 +21,6 @@ type Address = { projectId: string; chatId: string };
 export class ChatController {
   constructor(
     @Inject(Database) private readonly db: Database,
-
     @Inject(Chats) private readonly chats: Chats,
   ) {}
   @Get('chat-options')
