@@ -20,6 +20,7 @@ import {
   parseGradeResult,
   isGradeResult,
   parseTrialOutput,
+  type Check,
   type GradeRequest,
   type GradeResult,
 } from '@goblet/contracts';
@@ -62,6 +63,27 @@ interface Scoring {
   terms: TrialTerms;
   /** A history refresh can reuse marks, never make paid calls. */
   previous?: GradeResult | null;
+}
+
+/** A named file can still prove presence or absence when the runner could not save its text. */
+function needsOmittedContent(check: Check, step: StepOutput) {
+  return step.changed_files.some(({ path, content, omitted }) => {
+    if (content !== null) return false;
+    if (check.type === 'unit_tests') return true;
+    if (omitted === 'not_text') return false;
+    switch (check.type) {
+      case 'file_content_equals':
+      case 'file_content_contains':
+      case 'file_json_equals':
+        return path === check.path;
+      case 'only_changed':
+        return (
+          !check.paths.includes(path) && step.starting_files.some((file) => file.path === path)
+        );
+      default:
+        return false;
+    }
+  });
 }
 
 /** Has the grading service grade what an attempt left behind, and gives the trial its result. */
@@ -259,6 +281,19 @@ export class TrialGrader {
     const last = steps.at(-1);
     if (!assessment || !last) throw new RerunRequired();
     const startingFiles = position === null ? content.startingFiles : last.starting_files;
+    // Only the revised execution path needs evidence. A history refresh reuses existing marks.
+    if (previous !== undefined || (scoring && scoring.number !== 1)) {
+      if (assessment.checks.some((check) => needsOmittedContent(check, last)))
+        throw new RerunRequired();
+      if (
+        previous === undefined &&
+        assessment.criteria.length &&
+        steps.some((step) =>
+          step.changed_files.some((file) => file.content === null && file.omitted !== 'not_text'),
+        )
+      )
+        throw new RerunRequired();
+    }
     const result: Assessed = { grade: null, fault: null, judgeModelEntryId: null, realModel: null };
     let rubric: RubricResult | null = null;
     if (assessment.criteria.length) {
