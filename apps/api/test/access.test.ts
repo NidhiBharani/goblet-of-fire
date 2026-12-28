@@ -797,18 +797,6 @@ const routes: Record<string, Access> = {
     permission: 'task.edit',
     at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
   },
-  'POST /api/projects/:projectId/configs/:id/copy': {
-    also: 'config.edit',
-    permission: 'config.view',
-    at: inProject(({ configId }) => 'configs/' + configId + '/copy'),
-    body: ({ id }) => ({ projectId: id }),
-  },
-  'POST /api/projects/:projectId/profiles/:id/copy': {
-    also: 'profile.edit',
-    permission: 'config.view',
-    at: inProject(({ profileId }) => 'profiles/' + profileId + '/copy'),
-    body: ({ id }) => ({ projectId: id }),
-  },
   'POST /api/projects/:projectId/skills/:id/copy': {
     also: 'profile.edit',
     permission: 'config.view',
@@ -1313,20 +1301,6 @@ const routes: Record<string, Access> = {
   'POST /api/projects/:projectId/experiments/:experimentId/matrix/preview': {
     permission: 'experiment.run',
     at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix/preview'),
-    body: () => ({}),
-    refusedWith: 400,
-  },
-  'POST /api/projects/:projectId/experiments/:experimentId/grid': {
-    permission: 'experiment.run',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/grid`),
-    also: 'config.edit',
-    body: () => ({}),
-    refusedWith: 400,
-  },
-  'POST /api/projects/:projectId/experiments/:experimentId/grid/preview': {
-    permission: 'experiment.run',
-    at: inProject(({ experimentId }) => `experiments/${experimentId}/grid/preview`),
-    also: 'config.edit',
     body: () => ({}),
     refusedWith: 400,
   },

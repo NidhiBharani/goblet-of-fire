@@ -1,8 +1,8 @@
+import { BadRequestException } from '@nestjs/common';
 import { checkConfig, explainRefusal } from '../capabilities/check-config.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { MadeExperiment } from './experiment.schema.js';
-import { problem } from './grid.js';
 import { findOverLimits } from './over-limits.js';
 import type { Plan } from './plan.js';
 import { previewCopy } from './preview-copy.js';
@@ -50,7 +50,8 @@ export async function setupProblems(
           explainRefusal(refusal),
         );
     } catch (error) {
-      report('Config', name, problem(error));
+      if (!(error instanceof BadRequestException)) throw error;
+      report('Config', name, error.message);
     }
   }
   for (const c of preview.configs) for (const reason of c.misfits) report('Config', c.name, reason);

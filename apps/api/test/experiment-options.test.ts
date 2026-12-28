@@ -32,12 +32,11 @@ const small = { main: ['Recall 01, second model only'] };
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
   coverageSchema,
-  harnessBuildListSchema,
   modelConfigVersionSchema,
   harnessConfigVersionSchema,
   configVersionListSchema,
 } from '../src/configs/config.schema.js';
-import { gridAnswerSchema } from '../src/experiments/options.schema.js';
+import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
 
 const path = () => `/api/projects/${project}`;
 const versions = async () =>
@@ -84,46 +83,83 @@ test('a draft protects both configs and cannot start with an archived choice', a
   await admin.call('DELETE', path() + '/items/experiment/' + draft.id);
 });
 
-test('a grid previews without writing, excludes the baseline and invalid values and reuses versions', async () => {
+test('the old grid cannot preview or save library entries even from an existing standalone baseline', async () => {
   const address = await makeDraft(engineer, project, small);
   const { plan } = await readExperiment(engineer, address);
   const before = await versions();
   const base = before.find((v) => v.versionId === plan.baselineId);
   if (!base) throw new Error('Missing baseline');
-  const models = [...new Set(before.map((v) => v.modelEntryId))].slice(0, 2);
-  const builds = harnessBuildListSchema
-    .parse((await engineer.call('GET', '/api/harness-builds')).body)
-    .filter((b) => b.name === base.harness.name);
-  expect(builds.length).toBeGreaterThan(1);
-  expect(models).toHaveLength(2);
-  const prices = Object.fromEntries(
-    models.map((id) => [id, { inputUsdPerMillion: 1, outputUsdPerMillion: 5 }]),
-  );
-  await engineer.call('PUT', address, { name: 'Grid', plan: { ...plan, prices } });
   const grid = {
     baselineId: base.versionId,
-    harnessBuildIds: builds.map((b) => b.id),
-    modelEntryIds: models,
-    settings: { stepBudget: [base.settings.stepBudget, 41, 42, -1] },
+    harnessBuildIds: [base.harnessBuildId],
+    modelEntryIds: [base.modelEntryId],
+    settings: { stepBudget: [41, 42] },
+  };
+  for (const path of ['/grid/preview', '/grid'])
+    expect((await engineer.call('POST', address + path, grid)).status).toBe(404);
+  expect(await versions()).toEqual(before);
+  expect((await readExperiment(engineer, address)).plan).toEqual(plan);
+});
+
+test('a matrix previews without writing, excludes invalid settings and counts an equivalent baseline only once', async () => {
+  const address = await makeDraft(engineer, project, small);
+  const { plan } = await readExperiment(engineer, address);
+  const before = await versions();
+  const saved = async (kind: string) =>
+    (await engineer.call('GET', path() + '/' + kind + '-configs')).body;
+  const models = modelConfigVersionSchema.array().parse(await saved('model'));
+  const allHarnesses = await saved('harness');
+  const harnesses = harnessConfigVersionSchema
+    .array()
+    .parse(allHarnesses)
+    .filter((h) => h.name === 'House harness' || h.name === 'Second build');
+  expect(new Set(harnesses.map((h) => h.harnessBuildId)).size).toBe(2);
+  expect(models).toHaveLength(2);
+  const prices = Object.fromEntries(
+    models.map(({ modelEntryId }) => [
+      modelEntryId,
+      { inputUsdPerMillion: 1, outputUsdPerMillion: 5 },
+    ]),
+  );
+  await engineer.call('PUT', address, { name: 'Matrix', plan: { ...plan, prices } });
+  const matrix = {
+    modelConfigVersionIds: models.map((m) => m.versionId),
+    harnessConfigVersionIds: harnesses.map((h) => h.versionId),
+    settings: { stepBudget: [30, 41, 42, -1, 30] },
   };
   const apply = async (suffix = '') =>
-    gridAnswerSchema.parse((await engineer.call('POST', address + '/grid' + suffix, grid)).body);
+    matrixAnswerSchema.parse(
+      (await engineer.call('POST', address + '/matrix' + suffix, matrix)).body,
+    );
   const preview = await apply('/preview');
-  expect(preview.leftOut.some((c) => c.reason.includes('baseline'))).toBe(true);
-  expect(preview.leftOut.filter((c) => c.composition.settings.stepBudget === -1)).toHaveLength(
-    models.length * builds.length,
-  );
-  expect(preview.trials).toBe(models.length * builds.length * 3);
+  const omitted = preview.matrix.cells.filter((c) => c.reason !== null);
+  expect(omitted).toHaveLength(4);
+  for (const c of omitted) {
+    expect(c.selection.overrides.stepBudget).toBe(-1);
+    expect(c.reason).toMatch(/step budget/i);
+    expect(c.selected).toBe(false);
+  }
+  expect(preview).toMatchObject({ runs: 12, trials: 12, plannedComparisons: 11 });
   expect(preview.estimate.costUsd).toBeCloseTo(1.2);
-  expect(preview.configs.some((c) => c.configVersionId === null)).toBe(true);
   expect(await versions()).toEqual(before);
   expect((await readExperiment(engineer, address)).plan).toEqual({ ...plan, prices });
   const made = await apply();
   expect(made.estimate.costUsd).toBe(preview.estimate.costUsd);
-  expect((await apply()).configs).toEqual(made.configs);
-  expect(
-    (await readExperiment(engineer, address)).plan.compared.map((c) => c.configVersionId),
-  ).toEqual(made.configs.map((c) => c.configVersionId));
+  const cells = made.matrix.cells;
+  const baseline = cells.find((c) => c.key === made.matrix.baseline);
+  if (!baseline?.configVersionId) throw new Error('Missing matrix baseline');
+  expect(cells).toEqual(
+    containsRow({ equivalentTo: baseline.key, configVersionId: baseline.configVersionId }),
+  );
+  const distinct = cells.filter((c) => c.selected && !c.equivalentTo && c.key !== baseline.key);
+  const after = (await readExperiment(engineer, address)).plan;
+  expect(after.baselineId).toBe(baseline.configVersionId);
+  expect(after.compared.map((c) => c.configVersionId)).toEqual(
+    distinct.map((c) => c.configVersionId),
+  );
+  expect(await versions()).toEqual(before);
+  expect(await saved('model')).toEqual(models);
+  expect(await saved('harness')).toEqual(allHarnesses);
 });
 test('the same stream follows a start and cancellation without disclosing outcomes', async () => {
   const address = await makeDraft(engineer, project, small);
