@@ -312,6 +312,8 @@ const routes: Record<string, Access> = {
     permission: 'config.view',
     at: inProject((p) => 'configs/' + p.configId + '/versions'),
   },
+  'POST /api/v1/deployments/:deploymentId/chat': 'key',
+  'GET /api/v1/deployments/:deploymentId/sessions/:session/files/*path': 'key',
   'POST /api/v1/agents/:agentSlug/chat': 'key',
   'GET /api/v1/agents/:agentSlug/sessions/:session/files/*path': 'key',
   'GET /api/projects/:projectId/chat-options': {
@@ -397,19 +399,20 @@ const routes: Record<string, Access> = {
     refusedWith: 400,
     body: () => ({}),
   },
-  'GET /api/projects/:projectId/agents/:agentId/api-keys': {
+  'GET /api/projects/:projectId/deployments/:deploymentId/api-keys': {
     permission: 'api.manage',
-    at: inProject(({ agentId }) => `agents/${agentId}/api-keys`),
+    at: inProject(() => `deployments/${randomUUID()}/api-keys`),
+    refusedWith: 404,
   },
-  'POST /api/projects/:projectId/agents/:agentId/api-keys': {
+  'POST /api/projects/:projectId/deployments/:deploymentId/api-keys': {
     permission: 'api.manage',
-    at: inProject(({ agentId }) => `agents/${agentId}/api-keys`),
+    at: inProject(() => `deployments/${randomUUID()}/api-keys`),
     refusedWith: 400,
     body: () => ({}),
   },
-  'DELETE /api/projects/:projectId/agents/:agentId/api-keys/:keyId': {
+  'DELETE /api/projects/:projectId/deployments/:deploymentId/api-keys/:keyId': {
     permission: 'api.manage',
-    at: inProject(({ agentId }) => `agents/${agentId}/api-keys/:keyId`),
+    at: inProject(() => `deployments/${randomUUID()}/api-keys/:keyId`),
     refusedWith: 404,
   },
   'GET /api/projects/:projectId/agents/:agentId/api-limits': {
@@ -2140,7 +2143,15 @@ test('a key cannot grant reply details its creator cannot see', async () => {
       })
     ).body,
   );
-  const keys = root + '/agents/' + engineersProject.agentId + '/api-keys';
+  const api = await admin.call('POST', root + '/deployments', {
+    name: 'Integration',
+    channel: 'api',
+    configVersionId: engineersProject.configVersionId,
+    enabled: false,
+    confirmed: true,
+  });
+  const deployment = z.object({ id: z.guid() }).parse(api.body);
+  const keys = root + '/deployments/' + deployment.id + '/api-keys';
   try {
     expect((await admin.call('PUT', memberPath, { roles: [role.id] })).status).toBe(204);
     const issue = (details: boolean) =>

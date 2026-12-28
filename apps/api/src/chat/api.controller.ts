@@ -9,6 +9,7 @@ import {
   Inject,
   Param,
   Post,
+  Query,
   StreamableFile,
   UseFilters,
   type ArgumentsHost,
@@ -29,11 +30,17 @@ const call = z.strictObject({
     .string()
     .regex(/^[\w.-]{1,200}$/)
     .optional(),
-  config: z
-    .string()
-    .regex(/^[a-z0-9-]+@[1-9]\d{0,8}$/)
-    .optional(),
 });
+
+type Address = { deploymentId: string } | { agentSlug: string };
+
+function hasOverride(value: unknown) {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    ['config', 'configVersionId', 'setup'].some((name) => Object.hasOwn(value, name))
+  );
+}
 
 export function chatBodyError(error: unknown, _req: Request, res: Response, next: NextFunction) {
   const parsed = z.object({ type: z.string() }).safeParse(error);
@@ -63,52 +70,59 @@ export class ChatErrors implements ExceptionFilter {
   }
 }
 
-@Controller('v1/agents/:agentSlug')
+@Controller(['v1/deployments/:deploymentId', 'v1/agents/:agentSlug'])
 @UseFilters(ChatErrors)
 export class ApiController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Chats) private readonly chats: Chats,
   ) {}
-  private async authenticate(slug: string, authorization?: string) {
+  private async authenticate(address: Address, authorization?: string) {
     const token = /^Bearer (gof_[a-f0-9]{64})$/i.exec(authorization ?? '')?.[1];
-    const key = token
-      ? await this.db.apiKey.findUnique({ where: { hash: digest(token), revokedAt: null } })
-      : null;
-    const agent = key?.agentId
-      ? await this.db.agent.findFirst({
-          where: {
-            id: key.agentId,
-            slug,
-            archivedAt: null,
-            project: { archivedAt: null, demo: false },
-          },
-        })
-      : null;
-    if (!key || !agent) invalidKey();
-    return { key, agent };
+    if (!token) invalidKey();
+    const key = await this.db.apiKey.findUnique({
+      where: {
+        hash: digest(token),
+        revokedAt: null,
+        deployment: { channel: 'api', project: { archivedAt: null, demo: false } },
+      },
+      select: {
+        id: true,
+        details: true,
+        deployment: { select: { id: true, projectId: true, legacyAgentId: true, slug: true } },
+      },
+    });
+    const deployment = key?.deployment;
+    if (!key || !deployment) invalidKey();
+    // Old addresses were unique only within a project. The key identifies the project.
+    if ('deploymentId' in address) {
+      if (address.deploymentId !== deployment.id) invalidKey();
+    } else if (!deployment.legacyAgentId || address.agentSlug !== deployment.slug) invalidKey();
+    return { key, projectId: deployment.projectId, deploymentId: deployment.id };
   }
   @Post('chat')
   @NeedsNoSignIn()
   @HttpCode(200)
   async send(
-    @Param('agentSlug') slug: string,
+    @Param() address: Address,
+    @Query() query: unknown,
     @Headers('authorization') authorization: string,
     @Body() body: unknown,
   ) {
-    const { agent, key } = await this.authenticate(slug, authorization);
+    const { key, projectId, deploymentId } = await this.authenticate(address, authorization);
+    if (hasOverride(body) || hasOverride(query))
+      fail(
+        422,
+        'config_override',
+        'Remove the config override. This deployment selects the config version.',
+      );
     const parsed = call.safeParse(body);
-    if (!parsed.success)
-      fail(422, 'config_cannot_run', 'Choose a valid message, session and config.');
+    if (!parsed.success) fail(422, 'invalid_request', 'Send a message and an optional session.');
     const input = parsed.data;
-    const { projectId } = agent;
-    if (input.config)
-      fail(422, 'config_override', 'Remove config. The deployment selects the version.');
-    if (!key.deploymentId) invalidKey();
     const { id, session, replyId } = await this.chats.start(
       projectId,
       null,
-      { deploymentId: key.deploymentId },
+      { deploymentId },
       { keyId: key.id, session: input.session, message: input.message },
     );
     if (!replyId) missing();
@@ -128,13 +142,13 @@ export class ApiController {
   @Get('sessions/:session/files/*path')
   @NeedsNoSignIn()
   async file(
-    @Param() address: { agentSlug: string; session: string; path: string[] },
+    @Param() address: Address & { session: string; path: string[] },
     @Headers('authorization') authorization: string,
   ) {
-    const { key } = await this.authenticate(address.agentSlug, authorization);
+    const { key, projectId, deploymentId } = await this.authenticate(address, authorization);
     const row = await this.db.chatReply.findFirst({
       where: {
-        session: { chat: { session: address.session, keyId: key.id } },
+        session: { chat: { projectId, deploymentId, session: address.session, keyId: key.id } },
         failed: false,
         seconds: { not: null },
       },

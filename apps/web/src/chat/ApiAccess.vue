@@ -132,8 +132,7 @@ function revoke(id: string) {
       </tbody>
     </DataTable>
     <p class="muted">
-      People with API access can issue keys. Every call requires a key. Details include steps,
-      memory, tools and cost.
+      Each key works only for this API deployment. Details include steps, memory, tools and cost.
     </p>
     <RouterLink class="button" :to="root + '/people'">People and roles</RouterLink>
   </AppCard>

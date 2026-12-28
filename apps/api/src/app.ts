@@ -10,6 +10,7 @@ import { ScoreVersionsController } from './judge/score-versions.controller.js';
 import { JudgesController } from './judge/judges.controller.js';
 import { DraftsController } from './trail/drafts.controller.js';
 import { TrailController } from './trail/trail.controller.js';
+import { ApiKeysController } from './chat/api-keys.controller.js';
 import { ApiController, chatBodyError } from './chat/api.controller.js';
 import { ChatController } from './chat/chat.controller.js';
 import { DeploymentsController } from './chat/deployments.controller.js';
@@ -78,6 +79,7 @@ class AppModule {
         TrailController,
         DraftsController,
         ApiController,
+        ApiKeysController,
         ChatController,
         LiveController,
         DeploymentsController,
