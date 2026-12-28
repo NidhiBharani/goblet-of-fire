@@ -77,7 +77,7 @@ export async function inspect(
     }
     const stepLimits = taskStepSchema.shape.limits.safeParse(step.limits).data;
     const shared = shape.limits.safeParse(raw.limits).data;
-    for (const key of ['steps', 'minutes', 'memoryGb'] as const) {
+    for (const key of ['steps', 'minutes'] as const) {
       const maximum = shared?.[key],
         value = stepLimits?.[key];
       if (maximum != null && value != null && value > maximum)

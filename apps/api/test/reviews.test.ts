@@ -25,11 +25,12 @@ async function wait(path: string, state: string) {
   }
   throw new Error(path + ' did not reach ' + state);
 }
-const content = {
-  sessions: [{ prompt: 'Give 42' }],
+const instruction = {
+  prompt: 'Give 42',
   answer: { finalAnswer: '42' },
   checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
 };
+const content = { steps: [instruction] };
 async function save(task: string, input: object, basedOnVersionId: string | null = null) {
   await admin.call('PUT', task + '/draft', input);
   const saved = await admin.call('POST', task + '/versions', { note: 'Review', basedOnVersionId });
@@ -177,7 +178,9 @@ test('human review excludes the saver, requires answers, carries only unaffected
     aiCalls: 0,
     links: [{ words: 'Give 42' }],
     findings: [],
-    task: { answer: { finalAnswer: '42' } },
+    task: {
+      steps: [{ prompt: 'Give 42', answer: { finalAnswer: '42' }, checks: [{ name: 'Give 42' }] }],
+    },
   });
   expect((await platform.engineer.call('GET', path)).body).not.toHaveProperty('task');
   expect((await reviewer.call('POST', path + '/finish')).body).toMatchObject({
@@ -218,7 +221,7 @@ test('human review excludes the saver, requires answers, carries only unaffected
   const second = await send(next.version, reviewerId);
   expect((await reviewer.call('GET', second)).body).toMatchObject({
     previousNumber: 1,
-    changes: [{ part: 'reasoning', old: '', new: 'Use dollars' }],
+    changes: [{ part: 'reasoning', old: { reasoning: '' }, new: { reasoning: 'Use dollars' } }],
     answers: [
       { check: 'prompt', fromVersion: 1 },
       { check: 'alignment', fromVersion: 1 },
@@ -307,10 +310,17 @@ test('withdrawal, decline, reassignment, email and a requested change with discu
 });
 test('checks that never fail and unverifiable file links are findings alongside unscored requests', async () => {
   const { task, version } = await create('LINKS', 'human_only', {
-    ...content,
-    sessions: [{ prompt: 'Use policy.md and provide a date' }],
-    startingFiles: [{ path: 'policy.md', content: 'Give 42' }],
-    checks: [...content.checks, { name: 'Policy exists', type: 'file_exists', path: 'policy.md' }],
+    steps: [
+      {
+        ...instruction,
+        prompt: 'Use policy.md and provide a date',
+        files: [{ path: 'policy.md', content: 'Give 42' }],
+        checks: [
+          ...instruction.checks,
+          { name: 'Policy exists', type: 'file_exists', path: 'policy.md' },
+        ],
+      },
+    ],
   });
   await validate(version);
   const result = await admin.call('POST', version + '/reviews', {
@@ -368,7 +378,7 @@ async function assignModel() {
 async function scripted(key: string, script: string, mode = 'ai_only') {
   const created = await create(key, mode, {
     ...content,
-    sessions: [{ prompt: 'Give 42 [canned-model: review-' + script + ']' }],
+    steps: [{ ...instruction, prompt: 'Give 42 [canned-model: review-' + script + ']' }],
   });
   await validate(created.version);
   return created;
@@ -454,7 +464,7 @@ test('AI plus human leaves each finding for the reviewer', async () => {
     task,
     {
       ...content,
-      sessions: [{ prompt: 'Give 42 [canned-model: review-problem]' }],
+      steps: [{ ...instruction, prompt: 'Give 42 [canned-model: review-problem]' }],
       reasoning: 'Use the new total',
     },
     versionId,
@@ -471,7 +481,13 @@ test('AI plus human leaves each finding for the reviewer', async () => {
 test('author tries a rubric, estimates and tests uploaded and pilot replies, and sends the findings for review', async () => {
   await assignModel();
   const rubric = {
-    sessions: [{ prompt: 'Give 42 [canned-model: judge-total]' }],
+    steps: [
+      {
+        ...instruction,
+        prompt: 'Give 42 [canned-model: judge-total]',
+        checks: [{ name: '42', type: 'final_answer_equals', expected: '42' }],
+      },
+    ],
     answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
     reasoning: '40 plus two',
     criteria: [
@@ -621,7 +637,7 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
     ...content,
     reasoning: 'Original reason',
     passMark: 90,
-    sessions: [{ prompt: 'Please give 42' }],
+    steps: [{ ...instruction, prompt: 'Please give 42' }],
   });
   await validate(second.version);
   const available = await candidates();
@@ -634,11 +650,15 @@ test('an admin who wrote an inherited part is excluded until all five parts are 
   expect((await admin.call('PUT', path + '/answers/prompt', keep)).status).toBe(403);
   await author.call('POST', path + '/withdraw');
   const third = await revise(second.versionId, second.versionId, {
-    sessions: [{ prompt: 'Give 43' }],
+    steps: [
+      {
+        prompt: 'Give 43',
+        answer: { finalAnswer: '43' },
+        checks: [{ name: 'Give 43', type: 'final_answer_equals', expected: '43' }],
+      },
+    ],
     reasoning: 'New total',
     passMark: 85,
-    answer: { finalAnswer: '43' },
-    checks: [{ name: 'Give 43', type: 'final_answer_equals', expected: '43' }],
   });
   expect(await candidates()).toContain(adminId);
   await validate(third.version);
@@ -679,9 +699,9 @@ test('the author can edit a requested change from a check in a private draft', a
   await reviewer.call('POST', path + '/finish');
   expect(
     (await admin.call('POST', path + '/answers/prompt/apply', { replacement: 'Give 42 USD' })).body,
-  ).toMatchObject({ content: { sessions: [{ prompt: 'Give 42 USD' }] } });
+  ).toMatchObject({ content: { steps: [{ prompt: 'Give 42 USD' }] } });
   expect((await admin.call('GET', path)).body).toMatchObject({
-    task: { sessions: [{ prompt: 'Give 42' }] },
+    task: { steps: [{ prompt: 'Give 42' }] },
   });
   const seen = (await platform.engineer.call('GET', path)).body;
   expect(seen).toMatchObject({
@@ -722,7 +742,7 @@ test('two changes to the same words are applied one at a time, and the next vers
     applied: [dollars],
   });
   expect((await admin.call('POST', path + second + '/apply', {})).body).toMatchObject({
-    content: { sessions: [{ prompt: 'Give 42 euros' }] },
+    content: { steps: [{ prompt: 'Give 42 euros' }] },
   });
   expect((await admin.call('GET', path)).body).toMatchObject({
     applied: [dollars, { path: second, new: 'Give 42 euros' }],
@@ -743,8 +763,8 @@ test('two changes to the same words are applied one at a time, and the next vers
     changes: [
       {
         part: 'question',
-        old: { sessions: [{ prompt: 'Give 42' }] },
-        new: { sessions: [{ prompt: 'Give 42 euros' }] },
+        old: { steps: [{ prompt: 'Give 42' }] },
+        new: { steps: [{ prompt: 'Give 42 euros' }] },
       },
     ],
   });

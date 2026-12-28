@@ -9,7 +9,7 @@ test('an Author opens a task and carries its question into the editor', async ({
     .click();
   await page.getByRole('link', { name: 'Order total', exact: true }).click();
   await page.getByRole('link', { name: 'Edit task' }).click();
-  await expect(page.getByLabel('Session 1', { exact: true })).toHaveValue(
+  await expect(page.getByLabel('Step prompt', { exact: true })).toHaveValue(
     /total of its amount column/,
   );
 });

@@ -1,3 +1,4 @@
+import { references } from '../tasks/reference.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { platformCost } from '../experiments/priced-calls.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -181,17 +182,19 @@ export class JudgesController {
         : null;
     if (!version && !draft) throw new NotFoundException();
     const parsed = versionContent.safeParse(version ? readContent(version) : draft?.content);
-    if (!parsed.success || !parsed.data.criteria.length)
-      throw new BadRequestException('Give a question and a rubric.');
+    const content = parsed.success
+      ? [...references(parsed.data)].find((a) => a.step === input.step)?.content
+      : undefined;
+    if (!content?.criteria.length) throw new BadRequestException('Give a question and a rubric.');
     const judge = requireJudge(await judgeChoice(this.db), false);
     return {
-      warnings: rubricProblems(parsed.data),
+      warnings: rubricProblems(content),
       ...(await mark(
         this.db,
         this.settings,
         judge,
         { projectId, purpose: 'rubric_test' },
-        parsed.data,
+        content,
         input.reply,
       )),
     };

@@ -81,10 +81,17 @@ export async function createProjectToRun(
     tags: { focus: 'File analysis', measures: 'control' },
     name: 'Order total',
     content: {
-      question:
-        'orders.csv lists the orders of one day. Reply with the total of its amount column.',
       startingFiles: [{ path: 'orders.csv', content: 'order,amount\n2201,12\n2202,9\n2203,21\n' }],
-      checks: [{ type: 'final_answer_matches', name: 'Total stated', pattern: String.raw`\b42\b` }],
+      steps: [
+        {
+          prompt:
+            'orders.csv lists the orders of one day. Reply with the total of its amount column.',
+          checks: [
+            { type: 'final_answer_matches', name: 'Total stated', pattern: String.raw`\b42\b` },
+          ],
+          answer: { finalAnswer: 'The total is 42.' },
+        },
+      ],
     },
   });
   return project;

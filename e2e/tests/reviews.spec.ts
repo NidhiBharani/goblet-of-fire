@@ -63,7 +63,13 @@ async function setup(admin: Page) {
       (script ? ' [canned-model: ' + script + ']' : '');
     const data = rubric
       ? {
-          sessions: [{ prompt: prompt + ' and show the date' }],
+          steps: [
+            {
+              prompt: prompt + ' and show the date',
+              answer: { finalAnswer: '42' },
+              checks: [{ name: '42', type: 'final_answer_equals', expected: '42' }],
+            },
+          ],
           answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
           reasoning,
           criteria: [
@@ -78,10 +84,14 @@ async function setup(admin: Page) {
           ],
         }
       : {
-          sessions: [{ prompt }],
-          reasoning,
-          answer: { finalAnswer: '42' },
-          checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
+          steps: [
+            {
+              prompt,
+              reasoning,
+              answer: { finalAnswer: '42' },
+              checks: [{ name: 'Give 42', type: 'final_answer_equals', expected: '42' }],
+            },
+          ],
         };
     await body(await request.put(task + '/draft', { data }));
     const versionId = field(
@@ -434,7 +444,7 @@ test('an Author fixes an unlinked grader manually and submits version 2', async 
   await expect(page.getByText('Unlinked grader')).toBeVisible();
   await expect(button(page, 'Apply change')).toHaveCount(0);
   await page.getByRole('link', { name: 'Edit draft' }).click();
-  await page.getByLabel('Session 1').fill('Give 42 [canned-model: review-clear]');
+  await page.getByLabel('Step prompt').fill('Give 42 [canned-model: review-clear]');
   await button(page, 'Save draft').click();
   await expect(page.getByText('Draft saved.')).toBeVisible();
   await page.goto(manual.url);
