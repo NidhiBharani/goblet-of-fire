@@ -53,6 +53,21 @@ A new Sample project includes 32 published examples in **Project tasks**. Use **
 
 For a file task see [FIL-01](tasks/FIL-01). Put starting files in `files/`, reference files in `solution/files/` and paths to delete in `solution/removed.txt`, one per line. A `unit_tests` check names files relative to `graders/` in `test_files`.
 
+## Call an API deployment
+
+In **Chat and API** → **Deployments**, choose **API access** for the intended deployment. Use **Create key** and copy the key before closing the dialog. Set `GOBLET_KEY` to that key and `GOBLET_URL` to the full address shown on the page. Keep keys on the server.
+
+```sh
+curl "$GOBLET_URL" \
+  -H "Authorization: Bearer $GOBLET_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Which tasks can you help with?","session":"orders-1"}'
+```
+
+Omit `session` for a single reply. Each response identifies the actual `config.name` and `config.version`. For a returned file, replace the final `/chat` in the address with `/sessions/{session}/files/{path}` and use GET with the same key. Only keys with reply details receive steps and usage.
+
+**Upgrading existing clients**. Existing `/api/v1/agents/{slug}/chat` addresses and active keys still work for their migrated API deployment. Remove `config` from requests, even if it matches the selected version. Overrides return HTTP 422 with `config_override` before any work starts. The new address is `/api/v1/deployments/{deploymentId}/chat`. It stays the same across version changes and restores. A follow-up after a version change returns HTTP 409 with `deployment_changed`. Start a new session. Disabled deployments reject messages, including follow-ups, with `deployment_disabled`. Previously inactive deployments remain disabled until explicitly configured and enabled. Migrated Chat and API deployments also retain their shared allowance.
+
 ## Add a harness
 
 Use Docker and uv. Work entirely in a new folder under [python/harnesses](python/harnesses). For a discovery exercise, follow [the second adapter example](python/adapter_kit/tests/test_second_adapter.py) with a copy of Hermes called `local-hermes`.
