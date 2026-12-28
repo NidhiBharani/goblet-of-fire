@@ -1,5 +1,6 @@
 import {
   type ConfigVersionAnswer,
+  effectiveHarnessSettings,
   modelConfigVersionSchema,
   harnessConfigVersionSchema,
   type ModelConfigVersion,
@@ -166,10 +167,7 @@ export function savedPairOf(config: ConfigVersionAnswer, library: Library) {
   );
   const harness = library.harnesses.filter((v) => {
     if (v.harnessBuildId !== config.harnessBuildId) return false;
-    const settings = { ...v.settings };
-    if (settings.skills === 'off') settings.skillVersionIds = [];
-    if (!['shared', 'on_from_seed'].includes(settings.memoryMode))
-      settings.seedMemoryVersionId = null;
+    const settings = effectiveHarnessSettings(v.harness, v.settings);
     return JSON.stringify(settings) === JSON.stringify(config.harnessSettings);
   });
   const m = model.find((v) => v.versionId === config.modelConfigVersionId) ?? model[0];

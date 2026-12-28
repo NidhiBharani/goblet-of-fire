@@ -462,3 +462,29 @@ test('model and harness drafts remain private and preserve the edit until an exp
     expect((await admin.call('GET', url)).status).toBe(404);
   }
 });
+
+test('version 3 can start at version 1 only within the same config and with version 2 current', async () => {
+  const { modelEntryVersionId, harnessBuildId } = await parts();
+  for (const [kind, pin] of [
+    ['model', { modelEntryVersionId }],
+    ['harness', { harnessBuildId }],
+  ] as const) {
+    const path = sample + '/' + kind + '-configs';
+    const create = async (name: string) =>
+      saved
+        .extend({ settings: z.record(z.string(), z.json()) })
+        .parse(await make(path, { name, ...pin, reason }));
+    const first = await create('Original changes');
+    const unrelated = await create('Separate origin');
+    const versions = path + '/' + first.configId + '/versions';
+    const update = { ...pin, settings: first.settings, reason, baseVersionId: first.versionId };
+    const second = saved.parse(await make(versions, update));
+    const fork = { ...update, baseVersionId: second.versionId, basedOnVersionId: first.versionId };
+    expect(
+      (await admin.call('POST', versions, { ...fork, basedOnVersionId: unrelated.versionId }))
+        .status,
+    ).toBe(400);
+    expect(await make(versions, fork)).toMatchObject({ number: 3, startedFromId: first.versionId });
+    expect((await admin.call('POST', versions, fork)).status).toBe(409);
+  }
+});

@@ -1,6 +1,6 @@
 import { admitSpend, checkCap } from './project-budget.js';
 import { ConflictException, Inject, Injectable } from '@nestjs/common';
-import { unavailableForTrial } from '../configs/resolve-config.js';
+import { unavailableForTrial, unavailableRun } from '../configs/resolve-config.js';
 import { waiting } from '../trials/unfinished.js';
 import { Database } from '../database/database.js';
 import type { Experiment, ExperimentState, Prisma } from '../generated/prisma/client.js';
@@ -60,11 +60,7 @@ export class ExperimentControls {
         });
         for (const { configVersion } of remaining) {
           const reason = await unavailableForTrial(transaction, control.projectId, configVersion);
-          if (reason)
-            throw new ConflictException(
-              reason +
-                ' Restore the pinned version to resume or choose another version in a new experiment.',
-            );
+          if (reason) throw new ConflictException(unavailableRun(reason));
         }
         await resumeExperiment(transaction, id, { byId });
       },

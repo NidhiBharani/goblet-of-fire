@@ -1,5 +1,7 @@
 import { setTimeout } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
+import { savedPair } from './platform.js';
 import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
 import {
   experimentTrialsSchema,
@@ -30,8 +32,8 @@ afterAll(async () => {
 
 /** 2 configs x (2 main tasks x 2 trials + 1 other task x 2 trials) = 12 trials, and all pass. */
 const plan = {
-  baseline: 'Script tools',
-  compared: ['Script comparison'],
+  baseline: null,
+  compared: [],
   main: ['Recall 11, both models', 'Planted file and memory'],
   other: ['Short wait'],
   trialsPerTask: { main: 2, other: 2 },
@@ -45,6 +47,15 @@ const SEED = 11;
 
 async function start(draft = plan): Promise<string> {
   const address = await makeDraft(platform.admin, platform.project, draft);
+  const root = '/api/projects/' + platform.project;
+  const first = await savedPair(platform.admin, root, 'House model', 'Script tools');
+  const second = await savedPair(platform.admin, root, 'Second model', 'Script tools');
+  const selection = await platform.admin.call('POST', address + '/matrix', {
+    modelConfigVersionIds: [first.modelConfigVersionId, second.modelConfigVersionId],
+    harnessConfigVersionIds: [first.harnessConfigVersionId],
+    settings: { stepBudget: [27] },
+  });
+  expect(selection).toMatchObject({ status: 201, body: { runs: 2 } });
   const answer = await platform.admin.call('POST', `${address}/start`, { seed: SEED });
   expect(answer).toMatchObject({ status: 202, body: { state: 'running' } });
   return address;
@@ -71,6 +82,7 @@ async function readTrials(address: string): Promise<TrialAnswer[]> {
  */
 const KEPT: Record<string, (address: string) => Promise<unknown>> = {
   'the experiment with its locked plan': read,
+  'the pinned configs': async (address) => read(address + '/config-versions'),
   'the verdicts': async (address) => read(`${address}/results`),
   'the statistical calibration': async (address) => read(`${address}/statistical-calibration`),
   'the experiment limit versions': async () => read('/api/experiment-limits/versions'),
@@ -228,6 +240,56 @@ test('a pause survives an orchestrator restart and no trial starts until resume'
   await platform.waitUntilClean();
 });
 
+test('a model disabled after lock blocks new attempts until its approval', async () => {
+  const { admin, project } = platform;
+  const address = await makeDraft(admin, project, {
+    baseline: null,
+    compared: [],
+    main: ['Recall 11, both models'],
+  });
+  const pair = await savedPair(admin, '/api/projects/' + project);
+  expect(
+    (
+      await admin.call('POST', address + '/matrix', {
+        modelConfigVersionIds: [pair.modelConfigVersionId],
+        harnessConfigVersionIds: [pair.harnessConfigVersionId],
+        settings: { stepBudget: [10, 20] },
+      })
+    ).status,
+  ).toBe(201);
+  const [config] = configVersionListSchema.parse(await read(address + '/config-versions'));
+  if (!config) throw new Error('Missing matrix snapshot');
+  const model = '/api/model-entries/' + config.modelEntryId;
+  await platform.compose('kill', '--signal', 'KILL', 'orchestrator');
+  try {
+    expect((await admin.call('POST', address + '/start')).status).toBe(202);
+    expect((await admin.call('POST', model + '/disable', {})).status).toBe(201);
+  } finally {
+    await platform.compose('start', 'orchestrator');
+  }
+  try {
+    await vi.waitFor(
+      async () => {
+        expect(await read(address)).toMatchObject({
+          state: 'paused',
+          pause: {
+            reason: 'config unavailable',
+            detail: expect.stringMatching(/disabled.*new experiment/i),
+          },
+          lock: { trials: { finished: 0, running: 0, waiting: 2 } },
+        });
+      },
+      { timeout: 15000, interval: 400 },
+    );
+    expect(await readTrials(address)).toMatchObject([{ attempts: [] }, { attempts: [] }]);
+  } finally {
+    await admin.call('POST', model + '/approve', {});
+  }
+  expect((await admin.call('POST', address + '/resume')).status).toBe(200);
+  await untilCompleted(address);
+  expect(await readTrials(address)).toMatchObject([{ result: 'passed' }, { result: 'passed' }]);
+});
+
 /** That the trials hold something of each kind that is compared, so that no check passes on nothing. */
 function expectEvidence(trials: TrialAnswer[]): void {
   for (const { attempts, checkResults, totals } of trials) {
@@ -286,6 +348,14 @@ describe('with a completed experiment', () => {
       );
     }
     kept = await readKept(completed);
+    const pins = configVersionListSchema.parse(kept['the pinned configs']);
+    expect(pins).toHaveLength(2);
+    for (const pin of pins) {
+      expect(pin.modelConfigVersionId).toBeTruthy();
+      expect(pin.modelEntryVersionId).toBeTruthy();
+      expect(pin.harnessConfigVersionId).toBeTruthy();
+      expect(pin.harnessSettings?.stepBudget).toBe(27);
+    }
     const method = { seed: SEED, test: 'paired_permutation', correction: 'holm', comparisons: 1 };
     expect(kept['the verdicts']).toMatchObject({
       awaitingDiagnosis: 2,

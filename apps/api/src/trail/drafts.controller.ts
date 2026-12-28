@@ -202,12 +202,16 @@ export class DraftsController {
     };
     if (kind === 'model_config')
       next.content = checked(
-        modelConfigChangeSchema.omit({ reason: true, baseVersionId: true }),
+        modelConfigChangeSchema.omit({ reason: true, baseVersionId: true, basedOnVersionId: true }),
         content,
       );
     if (kind === 'harness_config')
       next.content = checked(
-        harnessConfigChangeSchema.omit({ reason: true, baseVersionId: true }),
+        harnessConfigChangeSchema.omit({
+          reason: true,
+          baseVersionId: true,
+          basedOnVersionId: true,
+        }),
         content,
       );
     if (kind === 'task') next.content = checked(versionContent, content);
