@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import MatrixOverrides from './MatrixOverrides.vue';
+import { defaultsSchema } from '@goblet/api/experiment-options';
+import { useAnswer } from '../api/use-answer';
+import ErrorNote from '../ui/ErrorNote.vue';
 import { matrixRequestSchema } from '@goblet/api/matrix';
 import type { MatrixRequest } from '@goblet/api/matrix';
 import { configVersionName, harnessBuild } from '../ui/words';
@@ -24,20 +27,44 @@ const harnesses = ref(
 );
 const unavailable = (ids: string[], versions: { versionId: string }[]) =>
   ids.filter((id) => !versions.some((v) => v.versionId === id));
-const initial = matrixRequestSchema.shape.settings.parse(props.current?.settings);
-const settings = ref<Alternatives>({
-  temperature: initial?.temperature ?? [],
-  maxOutputTokens: initial?.maxOutputTokens ?? [],
-  stepBudget: initial?.stepBudget ?? [],
-  tokenBudget: initial?.tokenBudget ?? [],
-  thinkingEffort: initial?.thinkingEffort ?? [],
-  skills: initial?.skills ?? [],
-  tools: initial?.tools ?? [],
-  instructions: initial?.instructions ?? [],
-  memoryMode: initial?.memoryMode ?? [],
-  skillVersionIds: initial?.skillVersionIds ?? [],
-  seedMemoryVersionId: initial?.seedMemoryVersionId ?? [],
+const {
+  data: defaults,
+  failure,
+  retry,
+} = useAnswer(() => '/projects/' + props.projectId + '/defaults', defaultsSchema);
+const problem = computed(() => defaults.value?.problems.find((p) => p.field === 'baseline'));
+const project = computed(() => {
+  const d = defaults.value;
+  const model = props.library.models.find((v) => v.versionId === d?.modelConfigVersionId);
+  const harness = props.library.harnesses.find((v) => v.versionId === d?.harnessConfigVersionId);
+  return model && harness && !problem.value ? { model, harness } : null;
 });
+const reset = ref(0);
+const initial = matrixRequestSchema.shape.settings.parse(props.current?.settings);
+const alternatives = (start?: MatrixRequest['settings']): Alternatives => ({
+  temperature: start?.temperature ?? [],
+  maxOutputTokens: start?.maxOutputTokens ?? [],
+  stepBudget: start?.stepBudget ?? [],
+  tokenBudget: start?.tokenBudget ?? [],
+  thinkingEffort: start?.thinkingEffort ?? [],
+  skills: start?.skills ?? [],
+  tools: start?.tools ?? [],
+  instructions: start?.instructions ?? [],
+  memoryMode: start?.memoryMode ?? [],
+  skillVersionIds: start?.skillVersionIds ?? [],
+  seedMemoryVersionId: start?.seedMemoryVersionId ?? [],
+});
+const settings = ref(alternatives(initial));
+function resetSettings() {
+  settings.value = alternatives();
+  reset.value++;
+}
+function resetBaseline() {
+  if (!project.value) return;
+  models.value = [project.value.model.versionId];
+  harnesses.value = [project.value.harness.versionId];
+  resetSettings();
+}
 const raw = computed(() =>
   Object.fromEntries(Object.entries(settings.value).filter(([, values]) => values.length)),
 );
@@ -59,6 +86,7 @@ function preview() {
   const base = request.value.data;
   const saved = props.current;
   const unchanged =
+    !reset.value &&
     saved &&
     saved.modelConfigVersionIds.join() === models.value.join() &&
     saved.harnessConfigVersionIds.join() === harnesses.value.join() &&
@@ -69,6 +97,20 @@ function preview() {
 <template>
   <form class="stack" @submit.prevent="preview">
     <p class="muted">Combine saved versions. Any changes here stay in this experiment.</p>
+    <ErrorNote v-if="failure" what="Project defaults" :retry>{{ failure }}</ErrorNote>
+    <StateLine v-else-if="problem" tone="warn"
+      >Project baseline unavailable. {{ problem.reason }}</StateLine
+    >
+    <div v-else-if="project" class="toolbar">
+      <span
+        >Project baseline · {{ configVersionName(project.model) }} /
+        {{ configVersionName(project.harness) }}</span
+      >
+      <button type="button" class="link" @click="resetBaseline">Reset baseline</button>
+      <span class="muted"
+        >Replaces all choices with this pair and clears variations before preview.</span
+      >
+    </div>
     <div class="columns even">
       <div role="group" aria-label="Model configs" class="stack">
         <h3>Model configs</h3>
@@ -119,7 +161,15 @@ function preview() {
         </div>
       </div>
     </div>
-    <MatrixOverrides v-model="settings" :project-id :initial="current?.settings" />
+    <MatrixOverrides
+      :key="reset"
+      v-model="settings"
+      :project-id
+      :initial="reset ? undefined : current?.settings"
+    />
+    <button v-if="Object.keys(raw).length" class="link" type="button" @click="resetSettings">
+      Reset to saved settings
+    </button>
     <StateLine v-if="count > 1000" tone="warn"
       >Reduce to 1,000 combinations before preview.</StateLine
     >
