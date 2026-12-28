@@ -6,6 +6,8 @@ import { reasonSchema } from '../profiles/profile.schema.js';
 
 export const editable = z.enum([
   'config',
+  'model_config',
+  'harness_config',
   'model_entry',
   'profile',
   'skill',
@@ -48,6 +50,7 @@ export type Draft = {
   basedOnVersionId: string | null;
   content: z.infer<typeof draftBody>;
   warnings: string[];
+  modelEntryId?: string;
 };
 export type Hidden = { hidden: true };
 export interface PartDifference {

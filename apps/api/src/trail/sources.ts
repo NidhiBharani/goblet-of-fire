@@ -19,6 +19,8 @@ export function grants(caller: Caller, projectId: string) {
 }
 export const view: Record<Kind, Permission> = {
   config: 'config.view',
+  model_config: 'config.view',
+  harness_config: 'config.view',
   model_entry: 'model.view',
   harness_build: 'adapter.view',
   adapter_map: 'adapter.view',
@@ -66,6 +68,27 @@ export function configRow(v: ConfigVersionAnswer): SourceVersion {
 }
 export async function source(db: Db, projectId: string, kind: Kind): Promise<SourceVersion[]> {
   switch (kind) {
+    case 'model_config':
+      return (
+        await db.modelConfigVersion.findMany({
+          where: { config: { projectId } },
+          include: { config: true },
+        })
+      ).map((v) =>
+        row(kind, v.config, v, {
+          modelEntryVersionId: v.modelEntryVersionId,
+          settings: v.settings,
+        }),
+      );
+    case 'harness_config':
+      return (
+        await db.harnessConfigVersion.findMany({
+          where: { config: { projectId } },
+          include: { config: true },
+        })
+      ).map((v) =>
+        row(kind, v.config, v, { harnessBuildId: v.harnessBuildId, settings: v.settings }),
+      );
     case 'config':
       return (
         await readConfigVersions(db, { modelConfigVersionId: null, config: { projectId } })

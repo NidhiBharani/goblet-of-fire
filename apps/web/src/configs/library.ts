@@ -9,7 +9,7 @@ import {
   type HarnessSettings,
   type ModelSettings,
 } from '@goblet/api/config';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { harnessBuild, inWords } from '../ui/words';
 
 export type Library = 'model-configs' | 'harness-configs';
@@ -73,3 +73,14 @@ export function harnessValues(settings: HarnessSettings, resource: (id: string) 
     'Seed memory': settings.seedMemoryVersionId ? resource(settings.seedMemoryVersionId) : 'None',
   };
 }
+
+export const draftsSchema = z.array(
+  z.object({
+    itemId: z.string(),
+    basedOnVersionId: z.guid().nullable(),
+    kind: z.string(),
+    content: z.unknown(),
+    modelEntryId: z.guid().optional(),
+  }),
+);
+export type PrivateDraft = z.infer<typeof draftsSchema>[number];

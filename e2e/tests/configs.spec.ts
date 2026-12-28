@@ -1,425 +1,317 @@
-import { withoutMemory, primary } from '../adapter-fixtures.js';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
+import { valueOf } from '../trial-page.js';
 
-test('an engineer builds a profile, compares config versions and plans with both', async ({
-  page,
-}) => {
-  await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Configs', exact: true }).click();
-  const link = (name: string) => page.getByRole('link', { name, exact: true });
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const field = (name: string) => page.getByLabel(name, { exact: true });
-  await link('Agent profiles').click();
-  await button('New profile').click();
-  await field('Profile name').fill('Returns');
-  await field('Profile harness').selectOption('hermes');
-  await field('Profile template').selectOption({ label: 'Focused business' });
-  await expect(field('System instructions')).not.toHaveValue('');
-  await field('System instructions').fill('Help with returns');
-  await field('Preloaded memory').fill('a'.repeat(2201));
-  await expect(page.getByText(/Over the 2,200 character limit/).first()).toBeVisible();
-  await expect(page.getByRole('row', { name: new RegExp('^' + withoutMemory) })).toHaveCount(0);
-  await field('Preloaded memory').fill('Returns are free');
-  await field('Change note').fill('Add the policy');
-  const upload = (folder: string) =>
-    field('Upload skill folder').setInputFiles(
-      fileURLToPath(new URL('../fixtures/' + folder, import.meta.url)),
-    );
-  await upload('invalid-skill');
-  await expect(page.getByText(/Include SKILL.md/)).toBeVisible();
-  await upload('return-policy');
-  await expect(page.getByRole('row', { name: /return-policy/ })).toContainText('Ready');
-  await button('Save profile version').click();
-  await expect(page.getByRole('heading', { name: 'Returns · Version 1' })).toBeVisible();
-  await field('Preloaded memory').fill('Keep the receipt');
-  await field('Change note').fill('Update memory');
-  await button('Save profile version').click();
-  await expect(page.getByRole('heading', { name: 'Returns · Version 2' })).toBeVisible();
-  const profileHistory = page.getByRole('region', { name: 'Version history' });
-  await expect(profileHistory).toContainText(
-    /Version 2\s*Update memory\s*Engineer, .*Used by no config/,
-  );
-  // The editor waits for the profiles as they are now, however slowly they are read.
-  await page.route('**/config-coverage?*', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    await route.continue();
-  });
-  await link('Use in config').click();
-  const select = (name: string) => page.getByRole('combobox', { name, exact: true });
-  const step = page.getByRole('spinbutton', { name: 'Step budget' });
-  await page.getByRole('textbox', { name: 'Config name' }).fill('Returns policy');
-  await expect(select('Agent profile').locator('option:checked')).toHaveText('Returns v2');
-  await page.unroute('**/config-coverage?*');
-  /** One of the cards of a choice, such as a harness or a memory mode. */
-  const card = (group: string, name: string | RegExp) =>
-    page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
-  const fromSeed = card('Memory', /^On, from seed/);
-  await expect(fromSeed).toHaveAttribute('aria-pressed', 'true');
-  // The newest build is chosen, and the oldest is last.
-  await expect(card('Harness version', /^1\.1\.1 Latest/)).toHaveAttribute('aria-pressed', 'true');
-  await card('Harness version', /Previous/)
-    .last()
-    .click();
-  await expect(
-    page.getByText(/change in supported settings|Supported settings changed/),
-  ).toBeVisible();
-  await card('Harness version', /Latest/).click();
-  await card('Harness', withoutMemory).click();
-  await expect(fromSeed).toBeDisabled();
-  await expect(select('Agent profile').locator('option:checked')).toHaveText('Returns v2');
-  await expect(page.getByText(/This profile belongs to hermes/)).toBeVisible();
-  await expect(button('Save version')).toBeDisabled();
-  await card('Harness', primary).click();
-  await expect(fromSeed).toHaveAttribute('aria-pressed', 'true');
-  await card('Memory', /^Shared/).click();
-  await expect(page.getByText(/Shared memory gets no verdict/)).toBeVisible();
-  await fromSeed.click();
-  await expect(button('Save version')).toBeDisabled();
-  await expect(page.getByText('Needs a change note')).toBeVisible();
-  await field('Change note').fill('Check the policy');
-  // A mistake shows at its field, and never as a setting that something else forces.
-  await step.fill('0');
-  await expect(step).toHaveAccessibleDescription(/Step budget must be above zero/);
-  await expect(page.getByText(/^Forced\./)).toHaveCount(0);
-  await expect(button('Save version')).toBeDisabled();
-  await step.fill('30');
-  const tokens = page.getByRole('spinbutton', { name: 'Token budget' });
-  await tokens.fill('9000000');
-  await expect(tokens).toHaveAccessibleDescription(/Use at most 500,000/);
-  await tokens.fill('200000');
-  await page.route(
-    '**/api/projects/*/configs',
-    (route) =>
-      route.fulfill({
-        status: 400,
-        json: {
-          message: 'Limit changed',
-          refusals: [{ setting: 'stepBudget', reason: 'New limit', instead: 'Use 25 steps.' }],
-        },
-      }),
-    { times: 1 },
-  );
-  await button('Save version').click();
-  await expect(step).toHaveAccessibleDescription('New limit Use 25 steps.');
-  await step.fill('25');
-  await button('Save version').click();
-  await link('New version').click();
-  await expect(page.getByText(/needs its own runs/)).toBeVisible();
-  await step.fill('15');
-  await expect(page.getByText('1 change: the cause is isolated')).toBeVisible();
-  await card('Memory', /^Off/).click();
-  await expect(page.getByText(/cause cannot be isolated/)).toBeVisible();
-  await fromSeed.click();
-  await button('Save draft').click();
-  await expect(page.getByText('Private draft saved')).toBeVisible();
-  await page.reload();
-  await button('Resume draft').click();
-  await expect(step).toHaveValue('15');
-  await field('Change note').fill('Reduce steps');
-  await button('Save version').click();
-  await link('Versions').click();
-  const history = page.getByRole('row', { name: /Version 2.*Reduce steps/ });
-  await expect(history).toContainText('From version 1');
-  await expect(history).toContainText('Never tested');
-  await button('Model').click();
-  await select('Author').selectOption({ index: 1 });
-  await expect(page.getByText('No matching versions')).toBeVisible();
-  await button('Clear filters').click();
-  const comparison = page.locator('section').filter({ hasText: 'Compare versions' });
-  await expect(comparison.getByRole('row', { name: /Step budget/ })).toContainText(/25.*15/);
-  await expect(comparison.getByRole('row')).toHaveCount(2);
-  const configHistory = page.url();
-  await link('Agent profiles').click();
-  await page.getByRole('button', { name: /^Returns Version 2/ }).click();
-  await expect(profileHistory).toContainText(/Update memory.*Used by 1 config.*Add the policy/);
-  await page.goto(configHistory);
-  await history.getByRole('link', { name: 'Use as base' }).click();
-  await step.fill('10');
-  await field('Change note').fill('Review a concurrent version');
-  const root = new URL(page.url()).pathname.split('/configs/')[0];
-  const response = await page.request.get('/api' + (root ?? '') + '/config-versions');
-  const rows: unknown = await response.json();
-  if (!Array.isArray(rows)) throw new Error('Expected config versions');
-  const v: unknown = rows.find(
-    (row: unknown) =>
-      !!row && typeof row === 'object' && 'name' in row && row.name === 'Returns policy',
-  );
-  if (
-    !v ||
-    typeof v !== 'object' ||
-    !('configId' in v) ||
-    typeof v.configId !== 'string' ||
-    !('versionId' in v) ||
-    !('harnessBuildId' in v) ||
-    !('modelEntryId' in v) ||
-    !('settings' in v) ||
-    !v.settings ||
-    typeof v.settings !== 'object'
-  )
-    throw new Error('Missing config');
-  expect(
-    (
-      await page.request.post('/api' + (root ?? '') + '/configs/' + v.configId + '/versions', {
-        data: {
-          configVersionId: v.versionId,
-          harnessBuildId: v.harnessBuildId,
-          modelEntryId: v.modelEntryId,
-          settings: {
-            ...v.settings,
-            stepBudget: 12,
-            memoryMode: 'off',
-            profiles: { mode: 'none' },
-          },
-          reason: 'Concurrent edit',
-        },
-      })
-    ).ok(),
-  ).toBe(true);
-  await button('Save version').click();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Step budget' })).toContainText(
-    /15.*12/,
-  );
-  await button('Confirm new version').click();
-  await link('Versions').click();
-  await select('Version').selectOption({ label: 'Version 1' });
-  await select('Compare with').selectOption({ label: 'Version 2' });
-  await field('Experiment name').fill('Returns comparison');
-  await button('Plan experiment').click();
-  await expect(select('Baseline').locator('option:checked')).toHaveText('Returns policy v1');
-  await expect(select('Config version').locator('option:checked')).toHaveText('Returns policy v2');
-  await link('Settings').click();
-  await expect(select('Memory, Baseline')).toHaveValue('on_from_seed');
-  await expect(select('Agent profile, Baseline').locator('option:checked')).toHaveText(
-    'Returns v2',
-  );
-
-  // The trail names the profiles that a version changed, before and after.
-  await page.goto((root ?? '') + '/history');
-  const changed = page.getByRole('row').filter({ hasText: 'Reason: Concurrent edit' });
-  await expect(changed).toContainText(/Agent profile\s*Before: Returns v2\s*→\s*After: No profile/);
-  await expect(changed).toContainText(/Step budget\s*Before: 15\s*→\s*After: 12/);
-  await expect(changed).not.toContainText('profileVersionId');
-});
-
-test('coverage selects versions in baseline order', async ({ page }) => {
-  await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Configs', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Coverage matrix' })).toBeVisible();
-  const matrix = page.locator('section').filter({ hasText: 'Coverage matrix' });
-  await expect(matrix).toContainText(/Tested|Untested/);
-  const versions = matrix.getByRole('checkbox');
-  await versions.nth(1).check();
-  await versions.first().check();
-  await page.getByLabel('Experiment name').fill('Coverage selection');
-  await page.getByRole('button', { name: 'Plan experiment' }).click();
-  await expect(
-    page.getByLabel('Baseline', { exact: true }).locator('option:checked'),
-  ).not.toHaveText('None chosen');
-  await expect(page.getByLabel('Config version', { exact: true })).toHaveCount(1);
-});
-
-test('before starting a draft the engineer sees the retired model and forced changes', async ({
-  page,
-}) => {
-  await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Configs', exact: true }).click();
-  await page.getByRole('link', { name: 'House config' }).click();
-  await page.route('**/config-coverage?*', async (route) => {
-    const response = await route.fetch();
-    const data: unknown = await response.json();
-    if (!data || typeof data !== 'object' || !('versions' in data) || !Array.isArray(data.versions))
-      throw new Error('Missing versions');
-    const versions = data.versions.map((v: unknown) =>
-      v && typeof v === 'object' ? { ...v, modelState: 'retired' } : v,
-    );
-    await route.fulfill({ response, json: { ...data, versions } });
-  });
-  await page.getByRole('link', { name: 'Versions' }).click();
-  await expect(page.getByRole('row').filter({ hasText: 'Use as base' }).first()).toContainText(
-    'deepseek-v4-pro is retired',
-  );
-  await page.getByRole('link', { name: 'Configs', exact: true }).first().click();
-  await page.getByRole('link', { name: 'New config' }).click();
-  const card = (group: string, name: string | RegExp) =>
-    page.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
-  await card('Memory', /^On Kept/).click();
-  await page.getByRole('textbox', { name: 'Config name' }).fill('Forced memory');
-  await page.getByLabel('Change note').fill('Test memory support');
-  await page.getByRole('button', { name: 'Save version' }).click();
-  await page.getByRole('link', { name: 'New version' }).click();
-  await card('Harness', withoutMemory).click();
-  await expect(page.getByText(/^Forced\./)).toBeVisible();
-});
-
-test('the form of a config counts the profile versions that saving it locks', async ({ page }) => {
+async function freshProject(page: Page, name: string) {
   await signIn(page, 'admin');
-  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  // Keep revisions of the starter profile separate from other journeys.
-  const made = await page.request.post('/api/projects', { data: { name: 'Own profiles' } });
-  const project: unknown = await made.json();
-  if (!project || typeof project !== 'object' || !('id' in project))
+  const result = await page.request.post('/api/projects', { data: { name } });
+  const project: unknown = await result.json();
+  if (
+    !project ||
+    typeof project !== 'object' ||
+    !('id' in project) ||
+    typeof project.id !== 'string'
+  )
     throw new Error('Missing project');
-  const root = '/projects/' + String(project.id);
-  const link = (name: string) => page.getByRole('link', { name, exact: true });
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const field = (name: string) => page.getByLabel(name, { exact: true });
-  const memory = (name: string | RegExp) =>
-    page.getByRole('group', { name: 'Memory', exact: true }).getByRole('button', { name });
-  const changes = page.getByRole('region', { name: 'Changes from baseline' });
+  return '/projects/' + project.id;
+}
+
+function editor(page: Page) {
+  return {
+    field: (name: string) => page.getByLabel(name, { exact: true }),
+    button: (name: string) => page.getByRole('button', { name, exact: true }),
+    link: (name: string) => page.getByRole('link', { name, exact: true }),
+    save: async (note: string) => {
+      await page.getByLabel('Change note', { exact: true }).fill(note);
+      await page.getByRole('button', { name: 'Save version', exact: true }).click();
+    },
+  };
+}
+
+test('a fresh project can pin a model entry, revise one setting and inspect both versions', async ({
+  page,
+}) => {
+  const root = await freshProject(page, 'Model calls');
+  const { field, link, save, button } = editor(page);
   try {
-    await page.goto(root + '/configs/new');
-    await field('Config name').fill('One thing');
-    await expect(field('Agent profile').locator('option:checked')).toHaveText('No profile');
+    await page.goto(root + '/model-configs');
+    await link('New model config').click();
+    await field('Model config name').fill('Quick reply');
+    await field('Model entry').selectOption({ label: 'deepseek-v4-pro' });
+    await expect(field('Model entry version').locator('option:checked')).toHaveText(/Version \d+/);
+    await field('Max output tokens').fill('0');
+    await expect(field('Max output tokens')).toHaveAccessibleDescription(/must be above zero/);
+    await expect(button('Save version')).toBeDisabled();
+    await field('Max output tokens').fill('512');
+    await save('Keep answers short');
+    await expect(valueOf(page, 'Model')).toHaveText('deepseek-v4-pro');
+    await expect(valueOf(page, 'Thinking effort')).toHaveText('Model default');
+    await expect(valueOf(page, 'Temperature')).toHaveText('Model default');
+    await expect(valueOf(page, 'Max output tokens')).toHaveText('512');
+    await link('New version').click();
+    await field('Max output tokens').fill('256');
+    await button('Save draft').click();
+    await expect(page.getByText('Private draft saved')).toBeVisible();
+    await page.reload();
+    await button('Resume draft').click();
+    await expect(field('Max output tokens')).toHaveValue('256');
+    await save('Shorter replies');
+    await expect(valueOf(page, 'Max output tokens')).toHaveText('256');
     await expect(
-      page.getByText('Use the harness without added instructions, skills or seed memory.'),
-    ).toBeVisible();
-    await field('Agent profile').selectOption({ label: 'Coding v1' });
-    await memory(/^On Kept/).click();
-    await field('Change note').fill('Start');
-    await button('Save version').click();
-    await link('New version').click();
-    await expect(changes).toContainText('No changes');
-    await page.goto(root + '/configs/new');
-    await field('Agent profile').selectOption({ label: 'Coding v1' });
-    await memory(/^On Kept/).click();
-    await expect(changes).toContainText('No changes');
-    await memory(/^Off/).click();
-    await expect(changes).toContainText('1 change: the cause is isolated');
-    await expect(changes.getByRole('row')).toHaveCount(2);
-
-    // A revision only affects the config once explicitly selected.
-    await link('Agent profiles').click();
-    await page.getByRole('button', { name: /^Coding Version 1/ }).click();
-    await field('Change note').fill('Second version');
-    await button('Save profile version').click();
-    await expect(page.getByRole('heading', { name: 'Coding · Version 2' })).toBeVisible();
-    await link('Configs').click();
-    await link('One thing').click();
-    await link('New version').click();
-    await expect(changes).toContainText('No changes');
-    await page.getByRole('spinbutton', { name: 'Step budget' }).fill('25');
-    await expect(changes).toContainText('1 change: the cause is isolated');
-    await expect(field('Agent profile').locator('option:checked')).toHaveText('Coding v1');
-    await field('Agent profile').selectOption({ label: 'Coding v2' });
-    const profiles = changes.getByRole('row', { name: /Agent profile/ });
-    await expect(profiles).toContainText(/Coding v1.*Coding v2/);
-    await expect(changes).toContainText('2 changes: the cause cannot be isolated');
-    await field('Change note').fill('Fewer steps');
-    await button('Save version').click();
-    await link('Versions').click();
-    const second = page.getByRole('row', { name: /Version 2.*Fewer steps/ });
-    await expect(second).toContainText(/Step budget.*Agent profile/);
-
-    // A budget change leaves the chosen profile in place.
-    await field('Experiment name').fill('Planned change');
-    await button('Plan experiment').click();
-    await page
-      .getByRole('navigation', { name: 'Experiment' })
-      .getByRole('link', { name: 'Settings' })
-      .click();
-    const compared = page.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell');
-    await expect(compared.last()).toContainText('Step budget, agent profile');
-    await field('Step budget, Baseline').fill('25');
-    await expect(compared.last()).toContainText('Agent profile');
-    await field('Agent profile, Baseline').selectOption({ label: 'Coding v2' });
-    await expect(compared.last()).toContainText('Matches the baseline');
+      page.getByRole('region', { name: 'Version history' }).getByRole('row', { name: /Version 2/ }),
+    ).toContainText('Shorter replies');
+    await link('Version 1').click();
+    await expect(valueOf(page, 'Max output tokens')).toHaveText('512');
+    await page.getByRole('main').getByRole('link', { name: 'Model Configs' }).click();
+    await link('Quick reply').click();
+    await expect(valueOf(page, 'Max output tokens')).toHaveText('256');
   } finally {
     await page.request.post('/api' + root + '/archive');
   }
 });
 
-test('two people who edit one profile see each other’s version, and an earlier one comes back', async ({
+test('a fresh harness has no added behaviour and can upgrade its build independently', async ({
+  page,
+}) => {
+  const root = await freshProject(page, 'Harness builds');
+  const { field, button, link, save } = editor(page);
+  try {
+    await page.goto(root + '/harness-configs');
+    await link('New harness config').click();
+    await field('Harness config name').fill('Plain');
+    await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.0' });
+    await field('Step budget').fill('0');
+    await expect(field('Step budget')).toHaveAccessibleDescription(
+      /Step budget must be above zero/,
+    );
+    await field('Step budget').fill('30');
+    await field('Token budget').fill('9000000');
+    await expect(field('Token budget')).toHaveAccessibleDescription(/Use at most 500,000/);
+    await expect(button('Save version')).toBeDisabled();
+    await field('Token budget').fill('200000');
+    await save('Before the upgrade');
+    await expect(valueOf(page, 'Harness version')).toHaveText('1.1.0');
+    await expect(valueOf(page, 'Instructions')).toHaveText('None');
+    await expect(valueOf(page, 'Skills')).toHaveText('None');
+    await expect(valueOf(page, 'Memory')).toHaveText('Off');
+    await expect(valueOf(page, 'Seed memory')).toHaveText('None');
+    await expect(valueOf(page, 'Tools')).toContainText('Harness defaults');
+    await link('New version').click();
+    await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
+    await save('Test the latest build');
+    await expect(valueOf(page, 'Harness version')).toHaveText('1.1.1');
+    await link('Version 1').click();
+    await expect(valueOf(page, 'Harness version')).toHaveText('1.1.0');
+  } finally {
+    await page.request.post('/api' + root + '/archive');
+  }
+});
+
+test('an engineer uploads, revises and reuses pinned skills and seed memory inline', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await expect(page).toHaveURL(/\/projects\/[^/]+\//);
+  const root = new URL(page.url()).pathname.split('/').slice(0, 3).join('/');
+  const { field, link, button, save } = editor(page);
+  const upload = (name: string) =>
+    field('Upload skill folder').setInputFiles(
+      fileURLToPath(new URL('../fixtures/' + name, import.meta.url)),
+    );
+  await page.goto(root + '/harness-configs/new');
+  await field('Harness config name').fill('Returns');
+  await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
+  await field('System instructions').fill('Help with returns');
+  await field('Files').check();
+  await field('Skill mode').selectOption({ label: 'Selected skills only' });
+  await button('New skill').click();
+  await field('Resource change note').fill('Load policy');
+  await upload('invalid-skill');
+  await button('Save skill').click();
+  await expect(page.getByText(/Include SKILL.md/)).toBeVisible();
+  await upload('return-policy');
+  await button('Save skill').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await field('Skill version').selectOption({ label: 'monthly-report v1' });
+  await button('Add skill').click();
+  await field('Memory').selectOption('shared');
+  await expect(page.getByText(/no verdict/)).toBeVisible();
+  await field('Memory').selectOption('on_from_seed');
+  await expect(field('Seed memory')).toHaveAccessibleDescription(/Choose a seed/);
+  await button('New seed memory').click();
+  await field('Seed memory name').fill('Return rules');
+  await field('Upload seed memory').setInputFiles({
+    name: 'returns.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Returns are free.'),
+  });
+  await expect(field('Memory text')).toHaveValue('Returns are free.');
+  await field('Resource change note').fill('Initial policy');
+  await button('Save seed memory').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await save('Two skills and policy');
+  await expect(valueOf(page, 'Skills')).toHaveText(/return-policy v1.*monthly-report v1/);
+  await expect(valueOf(page, 'Seed memory')).toHaveText('Return rules v1');
+  await expect(valueOf(page, 'Tools')).toHaveText('Files');
+  await link('New version').click();
+  await button('New version of return-policy').click();
+  await upload('return-policy');
+  await field('Resource change note').fill('Reconfirm the policy');
+  await button('Save skill').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await button('Remove monthly-report').click();
+  await button('New seed memory version').click();
+  await field('Memory text').fill('Keep the receipt.');
+  await field('Resource change note').fill('Receipt required');
+  await button('Save seed memory').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await save('Only the revised policy');
+  await expect(valueOf(page, 'Skills')).toHaveText('return-policy v2');
+  await expect(valueOf(page, 'Seed memory')).toHaveText('Return rules v2');
+  await link('Version 1').click();
+  await expect(valueOf(page, 'Seed memory')).toHaveText('Return rules v1');
+  await expect(valueOf(page, 'Skills')).toContainText('return-policy v1');
+  await page.goto(root + '/harness-configs/new');
+  await field('Harness config name').fill('First policy again');
+  await field('Skill version').selectOption({ label: 'return-policy v1' });
+  await button('Add skill').click();
+  await field('Memory').selectOption('on_from_seed');
+  await field('Seed memory').selectOption({ label: 'Return rules v1' });
+  await field('Harness build').selectOption({ label: 'OpenCode 1.19.6' });
+  await expect(field('Memory')).toHaveAccessibleDescription(/no built-in memory/);
+  await expect(field('Memory').locator('option:checked')).toBeDisabled();
+  await field('Change note').fill('Reuse the original versions');
+  await expect(button('Save version')).toBeDisabled();
+  await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
+  await expect(field('Memory')).toHaveValue('on_from_seed');
+  await expect(field('Seed memory').locator('option:checked')).toHaveText('Return rules v1');
+  await save('Reuse the original versions');
+  await expect(valueOf(page, 'Seed memory')).toHaveText('Return rules v1');
+  await expect(valueOf(page, 'Skills')).toHaveText('return-policy v1');
+});
+
+test('two editors compare conflicting changes, confirm a new version and restore an earlier one', async ({
   page,
   browser,
 }) => {
-  const other = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
-  const button = (on: Page, name: string) => on.getByRole('button', { name, exact: true });
-  const field = (on: Page, name: string) => on.getByLabel(name, { exact: true });
-  const heading = (on: Page, number: number) =>
-    on.getByRole('heading', { name: `Night shift · Version ${String(number)}` });
-  const conflict = other.getByRole('region', { name: 'Version differences' });
-  const saveAs = async (on: Page, text: string, note: string) => {
-    await field(on, 'System instructions').fill(text);
-    await field(on, 'Change note').fill(note);
-    await button(on, 'Save profile version').click();
-  };
   await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Agent profiles', exact: true }).click();
-  await button(page, 'New profile').click();
-  await field(page, 'Profile name').fill('Night shift');
-  await field(page, 'Profile harness').selectOption('hermes');
-  await field(page, 'Preloaded memory').fill('The desk opens at nine');
-  await saveAs(page, 'Answer at night', 'Start');
-  await expect(heading(page, 1)).toBeVisible();
+  await expect(page).toHaveURL(/\/projects\/[^/]+\//);
+  const root = new URL(page.url()).pathname.split('/').slice(0, 3).join('/');
+  const mine = editor(page);
+  const other = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
+  const theirs = editor(other);
+  try {
+    await page.goto(root + '/harness-configs/new');
+    await mine.field('Harness config name').fill('Night shift');
+    await mine.field('System instructions').fill('Answer at night');
+    await mine.save('Start');
+    await mine.link('New version').click();
+    await signIn(other, 'admin');
+    await other.goto(page.url());
+    await theirs.field('System instructions').fill('Admin text');
+    await mine.field('System instructions').fill('Engineer text');
+    await mine.save('Engineer edit');
+    await expect(valueOf(page, 'Instructions')).toHaveText('Engineer text');
+    await theirs.save('Admin edit');
+    await expect(other.getByText(/A newer version exists/)).toBeVisible();
+    const diff = other.getByRole('region', { name: 'Changes from version 2' });
+    await expect(diff.getByRole('row', { name: /Instructions/ })).toContainText(
+      /Engineer text.*Admin text/,
+    );
+    await other.reload();
+    await theirs.button('Resume draft').click();
+    await expect(theirs.field('System instructions')).toHaveValue('Admin text');
+    await theirs.field('Change note').fill('Admin edit');
+    await theirs.button('Confirm new version').click();
+    await expect(valueOf(other, 'Instructions')).toHaveText('Admin text');
+    await theirs.link('Version 1').click();
+    await theirs.field('Compare with').selectOption({ label: 'Version 3' });
+    await expect(other.getByRole('row', { name: /Instructions/ })).toContainText(
+      /Answer at night.*Admin text/,
+    );
+    await theirs.link('New version').click();
+    await expect(theirs.field('System instructions')).toHaveValue('Answer at night');
+    await theirs.field('Change note').fill('Back to the first');
+    await theirs.button('Confirm new version').click();
+    await expect(
+      other
+        .getByRole('region', { name: 'Version history' })
+        .getByRole('row', { name: /Version 4/ }),
+    ).toContainText('Back to the first');
+    await expect(valueOf(other, 'Instructions')).toHaveText('Answer at night');
+    await expect(valueOf(other, 'Based on')).toHaveText('Version 1');
+    await theirs.field('Author').selectOption({ label: 'Engineer' });
+    const trail = other.getByRole('region', { name: 'Version history' });
+    await expect(trail.getByRole('row')).toHaveCount(3);
+    await expect(trail).toContainText('Engineer edit');
+    await expect(trail).not.toContainText('Admin edit');
+  } finally {
+    await other.close();
+  }
+});
 
-  await signIn(other, 'admin');
-  await other.getByRole('link', { name: 'Agent profiles', exact: true }).click();
-  await other.getByRole('button', { name: /^Night shift Version 1/ }).click();
-  await saveAs(page, 'Engineer text', 'Engineer edit');
-  await expect(heading(page, 2)).toBeVisible();
-  await saveAs(other, 'Admin text', 'Admin edit');
-  await expect(conflict).toContainText('Night shift version 2 was saved since this one began');
-  await expect(conflict.getByRole('row', { name: /System instructions/ })).toContainText(
-    /Engineer text.*Admin text/,
-  );
-  await expect(conflict.getByRole('row')).toHaveCount(2);
-
-  // What was not saved stays as a private draft.
-  await other.reload();
-  await other.getByRole('button', { name: /^Night shift Version 2/ }).click();
-  await button(other, 'Resume draft').click();
-  await expect(field(other, 'System instructions')).toHaveValue('Admin text');
-  await field(other, 'Change note').fill('Admin edit');
-  await button(other, 'Save profile version').click();
-  await button(other, 'Confirm new version').click();
-  await expect(heading(other, 3)).toBeVisible();
-
-  // The engineer opens the versions, compares two and goes back to the second.
-  await page.reload();
-  await page.getByRole('button', { name: /^Night shift Version 3/ }).click();
-  await button(page, 'Open and compare').click();
-  const versions = page.getByRole('dialog', { name: 'Night shift versions' });
-  await versions.getByLabel('Version', { exact: true }).selectOption({ label: 'Version 2' });
-  await expect(versions).toContainText('Engineer text');
-  await versions.getByLabel('Compare with').selectOption({ label: 'Version 3' });
-  await expect(versions.getByRole('row', { name: /System instructions/ })).toContainText(
-    /Engineer text.*Admin text/,
-  );
-  await button(page, 'Restore version 2').click();
-  await expect(field(page, 'System instructions')).toHaveValue('Engineer text');
-  await field(page, 'Preloaded memory').fill('The desk opens at ten');
-  await field(page, 'Change note').fill('Back to the second');
-  await button(page, 'Save profile version').click();
-  await expect(heading(page, 4)).toBeVisible();
-
-  // Seed memory goes back as a version of its own.
-  await button(page, 'Versions of the seed memory').click();
-  const memories = page.getByRole('dialog', { name: 'Seed memory versions' });
-  await memories.getByLabel('Version', { exact: true }).selectOption({ label: 'Version 1' });
-  await button(page, 'Restore version 1').click();
-  await expect(field(page, 'Preloaded memory')).toHaveValue('The desk opens at nine');
-  await field(page, 'Change note').fill('Open at nine again');
-  await button(page, 'Save profile version').click();
-  await expect(heading(page, 5)).toBeVisible();
-  await button(page, 'Versions of the seed memory').click();
-  await expect(memories.getByLabel('Version', { exact: true }).locator('option')).toHaveText([
-    'Version 3',
-    'Version 2',
-    'Version 1',
-  ]);
-  await button(page, 'Close').click();
-
-  // A skill opens at its versions too.
-  await field(page, 'Skill').selectOption({ label: 'monthly-report v1' });
-  await button(page, 'Attach existing').click();
-  await field(page, 'Change note').fill('Hold the report skill');
-  await button(page, 'Save profile version').click();
-  await expect(heading(page, 6)).toBeVisible();
-  await button(page, 'Versions of monthly-report').click();
-  const skill = page.getByRole('dialog', { name: 'monthly-report versions' });
-  await expect(skill).toContainText('SKILL.md');
-  await button(page, 'Close').click();
-  await other.close();
+test('a proxy change is visible and upgrading the catalog pin is explicit', async ({ page }) => {
+  const root = await freshProject(page, 'Catalog changes');
+  const { field, link, save } = editor(page);
+  const response = await page.request.post('/api/model-entries', {
+    data: { name: 'zz-catalog-test', reason: 'Check a proxy alias' },
+  });
+  const added: unknown = await response.json();
+  if (!added || typeof added !== 'object' || !('id' in added) || typeof added.id !== 'string')
+    throw new Error('Missing test model');
+  const path = '/api/model-entries/' + added.id;
+  async function pointAt(realModel: string) {
+    const entry: unknown = await (await page.request.get(path)).json();
+    if (!entry || typeof entry !== 'object' || !('currentVersion' in entry))
+      throw new Error('Missing catalog version');
+    const v = entry.currentVersion;
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      !('id' in v) ||
+      !('content' in v) ||
+      !v.content ||
+      typeof v.content !== 'object'
+    )
+      throw new Error('Missing catalog content');
+    const saved = await page.request.post(path + '/versions', {
+      data: {
+        baseVersionId: v.id,
+        reason: 'Change upstream model',
+        content: { ...v.content, realModel },
+      },
+    });
+    expect(saved.ok()).toBe(true);
+  }
+  try {
+    await pointAt('first-version');
+    expect((await page.request.post(path + '/approve')).ok()).toBe(true);
+    await page.goto(root + '/model-configs/new');
+    await field('Model config name').fill('Proxy pin');
+    await field('Model entry').selectOption({ label: 'zz-catalog-test' });
+    await expect(page.getByText(/Real model first-version/)).toBeVisible();
+    await save('First pin');
+    await expect(valueOf(page, 'Model entry')).toHaveText('Version 2');
+    await pointAt('updated-version');
+    await page.reload();
+    await expect(
+      page.getByText(/proxy link changed from first-version to updated-version/),
+    ).toBeVisible();
+    await link('New version').click();
+    await expect(field('Model entry version').locator('option:checked')).toHaveText('Version 2');
+    await field('Model entry version').selectOption({ label: 'Version 3 · Current' });
+    await save('Move to updated upstream model');
+    await expect(valueOf(page, 'Real model')).toHaveText('updated-version');
+    await link('Version 1').click();
+    await expect(valueOf(page, 'Real model')).toHaveText('first-version');
+    await page.request.post(path + '/disable');
+    await page.reload();
+    await expect(page.getByText(/zz-catalog-test is disabled/)).toBeVisible();
+    await link('New version').click();
+    await expect(field('Model entry').locator('option:checked')).toBeDisabled();
+  } finally {
+    await page.request.post(path + '/disable');
+    await page.request.post('/api' + root + '/archive');
+  }
 });
