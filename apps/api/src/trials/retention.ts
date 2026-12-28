@@ -8,6 +8,7 @@ export function withoutFiles(output: TrialOutput): TrialOutput {
     ...output,
     steps: (output.steps ?? []).map((step) => ({
       ...step,
+      prompt: null,
       starting_files: [],
       changed_files: [],
       removed_files: [],

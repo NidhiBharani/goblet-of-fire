@@ -22,7 +22,6 @@ import {
   parseTrialOutput,
   type GradeRequest,
   type GradeResult,
-  type StartingFile,
 } from '@goblet/contracts';
 import { toJson } from '../database/to-json.js';
 import type { Attempt, TaskVersion, TrialResult } from '../generated/prisma/client.js';
@@ -30,6 +29,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { readContent } from '../tasks/versions.js';
 import { TrialContainers } from './trial-containers.js';
 import { limitsUnder } from './attempt-limits.js';
+import { stepChanges, workspaceAfter } from '../trials/step-changes.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import { callInternal, PlatformFault } from './internal-call.js';
@@ -62,12 +62,6 @@ interface Scoring {
   terms: TrialTerms;
   /** A history refresh can reuse marks, never make paid calls. */
   previous?: GradeResult | null;
-}
-
-function textFiles(step: StepOutput) {
-  return step.changed_files.flatMap((f) =>
-    f.content === null ? [] : [{ path: f.path, content: f.content }],
-  );
 }
 
 /** Has the grading service grade what an attempt left behind, and gives the trial its result. */
@@ -286,12 +280,15 @@ export class TrialGrader {
         const trajectory = steps.map((s) => {
           const instruction = content.steps[s.position - 1];
           if (!instruction) throw new RerunRequired();
+          const changes = stepChanges(s, content.startingFiles);
           return {
             session: instruction.session,
-            prompt: instruction.prompt,
+            prompt: s.prompt ?? instruction.prompt,
             reply: s.final_answer ?? '',
-            files: textFiles(s),
-            removed_files: s.removed_files,
+            files: changes.changed_files.flatMap(({ path, content }) =>
+              content === null ? [] : [{ path, content }],
+            ),
+            removed_files: changes.removed_files,
           };
         });
         const marking = await mark(
@@ -306,7 +303,7 @@ export class TrialGrader {
             passMark: passMark ?? assessment.passMark,
           },
           last.final_answer ?? '',
-          textFiles(last),
+          trajectory.at(-1)?.files ?? [],
           { trajectory, scope: position === null ? 'task' : 'step' },
         );
         result.realModel = marking.realModel;
@@ -341,7 +338,7 @@ export class TrialGrader {
     rubric: RubricResult | null = null,
     baseFiles = startingFiles,
   ) {
-    const left = leftBehind(output, baseFiles);
+    const left = { final_answer: output.final_answer, files: workspaceAfter(output, baseFiles) };
     const runs = [];
     for (const check of checks)
       if (check.type === 'unit_tests')
@@ -412,20 +409,6 @@ async function readGrade(answer: Response): Promise<GradeResult> {
   } catch (error) {
     throw new PlatformFault(`The grading service gave no valid answer: ${String(error)}`);
   }
-}
-
-/** The final answer and the workspace as the agent left it. Nothing when none of it could be read. */
-function leftBehind(
-  {
-    final_answer,
-    changed_files,
-    removed_files,
-  }: Pick<TrialOutput, 'final_answer' | 'changed_files' | 'removed_files'>,
-  startingFiles: StartingFile[],
-): Pick<GradeRequest, 'final_answer' | 'files'> {
-  const gone = new Set([...removed_files, ...changed_files.map(({ path }) => path)]);
-  const unchanged = startingFiles.filter(({ path }) => !gone.has(path));
-  return { final_answer, files: [...unchanged, ...changed_files] };
 }
 
 /**

@@ -320,5 +320,6 @@ def test_task_steps_keep_history_and_workspace_independently(
         ["second"],
     ]
     prompts = [e.text for e in events if isinstance(e, MessageEvent) and e.sender == "user"]
+    assert [step.prompt for step in run.output.steps] == prompts
     assert "incoming" in prompts[2] and "note" in prompts[2]
     assert "incoming" not in "".join(prompts[:2])
