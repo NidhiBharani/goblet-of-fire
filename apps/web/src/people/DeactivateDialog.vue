@@ -34,6 +34,8 @@ const eligible = computed(() =>
 );
 const kinds = {
   config: 'Config',
+  model_config: 'Model config',
+  harness_config: 'Harness config',
   task: 'Task',
   experiment: 'Experiment',
   profile: 'Agent profile',
