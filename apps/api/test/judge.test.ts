@@ -852,6 +852,50 @@ test('a changed check cannot rescore through a previously skipped step, even on 
   expect((await admin.call('POST', path + '/2/official')).status).toBe(409);
 });
 
+test('a history refresh needs new task marks when a changed stop rule shortens the trajectory', async () => {
+  const { admin, path, project, base, name, taskId, content, save, validate } = await rubric();
+  for (let n = 1; n <= 30; n++)
+    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
+      200,
+    );
+  await calibrate(path);
+  const steps = (stopOnFailure: boolean) => [
+    {
+      prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+      stopOnFailure,
+      answer: { finalAnswer: '43' },
+      checks: [{ name: 'Total', type: 'final_answer_equals', expected: '43' }],
+    },
+    {
+      prompt: 'Compute the total.',
+      answer: { finalAnswer: '41' },
+      checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '41' }],
+    },
+  ];
+  const task = { answer: content.answer, criteria: content.criteria };
+  const original = await save(steps(false), null, task);
+  expect(await validate(original)).toMatchObject({ state: 'passed' });
+  await release(original);
+  const address = await makeDraft(admin, project, {
+    main: [name],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
+  });
+  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+  await waitFor(
+    address + '/results',
+    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
+  );
+  const current = () => admin.call('GET', base + '/runs?scoring=current');
+  expect((await current()).body).toMatchObject({ leftOutTasks: [] });
+  const revised = await save(steps(true), original, task);
+  expect(await validate(revised)).toMatchObject({ state: 'passed' });
+  await release(revised);
+  expect((await current()).body).toMatchObject({
+    leftOutTasks: [{ taskId, rescore: true }],
+  });
+});
+
 test('a private stop decision reuses the judge marks and includes the whole task once', async () => {
   const { admin, path, name, content, save, validate } = await rubric();
   for (let n = 1; n <= 30; n++)

@@ -22,7 +22,7 @@ import { taskTerms } from '../tasks/task-limits.js';
 import type { TaskValidationAnswer } from '../tasks/task.schema.js';
 import { readContent } from '../tasks/versions.js';
 import { PlatformFault } from './internal-call.js';
-import { RerunRequired, TrialGrader } from './trial-grader.js';
+import { NewMarksRequired, RerunRequired, TrialGrader } from './trial-grader.js';
 import { TrialContainers } from './trial-containers.js';
 
 const taskJob = z.object({
@@ -167,6 +167,7 @@ export class TaskWork implements OnApplicationBootstrap {
       return result.ending;
     } catch (error) {
       if (error instanceof RerunRequired) return 'rerun';
+      if (error instanceof NewMarksRequired) return 'rescore';
       throw error;
     }
   }

@@ -46,6 +46,9 @@ export class RerunRequired extends Error {
   }
 }
 
+/** A history read may refresh checks, but only an explicit rescore may request new marks. */
+export class NewMarksRequired extends Error {}
+
 // Trusted marks live only on the attempt. Nothing in the runner's output can supply them.
 const assessed = z.object({
   grade: z.custom<GradeResult>(isGradeResult).nullable(),
@@ -298,9 +301,12 @@ export class TrialGrader {
     let rubric: RubricResult | null = null;
     if (assessment.criteria.length) {
       if (previous !== undefined) {
+        // Task marks cover exactly the executed prefix in the previous score version.
+        if (position === null && steps.length !== (previous?.stopped_at ?? content.steps.length))
+          throw new NewMarksRequired();
         rubric =
           previous?.assessments?.find((a) => a.step === position)?.grade?.rubric_result ?? null;
-        if (!rubric) throw new RerunRequired();
+        if (!rubric) throw new NewMarksRequired();
       } else {
         const choice = await judgeChoice(this.db, scoring?.judgeModelEntryId);
         result.judgeModelEntryId = choice?.modelEntryId ?? null;
