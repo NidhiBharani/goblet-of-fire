@@ -75,7 +75,7 @@ pnpm test:reuse trials test/model-calls.test.ts -t 'a trial gives the number'
 pnpm platform:down
 ```
 
-The warm platform has a random Compose project and image tags, ephemeral ports, a canned model, real harnesses and private state in the worktree's Git directory. Each invocation restores the seeded PostgreSQL database, clears Redis and restarts services with in-memory state. Changes to image inputs trigger builds. Switching to the sample tasks requires a new seed. Stop the platform before removing the worktree. For a fresh run use `pnpm --filter @goblet/e2e exec playwright test refusals.spec.ts` or `pnpm --filter @goblet/api exec vitest run test/model-calls.test.ts -t 'a trial gives the number'`. The browser sign-in helper posts to the API. The admin journey exercises the one-time link and sign-in screen itself.
+The warm platform has a random Compose project and image tags, ephemeral ports, a canned model, real harnesses and private state in the worktree's Git directory. Each invocation restores the seeded PostgreSQL database, clears Redis and restarts services with in-memory state. The image checks include the base runner and each installed harness folder separately. A new database seed reuses unchanged images. A fresh browser part checks its own trial containers, networks, gateway tokens and egress rules before teardown. Switching to the sample tasks requires a new seed. Stop the platform before removing the worktree. For a fresh run use `pnpm --filter @goblet/e2e exec playwright test refusals.spec.ts` or `pnpm --filter @goblet/api exec vitest run test/model-calls.test.ts -t 'a trial gives the number'`. The browser sign-in helper posts to the API. The admin journey exercises the one-time link and sign-in screen itself.
 
 ## Test seams
 
