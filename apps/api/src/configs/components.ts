@@ -4,7 +4,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { sameRealModel } from '../models/versions.js';
 import { available } from '../adapters/builds.js';
 import { contentHash } from '../content-hash.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { ModelEntry, Prisma } from '../generated/prisma/client.js';
 import {
   harnessSettingsSchema,
   modelSettingsSchema,
@@ -51,6 +51,12 @@ function describe(row: ModelRow | HarnessRow) {
   };
 }
 
+export function modelAvailabilityWarning(model: Pick<ModelEntry, 'name' | 'state'>) {
+  return model.state === 'approved'
+    ? null
+    : model.name + ' is ' + model.state + '. Save a new version with an approved model.';
+}
+
 function describeModel(row: ModelRow): ModelConfigVersion {
   const { modelEntryVersion: version } = row;
   const model = version.modelEntry;
@@ -70,10 +76,7 @@ function describeModel(row: ModelRow): ModelConfigVersion {
     model: model.name,
     modelEntryNumber: version.number,
     realModel: version.realModel,
-    warning:
-      model.state === 'approved'
-        ? drift
-        : model.name + ' is ' + model.state + '. Save a new version with an approved model.',
+    warning: modelAvailabilityWarning(model) ?? drift,
     settings: modelSettingsSchema.parse(row.settings),
   };
 }
