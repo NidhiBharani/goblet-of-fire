@@ -117,21 +117,15 @@ export class ChatConfigs {
       versions: { modelEntryVersionId, pairEntryId },
     } = checked;
     const { settings } = input;
-    if (setup) settings.profiles = await lockProfiles(tx, projectId, settings.profiles);
+    if (setup || settings.profiles.mode !== 'each_agents_own')
+      await lockProfiles(tx, projectId, settings.profiles, build);
     const profiles = settings.profiles;
     const profileVersionId =
       profiles.mode === 'named'
         ? profiles.profileVersionId
-        : (profiles.versions.find((v) => v.agentId === agentId)?.profileVersionId ??
-          (
-            await tx.agent.findUnique({
-              where: { id: agentId, projectId },
-              select: {
-                profile: { select: { versions: { orderBy: { number: 'desc' }, take: 1 } } },
-              },
-            })
-          )?.profile?.versions[0]?.id ??
-          null);
+        : profiles.mode === 'each_agents_own'
+          ? (profiles.versions.find((v) => v.agentId === agentId)?.profileVersionId ?? null)
+          : null;
     if (
       profileVersionId &&
       !(await tx.behaviourProfileVersion.findFirst({

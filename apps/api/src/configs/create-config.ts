@@ -28,7 +28,12 @@ export async function createConfig(
   { projectId, createdById, savedById = null, name, adapters, ...version }: NewConfig,
 ) {
   const settings = configSettingsSchema.parse(version.settings);
-  settings.profiles = await lockProfiles(database, projectId, settings.profiles);
+  settings.profiles = await lockProfiles(
+    database,
+    projectId,
+    settings.profiles,
+    version.harnessBuild,
+  );
   if (adapters && version.settings.memoryMode === undefined)
     settings.memoryMode = await adapters.defaultMemory(
       database,

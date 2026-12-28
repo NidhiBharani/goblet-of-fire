@@ -14,14 +14,13 @@ test('an engineer builds a profile, compares config versions and plans with both
   await link('Agent profiles').click();
   await button('New profile').click();
   await field('Profile name').fill('Returns');
+  await field('Profile harness').selectOption('hermes');
   await field('Profile template').selectOption({ label: 'Focused business' });
   await expect(field('System instructions')).not.toHaveValue('');
   await field('System instructions').fill('Help with returns');
   await field('Preloaded memory').fill('a'.repeat(2201));
   await expect(page.getByText(/Over the 2,200 character limit/).first()).toBeVisible();
-  await expect(page.getByRole('row', { name: new RegExp('^' + withoutMemory) })).toContainText(
-    'No',
-  );
+  await expect(page.getByRole('row', { name: new RegExp('^' + withoutMemory) })).toHaveCount(0);
   await field('Preloaded memory').fill('Returns are free');
   await field('Change note').fill('Add the policy');
   const upload = (folder: string) =>
@@ -42,13 +41,6 @@ test('an engineer builds a profile, compares config versions and plans with both
   await expect(profileHistory).toContainText(
     /Version 2\s*Update memory\s*Engineer, .*Used by no config/,
   );
-  await field('Agent name').fill('Returns clerk');
-  await page
-    .getByRole('region', { name: 'Agents' })
-    .getByLabel('Behaviour profile')
-    .selectOption({ label: 'Returns' });
-  await button('Add agent').click();
-  await expect(page.getByRole('row', { name: /Returns clerk/ })).toContainText('10 main tasks');
   // The editor waits for the profiles as they are now, however slowly they are read.
   await page.route('**/config-coverage?*', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -58,7 +50,7 @@ test('an engineer builds a profile, compares config versions and plans with both
   const select = (name: string) => page.getByRole('combobox', { name, exact: true });
   const step = page.getByRole('spinbutton', { name: 'Step budget' });
   await page.getByRole('textbox', { name: 'Config name' }).fill('Returns policy');
-  await expect(select('Behaviour profile').locator('option:checked')).toHaveText('Returns v2');
+  await expect(select('Agent profile').locator('option:checked')).toHaveText('Returns v2');
   await page.unroute('**/config-coverage?*');
   /** One of the cards of a choice, such as a harness or a memory mode. */
   const card = (group: string, name: string | RegExp) =>
@@ -76,6 +68,9 @@ test('an engineer builds a profile, compares config versions and plans with both
   await card('Harness version', /Latest/).click();
   await card('Harness', withoutMemory).click();
   await expect(fromSeed).toBeDisabled();
+  await expect(select('Agent profile').locator('option:checked')).toHaveText('Returns v2');
+  await expect(page.getByText(/This profile belongs to hermes/)).toBeVisible();
+  await expect(button('Save version')).toBeDisabled();
   await card('Harness', primary).click();
   await expect(fromSeed).toHaveAttribute('aria-pressed', 'true');
   await card('Memory', /^Shared/).click();
@@ -175,7 +170,7 @@ test('an engineer builds a profile, compares config versions and plans with both
             ...v.settings,
             stepBudget: 12,
             memoryMode: 'off',
-            profiles: { mode: 'each_agents_own', versions: [] },
+            profiles: { mode: 'none' },
           },
           reason: 'Concurrent edit',
         },
@@ -196,24 +191,16 @@ test('an engineer builds a profile, compares config versions and plans with both
   await expect(select('Config version').locator('option:checked')).toHaveText('Returns policy v2');
   await link('Settings').click();
   await expect(select('Memory, Baseline')).toHaveValue('on_from_seed');
-  await expect(select('Behaviour profile, Baseline').locator('option:checked')).toHaveText(
+  await expect(select('Agent profile, Baseline').locator('option:checked')).toHaveText(
     'Returns v2',
   );
 
   // The trail names the profiles that a version changed, before and after.
   await page.goto((root ?? '') + '/history');
   const changed = page.getByRole('row').filter({ hasText: 'Reason: Concurrent edit' });
-  await expect(changed).toContainText(
-    /Behaviour profile\s*Before: Returns v2\s*→\s*After: Each agent’s own/,
-  );
+  await expect(changed).toContainText(/Agent profile\s*Before: Returns v2\s*→\s*After: No profile/);
   await expect(changed).toContainText(/Step budget\s*Before: 15\s*→\s*After: 12/);
   await expect(changed).not.toContainText('profileVersionId');
-
-  // Another agent would be part of every config the other journeys save.
-  await link('Agent profiles').click();
-  const clerk = page.getByRole('row', { name: /Returns clerk/ });
-  await clerk.getByRole('button', { name: 'Archive' }).click();
-  await expect(clerk).toHaveCount(0);
 });
 
 test('coverage selects versions in baseline order', async ({ page }) => {
@@ -269,7 +256,7 @@ test('before starting a draft the engineer sees the retired model and forced cha
 test('the form of a config counts the profile versions that saving it locks', async ({ page }) => {
   await signIn(page, 'admin');
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
-  // A project of its own, as a new profile version is part of every config saved after it.
+  // Keep revisions of the starter profile separate from other journeys.
   const made = await page.request.post('/api/projects', { data: { name: 'Own profiles' } });
   const project: unknown = await made.json();
   if (!project || typeof project !== 'object' || !('id' in project))
@@ -284,19 +271,25 @@ test('the form of a config counts the profile versions that saving it locks', as
   try {
     await page.goto(root + '/configs/new');
     await field('Config name').fill('One thing');
+    await expect(field('Agent profile').locator('option:checked')).toHaveText('No profile');
+    await expect(
+      page.getByText('Use the harness without added instructions, skills or seed memory.'),
+    ).toBeVisible();
+    await field('Agent profile').selectOption({ label: 'Coding v1' });
     await memory(/^On Kept/).click();
     await field('Change note').fill('Start');
     await button('Save version').click();
     await link('New version').click();
     await expect(changes).toContainText('No changes');
     await page.goto(root + '/configs/new');
+    await field('Agent profile').selectOption({ label: 'Coding v1' });
     await memory(/^On Kept/).click();
     await expect(changes).toContainText('No changes');
     await memory(/^Off/).click();
     await expect(changes).toContainText('1 change: the cause is isolated');
     await expect(changes.getByRole('row')).toHaveCount(2);
 
-    // A new version of a profile is a second change, which the form says before the save.
+    // A revision only affects the config once explicitly selected.
     await link('Agent profiles').click();
     await page.getByRole('button', { name: /^Coding Version 1/ }).click();
     await field('Change note').fill('Second version');
@@ -307,17 +300,19 @@ test('the form of a config counts the profile versions that saving it locks', as
     await link('New version').click();
     await expect(changes).toContainText('No changes');
     await page.getByRole('spinbutton', { name: 'Step budget' }).fill('25');
-    const profiles = changes.getByRole('row', { name: /Behaviour profile/ });
+    await expect(changes).toContainText('1 change: the cause is isolated');
+    await expect(field('Agent profile').locator('option:checked')).toHaveText('Coding v1');
+    await field('Agent profile').selectOption({ label: 'Coding v2' });
+    const profiles = changes.getByRole('row', { name: /Agent profile/ });
     await expect(profiles).toContainText(/Coding v1.*Coding v2/);
     await expect(changes).toContainText('2 changes: the cause cannot be isolated');
-    await expect(changes).toContainText('own profile at its newest version');
     await field('Change note').fill('Fewer steps');
     await button('Save version').click();
     await link('Versions').click();
     const second = page.getByRole('row', { name: /Version 2.*Fewer steps/ });
-    await expect(second).toContainText(/Step budget.*Behaviour profile/);
+    await expect(second).toContainText(/Step budget.*Agent profile/);
 
-    // A change made while planning takes the newest versions too.
+    // A budget change leaves the chosen profile in place.
     await field('Experiment name').fill('Planned change');
     await button('Plan experiment').click();
     await page
@@ -325,8 +320,10 @@ test('the form of a config counts the profile versions that saving it locks', as
       .getByRole('link', { name: 'Settings' })
       .click();
     const compared = page.getByRole('row', { name: 'Changed from baseline' }).getByRole('cell');
-    await expect(compared.last()).toContainText('Step budget, behaviour profile');
+    await expect(compared.last()).toContainText('Step budget, agent profile');
     await field('Step budget, Baseline').fill('25');
+    await expect(compared.last()).toContainText('Agent profile');
+    await field('Agent profile, Baseline').selectOption({ label: 'Coding v2' });
     await expect(compared.last()).toContainText('Matches the baseline');
   } finally {
     await page.request.post('/api' + root + '/archive');
@@ -352,6 +349,7 @@ test('two people who edit one profile see each other’s version, and an earlier
   await page.getByRole('link', { name: 'Agent profiles', exact: true }).click();
   await button(page, 'New profile').click();
   await field(page, 'Profile name').fill('Night shift');
+  await field(page, 'Profile harness').selectOption('hermes');
   await field(page, 'Preloaded memory').fill('The desk opens at nine');
   await saveAs(page, 'Answer at night', 'Start');
   await expect(heading(page, 1)).toBeVisible();

@@ -52,6 +52,7 @@ export async function describeProfile(
   return {
     ...describe(item, version),
     ownerId: item.ownerId,
+    harnessName: item.harnessName,
     ...(item.archivedAt ? { archivedAt: item.archivedAt.toISOString() } : {}),
     instructions,
     seedMemoryVersionId,
@@ -78,7 +79,13 @@ export async function saveProfile(
   const item =
     'name' in input
       ? await database.behaviourProfile.create({
-          data: { projectId, name: input.name, createdById, ownerId: createdById },
+          data: {
+            projectId,
+            harnessName: input.harnessName,
+            name: input.name,
+            createdById,
+            ownerId: createdById,
+          },
           include: { versions: newest },
         })
       : await database.behaviourProfile.findUnique({
@@ -99,6 +106,7 @@ export async function saveProfile(
   return {
     ...describe(item, version),
     ownerId: item.ownerId,
+    harnessName: item.harnessName,
     ...(item.archivedAt ? { archivedAt: item.archivedAt.toISOString() } : {}),
     ...content,
     ...parts,

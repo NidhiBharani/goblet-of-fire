@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { configVersionSchema } from '../src/configs/config.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
@@ -42,7 +43,11 @@ beforeAll(async () => {
     prepare(url, '20261227400000_runs', 'milestone-2.sql');
     prepare(url, '20261228110200_deleted_spend', 'task-ownership.sql', 'milestone-8-live.sql');
     // Retry each conversion before deploying later migrations.
-    for (const migration of ['20261229010000_task_ownership', '20261229030000_deployments']) {
+    for (const migration of [
+      '20261229010000_task_ownership',
+      '20261229020000_harness_profiles',
+      '20261229030000_deployments',
+    ]) {
       prepare(url, migration);
       runPrisma(
         url,
@@ -245,6 +250,35 @@ test.each([
     });
   },
 );
+test('historical profile mappings stay readable until an Engineer chooses one for a new version', async () => {
+  const configVersionId = '00000000-0000-7000-8000-000000000093';
+  const original = project + '/config-versions/' + configVersionId;
+  const before = await admin.call('GET', original);
+  const { configId, harnessBuildId, modelEntryId, settings } = configVersionSchema.parse(
+    before.body,
+  );
+  const pinned = '00000000-0000-7000-8000-000000000091';
+  expect(settings.profiles).toMatchObject({
+    mode: 'each_agents_own',
+    versions: [
+      { profileVersionId: pinned },
+      { profileVersionId: '00000000-0000-7000-8000-000000000092' },
+    ],
+  });
+  const save = (profiles: unknown) =>
+    admin.call('POST', project + '/configs/' + configId + '/versions', {
+      configVersionId,
+      harnessBuildId,
+      modelEntryId,
+      settings: { ...settings, profiles },
+      reason: 'Use the original instructions',
+    });
+  expect((await save(settings.profiles)).status).toBe(400);
+  const named = { mode: 'named', profileVersionId: pinned };
+  expect(await save(named)).toMatchObject({ status: 201, body: { settings: { profiles: named } } });
+  expect(await admin.call('GET', original)).toEqual(before);
+});
+
 test('a config from before profiles has the same hash and starts without a locked profile', async () => {
   const path = '/api/projects/' + sampleProject.id;
   const configVersionId = '01a2b457-dc28-736c-b3ce-d30c7acc33bb';
@@ -255,7 +289,7 @@ test('a config from before profiles has the same hash and starts without a locke
       memoryMode: 'off',
       skills: 'own_and_profile',
       tools: null,
-      profiles: { mode: 'each_agents_own', versions: [] },
+      profiles: { mode: 'none' },
     },
   });
   expect(

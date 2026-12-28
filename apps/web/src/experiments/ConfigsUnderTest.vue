@@ -172,6 +172,7 @@ function valueOf({ target }: Event): string {
             :options="options[now.configVersionId] ?? {}"
             :settings="now.settings"
             :profiles="coverage?.profiles ?? []"
+            :build-id="now.harnessBuildId"
             :column="label"
             :limit="isChanged ? mostTokens : undefined"
             @change="change(now, { settings: $event })"
