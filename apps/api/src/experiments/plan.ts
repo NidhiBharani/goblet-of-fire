@@ -134,6 +134,9 @@ export const inspectionSchema = z.strictObject({
   suggestFailureCauses: z.boolean().default(false),
 });
 
+const pairSchema = z.strictObject({ referenceId: versionId, configVersionId: versionId });
+export type ComparisonPair = z.infer<typeof pairSchema>;
+
 export const planSchema = z.strictObject({
   taskSetVersionId: versionId.nullable().default(null),
   /** What the experiment varies. Empty in one planned by hand, and in a draft from before presets. */
@@ -154,6 +157,8 @@ export const planSchema = z.strictObject({
       label: typedText.pipe(z.string().min(1, 'Give every compared config a label').max(80)),
     }),
   ),
+  /** Additional pairs of effective runs. Every other run already faces the overall baseline. */
+  comparisons: z.array(pairSchema).optional(),
   hypothesis: typedText.pipe(z.string().max(5_000)),
   /** Only present on historical plans. */
   agentIds: z.array(versionId).optional(),
@@ -177,8 +182,59 @@ export const planSchema = z.strictObject({
 });
 export type Plan = z.infer<typeof planSchema>;
 
-export function plannedComparisons({ compared }: Plan): number {
-  return compared.reduce((count, one) => count + 1 + (one.verdictAgentIds?.length ?? 0), 0);
+/** Keep the first requested direction after selections have been resolved to distinct runs. */
+export function uniqueComparisons(
+  baselineId: string | null,
+  comparisons: ComparisonPair[],
+): ComparisonPair[] {
+  const seen = new Set<string>();
+  return comparisons.filter(({ referenceId, configVersionId }) => {
+    if (
+      referenceId === configVersionId ||
+      referenceId === baselineId ||
+      configVersionId === baselineId
+    )
+      return false;
+    const key = [referenceId, configVersionId].sort().join('/');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function comparisonProblem(plan: Plan): string | null {
+  if (!plan.comparisons?.length) return null;
+  const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+  return plan.comparisons.some(
+    ({ referenceId, configVersionId }) =>
+      !selected.has(referenceId) || !selected.has(configVersionId),
+  )
+    ? 'Choose both sides of each comparison from the selected configs.'
+    : null;
+}
+
+/** One ordered comparison family, independent of the number of trials or runs. */
+export function plannedPairs({
+  baselineId,
+  compared,
+  comparisons,
+}: Plan): (ComparisonPair & Pick<Plan['compared'][number], 'verdictAgentIds'>)[] {
+  if (!baselineId) return [];
+  return [
+    ...compared.map(({ configVersionId, verdictAgentIds }) => ({
+      referenceId: baselineId,
+      configVersionId,
+      verdictAgentIds,
+    })),
+    ...uniqueComparisons(baselineId, comparisons ?? []),
+  ];
+}
+
+export function plannedComparisons(plan: Plan): number {
+  return plannedPairs(plan).reduce(
+    (count, one) => count + 1 + (one.verdictAgentIds?.length ?? 0),
+    0,
+  );
 }
 
 /** A config version as one of the compared, under a label the person can change. */
