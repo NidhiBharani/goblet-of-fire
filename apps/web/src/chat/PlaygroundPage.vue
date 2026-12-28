@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -11,10 +10,6 @@ import ChatTabs from './ChatTabs.vue';
 
 const props = defineProps<{ projectId: string }>();
 const route = useRoute();
-const version = computed(() => {
-  const id = route.query['version'] ?? route.query['config'];
-  return typeof id === 'string' ? id : '';
-});
 const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/chat-options',
   chatOptions,
@@ -27,5 +22,5 @@ const { data, failure, retry } = useAnswer(
     <ErrorNote v-if="failure" what="Playground" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else />
   </template>
-  <ChatRoom v-else :key="route.fullPath" :project-id :version :options="data" />
+  <ChatRoom v-else :key="route.fullPath" :project-id :options="data" />
 </template>

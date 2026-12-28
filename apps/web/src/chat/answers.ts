@@ -1,5 +1,10 @@
-import { configSettingsSchema } from '@goblet/api/config';
-import { settingSchema } from '@goblet/api/capabilities';
+import {
+  configSettingsSchema,
+  modelSettingsSchema,
+  harnessSettingsSchema,
+  configOverridesSchema,
+} from '@goblet/api/config';
+import { optionsSchema } from '../configs/options';
 import { parseTraceEvent } from '@goblet/contracts';
 import { z } from 'zod';
 
@@ -7,54 +12,45 @@ const id = z.guid();
 const named = z.object({ id, name: z.string() });
 const reason = z.string().nullable();
 const pair = { harnessBuildId: id, modelEntryId: id };
-const version = z.object({
-  configVersionId: id,
-  name: z.string(),
-  slug: z.string(),
-  version: z.number(),
-  reason,
-  settings: configSettingsSchema,
-});
-const option = z.object({
-  allowed: z.boolean(),
-  reason,
-  values: z.string().array().nullable(),
-  min: z.number().nullable(),
-  max: z.number().nullable(),
-  default: settingSchema.shape.default.unwrap(),
-  onlyWhen: settingSchema.shape.only_when.unwrap().nullable(),
-  type: settingSchema.shape.type.unwrap().nullable(),
-  appliedBy: settingSchema.shape.applied_by.unwrap().nullable(),
-  maxCharacters: z.number().nullable(),
-});
+const version = z.object({ versionId: id, configId: id, number: z.int(), name: z.string() });
 export const chatOptions = z.object({
-  profiles: named
+  modelConfigs: version
+    .extend({ modelEntryVersionId: id, model: z.string(), settings: modelSettingsSchema })
+    .array(),
+  harnessConfigs: version
     .extend({
-      versions: z.object({ id, number: z.number(), refusals: z.record(id, z.string()) }).array(),
+      harnessBuildId: id,
+      harness: z.object({ name: z.string(), version: z.string() }),
+      settings: harnessSettingsSchema.partial({
+        instructions: true,
+        skillVersionIds: true,
+        seedMemoryVersionId: true,
+      }),
     })
     .array(),
-  configs: version.extend(pair).array(),
-  harnessBuilds: named.extend({ version: z.string(), reason }).array(),
-  models: named.extend({ reason }).array(),
-  pairs: z.object({ ...pair, reason, options: z.record(z.string(), option) }).array(),
   deployments: named
     .extend({
       configVersionId: id.nullable(),
+      modelConfigVersionId: id.nullable(),
+      harnessConfigVersionId: id.nullable(),
+      configName: z.string().nullable(),
       enabled: z.boolean(),
-      profileVersionId: id.nullable(),
-      unresolved: z.boolean(),
     })
     .array(),
 });
 export type Choices = z.infer<typeof chatOptions>;
 const config = z.object({
-  profileVersionId: id.nullable(),
+  modelConfigVersionId: id.optional(),
+  harnessConfigVersionId: id.optional(),
+  overrides: configOverridesSchema.optional(),
+  harnessSettings: harnessSettingsSchema.optional(),
   name: z.string(),
   version: z.number().nullable(),
   harness: z.string(),
   model: z.string(),
   settings: configSettingsSchema,
 });
+export const chatPreview = config.extend({ options: optionsSchema, warnings: z.string().array() });
 export const conversation = z.object({
   id,
   deploymentId: id.nullable(),
