@@ -75,7 +75,7 @@ export class ApiController {
     const key = token
       ? await this.db.apiKey.findUnique({ where: { hash: digest(token), revokedAt: null } })
       : null;
-    const agent = key
+    const agent = key?.agentId
       ? await this.db.agent.findFirst({
           where: {
             id: key.agentId,

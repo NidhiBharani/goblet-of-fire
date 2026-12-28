@@ -70,7 +70,9 @@ function mark(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(mark);
   if (value && typeof value === 'object') {
     const runs = 'runs' in value && Array.isArray(value.runs) ? { runs: value.runs.map(mark) } : {};
-    return { ...value, ...runs, demo: true, demoSource: demoLabel };
+    // The recorded task versions predate ownership and came from Project tasks.
+    const task = 'taskId' in value && 'versionId' in value ? { taskSetId: demoId } : {};
+    return { ...task, ...value, ...runs, demo: true, demoSource: demoLabel };
   }
   return value;
 }
