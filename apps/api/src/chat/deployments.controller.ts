@@ -1,4 +1,4 @@
-import { scoredTrial } from '../trials/effective-result.js';
+import { evaluatedSettings } from '../trials/effective-result.js';
 import { Body, Controller, Get, Inject, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -129,29 +129,6 @@ async function record(
     evaluated,
     warnings: evaluated ? [] : ['Not evaluated'],
   };
-}
-
-// Evidence belongs to the exact settings used in a scored experiment trial.
-// A saved source version is insufficient if the experiment overrode it.
-async function evaluatedSettings(tx: Tx, projectId: string, hashes: string[]) {
-  if (!hashes.length) return new Set<string>();
-  const rows = await tx.configVersion.findMany({
-    where: {
-      contentHash: { in: hashes },
-      config: { projectId },
-      modelConfigVersionId: { not: null },
-      trials: {
-        some: {
-          projectId,
-          runId: { not: null },
-          ...scoredTrial,
-        },
-      },
-    },
-    select: { contentHash: true },
-    distinct: ['contentHash'],
-  });
-  return new Set(rows.map((r) => r.contentHash));
 }
 
 async function savePair(tx: Tx, projectId: string, actor: string, input: ConfigPair) {

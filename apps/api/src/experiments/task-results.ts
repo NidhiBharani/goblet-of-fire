@@ -8,7 +8,7 @@ import {
   countsAs,
   effectiveResult,
   resultFields,
-  scoredTrial,
+  evaluatedSettings,
 } from '../trials/effective-result.js';
 import { labels } from '../reviews/labels.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
@@ -156,20 +156,15 @@ export async function saveEvaluatedConfigs(
   { configVersionId, modelName, harnessName, reason }: SaveEvaluated,
   contentHash: string,
 ) {
-  const snapshot = await tx.configVersion.findUnique({
-    where: {
-      id: configVersionId,
-      contentHash,
-      config: { projectId },
-      trials: {
-        some: {
-          projectId,
-          run: { experimentId },
-          ...scoredTrial,
-        },
-      },
-    },
+  const evaluated = await evaluatedSettings(tx, projectId, [contentHash], {
+    experimentId,
+    configVersionId,
   });
+  const snapshot = evaluated.has(contentHash)
+    ? await tx.configVersion.findUnique({
+        where: { id: configVersionId, contentHash, config: { projectId } },
+      })
+    : null;
   if (!snapshot?.modelEntryVersionId || !snapshot.harnessConfigVersionId)
     throw new ConflictException('This run has no scored evidence for these settings.');
   const saved: SavedConfigs = {};
