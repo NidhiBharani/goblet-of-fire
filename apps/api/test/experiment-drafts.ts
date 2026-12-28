@@ -21,7 +21,7 @@ const tasks = z.array(
   z.object({
     versionId: z.string(),
     name: z.string(),
-    agent: z.object({ id: z.string() }),
+    agent: z.object({ id: z.string() }).nullable(),
   }),
 );
 
@@ -52,7 +52,7 @@ async function planOf(
     baselineId: config(baseline),
     compared: compared.map((name) => ({ configVersionId: config(name), label: name })),
     hypothesis: 'The second passes more often.',
-    agentIds: [...new Set(used.map(({ agent }) => agent.id))],
+    agentIds: [...new Set(used.flatMap(({ agent }) => (agent ? [agent.id] : [])))],
     tasks: used.map(({ versionId, name }) => ({
       taskVersionId: versionId,
       main: main.includes(name),

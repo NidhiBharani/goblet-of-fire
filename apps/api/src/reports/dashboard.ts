@@ -191,7 +191,7 @@ export async function dashboard(
     passRate: r.passRate,
     agents: r.byAgent.map((a) => ({
       id: a.agentId,
-      name: r.taskVersions.find((t) => t.agent.id === a.agentId)?.agent.name ?? a.agentId,
+      name: r.taskVersions.find((t) => t.agent?.id === a.agentId)?.agent?.name ?? a.agentId,
       passRate: a.passRate,
     })),
   }));

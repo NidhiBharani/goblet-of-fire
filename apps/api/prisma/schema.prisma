@@ -282,8 +282,8 @@ model Task {
   owner       Account       @relation("ownerTask", fields: [ownerId], references: [id])
   projectId   String        @db.Uuid
   project     Project       @relation(fields: [projectId], references: [id])
-  agentId     String        @db.Uuid
-  agent       Agent         @relation(fields: [agentId, projectId], references: [id, projectId])
+  agentId     String?       @db.Uuid
+  agent       Agent?        @relation(fields: [agentId, projectId], references: [id, projectId])
   /// The tag for its kind of work, such as File analysis.
   focus       String
   /// The tag for what it measures.
