@@ -750,3 +750,54 @@ test('a valid matrix cell cannot carry foreign or missing pins into the saved pl
     expect(await read(address)).toEqual(before);
   }
 });
+
+test('a repeat flags a changed proxy target once while keeping both runs pinned', async () => {
+  const { modelEntryId, request } = await choices();
+  const path = '/api/model-entries/' + modelEntryId;
+  const original = modelSchema.parse(await read(path)).currentVersion;
+  const edit = async (baseVersionId: string, realModel: string) =>
+    z.object({ id: z.guid() }).parse(
+      await make(path + '/versions', {
+        baseVersionId,
+        reason: 'Update proxy target',
+        content: { ...original.content, realModel },
+      }),
+    ).id;
+  try {
+    const pin = await edit(original.id, 'first-target');
+    const model = z.object({ versionId: z.guid() }).parse(
+      await make(sample + '/model-configs', {
+        name: 'Pinned alias',
+        modelEntryVersionId: pin,
+        reason: 'Compare step settings',
+      }),
+    );
+    const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+      baseline: null,
+      compared: [],
+      main: ['Order total'],
+    });
+    await make(address + '/matrix', {
+      ...request,
+      modelConfigVersionIds: [model.versionId],
+      settings: { stepBudget: [5, 10] },
+    });
+    await make(address + '/start', {});
+    await edit(pin, 'next-target');
+    const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
+    expect(preview.blockers).toEqual([]);
+    expect(preview.checks.filter((c) => c.part === 'Model entry').map((c) => c.matched)).toEqual([
+      false,
+      false,
+    ]);
+    expect(preview).toMatchObject({
+      warnings: [expect.stringMatching(/first-target.*next-target/)],
+    });
+    expect(preview.plan.matrix?.cells.map((c) => c.resolved?.modelEntryVersionId)).toEqual([
+      pin,
+      pin,
+    ]);
+  } finally {
+    await make(path + '/restore', { versionId: original.id, reason: 'End comparison' });
+  }
+});

@@ -534,7 +534,7 @@ export class Experiments {
             },
             runEvents: {
               where: { type: 'paused' },
-              select: { at: true, by: { select: { name: true } } },
+              select: { at: true, reason: true, by: { select: { name: true } } },
               orderBy: [{ at: 'desc' }, { id: 'desc' }],
               take: 1,
             },
@@ -599,6 +599,7 @@ export class Experiments {
                 at: lastPause.at.toISOString(),
                 by: lastPause.by?.name ?? null,
                 reason: pauseReasons[pauseReason],
+                ...(lastPause.reason && { detail: lastPause.reason }),
               }
             : null;
         const cap = spendingCapSchema.nullable().parse(spendingCap);

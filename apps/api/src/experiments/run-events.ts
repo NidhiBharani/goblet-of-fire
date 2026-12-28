@@ -9,6 +9,7 @@ import type { PauseReason, RunEvent } from './run-event.schema.js';
 
 export const pauseReasons: Record<StoredPauseReason, PauseReason> = {
   by_hand: 'paused by hand',
+  config_unavailable: 'config unavailable',
   project_budget: 'project_budget',
   spending_cap: 'spending cap reached',
   proxy_link: 'proxy link not reachable',
