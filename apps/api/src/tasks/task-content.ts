@@ -66,7 +66,12 @@ export async function createTask(
           note,
           ...snapshot(
             versionContent.parse({
-              sessions: [rest.question, ...rest.laterSessions].map((prompt) => ({ prompt })),
+              steps: [rest.question, ...rest.laterSessions].map((prompt, i) => ({
+                prompt,
+                session: i + 1,
+                resetWorkspace: i > 0,
+                checks,
+              })),
               startingFiles,
               checks,
               limits: rest.limits,
