@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
-import { admin, make, read, sample } from './project-fixture.js';
+import { configVersionListSchema } from '../src/configs/config.schema.js';
+import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
+import { modelSchema } from '../src/models/models.schema.js';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
+import { admin, call, engineer, make, named, read, sample } from './project-fixture.js';
 
 async function draft() {
   const address = sample + '/experiments';
@@ -17,27 +22,22 @@ test('a preview explains every unavailable combination without changing the draf
     harnessConfigVersionIds: [randomUUID()],
     settings: { stepBudget: [1, 0] },
   };
-  const preview = await make(address + '/matrix/preview', request);
+  const preview = matrixAnswerSchema.parse(await make(address + '/matrix/preview', request));
   expect(preview).toMatchObject({
     matrix: {
       request,
       baseline: null,
-      cells: [
-        { reason: expect.any(String), configVersionId: null },
-        { reason: expect.stringMatching(/step budget/i), configVersionId: null },
-      ],
+      cells: [{ configVersionId: null }, { configVersionId: null }],
     },
     trials: 0,
     runs: 0,
     plannedComparisons: 0,
   });
+  expect(preview.matrix.cells[0]?.reason).toMatch(/model config version/i);
+  expect(preview.matrix.cells[1]?.reason).toMatch(/step budget/i);
   expect((await admin.call('POST', address + '/matrix', request)).status).toBe(400);
   expect(await read(address)).toEqual(before);
 });
-
-import { modelSchema } from '../src/models/models.schema.js';
-import { named } from './project-fixture.js';
-import { readExperiment } from './experiment-drafts.js';
 
 async function choices() {
   const [entry] = modelSchema.array().parse(await read('/api/model-entries'));
@@ -83,10 +83,6 @@ test('the review distinguishes runs where only the instructions changed', async 
     { finding: 'one difference', differences: ['instructions'] },
   ]);
 });
-
-import { makeDraft } from './experiment-drafts.js';
-import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
-import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
 
 test('a selected baseline and all step comparisons share three runs with two trials each', async () => {
   const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
@@ -144,8 +140,6 @@ test('a selected baseline and all step comparisons share three runs with two tri
     expect(run.map((t) => t.index).sort()).toEqual([1, 2]);
   }
 });
-
-import { configVersionListSchema } from '../src/configs/config.schema.js';
 
 test('100 variations stay private to the draft and never enter the config or resource libraries', async () => {
   const address = await draft();
@@ -230,8 +224,6 @@ test('a private version cannot be edited, forged, shared as a setup or supplied 
   expect(JSON.stringify(await read(other))).not.toContain(plan.baselineId);
   expect(await read(other + '/config-versions')).toEqual([]);
 });
-
-import { call, engineer } from './project-fixture.js';
 
 test('view and run permissions suffice only on the runner’s own draft and never grant library edits', async () => {
   const runner = z
@@ -395,4 +387,101 @@ test('copies and repeats preserve the selected cells and extra pairs but have th
       for (const trial of trials) expect(firstTrials).not.toContain(trial.id);
     }
   }
+});
+
+test('skill choices with skills off share one run, active sets each keep their own pins and comparisons', async () => {
+  const version = z.object({ versionId: z.guid() });
+  const reason = 'Try skill combinations';
+  const skill = async (name: string) =>
+    version.parse(
+      await make(sample + '/skills', {
+        reason,
+        files: [
+          {
+            path: 'SKILL.md',
+            content: '---\nname: ' + name + '\ndescription: Step\n---\nDo the step.',
+          },
+        ],
+      }),
+    ).versionId;
+  const [a, b] = [await skill('returns'), await skill('checkout')];
+  const seed = version.parse(
+    await make(sample + '/seed-memories', {
+      name: 'Initial rules',
+      reason,
+      text: 'Small returns only',
+    }),
+  );
+  const address = await draft();
+  const { request } = await choices();
+  const options = {
+    ...request,
+    settings: {
+      skills: ['off', 'profile_only'],
+      skillVersionIds: [[], [a], [b], [a, b]],
+      seedMemoryVersionId: [seed.versionId],
+      memoryMode: ['on_from_seed'],
+      tools: [null, ['web_search']],
+      instructions: ['Check the receipt.'],
+      maxOutputTokens: [500],
+      tokenBudget: [40000],
+    },
+  };
+  const path = address + '/matrix';
+  const preview = matrixAnswerSchema.parse(await make(path + '/preview', options));
+  expect(preview.runs).toBe(5);
+  expect(
+    preview.matrix.cells.filter((c) => c.reason?.toLowerCase().includes('tools')),
+  ).toHaveLength(8);
+  const [disabled, alias, , , none, first, second, both] = preview.matrix.cells.filter(
+    (c) => c.selected,
+  );
+  if (!disabled || !alias || !none || !first || !second || !both)
+    throw new Error('Missing skill choices');
+  const made = matrixAnswerSchema.parse(
+    await make(path, {
+      ...options,
+      baseline: none.key,
+      pairs: [
+        { reference: alias.key, candidate: both.key },
+        { reference: both.key, candidate: disabled.key },
+        { reference: disabled.key, candidate: alias.key },
+        { reference: first.key, candidate: second.key },
+      ],
+    }),
+  );
+  expect(made).toMatchObject({ runs: 5, plannedComparisons: 6 });
+  const cells = made.matrix.cells.filter((c) => c.selected);
+  expect(cells.filter((c) => c.equivalentTo === disabled.key)).toHaveLength(3);
+  expect(cells[1]?.selection.overrides.skillVersionIds).toEqual([a]);
+  expect(cells[1]?.resolved?.harnessSettings.skillVersionIds).toEqual([]);
+  expect(cells.slice(4).map((c) => c.resolved?.harnessSettings.skillVersionIds)).toEqual([
+    [],
+    [a],
+    [b],
+    [a, b],
+  ]);
+  const versions = configVersionListSchema.parse(await read(address + '/config-versions'));
+  expect(versions.find((v) => v.versionId === cells.at(-1)?.configVersionId)).toMatchObject({
+    settings: { maxOutputTokens: 500 },
+    harnessSettings: {
+      skillVersionIds: [a, b],
+      instructions: 'Check the receipt.',
+      seedMemoryVersionId: seed.versionId,
+      memoryMode: 'on_from_seed',
+      tokenBudget: 40000,
+    },
+  });
+});
+
+test('a comparison dimension cannot expand into an unbounded list of pairs', async () => {
+  const address = await draft();
+  const { request } = await choices();
+  const response = await admin.call('POST', address + '/matrix/preview', {
+    ...request,
+    settings: { stepBudget: Array.from({ length: 142 }, (_, i) => i + 1) },
+    compareBy: ['stepBudget'],
+  });
+  expect(response.status).toBe(400);
+  expect(JSON.stringify(response.body)).toMatch(/comparisons/i);
 });
