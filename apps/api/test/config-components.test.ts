@@ -414,3 +414,51 @@ test('harness choices include earlier skill and seed versions only in their own 
     expect((await engineer.call('GET', sample + '/' + list)).status).toBe(200);
   }
 });
+
+test('model and harness drafts remain private and preserve the edit until an explicit publish', async () => {
+  const { modelEntryVersionId, harnessBuildId } = await parts();
+  for (const [kind, path, pin, changed] of [
+    ['model_config', 'model-configs', { modelEntryVersionId }, { maxOutputTokens: 32 }],
+    ['harness_config', 'harness-configs', { harnessBuildId }, { instructions: 'Check receipts.' }],
+  ] as const) {
+    const item = saved
+      .extend({ settings: z.record(z.string(), z.json()) })
+      .parse(await make(sample + '/' + path, { ...pin, reason, name: 'Working copy' }));
+    const drafts = sample + '/drafts';
+    const draft = z
+      .object({ id: z.guid() })
+      .parse(await make(drafts, { kind, fromVersionId: item.versionId }));
+    const url = drafts + '/' + draft.id;
+    const body = { ...pin, settings: { ...item.settings, ...changed } };
+    expect(await admin.call('PUT', url, body)).toMatchObject({
+      status: 200,
+      body: { content: body },
+    });
+    expect((await engineer.call('GET', url)).status).toBe(404);
+    expect(await read(url + '/review')).toMatchObject({
+      newer: null,
+      effect: { kind: 'new_runs' },
+    });
+    expect(await read(sample + '/' + path + '/' + item.configId)).toMatchObject({
+      number: 1,
+      settings: item.settings,
+    });
+    const other = saved.parse(
+      await make(sample + '/' + path + '/' + item.configId + '/versions', {
+        ...pin,
+        settings: item.settings,
+        baseVersionId: item.versionId,
+        reason: 'Concurrent edit',
+      }),
+    );
+    expect(
+      (await admin.call('POST', url + '/save', { seenVersionId: item.versionId, reason })).status,
+    ).toBe(409);
+    expect(await make(url + '/save', { seenVersionId: other.versionId, reason })).toMatchObject({
+      number: 3,
+      startedFromId: item.versionId,
+      settings: changed,
+    });
+    expect((await admin.call('GET', url)).status).toBe(404);
+  }
+});

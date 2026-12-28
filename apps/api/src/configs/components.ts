@@ -18,11 +18,17 @@ import {
 
 type Tx = Prisma.TransactionClient;
 
+const author = { select: { name: true } } as const;
 const withModel = {
+  savedBy: author,
   config: true,
   modelEntryVersion: { include: { modelEntry: { include: { currentVersion: true } } } },
 } as const;
-const withBuild = { config: true, harnessBuild: { include: { status: true } } } as const;
+const withBuild = {
+  savedBy: author,
+  config: true,
+  harnessBuild: { include: { status: true } },
+} as const;
 type ModelRow = Prisma.ModelConfigVersionGetPayload<{ include: typeof withModel }>;
 type HarnessRow = Prisma.HarnessConfigVersionGetPayload<{ include: typeof withBuild }>;
 
@@ -38,6 +44,7 @@ function describe(row: ModelRow | HarnessRow) {
     number,
     note,
     savedById,
+    savedByName: row.savedBy.name,
     startedFromId,
     contentHash,
     createdAt: createdAt.toISOString(),
@@ -95,6 +102,7 @@ function versionFields(
   reason: string,
   previous?: { id: string; number: number },
   baseVersionId?: string,
+  basedOnVersionId?: string,
 ) {
   if (baseVersionId && previous?.id !== baseVersionId)
     throw new ConflictException('Reload the latest version before saving.');
@@ -102,7 +110,7 @@ function versionFields(
     number: (previous?.number ?? 0) + 1,
     note: reason,
     savedById: actorId,
-    startedFromId: previous?.id ?? null,
+    startedFromId: basedOnVersionId ?? previous?.id ?? null,
     contentHash: contentHash(content),
   };
 }
@@ -111,7 +119,7 @@ export async function createModelConfig(
   tx: Tx,
   projectId: string,
   actorId: string,
-  input: NewModelConfig | (ModelConfigChange & { configId: string }),
+  input: NewModelConfig | (ModelConfigChange & { configId: string; basedOnVersionId?: string }),
 ) {
   const { modelEntryVersionId, reason } = input;
   const settings = modelSettingsSchema.parse({
@@ -152,6 +160,7 @@ export async function createModelConfig(
           reason,
           previous,
           'baseVersionId' in input ? input.baseVersionId : undefined,
+          'basedOnVersionId' in input ? input.basedOnVersionId : undefined,
         ),
       },
       include: withModel,
@@ -163,7 +172,7 @@ export async function createHarnessConfig(
   tx: Tx,
   projectId: string,
   actorId: string,
-  input: NewHarnessConfig | (HarnessConfigChange & { configId: string }),
+  input: NewHarnessConfig | (HarnessConfigChange & { configId: string; basedOnVersionId?: string }),
 ) {
   const { harnessBuildId, reason } = input;
   const settings = harnessSettingsSchema.parse({
@@ -209,6 +218,7 @@ export async function createHarnessConfig(
           reason,
           previous,
           'baseVersionId' in input ? input.baseVersionId : undefined,
+          'basedOnVersionId' in input ? input.basedOnVersionId : undefined,
         ),
       },
       include: withBuild,
