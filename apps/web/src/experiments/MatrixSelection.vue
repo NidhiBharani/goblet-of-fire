@@ -5,7 +5,7 @@ import { counted } from '../ui/words';
 import FormField from '../ui/FormField.vue';
 import StateLine from '../ui/StateLine.vue';
 import CheckOption from '../ui/CheckOption.vue';
-import { sayUsd } from '@goblet/api/plan-settings';
+import { showCost } from '../trials/trace-figures';
 import { matrixRequest, dimensionNames, useMatrixLabels } from './matrix';
 import MatrixPivot from './MatrixPivot.vue';
 
@@ -22,7 +22,7 @@ const estimates = computed(
 );
 function cost(id: string) {
   const value = estimates.value.get(id);
-  return value == null ? 'Cost unknown' : sayUsd(value);
+  return value == null ? 'Cost unknown' : showCost(value);
 }
 function name(key: string) {
   const entry = byKey.value.get(key);

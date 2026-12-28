@@ -21,7 +21,7 @@ import CheckField from '../ui/CheckField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import { madeOfVersion } from '../ui/words';
-import { type Edit, channelName, selection } from './deployments';
+import { type Edit, channelName, deploymentTitles, selection } from './deployments';
 
 const props = defineProps<{
   projectId: string;
@@ -121,7 +121,7 @@ function save() {
 }
 </script>
 <template>
-  <ModalDialog :title="edit.kind" @close="emit('close')">
+  <ModalDialog :title="deploymentTitles[edit.kind]" @close="emit('close')">
     <form id="deployment" class="stack" @submit.prevent="save">
       <p v-if="row">
         <b>{{ row.name }}</b> · {{ channelName(row.channel)

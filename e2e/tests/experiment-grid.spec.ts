@@ -38,6 +38,11 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   await dialog.getByLabel('Columns', { exact: true }).selectOption({ label: 'Model config' });
   await dialog.getByLabel('Filter harness config').selectOption({ label: choices.fewer });
   await expect(dialog).toContainText('4 combinations shown');
+  await page.emulateMedia({ media: 'print' });
+  await expect(dialog.getByText('Harness config = ' + choices.fewer)).toBeVisible();
+  await expect(dialog.getByText(/4 combinations omitted/)).toBeVisible();
+  await expect(button('Clear filters')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
   await dialog.getByRole('checkbox', { name: 'Select all shown' }).uncheck();
   await expect(dialog).toContainText('3 selected');
   await dialog.getByRole('checkbox', { name: 'Select column ' + choices.model }).check();
