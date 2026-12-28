@@ -31,8 +31,29 @@ export class AdaptersController {
     const builds = await this.database.harnessBuild.findMany({
       include: {
         status: true,
-        configVersions: {
+        harnessConfigVersions: {
           where: { config: usageScope(caller, 'config.view') },
+          select: {
+            config: {
+              select: {
+                id: true,
+                name: true,
+                projectId: true,
+                project: { select: { name: true } },
+              },
+            },
+            number: true,
+            snapshots: {
+              where: { runs: { some: runScope } },
+              select: {
+                runs: { where: runScope, select: { id: true, number: true, experimentId: true } },
+              },
+            },
+          },
+          orderBy: [{ configId: 'asc' }, { number: 'desc' }],
+        },
+        configVersions: {
+          where: { modelConfigVersionId: null, config: usageScope(caller, 'config.view') },
           select: {
             config: {
               select: {
@@ -64,7 +85,14 @@ export class AdaptersController {
             version: build.version,
             installed: build.status?.installed ?? false,
             kit: kitResult(build.status),
-            usedBy: build.configVersions.map(({ config, number, runs }) => ({
+            usedBy: [
+              ...build.configVersions,
+              ...build.harnessConfigVersions.map(({ config, number, snapshots }) => ({
+                config,
+                number,
+                runs: snapshots.flatMap((s) => s.runs),
+              })),
+            ].map(({ config, number, runs }) => ({
               configId: config.id,
               projectId: config.projectId,
               projectName: config.project.name,
@@ -113,15 +141,20 @@ export class AdaptersController {
         where: { harnessBuildId: id },
       });
       if (!status) throw new NotFoundException();
-      const configs = await transaction.config.findMany({
+      const saved = await transaction.harnessConfig.findMany({
         where: { versions: { some: { harnessBuildId: id } } },
         select: { name: true },
         orderBy: { name: 'asc' },
       });
-      if (configs.length) {
+      const configs = await transaction.config.findMany({
+        where: { versions: { some: { harnessBuildId: id, modelConfigVersionId: null } } },
+        select: { name: true },
+        orderBy: { name: 'asc' },
+      });
+      if (configs.length || saved.length) {
         throw new ConflictException({
           message: 'The build is still used by config versions.',
-          configs: configs.map(({ name }) => name),
+          configs: [...saved, ...configs].map(({ name }) => name),
         });
       }
       return transaction.harnessBuildStatus.update({

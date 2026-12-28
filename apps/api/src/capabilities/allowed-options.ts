@@ -4,8 +4,8 @@ interface Entry {
   settings: Record<string, Setting>;
 }
 interface Match {
-  adapter: Entry;
-  model: Entry;
+  adapter?: Entry;
+  model?: Entry;
   pair?: Entry | null;
 }
 export interface Option {
@@ -32,21 +32,24 @@ const unasked: Record<string, string> = { memoryMode: 'off', skills: 'own_and_pr
 /** Only the model knows its context and tool API. Only the adapter knows its harness settings. */
 export function allowedOptions({ adapter, model, pair }: Match): Options {
   const names = new Set([
-    ...Object.keys(adapter.settings),
-    ...Object.keys(model.settings),
+    ...Object.keys(adapter?.settings ?? {}),
+    ...Object.keys(model?.settings ?? {}),
     'token_budget',
   ]);
   const options: Options = {};
   for (const name of names) {
     const override = pair?.settings[name];
-    const a = adapter.settings[name];
-    const m = model.settings[name];
+    const a = adapter?.settings[name];
+    const m = model?.settings[name];
     const shared = ['temperature', 'thinking_effort', 'max_output_tokens'].includes(name);
     const entries = override ? [override] : [a, m].filter((s): s is Setting => !!s);
     const unsupported = entries.find((s) => s.support === 'unknown' || s.support === 'no');
     const setting = override ?? m ?? a;
     let reason = unsupported?.reason ?? (unsupported ? 'Not supported.' : null);
-    if (unsupported?.support === 'unknown' || (!override && shared && (!a || !m)))
+    if (
+      unsupported?.support === 'unknown' ||
+      (!override && shared && ((adapter && !a) || (model && !m)))
+    )
       reason =
         'Support is unknown. Ask an admin to complete the ' +
         (override ? 'pair' : unsupported === a ? 'adapter' : 'model') +

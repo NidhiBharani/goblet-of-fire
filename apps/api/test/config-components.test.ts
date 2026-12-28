@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { modelSchema } from '../src/models/models.schema.js';
-import { admin, anyId, make, named, read, sample } from './project-fixture.js';
+import { admin, anyId, engineer, make, named, projects, read, sample } from './project-fixture.js';
 
 const reason = 'Compare small outputs';
+const matching = (pattern: RegExp): unknown => expect.stringMatching(pattern);
 const saved = z.object({ versionId: z.guid(), configId: z.guid() });
 
 async function parts() {
@@ -103,19 +104,17 @@ test('effective identity ignores disabled skill selections while keeping distinc
   const harness = saved.parse(
     await make(sample + '/harness-configs', { name: 'Defaults', reason, harnessBuildId }),
   );
-  const skill = z
-    .object({ versionId: z.guid() })
-    .parse(
-      await make(sample + '/skills', {
-        reason,
-        files: [
-          {
-            path: 'SKILL.md',
-            content: '---\nname: shop\ndescription: Store policy\n---\nAsk for a receipt.',
-          },
-        ],
-      }),
-    );
+  const skill = z.object({ versionId: z.guid() }).parse(
+    await make(sample + '/skills', {
+      reason,
+      files: [
+        {
+          path: 'SKILL.md',
+          content: '---\nname: shop\ndescription: Store policy\n---\nAsk for a receipt.',
+        },
+      ],
+    }),
+  );
   const resolve = async (overrides: object) =>
     z
       .object({
@@ -135,4 +134,249 @@ test('effective identity ignores disabled skill selections while keeping distinc
   const active = await resolve({ skills: 'profile_only', skillVersionIds: [skill.versionId] });
   expect(active.harnessSettings.skillVersionIds).toEqual([skill.versionId]);
   expect(active.contentHash).not.toEqual(noSkills.contentHash);
+});
+
+test('an edited catalog keeps the selected model limits, flags proxy drift and honours disablement', async () => {
+  const { entry, harnessBuildId } = await parts();
+  const catalog = '/api/model-entries/' + entry.id;
+  const edit = async (baseVersionId: string, realModel: string, maxOutputTokens: number) =>
+    z.object({ id: z.guid() }).parse(
+      await make(catalog + '/versions', {
+        baseVersionId,
+        reason,
+        content: { ...entry.currentVersion.content, realModel, maxOutputTokens },
+      }),
+    );
+  const pin = await edit(entry.currentVersion.id, 'original', 800);
+  const model = saved.parse(
+    await make(sample + '/model-configs', {
+      name: 'Pinned',
+      modelEntryVersionId: pin.id,
+      reason,
+      settings: { maxOutputTokens: 750 },
+    }),
+  );
+  const harness = saved.parse(
+    await make(sample + '/harness-configs', { name: 'Plain', harnessBuildId, reason }),
+  );
+  const pair = { modelConfigVersionId: model.versionId, harnessConfigVersionId: harness.versionId };
+  await edit(pin.id, 'replacement', 1600);
+  const warning: unknown = expect.stringMatching(/original.*replacement/);
+  expect(await read(sample + '/model-config-versions/' + model.versionId)).toMatchObject({
+    modelEntryVersionId: pin.id,
+    realModel: 'original',
+    warning,
+  });
+  expect(await make(sample + '/resolve-config', pair)).toMatchObject({
+    versions: { modelEntryVersionId: pin.id },
+    warnings: [warning],
+    settings: { maxOutputTokens: 750 },
+  });
+  expect(
+    await admin.call('POST', sample + '/resolve-config', {
+      ...pair,
+      overrides: { maxOutputTokens: 900 },
+    }),
+  ).toMatchObject({ status: 400, body: { message: matching(/800/) } });
+  await make(catalog + '/disable', {});
+  try {
+    expect(await admin.call('POST', sample + '/resolve-config', pair)).toMatchObject({
+      status: 400,
+      body: { message: matching(/disabled.*approved/i) },
+    });
+  } finally {
+    await make(catalog + '/approve', {});
+    await make(catalog + '/restore', { versionId: entry.currentVersion.id, reason });
+  }
+});
+
+test('project permissions and resource scope hold on create, read, edit and overrides', async () => {
+  const other = projects + '/' + named.parse(await make(projects, { name: 'Separate' })).id;
+  const { modelEntryVersionId, harnessBuildId } = await parts();
+  const modelInput = { name: 'Fast', modelEntryVersionId, reason };
+  const harnessInput = { name: 'Careful', harnessBuildId, reason };
+  const model = saved.parse(await make(sample + '/model-configs', modelInput));
+  const harness = saved.parse(await make(sample + '/harness-configs', harnessInput));
+  const pair = { modelConfigVersionId: model.versionId, harnessConfigVersionId: harness.versionId };
+  expect((await admin.call('POST', other + '/resolve-config', pair)).status).toBe(400);
+  for (const [kind, input, pin] of [
+    ['model', modelInput, model],
+    ['harness', harnessInput, harness],
+  ] as const) {
+    const root = other + '/' + kind + '-configs';
+    expect((await engineer.call('GET', root)).status).toBe(403);
+    expect((await engineer.call('POST', root, input)).status).toBe(403);
+    expect((await admin.call('GET', root + '/' + pin.configId)).status).toBe(404);
+    expect(
+      (await admin.call('GET', other + '/' + kind + '-config-versions/' + pin.versionId)).status,
+    ).toBe(404);
+  }
+  const resource = z.object({ versionId: z.guid() });
+  const skill = resource.parse(
+    await make(other + '/skills', {
+      reason,
+      files: [
+        {
+          path: 'SKILL.md',
+          content: '---\nname: other\ndescription: Foreign skill\n---\nRead a receipt.',
+        },
+      ],
+    }),
+  );
+  const seed = resource.parse(
+    await make(other + '/seed-memories', { name: 'Hours', reason, text: 'Open today' }),
+  );
+  for (const settings of [
+    { skillVersionIds: [skill.versionId] },
+    { seedMemoryVersionId: seed.versionId, memoryMode: 'on_from_seed' },
+  ]) {
+    expect(
+      (await admin.call('POST', sample + '/harness-configs', { ...harnessInput, settings })).status,
+    ).toBe(400);
+    expect(
+      (await admin.call('POST', sample + '/resolve-config', { ...pair, overrides: settings }))
+        .status,
+    ).toBe(400);
+  }
+});
+
+test('components and overrides explain unsupported settings before execution', async () => {
+  const { modelEntryVersionId, harnessBuildId } = await parts();
+  const input = { name: 'Validated', reason };
+  const model = saved.parse(
+    await make(sample + '/model-configs', { ...input, modelEntryVersionId }),
+  );
+  const harness = saved.parse(
+    await make(sample + '/harness-configs', { ...input, harnessBuildId }),
+  );
+  const pair = { modelConfigVersionId: model.versionId, harnessConfigVersionId: harness.versionId };
+  const large = z
+    .object({ versionId: z.guid() })
+    .parse(await make(sample + '/seed-memories', { ...input, text: 'x'.repeat(2201) }));
+  for (const [kind, settings, pattern] of [
+    ['harness', { memoryMode: 'on_from_seed' }, /seed memory/i],
+    [
+      'harness',
+      { memoryMode: 'on_from_seed', seedMemoryVersionId: large.versionId },
+      /2200|2,200/i,
+    ],
+    ['harness', { tools: ['web_search'] }, /tools/i],
+    ['harness', { tokenBudget: 500001 }, /500,000/],
+    ['model', { maxOutputTokens: 500000 }, /max output tokens/i],
+    ['model', { thinkingEffort: 'nonexistent' }, /thinking effort/i],
+  ] as const) {
+    const pin = kind === 'harness' ? { harnessBuildId } : { modelEntryVersionId };
+    const invalid = { status: 400, body: { message: matching(pattern) } };
+    expect(
+      await admin.call('POST', sample + '/' + kind + '-configs', { ...input, ...pin, settings }),
+    ).toMatchObject(invalid);
+    expect(
+      await admin.call('POST', sample + '/resolve-config', { ...pair, overrides: settings }),
+    ).toMatchObject(invalid);
+  }
+  expect(
+    (
+      await admin.call('POST', sample + '/model-configs', {
+        ...input,
+        modelEntryVersionId: harnessBuildId,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await admin.call('POST', sample + '/harness-configs', {
+        ...input,
+        harnessBuildId: modelEntryVersionId,
+      })
+    ).status,
+  ).toBe(400);
+});
+
+test('a viewer can resolve pinned resources and private choices without publishing or editing', async () => {
+  const { modelEntryVersionId, harnessBuildId } = await parts();
+  const { account } = z
+    .object({ account: named })
+    .parse((await engineer.call('GET', '/api/session')).body);
+  const project = named.parse(await make(projects, { name: 'Private choices' }));
+  const root = projects + '/' + project.id;
+  const role = named.parse(
+    await make('/api/roles', {
+      name: 'Experiment runner',
+      grants: { 'project.view': 'yes', 'config.view': 'yes', 'experiment.run': 'yes' },
+    }),
+  );
+  expect(
+    (await admin.call('PUT', root + '/people/' + account.id, { roles: [role.id] })).status,
+  ).toBeLessThan(300);
+  const seed = named
+    .extend({ versionId: z.guid() })
+    .parse(await make(root + '/seed-memories', { name: 'Hours', reason, text: 'Open today' }));
+  const model = saved.parse(
+    await make(root + '/model-configs', { name: 'Fast', modelEntryVersionId, reason }),
+  );
+  const input = {
+    name: 'Original',
+    reason,
+    harnessBuildId,
+    settings: { memoryMode: 'on_from_seed', seedMemoryVersionId: seed.versionId },
+  };
+  const harness = await make(root + '/harness-configs', input);
+  const { versionId, configId, settings } = saved
+    .extend({ settings: z.record(z.string(), z.json()) })
+    .parse(harness);
+  await make(root + '/seed-memories/' + seed.id + '/versions', { reason, text: 'Closed' });
+  const pair = {
+    modelConfigVersionId: model.versionId,
+    harnessConfigVersionId: versionId,
+    overrides: { instructions: 'Privately adjusted' },
+  };
+  expect(await engineer.call('POST', root + '/resolve-config', pair)).toMatchObject({
+    status: 201,
+    body: {
+      harnessSettings: { seedMemoryVersionId: seed.versionId, instructions: 'Privately adjusted' },
+    },
+  });
+  expect((await engineer.call('POST', root + '/harness-configs', input)).status).toBe(403);
+  expect(
+    (
+      await engineer.call('POST', root + '/harness-configs/' + configId + '/versions', {
+        harnessBuildId,
+        baseVersionId: versionId,
+        settings,
+        reason,
+      })
+    ).status,
+  ).toBe(403);
+  expect(await read(root + '/harness-config-versions')).toContainEqual(harness);
+  expect(JSON.stringify(await read(root + '/harness-config-versions'))).not.toContain(
+    'Privately adjusted',
+  );
+});
+
+test('catalog and adapter usage name saved components independently', async () => {
+  const { entry, modelEntryVersionId, harnessBuildId } = await parts();
+  const model = saved.parse(
+    await make(sample + '/model-configs', { name: 'Entry usage', modelEntryVersionId, reason }),
+  );
+  const harness = saved.parse(
+    await make(sample + '/harness-configs', { name: 'Build usage', harnessBuildId, reason }),
+  );
+  const catalog = z
+    .object({ configs: named.array() })
+    .parse(await read('/api/model-entries/' + entry.id));
+  expect(catalog.configs).toContainEqual({ id: model.configId, name: 'Entry usage' });
+  const adapters = z
+    .object({
+      builds: z
+        .object({
+          id: z.guid(),
+          usedBy: z.object({ name: z.string(), configId: z.guid() }).array(),
+        })
+        .array(),
+    })
+    .array()
+    .parse(await read('/api/adapters'));
+  expect(
+    adapters.flatMap((a) => a.builds).find((b) => b.id === harnessBuildId)?.usedBy,
+  ).toContainEqual({ configId: harness.configId, name: 'Build usage' });
 });
