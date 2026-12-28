@@ -39,9 +39,7 @@ export class InsightController {
       where: {
         task: {
           projectId,
-          ...(id
-            ? {}
-            : { archivedAt: null, OR: [{ agentId: null }, { agent: { archivedAt: null } }] }),
+          ...(id ? {} : { archivedAt: null, taskSet: { archivedAt: null } }),
         },
       },
       select: { id: true, task: { select: { id: true, name: true } } },

@@ -1,4 +1,3 @@
-import { describeAgent } from '../agents/agents.controller.js';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { readConfigVersions, versionParts } from '../configs/config-versions.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
@@ -114,33 +113,6 @@ export class ProjectCopy {
     const version = item?.versions[0];
     if (!item || !version) throw new NotFoundException();
     return this.copyProfile(version.id);
-  }
-
-  async agent(id: string) {
-    const source = await this.database.agent.findUnique({ where: inProject(this.source, id) });
-    if (!source) throw new NotFoundException();
-    const profile = source.profileId && (await this.profile(source.profileId));
-    const projectId = this.destination;
-    await this.database
-      .$executeRaw`SELECT 1 FROM "Project" WHERE id=${projectId}::uuid FOR NO KEY UPDATE`;
-    const agents = await this.database.agent.findMany({
-      where: { projectId },
-      select: { name: true },
-    });
-    const names = new Set(agents.map((agent) => agent.name));
-    let name = source.name;
-    for (let n = 1; names.has(name); n++) name = source.name + ' (copy ' + String(n) + ')';
-    const agent = await this.database.agent.create({
-      data: {
-        name,
-        projectId,
-        ownerId: this.savedById,
-        createdById: this.savedById,
-        profileId: profile ? profile.id : null,
-      },
-      include: { _count: { select: { tasks: true } } },
-    });
-    return describeAgent(agent);
   }
 
   async config(id: string) {

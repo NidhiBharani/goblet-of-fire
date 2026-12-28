@@ -77,7 +77,7 @@ export class ProjectsController {
           data: { name, createdById: caller.id },
           select: summary,
         });
-        await addStarters(tx, project.id, caller.id);
+        await addStarters(tx, project.id);
         return project;
       })
       .then(describe)

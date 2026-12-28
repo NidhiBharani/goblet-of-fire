@@ -106,16 +106,12 @@ test('the first start seeds one project with one config, on the harness its mani
   });
 });
 
-test('the four starter agents include the one with the sample task', async () => {
-  const agents = await readAgents();
-  expect(agents).toHaveLength(4);
-  expect(agents).toContainEqual(
-    expect.objectContaining({ id: anyId, name: 'File analyst', profileId: anyId, taskCount: 1 }),
-  );
+test('the sample project starts without agents or deployments', async () => {
+  expect(await readAgents()).toEqual([]);
+  expect(await read('deployments')).toEqual([]);
 });
 
-test('the first start seeds one task, with its agent and tags, its checks shown whole and no internet', async () => {
-  const agent = (await readAgents()).find((one) => one['name'] === 'File analyst');
+test('the first start seeds one task in Project tasks, with all checks and no internet', async () => {
   const tasks = await list('tasks');
   expect(tasks).toMatchObject([
     {
@@ -123,7 +119,8 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
       taskId: anyId,
       name: 'Order total',
       number: 1,
-      agent: { id: agent?.id, name: 'File analyst' },
+      agent: null,
+      taskSetName: 'Project tasks',
       tags: { focus: 'File analysis', measures: 'control' },
       checkTypes: ['final_answer_matches'],
       networkPolicy: 'no_internet',
@@ -135,7 +132,8 @@ test('the first start seeds one task, with its agent and tags, its checks shown 
     versionId: tasks[0]?.versionId,
     name: 'Order total',
     number: 1,
-    agent: { id: agent?.id, name: 'File analyst' },
+    agent: null,
+    taskSetName: 'Project tasks',
     tags: { focus: 'File analysis', measures: 'control' },
     note: 'Made by setup',
     contentHash: hash,

@@ -38,7 +38,7 @@ const slowCheck = {
 };
 
 /**
- * Tasks for tests of how a trial can end, under an agent of their own. Each is an ordinary task whose question holds the marker
+ * Tasks for tests of how a trial can end. Each is an ordinary task whose question holds the marker
  * that picks a canned-model script (apps/canned-model/README.md). Cases that need a harness's own
  * tools are in that harness's folder. Setup calls this only when TEST_TASKS is 1.
  */
@@ -91,7 +91,7 @@ export async function prepareTestTasks(
   const tags: TaskTags = { focus: 'Platform tests', measures: 'control' };
   await createMissingTasks(
     database,
-    { projectId, adminId, agent: 'Platform tester' },
+    { projectId, adminId },
     tasks.map((task) => ({ ...task, tags })),
   );
 }
@@ -102,24 +102,21 @@ export interface TestTask {
   content: NewTaskContent;
 }
 
-/** Makes the agent and those of its tasks that the project does not have, by name. */
+/** Add only missing tasks to Project tasks. A copy in another set is independent. */
 export async function createMissingTasks(
   database: Prisma.TransactionClient,
-  { projectId, adminId, agent: name }: { projectId: string; adminId: string; agent: string },
+  { projectId, adminId }: { projectId: string; adminId: string },
   tasks: TestTask[],
 ): Promise<void> {
-  const stored = await database.task.findMany({ where: { projectId }, select: { name: true } });
-  const names = new Set(stored.map(({ name }) => name));
-  const { id: agentId } = await database.agent.upsert({
-    where: { projectId_name: { projectId, name } },
-    create: { projectId, name, createdById: adminId, ownerId: adminId },
-    update: {},
+  const stored = await database.task.findMany({
+    where: { taskSetId: projectId },
+    select: { name: true },
   });
+  const names = new Set(stored.map(({ name }) => name));
   for (const task of tasks.filter(({ name }) => !names.has(name))) {
     await createTask(database, {
       ...task,
       projectId,
-      agentId,
       createdById: adminId,
       note: 'Made by setup for tests',
     });

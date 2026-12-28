@@ -624,7 +624,7 @@ test('every version of every task can be read at once, to choose from', async ()
   const own = versions.filter(({ name }) => name === recall);
   expect(own).toMatchObject([
     { versionId: newer, number: 2, networkPolicy: 'no_internet', allowedDomains: [] },
-    { number: 1, agent: { name: 'Shop assistant' }, tags: { measures: 'memory' } },
+    { number: 1, agent: null, tags: { measures: 'memory' } },
   ]);
   expect(new Set(own.map(({ taskId }) => taskId)).size).toBe(1);
   const tasks = await engineer.call('GET', `/api/projects/${project}/tasks`);

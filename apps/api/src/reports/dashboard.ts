@@ -201,7 +201,7 @@ export async function dashboard(
   const grants = { ...platformGrants(caller), ...projectGrants(caller, projectId) };
   const usage = await deploymentUsage(
     db,
-    !demo && grants['agent.view'] === 'yes' ? projectId : null,
+    !demo && grants['deployment.view'] === 'yes' ? projectId : null,
   );
   return dashboardSchema.parse({
     ...(demo

@@ -65,8 +65,7 @@ function remove() {
       throw error;
     }
     confirming.value = false;
-    if (!props.list)
-      await router.push(`${root.value}/${props.kind === 'agent' ? 'profile' : props.kind}s`);
+    if (!props.list) await router.push(`${root.value}/${props.kind}s`);
     emit('removed');
     await readProjectAgain();
   });

@@ -40,6 +40,8 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(page.getByLabel('Set up, tune and start experiments')).toBeChecked();
   await expect(page.getByLabel('Applies to: Rescore saved replies')).toHaveValue('own');
   await expect(page.getByLabel('Create custom roles')).toHaveCount(0);
+  await expect(page.getByLabel('Create and change agents')).toHaveCount(0);
+  await expect(page.getByLabel('See deployments and their history', { exact: true })).toBeChecked();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await button(page, 'Create role').click();
   await page.getByLabel('Role name').fill(role);
@@ -83,15 +85,6 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await item.getByRole('button', { name: 'Delete' }).click();
   await button(page, 'Confirm deletion').click();
   await expect(item).toHaveCount(0);
-  await link(page, 'Agent profiles').click();
-  const agent = row('File analyst');
-  await agent.getByRole('button', { name: 'Delete' }).click();
-  await button(page, 'Confirm deletion').click();
-  const dependency = page
-    .getByRole('dialog')
-    .getByRole('link', { name: 'Order total', exact: true });
-  await expect(dependency).toHaveAttribute('href', /\/tasks\/[^/]+\/versions$/);
-  await button(page, 'Close').click();
   await link(page, 'People').click();
   await link(page, 'View all').click();
   for (const action of ['Item archived', 'Item restored', 'Item deleted']) {
@@ -105,6 +98,36 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await page.getByLabel('From (UTC)').fill(new Date().toISOString().slice(0, 10));
   await expect(row('Role given').filter({ hasText: role })).toBeVisible();
   await expect(row('Role saved')).toHaveCount(0);
+});
+
+test('a saved config protects its pinned profile from deletion', async ({ page }) => {
+  await signIn(page, 'admin');
+  const made = await page.request.post('/api/projects', { data: { name: 'Profile dependencies' } });
+  const project: unknown = await made.json();
+  if (!project || typeof project !== 'object' || !('id' in project))
+    throw new Error('Missing project');
+  const root = '/projects/' + String(project.id);
+  try {
+    await page.goto(root + '/configs/new');
+    await page.getByLabel('Config name', { exact: true }).fill('Order analysis');
+    await page
+      .getByLabel('Agent profile', { exact: true })
+      .selectOption({ label: 'File analysis v1' });
+    await page.getByLabel('Change note').fill('Use the starter profile');
+    await button(page, 'Save version').click();
+    await expect(link(page, 'New version')).toBeVisible();
+    await link(page, 'Agent profiles').click();
+    await page.getByRole('button', { name: /^File analysis Version 1/ }).click();
+    await button(page, 'Delete').click();
+    await button(page, 'Confirm deletion').click();
+    const dependency = page
+      .getByRole('dialog')
+      .getByRole('link', { name: 'Order analysis', exact: true });
+    await expect(dependency).toHaveAttribute('href', /\/configs\/[^/]+$/);
+    await button(page, 'Close').click();
+  } finally {
+    await page.request.post('/api' + root + '/archive');
+  }
 });
 
 test('Setup leads from a recorded verdict to a failed trial without a proxy key', async ({
