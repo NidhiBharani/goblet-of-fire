@@ -7,9 +7,8 @@ import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
 
 const taskSchema = z.object({
   name: z.string(),
-  question: z.string(),
+  steps: z.tuple([z.object({ prompt: z.string(), checks: z.array(z.unknown()).nonempty() })]),
   startingFiles: z.array(z.object({ path: z.string(), content: z.string() })),
-  checks: z.array(z.unknown()).nonempty(),
   networkPolicy: z.string(),
   allowedDomains: z.array(z.string()),
 });
@@ -65,9 +64,9 @@ async function readTasks() {
   return new Map(versions.map((version) => [version.name, version]));
 }
 
-/** The script a question picks: the marker's format is in apps/canned-model/README.md. */
+/** The script a prompt picks: the marker's format is in apps/canned-model/README.md. */
 function scriptOf(name: string): string | undefined {
-  return /\[canned-model: ([^\]]+)\]/.exec(tasks.get(name)?.question ?? '')?.[1];
+  return /\[canned-model: ([^\]]+)\]/.exec(tasks.get(name)?.steps[0].prompt ?? '')?.[1];
 }
 
 /** Every script the canned model loads in Compose, by name, as text. */
@@ -80,7 +79,7 @@ const scripts = new Map(
   ]),
 );
 
-test('each case a later test needs is an ordinary task whose question picks its script', () => {
+test('each case a later test needs is an ordinary task whose prompt picks its script', () => {
   // The script's own words show that the task meets the case it is named for.
   const cases: Record<string, string> = {
     'Visible reasoning': '"reasoning": "12 and 9 make 21',
