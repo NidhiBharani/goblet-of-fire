@@ -92,7 +92,8 @@ const observed = computed(() => {
     expectedPassRate: main.config_pass_rate,
     trials: plan.trialsPerTask.main,
     mainTasks: plan.tasks.filter((task) => task.main).length,
-    comparedConfigs: shown.value.method.comparisons,
+    comparedConfigs: plan.compared.length,
+    plannedComparisons: shown.value.method.comparisons,
   };
 });
 const leftOut = computed(() => {
@@ -341,6 +342,7 @@ const scored = computed(() => {
           :address="address()"
           :project-id
           :observed
+          :comparison="{ referenceId: outcome.reference, configVersionId: outcome.config }"
         />
       </ListDetail>
       <AnalysisConditions

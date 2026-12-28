@@ -181,3 +181,22 @@ def test_a_pattern_is_graded_the_same_while_a_calibration_goes_on() -> None:
         calibration.result()
 
     assert outcomes == {"failed"}
+
+
+def test_a_changed_config_can_be_the_reference_of_another_true_effect() -> None:
+    # A and C always fail, B always passes. The second comparison is genuinely worse,
+    # so there is no unchanged pair on which to count a false verdict.
+    request = {
+        **POWER_TABLE,
+        "runs": 2,
+        "effects": [effect(0, 1)],
+        "comparisons": 2,
+        "pairs": [{"reference": "A", "config": "B"}, {"reference": "B", "config": "C"}],
+    }
+    response = TestClient(app).post("/statistical-calibration", json=request)
+    assert response.status_code == 200, response.text
+    [gap] = response.json()["effects"]
+    assert gap["verdicts"]["better"] == 1
+    assert gap["any_false_verdict"] is None
+    request["comparisons"] = 3
+    assert TestClient(app).post("/statistical-calibration", json=request).status_code == 422

@@ -2537,6 +2537,15 @@
         }
       }
     },
+    "CalibrationPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference", "config"],
+      "properties": {
+        "reference": { "type": "string", "minLength": 1 },
+        "config": { "type": "string", "minLength": 1 }
+      }
+    },
     "StatisticalCalibrationRequest": {
       "description": "The design of an experiment and the true effects to try it on, for the grading service to say how often it gives each verdict when the right answer is known.",
       "type": "object",
@@ -2564,8 +2573,15 @@
           "minimum": 1,
           "maximum": 1000
         },
+        "pairs": {
+          "description": "The ordered planned pairs. The first candidate has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct candidates.",
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/CalibrationPair" },
+          "default": []
+        },
         "comparisons": {
-          "description": "The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.",
+          "description": "The number of planned comparisons in the correction.",
           "type": "integer",
           "minimum": 1,
           "maximum": 100

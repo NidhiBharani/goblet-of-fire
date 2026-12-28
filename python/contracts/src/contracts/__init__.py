@@ -1178,6 +1178,14 @@ class SampleSizeMethod(Contract):
     """
 
 
+class CalibrationPair(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    reference: Annotated[str, Field(min_length=1)]
+    config: Annotated[str, Field(min_length=1)]
+
+
 class TrueEffect(Contract):
     """
     The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.
@@ -1916,9 +1924,13 @@ class StatisticalCalibrationRequest(Contract):
     """
     Trials per main task, for each config.
     """
+    pairs: Annotated[list[CalibrationPair], Field(max_length=100, validate_default=True)] = []
+    """
+    The ordered planned pairs. The first candidate has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct candidates.
+    """
     comparisons: Annotated[int, Field(ge=1, le=100)]
     """
-    The planned comparisons. The first has the true effect. The config of every other one has the baseline's true pass rate.
+    The number of planned comparisons in the correction.
     """
     effects: Annotated[list[TrueEffect], Field(max_length=10, min_length=1)]
     """

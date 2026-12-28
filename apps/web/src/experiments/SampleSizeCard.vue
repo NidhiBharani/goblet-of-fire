@@ -50,7 +50,8 @@ const size = computed<PlannedSize | undefined>(() => {
     expectedPassRate: expected.value / 100,
     trials: trials.value,
     mainTasks: props.mainTaskCount,
-    comparedConfigs: plannedComparisons(plan.value),
+    comparedConfigs: plan.value.compared.length,
+    plannedComparisons: plannedComparisons(plan.value),
   };
 });
 const { answer, failure, askAgain } = useSampleSize(
@@ -90,7 +91,8 @@ const outdated = computed(() => {
   return (
     chosenTrials !== plan.value.trialsPerTask.main ||
     tasks !== props.mainTaskCount ||
-    comparisons !== Math.max(plannedComparisons(plan.value), 1)
+    chosen.value.request.configs !== Math.max(plan.value.compared.length + 1, 2) ||
+    comparisons !== Math.max(plannedComparisons(plan.value), plan.value.compared.length, 1)
   );
 });
 </script>
