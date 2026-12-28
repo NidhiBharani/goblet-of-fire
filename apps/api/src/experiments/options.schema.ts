@@ -78,11 +78,14 @@ export const newSetupSchema = z.strictObject({
   experimentId: id,
 });
 export type NewSetup = z.infer<typeof newSetupSchema>;
-export const setupSchema = z.object({
+export const storedSetupSchema = z.object({
   id,
   name: z.string(),
   ownerId: id,
   plan: planSchema.omit({ hypothesis: true }),
+});
+export const setupSchema = storedSetupSchema.extend({
+  plan: storedSetupSchema.shape.plan.omit({ sourceProfiles: true }).strip(),
 });
 export type Setup = z.infer<typeof setupSchema>;
 export const setupsSchema = z.array(setupSchema);

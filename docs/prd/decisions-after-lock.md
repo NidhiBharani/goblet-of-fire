@@ -16,3 +16,11 @@ The workbook is the source for everything else in this folder. These decisions w
 | 2026-12-26 | Deferred, good to have: suggested causes and fixes drawn from past diagnoses, each accepted or rejected by a person. Milestone 7. | Adds a Should feature. |
 | 2026-12-28 | Each task belongs to one task set, including its first draft. A copy in another set is independent. Each config version specifies a profile for its harness or **No profile**. Compatible builds of that harness can reuse a profile. Every chosen config runs the same selected tasks. | [Milestone 9](https://github.com/NidhiBharani/goblet-of-fire/issues/90) and [ADR-0015](../adr/0015-configs-and-deployments.md) replace standalone Agents, selection by agent and agent-specific verdicts in new experiments. Updates AGT-01, PRJ-02, TSK-01, RUN-17 and CMP-09. |
 | 2026-12-28 | Playground lets people try configs privately. Chat and API deployments select their own config versions, limits and enabled states. API callers cannot override the version. Disabling a deployment blocks new messages immediately, lets accepted requests finish and preserves history. | [Milestone 9](https://github.com/NidhiBharani/goblet-of-fire/issues/90) updates CHT-01 and CHT-03 to CHT-05, including the simultaneous switch of Chat and the API. |
+
+## Deployment permissions
+
+Milestone 9 and [ADR-0015](../adr/0015-configs-and-deployments.md) retire `agent.edit` and replace `agent.view` with the grant below. Existing custom roles with `agent.view` retain that scope as `deployment.view`. Publishing and switching still require `config.live`. Keys and limits still require `api.manage`.
+
+| Area | Permission | What it allows | Applies | Admin | Engineer | Author | Reviewer | Decision maker |
+|---|---|---|---|---|---|---|---|---|
+| Building | deployment.view | List deployments, including selected versions, status, limits and change history. List or read historical Agent names and IDs. | Their projects | Yes | Yes | Yes |  | Yes |

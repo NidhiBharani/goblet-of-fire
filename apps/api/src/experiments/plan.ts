@@ -157,6 +157,8 @@ export const planSchema = z.strictObject({
   hypothesis: typedText.pipe(z.string().max(5_000)),
   /** Only present on historical plans. */
   agentIds: z.array(versionId).optional(),
+  /** A derived draft retains only unambiguous choices until the first explicit save. */
+  sourceProfiles: z.record(versionId, versionId).optional(),
   tasks: z.array(
     z.strictObject({
       taskVersionId: versionId,
@@ -220,6 +222,7 @@ export const emptyPlan: Plan = {
 export function editablePlan(plan: Plan): Plan {
   const draft = { ...plan };
   delete draft.agentIds;
+  delete draft.sourceProfiles;
   draft.compared = plan.compared.map(({ configVersionId, label }) => ({ configVersionId, label }));
   if (plan.analysis.groupBy === 'agent') draft.analysis = { ...plan.analysis, groupBy: 'measure' };
   return draft;

@@ -98,7 +98,7 @@ export type ExperimentList = z.infer<typeof experimentListSchema>;
 /** What `PUT /api/projects/:projectId/experiments/:experimentId` takes: the whole draft. */
 export const draftSchema = z.strictObject({
   name: nameSchema,
-  plan: planSchema,
+  plan: planSchema.omit({ sourceProfiles: true }),
   /** To configs the plan names. Each becomes a version, which the saved plan names instead. */
   configChanges: z.array(configChangeSchema).default([]),
 });

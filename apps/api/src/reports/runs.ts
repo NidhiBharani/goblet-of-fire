@@ -19,7 +19,8 @@ import { callInternal } from '../orchestrator/internal-call.js';
 import { readContent, snapshot } from '../tasks/versions.js';
 import { differences } from '../trail/differences.js';
 import { configRow, type Db } from '../trail/sources.js';
-import { profileSelection, recordedProfile, taskSets } from './versions.js';
+import { profileSelection, recordedProfile } from '../profiles/versions.js';
+import { taskSets } from './versions.js';
 import type { CheckReply } from './check-reply.js';
 import type { Filters, Pair, RunHistory } from './runs.schema.js';
 

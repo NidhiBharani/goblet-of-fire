@@ -19,7 +19,7 @@ export function profileName(id: string, profiles: ProfileName[]) {
 }
 
 export function profileProblem(
-  profiles: ProfileName[],
+  profiles: Pick<ProfileName, 'id' | 'incompatibleBuilds'>[],
   choice: ConfigSettings['profiles'],
   buildId: string,
 ) {
