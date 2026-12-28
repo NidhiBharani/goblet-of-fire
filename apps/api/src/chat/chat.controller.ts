@@ -6,7 +6,6 @@ import {
   Get,
   Post,
   Param,
-  Query,
   Inject,
   HttpCode,
   Sse,
@@ -22,7 +21,7 @@ import { configOptions } from '../capabilities/check-config.js';
 import { isId } from '../is-id.js';
 import { profileCapabilities } from '../configs/adapter-settings.js';
 import { incompatibleProfile, profileRequirements } from '../configs/lock-profiles.js';
-import { agent, buildReason, ChatConfigs, current, missing, snapshot, visible } from './config.js';
+import { buildReason, ChatConfigs, missing, snapshot, visible } from './config.js';
 import { continuing, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
 
 type Address = { projectId: string; chatId: string };
@@ -36,17 +35,12 @@ export class ChatController {
   ) {}
   @Get('chat-options')
   @Needs('chat.use', projectInAddress)
-  async options(@Param('projectId') projectId: string, @Query('agentId') agentId?: string) {
-    if (agentId) await agent(this.db, projectId, agentId);
+  async options(@Param('projectId') projectId: string) {
     // Chat members need the selected version and state, without deployment management access.
     const deployments = await this.db.deployment.findMany({
       where: { projectId, channel: 'chat' },
       select: { id: true, name: true, configVersionId: true, enabled: true },
       orderBy: { name: 'asc' },
-    });
-    const agents = await this.db.agent.findMany({
-      where: { projectId, archivedAt: null },
-      select: { id: true, name: true, slug: true, profileId: true },
     });
     const builds = await this.db.harnessBuild.findMany({ include: { status: true } });
     const models = await this.db.modelEntry.findMany({
@@ -121,12 +115,10 @@ export class ChatController {
       }),
     }));
     return {
-      agents,
       deployments,
       profiles,
       configs,
       pairs,
-      liveConfigVersionId: agentId ? ((await current(this.db, agentId)) ?? null) : null,
       harnessBuilds: builds.map(({ id, name, version, status }) => ({
         id,
         name,

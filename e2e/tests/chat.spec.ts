@@ -330,3 +330,52 @@ test('Playground keeps its heading and tabs and retries an options failure', asy
   await button(page, 'Try again').click();
   await expect(saved(page)).toBeVisible();
 });
+
+test('Chat shows the deployment, preserves the original version and keeps history readable while disabled', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await link(page, 'Configs').click();
+  const first = await configId(page, 'Script tools');
+  const second = await configId(page, 'House config');
+  const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
+  const deployments = '/api' + root + '/deployments';
+  const name = 'Chat history';
+  const response = await page.request.post(deployments, {
+    data: { name, channel: 'chat', configVersionId: first, enabled: true, confirmed: true },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto(root + '/chat');
+  const choice = page.getByRole('combobox', { name: 'Chat deployment' });
+  await choice.selectOption({ label: name });
+  const id = await choice.inputValue();
+  const change = async (body: object) => {
+    expect(
+      (await page.request.put(deployments + '/' + id, { data: { ...body, confirmed: true } })).ok(),
+    ).toBe(true);
+    await page.reload();
+    await expect(choice).toHaveValue(id);
+  };
+  const active = page.getByRole('region', { name: 'Active config' });
+  await expect(active).toContainText('Script tools v1');
+  await expect(saved(page)).toHaveCount(0);
+  await message(page).fill('[canned-model: chat-turns]');
+  await button(page, 'Send').click();
+  await expect(page.getByRole('log')).toContainText('First reply.', waitForReply);
+  await change({ configVersionId: second });
+  await expect(active).toContainText('House config v1');
+  const history = page.getByLabel('Previous conversation');
+  await history.selectOption({ index: 1 });
+  await expect(page.getByRole('log')).toContainText('First reply.');
+  await expect(active).toContainText('Script tools v1');
+  await expect(button(page, 'Replay with current version')).toBeVisible();
+  await expect(message(page)).toBeDisabled();
+  await change({ enabled: false });
+  await history.selectOption({ index: 1 });
+  await expect(page.getByRole('log')).toContainText('First reply.');
+  await expect(button(page, 'Replay with current version')).toHaveCount(0);
+  await expect(button(page, 'New session')).toBeDisabled();
+  await expect(message(page)).toBeDisabled();
+  await button(page, 'End chat').click();
+  await expect(page.getByText(/Chat ended by you/)).toBeVisible();
+});

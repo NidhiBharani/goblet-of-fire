@@ -39,6 +39,7 @@ export const chatOptions = z.object({
   harnessBuilds: named.extend({ version: z.string(), reason }).array(),
   models: named.extend({ reason }).array(),
   pairs: z.object({ ...pair, reason, options: z.record(z.string(), option) }).array(),
+  deployments: named.extend({ configVersionId: id.nullable(), enabled: z.boolean() }).array(),
 });
 export type Choices = z.infer<typeof chatOptions>;
 const config = z.object({
@@ -51,6 +52,7 @@ const config = z.object({
 export const conversation = z.object({
   id,
   deploymentId: id.nullable(),
+  deploymentName: z.string().nullable(),
   configVersionId: id.nullable(),
   config: config.extend(pair),
   state: z.enum(['starting', 'ready', 'replying', 'ended']),
@@ -73,7 +75,7 @@ export const conversation = z.object({
 });
 export type Chat = z.infer<typeof conversation>;
 export const conversations = conversation
-  .omit({ sessions: true })
+  .omit({ sessions: true, deploymentName: true })
   .extend({ createdAt: z.iso.datetime() })
   .array();
 export const details = z.object({
