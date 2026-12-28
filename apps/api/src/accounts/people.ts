@@ -174,6 +174,8 @@ export async function owned(tx: Tx, ownerId: string): Promise<OwnedAnswer> {
       where: { ownerId, versions: { none: { modelConfigVersionId: { not: null } } } },
     }),
   );
+  add('model_config', await tx.modelConfig.findMany(query));
+  add('harness_config', await tx.harnessConfig.findMany(query));
   add('task', await tx.task.findMany(query));
   add('experiment', await tx.experiment.findMany(query));
   add('profile', await tx.behaviourProfile.findMany(query));
@@ -222,6 +224,12 @@ export async function handOver(
     switch (kind) {
       case 'config':
         await tx.config.update(update);
+        break;
+      case 'model_config':
+        await tx.modelConfig.update(update);
+        break;
+      case 'harness_config':
+        await tx.harnessConfig.update(update);
         break;
       case 'task':
         await tx.task.update(update);
