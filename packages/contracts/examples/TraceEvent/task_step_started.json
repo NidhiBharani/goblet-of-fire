@@ -1,0 +1,19 @@
+{
+  "valid": {
+    "second instruction": {
+      "type": "task_step_started",
+      "time": "2026-12-28T14:01:00.000Z",
+      "position": 2,
+      "session": 1,
+      "reset_workspace": true
+    }
+  },
+  "invalid": {
+    "zero position": {
+      "fault": "position",
+      "change": {
+        "position": 0
+      }
+    }
+  }
+}

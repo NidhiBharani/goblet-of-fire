@@ -3,10 +3,17 @@
   "title": "Contract",
   "description": "What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.",
   "anyOf": [
-    { "$ref": "#/$defs/RunFiguresRequest" },
-    { "$ref": "#/$defs/RunFiguresResult" },
+    {
+      "$ref": "#/$defs/RunFiguresRequest"
+    },
+    {
+      "$ref": "#/$defs/RunFiguresResult"
+    },
     {
       "$ref": "#/$defs/TrialSpec"
+    },
+    {
+      "$ref": "#/$defs/StepDecision"
     },
     {
       "$ref": "#/$defs/TraceEvent"
@@ -79,7 +86,6 @@
         "time_limit_seconds",
         "gateway_address",
         "trial_token",
-        "later_sessions",
         "instructions",
         "memory",
         "skills",
@@ -130,13 +136,6 @@
           "minimum": 0,
           "default": 0
         },
-        "later_sessions": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
         "instructions": {
           "type": "string"
         },
@@ -152,6 +151,17 @@
             "type": "string",
             "enum": ["files", "terminal", "web_search", "code_execution"]
           }
+        },
+        "task_step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStepInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       }
     },
@@ -238,6 +248,15 @@
         },
         {
           "$ref": "#/$defs/ErrorEvent"
+        },
+        {
+          "$ref": "#/$defs/TaskStepStarted"
+        },
+        {
+          "$ref": "#/$defs/TaskStepEnded"
+        },
+        {
+          "$ref": "#/$defs/TaskStepSkipped"
         }
       ]
     },
@@ -2542,8 +2561,14 @@
       "additionalProperties": false,
       "required": ["reference", "config"],
       "properties": {
-        "reference": { "type": "string", "minLength": 1 },
-        "config": { "type": "string", "minLength": 1 }
+        "reference": {
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "StatisticalCalibrationRequest": {
@@ -2577,7 +2602,9 @@
           "description": "The ordered planned pairs. The first compared config has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct compared configs.",
           "type": "array",
           "maxItems": 100,
-          "items": { "$ref": "#/$defs/CalibrationPair" },
+          "items": {
+            "$ref": "#/$defs/CalibrationPair"
+          },
           "default": []
         },
         "comparisons": {
@@ -2776,6 +2803,13 @@
             "$ref": "#/$defs/StartingFile"
           },
           "default": null
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepOutput"
+          },
+          "default": []
         }
       }
     },
@@ -3521,6 +3555,191 @@
           "items": {
             "$ref": "#/$defs/RunMeasures"
           }
+        }
+      }
+    },
+    "TaskStepInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "session", "prompt"],
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reset_workspace": {
+          "type": "boolean",
+          "default": false
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "default": []
+        },
+        "step_budget": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "default": null
+        },
+        "token_budget": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "default": null
+        }
+      }
+    },
+    "StepDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position", "following"],
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "following": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TaskStepInput"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StepOutput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "status",
+        "starting_files",
+        "final_answer",
+        "changed_files",
+        "removed_files"
+      ],
+      "properties": {
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "type": "string",
+          "enum": ["completed", "budget_reached", "interrupted"]
+        },
+        "starting_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        },
+        "final_answer": {
+          "description": "The agent's last message, or null when it gave none.",
+          "type": ["string", "null"]
+        },
+        "changed_files": {
+          "description": "Files in the workspace that are new or differ from the starting files.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          }
+        },
+        "removed_files": {
+          "description": "Starting files that are gone.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspacePath"
+          }
+        }
+      }
+    },
+    "TaskStepStarted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "position", "session", "reset_workspace"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_step_started"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reset_workspace": {
+          "type": "boolean"
+        }
+      }
+    },
+    "TaskStepEnded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "position", "session", "reason"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_step_ended"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "description": "A limit_reached or error event says more.",
+          "type": "string",
+          "enum": ["finished", "limit_reached", "error", "cancelled"]
+        }
+      }
+    },
+    "TaskStepSkipped": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "position", "session", "reason"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "task_step_skipped"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
         }
       }
     }
