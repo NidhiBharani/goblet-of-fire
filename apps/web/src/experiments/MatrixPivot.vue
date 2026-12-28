@@ -1,0 +1,162 @@
+<script setup lang="ts">
+import type { Matrix, MatrixCell, MatrixDimension } from '@goblet/api/matrix';
+import { computed, ref } from 'vue';
+import DataTable from '../ui/DataTable.vue';
+import FormField from '../ui/FormField.vue';
+import { counted } from '../ui/words';
+import { dimensionNames, useMatrixLabels } from './matrix';
+
+const props = defineProps<{ projectId: string; matrix: Matrix; selectedOnly?: boolean }>();
+const labels = useMatrixLabels(props.projectId, () => props.matrix);
+const cells = computed(() => props.matrix.cells.filter((c) => !props.selectedOnly || c.selected));
+function coordinate(cell: MatrixCell, d: MatrixDimension): string {
+  return d === 'modelConfigVersionId' || d === 'harnessConfigVersionId'
+    ? cell.selection[d]
+    : JSON.stringify(cell.selection.overrides[d]);
+}
+function group(list: MatrixCell[], dimension: MatrixDimension) {
+  return Map.groupBy(list, (cell) => coordinate(cell, dimension));
+}
+const options = computed(() =>
+  props.matrix.dimensions.map((dimension) => ({
+    dimension,
+    name: dimensionNames[dimension],
+    values: Array.from(group(cells.value, dimension), ([id, group]) => ({
+      id,
+      name: group[0] ? labels.value.value(group[0], dimension) : id,
+    })),
+  })),
+);
+const varying = options.value.toSorted(
+  (a, b) => Number(b.values.length > 1) - Number(a.values.length > 1),
+);
+const row = ref<MatrixDimension>(varying[0]?.dimension ?? 'modelConfigVersionId');
+const column = ref<MatrixDimension>(varying[1]?.dimension ?? 'harnessConfigVersionId');
+const filters = ref<Partial<Record<MatrixDimension, string>>>({});
+const others = computed(() =>
+  options.value.filter(({ dimension }) => dimension !== row.value && dimension !== column.value),
+);
+function pivot(axis: 'row' | 'column', event: Event) {
+  const target = event.target;
+  if (!(target instanceof HTMLSelectElement)) return;
+  const next = props.matrix.dimensions.find((d) => d === target.value);
+  if (!next) return;
+  const [chosen, other] = axis === 'row' ? [row, column] : [column, row];
+  if (next === other.value) other.value = chosen.value;
+  chosen.value = next;
+  filters.value[next] = '';
+}
+function filter(dimension: MatrixDimension, event: Event) {
+  if (event.target instanceof HTMLSelectElement) filters.value[dimension] = event.target.value;
+}
+const visible = computed(() =>
+  cells.value.filter((c) =>
+    others.value.every(({ dimension }) => {
+      const filter = filters.value[dimension];
+      return !filter || coordinate(c, dimension) === filter;
+    }),
+  ),
+);
+function headers(dimension: MatrixDimension) {
+  return Array.from(group(visible.value, dimension), ([id, cells]) => ({
+    id,
+    cells,
+    label: cells[0] ? labels.value.value(cells[0], dimension) : id,
+  }));
+}
+const columns = computed(() => headers(column.value));
+const rows = computed(() =>
+  headers(row.value).map((r) => ({ ...r, byColumn: group(r.cells, column.value) })),
+);
+const detail = computed(() => others.value.map((o) => o.dimension));
+</script>
+<template>
+  <div class="stack pivot">
+    <div class="fields screen-only">
+      <FormField v-slot="{ field }" label="Rows">
+        <select v-bind="field" :value="row" @change="pivot('row', $event)">
+          <option v-for="o in options" :key="o.dimension" :value="o.dimension">{{ o.name }}</option>
+        </select>
+      </FormField>
+      <FormField v-slot="{ field }" label="Columns">
+        <select v-bind="field" :value="column" @change="pivot('column', $event)">
+          <option v-for="o in options" :key="o.dimension" :value="o.dimension">{{ o.name }}</option>
+        </select>
+      </FormField>
+      <FormField
+        v-for="o in others"
+        :key="o.dimension"
+        v-slot="{ field }"
+        :label="'Filter ' + o.name.toLowerCase()"
+      >
+        <select
+          v-bind="field"
+          :value="filters[o.dimension] ?? ''"
+          @change="filter(o.dimension, $event)"
+        >
+          <option value="">All</option>
+          <option v-for="v in o.values" :key="v.id" :value="v.id">{{ v.name }}</option>
+        </select>
+      </FormField>
+    </div>
+    <div class="toolbar">
+      <slot name="all" :cells="visible" />
+      <span class="muted">{{ counted(visible.length, 'combination') }} shown</span>
+      <button
+        v-if="visible.length !== cells.length"
+        type="button"
+        class="link"
+        @click="filters = {}"
+      >
+        Clear filters
+      </button>
+    </div>
+    <DataTable
+      v-if="visible.length"
+      :max-rows="7"
+      :min-width="150 + columns.length * 190"
+      style="--lines: 3"
+    >
+      <thead>
+        <tr>
+          <th scope="col">{{ dimensionNames[row] }} / {{ dimensionNames[column] }}</th>
+          <th v-for="c in columns" :key="c.id" scope="col">
+            <slot name="column" :cells="c.cells" :label="c.label">{{ c.label }}</slot>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="r in rows" :key="r.id">
+          <th scope="row">
+            <slot name="row" :cells="r.cells" :label="r.label">{{ r.label }}</slot>
+          </th>
+          <td v-for="c in columns" :key="c.id">
+            <div v-for="cell in r.byColumn.get(c.id)" :key="cell.key" class="entry">
+              <p v-if="detail.length" class="muted">{{ labels.describe(cell, detail) }}</p>
+              <slot name="cell" :cell :label="labels.describe(cell)" />
+            </div>
+            <span v-if="!r.byColumn.has(c.id)" class="muted">No combination</span>
+          </td>
+        </tr>
+      </tbody>
+    </DataTable>
+  </div>
+</template>
+<style scoped>
+.pivot {
+  min-width: 0;
+}
+.fields {
+  --field-width: 155px;
+}
+td,
+th {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  max-width: 24rem;
+  white-space: normal;
+}
+.entry + .entry {
+  margin-top: 12px;
+}
+</style>
