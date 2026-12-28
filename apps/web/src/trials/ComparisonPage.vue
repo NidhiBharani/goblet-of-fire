@@ -85,7 +85,13 @@ function goToFirst() {
           :to="{
             name: 'experiment-results',
             params: { projectId, experimentId: pair.left.run.experiment.id },
-            query: { task: pair.left.task.versionId },
+            query: {
+              ...route.query,
+              left: undefined,
+              right: undefined,
+              task: pair.left.task.versionId,
+              config: route.query.config ?? pair.right.config.versionId,
+            },
           }"
           >{{ pair.left.run.experiment.name }}</RouterLink
         >

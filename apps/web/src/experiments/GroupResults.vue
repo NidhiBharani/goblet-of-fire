@@ -34,7 +34,14 @@ const {
   data: agents,
   failure,
   retry,
-} = useAnswer(() => '/projects/' + props.projectId + '/agents', agentListSchema);
+} = useAnswer(
+  () =>
+    props.plan.analysis.groupBy === 'agent' ||
+    props.plan.compared.some((c) => c.verdictAgentIds?.length)
+      ? '/projects/' + props.projectId + '/agents'
+      : undefined,
+  agentListSchema,
+);
 const agentName = (id: string) => agents.value?.find((agent) => agent.id === id)?.name ?? id;
 const by = computed(() => props.plan.analysis.groupBy);
 const title = computed(() =>

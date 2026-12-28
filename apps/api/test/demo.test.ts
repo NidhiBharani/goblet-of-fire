@@ -8,7 +8,7 @@ import {
   experimentSchema,
   experimentTrialsSchema,
 } from '../src/experiments/experiment.schema.js';
-import { resultsSchema } from '../src/experiments/results.schema.js';
+import { resultsSchema, taskResultsSchema } from '../src/experiments/results.schema.js';
 import { trialSchema } from '../src/trials/trial.schema.js';
 
 test('first start without keys serves one read-only recorded verdict and trace across restarts', async () => {
@@ -54,6 +54,14 @@ test('first start without keys serves one read-only recorded verdict and trace a
     expect(await get('/agents')).toContainEqual(
       expect.objectContaining({ id: failed.agentId, name: 'Shop assistant' }),
     );
+    expect(results.countedAsFailures.configs[0]?.groups).toMatchObject([
+      { grouping: 'agent', group: failed.agentId },
+    ]);
+    const evidence = taskResultsSchema.parse(await get(path + '/results/tasks'));
+    const taskTrials = evidence.find((task) => task.taskVersionId === failed.taskVersionId);
+    expect(
+      taskTrials?.configs.find((c) => c.configVersionId === failed.configVersionId)?.trials,
+    ).toContainEqual(expect.objectContaining({ id: failed.id }));
     const trial = trialSchema.parse(await get('/trials/' + failed.id));
     expect(await get('/config-versions/' + trial.config.versionId)).toMatchObject(trial.config);
     const task = taskVersionSchema.parse(await get('/task-versions/' + trial.task.versionId));
