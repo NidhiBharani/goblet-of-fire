@@ -15,6 +15,7 @@ import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { library } from './library.js';
 import { resourcePin, versionUsage } from './version-usage.js';
 import { checkResources } from './component-support.js';
 import { harnessSettingsSchema } from './config.schema.js';
@@ -23,45 +24,8 @@ import { recordActivity } from '../platform/activity.js';
 type Tx = Prisma.TransactionClient;
 type Address = { projectId: string; kind: string; id: string };
 
-// Skills and seed memories retain their original author even after another
-// editor saves a new version. Built-in resources without an author are admin-only.
-async function items(tx: Tx, projectId: string, kind: string, id?: string) {
-  const query = {
-    where: { projectId, ...(id ? { id } : { archivedAt: { not: null } }) },
-    orderBy: { archivedAt: 'desc' },
-    select: { projectId: true, id: true, name: true, archivedAt: true },
-  } as const;
-  const config = { ...query, select: { ...query.select, ownerId: true } } as const;
-  const resource = {
-    ...query,
-    select: {
-      ...query.select,
-      versions: { where: { number: 1 }, select: { savedById: true } },
-    },
-  } as const;
-  switch (kind) {
-    case 'model-configs':
-      return tx.modelConfig.findMany(config);
-    case 'harness-configs':
-      return tx.harnessConfig.findMany(config);
-    case 'skills':
-    case 'seed-memories': {
-      const rows =
-        kind === 'skills'
-          ? await tx.skill.findMany(resource)
-          : await tx.seedMemory.findMany(resource);
-      return rows.map(({ versions, ...item }) => {
-        const ownerId = versions[0]?.savedById;
-        return ownerId ? { ...item, ownerId } : item;
-      });
-    }
-    default:
-      throw new NotFoundException();
-  }
-}
-
 const target: FindTarget = async ({ projectId, kind, id }, db) => {
-  if (kind && isId(projectId) && isId(id)) return (await items(db, projectId, kind, id))[0];
+  if (kind && isId(projectId) && isId(id)) return (await library(db, projectId, kind).items(id))[0];
 };
 
 async function requireUnused(tx: Tx, { projectId, kind, id }: Address) {
@@ -128,24 +92,9 @@ async function change(tx: Tx, address: Address, caller: Caller, archive: boolean
   };
   // The update takes the lock paired with selectedVersions' FOR SHARE. Recheck
   // ownership and dependencies after waiting. Any refusal rolls this change back.
-  const update = { where: { projectId, id }, data };
-  switch (kind) {
-    case 'model-configs':
-      await tx.modelConfig.update(update);
-      break;
-    case 'harness-configs':
-      await tx.harnessConfig.update(update);
-      break;
-    case 'skills':
-      await tx.skill.update(update);
-      break;
-    case 'seed-memories':
-      await tx.seedMemory.update(update);
-      break;
-    default:
-      throw new NotFoundException();
-  }
-  const [item] = await items(tx, projectId, kind, id);
+  const entries = library(tx, projectId, kind);
+  await entries.archive(id, data);
+  const [item] = await entries.items(id);
   if (!item) throw new NotFoundException();
   checkTarget(caller, 'item.archive', item);
 
@@ -180,7 +129,7 @@ export class LibraryController {
   @Get('library/:kind/archived')
   @Needs('config.view', projectInAddress)
   archived(@Param('projectId') projectId: string, @Param('kind') kind: string) {
-    return items(this.db, projectId, kind);
+    return library(this.db, projectId, kind).items();
   }
 
   @Post(':kind/:id/archive')

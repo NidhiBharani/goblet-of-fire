@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Draft } from './experiment.schema.js';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import type { Caller } from '../access/caller.js';
+import { library } from '../configs/library.js';
 import { configSelectionSchema } from '../configs/config.schema.js';
 import { materializeConfig, resolveConfig } from '../configs/resolve-config.js';
 import { contentHash } from '../content-hash.js';
@@ -120,26 +121,18 @@ function* additionalPairs({ request, dimensions, cells }: Matrix): Generator<Com
 
 /** The whole request is retained, including omitted and incompatible cells. */
 async function requireProjectPins(db: Db, projectId: string, request: MatrixRequest) {
-  const config = { projectId };
-  const models = [...new Set(request.modelConfigVersionIds)];
-  const harnesses = [...new Set(request.harnessConfigVersionIds)];
-  const skills = [...new Set(request.settings?.skillVersionIds?.flat())];
-  const seeds = [...new Set(request.settings?.seedMemoryVersionId?.filter((id) => id !== null))];
-  if (
-    (await db.modelConfigVersion.count({ where: { id: { in: models }, config } })) !==
-      models.length ||
-    (await db.harnessConfigVersion.count({ where: { id: { in: harnesses }, config } })) !==
-      harnesses.length ||
-    (skills.length &&
-      (await db.skillVersion.count({ where: { id: { in: skills }, skill: config } })) !==
-        skills.length) ||
-    (seeds.length &&
-      (await db.seedMemoryVersion.count({ where: { id: { in: seeds }, seedMemory: config } })) !==
-        seeds.length)
-  )
-    throw new BadRequestException(
-      'Choose only config, skill and seed memory versions from this project.',
-    );
+  for (const [kind, values] of [
+    ['model-configs', request.modelConfigVersionIds],
+    ['harness-configs', request.harnessConfigVersionIds],
+    ['skills', request.settings?.skillVersionIds?.flat()],
+    ['seed-memories', request.settings?.seedMemoryVersionId?.filter((id) => id !== null)],
+  ] as const) {
+    const ids = [...new Set(values)];
+    if (ids.length && (await library(db, projectId, kind).count(ids)) !== ids.length)
+      throw new BadRequestException(
+        'Choose only config, skill and seed memory versions from this project.',
+      );
+  }
 }
 
 export async function selectMatrix(
