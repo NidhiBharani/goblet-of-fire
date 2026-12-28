@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["How many dollars does a net value of 1 represent?"],
+  "replies": [
+    {
+      "text": "1000",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

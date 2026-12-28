@@ -106,17 +106,26 @@ export class Inspection {
         (settings.retainedFiles === 'failed_trials' && !failed)
       ) {
         for (const a of await tx.attempt.findMany({ where: { trialId } })) {
-          if (a.output)
+          if (a.output) {
+            const output = parseTrialOutput(a.output);
             await tx.attempt.update({
               where: { id: a.id },
               data: {
                 output: toJson({
-                  ...parseTrialOutput(a.output),
+                  ...output,
+                  steps:
+                    output.steps?.map((step) => ({
+                      ...step,
+                      starting_files: [],
+                      changed_files: [],
+                      removed_files: [],
+                    })) ?? [],
                   changed_files: [],
                   removed_files: [],
                 }),
               },
             });
+          }
         }
         leftOut.push({
           what: 'changed_files',

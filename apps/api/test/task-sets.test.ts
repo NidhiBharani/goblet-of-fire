@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { privateDraftSchema } from '../src/tasks/task.schema.js';
-import { admin, call, make, named, projects, read, sample } from './project-fixture.js';
+import { admin, call, engineer, make, named, projects, read, sample } from './project-fixture.js';
 
 const task = {
   key: 'TOTAL',
@@ -151,4 +151,94 @@ test('a project copy uses the destination set and never strands an archived task
   await call('DELETE', set);
   expect((await admin.call('DELETE', items + 'task_set/' + id)).status).toBe(404);
   expect(await read(sample + '/task-versions/' + original.versionId)).toMatchObject(original);
+});
+
+test('a step needs its own assessment, reference, ordered session and isolated memory workspace', async () => {
+  const { id } = named.parse(await make(projects, { name: 'Memory' }));
+  const tasks = projects + '/' + id + '/tasks';
+  const { taskId } = privateDraftSchema.parse(
+    await make(tasks, { ...task, taskSetId: id, tags: { ...task.tags, measures: 'memory' } }),
+  );
+  const path = tasks + '/' + taskId;
+  const step = {
+    prompt: 'Remember blue',
+    checks: [{ name: 'Color', type: 'final_answer_equals', expected: 'blue' }],
+    answer: { finalAnswer: 'blue' },
+  };
+  const save = async (next: object) => {
+    await call('PUT', path + '/draft', {
+      steps: [step, { ...step, prompt: 'Recall the color', ...next }],
+    });
+    return admin.call('POST', path + '/versions', { basedOnVersionId: null, note: 'Color' });
+  };
+  for (const [field, change] of Object.entries({
+    checks: { checks: [] },
+    answer: { answer: { finalAnswer: '  ' } },
+    session: { session: 3, resetWorkspace: true },
+    resetWorkspace: { session: 2 },
+    'answer.files': { answer: { removedFiles: ['../outside'] } },
+  })) {
+    const response = await save(change);
+    expect(response.status).toBe(422);
+    const { problems } = z
+      .object({ problems: z.array(z.object({ field: z.string() })) })
+      .parse(response.body);
+    expect(problems).toContainEqual({ field: 'steps.1.' + field });
+  }
+  expect(await save({ session: 2, resetWorkspace: true })).toMatchObject({
+    status: 201,
+    body: {
+      sessionCount: 2,
+      checks: [],
+      taskWeight: 1,
+      overallPassMark: 100,
+      steps: [{ weight: 1, required: false, stopOnFailure: false }, { session: 2 }],
+    },
+  });
+});
+
+test('step-only edits change the matching version parts and hide references in the trail', async () => {
+  const tasks = sample + '/tasks';
+  const { taskId } = privateDraftSchema.parse(
+    await make(tasks, { ...task, key: 'STEP-TRAIL', taskSetId: sample.split('/').at(-1) }),
+  );
+  const path = tasks + '/' + taskId;
+  const step = {
+    prompt: 'Give a color',
+    answer: { finalAnswer: 'private blue' },
+    criteria: [{ id: 'color', text: 'A color', passExample: 'private example' }],
+    checks: [
+      {
+        type: 'unit_tests',
+        name: 'valid',
+        command: 'pytest',
+        test_files: [{ path: 'test.py', content: 'private test' }],
+      },
+    ],
+  };
+  const save = async (basedOnVersionId: string | null, edit: object) => {
+    await call('PUT', path + '/draft', { steps: [{ ...step, ...edit }] });
+    return z
+      .object({
+        versionId: z.guid(),
+        contentHash: z.string(),
+        partHashes: z.record(z.string(), z.string()),
+      })
+      .parse(await make(path + '/versions', { basedOnVersionId, note: 'Color' }));
+  };
+  const original = await save(null, {});
+  const updated = await save(original.versionId, { weight: 3, stopOnFailure: true });
+  expect(updated.contentHash).not.toBe(original.contentHash);
+  expect(updated.partHashes.checks).not.toBe(original.partHashes.checks);
+  expect(updated.partHashes.question).toBe(original.partHashes.question);
+  const changed = await save(updated.versionId, { files: [{ path: 'note', content: 'Use blue' }] });
+  expect(changed.partHashes.question).not.toBe(original.partHashes.question);
+  const history = await call('GET', path + '/versions', undefined, engineer);
+  expect(history).toMatchObject([
+    { effect: { kind: 'rerun_task' } },
+    { effect: { kind: 'rescore', free: true } },
+    { answersHidden: true },
+  ]);
+  expect(JSON.stringify(history)).not.toContain('private');
+  expect(JSON.stringify(await read(path + '/versions'))).toContain('private test');
 });

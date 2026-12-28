@@ -23,7 +23,7 @@ const figures = {
 };
 
 export interface EstimateBasis {
-  tasks: { versionId: string; hasRubric?: boolean }[];
+  tasks: { versionId: string; hasRubric?: boolean; rubricCount?: number | undefined }[];
   defaultJudgeId?: string | null | undefined;
   limits?: { workerLimit?: number | undefined } | null;
 }
@@ -39,10 +39,12 @@ export function judgeAllowance(calls: number, price?: Price) {
   return { calls, inputTokens, outputTokens, costUsd };
 }
 export function rubricCalls(plan: Plan, basis: EstimateBasis) {
-  const rubricIds = new Set(basis.tasks.filter((t) => t.hasRubric).map((t) => t.versionId));
+  const counts = new Map(
+    basis.tasks.map((t) => [t.versionId, t.rubricCount ?? Number(!!t.hasRubric)]),
+  );
   const perConfig = plan.tasks.reduce(
     (n, t) =>
-      n + (rubricIds.has(t.taskVersionId) ? plan.trialsPerTask[t.main ? 'main' : 'other'] : 0),
+      n + (counts.get(t.taskVersionId) ?? 0) * plan.trialsPerTask[t.main ? 'main' : 'other'],
     0,
   );
   return perConfig * (plan.compared.length + Number(!!plan.baselineId));

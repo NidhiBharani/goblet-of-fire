@@ -155,19 +155,26 @@ test('the five parts track their last change and redact only protected values', 
   const path = 'tasks/' + v.itemId;
   const draft = await admin.call('POST', root + path + '/draft', { fromVersionId: v.versionId });
   const { content } = z.object({ content: draftBody }).parse(draft.body);
+  const steps = z.array(draftBody).parse(content.steps);
   const next = {
     ...content,
-    reasoning: 'Calculate it',
-    answer: { finalAnswer: 'private answer' },
-    criteria: [{ id: 'a', text: 'Right', passExample: 'private example' }],
-    checks: [
-      { name: 'total', type: 'final_answer_matches', pattern: 'public rule' },
+    steps: [
       {
-        name: 'tests',
-        type: 'unit_tests',
-        test_files: [{ path: 'test.py', content: 'private test' }],
-        command: 'python test.py',
+        ...steps[0],
+        reasoning: 'Calculate it',
+        answer: { finalAnswer: 'private answer' },
+        criteria: [{ id: 'a', text: 'Right', passExample: 'private example' }],
+        checks: [
+          { name: 'total', type: 'final_answer_matches', pattern: 'public rule' },
+          {
+            name: 'tests',
+            type: 'unit_tests',
+            test_files: [{ path: 'test.py', content: 'private test' }],
+            command: 'python test.py',
+          },
+        ],
       },
+      ...steps.slice(1),
     ],
   };
   await admin.call('PUT', root + path + '/draft', next);
@@ -287,22 +294,26 @@ test('the same task draft previews the widest effect and shows both check rules'
   const path = 'drafts/' + draft.id;
   expect(await get('tasks/' + first.itemId + '/draft')).toMatchObject({ id: draft.id });
   const checks = [{ type: 'final_answer_matches', name: 'new', pattern: 'updated rule' }];
+  const steps = z.array(draftBody).parse(draft.content.steps);
   for (const change of [
     { reasoning: 'Why' },
     { answer: { finalAnswer: 'Answer' } },
     { criteria: [{ id: 'new', text: 'Required' }] },
     { checks },
-    { checks, sessions: [{ prompt: 'Different question' }] },
+    { checks, prompt: 'Different question' },
   ]) {
-    await admin.call('PUT', root + path, { ...draft.content, ...change });
+    await admin.call('PUT', root + path, {
+      ...draft.content,
+      steps: [{ ...steps[0], ...change }, ...steps.slice(1)],
+    });
     const review = await get(path + '/review');
     expect(review).toMatchObject({
       effect: {
-        kind: 'sessions' in change ? 'rerun_task' : 'rescore',
-        free: 'checks' in change && !('sessions' in change),
+        kind: 'prompt' in change ? 'rerun_task' : 'rescore',
+        free: 'checks' in change && !('prompt' in change),
       },
     });
-    if ('checks' in change && !('sessions' in change)) {
+    if ('checks' in change && !('prompt' in change)) {
       const diff = z
         .object({ differences: z.array(z.object({ before: z.string(), after: z.string() })) })
         .parse(review).differences;

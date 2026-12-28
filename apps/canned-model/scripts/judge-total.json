@@ -5,7 +5,13 @@
   "by_model": {
     "qwen4-max": {
       "cycle_identical": true,
-      "forbidden_text": ["House config", "deepseek-v4-pro", "Script tools", "\"harness\""],
+      "forbidden_text": [
+        "later-private-instruction",
+        "House config",
+        "deepseek-v4-pro",
+        "Script tools",
+        "\"harness\""
+      ],
       "replies": [
         {
           "text": "No answer.",

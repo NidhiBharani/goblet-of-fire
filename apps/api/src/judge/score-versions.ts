@@ -5,6 +5,7 @@ import { planSchema, type Plan } from '../experiments/plan.js';
 import { readContent, snapshot } from '../tasks/versions.js';
 import { labels, unfinished } from '../reviews/labels.js';
 import { judgingCost, requireJudge } from './judge-choice.js';
+import { rubrics, needsFiles as requiresFiles } from './assessments.js';
 import { planJudge } from './plan-judge.js';
 import type { TrialScoring } from '../trials/failures.schema.js';
 import { changesSchema, excludedSchema, type Rescore } from './judge.schema.js';
@@ -94,8 +95,7 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
   await requireReleased(db, input.changes);
   const needsFiles = Array.from(selected)
     .filter(([, version]) => {
-      const task = readContent(version);
-      return task.criteria.length || task.checks.some((c) => !c.type.startsWith('final_answer'));
+      return requiresFiles(readContent(version), true);
     })
     .map(([id]) => id);
   const missing = await db.trial.findFirst({
@@ -121,19 +121,18 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
   });
   plan.analysis.judgeModelEntryId =
     input.judgeModelEntryId ??
-    (Array.from(selected.values()).some((t) => readContent(t).criteria.length)
+    (Array.from(selected.values()).some((t) => rubrics(readContent(t)).length)
       ? plan.analysis.judgeModelEntryId
       : null);
   const { judge, required, limitations } = await planJudge(db, plan);
   if (required) requireJudge(judge);
-  const rubricTasks = Array.from(selected)
-    .filter(([, v]) => readContent(v).criteria.length)
-    .map(([id]) => id);
-  const calls = rubricTasks.length
-    ? await db.trial.count({
-        where: { run: { experimentId }, taskVersionId: { in: rubricTasks }, state: 'graded' },
-      })
-    : 0;
+  const counts = new Map(Array.from(selected, ([id, v]) => [id, rubrics(readContent(v)).length]));
+  const trials = await db.trial.groupBy({
+    by: ['taskVersionId'],
+    where: { run: { experimentId }, taskVersionId: { in: [...selected.keys()] }, state: 'graded' },
+    _count: true,
+  });
+  const calls = trials.reduce((n, t) => n + t._count * (counts.get(t.taskVersionId) ?? 0), 0);
   return { judge, limitations, estimate: judgingCost(judge, calls) };
 }
 

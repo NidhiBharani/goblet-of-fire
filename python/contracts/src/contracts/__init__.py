@@ -1456,10 +1456,27 @@ class RubricResult(Contract):
     required_met: bool
 
 
+class JudgeTurn(Contract):
+    """
+    Only the prompts and evidence the judge can see, never another assessment.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    session: Annotated[int, Field(ge=1)]
+    prompt: str
+    reply: str
+    files: list[StartingFile]
+    removed_files: list[WorkspacePath]
+
+
 class JudgeRequest(Contract):
     model_config = ConfigDict(
         extra="forbid",
     )
+    scope: Literal["step", "task"] = "step"
+    trajectory: Annotated[list[JudgeTurn], Field(validate_default=True)] = []
     question: Annotated[str, Field(min_length=1)]
     reasoning: str
     answer: str
@@ -1791,27 +1808,6 @@ class GradeRequest(Contract):
     scoring: Annotated[
         AllMustPass | Weighted, Field(discriminator="rule", validate_default=True)
     ] = cast("AllMustPass | Weighted", {"rule": "all_must_pass"})
-    rubric_result: RubricResult | None = None
-
-
-class GradeResult(Contract):
-    """
-    The grading service's answer to a grade request.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    passed: bool
-    checks: list[CheckResult]
-    """
-    One for each check, in the order of the request.
-    """
-    score: float
-    pass_mark: float
-    parts: list[ScorePart]
-    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
-    test_runs: list[TestRun]
     rubric_result: RubricResult | None = None
 
 
@@ -2505,3 +2501,57 @@ class ComparisonResult(Contract):
     For each way of grouping, the config that depends most on the group.
     """
     method: ComparisonMethod
+
+
+class AggregateRequest(Contract):
+    """
+    TaskStep grades in order, then the optional whole TaskVersion grade.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assessments: Annotated[list[AssessmentResult], Field(min_length=1)]
+    pass_mark: Annotated[float, Field(gt=0.0, le=100.0)]
+
+
+class AssessmentResult(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    step: Annotated[int | None, Field(ge=1)]
+    """
+    One-based, or null for the whole TaskVersion.
+    """
+    weight: Annotated[float, Field(gt=0.0)] = 1
+    required: bool = False
+    stop_on_failure: bool = False
+    status: Literal["completed", "budget_reached", "skipped"] = "completed"
+    grade: GradeResult | None
+
+
+class GradeResult(Contract):
+    """
+    The grading service's answer to a grade request.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    assessments: Annotated[list[AssessmentResult], Field(validate_default=True)] = []
+    stopped_at: Annotated[int | None, Field(ge=1)] = None
+    passed: bool
+    checks: list[CheckResult]
+    """
+    One for each check, in the order of the request.
+    """
+    score: float
+    pass_mark: float
+    parts: list[ScorePart]
+    scoring: Annotated[AllMustPass | Weighted, Field(discriminator="rule")]
+    test_runs: list[TestRun]
+    rubric_result: RubricResult | None = None
+
+
+AggregateRequest.model_rebuild()
+AssessmentResult.model_rebuild()

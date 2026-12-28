@@ -6,11 +6,14 @@ import { checkTypeNames } from './check-types';
 import CheckTarget from './CheckTarget.vue';
 
 /** The graders of a task version, what each looks for and when the task passes. */
-defineProps<{ task: TaskVersionAnswer }>();
+defineProps<{
+  task: Pick<TaskVersionAnswer, 'checks' | 'scoring' | 'criteria' | 'passMark'>;
+  title?: string;
+}>();
 </script>
 
 <template>
-  <AppCard title="Graders">
+  <AppCard :title="title ?? 'Graders'">
     <DataTable v-if="task.checks.length || task.criteria.length" fixed>
       <thead>
         <tr>
