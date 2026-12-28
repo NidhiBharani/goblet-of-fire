@@ -21,7 +21,7 @@ import {
 } from './plan.js';
 import type { PlannableTask } from './settings.js';
 
-const { baselineId, compared, presets, agentIds, tasks } = planSchema.shape;
+const { baselineId, compared, presets, tasks } = planSchema.shape;
 
 /** What pressing a preset does: it is added to those of the plan, or taken out if it is one. */
 export const presetOfferSchema = z.object({
@@ -42,7 +42,6 @@ export const presetOfferSchema = z.object({
   statement: z.string().nullable(),
   /** The presets of the plan afterwards. */
   presets: presets.unwrap(),
-  agentIds,
   tasks,
   /** Null when something is missing. The plan then stays as it is. */
   configs: z.object({ baselineId, compared }).nullable(),
@@ -144,10 +143,10 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
   return presetSchema.options.map((preset) => {
     const chosen = plan.presets.includes(preset);
     const presets = press(plan.presets, preset);
-    const alone = pickTasks(plan, [preset], parts);
+    const alone = pickTasks([preset], parts);
     const mainTaskCount = alone.tasks.filter(({ main }) => main).length;
     // Taking out the last preset leaves the plan as it is.
-    const { agentIds, tasks } = presets.length === 0 ? plan : pickTasks(plan, presets, parts);
+    const { tasks } = presets.length === 0 ? plan : pickTasks(presets, parts);
     const mainTaskCountAfter = tasks.filter(({ main }) => main).length;
     const { name, variable, statement = null } = definitions[preset];
     const offer = {
@@ -156,7 +155,6 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
       variable,
       chosen,
       mainTaskCount,
-      agentIds,
       tasks,
       mainTaskCountAfter,
       otherTaskCountAfter: tasks.length - mainTaskCountAfter,
@@ -181,8 +179,8 @@ export function offerPresets(plan: Plan, parts: PresetParts): PresetOffer[] {
 }
 
 /** The plan after a preset is pressed. One that misses something changes nothing. */
-export function applyPreset(plan: Plan, { presets, agentIds, tasks, configs }: PresetOffer): Plan {
-  return configs === null ? plan : { ...plan, presets, agentIds, tasks, ...configs };
+export function applyPreset(plan: Plan, { presets, tasks, configs }: PresetOffer): Plan {
+  return configs === null ? plan : { ...plan, presets, tasks, ...configs };
 }
 
 /** One that cannot be combined with those of the plan takes their place. */
@@ -192,28 +190,13 @@ function press(chosen: Preset[], preset: Preset): Preset[] {
   return canCombine(together) ? together : [preset];
 }
 
-/**
- * Every task of the chosen agents, or of all agents when none is chosen. An experiment has one set
- * of main tasks: those of the preset that measures one thing, or else all of them.
- */
-function pickTasks(
-  { agentIds: chosen }: Plan,
-  presets: Preset[],
-  { tasks }: PresetParts,
-): Pick<Plan, 'agentIds' | 'tasks'> {
-  const agentIds =
-    chosen.length > 0
-      ? chosen
-      : [...new Set(tasks.flatMap(({ agent }) => (agent ? [agent.id] : [])))];
+function pickTasks(presets: Preset[], { tasks }: PresetParts): Pick<Plan, 'tasks'> {
   const measures = presets.flatMap((preset) => definitions[preset].measures ?? []);
   return {
-    agentIds,
-    tasks: tasks
-      .filter(({ agent }) => !agent || agentIds.includes(agent.id))
-      .map(({ versionId, tags }) => ({
-        taskVersionId: versionId,
-        main: measures.length === 0 || measures.includes(tags.measures),
-      })),
+    tasks: tasks.map(({ versionId, tags }) => ({
+      taskVersionId: versionId,
+      main: measures.length === 0 || measures.includes(tags.measures),
+    })),
   };
 }
 
@@ -306,8 +289,8 @@ function missingConfigs(presets: Preset[], parts: PresetParts): string[] {
 function missingTasks(presets: Preset[], tasks: Plan['tasks']): string[] {
   if (tasks.some(({ main }) => main)) return [];
   const measured = presets.flatMap((preset) => definitions[preset].measures ?? []);
-  if (measured.length === 0) return ['Choose an agent that has a task.'];
-  return measured.map((measure) => `Tag a task of the chosen agents as a ${measure} task.`);
+  if (measured.length === 0) return ['Choose a published task set version with tasks.'];
+  return measured.map((measure) => `Tag a task in this set as a ${measure} task.`);
 }
 
 /** The presets of a plan that none of its comparisons is about, as when its configs were changed. */

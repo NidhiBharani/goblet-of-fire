@@ -361,40 +361,34 @@ test('a plan with more trials than can be written at once is refused', async () 
   });
 });
 
-test('a verdict for one agent needs ten of its own main tasks and adds one comparison at lock', async () => {
+test('ten main tasks, three configs and five repetitions lock 150 trials and two comparisons', async () => {
   const main = Array.from(
     { length: 10 },
     (_, index) => `Recall ${String(index + 1).padStart(2, '0')}, second model only`,
   );
   const address = await makeDraft(engineer, project, {
-    main: [...main, 'Report 12, neither model'],
-    other: ['Recall 11, both models'],
+    main,
+    compared: ['Second model', 'Second build'],
+    trialsPerTask: { main: 5, other: 2 },
   });
-  const { name, plan, review } = await readExperiment(engineer, address);
-  const [shop, code] = plan.agentIds;
-  expect(review).toMatchObject({ eligibleAgentIds: [shop] });
-  const save = (verdictAgentIds: (string | undefined)[], tasks = plan.tasks) =>
-    engineer.call('PUT', address, {
-      name,
-      plan: {
-        ...plan,
-        tasks,
-        compared: plan.compared.map((one) => ({ ...one, verdictAgentIds })),
-      },
-    });
-  const nine = plan.tasks.slice(1);
-  expect((await save([shop], nine)).status).toBe(400);
-  expect((await save([code])).status).toBe(400);
-  expect((await save([shop, shop])).status).toBe(400);
-  expect((await save([shop])).status).toBe(200);
-  expect(await engineer.call('POST', `${address}/start`)).toMatchObject({
+  const { name, plan, review, estimate } = await readExperiment(engineer, address);
+  expect(plan).not.toHaveProperty('agentIds');
+  expect(review).toMatchObject({ ready: true, mainTaskCount: 10, trialCount: 150 });
+  expect(estimate?.configs.map((c) => c.trials)).toEqual([50, 50, 50]);
+  for (const change of [
+    { taskSetVersionId: null },
+    { agentIds: [project] },
+    { analysis: { groupBy: 'agent' } },
+    { compared: plan.compared.map((c) => ({ ...c, verdictAgentIds: [project] })) },
+  ]) {
+    expect(
+      (await engineer.call('PUT', address, { name, plan: { ...plan, ...change } })).status,
+    ).toBe(400);
+  }
+  expect(await engineer.call('POST', address + '/start')).toMatchObject({
     status: 202,
-    body: {
-      plan: { compared: [{ verdictAgentIds: [shop] }] },
-      lock: { plannedComparisons: 2 },
-    },
+    body: { plan, estimate, lock: { plannedComparisons: 2 } },
   });
-  expect((await save([])).status).toBe(409);
 });
 
 test('locked comparisons name what changed, what was held constant and when the cause cannot be isolated', async () => {
@@ -443,21 +437,16 @@ test('an exploratory pair gives no figures before completion and accepts no inst
   expect((await engineer.call('GET', `${pair}&exploratory=false`)).status).toBe(400);
 });
 
-test('the locked grid counts tasks by agent, by distinct grader or by what each task measures', async () => {
-  for (const groupBy of ['agent', 'grader', 'measure', 'off'] as const) {
+test('the locked grid counts tasks by distinct grader or by what each task measures', async () => {
+  for (const groupBy of ['grader', 'measure', 'off'] as const) {
     const address = await makeDraft(engineer, project, {
       main: ['Slow check', 'Missing price'],
       other: ['Recall 11, both models'],
       analysis: { groupBy },
     });
     await engineer.call('POST', `${address}/start`);
-    const { plan, lock } = await readExperiment(engineer, address);
-    const [tester, shop] = plan.agentIds;
+    const { lock } = await readExperiment(engineer, address);
     const expected = {
-      agent: [
-        { group: tester, tasks: 2, mainTasks: 2 },
-        { group: shop, tasks: 1, mainTasks: 0 },
-      ],
       measure: [
         { group: 'control', tasks: 2, mainTasks: 2 },
         { group: 'memory', tasks: 1, mainTasks: 0 },
@@ -646,16 +635,14 @@ test('reordering keeps every task in its own set and publishes only the previewe
       .array()
       .parse(await read(sets))[0]?.taskIds ?? [];
   const { id } = z.object({ id: z.string() }).parse(await make(sets, { name: 'Separate' }));
-  const other = z
-    .object({ taskId: z.string() })
-    .parse(
-      await make(sample + '/tasks', {
-        key: 'TOTAL',
-        name: 'Total',
-        tags: { focus: 'Math', measures: 'skill' },
-        taskSetId: id,
-      }),
-    );
+  const other = z.object({ taskId: z.string() }).parse(
+    await make(sample + '/tasks', {
+      key: 'TOTAL',
+      name: 'Total',
+      tags: { focus: 'Math', measures: 'skill' },
+      taskSetId: id,
+    }),
+  );
   expect((await admin.call('POST', sets, { name: 'Shared', taskIds: order })).status).toBe(400);
   for (const taskIds of [order.slice(1), [...order, other.taskId]]) {
     expect((await admin.call('PUT', set + '/tasks', { taskIds })).status).toBe(409);
@@ -684,6 +671,13 @@ test('reordering keeps every task in its own set and publishes only the previewe
   const draft = await makeDraft(admin, project, { main: ['Order total'] });
   const { plan } = await readExperiment(admin, draft);
   expect(plan.taskSetVersionId).toBe(z.object({ id: z.string() }).parse(published).id);
+  const { taskSetChoices } = await readExperiment(admin, draft);
+  expect(taskSetChoices).toContainEqual({
+    id: plan.taskSetVersionId,
+    name: 'Project tasks',
+    number: history.length,
+  });
+  expect(taskSetChoices).toHaveLength(history.length);
   const outside = taskVersionIds[0];
   const firstSet = z
     .array(z.object({ id: z.string() }))

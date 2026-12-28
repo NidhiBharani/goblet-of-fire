@@ -35,7 +35,7 @@ export const priceSchema = z.strictObject({
 export type Price = z.infer<typeof priceSchema>;
 
 export const confidenceLevels = [90, 95, 99] as const;
-export const resultGroupings = ['agent', 'grader', 'measure', 'off'] as const;
+export const resultGroupings = ['grader', 'measure', 'off'] as const;
 
 const minimumDifferenceRule =
   'The minimum difference is none, or more than 0 and at most 100 points';
@@ -61,8 +61,11 @@ const analysisSchema = z.strictObject({
     .max(100, maximumUnscoredRule)
     .default(5),
   groupBy: z
-    .enum(resultGroupings, 'Results are grouped by agent, grader or measure, or grouping is off')
-    .default('agent'),
+    .enum(
+      ['agent', ...resultGroupings],
+      'Results are grouped by grader or measure, or grouping is off',
+    )
+    .default('measure'),
 });
 
 /** Fewer main tasks than this give no verdict (docs/prd/rules.md, step 9). */
@@ -152,8 +155,8 @@ export const planSchema = z.strictObject({
     }),
   ),
   hypothesis: typedText.pipe(z.string().max(5_000)),
-  /** Whose tasks the experiment covers. */
-  agentIds: z.array(versionId),
+  /** Only present on historical plans. */
+  agentIds: z.array(versionId).optional(),
   tasks: z.array(
     z.strictObject({
       taskVersionId: versionId,
@@ -204,7 +207,6 @@ export const emptyPlan: Plan = {
   baselineId: null,
   compared: [],
   hypothesis: '',
-  agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
   prices: {},

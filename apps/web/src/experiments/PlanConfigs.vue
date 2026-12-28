@@ -9,12 +9,14 @@ import ConfigName from '../ui/ConfigName.vue';
 import LockedOption from '../ui/LockedOption.vue';
 import { configVersionName } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
+import { useCoverage } from '../configs/coverage';
 import { compositionOf } from './config-words';
 import { useMayReset } from './may-reset';
 import PlannedConfigs from './PlannedConfigs.vue';
 
 /** The baseline and the configs compared with it. */
 const props = defineProps<{
+  projectId: string;
   /** Each as its unsaved change makes it. */
   versions: ConfigVersionAnswer[];
   changes: ConfigChange[];
@@ -22,6 +24,7 @@ const props = defineProps<{
 }>();
 const plan = defineModel<Plan>('plan', { required: true });
 
+const { data: coverage } = useCoverage(props.projectId);
 const mayChange = useMayReset();
 const byId = computed(() => new Map(props.versions.map((version) => [version.versionId, version])));
 const chosen = computed(
@@ -91,7 +94,7 @@ function isChanged(versionId: string | null): boolean {
           </div>
         </th>
         <td>
-          {{ compositionOf(byId.get(plan.baselineId ?? '')) }}
+          {{ compositionOf(byId.get(plan.baselineId ?? ''), coverage?.profiles ?? []) }}
           <p v-if="isChanged(plan.baselineId)" class="muted">Unsaved change</p>
         </td>
         <td></td>
@@ -131,7 +134,7 @@ function isChanged(versionId: string | null): boolean {
           </div>
         </th>
         <td>
-          {{ compositionOf(byId.get(config.configVersionId)) }}
+          {{ compositionOf(byId.get(config.configVersionId), coverage?.profiles ?? []) }}
           <p v-if="isChanged(config.configVersionId)" class="muted">Unsaved change</p>
         </td>
         <td :class="{ difference: comparisonOf(config.configVersionId) }">
