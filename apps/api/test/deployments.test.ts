@@ -43,7 +43,10 @@ async function create(name: string, channel: 'chat' | 'api') {
     enabled: true,
     confirmed: true,
   });
-  expect(result.status).toBe(201);
+  expect(result).toMatchObject({
+    status: 201,
+    body: { ...pair, evaluated: false, warnings: ['Not evaluated'] },
+  });
   return id.parse(result.body).id;
 }
 

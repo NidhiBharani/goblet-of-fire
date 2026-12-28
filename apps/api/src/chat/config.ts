@@ -5,6 +5,8 @@ import { inspectConfig } from '../capabilities/check-config.js';
 import {
   type ResolvedConfig,
   type ConfigSelection,
+  type ConfigOverrides,
+  configOverridesSchema,
   modelSettingsSchema,
   configSettingsSchema,
   profilesSchema,
@@ -31,6 +33,7 @@ export const deploymentSetup = setupSchema.extend({
 export type Setup = z.infer<typeof setupSchema>;
 export const snapshot = setupSchema.extend({
   harnessSettings: harnessSettingsSchema.optional(),
+  overrides: configOverridesSchema.optional(),
   modelConfigVersionId: z.guid().optional(),
   harnessConfigVersionId: z.guid().optional(),
   contentHash: z.string().optional(),
@@ -188,6 +191,7 @@ export async function checkConversation(tx: Tx, projectId: string, value: unknow
 export function conversationConfig(
   resolved: ResolvedConfig,
   configVersionId: string | null = null,
+  overrides?: ConfigOverrides,
 ) {
   const {
     modelConfigVersionId,
@@ -206,6 +210,7 @@ export function conversationConfig(
   return {
     configVersionId,
     config: {
+      ...(overrides && { overrides }),
       modelConfigVersionId,
       harnessConfigVersionId,
       contentHash,

@@ -78,11 +78,13 @@ async function record(
     targetName: label,
     detail: action,
   });
-  if (live && configVersionId) {
-    const version = await tx.configVersion.findUniqueOrThrow({
-      where: { id: configVersionId },
-      include: { config: true },
-    });
+  const version = configVersionId
+    ? await tx.configVersion.findUniqueOrThrow({
+        where: { id: configVersionId, config: { projectId } },
+        include: { config: true },
+      })
+    : null;
+  if (live && version) {
     const people = await tx.account.findMany({
       where: {
         deactivatedAt: null,
@@ -114,7 +116,18 @@ async function record(
           link.href,
       });
   }
-  return { ...d, dailySpendUsd: dailySpendUsd.toNumber() };
+  const result = { ...d, dailySpendUsd: dailySpendUsd.toNumber() };
+  if (!version?.modelConfigVersionId) return result;
+  const { modelConfigVersionId, harnessConfigVersionId, contentHash } = version;
+  const evaluated = (await evaluatedSettings(tx, projectId, [contentHash])).has(contentHash);
+  return {
+    ...result,
+    modelConfigVersionId,
+    harnessConfigVersionId,
+    contentHash,
+    evaluated,
+    warnings: evaluated ? [] : ['Not evaluated'],
+  };
 }
 
 // Evidence belongs to the exact settings used in a scored experiment trial.
