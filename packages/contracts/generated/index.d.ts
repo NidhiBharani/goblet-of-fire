@@ -1509,7 +1509,7 @@ export interface StatisticalCalibrationRequest {
    */
   trials: number;
   /**
-   * The ordered planned pairs. The first candidate has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct candidates.
+   * The ordered planned pairs. The first compared config has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct compared configs.
    *
    * @maxItems 100
    */

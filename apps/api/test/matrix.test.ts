@@ -447,10 +447,10 @@ test('skill choices with skills off share one run, active sets each keep their o
       ...options,
       baseline: none.key,
       pairs: [
-        { reference: alias.key, candidate: both.key },
-        { reference: both.key, candidate: disabled.key },
-        { reference: disabled.key, candidate: alias.key },
-        { reference: first.key, candidate: second.key },
+        { reference: alias.key, compared: both.key },
+        { reference: both.key, compared: disabled.key },
+        { reference: disabled.key, compared: alias.key },
+        { reference: first.key, compared: second.key },
       ],
     }),
   );
