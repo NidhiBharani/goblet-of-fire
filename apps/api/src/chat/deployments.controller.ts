@@ -202,9 +202,14 @@ export class DeploymentsController {
     return this.db
       .$transaction(async (tx) => {
         await lock(tx, projectId);
-        await this.configs.resolve(tx, projectId, null, configVersionId, undefined, 409, {
-          frozen: null,
-        });
+        await this.configs.resolve(
+          tx,
+          projectId,
+          { configVersionId },
+          {
+            frozen: null,
+          },
+        );
         const d = await tx.deployment.create({
           data: { projectId, name, channel, configVersionId, enabled },
         });

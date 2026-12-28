@@ -109,7 +109,7 @@ export class Chats {
       await admitSpend(tx, projectId);
       const selected = deployment
         ? await resolveDeployment(tx, this.configs, deployment)
-        : await this.configs.resolve(tx, projectId, null, configVersionId, setup);
+        : await this.configs.resolve(tx, projectId, { configVersionId, setup });
       if (app?.session && deployment) {
         const open = await tx.chat.findFirst({
           where: {

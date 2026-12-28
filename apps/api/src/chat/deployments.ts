@@ -30,7 +30,7 @@ export async function resolveDeployment(tx: Tx, configs: ChatConfigs, d: Deploym
         select: { profileVersionId: true },
       })
     : null;
-  return configs.resolve(tx, d.projectId, null, configVersionId, undefined, 409, { frozen });
+  return configs.resolve(tx, d.projectId, { configVersionId }, { frozen });
 }
 
 // Count charges once per deployment. The shared allowance is a second ceiling
