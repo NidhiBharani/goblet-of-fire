@@ -3,8 +3,7 @@ import { Prisma } from '../generated/prisma/client.js';
 
 // Reported cost wins. Otherwise use the agreed plan price, then the version
 // pinned to the trial or chat, or in force at the time of a platform call.
-function charge(model?: Prisma.Sql) {
-  const price = model ? Prisma.sql`e.plan->'prices'->(${model}::text)` : Prisma.sql`NULL::jsonb`;
+function charge(price = Prisma.sql`NULL::jsonb`) {
   return Prisma.sql`COALESCE(m."costUsd",(
     m."inputTokens" * COALESCE((${price}->>'inputUsdPerMillion')::numeric,price."inputPricePerMillion") +
     m."outputTokens" * COALESCE((${price}->>'outputUsdPerMillion')::numeric,price."outputPricePerMillion")
@@ -27,19 +26,32 @@ export const chatCalls = Prisma.sql`
   LEFT JOIN "ModelEntryVersion" price ON price.id=(c.config->>'familyId')::uuid
   WHERE m.ending<>'refused_over_budget'`;
 
+// Keep the manual precedence in priceFor. The fallback join uses the exact trial pin.
+const pinned = Prisma.sql`e.plan->'prices'->(v."modelEntryVersionId"::text)`;
+const shared = Prisma.sql`e.plan->'prices'->(v."modelEntryId"::text)`;
+const trialPrice = Prisma.sql`COALESCE(
+  CASE WHEN ${pinned}->>'catalog' IS NULL THEN ${pinned} END,
+  CASE WHEN v."modelEntryVersionId" IS NULL OR ${shared}->>'catalog' IS NULL THEN ${shared} END
+)`;
+
 export const trialCalls = Prisma.sql`
   SELECT t."projectId", r."experimentId" AS experiment, t.id AS "trialId", t."crossCheckId", t."runId",
          a.id AS attempt, a.number, a."startedAt", m.position, m.purpose, m.ending,
-         m."inputTokens" AS i, m."outputTokens" AS o, ${charge(Prisma.sql`v."modelEntryId"`)} AS usd
+         m."inputTokens" AS i, m."outputTokens" AS o, ${charge(trialPrice)} AS usd
   FROM "ModelCall" m JOIN "Attempt" a ON a.id=m."attemptId"
   JOIN "Trial" t ON t.id=a."trialId" JOIN "ConfigVersion" v ON v.id=t."configVersionId"
   LEFT JOIN "ModelEntryVersion" price ON price.id=t."modelEntryVersionId"
-  LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"`;
+  LEFT JOIN "Run" r ON r.id=t."runId"
+  LEFT JOIN "Experiment" e ON e.id=COALESCE(r."experimentId", (
+    SELECT source."experimentId" FROM "CrossCheck" c
+    JOIN "Trial" original ON original.id=c."trialId" JOIN "Run" source ON source.id=original."runId"
+    WHERE c.id=t."crossCheckId"
+  ))`;
 
 export const platformCalls = Prisma.sql`
   SELECT m.id, m."projectId", r."experimentId" AS experiment, m."trialId", m."workId", m."createdAt",
          m.purpose, m.ending, m."inputTokens" AS i, m."outputTokens" AS o,
-         ${charge(Prisma.sql`m."modelEntryId"`)} AS usd
+         ${charge(Prisma.sql`e.plan->'prices'->(m."modelEntryId"::text)`)} AS usd
   FROM "PlatformModelCall" m LEFT JOIN "Trial" t ON t.id=m."trialId"
   LEFT JOIN "Run" r ON r.id=t."runId" LEFT JOIN "Experiment" e ON e.id=r."experimentId"
   LEFT JOIN LATERAL (

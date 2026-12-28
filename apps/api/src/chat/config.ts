@@ -167,26 +167,28 @@ export async function eligible(
   }
 }
 
-export async function checkConversation(tx: Tx, projectId: string, value: unknown) {
+export async function conversationProblem(tx: Tx, projectId: string, value: unknown) {
   const config = snapshot.parse(value);
   const { modelConfigVersionId, harnessConfigVersionId, harnessSettings } = config;
-  if (!modelConfigVersionId || !harnessConfigVersionId) return;
-  const resolved = await eligible(
-    tx,
-    projectId,
-    {
+  if (!modelConfigVersionId || !harnessConfigVersionId) return null;
+  try {
+    const resolved = await resolveConfig(tx, projectId, {
       modelConfigVersionId,
       harnessConfigVersionId,
       overrides: { ...modelSettingsSchema.strip().parse(config.settings), ...harnessSettings },
-    },
-    409,
-  );
-  if (config.contentHash !== resolved.contentHash)
-    fail(
-      409,
-      'config_cannot_run',
-      'The saved settings have changed. Choose new versions and replay.',
-    );
+    });
+    return config.contentHash === resolved.contentHash
+      ? null
+      : 'The saved settings have changed. Choose new versions and replay.';
+  } catch (error) {
+    if (error instanceof BadRequestException) return error.message;
+    throw error;
+  }
+}
+
+export async function checkConversation(tx: Tx, projectId: string, value: unknown) {
+  const reason = await conversationProblem(tx, projectId, value);
+  if (reason) fail(409, 'config_cannot_run', reason);
 }
 
 export function conversationConfig(

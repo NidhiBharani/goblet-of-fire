@@ -1,3 +1,5 @@
+import { channelPair } from './channel-pair.js';
+import { scriptHarness } from './platform.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
@@ -5,7 +7,11 @@ import { setTimeout } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
-import { costAndLatency, spendReportSchema } from '../src/experiments/results.schema.js';
+import {
+  costAndLatency,
+  spendReportSchema,
+  taskResultsSchema,
+} from '../src/experiments/results.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { lastAttempt } from './trial-answers.js';
 import {
@@ -305,4 +311,147 @@ test('a price first recorded after saving a draft reaches its estimate, trials, 
     await set(original.content);
   }
   expect((await readExperiment(admin, address)).budget?.costUsd).toBe(0.20226);
+});
+
+test('two catalog pins and an explicit version price charge only unreported calls', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const manifest = scriptHarness().manifest;
+  const first = await channelPair(
+    admin,
+    root,
+    'Initial price',
+    manifest.name,
+    {},
+    manifest.version,
+  );
+  const path = '/api/model-entries/' + first.model.modelEntryId;
+  const version = async () =>
+    modelSchema.parse((await admin.call('GET', path)).body).currentVersion;
+  const original = await version();
+  const set = async (content: typeof original.content) => {
+    expect(
+      (
+        await admin.call('POST', path + '/versions', {
+          baseVersionId: (await version()).id,
+          content,
+          reason: 'Version rates',
+        })
+      ).status,
+    ).toBe(201);
+  };
+  const priced = async (rate: number) => {
+    await set({
+      ...original.content,
+      inputPricePerMillion: rate,
+      outputPricePerMillion: 5,
+      priceDate: '2026-12-01',
+    });
+    return (await channelPair(admin, root, 'Rate ' + String(rate))).model.versionId;
+  };
+  try {
+    const ids = [await priced(1), await priced(3), first.model.versionId];
+    const address = await makeDraft(admin, project, { main: ['Missing price'], compared: [] });
+    const { plan, name } = await readExperiment(admin, address);
+    plan.prices[original.id] = { inputUsdPerMillion: 2, outputUsdPerMillion: 5 };
+    expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
+    expect(
+      (
+        await admin.call('POST', address + '/matrix', {
+          modelConfigVersionIds: ids,
+          harnessConfigVersionIds: [first.harness.versionId],
+        })
+      ).status,
+    ).toBe(201);
+    expect((await admin.call('POST', address + '/start')).status).toBe(202);
+    await waitForResults(address);
+    // $0.10 reported, then 1,100 input and 10 output at each version's rate.
+    const [task] = taskResultsSchema.parse(
+      (await admin.call('GET', address + '/results/tasks')).body,
+    );
+    expect(task?.configs.map((c) => c.countedAsFailures?.costUsd)).toEqual([
+      0.10115, 0.10335, 0.10225,
+    ]);
+    expect((await readExperiment(admin, address)).budget?.costUsd).toBe(0.30675);
+  } finally {
+    await set(original.content);
+  }
+});
+
+test('deployment and cell saving follow official task exclusions and the latest diagnosis', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const manifest = scriptHarness().manifest;
+  const { pair, harness } = await channelPair(
+    admin,
+    root,
+    'Scored evidence',
+    manifest.name,
+    { instructions: 'Check evidence.' },
+    manifest.version,
+  );
+  const address = await makeDraft(admin, project, {
+    main: ['Wrong answer'],
+    other: ['Order total'],
+    compared: [],
+  });
+  expect(
+    (
+      await admin.call('POST', address + '/matrix', {
+        modelConfigVersionIds: [pair.modelConfigVersionId],
+        harnessConfigVersionIds: [pair.harnessConfigVersionId],
+        settings: { stepBudget: [harness.settings.stepBudget, 8] },
+      })
+    ).status,
+  ).toBe(201);
+  expect((await admin.call('POST', address + '/start')).status).toBe(202);
+  await waitForResults(address);
+  const { plan } = await readExperiment(admin, address);
+  const trials = experimentTrialsSchema.parse((await admin.call('GET', address + '/trials')).body);
+  const failed = trials.find(
+    (t) => t.configVersionId === plan.baselineId && t.taskName === 'Wrong answer',
+  );
+  const taskId = trials.find((t) => t.taskName === 'Order total')?.taskId;
+  if (!failed || !taskId) throw new Error('Missing evidence');
+  const diagnose = async (cause: string) => {
+    expect(
+      (
+        await admin.call('POST', root + '/trials/' + failed.id + '/diagnoses', {
+          cause,
+          note: 'Inspect this trial',
+        })
+      ).status,
+    ).toBe(201);
+  };
+  const preview = async () => (await admin.call('POST', root + '/deployments/preview', pair)).body;
+  const save = () =>
+    admin.call('POST', address + '/results/save-configs', {
+      configVersionId: plan.baselineId,
+      reason: 'Reuse settings',
+      modelName: 'Reviewed pair',
+    });
+  await diagnose('platform');
+  // Order total independently qualifies until the official score excludes it.
+  expect(await preview()).toMatchObject({ evaluated: true });
+  const versions = address + '/score-versions';
+  expect(
+    (
+      await admin.call('POST', versions, {
+        reason: 'Limit the comparison',
+        excluded: [{ taskId, reason: 'Out of scope' }],
+      })
+    ).status,
+  ).toBe(201);
+  await expect
+    .poll(async () => (await admin.call('GET', versions)).body, { timeout: 60000 })
+    .toMatchObject([{ number: 1 }, { number: 2, state: 'completed' }]);
+  expect((await admin.call('POST', versions + '/2/official')).status).toBe(201);
+  expect((await admin.call('GET', address + '/results/tasks')).body).toMatchObject([
+    { configs: [{ countedAsFailures: { scored: 0 } }, { countedAsFailures: { scored: 1 } }] },
+  ]);
+  expect(await preview()).toMatchObject({ evaluated: false, warnings: ['Not evaluated'] });
+  expect((await save()).status).toBe(409);
+  await diagnose('model');
+  expect(await preview()).toMatchObject({ evaluated: true });
+  expect((await save()).status).toBe(201);
 });
