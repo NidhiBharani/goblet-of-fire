@@ -1202,6 +1202,16 @@ const routes: Record<string, Access> = {
     permission: 'item.archive',
     at: inProject(() => 'items?show=archived'),
   },
+  'POST /api/projects/:projectId/:kind/:id/archive': {
+    permission: 'item.archive',
+    missingTarget: true,
+    refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/:kind/:id/restore': {
+    permission: 'item.archive',
+    missingTarget: true,
+    refusedWith: 404,
+  },
   'POST /api/projects/:projectId/items/:kind/:itemId/archive': {
     permission: 'item.archive',
     missingTarget: true,
