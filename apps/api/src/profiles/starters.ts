@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
+import { byCreation } from './versions.js';
 import { saveSkill } from './skills.js';
 import { saveSeedMemory } from './seed-memories.js';
 import { saveProfile } from './profiles.js';
@@ -15,6 +16,11 @@ export async function addStarters(
   projectId: string,
   createdById: string,
 ) {
+  // Registration inserts the default harness first, before the sample project exists.
+  const { name: harnessName } = await database.harnessBuild.findFirstOrThrow({
+    where: { status: { installed: true } },
+    orderBy: byCreation,
+  });
   const reason = 'Made by setup';
   for (const { name, agent, instructions, memory, skill } of starters) {
     const folder = await saveSkill(database, projectId, null, {
@@ -24,6 +30,7 @@ export async function addStarters(
     const seed = await saveSeedMemory(database, projectId, null, { name, text: memory, reason });
     const profile = await saveProfile(database, projectId, null, {
       name,
+      harnessName,
       instructions,
       seedMemoryVersionId: seed.versionId,
       skillVersionIds: [folder.versionId],

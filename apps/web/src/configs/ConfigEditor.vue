@@ -10,7 +10,6 @@ import {
 import type { Options } from '@goblet/api/allowed-options';
 import type { ModelAnswer } from '@goblet/api/models';
 import { computed, ref } from 'vue';
-import { differencesBetween } from '@goblet/api/config-difference';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
@@ -29,7 +28,7 @@ import { counted, harnessName, inWords } from '../ui/words';
 import Differences from './ConfigDifferences.vue';
 import PairSupport from './PairSupport.vue';
 import SettingControl from './SettingControl.vue';
-import { asSaved, memoryNames, type ProfileName } from './coverage';
+import { profileProblem, memoryNames, type ProfileName } from './coverage';
 import { compatible, defaultMemory, fields, problemsWith, type Pair } from './options';
 
 const props = defineProps<{
@@ -37,14 +36,11 @@ const props = defineProps<{
   source: CoverageVersion | undefined;
   versions: CoverageVersion[];
   profiles: ProfileName[];
-  /** What a save locks for each agent's own profile. */
-  ownProfiles: ConfigSettings['profiles'];
   models: ModelAnswer[];
   builds: HarnessBuildSummary[];
   limit: number;
   defaultModel: string | undefined;
   profile: string | undefined;
-  ownSeed: boolean;
   draft: { id: string; basedOnVersionId: string | null } | undefined;
   saved: (Pair & { settings: ConfigSettings }) | undefined;
 }>();
@@ -56,7 +52,12 @@ const first = props.builds[0];
 const newest = (name: string) => props.builds.filter((b) => b.name === name).at(-1)?.id ?? '';
 const name = ref(props.source?.name ?? '');
 const reason = ref('');
-const buildId = ref(props.source?.harnessBuildId ?? newest(first?.name ?? ''));
+const linkedProfile = props.profiles.find((p) => p.id === props.profile);
+const compatibleBuild =
+  linkedProfile && props.builds.findLast((b) => !linkedProfile.incompatibleBuilds[b.id]);
+const buildId = ref(
+  props.source?.harnessBuildId ?? compatibleBuild?.id ?? newest(first?.name ?? ''),
+);
 const harness = computed(
   () => props.builds.find((b) => b.id === buildId.value)?.name ?? props.source?.harness.name,
 );
@@ -91,18 +92,8 @@ const typed = computed(() => ({
     props.source?.harness ?? { name: '', version: '' },
   model: model.value?.name ?? '',
 }));
-/** What a save makes of the form. One that changes nothing keeps the profile versions there are. */
-const preview = computed(() => {
-  const { source, ownProfiles } = props;
-  if (source && !differencesBetween(source, typed.value).length) return typed.value;
-  return { ...typed.value, settings: asSaved(settings.value, ownProfiles) };
-});
-/** The save takes newer versions of the agents' own profiles than the form was opened with. */
-const newerProfiles = computed(
-  () =>
-    settings.value.profiles.mode === 'each_agents_own' &&
-    props.source?.settings.profiles.mode === 'each_agents_own' &&
-    differencesBetween(props.source, preview.value).includes('profiles'),
+const profileError = computed(() =>
+  profileProblem(props.profiles, settings.value.profiles, buildId.value),
 );
 const options = ref<Options>();
 let autoMemory = !props.source;
@@ -114,6 +105,7 @@ const problems = computed(() =>
 const needed = computed(() =>
   [
     !name.value && 'a config name',
+    profileError.value && 'a compatible profile or No profile',
     !reason.value && 'a change note',
     model.value?.state !== 'approved' && 'an approved model',
     options.value && !options.value.toolCalls?.allowed && 'a model with tool calls',
@@ -125,7 +117,7 @@ function applyDefaults(next: ConfigSettings, allowed: Options): ConfigSettings {
   const seeded =
     profile.mode === 'named'
       ? props.profiles.some((p) => p.id === profile.profileVersionId && p.seeded)
-      : props.ownSeed;
+      : false;
   return autoMemory ? { ...next, memoryMode: defaultMemory(allowed, seeded) } : next;
 }
 function support(allowed: Options | undefined) {
@@ -174,7 +166,7 @@ const modelChoices = computed(() =>
 );
 /** What is not chosen from cards. The tools need a row of their own, so they come last. */
 const singleSettings = [
-  ...fields.filter((one) => one !== 'memoryMode' && one !== 'tools'),
+  ...fields.filter((one) => one !== 'profiles' && one !== 'memoryMode' && one !== 'tools'),
   'tools' as const,
 ];
 const memoryTexts: Record<ConfigSettings['memoryMode'], string> = {
@@ -360,6 +352,29 @@ function save(publish: boolean) {
             errors.harnessBuildId
           }}</StateLine>
         </div>
+        <div v-if="options" class="choice">
+          <h2>Agent profile</h2>
+          <FormField
+            v-slot="{ field }"
+            label="Profile version"
+            :error="profileError ?? errors.profiles"
+            :hint="
+              settings.profiles.mode === 'none'
+                ? 'Use the harness without added instructions, skills or seed memory.'
+                : undefined
+            "
+          >
+            <SettingControl
+              :control="field"
+              field="profiles"
+              :settings="settings"
+              :options="options"
+              :profiles="profiles"
+              :build-id="buildId"
+              @change="update"
+            />
+          </FormField>
+        </div>
         <div class="choice">
           <h2>Model</h2>
           <OptionCards
@@ -423,15 +438,12 @@ function save(publish: boolean) {
         <Differences
           v-if="baseline && options"
           :from="baseline"
-          :to="preview"
+          :to="typed"
           :options="options"
           :profiles="profiles"
           left="Baseline"
           right="This config"
         />
-        <p v-if="newerProfiles" class="muted">
-          Saving takes each agent’s own profile at its newest version.
-        </p>
         <AppNote v-if="settings.memoryMode === 'shared'" tone="warn"
           >Shared memory gets no verdict. Trials run one after another.</AppNote
         >

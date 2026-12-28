@@ -138,7 +138,7 @@ export class ChatWorker implements OnApplicationBootstrap {
           });
           break;
         }
-        if (replaying && reached(await limits(this.db, chat.agentId))) {
+        if (replaying && chat.agentId && reached(await limits(this.db, chat.agentId))) {
           await this.db.chat.updateMany({
             where: { id, state: 'replying' },
             data: { state: 'ended', reason: 'Daily spend limit reached' },

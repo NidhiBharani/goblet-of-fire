@@ -45,18 +45,12 @@ export async function saveConfigChanges(
         'Choose an installed harness build and an existing model entry.',
       );
     const harnessBuild = await requireBuild(database, harnessBuildId);
-    const original = configSettingsSchema.parse(from.settings);
-    const restore =
-      seenVersionId &&
-      harnessBuildId === from.harnessBuildId &&
-      modelEntryId === from.modelEntryId &&
-      differencesBetween(
-        { harness: harnessBuild, model: modelEntry.name, settings: original },
-        { harness: harnessBuild, model: modelEntry.name, settings: requested },
-      ).length === 0;
-    const profiles = restore
-      ? original.profiles
-      : await lockProfiles(database, from.config.projectId, requested.profiles);
+    const profiles = await lockProfiles(
+      database,
+      from.config.projectId,
+      requested.profiles,
+      harnessBuild,
+    );
     const settings = { ...requested, profiles };
     const differences = differencesBetween(
       {

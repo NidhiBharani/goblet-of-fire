@@ -21,7 +21,6 @@ import { holds, useSession } from '../access/session';
 import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { draftEstimate } from '@goblet/api/estimate';
-import { useCoverage } from '../configs/coverage';
 import { counted, harnessName, midSentence } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -83,7 +82,6 @@ const {
   retry: retryLimits,
   readAgain: readLimitsAgain,
 } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
-const { data: coverage } = useCoverage(props.projectId);
 /** By the saved plan, so that a task taken out and put back keeps its version. */
 const tasks = computed(() =>
   experiment.value && taskVersions.value
@@ -111,19 +109,7 @@ const projectBaseline = computed(() => {
   if (!d?.harnessBuildId || !d.modelEntryId || d.problems.length) return;
   return configVersions.value?.find((v) => {
     if (v.harnessBuildId !== d.harnessBuildId || v.modelEntryId !== d.modelEntryId) return false;
-    // Each agent's own profiles are resolved to their versions when the config is created.
-    const profiles =
-      v.settings.profiles.mode === 'each_agents_own'
-        ? { mode: 'each_agents_own', versions: [] }
-        : v.settings.profiles;
-    const expected =
-      d.settings.profiles.mode === 'each_agents_own'
-        ? { mode: 'each_agents_own', versions: [] }
-        : d.settings.profiles;
-    return (
-      JSON.stringify({ ...v.settings, profiles }) ===
-      JSON.stringify({ ...d.settings, profiles: expected })
-    );
+    return JSON.stringify(v.settings) === JSON.stringify(d.settings);
   });
 });
 const changedBaseline = computed(() => {
@@ -190,7 +176,6 @@ const parts = computed(() =>
         configVersions: configVersions.value,
         harnessBuilds: harnessBuilds.value,
         modelEntries: modelEntries.value,
-        ownProfiles: coverage.value?.ownProfiles,
         agents: agents.value,
         tasks: tasks.value,
         defaultJudgeId: experiment.value.defaultJudgeId,

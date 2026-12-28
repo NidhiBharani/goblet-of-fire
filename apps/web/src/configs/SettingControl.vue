@@ -11,7 +11,7 @@ import NumberSetting from '../experiments/NumberSetting.vue';
 import LockedOption from '../ui/LockedOption.vue';
 import StateLine from '../ui/StateLine.vue';
 import { inWords } from '../ui/words';
-import { profileName, shown, type ProfileName } from './coverage';
+import { profileName, profileProblem, shown, type ProfileName } from './coverage';
 import { locked, type Field } from './options';
 
 const props = defineProps<{
@@ -19,6 +19,7 @@ const props = defineProps<{
   options: Options;
   settings: ConfigSettings;
   profiles: ProfileName[];
+  buildId?: string | undefined;
   column?: string;
   limit?: number | undefined;
   /** The id and the descriptions of a `FormField` around it. */
@@ -26,6 +27,19 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ change: [settings: ConfigSettings] }>();
 const label = computed(() => settingNames[props.field] + (props.column ? ', ' + props.column : ''));
+const selected = computed(() => {
+  const choice = props.settings.profiles;
+  if (choice.mode === 'named') return choice.profileVersionId;
+  return choice.mode === 'none' ? '' : 'legacy';
+});
+const profileError = computed(() =>
+  profileProblem(props.profiles, props.settings.profiles, props.buildId ?? ''),
+);
+const choicesForBuild = computed(() =>
+  props.profiles.filter(
+    (p) => p.id === selected.value || !p.incompatibleBuilds[props.buildId ?? ''],
+  ),
+);
 const reason = computed(() => locked(props.field, props.options, props.settings));
 const option = computed(() => props.options[props.field]);
 const allowed = (value: string) => !option.value?.values || option.value.values.includes(value);
@@ -49,9 +63,7 @@ function choose(event: Event) {
   const next = { ...current };
   switch (props.field) {
     case 'profiles':
-      next.profiles = value
-        ? { mode: 'named', profileVersionId: value }
-        : { mode: 'each_agents_own', versions: [] };
+      next.profiles = value ? { mode: 'named', profileVersionId: value } : { mode: 'none' };
       break;
     case 'memoryMode':
       next.memoryMode = configSettingsSchema.shape.memoryMode.parse(value);
@@ -88,18 +100,30 @@ const max = computed(() => {
       disabled
       :value="shown(field, settings[field], profiles)"
   /></LockedOption>
-  <select
-    v-else-if="field === 'profiles'"
-    v-bind="control"
-    :aria-label="label"
-    :value="settings.profiles.mode === 'named' ? settings.profiles.profileVersionId : ''"
-    @change="choose"
-  >
-    <option value="">Each agent’s own</option>
-    <option v-for="p in profiles" :key="p.id" :value="p.id">
-      {{ profileName(p.id, profiles) }}
-    </option>
-  </select>
+  <template v-else-if="field === 'profiles'">
+    <select v-bind="control" :aria-label="label" :value="selected" @change="choose">
+      <option value="">No profile</option>
+      <option v-if="selected === 'legacy'" value="legacy" disabled>
+        {{ shown(field, settings.profiles, profiles) }}
+      </option>
+      <option
+        v-else-if="selected && !choicesForBuild.some((p) => p.id === selected)"
+        :value="selected"
+        disabled
+      >
+        Unavailable profile
+      </option>
+      <option
+        v-for="p in choicesForBuild"
+        :key="p.id"
+        :value="p.id"
+        :disabled="!!p.incompatibleBuilds[buildId ?? '']"
+      >
+        {{ profileName(p.id, profiles) }}
+      </option>
+    </select>
+    <StateLine v-if="profileError && !control" tone="bad">{{ profileError }}</StateLine>
+  </template>
   <template v-else-if="field === 'memoryMode' || field === 'skills' || field === 'thinkingEffort'">
     <select v-bind="control" :aria-label="label" :value="settings[field] ?? ''" @change="choose">
       <option v-if="field === 'thinkingEffort'" value="">Model default</option>

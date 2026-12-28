@@ -11,7 +11,7 @@ export const settingNames = {
   memoryMode: 'Memory',
   skills: 'Skills',
   tools: 'Tools',
-  profiles: 'Behaviour profile',
+  profiles: 'Agent profile',
 } as const;
 
 const countOf = (setting: keyof typeof settingNames) =>
@@ -21,6 +21,8 @@ const countOf = (setting: keyof typeof settingNames) =>
 
 const id = z.guid().toLowerCase();
 export const profilesSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ mode: z.literal('none') }),
+  // Older versions retain their original mappings for evidence and comparisons.
   z.strictObject({
     mode: z.literal('each_agents_own'),
     versions: z.array(z.strictObject({ agentId: id, profileVersionId: id })).default([]),
@@ -47,7 +49,7 @@ export const configSettingsSchema = z.strictObject({
     .array(z.enum(['files', 'terminal', 'web_search', 'code_execution']))
     .nullable()
     .default(null),
-  profiles: profilesSchema.default({ mode: 'each_agents_own', versions: [] }),
+  profiles: profilesSchema.default({ mode: 'none' }),
 });
 export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 
@@ -96,7 +98,8 @@ export const configChangeSchema = z.strictObject({
   configVersionId: id,
   harnessBuildId: id,
   modelEntryId: id,
-  settings: configSettingsSchema,
+  // Omitting this field on edit would silently clear a pinned profile or an old mapping.
+  settings: configSettingsSchema.extend({ profiles: profilesSchema }),
   reason: typedText.pipe(
     z
       .string()
@@ -123,6 +126,7 @@ export const newConfigSchema = configChangeSchema.omit({ configVersionId: true }
   name: typedText.pipe(z.string().min(1)),
   settings: configChangeSchema.shape.settings
     .extend({
+      profiles: configSettingsSchema.shape.profiles,
       temperature: configSettingsSchema.shape.temperature.default(null),
       memoryMode: configSettingsSchema.shape.memoryMode.unwrap().optional(),
       thinkingEffort: configChangeSchema.shape.settings.shape.thinkingEffort.default(null),
@@ -142,8 +146,6 @@ const differenceValue = z.union([
 ]);
 export const coverageSchema = z.object({
   awaitingDiagnosis: z.number(),
-  /** What a save now locks for each agent's own profile. */
-  ownProfiles: profilesSchema,
   profiles: z.array(
     z.object({
       id: z.string(),
@@ -151,6 +153,9 @@ export const coverageSchema = z.object({
       name: z.string(),
       number: z.number(),
       seeded: z.boolean(),
+      // Older recorded demo pages predate harness scope.
+      harnessName: z.string().nullable().default(null),
+      incompatibleBuilds: z.record(z.string(), z.string()).default({}),
     }),
   ),
   versions: z.array(

@@ -99,14 +99,12 @@ const picked = computed(() => {
 const active = computed(() => chat.value?.config ?? picked.value);
 const profile = computed(() => {
   const p = active.value.settings.profiles;
+  if (p.mode === 'none') return 'No profile';
   const id =
     p.mode === 'named'
       ? p.profileVersionId
       : p.versions.find((v) => v.agentId === currentAgent.value?.id)?.profileVersionId;
-  return (
-    profileNames(props.options).find((v) => v.id === id)?.name ??
-    props.options.profiles.find((v) => v.id === currentAgent.value?.profileId)?.name
-  );
+  return profileNames(props.options).find((v) => v.id === id)?.name;
 });
 watch(agent, async (id) => {
   const before = signature.value;

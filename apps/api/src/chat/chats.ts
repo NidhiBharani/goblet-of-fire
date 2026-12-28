@@ -144,6 +144,7 @@ export class Chats {
     const chat = await tx.chat.findUniqueOrThrow({ where: { id }, include: { sessions } });
     available(chat.state);
     const s = chat.sessions.at(-1) ?? missing();
+    if (!chat.agentId) missing();
     await admit(tx, chat.agentId, 1);
     if (
       !(
@@ -169,6 +170,7 @@ export class Chats {
     return {
       id,
       agentId: chat.agentId,
+      deploymentId: chat.deploymentId,
       configVersionId: chat.configVersionId,
       config: visible(chat.config),
       state: chat.state,
