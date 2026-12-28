@@ -145,9 +145,36 @@ test('the trail shows the effect and use of versions and clears an empty filter'
   await page.getByRole('button', { name: /^Harness/ }).click();
   const main = page.getByRole('main');
   await expect(main).toContainText('No rescore needed');
+  const harness = main
+    .getByRole('row')
+    .filter({ hasText: 'File analysis' })
+    .filter({ hasText: 'Harness config, version 1' })
+    .first();
+  await harness.getByText('First version').click();
+  await expect(harness).toContainText('Hermes Agent 1.1.1');
+  if (await harness.locator('summary').filter({ hasText: 'more changes' }).count())
+    await harness.locator('summary').filter({ hasText: 'more changes' }).click();
+  await expect(harness).toContainText('monthly-report v1');
+  await expect(harness).toContainText('File analysis v1');
+  await expect(harness.getByRole('link', { name: 'File analysis', exact: true })).toHaveAttribute(
+    'href',
+    /\/harness-configs\/[^/]+\/[^/]+$/,
+  );
   await expect(main).toContainText(/Used by \d+ configs?, \d+ runs?/);
   await expect(main).toContainText('Reason: ');
   await expect(main.getByRole('button', { name: /Edit|Delete/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Model / }).click();
+  const model = main
+    .getByRole('row')
+    .filter({ hasText: 'House model' })
+    .filter({ hasText: 'Model config, version 1' })
+    .first();
+  await model.getByText('First version').click();
+  await expect(model).toContainText('deepseek-v4-pro v1');
+  await expect(model.getByRole('link', { name: 'House model', exact: true })).toHaveAttribute(
+    'href',
+    /\/model-configs\/[^/]+\/[^/]+$/,
+  );
   const byPlatform = page.waitForResponse(
     (r) => r.url().includes('/trail?') && r.url().includes('by=platform'),
   );

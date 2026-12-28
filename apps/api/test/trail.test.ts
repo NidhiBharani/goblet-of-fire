@@ -392,23 +392,24 @@ test('a harness change names exact build, skill and memory pins and keeps both v
       })
     ).body,
   );
+  const differences: unknown = expect.arrayContaining([
+    { part: 'harness', name: 'Harness build', before: 'hermes 1.1.1', after: 'hermes 1.1.0' },
+    {
+      part: 'settings',
+      name: 'Skills',
+      before: 'monthly-report v1',
+      after: 'prepare-release v1',
+    },
+    { part: 'settings', name: 'Seed memory', before: 'File analysis v1', after: 'Coding v1' },
+    { part: 'settings', name: 'step budget', before: '30', after: '21' },
+  ]);
   expect(await get('trail?kind=harness_config&itemId=' + first.configId)).toMatchObject({
     entries: [
       {
         versionId: next.versionId,
         startedFromId: first.versionId,
         effect: { kind: 'new_runs' },
-        differences: expect.arrayContaining([
-          { part: 'harness', name: 'Harness build', before: 'hermes 1.1.1', after: 'hermes 1.1.0' },
-          {
-            part: 'settings',
-            name: 'Skills',
-            before: 'monthly-report v1',
-            after: 'prepare-release v1',
-          },
-          { part: 'settings', name: 'Seed memory', before: 'File analysis v1', after: 'Coding v1' },
-          { part: 'settings', name: 'step budget', before: '30', after: '21' },
-        ]),
+        differences,
       },
       { versionId: first.versionId, effect: { kind: 'none' } },
     ],
