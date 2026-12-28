@@ -321,9 +321,9 @@ test('only the selected config supplies a profile, and a capability change block
   try {
     const refused = await engineer.call('POST', root + '/trials', choice);
     expect(refused.status).toBe(400);
-    expect(refused.body).toMatchObject({
-      message: expect.stringMatching(/cannot load skills.*No profile/),
-    });
+    expect(z.object({ message: z.string() }).parse(refused.body).message).toMatch(
+      /cannot load skills.*No profile/,
+    );
     expect(await queue.count()).toBe(queued);
     expect((await read(id, engineer)).body).toEqual(evidence.body);
   } finally {
