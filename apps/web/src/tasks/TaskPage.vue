@@ -177,13 +177,19 @@ const limits = computed(() => {
                 </template>
               </div>
             </details>
-            <p class="muted">Hidden from agents and Engineers.</p>
+            <p class="muted">Hidden from the harness and Engineers.</p>
           </template>
         </AppCard>
         <AppCard title="Limits and tags">
           <dl class="values">
-            <dt>Agent</dt>
-            <dd>{{ task.agent.name }}</dd>
+            <dt>Task set</dt>
+            <dd>
+              <RouterLink
+                class="link"
+                :to="{ path: base + '/tasks', query: { taskSetId: task.taskSetId } }"
+                >{{ task.taskSetName }}</RouterLink
+              >
+            </dd>
             <dt>Focus</dt>
             <dd>{{ task.tags.focus }}</dd>
             <dt>Measures</dt>

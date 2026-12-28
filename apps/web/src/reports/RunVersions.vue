@@ -107,7 +107,7 @@ const tasks = computed(() =>
               >
             </th>
             <td>{{ t.main ? 'Main' : 'Other' }}</td>
-            <td>{{ t.agent.name }}</td>
+            <td>{{ t.agent?.name ?? 'None' }}</td>
             <td>
               <p v-for="c in t.checks" :key="c.name">
                 {{ c.name }}

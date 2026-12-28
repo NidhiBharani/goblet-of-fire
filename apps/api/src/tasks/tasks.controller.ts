@@ -35,6 +35,8 @@ import {
   editTaskSchema,
   networkPolicySchema,
   newTaskSchema,
+  createTaskSchema,
+  measureSchema,
   saveSchema,
   taskVersionSchema,
   taskListSchema,
@@ -43,11 +45,18 @@ import {
 } from './task.schema.js';
 import { inspect, lockTask, readContent, refuse, snapshot, type Problem } from './versions.js';
 
+const taskFilters = z.object({
+  taskSetVersionId: z.guid().optional(),
+  taskSetId: z.guid().optional(),
+  focus: z.string().optional(),
+  measures: measureSchema.optional(),
+});
 const from = z.object({ fromVersionId: z.guid() });
 type Address = { projectId: string; taskId: string };
 type VersionAddress = { projectId: string; versionId: string };
 const include = {
   agent: true,
+  taskSet: { select: { name: true } },
   versions: { include: { state: true }, orderBy: { number: 'desc' } },
 } satisfies Prisma.TaskInclude;
 type Row = Prisma.TaskGetPayload<{ include: typeof include }>;
@@ -70,6 +79,7 @@ function summary(
   return taskListSchema.element.parse({
     taskId: t.id,
     taskSetId: t.taskSetId,
+    taskSetName: t.taskSet.name,
     ownerId: t.ownerId,
     ...(t.archivedAt ? { archivedAt: t.archivedAt.toISOString() } : {}),
     key: t.key,
@@ -130,17 +140,25 @@ export async function makeTask(
   tx: Prisma.TransactionClient,
   projectId: string,
   createdById: string,
-  input: z.infer<typeof newTaskSchema>,
+  input: z.infer<typeof createTaskSchema> | z.infer<typeof newTaskSchema>,
 ) {
-  const { agentId, key, name, tags, reviewMode } = input;
-  if (!(await tx.agent.findFirst({ where: { projectId, archivedAt: null, id: agentId } })))
+  const { key, name, tags, reviewMode } = input;
+  const taskSetId = 'taskSetId' in input ? input.taskSetId : projectId;
+  const agentId = 'agentId' in input ? input.agentId : null;
+  const rows =
+    await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${taskSetId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
+  if (!rows) throw new NotFoundException('No such task set in this project.');
+  if (
+    agentId &&
+    !(await tx.agent.findFirst({ where: { projectId, archivedAt: null, id: agentId } }))
+  )
     missing();
-  if (await tx.task.findUnique({ where: { taskSetId_key: { taskSetId: projectId, key } } }))
+  if (await tx.task.findUnique({ where: { taskSetId_key: { taskSetId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
     data: {
       projectId,
-      taskSetId: projectId,
+      taskSetId,
       createdById,
       ownerId: createdById,
       agentId,
@@ -182,18 +200,26 @@ export class TasksController {
               ?.taskVersionIds
           : undefined) ?? missing())
       : undefined;
-    return readTaskVersions(this.db, {
-      task: { projectId, archivedAt: null },
+    const versions = await readTaskVersions(this.db, {
+      task: { projectId, ...(ids ? {} : { archivedAt: null }) },
       ...(ids ? { id: { in: ids } } : {}),
     });
+    if (!ids) return versions;
+    const byId = new Map(versions.map((v) => [v.versionId, v]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
   }
   @Get('tasks')
   @Needs('task.view', projectInAddress)
   async list(
     @Param('projectId') projectId: string,
     @CurrentCaller() caller: Caller,
-    @Query('taskSetVersionId') set?: string,
+    @Query({ schema: taskFilters }) filters: z.infer<typeof taskFilters>,
   ) {
+    const { taskSetId, focus, measures, taskSetVersionId: set } = filters;
+    const ordered = taskSetId
+      ? ((await this.db.taskSet.findUnique({ where: { id: taskSetId, projectId } }))?.taskIds ??
+        missing())
+      : undefined;
     const ids = set
       ? ((isId(set)
           ? (await this.db.taskSetVersion.findFirst({ where: { id: set, set: { projectId } } }))
@@ -201,19 +227,29 @@ export class TasksController {
           : undefined) ?? missing())
       : undefined;
     const tasks = await this.db.task.findMany({
-      where: { projectId, archivedAt: null },
+      where: {
+        projectId,
+        ...(ids ? {} : { archivedAt: null }),
+        ...(taskSetId ? { taskSetId } : {}),
+        ...(focus !== undefined ? { focus } : {}),
+        ...(measures ? { measures } : {}),
+      },
       include: {
         ...include,
         drafts: { where: { accountId: caller.id }, select: { content: true } },
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    return tasks.flatMap((t) => {
+    const rows = tasks.flatMap((t) => {
       const v = ids ? t.versions.find((x) => ids.includes(x.id)) : t.versions[0];
       return !v && (ids || !t.drafts.length)
         ? []
         : [summary(t, v, !!t.drafts.length, t.drafts[0]?.content)];
     });
+    const order = ids ?? ordered;
+    if (!order) return rows;
+    const byId = new Map(rows.map((row) => [ids ? row.versionId : row.taskId, row]));
+    return order.flatMap((id) => byId.get(id) ?? []);
   }
   @Get('task-versions/:versionId')
   @Needs('task.view', projectInAddress)
@@ -290,7 +326,7 @@ export class TasksController {
   async create(
     @Param('projectId') projectId: string,
     @CurrentCaller() caller: Caller,
-    @Body({ schema: newTaskSchema }) input: z.infer<typeof newTaskSchema>,
+    @Body({ schema: createTaskSchema }) input: z.infer<typeof createTaskSchema>,
   ) {
     return this.db.$transaction(async (tx) => {
       const t = await makeTask(tx, projectId, caller.id, input);
@@ -311,19 +347,11 @@ export class TasksController {
       const t = await this.task(p, tx);
       if (input.reviewMode && t.versions.some((v) => v.state?.state === 'in_review'))
         throw new ConflictException('Review in progress.');
-      if (
-        input.agentId &&
-        !(await tx.agent.findFirst({
-          where: { id: input.agentId, archivedAt: null, projectId: p.projectId },
-        }))
-      )
-        missing();
-      const { tags, name, agentId, reviewMode } = input;
+      const { tags, name, reviewMode } = input;
       return tx.task.update({
         where: { id: t.id },
         data: {
           ...(name ? { name } : {}),
-          ...(agentId ? { agentId } : {}),
           ...(reviewMode ? { reviewMode } : {}),
           ...tags,
         },
