@@ -56,7 +56,7 @@ function save() {
     );
     editing.value = undefined;
     await Promise.all([readSession(), readAgain()]);
-    if (!input.id) await router.push('/projects/' + project.id + '/profiles');
+    if (!input.id) await router.push('/projects/' + project.id + '/harness-configs');
   });
 }
 function archive({ id, name }: { id: string; name: string }, restore: boolean) {
@@ -120,7 +120,7 @@ function archive({ id, name }: { id: string; name: string }, restore: boolean) {
               <span v-if="p.archivedAt">{{ p.name }}</span><RouterLink
                 v-else
                 class="name"
-                :to="'/projects/' + p.id + (p.demo ? '/experiments' : '/profiles')"
+                :to="'/projects/' + p.id + (p.demo ? '/experiments' : '/harness-configs')"
                 >{{ p.name }}</RouterLink
               >
               <StateBadge v-if="p.demo" tone="neutral" sign="locked">Demo</StateBadge>

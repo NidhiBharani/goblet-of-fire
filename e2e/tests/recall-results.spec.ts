@@ -66,6 +66,6 @@ test('an Engineer follows a changed task from a completed comparison to a failed
   ).toContainText('Better');
   await expect(filter).toBeVisible();
   await expectExperimentScreen(page, 'Experiments');
-  await page.getByRole('navigation', { name: 'Main' }).getByText('Tasks').click();
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Task Sets').click();
   await expect(region('Low-signal tasks')).toContainText(/Always (passed|failed)/);
 });
