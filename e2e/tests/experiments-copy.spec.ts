@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { matrixChoices, chooseMatrix } from '../choose-matrix.js';
 import { query } from '../compose.js';
 import { signIn } from '../sign-in.js';
 
@@ -52,13 +53,12 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await signIn(page, 'engineer');
   const navigation = page.getByRole('navigation', { name: 'Main' });
   await navigation.getByText('Experiments').click();
+  const choices = await matrixChoices(page, 'Copy');
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Memory pilot');
   await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Second model v1');
+  await chooseMatrix(page, [choices.model, choices.other], [choices.harness]);
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('The second model remembers more.');
   const tasks = region(page, 'Tasks');
@@ -84,7 +84,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await expect(dialog).toBeVisible();
   const row = (name: string) =>
     dialog.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
-  await expect(row('Baseline')).toContainText('House config v1');
+  await expect(row('Baseline')).toContainText('Copy model v1 / Copy harness v1');
   await expect(row('Agents')).toHaveCount(0);
   await expect(row('Tasks')).toContainText('2 main, 0 other');
   await expect(row('Trials per task')).toContainText('4 main, 5 other');
@@ -101,6 +101,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await expect(page.getByRole('heading', { level: 1, name: 'Copy of Memory pilot' })).toBeVisible();
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Copied from Memory pilot')).toBeVisible();
+  await expect(configs.getByLabel('Label')).toHaveValue('Second model');
   await expect(page.getByLabel('Expected outcome')).toHaveValue('');
   const versionOf = (task: string) =>
     tasks
