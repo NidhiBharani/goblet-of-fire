@@ -36,6 +36,10 @@ test('review counts saved replies and saving leaves trial scores, results and re
   const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
   for (const trial of trials) expect(csv).toContain(trial.id);
   expect(csv).toContain('configVersionId');
+  expect(csv).toContain('taskSetVersionId');
+  expect(csv).toContain('taskVersionNumber');
+  expect(csv).toContain('profileVersionNumber');
+  expect(csv).toContain('"No profile"');
   expect(csv).toContain('judgeCostUsd');
   expect(csv).toContain('scores');
   const evidence = () => Promise.all(trials.map(({ id }) => platform.readTrial(id)));
@@ -227,6 +231,23 @@ test('a task correction regrades all saved replies and ends the task diagnosis',
     trials: rows.map(() => ({ result: 'passed', compared: { result: 'passed' } })),
   });
   await replayExport(exported);
+  const earlier = (await admin.call('GET', address + '/export?format=json&scoring=original')).body;
+  expect(earlier).toMatchObject({
+    scoreVersion: 1,
+    countedAsFailures: original.countedAsFailures,
+    revisedAt: null,
+    trials: rows.map(() => ({
+      taskVersionId: first.taskVersionId,
+      result: 'failed_wrong_result',
+      scores: [{ number: 1, taskVersionId: first.taskVersionId }],
+    })),
+  });
+  const report = (await admin.call('GET', address + '/report')).body;
+  expect(report).toMatchObject({
+    comparison: original.countedAsFailures,
+    taskVersions: [{ versionId: first.taskVersionId }],
+    results: { scoreVersion: 2, changes: [{ versionId }] },
+  });
   for (const [i, row] of rows.entries()) {
     const changed = await platform.readTrial(row.id);
     expect(changed.result).toBe('passed');

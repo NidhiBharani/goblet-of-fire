@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { taskResultsSchema } from '@goblet/api/results';
+import { experimentTrialsSchema } from '@goblet/api/experiment';
 import { computed, ref } from 'vue';
 import { useAnswer } from '../api/use-answer';
 import type { PlanLabels } from '../experiments/plan-labels';
@@ -17,22 +17,33 @@ const props = defineProps<{ labels: PlanLabels; address: string }>();
 const selected = defineModel<string[]>({ required: true });
 const next = ref('');
 const { data, failure, retry } = useAnswer(
-  () => props.address + '/results/tasks',
-  taskResultsSchema,
+  () => props.address + '/trials?scoring=recorded&scoreVersion=1',
+  experimentTrialsSchema,
 );
 const tasks = computed(() =>
-  (data.value ?? []).map((t) => ({
-    id: t.taskVersionId,
-    name: t.name,
-    trials: t.configs.flatMap((c) =>
-      c.trials.map((trial) => ({
-        id: trial.id,
-        task: t.name,
-        words: `${props.labels.name(c.configVersionId)}, trial ${String(trial.index)}`,
-        result: trialResults[trial.result],
-      })),
-    ),
-  })),
+  Array.from(
+    Map.groupBy(data.value ?? [], (trial) => trial.taskVersionId),
+    ([id, rows]) => {
+      const name = rows[0]?.taskName ?? 'Task';
+      return {
+        id,
+        name,
+        trials: rows.flatMap((trial) =>
+          trial.result
+            ? [
+                {
+                  id: trial.id,
+                  task: name,
+                  words:
+                    props.labels.name(trial.configVersionId) + ', trial ' + String(trial.index),
+                  result: trialResults[trial.result],
+                },
+              ]
+            : [],
+        ),
+      };
+    },
+  ),
 );
 const chosen = computed(() =>
   selected.value.map((id) => ({
@@ -64,9 +75,15 @@ function add() {
       <ul v-if="chosen.length" class="rows">
         <li v-for="{ id, trial } in chosen" :key="id" class="split">
           <span
-            ><RouterLink class="link" :to="{ name: 'trial', params: { trialId: id } }">{{
-              trial?.task ?? 'Trial'
-            }}</RouterLink>
+            ><RouterLink
+              class="link"
+              :to="{
+                name: 'trial',
+                params: { trialId: id },
+                query: { scoring: 'recorded', scoreVersion: 1 },
+              }"
+              >{{ trial?.task ?? 'Trial' }}</RouterLink
+            >
             <span class="muted words">{{ trial?.words }}</span></span
           >
           <span class="end">

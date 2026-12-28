@@ -30,8 +30,6 @@ test('drill-down, labels and corrections use the same failures, preserving recor
     trial.configVersionId +
     '&task=' +
     trial.taskVersionId +
-    '&agent=' +
-    String(trial.agentId) +
     '&main=false&counts-as=failed&category=unknown';
   expect(await list(filter)).toEqual([trial]);
   const root = '/api/projects/' + project;
@@ -171,7 +169,14 @@ test('only a person can cross-check a failure after its estimate, with no effect
     crossCheckId: id,
     terms: trial.terms,
     task: trial.task,
+    config: { versionId: passed.configVersionId },
+    profileVersionId: passed.profileVersionId,
     result: 'passed',
+  });
+  expect(await grid()).toMatchObject({
+    task: trial.task,
+    original: { profile: trial.profile },
+    rows: [{ config: { versionId: passed.configVersionId }, trials: [{ profile: other.profile }] }],
   });
   expect((await grid()).rows[0]?.differsIn).toContain('model');
   expect((await grid()).hint).toContain('passed');

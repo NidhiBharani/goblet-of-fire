@@ -27,7 +27,7 @@ export async function readComparisonRequest(
   database: Prisma.TransactionClient,
   experimentId: string,
   pair?: ExploratoryPair,
-  version?: ScoreVersion,
+  version?: ScoreVersion | null,
   recorded: boolean | Date = false,
 ): Promise<Omit<ComparisonRequest, 'awaiting_diagnosis'>> {
   const {
@@ -38,7 +38,8 @@ export async function readComparisonRequest(
     where: { id: experimentId },
   });
   const plan = planSchema.parse(stored);
-  const scoring = version ?? (await officialScore(database, experimentId));
+  // An explicit null requests the original comparison even after a rescore.
+  const scoring = version === undefined ? await officialScore(database, experimentId) : version;
   const selected =
     scoring && scoring.number > 1 ? await scoringTasks(database, plan, scoring) : null;
   if (selected) plan.tasks = plan.tasks.filter((t) => selected.has(t.taskVersionId));
