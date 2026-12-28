@@ -14,10 +14,10 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
 
   const choices = await matrixChoices(page, 'Plan');
   await page.getByRole('button', { name: 'New experiment' }).click();
-  await page.getByLabel('Name').fill('Step budget');
+  await page.getByLabel('Name').fill('Step budget plan');
   await page.getByRole('button', { name: 'Create draft' }).click();
 
-  await expect(heading(page, 'Step budget')).toBeVisible();
+  await expect(heading(page, 'Step budget plan')).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Experiment' });
   await expect(tabs.getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page');
   await tabs.getByRole('link', { name: 'Plan' }).press('ArrowRight');
@@ -108,7 +108,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   // The unsaved plan outlives its page.
   await page.getByRole('link', { name: 'Experiments' }).first().click();
   await expect(heading(page, 'Experiments')).toBeVisible();
-  await page.getByRole('link', { name: 'Step budget' }).click();
+  await page.getByRole('link', { name: 'Step budget plan' }).click();
   await expect(page.getByRole('status')).toHaveText('Unsaved changes');
   await page.getByRole('button', { name: 'Save draft' }).click();
   await expect(page.getByRole('status')).toHaveText('Saved');
@@ -131,7 +131,9 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(tasks).toContainText('= 14 trials');
 
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
-  const row = page.getByRole('row').filter({ hasText: 'Step budget' });
+  const row = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: 'Step budget plan', exact: true }) });
   await expect(row.getByRole('cell')).toHaveText([
     // What the plan changes, worked out from its configs.
     'Step budget',
@@ -142,7 +144,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
     '—',
     'Duplicate',
   ]);
-  await page.getByLabel('Search').fill('STEP');
+  await page.getByLabel('Search').fill('STEP BUDGET PLAN');
   await page.getByLabel('Owner').selectOption({ label: 'Engineer' });
   await page.getByLabel('Status').selectOption('draft');
   await expect(row).toBeVisible();
@@ -152,7 +154,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(page).toHaveURL((url) => url.searchParams.get('status') === 'completed');
   await page.reload();
   await expect(page.getByLabel('Status')).toHaveValue('completed');
-  await expect(page.getByLabel('Search')).toHaveValue('STEP');
+  await expect(page.getByLabel('Search')).toHaveValue('STEP BUDGET PLAN');
   await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Engineer');
   await expect(page.getByText(/^0 of \d+ experiments?$/)).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
@@ -181,4 +183,72 @@ test("an engineer reads another person's draft and cannot change it", async ({ p
   await expect(page.getByText('Only its owner, Mara, or an admin can change it.')).toBeVisible();
   await expect(page.getByLabel('Expected outcome')).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save draft' })).toBeHidden();
+});
+
+test('an experiment runner without library editing or catalogue access can plan and copy their own matrix', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error('Missing test URL');
+  const admin = await browser.newPage({ baseURL });
+  await signIn(admin, 'admin');
+  await admin.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await expect(heading(admin, 'Experiments')).toBeVisible();
+  const choices = await matrixChoices(admin, 'Runner');
+  const project = /\/projects\/[^/]+/.exec(admin.url())?.[0];
+  const accounts: unknown = await (await admin.request.get('/api/accounts')).json();
+  if (!project || !Array.isArray(accounts)) throw new Error('Missing project or accounts');
+  const runner: unknown = accounts.find(
+    (a: { email: string }) => a.email === 'second-engineer@test.example',
+  );
+  if (!runner || typeof runner !== 'object' || !('id' in runner) || typeof runner.id !== 'string')
+    throw new Error('Missing runner');
+  const role: unknown = await (
+    await admin.request.post('/api/roles', {
+      data: {
+        name: 'Matrix runner',
+        grants: {
+          'experiment.run': 'yes',
+          'experiment.view': 'yes',
+          'config.view': 'yes',
+          'task.view': 'yes',
+        },
+      },
+    })
+  ).json();
+  if (!role || typeof role !== 'object' || !('id' in role) || typeof role.id !== 'string')
+    throw new Error('Missing role');
+  const membership = '/api' + project + '/people/' + runner.id;
+  const assign = async (id: string) =>
+    expect((await admin.request.put(membership, { data: { roles: [id] } })).ok()).toBe(true);
+  try {
+    await assign(role.id);
+    await signIn(page, 'second engineer');
+    await page.goto(project + '/experiments');
+    await page.getByRole('button', { name: 'New experiment' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Limited runner');
+    await page.getByRole('button', { name: 'Create draft' }).click();
+    await chooseMatrix(page, [choices.model], [choices.harness, choices.fewer]);
+    await page.getByLabel('Expected outcome').fill('Fewer steps have no effect.');
+    await page.getByRole('checkbox', { name: 'Main Order total', exact: true }).check();
+    await page.getByLabel('Spending cap in tokens').fill('1000000');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeEnabled();
+    await page
+      .getByRole('navigation', { name: 'Experiment' })
+      .getByRole('link', { name: 'Settings' })
+      .click();
+    await expect(region(page, 'Configs under test')).toContainText('Runner fewer steps v1');
+    await expect(page.getByRole('button', { name: 'Save setup' })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Copy experiment' }).click();
+    await page.getByRole('button', { name: 'Open duplicate' }).click();
+    await expect(heading(page, 'Copy of Limited runner')).toBeVisible();
+    await expect(region(page, 'Configs')).toContainText('2 distinct runs');
+  } finally {
+    await assign('engineer');
+    expect((await admin.request.delete('/api/roles/' + role.id)).ok()).toBe(true);
+    await admin.close();
+  }
 });
