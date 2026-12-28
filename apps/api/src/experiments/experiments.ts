@@ -1,6 +1,6 @@
 import { checkTarget } from '../access/access.guard.js';
 import type { Caller } from '../access/caller.js';
-import { requireDraftOwner, retainMatrix } from './matrix.js';
+import { requireDraftOwner, retainMatrix, selectMatrix } from './matrix.js';
 import { configPartNames, differencesBetween } from '../configs/config-difference.js';
 import { currentJudge } from '../judge/judge-choice.js';
 import { registryPrices } from './registry-prices.js';
@@ -279,29 +279,36 @@ export class Experiments {
         where: { projectId, id: savedSetupId },
       });
       if (!setup) throw new MissingSetup('No such setup.');
-      const plan = await reusedPlan(this.database, projectId, {
-        ...storedSetupSchema.parse(setup).plan,
-        hypothesis: '',
-      });
-      const limits = await this.limits.read();
-      const parts = {
-        ...(await readParts(this.database, projectId, false, plan)),
-        executionDefaults: this.executionDefaults,
-        limits,
-      };
-      const notMatched = await setupProblems(this.database, projectId, plan, parts, limits);
-      const draft = await this.database.experiment.create({
-        data: {
-          projectId,
-          ownerId,
-          createdById: ownerId,
-          name,
-          plan: toJson(plan),
-          variable: variableOf(plan.presets),
+      const { matrixRequest, ...stored } = storedSetupSchema.parse(setup).plan;
+      return this.database.$transaction(
+        async (tx) => {
+          const plan = await reusedPlan(tx, projectId, {
+            ...stored,
+            hypothesis: '',
+          });
+          if (matrixRequest) await selectMatrix(tx, projectId, plan, matrixRequest, ownerId);
+          const limits = await this.limits.read(tx);
+          const parts = {
+            ...(await readParts(tx, projectId, false, plan)),
+            executionDefaults: this.executionDefaults,
+            limits,
+          };
+          const notMatched = await setupProblems(tx, projectId, plan, parts, limits);
+          const draft = await tx.experiment.create({
+            data: {
+              projectId,
+              ownerId,
+              createdById: ownerId,
+              name,
+              plan: toJson(plan),
+              variable: variableOf(plan.presets),
+            },
+            select: { id: true },
+          });
+          return { ...draft, notMatched };
         },
-        select: { id: true },
-      });
-      return { ...draft, notMatched };
+        { timeout: START_LIMIT_MS },
+      );
     }
     const taskSetVersionId = await this.latestSet(projectId);
     return this.database.$transaction(async (tx) => {
