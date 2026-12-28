@@ -236,8 +236,8 @@ const publish = () =>
             >Edit draft</RouterLink
           >
           <ShareDialog
-            :key="report.number"
             :id="experimentId"
+            :key="report.number"
             :project-id
             type="report"
             :version="report.number"
