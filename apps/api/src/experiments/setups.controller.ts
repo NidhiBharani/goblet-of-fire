@@ -1,3 +1,5 @@
+import { checkTarget } from '../access/access.guard.js';
+import { requireDraftOwner } from './matrix.js';
 import { reusedPlan } from './draft-profile.js';
 import { effectivePlan } from './plan.js';
 import {
@@ -49,13 +51,25 @@ export class SetupsController {
       where: { projectId, archivedAt: null, id: input.experimentId },
     });
     if (!experiment) throw noSuchExperiment();
-    const plan = storedSetupSchema.shape.plan
-      .strip()
-      .parse(await reusedPlan(this.db, projectId, effectivePlan(experiment)));
-    if (plan.matrix)
-      throw new ConflictException(
-        'A matrix belongs to its experiment. Copy the experiment to reuse it.',
-      );
+    const source = await reusedPlan(this.db, projectId, effectivePlan(experiment));
+    const plan = storedSetupSchema.shape.plan.strip().parse(source);
+    const { matrix } = source;
+    if (matrix) {
+      if (!input.includeMatrix)
+        throw new ConflictException(
+          'Confirm sharing the matrix settings in this setup or copy the experiment.',
+        );
+      requireDraftOwner(caller, experiment.ownerId);
+      checkTarget(caller, 'config.edit', { projectId });
+      plan.matrixRequest = {
+        ...matrix.request,
+        selected: matrix.cells.filter((c) => c.selected).map((c) => c.key),
+        ...(matrix.baseline && { baseline: matrix.baseline }),
+      };
+      plan.baselineId = null;
+      plan.compared = [];
+      delete plan.comparisons;
+    }
     const [row] = await this.db.savedSetup.createManyAndReturn({
       data: [{ projectId, ownerId: caller.id, name: input.name, plan: toJson(plan) }],
       skipDuplicates: true,

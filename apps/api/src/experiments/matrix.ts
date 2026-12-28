@@ -7,7 +7,6 @@ import { materializeConfig, resolveConfig } from '../configs/resolve-config.js';
 import { contentHash } from '../content-hash.js';
 import { toJson } from '../database/to-json.js';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
-import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { currentJudge } from '../judge/judge-choice.js';
 import { estimatePlan } from './estimate.js';
@@ -76,14 +75,12 @@ function combinations(request: MatrixRequest) {
   return { selections, dimensions };
 }
 
-async function inspectCell(db: Db, projectId: string, selection: Selection, limits: LimitsInForce) {
+async function inspectCell(db: Db, projectId: string, selection: Selection) {
   const parsed = configSelectionSchema.safeParse(selection);
   if (!parsed.success)
     return { reason: parsed.error.issues.map((i) => i.message).join(' '), resolved: null };
   try {
     const resolved = await resolveConfig(db, projectId, parsed.data);
-    const reason = reasonOverLimit(limits, 'tokensPerTrial', resolved.harnessSettings.tokenBudget);
-    if (reason) return { reason, resolved: null };
     return { reason: null, resolved };
   } catch (error) {
     if (!(error instanceof BadRequestException)) throw error;
@@ -122,27 +119,21 @@ function additionalPairs({ request, dimensions, cells }: Matrix, baselineId: str
   return uniqueComparisons(baselineId, pairs);
 }
 
-export async function buildMatrix(
+export async function selectMatrix(
   db: Db,
   projectId: string,
-  id: string,
+  plan: Plan,
   request: MatrixRequest,
-  limits: LimitsInForce,
-  caller: Caller,
-  apply: boolean,
-): Promise<MatrixAnswer> {
-  if (apply) await db.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${id}::uuid FOR UPDATE`;
-  const draft = await db.experiment.findUnique({ where: { id, projectId } });
-  if (!draft) throw noSuchExperiment();
-  requireDraftOwner(caller, draft.ownerId);
-  if (draft.state !== 'draft') throw new ConflictException('Only a draft can change the matrix.');
-  const plan = editablePlan(planSchema.parse(draft.plan));
+  ownerId?: string,
+) {
   const { selections, dimensions } = combinations(request);
   const selected = request.selected && new Set(request.selected);
   const cells: MatrixCell[] = [];
   for (const [index, selection] of selections.entries()) {
     const key = contentHash({ selection, index });
-    const inspected = await inspectCell(db, projectId, selection, limits);
+    const inspected = await inspectCell(db, projectId, selection);
+    if (ownerId && selected?.has(key) && inspected.reason)
+      throw new BadRequestException('A selected combination is unavailable. ' + inspected.reason);
     cells.push({
       key,
       selection,
@@ -157,7 +148,7 @@ export async function buildMatrix(
     throw new BadRequestException('Preview the matrix again to select these cells.');
   const included = cells.filter((c) => c.selected);
   const first = request.baseline ? included.find((c) => c.key === request.baseline) : included[0];
-  if (!first && (request.baseline || apply))
+  if (!first && (request.baseline || ownerId))
     throw new BadRequestException('Choose a compatible selected cell as the baseline.');
   const matrix: Matrix = { request, dimensions, cells, baseline: first?.key ?? null };
   const canonical = new Map<string, MatrixCell>();
@@ -177,8 +168,8 @@ export async function buildMatrix(
       continue;
     }
     canonical.set(resolved.contentHash, cell);
-    const versionId = apply
-      ? (await materializeConfig(db, projectId, caller.id, resolved)).id
+    const versionId = ownerId
+      ? (await materializeConfig(db, projectId, ownerId, resolved)).id
       : cell.key;
     cell.configVersionId = versionId;
     versions.push({ versionId, modelEntryId: resolved.modelEntryId });
@@ -192,6 +183,31 @@ export async function buildMatrix(
       });
   }
   plan.comparisons = additionalPairs(matrix, plan.baselineId);
+  return { versions, matrix };
+}
+
+export async function buildMatrix(
+  db: Db,
+  projectId: string,
+  id: string,
+  request: MatrixRequest,
+  limits: LimitsInForce,
+  caller: Caller,
+  apply: boolean,
+): Promise<MatrixAnswer> {
+  if (apply) await db.$executeRaw`SELECT 1 FROM "Experiment" WHERE id=${id}::uuid FOR UPDATE`;
+  const draft = await db.experiment.findUnique({ where: { id, projectId } });
+  if (!draft) throw noSuchExperiment();
+  requireDraftOwner(caller, draft.ownerId);
+  if (draft.state !== 'draft') throw new ConflictException('Only a draft can change the matrix.');
+  const plan = editablePlan(planSchema.parse(draft.plan));
+  const { versions, matrix } = await selectMatrix(
+    db,
+    projectId,
+    plan,
+    request,
+    apply ? caller.id : undefined,
+  );
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
     select: { id: true, criteria: true },

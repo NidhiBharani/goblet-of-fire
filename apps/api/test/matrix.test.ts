@@ -317,3 +317,82 @@ test('view and run permissions suffice only on the runner’s own draft and neve
     await call('PUT', membership, { roles: ['engineer'] });
   }
 });
+
+test('an editor can explicitly share the input choices of a matrix without sharing snapshots', async () => {
+  const source = await draft();
+  const { request } = await choices();
+  const options = { ...request, settings: { stepBudget: [12, 13, 14] }, compareBy: ['stepBudget'] };
+  await make(source + '/matrix', options);
+  const { id, plan } = await readExperiment(admin, source);
+  const setups = sample + '/saved-setups';
+  const setup = await make(setups, { name: 'Step changes', experimentId: id, includeMatrix: true });
+  expect(setup).toMatchObject({ plan: { baselineId: null, compared: [], matrixRequest: options } });
+  if (!plan.baselineId) throw new Error('Missing baseline');
+  expect(JSON.stringify(await read(setups))).not.toContain(plan.baselineId);
+  const savedSetupId = z.object({ id: z.guid() }).parse(setup).id;
+  const experiments = sample + '/experiments';
+  const made = z
+    .object({ id: z.guid() })
+    .parse(await make(experiments, { name: 'Reused steps', savedSetupId }));
+  const reused = await readExperiment(admin, experiments + '/' + made.id);
+  expect(reused.plan.baselineId).not.toBe(plan.baselineId);
+  expect(reused.plan.matrix?.request).toMatchObject(options);
+  expect(reused.plan.matrix?.cells.map((c) => c.resolved?.settings.stepBudget)).toEqual([
+    12, 13, 14,
+  ]);
+  expect(reused.review.configCount).toBe(3);
+  expect(reused.review.comparisons).toHaveLength(3);
+});
+
+test('copies and repeats preserve the selected cells and extra pairs but have their own snapshots and trials', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request } = await choices();
+  const options = {
+    ...request,
+    settings: { stepBudget: [10, 20, 30, 10] },
+    compareBy: ['stepBudget'],
+  };
+  await make(address + '/matrix', options);
+  await make(address + '/start', {});
+  const source = await readExperiment(admin, address);
+  const { plan } = source;
+  const ids = plan.matrix?.cells.map((c) => c.configVersionId);
+  const firstTrials = experimentTrialsSchema
+    .parse(await read(address + '/trials'))
+    .map((t) => t.id);
+  const preview = await read(address + '/repeat-preview');
+  expect(preview).toMatchObject({ blockers: [], changes: [], plan });
+  for (const route of ['copies', 'repeats']) {
+    const { id } = z.object({ id: z.guid() }).parse(await make(address + '/' + route, {}));
+    const next = sample + '/experiments/' + id;
+    const copy = await readExperiment(admin, next);
+    expect(copy.plan.matrix?.request).toEqual(plan.matrix?.request);
+    expect(copy.plan.matrix?.cells.map((c) => c.resolved)).toEqual(
+      plan.matrix?.cells.map((c) => c.resolved),
+    );
+    expect(copy.plan.tasks).toEqual(plan.tasks);
+    for (const cell of copy.plan.matrix?.cells ?? [])
+      expect(ids).not.toContain(cell.configVersionId);
+    const [a, b, c, alias] = copy.plan.matrix?.cells ?? [];
+    expect(copy.plan.baselineId).toBe(a?.configVersionId);
+    expect(alias?.configVersionId).toBe(a?.configVersionId);
+    expect(copy.plan.comparisons).toEqual([
+      { referenceId: b?.configVersionId, configVersionId: c?.configVersionId },
+    ]);
+    if (route === 'copies') {
+      expect(copy.state).toBe('draft');
+      expect(copy.plan.hypothesis).toBe('');
+    } else {
+      expect(copy.state).toBe('running');
+      const trials = experimentTrialsSchema.parse(await read(next + '/trials'));
+      expect(trials).toHaveLength(3);
+      expect(trials.map((t) => t.configVersionId).sort()).toEqual(
+        [a?.configVersionId, b?.configVersionId, c?.configVersionId].sort(),
+      );
+      for (const trial of trials) expect(firstTrials).not.toContain(trial.id);
+    }
+  }
+});
