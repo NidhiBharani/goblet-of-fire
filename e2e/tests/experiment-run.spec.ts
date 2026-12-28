@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { startExperiment } from '../start-experiment.js';
 import { compose } from '../compose.js';
+import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
 
 /** Each run uses real trials. */
@@ -10,7 +11,7 @@ const region = (page: Page, name: string) => page.getByRole('region', { name });
 
 interface RunDraft {
   name: string;
-  compared: string;
+  compared: 'Second model' | 'Second build';
   tasks: string[];
   trials: number;
   cap?: number;
@@ -28,9 +29,9 @@ async function saveDraft(page: Page, draft: RunDraft) {
   await expect(page.getByRole('button', { name: 'Lock plan and run' })).toBeDisabled();
 
   const configs = region(page, 'Configs');
-  await configs.getByLabel('Baseline').selectOption('House config v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption(`${compared} v1`);
+  if (compared === 'Second build')
+    await chooseMatrix(page, ['House model v1'], ['House harness v1', 'Second build v1']);
+  else await chooseMatrix(page, ['House model v1', 'Second model v1'], ['House harness v1']);
   await configs.getByLabel('Label').fill(compared);
   await page.getByLabel('Expected outcome').fill('The second passes more often.');
   const tasks = region(page, 'Tasks');
@@ -144,7 +145,7 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeHidden();
     await expect(start).toBeHidden();
     await expect(region(page, 'Preset comparison')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Add config' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Choose combinations' })).toBeHidden();
     // A setting that was changed has no reset any more.
     await tabs.getByRole('link', { name: 'Settings' }).click();
     const trialsPerTask = page.getByRole('group', { name: 'Trials per main task', exact: true });
@@ -224,11 +225,16 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
     /^\s*2 trials waited 2\d s for deepseek-v4-pro\s*$/,
   );
   const reason = 'The model could not be reached, for a reason that is not in the request.';
-  const ofHouse = rows.filter({ hasText: `House config, Provider outage. ${reason}` });
+  const ofHouse = rows.filter({
+    hasText: `House model v1 / House harness v1, Provider outage. ${reason}`,
+  });
   await expect(ofHouse.getByRole('cell').first()).toHaveText('Not scored');
   await expect(ofHouse.filter({ hasText: 'Retried' })).toHaveCount(3);
 
-  await ofHouse.first().getByRole('link', { name: 'House config, Provider outage' }).click();
+  await ofHouse
+    .first()
+    .getByRole('link', { name: 'House model v1 / House harness v1, Provider outage' })
+    .click();
   await expect(page.getByRole('main')).toContainText('Not scored: provider fault');
 });
 

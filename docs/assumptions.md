@@ -26,7 +26,7 @@ The numbers below count statements in [Assumptions](prd/assumptions.md) in order
 | 18 | Holds | Judge eligibility uses separate human-labelled replies. Real agreement is untested. |
 | 19 | Overridden | Playground is private. Each Chat or API deployment selects its own pair of saved versions. |
 | 20 | Holds | Chat exposes harness, model and settings. Inspecting inner steps requires permission. |
-| 21 | Holds | Config, model entry, harness release and task content have versions. Question, reasoning, answer, criteria and checks travel together in a task version with part history. |
+| 21 | Holds | Model configs, harness configs, model entries, harness releases and task content have versions. Question, reasoning, answer, criteria and checks travel together in a task version with part history. |
 | 22 | Holds | Run history provides a shared view of stored runs. It is not a backup of the database. |
 | 23 | Holds | People edit drafts, restore versions and rescore or compare within their permissions. |
 | 24 | Holds | Self-registration alone grants no project access. An invitation can confer a role after confirmation. |
