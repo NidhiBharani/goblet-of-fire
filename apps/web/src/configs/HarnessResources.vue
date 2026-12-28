@@ -10,6 +10,8 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { configVersionName, counted } from '../ui/words';
+import LibraryActions from './LibraryActions.vue';
+import LibraryArchive from './LibraryArchive.vue';
 import ResourceDialog from './ResourceDialog.vue';
 import { useResources, type Resource } from './resources';
 
@@ -62,6 +64,9 @@ watch(
 );
 const edit = ref<{ kind: 'skill' | 'seed memory'; source?: Resource }>();
 const inspect = ref<Resource>();
+function owner(versions: Resource[], id: string) {
+  return versions.find((v) => v.id === id && v.number === 1)?.savedById ?? undefined;
+}
 function remove(id: string) {
   settings.value = {
     ...settings.value,
@@ -131,6 +136,18 @@ function select(version: Resource) {
           >
             New version
           </button>
+          <LibraryActions
+            v-if="editable"
+            :id="skill.id"
+            :project-id
+            kind="skills"
+            :name="skill.name"
+            :version-id="skill.versionId"
+            :number="skill.number"
+            :owner-id="owner(skills, skill.id)"
+            @select="select"
+            @archived="remove(id)"
+          />
         </template>
         <span v-else>Unavailable skill version</span>
         <button
@@ -178,6 +195,23 @@ function select(version: Resource) {
       >
         New seed memory version
       </button>
+      <LibraryActions
+        v-if="editable"
+        :id="seed.id"
+        :key="seed.versionId"
+        :project-id
+        kind="seed-memories"
+        :name="seed.name"
+        :version-id="seed.versionId"
+        :number="seed.number"
+        :owner-id="owner(seeds, seed.id)"
+        @select="select"
+        @archived="seedId = null"
+      />
+    </div>
+    <div v-if="editable" class="toolbar">
+      <LibraryArchive :project-id kind="skills" />
+      <LibraryArchive :project-id kind="seed-memories" />
     </div>
     <ResourceDialog
       v-if="editable && edit"

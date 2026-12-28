@@ -13,8 +13,10 @@ test('an engineer keeps optional email choices and has no admin controls', async
   await link(page, 'Model Configs').click();
   await link(page, 'House model').click();
   await expect(page.getByRole('heading', { name: 'House model' })).toBeVisible();
+  await button(page, 'Usage and actions').click();
   await expect(button(page, 'Archive')).toHaveCount(0);
   await expect(button(page, 'Delete')).toHaveCount(0);
+  await button(page, 'Close').click();
   await page.getByRole('link', { name: /^Account of/ }).click();
   await expect(page.getByText('Required', { exact: true })).toHaveCount(4);
   const shared = page.getByRole('checkbox', { name: 'Shared pages' });
@@ -100,30 +102,35 @@ test('an admin gives a custom role and follows changes in the activity log', asy
   await expect(row('Role saved')).toHaveCount(0);
 });
 
-test('a saved config protects its pinned profile from deletion', async ({ page }) => {
+test('a saved harness config protects its pinned skill from archive', async ({ page }) => {
   await signIn(page, 'admin');
-  const made = await page.request.post('/api/projects', { data: { name: 'Profile dependencies' } });
+  const made = await page.request.post('/api/projects', { data: { name: 'Skill dependencies' } });
   const project: unknown = await made.json();
   if (!project || typeof project !== 'object' || !('id' in project))
     throw new Error('Missing project');
   const root = '/projects/' + String(project.id);
   try {
-    await page.goto(root + '/configs/new');
-    await page.getByLabel('Config name', { exact: true }).fill('Order analysis');
+    await page.goto(root + '/harness-configs/new');
+    await page.getByLabel('Harness config name', { exact: true }).fill('Order analysis');
     await page
-      .getByLabel('Agent profile', { exact: true })
-      .selectOption({ label: 'File analysis v1' });
-    await page.getByLabel('Change note').fill('Use the starter profile');
+      .getByLabel('Harness build', { exact: true })
+      .selectOption({ label: 'Hermes Agent 1.1.1' });
+    await page
+      .getByLabel('Skill version', { exact: true })
+      .selectOption({ label: 'monthly-report v1' });
+    await button(page, 'Add skill').click();
+    await page.getByLabel('Change note').fill('Use the starter skill');
     await button(page, 'Save version').click();
-    await expect(link(page, 'New version')).toBeVisible();
-    await link(page, 'Agent profiles').click();
-    await page.getByRole('button', { name: /^File analysis Version 1/ }).click();
-    await button(page, 'Delete').click();
-    await button(page, 'Confirm deletion').click();
-    const dependency = page
-      .getByRole('dialog')
-      .getByRole('link', { name: 'Order analysis', exact: true });
-    await expect(dependency).toHaveAttribute('href', /\/configs\/[^/]+$/);
+    await link(page, 'New version').click();
+    await button(page, 'Usage and actions for monthly-report').click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('link', { name: 'Order analysis v1' })).toHaveAttribute(
+      'href',
+      /\/harness-configs\/[^/]+\/[^/]+$/,
+    );
+    await button(page, 'Archive').click();
+    await button(page, 'Confirm archive').click();
+    await expect(dialog).toContainText('Archive the harness configs');
     await button(page, 'Close').click();
   } finally {
     await page.request.post('/api' + root + '/archive');
