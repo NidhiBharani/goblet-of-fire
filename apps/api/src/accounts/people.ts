@@ -167,7 +167,6 @@ export async function owned(tx: Tx, ownerId: string): Promise<OwnedAnswer> {
   function add(kind: OwnedItem['kind'], rows: Omit<OwnedItem, 'kind'>[]) {
     for (const row of rows) items.push({ ...row, kind });
   }
-  add('agent', await tx.agent.findMany(query));
   add('config', await tx.config.findMany(query));
   add('task', await tx.task.findMany(query));
   add('experiment', await tx.experiment.findMany(query));
@@ -215,9 +214,6 @@ export async function handOver(
       throw new ConflictException('Choose a person with access to this project.');
     const update = { where: { id, ownerId }, data: { ownerId: toAccountId } };
     switch (kind) {
-      case 'agent':
-        await tx.agent.update(update);
-        break;
       case 'config':
         await tx.config.update(update);
         break;

@@ -52,22 +52,8 @@ async function setArchived(
           throw new ConflictException(
             'Disable or switch ' + active.name + ' before archiving this config.',
           );
-        const live = await tx.$queryRaw<{ name: string }[]>`
-        SELECT a.name FROM "Agent" a
-        JOIN LATERAL (SELECT "configVersionId" FROM "LiveConfig" WHERE "agentId"=a.id ORDER BY id DESC LIMIT 1) l ON true
-        JOIN "ConfigVersion" v ON v.id=l."configVersionId" WHERE a."projectId"=${projectId}::uuid AND v."configId"=${id}::uuid
-        AND NOT EXISTS (SELECT FROM "Deployment" d WHERE d."legacyAgentId"=a.id) ORDER BY a.name`;
-        if (live.length)
-          throw new ConflictException(
-            'Make another config live for ' +
-              live.map((a) => a.name).join(', ') +
-              ' before archiving this config.',
-          );
       }
       await tx.config.update(update);
-      break;
-    case 'agent':
-      await tx.agent.update(update);
       break;
     case 'task_set':
       if (archivedById && (await tx.task.findFirst({ where: { taskSetId: id, archivedAt: null } })))

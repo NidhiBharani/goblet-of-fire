@@ -75,7 +75,6 @@ watch(
 );
 const basis = computed(() => ({
   tasks: [],
-  agents: [],
   configVersions: [],
   modelEntries: [],
   harnessBuilds: [],
@@ -103,6 +102,11 @@ function save() {
     const { reviewMode } = await callApi('GET', path(), { answer: defaultsSchema });
     const body = setDefaultsSchema.parse({
       ...draft.value,
+      ...(!draft.value.harnessBuildId &&
+      !draft.value.modelEntryId &&
+      draft.value.settings.profiles.mode === 'each_agents_own'
+        ? { settings: { ...draft.value.settings, profiles: { mode: 'none' } } }
+        : {}),
       execution,
       analysis,
       trialsPerTask,

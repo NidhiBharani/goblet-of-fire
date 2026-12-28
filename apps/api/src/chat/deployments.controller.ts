@@ -126,7 +126,7 @@ export class DeploymentsController {
   ) {}
 
   @Get()
-  @Needs('agent.view', projectInAddress)
+  @Needs('deployment.view', projectInAddress)
   async deployments(@Param('projectId') projectId: string) {
     const deployments = await this.db.deployment.findMany({
       where: { projectId },

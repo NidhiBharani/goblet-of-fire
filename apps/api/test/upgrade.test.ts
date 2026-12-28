@@ -48,6 +48,7 @@ beforeAll(async () => {
       'task-ownership.sql',
       'milestone-8-live.sql',
       'legacy-plans.sql',
+      'legacy-roles.sql',
     );
     // Retry each conversion before deploying later migrations.
     for (const migration of [
@@ -55,6 +56,7 @@ beforeAll(async () => {
       '20261229020000_harness_profiles',
       '20261229030000_deployments',
       '20261229130000_deployment_history',
+      '20261229170000_retire_agents',
     ]) {
       prepare(url, migration);
       runPrisma(
@@ -119,6 +121,65 @@ async function deployments() {
   return deployed.parse(result.body);
 }
 
+test('custom roles retain their scope without granting publishing or key management', async () => {
+  const { body } = await admin.call('GET', '/api/roles');
+  const roles = z
+    .array(z.object({ name: z.string(), grants: z.record(z.string(), z.string()) }))
+    .parse(body);
+  expect(roles.find((role) => role.name === 'Observer')?.grants).toEqual({
+    'project.view': 'yes',
+    'deployment.view': 'yes',
+    'item.archive': 'own',
+  });
+  expect(roles.find((role) => role.name === 'Former editor')?.grants).toEqual({
+    'project.view': 'yes',
+    'config.view': 'yes',
+  });
+});
+
+test('retired routes cannot change active or unpublished integrations', async () => {
+  for (const { id } of [sampleProject, otherProject]) {
+    const root = '/api/projects/' + id;
+    const before = await admin.call('GET', root + '/deployments');
+    const deployment = deployed
+      .parse(before.body)
+      .find((d) => d.channel === 'api' && d.slug === 'file-analyst');
+    if (!deployment) throw new Error('Missing API deployment');
+    const path = root + '/agents/' + deployment.legacyAgentId;
+    const item = root + '/items/agent/' + deployment.legacyAgentId;
+    expect((await admin.call('PUT', path, { name: 'Replaced', profileId: null })).status).toBe(404);
+    expect((await admin.call('POST', path + '/copy', { projectId: id })).status).toBe(404);
+    expect(
+      (
+        await admin.call('POST', path + '/live-config', {
+          configVersionId: sampleProject.taskVersionId,
+          confirmed: true,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await admin.call('PUT', path + '/api-limits', { callsPerMinute: 50, dailySpendUsd: 20 }))
+        .status,
+    ).toBe(404);
+    expect((await admin.call('POST', item + '/archive')).status).toBe(404);
+    expect((await admin.call('DELETE', item)).status).toBe(404);
+    expect(await admin.call('GET', root + '/deployments')).toEqual(before);
+    expect((await admin.call('GET', path)).body).toEqual({
+      id: deployment.legacyAgentId,
+      name: 'File analyst',
+    });
+    const foreign = id === sampleProject.id ? otherProject.id : sampleProject.id;
+    expect(
+      (await admin.call('GET', '/api/projects/' + foreign + '/agents/' + deployment.legacyAgentId))
+        .status,
+    ).toBe(404);
+  }
+  expect((await admin.call('GET', project + '/agents')).body).toContainEqual({
+    id: '00000000-0000-7000-8000-000000000094',
+    name: 'Retired analyst',
+  });
+});
+
 test('upgrading twice keeps each publication on both channels in order and leaves inactive targets off', async () => {
   const rows = await deployments();
   const history = [
@@ -145,7 +206,12 @@ test('upgrading twice keeps each publication on both channels in order and leave
   const emails = await admin.call('GET', '/api/emails');
   expect(emails.status).toBe(200);
   expect(emails.body).not.toContainEqual(expect.objectContaining({ kind: 'live_config_change' }));
-  expect((await admin.call('GET', oldPath)).body).toMatchObject(history);
+  expect((await admin.call('GET', oldPath)).status).toBe(404);
+  for (const d of active)
+    expect(d).toMatchObject({
+      profileVersionId: '00000000-0000-7000-8000-000000000091',
+      changes: [{ profileVersionId: '00000000-0000-7000-8000-000000000091' }, history[1]],
+    });
   expect(rows).toContainEqual(
     expect.objectContaining({ slug: 'retired-analyst', channel: 'chat', enabled: false }),
   );
@@ -284,9 +350,7 @@ test.each([
       networkPolicy: 'no_internet',
     };
 
-    expect(await read('agents')).toContainEqual(
-      expect.objectContaining({ ...agent, profileId: anyId, taskCount: 1 }),
-    );
+    expect(await read('agents')).toContainEqual(expect.objectContaining(agent));
     expect(await read('task-sets/' + id + '/versions')).toContainEqual(
       expect.objectContaining({ number: 1, taskVersionIds: [taskVersionId] }),
     );

@@ -155,20 +155,17 @@ test('a profile keeps the skill and seed memory versions it named, all in its pr
     expect((await admin.call('GET', other + '/' + kind + '/' + item.id)).status).toBe(404);
   }
 });
-test('the sample and each new project have their own four starter profiles and agents', async () => {
+test('the sample and each new project have their own four starter profiles without agents', async () => {
   const starters = [
-    ['File analyst', 'File analysis', 'report'],
-    ['Shop assistant', 'Focused business', 'tone'],
-    ['Office assistant', 'Mixed use', 'minutes'],
-    ['Code helper', 'Coding', 'release'],
+    ['File analysis', 'report'],
+    ['Focused business', 'tone'],
+    ['Mixed use', 'minutes'],
+    ['Coding', 'release'],
   ] as const;
   const ids = new Set<string>();
   const created = projects + '/' + named.parse(await make(projects, { name: 'Fresh team' })).id;
   for (const path of [sample, created]) {
-    const agents = named
-      .extend({ profileId: z.string() })
-      .array()
-      .parse(await read(path + '/agents'));
+    expect(await read(path + '/agents')).toEqual([]);
     const profiles = saved
       .extend({
         instructions: z.string().min(1),
@@ -177,10 +174,9 @@ test('the sample and each new project have their own four starter profiles and a
       })
       .array()
       .parse(await read(path + '/profiles'));
-    for (const [agent, name, skill] of starters) {
+    for (const [name, skill] of starters) {
       const profile = profiles.find((p) => p.name === name);
       if (!profile) throw new Error('Missing ' + name);
-      expect(agents.find((a) => a.name === agent)?.profileId).toBe(profile.id);
       expect(profile.skills[0]?.name).toContain(skill);
       ids
         .add(profile.versionId)
@@ -212,31 +208,12 @@ test('a new profile can start from a house template even after the original chan
     seedMemory: { text: anyId },
   });
 });
-test('an engineer can add and change agents, with a warning below ten tasks', async () => {
-  const profiles = named.array().parse(await read(sample + '/profiles'));
-  const [first, second] = profiles;
-  const path = sample + '/agents';
-  const agent = await call('POST', path, { name: 'Billing', profileId: first?.id }, engineer);
-  expect(agent).toMatchObject({
-    taskCount: 0,
-    profileId: first?.id,
-    warning: matching(/10.*verdict|verdict.*10/),
-  });
-  const { id } = named.parse(agent);
-  const changed = await call(
-    'PUT',
-    path + '/' + id,
-    { name: 'Invoices', profileId: second?.id },
-    engineer,
-  );
-  expect(changed).toMatchObject({ id, name: 'Invoices', profileId: second?.id });
-  expect(await read(path + '/' + id)).toEqual(changed);
-  const outside = projects + '/' + named.parse(await make(projects, { name: 'Payroll' })).id;
-  expect((await admin.call('GET', outside + '/agents/' + id)).status).toBe(404);
+test('even admins cannot create standalone agents', async () => {
+  const [profile] = named.array().parse(await read(sample + '/profiles'));
   expect(
-    (await admin.call('POST', outside + '/agents', { name: 'Billing', profileId: first?.id }))
+    (await admin.call('POST', sample + '/agents', { name: 'Billing', profileId: profile?.id }))
       .status,
-  ).toBe(400);
+  ).toBe(404);
 });
 const config = z.object({
   configId: z.string(),
@@ -1038,28 +1015,21 @@ test('profile, seed and skill copies can be edited without affecting the source'
     expect(await read(path)).toEqual(before);
   }
 });
-test('an agent copy takes an independent profile even when its starter name is in use', async () => {
-  const { id: projectId } = named.parse(await make(projects, { name: 'Agent copies' }));
-  const agent = named
-    .extend({ profileId: z.string().nullable() })
+test('a profile copy is independent even when its starter name is in use', async () => {
+  const { id: projectId } = named.parse(await make(projects, { name: 'Profile copies' }));
+  const profile = named
     .array()
-    .parse(await read(sample + '/agents'))
-    .find((a) => a.name === 'Shop assistant');
-  if (!agent?.profileId) throw new Error('No starter agent');
-  const url = sample + '/agents/' + agent.id + '/copy';
-  expect(await engineer.call('POST', url, { projectId })).toMatchObject({
-    status: 403,
-    body: { permission: 'agent.edit' },
-  });
-  const copy = named.extend({ profileId: z.string() }).parse(await make(url, { projectId }));
-  expect(copy.id).not.toBe(agent.id);
-  expect(copy.profileId).not.toBe(agent.profileId);
-  const there = projects + '/' + projectId;
-  await make(there + '/profiles/' + copy.profileId + '/versions', {
+    .parse(await read(sample + '/profiles'))
+    .find((a) => a.name === 'Focused business');
+  if (!profile) throw new Error('No starter profile');
+  const url = sample + '/profiles/' + profile.id + '/copy';
+  const copy = named.parse(await make(url, { projectId }));
+  expect(copy.id).not.toBe(profile.id);
+  await make(projects + '/' + projectId + '/profiles/' + copy.id + '/versions', {
     instructions: 'Local',
     reason,
   });
-  expect(await read(sample + '/profiles/' + agent.profileId)).toMatchObject({
+  expect(await read(sample + '/profiles/' + profile.id)).toMatchObject({
     instructions: containing('online shop'),
   });
 });

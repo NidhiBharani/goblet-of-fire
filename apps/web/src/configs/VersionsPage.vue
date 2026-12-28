@@ -166,7 +166,7 @@ const first = computed(() => versions.value.at(-1));
                 }}
               </p>
               <LiveMark
-                v-if="holds(session, 'agent.view', projectId)"
+                v-if="holds(session, 'deployment.view', projectId)"
                 :project-id="projectId"
                 :versions="[v]"
                 :beside="v.versionId"

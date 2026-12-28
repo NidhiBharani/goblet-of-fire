@@ -1,6 +1,5 @@
 export const mixedUse = {
   name: 'Mixed use',
-  agent: 'Office assistant',
   instructions:
     'Organise office work using the supplied notes and files. Distinguish decisions from proposals and flag gaps.',
   memory: 'The office uses ISO dates and a 24-hour clock.',

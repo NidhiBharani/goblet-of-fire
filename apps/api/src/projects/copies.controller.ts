@@ -100,15 +100,4 @@ export class CopiesController {
   ) {
     return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.seedMemory(id));
   }
-
-  @Post('agents/:id/copy')
-  @Needs('agent.view', projectInAddress)
-  agent(
-    @Param('projectId') projectId: string,
-    @Param('id') id: string,
-    @CurrentCaller() caller: Caller,
-    @Body({ schema: copySchema }) destination: CopyDestination,
-  ) {
-    return this.copy(projectId, destination, caller, 'agent.edit', (copy) => copy.agent(id));
-  }
 }

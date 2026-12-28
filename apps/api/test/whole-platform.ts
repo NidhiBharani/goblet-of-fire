@@ -233,12 +233,8 @@ export class WholePlatform {
     const name = `Task ${String(this.taskCount)} of the tests`;
     await this.useDatabase(async (database) => {
       const { id: createdById } = await database.account.findFirstOrThrow();
-      const { id: agentId } = await database.agent.findFirstOrThrow({
-        where: { projectId: this.project },
-      });
       await createTask(database, {
         projectId: this.project,
-        agentId,
         tags: { focus: 'Platform tests', measures: 'control' },
         createdById,
         name,

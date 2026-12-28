@@ -14,7 +14,7 @@ interface Row {
 const everywhere = 'everywhere';
 const theirProjects = 'their-projects';
 
-/** `docs/prd/permissions.md`, for all built-in roles. An empty cell is a refusal. */
+/** `docs/prd/permissions.md` with ADR-0015, for all built-in roles. An empty cell is a refusal. */
 export const permissions = {
   'user.manage': { applies: everywhere, admin: 'yes' },
   'user.view': {
@@ -57,8 +57,7 @@ export const permissions = {
   'budget.manage': { applies: everywhere, admin: 'yes' },
   'policy.edit': { applies: everywhere, admin: 'yes' },
   'profile.edit': { applies: theirProjects, admin: 'yes', engineer: 'yes' },
-  'agent.edit': { applies: theirProjects, admin: 'yes', engineer: 'yes' },
-  'agent.view': {
+  'deployment.view': {
     applies: theirProjects,
     admin: 'yes',
     engineer: 'yes',
