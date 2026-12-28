@@ -18,12 +18,14 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   await waitForVerdict(page, 560_000);
   const matrix = region(page, 'Task matrix');
   await expect(matrix).toContainText('4 combinations shown');
+  await expect(matrix).toContainText('2 distinct runs · 2 trials');
   await expect(matrix).toContainText('Equivalent');
   await matrix.getByLabel('Rows', { exact: true }).selectOption('stepBudget');
   await matrix.getByLabel('Columns', { exact: true }).selectOption('harnessConfigVersionId');
   await matrix.getByLabel('Filter model config').selectOption({ label: 'Second model v1' });
   await matrix.getByLabel('Matrix task').selectOption({ label: 'Recall 02, second model only' });
   await expect(matrix).toContainText('2 combinations shown');
+  await expect(matrix).toContainText('1 distinct run · 1 trial');
   await expect(matrix).toContainText('100%');
   await expect(matrix).toContainText('1 of 1 scored');
   await expect(matrix).toContainText('Cost');
@@ -48,11 +50,11 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   await cell.getByLabel('Harness config name').fill('Recall harness');
   await cell.getByLabel('Reason').fill('One scored trial per task');
   await cell.getByRole('button', { name: 'Save to library' }).click();
-  await expect(cell.getByRole('link', { name: 'Recall harness v1' })).toHaveAttribute(
-    'href',
-    /harness-configs\/[\da-f-]+\/[\da-f-]+$/,
-  );
+  const savedHarness = cell.getByRole('link', { name: 'Recall harness v1' });
+  await expect(savedHarness).toHaveAttribute('href', /harness-configs\/[\da-f-]+\/[\da-f-]+$/);
   await expect(cell.getByRole('link', { name: 'Recall model v1' })).toBeVisible();
+  const savedId = (await savedHarness.getAttribute('href'))?.split('/').at(-1);
+  if (!savedId) throw Error('Expected an exact saved harness version');
   await cell.getByRole('link', { name: 'Trial 1 and trace' }).click();
   await expect(region(page, 'Timeline')).toContainText('Model call');
   await expect(
@@ -146,6 +148,9 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   await expect(
     region(page, 'Decision').getByRole('link', { name: /Try .*in Playground/ }),
   ).toHaveCount(2);
+  await expect(
+    region(page, 'Decision').getByRole('link', { name: /Try House model v1 .*in Playground/ }),
+  ).toHaveAttribute('href', new RegExp('harnessConfigVersionId=' + savedId + '$'));
   await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
   const setup = region(page, 'Hypothesis and setup');
   await setup.getByText('Task versions').click();

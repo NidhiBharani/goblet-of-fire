@@ -65,6 +65,16 @@ const figures = computed(
 );
 const chosen = ref<MatrixCell>();
 const evidence = computed(() => chosen.value && run(chosen.value));
+const sharedWith = computed(
+  () =>
+    chosen.value?.equivalentTo &&
+    props.matrix.cells.find((c) => c.key === chosen.value?.equivalentTo)?.resolved?.name,
+);
+function summary(cells: MatrixCell[]) {
+  const ids = new Set(cells.flatMap((c) => c.configVersionId ?? []));
+  const total = [...ids].reduce((count, id) => count + (runs.value.get(id)?.trials.length ?? 0), 0);
+  return counted(ids.size, 'distinct run') + ' · ' + counted(total, 'trial');
+}
 </script>
 <template>
   <AppCard v-if="task" title="Task matrix">
@@ -80,11 +90,16 @@ const evidence = computed(() => chosen.value && run(chosen.value));
       trial. Equivalent combinations share a run.
     </p>
     <MatrixPivot :project-id :matrix selected-only>
+      <template #all="{ cells }"
+        ><b>{{ summary(cells) }}</b></template
+      >
       <template #cell="{ cell, label }">
         <template v-for="f in [figures.get(cell.configVersionId ?? '')]" :key="f?.id">
           <template v-if="f">
             <p>
-              <b>{{ f.rate }}</b> · {{ f.passed }} of {{ f.scored }} scored trials passed
+              <b>{{ f.rate }}</b><template v-if="f.scored">
+                · {{ f.passed }} of {{ counted(f.scored, 'scored trial') }} passed</template
+              >
             </p>
             <p v-if="f.notScored">{{ f.notScored }} not scored</p>
             <p>Cost {{ dollars(f.costUsd) }}</p>
@@ -111,9 +126,9 @@ const evidence = computed(() => chosen.value && run(chosen.value));
       <p>
         <b>{{ task.name }}</b> · {{ labels.name(evidence.configVersionId) }}
       </p>
-      <p v-if="chosen.equivalentTo" class="muted">
-        Equivalent settings. These are the {{ counted(evidence.trials.length, 'trial') }} of the
-        shared run.
+      <p v-if="sharedWith" class="muted">
+        Equivalent settings. This combination shares
+        {{ counted(evidence.trials.length, 'trial') }} with {{ sharedWith }}.
       </p>
       <ul class="rows">
         <li v-for="trial in evidence.trials" :key="trial.id" class="split">
