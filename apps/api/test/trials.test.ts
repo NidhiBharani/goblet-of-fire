@@ -3,12 +3,14 @@ import { Queue } from 'bullmq';
 import { Redis } from 'ioredis';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
+import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
+import { configVersionSchema } from '../src/configs/config.schema.js';
+import { profileSchema } from '../src/profiles/profile.schema.js';
 import { Database } from '../src/database/database.js';
 import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
 import { freePort } from './services.js';
 
 const anyText: unknown = expect.any(String);
-const anyId: unknown = expect.any(String);
 let platform: Platform;
 let app: NestExpressApplication;
 let admin: Visitor;
@@ -89,7 +91,9 @@ test('a started trial is queued, and names the exact versions it runs with', asy
         diskGb: 10,
         platformFaultRetries: 3,
       },
-      profileVersionId: anyId,
+      profileVersionId: null,
+      profile: null,
+      harness: { name: 'hermes', version: anyText },
       config: { versionId: versions.configVersionId, name: 'House config', number: 1 },
       task: { versionId: versions.taskVersionId, name: 'Order total', number: 1 },
       totals: { modelCalls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 },
@@ -249,4 +253,91 @@ test('a proxy change while a trial runs requires confirmation, and only an admin
   expect((await admin.call('GET', path)).body).toMatchObject({ source: 'env' });
   expect((await admin.call('PUT', path, { address, key, confirmed: true })).status).toBe(200);
   expect((await admin.call('GET', path)).body).toMatchObject({ source: 'saved', keySet: true });
+});
+
+test('only the selected config supplies a profile, and a capability change blocks new trials', async () => {
+  const root = '/api/projects/' + project;
+  const { configVersionId, taskVersionId } = await versionsToRun(engineer, project);
+  const { harness, harnessBuildId, modelEntryId } = configVersionSchema.parse(
+    (await engineer.call('GET', root + '/config-versions/' + configVersionId)).body,
+  );
+  const reason = 'Check version selection';
+  const profile = profileSchema.parse(
+    (
+      await engineer.call('POST', root + '/profiles', {
+        name: 'Shop assistant',
+        harnessName: harness.name,
+        starter: 'Focused business',
+        reason,
+      })
+    ).body,
+  );
+  const selected = configVersionSchema.parse(
+    (
+      await engineer.call('POST', root + '/configs', {
+        name: 'Refunds',
+        harnessBuildId,
+        modelEntryId,
+        reason,
+        settings: { profiles: { mode: 'named', profileVersionId: profile.versionId } },
+      })
+    ).body,
+  );
+  const revised = await engineer.call('POST', root + '/profiles/' + profile.id + '/versions', {
+    instructions: 'Revised policy.',
+    reason,
+  });
+  expect(revised.status).toBe(201);
+  const choice = { taskVersionId, configVersionId: selected.versionId };
+  const started = await engineer.call('POST', root + '/trials', choice);
+  expect(started.status).toBe(202);
+  const { id } = z.object({ id: z.string() }).parse(started.body);
+  const evidence = await read(id, engineer);
+  expect(evidence.body).toMatchObject({
+    profileVersionId: profile.versionId,
+    profile: { name: 'Shop assistant', versionId: profile.versionId, number: 1 },
+    harness,
+  });
+  expect(evidence.body).not.toHaveProperty('grading.answer');
+  expect(evidence.body).not.toHaveProperty('profile.instructions');
+  const reviewer = new Visitor(await app.getUrl());
+  await reviewer.signIn('reviewer@test.example', testPassword);
+  expect((await read(id, reviewer)).status).toBe(403);
+
+  const queued = await queue.count();
+  const path = '/api/capability-entries/adapter/' + harness.name + '/versions';
+  const [current] = capabilityVersionSchema.array().parse((await admin.call('GET', path)).body);
+  if (!current) throw new Error('Missing adapter');
+  const { entry, number } = current;
+  const changed = await admin.call('POST', path, {
+    baseNumber: number,
+    reason,
+    entry: {
+      ...entry,
+      settings: { ...entry.settings, skills: { ...entry.settings.skills, support: 'no' } },
+    },
+  });
+  expect(changed.status, JSON.stringify(changed.body)).toBe(201);
+  try {
+    const refused = await engineer.call('POST', root + '/trials', choice);
+    expect(refused.status).toBe(400);
+    expect(z.object({ message: z.string() }).parse(refused.body).message).toMatch(
+      /cannot load skills.*No profile/,
+    );
+    expect(await queue.count()).toBe(queued);
+    expect((await read(id, engineer)).body).toEqual(evidence.body);
+  } finally {
+    await admin.call('POST', path, { baseNumber: number + 1, entry, reason });
+  }
+});
+
+test('a caller cannot override the profile on a standalone trial', async () => {
+  const versions = await versionsToRun(engineer, project);
+  const queued = await queue.count();
+  const override = await engineer.call('POST', '/api/projects/' + project + '/trials', {
+    ...versions,
+    profileVersionId: null,
+  });
+  expect(override.status).toBe(400);
+  expect(await queue.count()).toBe(queued);
 });

@@ -168,9 +168,11 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await eligibleJudge(page);
   await field('Project').selectOption({ label: 'Other project' });
   await nav.getByRole('link', { name: 'Tasks' }).click();
+  await field('Destination set').selectOption({ label: 'Project tasks' });
   await field('Choose folder').setInputFiles(
     resolve(import.meta.dirname, '../task-folders/ADD-42'),
   );
+  await button('Confirm import').click();
   await page.getByRole('link', { name: 'Mark the sum' }).click();
   await page.getByRole('link', { name: 'Rubric', exact: true }).click();
   await expect(page.getByText('Example missing')).toHaveCount(2);
@@ -225,6 +227,7 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await expect(page.getByText(/6 collected/)).toBeVisible();
   await nav.getByRole('link', { name: 'Rubrics' }).click();
   await expect(page.getByRole('link', { name: 'Order total' })).toHaveCount(0);
+  await button('Confirm import').click();
   await page.getByRole('link', { name: 'Mark the sum' }).click();
   await button('Start trial').click();
   await expect(page.getByText('Checked total')).toBeVisible({ timeout: 90000 });

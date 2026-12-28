@@ -4,6 +4,7 @@ import { z } from 'zod';
 import {
   validationSchema,
   privateDraftSchema,
+  importPreviewSchema,
   taskVersionSchema,
 } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
@@ -53,7 +54,6 @@ describe('task validation and offline suites', () => {
     const files = {
       'task.yaml': `key: SUM-01
 name: Add three amounts
-agent: File analyst
 tags: { focus: Arithmetic, measures: control }
 review_mode: none
 network: { policy: no_internet, allowed_domains: [] }
@@ -66,7 +66,9 @@ checks:
     };
     for (const [name, text] of Object.entries(files))
       upload.append('files', new Blob([text]), 'SUM-01/' + name);
-    const drafts = await platform.admin.upload(path('task-imports'), upload);
+    const target = path('task-imports?taskSetId=' + platform.project);
+    const { token } = importPreviewSchema.parse((await platform.admin.upload(target, upload)).body);
+    const drafts = await platform.admin.upload(target + '&confirm=' + token, upload);
     const first = privateDraftSchema.array().parse(drafts.body)[0];
     if (!first) throw new Error('No draft');
     expect(first.content).toMatchObject({

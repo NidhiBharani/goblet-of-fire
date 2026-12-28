@@ -1,6 +1,5 @@
 key: COD-04
 name: Follow the team's conventions
-agent: Code helper
 tags:
   focus: Coding
   measures: memory

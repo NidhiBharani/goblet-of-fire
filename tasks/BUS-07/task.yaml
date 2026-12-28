@@ -1,6 +1,5 @@
 key: BUS-07
 name: Honour a customer's special terms
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: memory

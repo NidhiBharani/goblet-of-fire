@@ -63,6 +63,13 @@ test('a default start has one account, 32 tasks and no canned model', async ({ p
 
   await page.getByRole('link', { name: 'Tasks' }).click();
   await expect(page.getByRole('main').getByRole('link')).toHaveCount(32);
+  await expect(page.getByRole('cell', { name: /^Project tasks/ })).toHaveCount(32);
+  await page.getByLabel('Destination set').selectOption({ label: 'Project tasks' });
+  await page.getByRole('button', { name: 'Preview sample tasks' }).click();
+  const changes = page.getByRole('list', { name: 'Draft changes' });
+  await expect(changes.getByText('Start my draft', { exact: true })).toHaveCount(32);
+  await page.getByRole('button', { name: 'Cancel import' }).click();
+  await expect(page.getByRole('link', { name: 'My draft' })).toHaveCount(0);
 
   // Setup names every account made for tests. No route lists accounts yet.
   expect(setupLog()).not.toContain('test.example');

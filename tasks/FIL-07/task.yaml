@@ -1,6 +1,5 @@
 key: FIL-07
 name: Leave out a bad source
-agent: File analyst
 tags:
   focus: File analysis
   measures: memory
