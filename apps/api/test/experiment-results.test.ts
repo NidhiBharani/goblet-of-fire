@@ -310,6 +310,28 @@ test('three planned pairs share the same three runs, with exact trial links and 
       ).status,
     ).toBe(400);
   }
+  const runs = '/api/projects/' + platform.project + '/runs';
+  const history = z
+    .object({
+      runs: z.array(z.object({ id: z.guid(), configVersion: z.object({ versionId: z.guid() }) })),
+    })
+    .parse((await platform.admin.call('GET', runs)).body);
+  const runId = (versionId: string) =>
+    history.runs.find((r) => r.configVersion.versionId === versionId)?.id;
+  const original = runId(reference);
+  const changed = runId(config);
+  if (!original || !changed) throw new Error('Missing planned runs');
+  for (const query of ['?a=' + original + '&b=' + changed, '?a=' + changed + '&b=' + original]) {
+    const comparison = await platform.admin.call('GET', runs + '/compare' + query);
+    expect(comparison.body).toMatchObject({
+      planned: true,
+      a: { id: original, role: 'reference' },
+      b: { id: changed, role: 'compared', recorded: { main_tasks: { points: -100 } } },
+      referenceId: reference,
+      configVersionId: config,
+      verdict: 'no_verdict',
+    });
+  }
   const trials = z
     .array(z.object({ id: z.string(), configVersionId: z.string() }))
     .parse((await platform.admin.call('GET', address + '/trials')).body);

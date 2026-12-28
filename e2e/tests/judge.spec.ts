@@ -1,3 +1,4 @@
+import { chooseMatrix } from '../choose-matrix.js';
 import { text, named } from '../response-fields.js';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
@@ -132,10 +133,7 @@ test('Judge settings warn of model overlap and keep the pass mark', async ({ pag
   await button('New experiment').click();
   await field('Name').fill('Judge overlap');
   await button('Create draft').click();
-  await page
-    .getByRole('region', { name: 'Configs' })
-    .getByLabel('Baseline')
-    .selectOption('Second model v1');
+  await chooseMatrix(page, ['Second model v1'], ['House harness v1']);
   await page.getByRole('navigation', { name: 'Experiment' }).getByText('Settings').click();
   // The name is on the setting's group as well as on its control.
   const passMark = page.getByRole('spinbutton', { name: 'Rubric pass mark (%)' });
@@ -219,7 +217,8 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await expect(page.getByText(/15 calls/)).toBeVisible();
   await button('Test rubric').click();
   await expect(page.getByText(/Marked both ways: Gives 42/)).toBeVisible({ timeout: 90000 });
-  await field('Pilot config').selectOption({ index: 1 });
+  await field('Pilot model config version').selectOption('House model v1');
+  await field('Pilot harness config version').selectOption('House harness v1');
   await button('Estimate pilot cost').click();
   await expect(page.getByText(/1 trial, /)).toBeVisible();
   await button('Start pilot run').click();

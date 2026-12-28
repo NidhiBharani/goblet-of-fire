@@ -216,37 +216,21 @@ function authorTest(
 }
 
 async function addConfigs(admin: Page, base: string) {
-  await admin
-    .getByRole('navigation', { name: 'Main' })
-    .getByRole('link', { name: 'Configs' })
-    .click();
+  const nav = admin.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Model Configs' }).click();
   await admin.getByLabel('Project', { exact: true }).selectOption({ label: 'Sample project' });
-  await expect(admin.getByRole('link', { name: 'House config', exact: true })).toBeVisible();
-  const source = new URL(admin.url()).pathname.split('/configs')[0];
-  const configs: unknown = await (
-    await admin.request.get('/api' + (source ?? '') + '/config-versions')
-  ).json();
-  if (!Array.isArray(configs)) throw new Error('Missing config versions');
-  for (const name of ['House config', 'Second model']) {
-    const config: unknown = configs.find(
-      (c: unknown) => c && typeof c === 'object' && 'name' in c && c.name === name,
-    );
-    if (
-      !config ||
-      typeof config !== 'object' ||
-      !('harnessBuildId' in config) ||
-      !('modelEntryId' in config)
-    )
-      throw new Error('Missing ' + name);
-    const made = await admin.request.post('/api' + base + '/configs', {
-      data: {
-        name,
-        harnessBuildId: config.harnessBuildId,
-        modelEntryId: config.modelEntryId,
-        reason: 'Compare the original task',
-      },
+  await expect(admin.getByRole('link', { name: 'House model', exact: true })).toBeVisible();
+  const source = new URL(admin.url()).pathname.split('/model-configs')[0] ?? '';
+  for (const name of ['House model', 'Second model', 'House harness']) {
+    if (name === 'House harness') await nav.getByRole('link', { name: 'Harness Configs' }).click();
+    const url = await admin.getByRole('link', { name, exact: true }).getAttribute('href');
+    if (!url?.startsWith(source + '/')) throw new Error('Missing ' + name);
+    const parts = url.split('/');
+    const versionId = parts.pop();
+    const copied = await admin.request.post('/api' + parts.join('/') + '/copy', {
+      data: { projectId: base.slice('/projects/'.length), versionId },
     });
-    expect(made.ok()).toBe(true);
+    expect(copied.ok()).toBe(true);
   }
   const inForce = limitsAnswer(await (await admin.request.get('/api/experiment-limits')).json());
   const allowed = await admin.request.post('/api/experiment-limits', {
@@ -466,7 +450,8 @@ authorTest(
       await page.goto(address);
       const validation = page.getByRole('region', { name: /Validation/ });
       // Several sessions, so pilot trials with memory off say whether it tests memory.
-      await field('Memory check config').selectOption({ label: 'House config, version 1' });
+      await field('Memory check model config version').selectOption('House model v1');
+      await field('Memory check harness config version').selectOption('House harness v1');
       await button('Estimate memory check cost').click();
       await expect(validation).toContainText(/3 trials, 6 calls, /);
       await button('Start memory check').click();

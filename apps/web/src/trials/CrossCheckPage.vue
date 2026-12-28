@@ -70,12 +70,9 @@ const original = computed(() => ({
           <tr class="original">
             <th scope="row">
               {{ grid.original.config.name }}
-              <span class="muted">v{{ grid.original.config.number }}</span>
-              <p class="muted">
-                {{
-                  grid.original.profile ? configVersionName(grid.original.profile) : 'No profile'
-                }}
-              </p>
+              <span v-if="!grid.original.config.modelConfigVersionId" class="muted"
+                >v{{ grid.original.config.number }}</span
+              >
             </th>
             <td class="muted">Original</td>
             <td :colspan="grid.rows[0]?.trials.length">
@@ -86,12 +83,7 @@ const original = computed(() => ({
           </tr>
           <tr v-for="row in grid.rows" :key="row.config.versionId">
             <th scope="row">
-              {{ row.config.name }} <span class="muted">v{{ row.config.number }}</span>
-              <p class="muted">
-                {{
-                  row.trials[0]?.profile ? configVersionName(row.trials[0].profile) : 'No profile'
-                }}
-              </p>
+              {{ row.config.name }}
             </th>
             <td>
               {{ row.differsIn.map((part) => configPartNames[part]).join(', ') || 'No difference' }}

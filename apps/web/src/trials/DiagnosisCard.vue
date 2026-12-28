@@ -76,7 +76,6 @@ function save() {
       v-if="open"
       :project-id="projectId"
       :trial-id="trial.id"
-      :original="trial.config.versionId"
       @close="open = false"
     />
     <p v-if="!trial.diagnoses.length" class="muted">No diagnosis yet.</p>

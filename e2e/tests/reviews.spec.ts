@@ -463,7 +463,8 @@ test('a dismissed AI issue keeps its reason on the task and trial', async ({ pag
   await page.goto(base + '/tasks/' + dismiss.versionId);
   await expect(page.getByRole('link', { name: label })).toBeVisible();
   await expect(button(page, 'Send for review')).toHaveCount(0);
-  await page.getByLabel('Config', { exact: true }).selectOption({ label: 'House config v1' });
+  await page.getByLabel('Model config version', { exact: true }).selectOption('House model v1');
+  await page.getByLabel('Harness config version', { exact: true }).selectOption('House harness v1');
   await button(page, 'Start trial').click();
   await expect(page.getByRole('heading', { name: /Trial \d+/ })).toBeVisible();
   await expect(page.getByRole('link', { name: label })).toBeVisible();
