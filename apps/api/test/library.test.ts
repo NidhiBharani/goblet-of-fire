@@ -265,11 +265,9 @@ test('hand-over transfers archive rights on both configs and retains each versio
     { kind: 'model_config', id: model.configId },
     { kind: 'harness_config', id: harness.configId },
   ];
-  for (const item of items) {
-    expect(await read(account + '/owned')).toMatchObject({
-      items: expect.arrayContaining([expect.objectContaining(item)]),
-    });
-  }
+  const owned = await read(account + '/owned');
+  for (const item of items)
+    expect(owned).toHaveProperty('items', expect.arrayContaining([expect.objectContaining(item)]));
   await make(account + '/hand-over', { items, toAccountId: configured.ownerId });
   for (const [kind, version] of [
     ['model-configs', model],
