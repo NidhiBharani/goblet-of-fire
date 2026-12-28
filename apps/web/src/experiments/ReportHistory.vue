@@ -11,7 +11,7 @@ const { data: report } = useAnswer(
   () => {
     const version = route.query.version;
     const path = '/projects/' + props.projectId + '/experiments/' + props.experimentId + '/report';
-    return typeof version === 'string' && version
+    return typeof version === 'string' && version && version !== 'draft'
       ? path + '/versions/' + encodeURIComponent(version)
       : path;
   },
