@@ -526,9 +526,12 @@ test('private selections require scored evidence before they can enter the libra
   );
 });
 
-test.each(['pi', 'opencode'])(
-  '%s tool order shares repetitions while defaults and no tools stay distinct',
-  async (name) => {
+test.each([
+  { name: 'pi', runs: 3, trials: 6, comparisons: 2 },
+  { name: 'opencode', runs: 2, trials: 4, comparisons: 1 },
+])(
+  '$name tool order and build defaults share repetitions only where equivalent',
+  async ({ name, runs, trials: count, comparisons }) => {
     const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
       main: ['Order total'],
       compared: [],
@@ -537,10 +540,23 @@ test.each(['pi', 'opencode'])(
     const { request } = await choices(name);
     const tools = [['files', 'terminal'], ['terminal', 'files'], [], null];
     const answer = matrixAnswerSchema.parse(
-      await make(address + '/matrix', { ...request, settings: { tools } }),
+      await make(address + '/matrix', {
+        ...request,
+        settings: { tools, skills: name === 'opencode' ? ['off', 'profile_only'] : ['off'] },
+      }),
     );
-    expect(answer).toMatchObject({ runs: 3, trials: 6, plannedComparisons: 2 });
-    expect(answer.matrix.cells.map((c) => c.selection.overrides.tools)).toEqual(tools);
+    expect(answer).toMatchObject({ runs, trials: count, plannedComparisons: comparisons });
+    expect(answer.matrix.cells.slice(0, 4).map((c) => c.selection.overrides.tools)).toEqual(tools);
+    if (name === 'opencode') {
+      const [a, b, empty, defaults, ...withoutSkills] = answer.matrix.cells;
+      expect(a?.resolved?.harness.version).toBe('1.19.6');
+      expect(defaults?.configVersionId).toEqual(a?.configVersionId);
+      expect(empty?.configVersionId).not.toEqual(a?.configVersionId);
+      expect(withoutSkills.map((c) => c.configVersionId)).toEqual(
+        [a, b, empty, defaults].map((c) => c?.configVersionId),
+      );
+      expect(withoutSkills[0]?.selection.overrides.skills).toBe('profile_only');
+    }
     const [first, alias] = answer.matrix.cells;
     expect(alias).toMatchObject({
       equivalentTo: first?.key,
