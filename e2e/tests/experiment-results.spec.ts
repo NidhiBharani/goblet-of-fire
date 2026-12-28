@@ -374,6 +374,8 @@ test('all three profiles of one task stay together through a trial link and relo
     .getByRole('group', { name: 'Compared config' })
     .getByRole('button', { name: /File analysis setup/ });
   await file.click();
+  await expect(file).toHaveAttribute('aria-pressed', 'true');
+  const selection = page.url();
   const configs = main.getByRole('table', { name: 'Configs for ' + name });
   await expect(configs.getByRole('rowheader')).toHaveText([
     /House config v1/,
@@ -400,6 +402,8 @@ test('all three profiles of one task stay together through a trial link and relo
   await expect(region(page, 'Grader results')).toContainText('Total stated');
   await expect(region(page, 'Timeline')).toContainText('Model call');
   await page.locator('.crumb').getByRole('link', { name: 'Profile comparison' }).click();
+  await expect(page).toHaveURL(selection);
+  await expect(configs).toBeVisible();
   await page.reload();
   await expect(file).toHaveAttribute('aria-pressed', 'true');
   await expect(configs).toBeVisible();
