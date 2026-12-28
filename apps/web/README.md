@@ -50,7 +50,7 @@ Every screen is built from the parts below, which come from the storyboard's own
 | `CopyButton` | Copies a text and says so. |
 | `FigureStrip` | The few figures a page is about. The last row is always full. Not decoration: only figures the page's decision needs. `share` draws how much of a limit is used. `colour` marks a figure with its colour in the chart in the slot. |
 
-`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `configVersionName` for "House config v4", `inWords` for a stored value such as `own_and_profile` on its own, `plainWords` for one inside a sentence, `midSentence` for words that stand on their own elsewhere, and `counted` for "1 task" and "2 tasks".
+`words.ts` says what the API spells in code: `harnessName`, `harnessBuild`, `configVersionName` for "House harness v4", `inWords` for a stored value such as `on_from_seed` on its own, `plainWords` for one inside a sentence, `midSentence` for words that stand on their own elsewhere, and `counted` for "1 task" and "2 tasks".
 
 A cost is written with `showCost` (`src/trials/trace-figures.ts`), or `dollars` where it may be unknown: cents, or three figures for a sum that cents would round away.
 
