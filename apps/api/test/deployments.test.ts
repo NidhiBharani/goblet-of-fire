@@ -176,6 +176,12 @@ test('signed-in Chat serves only the selected Chat deployment and retains its ve
   const api = await create('Support', 'api');
   const start = (body: object) => admin.call('POST', project + '/chats', body);
   expect((await start({ deploymentId: api })).status).toBe(404);
+  const foreign = id.parse(
+    (await admin.call('POST', '/api/projects', { name: 'Other Chat' })).body,
+  );
+  expect(
+    (await admin.call('POST', '/api/projects/' + foreign.id + '/chats', { deploymentId })).status,
+  ).toBe(404);
   expect((await start({ deploymentId, configVersionId })).status).toBe(400);
   const first = await start({ deploymentId });
   expect(first).toMatchObject({ status: 201, body: { deploymentId, configVersionId } });
@@ -190,10 +196,15 @@ test('signed-in Chat serves only the selected Chat deployment and retains its ve
   });
   expect((await admin.call('GET', conversation)).body).toMatchObject({
     deploymentId,
+    deploymentName: 'Support',
     configVersionId,
   });
   const second = await start({ deploymentId });
   expect(second).toMatchObject({ status: 201, body: { deploymentId, configVersionId: versionId } });
+  expect((await switchTo(configVersionId)).status).toBe(200);
+  expect((await admin.call('POST', conversation + '/messages', { text: 'Continue' })).status).toBe(
+    202,
+  );
   await admin.call('POST', conversation + '/end');
   await admin.call('POST', project + '/chats/' + id.parse(second.body).id + '/end');
 });
@@ -239,9 +250,12 @@ test('Chat choices include paused deployments and omit API access and management
   const deploymentId = await create('Visible', 'chat');
   const api = await create('Hidden', 'api');
   await admin.call('PUT', path + '/' + deploymentId, { enabled: false, confirmed: true });
+  const answer = await admin.call('GET', project + '/chat-options');
+  expect(answer.body).not.toHaveProperty('agents');
+  expect(answer.body).not.toHaveProperty('liveConfigVersionId');
   const options = z
     .object({ deployments: z.array(z.looseObject({ id: z.guid() })) })
-    .parse((await admin.call('GET', project + '/chat-options')).body);
+    .parse(answer.body);
   expect(options.deployments.find((d) => d.id === deploymentId)).toEqual({
     id: deploymentId,
     name: 'Visible',

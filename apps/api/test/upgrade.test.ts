@@ -184,6 +184,19 @@ test('upgrading retains key scope, revocation and access to the original session
   expect((await file(keys.UNPUBLISHED_KEY_HASH)).status).toBe(404);
 });
 
+test('a migrated Chat deployment keeps its shared daily cap even on replay', async () => {
+  const chat = (await deployments()).find((d) => d.slug === 'file-analyst' && d.channel === 'chat');
+  if (!chat) throw new Error('Missing Chat deployment');
+  const conversation = '00000000-0000-7000-8000-000000000098';
+  const original = await admin.call('GET', project + '/chats/' + conversation);
+  const replay = await admin.call('POST', project + '/chats', {
+    deploymentId: chat.id,
+    replayOf: conversation,
+  });
+  expect(replay).toMatchObject({ status: 429, body: { code: 'daily_spend_reached' } });
+  expect(await admin.call('GET', project + '/chats/' + conversation)).toEqual(original);
+});
+
 test('a saved chat keeps its replies and both channels have one shared allowance with no duplicated charges', async () => {
   const rows = (await deployments()).filter((d) => d.slug === 'file-analyst');
   const chat = rows.find((d) => d.channel === 'chat');

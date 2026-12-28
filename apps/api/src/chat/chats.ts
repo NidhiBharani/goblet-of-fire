@@ -43,11 +43,11 @@ export async function owned(tx: Tx, projectId: string, accountId: string, id: st
   return (
     (await tx.chat.findFirst({
       where: { id, projectId, accountId, keyId: null },
-      include: { sessions },
+      include: { sessions, deployment: { select: { name: true } } },
     })) ?? missing()
   );
 }
-type Conversation = Awaited<ReturnType<typeof owned>>;
+type Conversation = Omit<Awaited<ReturnType<typeof owned>>, 'deployment'>;
 
 /** Sessions and turns both continue the original conversation, never a different version. */
 export async function continuing(tx: Tx, chat: Conversation, api?: Deployment) {
@@ -198,6 +198,7 @@ export class Chats {
       id,
       agentId: chat.agentId,
       deploymentId: chat.deploymentId,
+      deploymentName: chat.deployment?.name ?? null,
       configVersionId: chat.configVersionId,
       config: visible(chat.config),
       state: chat.state,
