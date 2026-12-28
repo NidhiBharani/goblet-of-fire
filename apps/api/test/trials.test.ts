@@ -341,3 +341,57 @@ test('a caller cannot override the profile on a standalone trial', async () => {
   expect(override.status).toBe(400);
   expect(await queue.count()).toBe(queued);
 });
+
+test('a standalone trial pins both chosen versions and rejects private snapshot ids', async () => {
+  const root = '/api/projects/' + project;
+  const { taskVersionId } = await versionsToRun(engineer, project);
+  const pin = z.object({ name: z.string(), configId: z.guid(), versionId: z.guid() });
+  const chosen = async (kind: string, name: string) => {
+    const row = pin
+      .array()
+      .parse((await engineer.call('GET', root + '/' + kind + '-configs')).body)
+      .find((v) => v.name === name);
+    if (!row) throw new Error('Missing ' + name);
+    return row;
+  };
+  const model = await chosen('model', 'House model'),
+    harness = await chosen('harness', 'File analysis');
+  const pair = { modelConfigVersionId: model.versionId, harnessConfigVersionId: harness.versionId };
+  const post = (body: object) =>
+    engineer.call('POST', root + '/trials', { taskVersionId, ...body });
+  const first = await post(pair);
+  expect(first.status).toBe(202);
+  const trial = await read(z.object({ id: z.guid() }).parse(first.body).id);
+  expect(trial.body).toMatchObject({
+    config: {
+      ...pair,
+      modelConfigId: model.configId,
+      harnessConfigId: harness.configId,
+      modelConfigName: 'House model',
+      modelConfigNumber: 1,
+      harnessConfigName: 'File analysis',
+      harnessConfigNumber: 1,
+    },
+    harnessSettings: {
+      memoryMode: 'on_from_seed',
+      instructions: expectText('Analyse the supplied files'),
+      skillVersionIds: [anyText],
+      seedMemoryVersionId: anyText,
+    },
+    profileVersionId: null,
+    index: 1,
+  });
+  const {
+    config: { versionId: configVersionId },
+  } = z.object({ config: z.object({ versionId: z.guid() }) }).parse(trial.body);
+  expect((await post({ configVersionId })).status).toBe(404);
+  expect((await post({ ...pair, configVersionId })).status).toBe(400);
+  expect((await post({ ...pair, overrides: { instructions: 'Private' } })).status).toBe(400);
+  const next = await post(pair);
+  expect((await read(z.object({ id: z.guid() }).parse(next.body).id)).body).toMatchObject({
+    index: 2,
+  });
+});
+function expectText(value: string): unknown {
+  return expect.stringContaining(value);
+}
