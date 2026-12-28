@@ -1,6 +1,5 @@
 key: FIL-03
 name: Build the monthly report file
-agent: File analyst
 tags:
   focus: File analysis
   measures: skill

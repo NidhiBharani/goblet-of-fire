@@ -34,7 +34,6 @@ import {
   draftSchema,
   editTaskSchema,
   networkPolicySchema,
-  newTaskSchema,
   createTaskSchema,
   measureSchema,
   saveSchema,
@@ -140,19 +139,12 @@ export async function makeTask(
   tx: Prisma.TransactionClient,
   projectId: string,
   createdById: string,
-  input: z.infer<typeof createTaskSchema> | z.infer<typeof newTaskSchema>,
+  input: z.infer<typeof createTaskSchema>,
 ) {
-  const { key, name, tags, reviewMode } = input;
-  const taskSetId = 'taskSetId' in input ? input.taskSetId : projectId;
-  const agentId = 'agentId' in input ? input.agentId : null;
+  const { key, name, tags, reviewMode, taskSetId } = input;
   const rows =
     await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${taskSetId}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
   if (!rows) throw new NotFoundException('No such task set in this project.');
-  if (
-    agentId &&
-    !(await tx.agent.findFirst({ where: { projectId, archivedAt: null, id: agentId } }))
-  )
-    missing();
   if (await tx.task.findUnique({ where: { taskSetId_key: { taskSetId, key } } }))
     throw new ConflictException('Task key already in use.');
   return tx.task.create({
@@ -161,7 +153,6 @@ export async function makeTask(
       taskSetId,
       createdById,
       ownerId: createdById,
-      agentId,
       key,
       name,
       ...tags,

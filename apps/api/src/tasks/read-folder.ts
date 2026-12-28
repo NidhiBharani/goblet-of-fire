@@ -1,6 +1,6 @@
 import { parseDocument } from 'yaml';
 import { z } from 'zod';
-import { newTaskSchema } from './task.schema.js';
+import { createTaskSchema } from './task.schema.js';
 import { inspect, type Problem } from './versions.js';
 
 const fields = z.record(z.string(), z.unknown());
@@ -27,7 +27,7 @@ function yaml(files: Map<string, string>, problems: Problem[]) {
 export async function readTaskFolder(
   key: string,
   files: Map<string, string>,
-  agents: Map<string, string>,
+  taskSetId: string,
   gradingUrl: string,
   problems: Problem[],
 ) {
@@ -35,24 +35,15 @@ export async function readTaskFolder(
   const issue = (file: string, field: string, message: string) =>
     problems.push({ file, field, message });
   if (data.key !== key) issue('task.yaml', 'key', 'Use the folder name as the key.');
-  const meta = newTaskSchema.safeParse({
+  const meta = createTaskSchema.safeParse({
     key,
     name: data.name,
-    agentId: agents.get(String(data.agent)),
+    taskSetId,
     tags: data.tags,
     reviewMode: data.review_mode,
   });
   if (!meta.success)
-    for (const fault of meta.error.issues)
-      issue(
-        'task.yaml',
-        fault.path.join('.').replace('agentId', 'agent'),
-        fault.path[0] === 'agentId'
-          ? typeof data.agent === 'string'
-            ? 'Unknown agent “' + data.agent + '”.'
-            : 'Give an agent name.'
-          : fault.message,
-      );
+    for (const fault of meta.error.issues) issue('task.yaml', fault.path.join('.'), fault.message);
   const under = (prefix: string) =>
     [...files]
       .filter(([path]) => path.startsWith(prefix))

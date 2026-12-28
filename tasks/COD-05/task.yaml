@@ -1,6 +1,5 @@
 key: COD-05
 name: Tidy code without changing it
-agent: Code helper
 tags:
   focus: Coding
   measures: control

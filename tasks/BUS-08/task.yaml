@@ -1,6 +1,5 @@
 key: BUS-08
 name: Send a complaint to the right person
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: memory

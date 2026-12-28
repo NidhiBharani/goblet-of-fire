@@ -1,6 +1,5 @@
 key: BUS-05
 name: Update stock after returns
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: control
