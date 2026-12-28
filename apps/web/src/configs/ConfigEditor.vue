@@ -358,7 +358,11 @@ function save(publish: boolean) {
             v-slot="{ field }"
             label="Profile version"
             :error="profileError ?? errors.profiles"
-            hint="Use the harness without added instructions, skills or seed memory."
+            :hint="
+              settings.profiles.mode === 'none'
+                ? 'Use the harness without added instructions, skills or seed memory.'
+                : undefined
+            "
           >
             <SettingControl
               :control="field"
