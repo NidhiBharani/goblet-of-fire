@@ -1,9 +1,18 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { madeExperimentSchema } from '../src/experiments/experiment.schema.js';
-import { configVersionListSchema, configVersionSchema } from '../src/configs/config.schema.js';
-import { profileSchema } from '../src/profiles/profile.schema.js';
-import { taskResultsSchema } from '../src/experiments/results.schema.js';
+import {
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+  type ConfigPair,
+} from '../src/configs/config.schema.js';
+import { reportAnswer } from '../src/reports/report.schema.js';
+import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
+import { savedConfigsSchema, taskResultsSchema } from '../src/experiments/results.schema.js';
+import { makeDraft } from './experiment-drafts.js';
+import { channelPair } from './channel-pair.js';
+import { readFirstHarness } from '../src/setup/harness-folder.js';
+import { harnessesFolder } from './platform.js';
 import {
   platform,
   listed,
@@ -17,7 +26,7 @@ import {
 const prompt =
   'The refund limit changed from 40 to 42. Which approval reference applies to a refund of 41? [canned-model: recall-reference]';
 
-async function tryRefundConfig(root: string, previousId: string, selectedId: string) {
+async function tryRefundConfig(root: string, previous: ConfigPair, selected: ConfigPair) {
   const { admin } = platform;
   const id = z.object({ id: z.guid() });
   const deployments = root + '/deployments';
@@ -25,7 +34,7 @@ async function tryRefundConfig(root: string, previousId: string, selectedId: str
     const created = await admin.call('POST', deployments, {
       name: 'Refunds ' + channel,
       channel,
-      configVersionId: previousId,
+      ...previous,
       enabled: true,
       confirmed: true,
     });
@@ -48,37 +57,53 @@ async function tryRefundConfig(root: string, previousId: string, selectedId: str
     return { status: response.status, body };
   }
 
-  async function askInChat(deploymentId: string | null) {
-    const input = deploymentId ? { deploymentId } : { configVersionId: selectedId };
+  async function askInChat(
+    deploymentId: string | null,
+    setup: ConfigPair,
+    answer: string,
+    replayOf?: string,
+  ) {
+    const input = deploymentId ? { deploymentId } : { ...setup, replayOf };
     const created = await admin.call('POST', root + '/chats', input);
     expect(created).toMatchObject({
       status: 201,
-      body: { deploymentId, configVersionId: selectedId, config: { version: 4 } },
+      body: { deploymentId, config: setup },
     });
-    const path = root + '/chats/' + id.parse(created.body).id;
+    const chat = id.parse(created.body).id;
+    const path = root + '/chats/' + chat;
     try {
-      expect((await admin.call('POST', path + '/messages', { text: prompt })).status).toBe(202);
+      if (!replayOf)
+        expect((await admin.call('POST', path + '/messages', { text: prompt })).status).toBe(202);
       await expect
         .poll(async () => (await admin.call('GET', path)).body, { timeout: 60_000 })
-        .toMatchObject({ state: 'ready', sessions: [{ replies: [{ reply: 'Blue.' }] }] });
+        .toMatchObject({ state: 'ready', sessions: [{ replies: [{ reply: answer }] }] });
       if (!deploymentId) expect((await platform.engineer.call('GET', path)).status).toBe(404);
+      return chat;
     } finally {
       await admin.call('POST', path + '/end');
     }
   }
 
   try {
+    const preview = async (pair: ConfigPair) =>
+      (await admin.call('POST', deployments + '/preview', pair)).body;
+    expect(await preview(previous)).toMatchObject({
+      evaluated: false,
+      warnings: ['Not evaluated'],
+    });
+    expect(await preview(selected)).toMatchObject({ evaluated: true, warnings: [] });
     const before = await admin.call('GET', deployments);
-    await askInChat(null);
+    const old = await askInChat(null, previous, 'Unknown.');
+    await askInChat(null, selected, 'Blue.', old);
     expect((await admin.call('GET', deployments)).body).toEqual(before.body);
     const switched = await admin.call('PUT', deployments + '/' + chatId, {
-      configVersionId: selectedId,
+      ...selected,
       confirmed: true,
     });
-    expect(switched.status).toBe(200);
+    expect(switched).toMatchObject({ status: 200, body: { ...selected, evaluated: true } });
     expect(await askApi()).toMatchObject({
       status: 200,
-      body: { reply: 'Unknown.', config: { name: 'Shop assistant setup', version: 3 } },
+      body: { reply: 'Unknown.', config: previous },
     });
     const disabled = await admin.call('PUT', api, { enabled: false, confirmed: true });
     expect(disabled.status).toBe(200);
@@ -86,65 +111,34 @@ async function tryRefundConfig(root: string, previousId: string, selectedId: str
       status: 409,
       body: { error: { code: 'deployment_disabled' } },
     });
-    await askInChat(chatId);
+    await askInChat(chatId, selected, 'Blue.');
   } finally {
     await admin.call('DELETE', api + '/api-keys/' + app.id);
   }
 }
 
-test('one task shows all fifteen trials and the pinned profiles before a Chat-only release', async () => {
+test('one task shows all fifteen trials and saves the evaluated pins before a Chat-only release', async () => {
   const root = '/api/projects/' + platform.project;
-  const versions = configVersionListSchema.parse(
-    (await platform.admin.call('GET', root + '/config-versions')).body,
+  const { admin } = platform;
+  const first = readFirstHarness(harnessesFolder).manifest;
+  const { model, harness, pair } = await channelPair(
+    admin,
+    root,
+    'Shop assistant',
+    first.name,
+    { memoryMode: 'on' },
+    first.version,
   );
-  const baseline = versions.find((c) => c.name === 'House config');
-  if (!baseline) throw new Error('Missing baseline');
-  const reason = 'Compare profiles';
-  const { harnessBuildId, modelEntryId, settings } = baseline;
-  const save = async (path: string, change: object) =>
-    configVersionSchema.parse(
-      (
-        await platform.admin.call('POST', root + '/configs' + path, {
-          harnessBuildId,
-          modelEntryId,
-          reason,
-          ...change,
-        })
-      ).body,
-    );
-  // Version 3 matches the baseline. Version 4 changes only the profile.
-  let previous = await save('', {
-    name: 'Shop assistant setup',
-    settings: { ...settings, stepBudget: 10 },
+  const instructions = 'Use the refund limit as Shop assistant. Reference is blue.';
+  const libraries = async () => ({
+    models: modelConfigVersionSchema
+      .array()
+      .parse((await admin.call('GET', root + '/model-configs')).body),
+    harnesses: harnessConfigVersionSchema
+      .array()
+      .parse((await admin.call('GET', root + '/harness-configs')).body),
   });
-  const shopVersions = '/' + previous.configId + '/versions';
-  for (const stepBudget of [20, settings.stepBudget]) {
-    previous = await save(shopVersions, {
-      configVersionId: previous.versionId,
-      settings: { ...settings, stepBudget },
-    });
-  }
-  expect(previous.number).toBe(3);
-  const profiles = [];
-  for (const name of ['Shop assistant', 'File analyst']) {
-    const shop = name === 'Shop assistant';
-    const profile = profileSchema.parse(
-      (
-        await platform.admin.call('POST', root + '/profiles', {
-          name,
-          harnessName: baseline.harness.name,
-          instructions: 'Use the refund limit as ' + name + (shop ? '. Reference is blue.' : '.'),
-          reason,
-        })
-      ).body,
-    );
-    profiles.push(profile);
-    const config = await save(shop ? shopVersions : '', {
-      ...(shop ? { configVersionId: previous.versionId } : { name: name + ' setup' }),
-      settings: { ...settings, profiles: { mode: 'named', profileVersionId: profile.versionId } },
-    });
-    expect(config.model).toBe(baseline.model);
-  }
+  const before = await libraries();
   const name = 'Apply a changed refund limit';
   const { taskId } = z.object({ taskId: z.guid() }).parse(
     (
@@ -188,11 +182,27 @@ test('one task shows all fifteen trials and the pinned profiles before a Chat-on
       })
     ).status,
   ).toBe(201);
-  const address = await start({
+  const address = await makeDraft(admin, platform.project, {
     main: [name],
-    compared: ['Shop assistant setup', 'File analyst setup'],
+    compared: [],
     trialsPerTask: { main: 5, other: 1 },
   });
+  const applied = await admin.call('POST', address + '/matrix', {
+    modelConfigVersionIds: [model.versionId],
+    harnessConfigVersionIds: [harness.versionId],
+    settings: {
+      maxOutputTokens: [500],
+      stepBudget: [15],
+      instructions: ['', instructions, 'Use the refund limit as File analyst.', instructions],
+    },
+  });
+  const { matrix, runs, trials } = matrixAnswerSchema.parse(applied.body);
+  expect({ runs, trials }).toEqual({ runs: 3, trials: 15 });
+  expect(matrix.cells[3]).toMatchObject({
+    equivalentTo: matrix.cells[1]?.key,
+    configVersionId: matrix.cells[1]?.configVersionId,
+  });
+  expect((await admin.call('POST', address + '/start', { seed: 7 })).status).toBe(202);
   const { countedAsFailures: results, taskSetVersionId } = await waitForResults(address);
   expect(results.method.comparisons).toBe(2);
   for (const comparison of results.comparisons) {
@@ -201,44 +211,46 @@ test('one task shows all fifteen trials and the pinned profiles before a Chat-on
       stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],
     });
   }
-  for (const profile of profiles) {
-    expect(
-      (
-        await platform.admin.call('POST', root + '/profiles/' + profile.id + '/versions', {
-          instructions: 'A different policy',
-          reason,
-        })
-      ).status,
-    ).toBe(201);
-  }
+  expect(await libraries()).toEqual(before);
+  const reason = 'A different policy';
+  expect(
+    (
+      await admin.call('POST', root + '/harness-configs/' + harness.configId + '/versions', {
+        harnessBuildId: harness.harnessBuildId,
+        baseVersionId: harness.versionId,
+        reason,
+        settings: { ...harness.settings, instructions: reason },
+      })
+    ).status,
+  ).toBe(201);
   const viewer = await platform.decisionMaker();
   const { body } = await viewer.call('GET', address + '/results/tasks');
   expect(JSON.stringify(body)).not.toContain('Use the refund limit as');
   const tasks = taskResultsSchema.parse(body);
   expect(tasks).toMatchObject([{ name, taskVersionId: versionId }]);
   const rows = tasks[0]?.configs ?? [];
-  expect(rows).toMatchObject([
-    { config: { name: 'House config', number: 1 }, profile: null },
-    ...profiles.map(({ name, versionId }) => ({
-      config: { name: name + ' setup', number: name === 'Shop assistant' ? 4 : 1 },
-      profile: { name, versionId, number: 1 },
-    })),
-  ]);
-  const snapshot = await platform.admin.call('GET', address + '/report');
+  expect(rows.map((r) => r.configVersionId)).toEqual(
+    matrix.cells.slice(0, 3).map((c) => c.configVersionId),
+  );
+  const snapshot = await admin.call('GET', address + '/report');
   expect(snapshot.body).toMatchObject({
+    setup: { matrix },
     taskVersions: [
       {
         name,
         versionId,
         number: 1,
-        configs: [
-          { configVersionId: baseline.versionId, profile: null },
-          ...profiles.map(({ name, versionId }) => ({ profile: { name, versionId, number: 1 } })),
-        ],
+        configs: rows.map(({ configVersionId }) => ({ configVersionId })),
       },
     ],
   });
-  expect(JSON.stringify(snapshot.body)).not.toContain('Use the refund limit as');
+  const snapshotConfig = reportAnswer
+    .parse(snapshot.body)
+    .configs.find((c) => c.versionId === matrix.cells[1]?.configVersionId);
+  expect(snapshotConfig).toMatchObject({
+    ...pair,
+    harnessSettings: { ...harness.settings, instructions, stepBudget: 15 },
+  });
   const exported = await viewer.call('GET', address + '/export?format=json');
   const file = z
     .object({
@@ -254,7 +266,7 @@ test('one task shows all fifteen trials and the pinned profiles before a Chat-on
     });
   for (const row of rows) {
     expect(row.countedAsFailures).toMatchObject({
-      passed: row.profile?.name === 'Shop assistant' ? 5 : 0,
+      passed: row.configVersionId === matrix.cells[1]?.configVersionId ? 5 : 0,
       scored: 5,
       notScored: 0,
       tokens: 4560,
@@ -265,7 +277,44 @@ test('one task shows all fifteen trials and the pinned profiles before a Chat-on
   }
   const selected = rows.find((row) => row.countedAsFailures?.passed === 5);
   if (!selected) throw new Error('No config passed all five refund trials');
-  await tryRefundConfig(root, previous.versionId, selected.configVersionId);
+  const save = address + '/results/save-configs';
+  const input = {
+    configVersionId: selected.configVersionId,
+    reason: 'All five repetitions passed',
+  };
+  const names = { modelName: 'Refund model', harnessName: 'Refund harness' };
+  expect((await viewer.call('POST', save, { ...input, ...names })).status).toBe(403);
+  expect(
+    (await admin.call('POST', save, { ...input, ...names, configVersionId: harness.versionId }))
+      .status,
+  ).toBe(400);
+  const library = await libraries();
+  const one = await admin.call('POST', save, { ...input, modelName: 'Model alone' });
+  expect(one.status).toBe(201);
+  expect(one.body).not.toHaveProperty('harness');
+  expect((await libraries()).harnesses).toEqual(library.harnesses);
+  const other = await admin.call('POST', save, { ...input, harnessName: 'Harness alone' });
+  expect(other.status).toBe(201);
+  expect(other.body).not.toHaveProperty('model');
+  const saved = savedConfigsSchema.parse(
+    (await platform.engineer.call('POST', save, { ...input, ...names })).body,
+  );
+  expect(saved.model).toMatchObject({
+    modelEntryVersionId: model.modelEntryVersionId,
+    settings: { ...model.settings, maxOutputTokens: 500 },
+  });
+  expect(saved.harness).toMatchObject({
+    harnessBuildId: harness.harnessBuildId,
+    settings: { ...harness.settings, instructions, stepBudget: 15 },
+  });
+  if (!saved.model || !saved.harness) throw new Error('Missing saved versions');
+  const after = await libraries();
+  expect(after.models).toHaveLength(before.models.length + 2);
+  expect(after.harnesses).toHaveLength(before.harnesses.length + 2);
+  await tryRefundConfig(root, pair, {
+    modelConfigVersionId: saved.model.versionId,
+    harnessConfigVersionId: saved.harness.versionId,
+  });
   expect((await viewer.call('GET', address + '/results/tasks')).body).toEqual(body);
   expect(await readResults(address)).toMatchObject({ countedAsFailures: results });
 });

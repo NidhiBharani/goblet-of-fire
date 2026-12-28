@@ -1,12 +1,20 @@
+import { ConflictException } from '@nestjs/common';
+import { createHarnessConfig, createModelConfig } from '../configs/components.js';
+import { harnessSettingsSchema, modelSettingsSchema } from '../configs/config.schema.js';
 import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import type { TrialResult } from '../trials/trial.schema.js';
 import { readAttemptUsage, type AttemptUsage } from './comparison-request.js';
-import { countsAs, effectiveResult, resultFields } from '../trials/effective-result.js';
+import {
+  countsAs,
+  effectiveResult,
+  resultFields,
+  scoredTrial,
+} from '../trials/effective-result.js';
 import { labels } from '../reviews/labels.js';
 import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { Plan } from './plan.js';
-import type { TaskResults } from './results.schema.js';
+import type { TaskResults, SaveEvaluated, SavedConfigs } from './results.schema.js';
 
 /** A completed experiment's tasks and their trials. The trace stays on the trial's own route. */
 export async function readTaskResults(
@@ -125,4 +133,47 @@ function figures(trials: Array<{ result: TrialResult } & AttemptUsage>, leaveOut
     tokens: total('tokens'),
     costUsd: total('cost_usd'),
   };
+}
+
+/** Equivalent cells point to the same run. Copy only its immutable inputs, never client settings. */
+export async function saveEvaluatedConfigs(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  experimentId: string,
+  actorId: string,
+  { configVersionId, modelName, harnessName, reason }: SaveEvaluated,
+  contentHash: string,
+) {
+  const snapshot = await tx.configVersion.findUnique({
+    where: {
+      id: configVersionId,
+      contentHash,
+      config: { projectId },
+      trials: {
+        some: {
+          projectId,
+          run: { experimentId },
+          ...scoredTrial,
+        },
+      },
+    },
+  });
+  if (!snapshot?.modelEntryVersionId || !snapshot.harnessConfigVersionId)
+    throw new ConflictException('This run has no scored evidence for these settings.');
+  const saved: SavedConfigs = {};
+  if (modelName)
+    saved.model = await createModelConfig(tx, projectId, actorId, {
+      name: modelName,
+      reason,
+      modelEntryVersionId: snapshot.modelEntryVersionId,
+      settings: modelSettingsSchema.strip().parse(snapshot.settings),
+    });
+  if (harnessName)
+    saved.harness = await createHarnessConfig(tx, projectId, actorId, {
+      name: harnessName,
+      reason,
+      harnessBuildId: snapshot.harnessBuildId,
+      settings: harnessSettingsSchema.parse(snapshot.harnessSettings),
+    });
+  return saved;
 }

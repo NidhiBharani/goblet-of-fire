@@ -491,3 +491,33 @@ test('a comparison dimension cannot expand into an unbounded list of pairs', asy
   expect(response.status).toBe(400);
   expect(JSON.stringify(response.body)).toMatch(/comparisons/i);
 });
+
+test('private selections require scored evidence before they can enter the library', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request } = await choices();
+  const answer = matrixAnswerSchema.parse(
+    await make(address + '/matrix', {
+      ...request,
+      settings: { stepBudget: [6, 9] },
+    }),
+  );
+  const configVersionId = answer.matrix.cells[0]?.configVersionId;
+  const save = { configVersionId, modelName: 'Unevaluated', reason: 'Too soon' };
+  const path = address + '/results/save-configs';
+  expect((await admin.call('POST', path, save)).status).toBe(409);
+  await make(address + '/start', {});
+  // These trials have been queued, but no orchestrator has run them.
+  expect((await admin.call('POST', path, save)).status).toBe(409);
+  expect((await admin.call('POST', path, { ...save, settings: { temperature: 1 } })).status).toBe(
+    400,
+  );
+  expect((await admin.call('POST', path, { configVersionId, reason: save.reason })).status).toBe(
+    400,
+  );
+  expect(await read(sample + '/model-configs')).not.toContainEqual(
+    expect.objectContaining({ name: save.modelName }),
+  );
+});

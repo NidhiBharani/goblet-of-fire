@@ -1,3 +1,4 @@
+import { scoredTrial } from '../trials/effective-result.js';
 import { Body, Controller, Get, Inject, Param, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -143,18 +144,7 @@ async function evaluatedSettings(tx: Tx, projectId: string, hashes: string[]) {
         some: {
           projectId,
           runId: { not: null },
-          scores: {
-            some: {
-              ending: {
-                notIn: [
-                  'not_scored_container_fault',
-                  'not_scored_judge_fault',
-                  'not_scored_provider_fault',
-                  'not_scored_settings_mismatch',
-                ],
-              },
-            },
-          },
+          ...scoredTrial,
         },
       },
     },
