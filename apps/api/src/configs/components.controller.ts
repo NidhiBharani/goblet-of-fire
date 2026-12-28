@@ -1,7 +1,16 @@
 import { describeSkill } from '../profiles/skills.js';
 import { describeSeedMemory } from '../profiles/seed-memories.js';
 import { byCreation, detail } from '../profiles/versions.js';
-import { Body, Get, NotFoundException, Controller, Inject, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Get,
+  NotFoundException,
+  Controller,
+  Inject,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
@@ -32,9 +41,9 @@ export class ComponentsController {
 
   @Get('skill-versions')
   @Needs('config.view', projectInAddress)
-  async skills(@Param('projectId') projectId: string) {
+  async skills(@Param('projectId') projectId: string, @Query('history') history: unknown) {
     const skills = await this.db.skill.findMany({
-      where: { projectId, archivedAt: null },
+      where: { projectId, ...(history === 'true' ? {} : { archivedAt: null }) },
       orderBy: byCreation,
       include: { versions: { orderBy: { number: 'desc' } } },
     });
@@ -43,9 +52,9 @@ export class ComponentsController {
 
   @Get('seed-memory-versions')
   @Needs('config.view', projectInAddress)
-  async memories(@Param('projectId') projectId: string) {
+  async memories(@Param('projectId') projectId: string, @Query('history') history: unknown) {
     const memories = await this.db.seedMemory.findMany({
-      where: { projectId, archivedAt: null },
+      where: { projectId, ...(history === 'true' ? {} : { archivedAt: null }) },
       orderBy: byCreation,
       include: { versions: { orderBy: { number: 'desc' } } },
     });
