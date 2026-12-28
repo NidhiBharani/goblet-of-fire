@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import { Readable } from 'node:stream';
 import type { StartingFile, TrialOutput } from '@goblet/contracts';
@@ -10,7 +11,7 @@ export type Changes = Pick<TrialOutput, 'changed_files' | 'removed_files'>;
 
 /**
  * In bytes, and the same as the runner's (python/runner/src/runner/workspace.py): the largest file
- * whose content is carried, and the most content over all files. The others are only named.
+ * whose content is carried, and the most content over all files. Others carry only metadata.
  */
 const LARGEST_FILE = 5_000_000;
 const LARGEST_CONTENT = 20_000_000;
@@ -20,7 +21,7 @@ const LARGEST_NAMES = 50_000_000;
 const MOST_LINKS = 40;
 
 /** A file's content, or its size when it is too large to carry. */
-type Files = Map<string, Buffer | number>;
+type Files = Map<string, Buffer | { size: number; sha256?: string }>;
 
 /**
  * Compares Docker's archive of a workspace with the starting files, as the runner does when it
@@ -40,7 +41,7 @@ export async function findChanges(
   for (const path of [...files.keys()].sort()) {
     const file = files.get(path);
     if (file === undefined) continue;
-    const content = typeof file === 'number' ? null : file;
+    const content = Buffer.isBuffer(file) ? file : null;
     if (content && starting.get(path)?.equals(content)) continue;
     const carried = content && content.length <= room ? content : null;
     room -= carried?.length ?? 0;
@@ -50,7 +51,10 @@ export async function findChanges(
         ? {
             path,
             content: null,
-            size: typeof file === 'number' ? file : file.length,
+            size: Buffer.isBuffer(file) ? file.length : file.size,
+            sha256: Buffer.isBuffer(file)
+              ? createHash('sha256').update(file).digest('hex')
+              : (file.sha256 ?? null),
             omitted: carried ? 'not_text' : 'too_large',
           }
         : { path, content: text },
@@ -80,11 +84,11 @@ async function readFiles(
       links.set(path, posix.resolve(workspace, posix.dirname(path), linkname));
     } else if (type === 'link' && linkname) {
       // A second name of a file that came before.
-      files.set(path, files.get(insideWorkspace(linkname)) ?? size);
+      files.set(path, files.get(insideWorkspace(linkname)) ?? { size });
     } else if (type === 'file') {
       const isStarting = starting.get(path)?.length === size;
       const isKept = size <= LARGEST_FILE && (isStarting || held + size <= LARGEST_CONTENT);
-      files.set(path, isKept ? await readContent(entry) : size);
+      files.set(path, isKept ? await readContent(entry) : { size, sha256: await digest(entry) });
       if (isKept && !isStarting) held += size;
     }
     entry.resume();
@@ -117,6 +121,12 @@ async function readFiles(
 /** Docker puts the name of the folder it was asked for before every path. */
 function insideWorkspace(name: string): string {
   return name.slice(name.indexOf('/') + 1);
+}
+
+async function digest(entry: Entry): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const part of entry) hash.update(z.instanceof(Uint8Array).parse(part));
+  return hash.digest('hex');
 }
 
 async function readContent(entry: Entry): Promise<Buffer> {

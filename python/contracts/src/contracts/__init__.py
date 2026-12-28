@@ -584,6 +584,10 @@ class OutputFile(Contract):
     A file inside the workspace: relative, with / between folders, and never . or .. as a folder.
     """
     size: Annotated[int | None, Field(ge=0)] = None
+    sha256: Annotated[str | None, Field(pattern="^[0-9a-f]{64}$")] = None
+    """
+    SHA-256 of the original bytes when the body is omitted and readable.
+    """
     omitted: Literal["too_large", "not_text"] | None = None
     content: str | None
     """
@@ -1618,6 +1622,10 @@ class StepOutput(Contract):
     """
     status: Literal["completed", "budget_reached", "interrupted"]
     starting_files: list[StartingFile]
+    omitted_starting_files: Annotated[list[OutputFile], Field(validate_default=True)] = []
+    """
+    Pre-step files whose bodies could not be carried as text.
+    """
     final_answer: str | None
     """
     The agent's last message, or null when it gave none.
@@ -1648,6 +1656,10 @@ class TaskStepStarted(Contract):
     """
     position: Annotated[int, Field(ge=1)]
     session: Annotated[int, Field(ge=1)]
+    introduced_files: Annotated[list[WorkspacePath], Field(validate_default=True)] = []
+    """
+    Incoming paths written before this instruction, excluding conflicts.
+    """
     reset_workspace: bool
 
 
@@ -1807,7 +1819,7 @@ class GradeRequest(Contract):
     """
     The files in the workspace that the checks may look at.
     """
-    starting_files: Annotated[list[StartingFile], Field(validate_default=True)] = []
+    starting_files: Annotated[list[OutputFile], Field(validate_default=True)] = []
     test_runs: Annotated[list[TestRun], Field(validate_default=True)] = []
     scoring: Annotated[
         AllMustPass | Weighted, Field(discriminator="rule", validate_default=True)

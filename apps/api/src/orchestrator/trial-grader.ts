@@ -31,7 +31,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { readContent } from '../tasks/versions.js';
 import { TrialContainers } from './trial-containers.js';
 import { limitsUnder } from './attempt-limits.js';
-import { stepChanges, workspaceAfter } from '../trials/step-changes.js';
+import { stepChanges, workspaceAfter, workspaceBefore } from '../trials/step-changes.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import { callInternal, PlatformFault } from './internal-call.js';
@@ -72,7 +72,7 @@ interface Scoring {
 
 /** A named file can still prove presence or absence when the runner could not save its text. */
 function needsOmittedContent(check: Check, step: StepOutput) {
-  return step.changed_files.some(({ path, content, omitted }) => {
+  return step.changed_files.some(({ path, content, omitted, sha256 }) => {
     if (content !== null) return false;
     if (check.type === 'unit_tests') return true;
     if (omitted === 'not_text') return false;
@@ -83,7 +83,9 @@ function needsOmittedContent(check: Check, step: StepOutput) {
         return path === check.path;
       case 'only_changed':
         return (
-          !check.paths.includes(path) && step.starting_files.some((file) => file.path === path)
+          !sha256 &&
+          !check.paths.includes(path) &&
+          workspaceBefore(step).some((file) => file.path === path)
         );
       default:
         return false;
@@ -359,7 +361,7 @@ export class TrialGrader {
     // Saved deltas use the TaskVersion's starting files, even for a retained workspace.
     // only_changed compares to the actual pre-step snapshot instead.
     const grade = await this.evaluateAssessment(
-      { ...assessment, startingFiles },
+      { ...assessment, startingFiles: position === null ? startingFiles : workspaceBefore(last) },
       last,
       terms,
       rubric,
@@ -377,7 +379,7 @@ export class TrialGrader {
       startingFiles,
       checks,
       scoring,
-    }: Pick<VersionContent, 'startingFiles' | 'checks' | 'scoring'>,
+    }: Pick<VersionContent, 'checks' | 'scoring'> & { startingFiles: GradeRequest['files'] },
     output: Pick<TrialOutput, 'final_answer' | 'changed_files' | 'removed_files'>,
     terms: TrialTerms,
     rubric: RubricResult | null = null,

@@ -29,6 +29,8 @@ export class AttemptTrace {
   private pausedMs = 0;
   private limit: LimitReached | undefined;
   position = 0;
+  introducedFiles = new Set<string>();
+  prompt: string | null = null;
   stepStartedAt: number | undefined;
   boundary: TaskStepEnded | undefined;
 
@@ -39,8 +41,11 @@ export class AttemptTrace {
           this.pausedMs += Math.max(0, Date.parse(event.time) - Date.parse(this.boundary.time));
         this.boundary = undefined;
         this.position = event.position;
+        this.introducedFiles = new Set(event.introduced_files);
+        this.prompt = null;
         this.stepStartedAt = Date.parse(event.time);
       }
+      if (event.type === 'message' && event.sender === 'user') this.prompt ??= event.text;
       if (event.type === 'task_step_ended') this.boundary = event;
       if (event.type === 'task_step_skipped') this.skipped++;
       if (event.type === 'limit_reached') this.limit = event;
