@@ -110,30 +110,45 @@ async function savedTask(page: Page, base: string, publish: boolean) {
   expect(created.ok()).toBe(true);
   const task = api + '/tasks/' + text(await created.json(), 'taskId');
   const data = {
-    sessions: [{ prompt: 'Add 40 and 2.' }, { prompt: 'Return just the total.' }],
     startingFiles: [{ path: 'numbers.txt', content: '40 2' }],
     limits: { steps: 8, minutes: 2, memoryGb: 1 },
     networkPolicy: 'limited',
     allowedDomains: ['example.org'],
-    answer: { finalAnswer: '42' },
-    checks: [
-      { type: 'final_answer_equals', name: 'Total', expected: '42', required: true, weight: 3 },
-      { type: 'file_exists', name: 'File', path: 'numbers.txt', weight: 1, required: false },
+    steps: [
       {
-        type: 'unit_tests',
-        name: 'Inputs',
-        command: 'pytest',
-        test_files: [
+        prompt: 'Add 40 and 2.',
+        answer: { finalAnswer: '42' },
+        checks: [
+          { type: 'final_answer_equals', name: 'Total', expected: '42', required: true, weight: 3 },
+          { type: 'file_exists', name: 'File', path: 'numbers.txt', weight: 1, required: false },
           {
-            path: 'test_numbers.py',
-            content: 'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
+            type: 'unit_tests',
+            name: 'Inputs',
+            command: 'pytest',
+            test_files: [
+              {
+                path: 'test_numbers.py',
+                content: 'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
+              },
+            ],
+            weight: 1,
+            required: false,
           },
         ],
-        weight: 1,
-        required: false,
+        scoring: { rule: 'weighted', passMark: 90, rubricWeight: 0 },
       },
+      ...(publish
+        ? []
+        : [
+            {
+              prompt: 'Return just the total.',
+              session: 2,
+              resetWorkspace: true,
+              answer: { finalAnswer: '42' },
+              checks: [{ type: 'final_answer_equals', name: 'Recall', expected: '42' }],
+            },
+          ]),
     ],
-    scoring: { rule: 'weighted', passMark: 90, rubricWeight: 0 },
   };
   expect((await page.request.put(task + '/draft', { data })).ok()).toBe(true);
   const save = await page.request.post(task + '/versions', {
@@ -256,9 +271,7 @@ authorTest(
     await field('Focus').fill('Totals');
     await field('Measures').selectOption('control');
     await button('Create draft').click();
-    await field('Session 1').fill('Add 40 and 2.');
-    await button('Add session').click();
-    await field('Session 2').fill('Return just the total.');
+    await field('Step prompt').fill('Add 40 and 2.');
     await button('Add file').first().click();
     await field('Starting files path').fill('numbers.txt');
     await field('Starting files content').fill('40 2');
@@ -288,6 +301,22 @@ authorTest(
     );
     await button('Weighted score').click();
     await field('Task pass mark (%)').fill('90');
+    await button('Add step').click();
+    await field('Step prompt').fill('Temporary');
+    await button('Remove step').click();
+    await button('Duplicate step').click();
+    await field('Step prompt').fill('Return just the total.');
+    await button('Move up').click();
+    await expect(field('Step prompt')).toHaveValue('Return just the total.');
+    await button('Move down').click();
+    await field('Start a new session').check();
+    await field('Reset workspace').check();
+    await field('Step weight').fill('2');
+    await field('Require this step to pass').check();
+    await field('Stop on failure').check();
+    await field('Step token limit').fill('800');
+    await field('Check name').nth(1).fill('File');
+    await button('Step 1').click();
     await button('Save version').click();
     await expect(field('Reason for version')).toHaveAccessibleDescription(
       'Give a reason to save a version.',
@@ -321,12 +350,20 @@ authorTest(
     await button('Copy task').click();
     await field('Destination task set').selectOption({ label: 'Project tasks' });
     await button('Create copy').click();
-    await expect(field('Session 1')).toHaveValue('Add 40 and 2.');
-    await expect(field('Session 2')).toHaveValue('Return just the total.');
+    await expect(field('Step prompt')).toHaveValue('Add 40 and 2.');
+    await button('Step 2').click();
+    await expect(field('Step prompt')).toHaveValue('Return just the total.');
+    await expect(field('Start a new session')).toBeChecked();
+    await expect(field('Reset workspace')).toBeChecked();
+    await expect(field('Step weight')).toHaveValue('2');
+    await expect(field('Require this step to pass')).toBeChecked();
+    await expect(field('Stop on failure')).toBeChecked();
+    await expect(field('Step token limit')).toHaveValue('800');
+    await button('Step 1').click();
     await expect(field('Starting files content')).toHaveValue('40 2');
     await expect(field('Hidden tests path')).toHaveValue('test_numbers.py');
     await expect(field('Task pass mark (%)')).toHaveValue('90');
-    await field('Session 1').fill('Multiply 40 by 2.');
+    await field('Step prompt').fill('Multiply 40 by 2.');
     await field('Reason for version').fill('Different operation');
     await button('Save version').click();
     await expect(page.getByText('Version 1. Different operation')).toBeVisible();
@@ -415,7 +452,7 @@ authorTest(
       });
       await button('Draft from version 3').click();
       expect(await question).toBe('Replace your private draft with this version?');
-      await field('Session 1').fill('Add 41 and 1.');
+      await field('Step prompt').fill('Add 41 and 1.');
       await expect(page.getByText(/Effect on results\. Rerun this task/)).toBeVisible();
       await button('No review').click();
       await field('Reason for version').fill('Change the operands');

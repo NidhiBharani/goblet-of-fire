@@ -7,10 +7,10 @@ import AppCard from '../ui/AppCard.vue';
 import CheckField from '../ui/CheckField.vue';
 import ChoiceButtons from '../ui/ChoiceButtons.vue';
 import FormField from '../ui/FormField.vue';
-import { blankCheck, lines, type Editor } from './draft';
+import { blankCheck, lines, type Assessment } from './draft';
 import FileFields from './FileFields.vue';
 import { checkTypeNames } from './check-types';
-const draft = defineModel<Editor>({ required: true });
+const draft = defineModel<Assessment>({ required: true });
 const type = ref<CheckType>('final_answer_equals');
 const invalid = ref(new Set<number>());
 const emit = defineEmits<{ invalid: [value: boolean] }>();
@@ -36,7 +36,7 @@ const rules = [
   { value: 'all_must_pass' as const, name: 'All graders pass' },
   { value: 'weighted' as const, name: 'Weighted score' },
 ];
-function chooseRule(rule: Editor['scoring']['rule']) {
+function chooseRule(rule: Assessment['scoring']['rule']) {
   if (rule === draft.value.scoring.rule) return;
   draft.value.scoring =
     rule === 'weighted'

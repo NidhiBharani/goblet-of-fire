@@ -188,8 +188,10 @@ export class RubricController {
       where: { id: config.modelEntryVersionId },
     });
     const { inputTokens, outputTokens } = DEFAULT_TRIAL_AVERAGES;
-    const judge = readContent(v).criteria.length ? await judgeChoice(this.db) : null;
-    const grading = judge?.eligible ? judgingCost(judge, count).costUsd : 0;
+    const content = readContent(v);
+    const rubrics = [...content.steps, content].filter((a) => a.criteria.length).length;
+    const judge = rubrics ? await judgeChoice(this.db) : null;
+    const grading = judge?.eligible ? judgingCost(judge, count * rubrics).costUsd : 0;
     const costUsd =
       price.inputPricePerMillion && price.outputPricePerMillion && grading !== null
         ? grading +
