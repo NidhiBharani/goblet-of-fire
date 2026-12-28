@@ -24,6 +24,18 @@ import StateTag from './StateTag.vue';
 /** The replies a rubric is tried on, collecting more of them, and how steadily the judge marks them. */
 const props = defineProps<{ base: string; task: TaskVersionAnswer }>();
 const version = () => props.base + '/task-versions/' + props.task.versionId;
+const rubrics = computed(() =>
+  [
+    ...props.task.steps.map((step, i) => ({
+      index: i + 1,
+      criteria: step.criteria,
+      label: 'Step ' + String(i + 1),
+    })),
+    { index: 0, criteria: props.task.criteria, label: 'Task assessment' },
+  ].filter((r) => r.criteria.length),
+);
+const step = ref(rubrics.value[0]?.index ?? 0);
+const scope = computed(() => (step.value ? { step: step.value } : {}));
 const repliesPath = () => props.base + '/tasks/' + props.task.taskId + '/test-replies';
 const collection = z.object({
   replies: z.array(
@@ -41,12 +53,15 @@ const {
   readAgain,
   failure: readError,
   retry,
-} = useAnswer(repliesPath, collection, (d) =>
-  d?.pilots.some(
-    (p) => !p.reply && !['graded', 'fault', 'timed_out', 'cancelled'].includes(p.state),
-  )
-    ? 2000
-    : false,
+} = useAnswer(
+  () => repliesPath() + (step.value ? '?step=' + String(step.value) : ''),
+  collection,
+  (d) =>
+    d?.pilots.some(
+      (p) => !p.reply && !['graded', 'fault', 'timed_out', 'cancelled'].includes(p.state),
+    )
+      ? 2000
+      : false,
 );
 
 const tests = z.array(
@@ -68,17 +83,6 @@ const {
   tests,
   (j) => (j?.some((t) => pending(t.state)) ? 1500 : false),
 );
-const rubrics = computed(() =>
-  [
-    ...props.task.steps.map((step, i) => ({
-      index: i + 1,
-      criteria: step.criteria,
-      label: 'Step ' + String(i + 1),
-    })),
-    { index: 0, criteria: props.task.criteria, label: 'Task assessment' },
-  ].filter((r) => r.criteria.length),
-);
-const step = ref(rubrics.value[0]?.index ?? 0);
 const criteria = computed(() => rubrics.value.find((r) => r.index === step.value)?.criteria ?? []);
 const last = computed(() => jobs.value?.find((j) => (j.step ?? 0) === step.value));
 const good = computed(() => data.value?.replies.filter((r) => r.good).length ?? 0);
@@ -112,7 +116,7 @@ function add(input: File[] | string, isGood: boolean) {
       typeof input === 'string'
         ? [{ trialId: input, good: isGood }]
         : await Promise.all(input.map(async (f) => ({ reply: await f.text(), good: isGood })));
-    await callApi('POST', repliesPath(), { body: { replies }, answer: collection });
+    await callApi('POST', repliesPath(), { body: { ...scope.value, replies }, answer: collection });
     price.value = undefined;
     await readAgain();
   });
@@ -139,14 +143,16 @@ watch(step, () => {
 function test() {
   return run(async () => {
     const url = version() + '/rubric-tests';
-    const scope = step.value ? { step: step.value } : {};
     if (!price.value) {
-      price.value = await callApi('POST', url + '/estimate', { answer: estimate, body: scope });
+      price.value = await callApi('POST', url + '/estimate', {
+        answer: estimate,
+        body: scope.value,
+      });
       return;
     }
     await callApi('POST', url, {
       answer: z.object({ id: z.string() }),
-      body: { ...scope, estimateId: price.value.estimateId },
+      body: { ...scope.value, estimateId: price.value.estimateId },
     });
     price.value = undefined;
     await reload();
@@ -156,6 +162,11 @@ function test() {
 <template>
   <AppCard title="Test replies">
     <template #aside>Version {{ task.number }}</template>
+    <FormField v-slot="{ field }" label="Rubric to test">
+      <select v-bind="field" v-model="step" :disabled="busy">
+        <option v-for="r in rubrics" :key="r.index" :value="r.index">{{ r.label }}</option>
+      </select>
+    </FormField>
     <p>{{ good + bad }} collected: {{ good }} good, {{ bad }} bad. Each is marked three times.</p>
     <AppNote v-if="data" :tone="need ? 'warn' : 'good'">{{ need ?? 'Balanced set' }}</AppNote>
     <div class="page-actions">
@@ -216,11 +227,6 @@ function test() {
     </ul>
 
     <h3>Rubric test</h3>
-    <FormField v-slot="{ field }" label="Rubric to test">
-      <select v-bind="field" v-model="step" :disabled="busy">
-        <option v-for="r in rubrics" :key="r.index" :value="r.index">{{ r.label }}</option>
-      </select>
-    </FormField>
     <template v-if="last">
       <div class="page-actions">
         <StateTag :state="workState(last.state)" />

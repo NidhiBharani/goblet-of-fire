@@ -383,6 +383,30 @@ async function scripted(key: string, script: string, mode = 'ai_only') {
   await validate(created.version);
   return created;
 }
+test('AI links repeated check names to the right step or task', async () => {
+  await assignModel();
+  const totals = {
+    answer: { finalAnswer: '42' },
+    checks: [{ name: 'Invoice total', type: 'final_answer_equals', expected: '42' }],
+  };
+  const { version } = await create('REPEATED-CHECKS', 'ai_only', {
+    ...totals,
+    steps: [
+      { ...totals, prompt: 'Give the total' },
+      { ...totals, prompt: 'Repeat the total' },
+    ],
+  });
+  await validate(version);
+  expect(await wait(await send(version), 'finished')).toMatchObject({
+    outcome: 'accepted',
+    links: [
+      { kind: 'check', id: 'Step 1 / Invoice total', words: 'Give the total' },
+      { kind: 'check', id: 'Step 2 / Invoice total', words: 'Repeat the total' },
+      { kind: 'check', id: 'Task / Invoice total', words: 'Repeat the total' },
+    ],
+    findings: [],
+  });
+});
 test('AI accepts a clean version, a failed review accepts nothing and can restart', async () => {
   await assignModel();
   const clean = await scripted('CLEAN', 'clear');
@@ -487,6 +511,7 @@ test('an author tests a step rubric without a task assessment', async () => {
         answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
         criteria: [{ id: 'sum', text: 'Give 42', passExample: '42', failExample: '41' }],
       },
+      { ...instruction, prompt: 'Give 42 [canned-model: wrong-answer]', session: 2 },
     ],
   });
   const result = await admin.call('POST', base + '/rubric-tries', {
@@ -496,13 +521,54 @@ test('an author tests a step rubric without a task assessment', async () => {
   });
   expect(result.body).toMatchObject({ rubric: { passed: true } });
   await validate(version);
-  await admin.call('POST', task + '/test-replies', {
-    replies: ['42', '42 is right', 'Total 42', '42.0', '41'].map((reply) => ({
+  const pilots = version + '/pilot-trials';
+  const pair = await savedPair(admin, base);
+  const { estimateId } = z
+    .object({ estimateId: z.string() })
+    .parse((await admin.call('POST', pilots + '/estimate', pair)).body);
+  const [pilot] = z
+    .array(id)
+    .nonempty()
+    .parse((await admin.call('POST', pilots, { ...pair, estimateId })).body);
+  const trialId = pilot?.id ?? '';
+  await platform.waitForEnd(trialId);
+  const replies = task + '/test-replies';
+  const first = replies + '?step=1';
+  expect((await admin.call('GET', first)).body).toMatchObject({
+    pilots: [{ id: trialId, reply: 'The total is 42.' }],
+  });
+  const collect = (step: number) =>
+    admin.call('POST', replies, { step, replies: [{ trialId, good: true }] });
+  expect((await collect(1)).body).toMatchObject({
+    replies: [{ trialId, reply: 'The total is 42.' }],
+  });
+  expect((await collect(1)).status).toBe(400);
+  expect((await collect(3)).status).toBe(400);
+  expect((await admin.call('GET', replies + '?step=2')).body).toMatchObject({
+    replies: [],
+    pilots: [{ id: trialId, reply: 'The total is 41.' }],
+  });
+  expect((await admin.call('GET', replies)).body).toMatchObject({
+    replies: [],
+    pilots: [{ id: trialId, reply: 'The total is 41.' }],
+  });
+  const taskReply = await admin.call('POST', replies, { replies: [{ trialId, good: false }] });
+  expect(taskReply.body).toMatchObject({ replies: [{ trialId, reply: 'The total is 41.' }] });
+  const added = await admin.call('POST', replies, {
+    step: 1,
+    replies: ['42', '42 is right', 'Total 42', '41'].map((reply) => ({
       reply,
       good: reply !== '41',
     })),
   });
   const tests = version + '/rubric-tests';
+  const ids = (body: unknown) =>
+    z
+      .object({ replies: z.array(id) })
+      .parse(body)
+      .replies.map((r) => r.id);
+  const replyIds = [...ids(added.body).slice(1), ...ids(taskReply.body)];
+  expect((await admin.call('POST', tests + '/estimate', { step: 1, replyIds })).status).toBe(400);
   expect((await admin.call('POST', tests + '/estimate', { step: 2 })).status).toBe(400);
   const estimate = z
     .object({ estimateId: z.string(), calls: z.literal(15) })
