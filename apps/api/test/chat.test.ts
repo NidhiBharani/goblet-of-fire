@@ -58,6 +58,12 @@ async function start(input: object, who = admin) {
   expect(result.status).toBe(201);
   return root + '/chats/' + id.parse(result.body).id;
 }
+async function playground(input: object, who = admin) {
+  const result = await who.call('POST', root + '/chats', input);
+  expect(result.status).toBe(201);
+  expect(result.body).toMatchObject({ deploymentId: null });
+  return root + '/chats/' + id.parse(result.body).id;
+}
 async function ready(path: string, who = admin) {
   const read = async () => conversation.parse((await who.call('GET', path)).body);
   await expect.poll(async () => (await read()).state, { timeout: 60000 }).toBe('ready');
@@ -180,11 +186,15 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
   }
 });
 
-test('saved and unsaved chats have isolated workspaces, private replies and replayable sessions', async () => {
-  const before = await platform.chatEvidence(agentId);
-  const a = await start({ configVersionId: saved });
+test('saved and unsaved Playground conversations have isolated workspaces, private replies and replayable sessions', async () => {
+  const budget = async () =>
+    projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  const cost = async () =>
+    (await budget()).byPurpose.find((p) => p.purpose === 'playground')?.spentUsd ?? 0;
+  const before = await cost();
+  const a = await playground({ configVersionId: saved });
   const setup = await unsaved();
-  const b = await start({ setup });
+  const b = await playground({ setup });
   const details = await message(a, '[canned-model: ' + scriptHarness().manifest.name + '-plant]');
   expect((await admin.call('GET', details)).body).toMatchObject({
     seconds: numberValue,
@@ -204,7 +214,7 @@ test('saved and unsaved chats have isolated workspaces, private replies and repl
   expect((await ready(a)).sessions[1]?.replies).toMatchObject([
     { reply: 'The total is 42.', files: [] },
   ]);
-  const replay = await start({ configVersionId: saved, replayOf: (await ready(b)).id });
+  const replay = await playground({ configVersionId: saved, replayOf: (await ready(b)).id });
   expect((await ready(replay)).sessions[0]?.replies.map((r) => r.reply)).toEqual([
     'First reply.',
     'Second reply.',
@@ -215,14 +225,13 @@ test('saved and unsaved chats have isolated workspaces, private replies and repl
     body: { code: 'chat_ended' },
   });
   await platform.waitUntilClean();
-  const after = await platform.chatEvidence(agentId);
-  expect(after.trials).toBe(before.trials);
-  expect(after.calls).toContainEqual({ purpose: 'chat' });
+  // Only the first turn of chat-turns has a reported cost, once on each conversation.
+  expect((await cost()) - before).toBeCloseTo(0.2);
 });
 
 test('a reviewer can chat without seeing details or credentials on any route', async () => {
   const who = await platform.reviewer();
-  const path = await start({ configVersionId: saved }, who);
+  const path = await playground({ configVersionId: saved }, who);
   const secret = 'sk-' + randomUUID();
   const code = 'function f(token: string) { return token == null; } // The bearer of news';
   const details = await message(path, code + ' ' + secret, who);
@@ -473,37 +482,21 @@ test('the fifth concurrent chat is refused until a place opens', async () => {
   await close(await start({}));
 });
 
-test('publishing an unsaved setup needs config.edit only to create the version', async () => {
+test('Playground settings cannot serve as a deployment version', async () => {
   const setup = await unsaved();
-  const decider = await platform.decisionMaker();
-  const publish = (who: Visitor, path: string) =>
-    who.call('POST', controls + '/live-config', {
-      chatId: path.split('/').at(-1),
+  const path = await playground({ setup });
+  const configVersionId = (await ready(path)).id;
+  const create = (body: object) =>
+    admin.call('POST', root + '/deployments', {
+      name: 'Unsaved',
+      channel: 'chat',
+      enabled: true,
       confirmed: true,
+      ...body,
     });
-  const a = await start({ setup }, decider);
-  expect((await publish(decider, a)).status).toBe(403);
-  const b = await start({ setup });
-  const result = await publish(admin, b);
-  expect(result.body).toMatchObject({ state: 'live', config: { settings: { stepBudget: 19 } } });
-  const { configVersionId } = z.object({ configVersionId: z.guid() }).parse(result.body);
-  expect((await publish(decider, a)).body).toMatchObject({ configVersionId });
-  await live(saved);
-  const version = configVersionSchema.parse(
-    (await admin.call('GET', root + '/config-versions/' + configVersionId)).body,
-  );
-  expect(
-    (await admin.call('POST', root + '/items/config/' + version.configId + '/archive')).status,
-  ).toBe(201);
-  expect((await publish(decider, a)).status).toBe(403);
-  const republished = await publish(admin, b);
-  expect(republished.status).toBe(201);
-  expect(z.object({ configVersionId: z.guid() }).parse(republished.body).configVersionId).not.toBe(
-    configVersionId,
-  );
-  await decider.call('POST', a + '/end');
-  await close(b);
-  await live(saved);
+  expect((await create({ setup })).status).toBe(400);
+  expect((await create({ configVersionId })).status).toBe(404);
+  await close(path);
 });
 
 const slow = '[canned-model: chat-in-progress]';
@@ -573,7 +566,7 @@ for (const interrupt of ['End', 'Restart']) {
 }
 
 test('memory survives a new session in its chat alone, and restart and idle timeout release resources', async () => {
-  const path = await start({ configVersionId: house });
+  const path = await playground({ configVersionId: house });
   await message(
     path,
     '[canned-model: ' + readFirstHarness(harnessesFolder).manifest.name + '-save-reference]',
@@ -581,7 +574,7 @@ test('memory survives a new session in its chat alone, and restart and idle time
   await admin.call('POST', path + '/sessions');
   const details = await message(path, 'Read memory');
   expect(JSON.stringify((await admin.call('GET', details)).body)).toContain('Reference is blue.');
-  const other = await start({ configVersionId: house });
+  const other = await playground({ configVersionId: house });
   const isolated = await message(other, 'Read memory');
   expect(JSON.stringify((await admin.call('GET', isolated)).body)).not.toContain(
     'Reference is blue.',
@@ -593,7 +586,7 @@ test('memory survives a new session in its chat alone, and restart and idle time
     state: 'ended',
     sessions: [{ replies: [{ reply: 'Saved.' }] }, { replies: [{ reply: 'The total is 42.' }] }],
   });
-  const idle = await start({ configVersionId: saved });
+  const idle = await playground({ configVersionId: saved });
   await expect
     .poll(async () => (await admin.call('GET', idle)).body, { timeout: 20000 })
     .toMatchObject({ state: 'ended', reason: 'Idle timeout' });

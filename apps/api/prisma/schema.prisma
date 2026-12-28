@@ -214,6 +214,7 @@ model Config {
 
 /// Insert-only: a trigger refuses any change.
 model ConfigVersion {
+  legacyProfiles LegacyDeploymentProfile[]
   deployments Deployment[]
   deploymentChanges DeploymentChange[]
   id             String          @id @default(uuid(7)) @db.Uuid
@@ -1057,6 +1058,7 @@ model BehaviourProfile {
 }
 
 model BehaviourProfileVersion {
+  legacyProfiles LegacyDeploymentProfile[]
   trials              Trial[]
   id                  String                    @id @default(uuid(7)) @db.Uuid
   profileId           String                    @db.Uuid
@@ -1084,6 +1086,7 @@ enum DeploymentChannel {
 }
 
 model Deployment {
+  legacyProfiles LegacyDeploymentProfile[]
   id              String             @id @default(uuid(7)) @db.Uuid
   projectId       String             @db.Uuid
   project         Project            @relation(fields: [projectId], references: [id])
@@ -1107,16 +1110,33 @@ model Deployment {
   @@unique([legacyAgentId, channel])
 }
 
+/// The exact profile a legacy publication used. An explicit null means No profile.
+model LegacyDeploymentProfile {
+  deploymentId String @db.Uuid
+  deployment Deployment @relation(fields: [deploymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  configVersionId String @db.Uuid
+  configVersion ConfigVersion @relation(fields: [configVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profileVersionId String? @db.Uuid
+  profileVersion BehaviourProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([deploymentId,configVersionId])
+}
+
 model DeploymentChange {
   id                 Int           @id @default(autoincrement())
   deploymentId       String        @db.Uuid
   deployment         Deployment    @relation(fields: [deploymentId], references: [id])
-  configVersionId    String        @db.Uuid
-  configVersion      ConfigVersion @relation(fields: [configVersionId], references: [id])
+  configVersionId    String?       @db.Uuid
+  configVersion      ConfigVersion? @relation(fields: [configVersionId], references: [id])
   changedById        String        @db.Uuid
   changedBy          Account       @relation(fields: [changedById], references: [id])
   createdAt          DateTime      @default(now()) @db.Timestamptz(3)
   legacyLiveConfigId Int?
+  action             String        @default("published")
+  enabled            Boolean?
+  callsPerMinute     Int?
+  dailySpendUsd      Decimal?
+  restoredFromId     Int?
 
   @@unique([deploymentId, legacyLiveConfigId])
   @@index([deploymentId, id])
