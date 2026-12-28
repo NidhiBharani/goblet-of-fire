@@ -25,6 +25,7 @@ interface Lock {
   seed: number;
   startedById: string;
   repeatedFromId?: string;
+  copies?: Map<string, string>;
   tokenLimit?: number | null;
 }
 
@@ -35,7 +36,17 @@ interface Lock {
  */
 export async function lockPlan(
   transaction: Prisma.TransactionClient,
-  { projectId, experimentId, plan, estimate, seed, startedById, tokenLimit, repeatedFromId }: Lock,
+  {
+    projectId,
+    experimentId,
+    plan,
+    estimate,
+    seed,
+    startedById,
+    tokenLimit,
+    repeatedFromId,
+    copies,
+  }: Lock,
 ): Promise<void> {
   const { baselineId, compared, tasks } = plan;
   const { required, judge, limitations } = await planJudge(transaction, plan);
@@ -116,7 +127,10 @@ export async function lockPlan(
       })
     : [];
   const original = new Map(
-    pinned.map((row) => [row.configVersionId + ' ' + row.taskVersionId, row]),
+    pinned.map((row) => {
+      const configVersionId = copies?.get(row.configVersionId) ?? row.configVersionId;
+      return [configVersionId + ' ' + row.taskVersionId, { ...row, configVersionId }];
+    }),
   );
   const configs = await transaction.configVersion.findMany({
     where: { id: { in: configVersionIds } },
