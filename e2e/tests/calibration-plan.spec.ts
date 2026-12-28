@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
 test('Validity is unavailable while an Engineer prepares a draft', async ({ page }) => {
   const region = (name: string) => page.getByRole('region', { name });
@@ -11,9 +12,7 @@ test('Validity is unavailable while an Engineer prepares a draft', async ({ page
   await expect(page.getByRole('heading', { level: 1, name: 'Calibration draft' })).toBeVisible();
   await expect(tabs.getByText('Validity')).toHaveAttribute('aria-disabled', 'true');
   const configs = region('Configs');
-  await configs.getByLabel('Baseline').selectOption('House config v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Second model v1');
+  await chooseMatrix(page, ['House model v1', 'Second model v1'], ['House harness v1']);
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('The second model remembers more.');
   const tasks = region('Tasks');
