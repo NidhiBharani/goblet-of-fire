@@ -10,9 +10,27 @@ test('an Engineer saves and locks a 24-trial model comparison from a preset', as
   await page.getByRole('button', { name: 'New experiment' }).click();
   await page.getByLabel('Name').fill('Customer recall plan');
   await page.getByRole('button', { name: 'Create draft' }).click();
-  await region('Preset comparison').getByRole('button', { name: 'Model comparison' }).click();
   const tasks = region('Tasks');
-  await tasks.getByLabel('Use all shown').uncheck();
+  const useAll = tasks.getByLabel('Use all shown');
+  // Hold the real preview in transit. An edit before the preset arrives would be lost.
+  const resume = Promise.withResolvers<undefined>();
+  await page.route(
+    '**/matrix/preview',
+    async (route) => {
+      await resume.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await region('Preset comparison').getByRole('button', { name: 'Model comparison' }).click();
+    await expect(useAll).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+  } finally {
+    resume.resolve(undefined);
+  }
+  await expect(useAll).toBeChecked();
+  await useAll.uncheck();
   await tasks.getByLabel('Tag', { exact: true }).selectOption('Customer memory');
   await tasks.getByLabel('Main all shown').check();
   await expect(region('Preset comparison')).toContainText('12 main tasks decide the verdict');
