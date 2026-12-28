@@ -127,14 +127,15 @@ const holdsAll = (...permissions: Permission[]) =>
   permissions.every((permission) =>
     holds(session.value, permission, props.projectId, experiment.value?.owner.id),
   );
-const mayChange = computed(
+const mayUsePlan = computed(
   () =>
-    isDraft.value &&
     !experiment.value?.archivedAt &&
     holdsAll('experiment.run', 'experiment.view', 'config.view') &&
     (session.value?.roles.includes('admin') ||
       session.value?.account.id === experiment.value?.owner.id),
 );
+const mayChange = computed(() => isDraft.value && mayUsePlan.value);
+const mayShare = computed(() => mayUsePlan.value && holdsAll('config.edit'));
 provide(mayReset, mayChange);
 const parts = computed(() =>
   experiment.value &&
@@ -384,6 +385,7 @@ const unreadNames = computed(() =>
       :draft
       :review
       :may-change
+      :may-share
       :busy
       :parts
       :changed

@@ -143,7 +143,11 @@ export function offerPresets(plan: Plan, choices: PresetParts): PresetOffer[] {
   const parts = {
     ...choices,
     configVersions: choices.configVersions.filter(
-      (v) => v.settings.profiles.mode !== 'each_agents_own' && !unavailableConfig(v, choices),
+      // A private run can never be picked as a reusable choice for another preset.
+      (v) =>
+        !v.modelConfigVersionId &&
+        v.settings.profiles.mode !== 'each_agents_own' &&
+        !unavailableConfig(v, choices),
     ),
   };
   return presetSchema.options.map((preset) => {

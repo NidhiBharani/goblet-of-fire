@@ -48,10 +48,10 @@ test('the admin sets a password from the setup log, signs in, and runs and reads
   await expect(page.getByRole('alert')).toContainText('expired or was already used');
 
   await page.goto('/');
-  await page.getByRole('link', { name: 'Configs' }).click();
-  await page.getByRole('link', { name: 'House config' }).click();
+  await page.getByRole('link', { name: 'Harness Configs' }).click();
+  await page.getByRole('link', { name: 'House harness' }).click();
   await expect(valueOf(page, 'Harness')).toHaveText(harnessLabel(manifests()[0].name));
-  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Task Sets' }).click();
   await page.getByRole('link', { name: 'Order total' }).click();
   await page.getByRole('button', { name: 'Start trial' }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Trial \d+$/ })).toBeVisible();
