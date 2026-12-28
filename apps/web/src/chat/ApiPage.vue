@@ -10,7 +10,7 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { configVersionName } from '../ui/words';
+
 import ApiAccess from './ApiAccess.vue';
 import ApiSamples from './ApiSamples.vue';
 import ChatTabs from './ChatTabs.vue';
@@ -42,7 +42,9 @@ watch(
 <template>
   <PageHead title="API access">
     <template v-if="api" #breadcrumb>
-      <RouterLink class="link" :to="{ path: root + '/deployments', query: { deployment: api.id } }"
+      <RouterLink
+        class="link"
+        :to="{ path: root + '/api-deployments', query: { deployment: api.id } }"
         >Deployment settings</RouterLink
       >
     </template>
@@ -50,7 +52,7 @@ watch(
       <span>{{ api.name }}</span>
       <StateBadge v-if="api.enabled" tone="good" sign="live">Enabled</StateBadge>
       <StateBadge v-else tone="neutral">Disabled</StateBadge>
-      <span class="muted">{{ version ? configVersionName(version) : 'No version selected' }}</span>
+      <span class="muted">{{ version?.name ?? 'No versions selected' }}</span>
     </template>
     <template #actions>
       <button v-if="api" class="button primary" @click="create = true">Create key</button>
@@ -60,7 +62,7 @@ watch(
   <ErrorNote v-if="failure" what="API access" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <EmptyState v-else-if="!api" title="API deployment unavailable">
-    Open Deployments to choose an API deployment in this project.
+    Open API Deployments to choose an API deployment in this project.
   </EmptyState>
   <template v-else>
     <AppNote v-if="!api.enabled" tone="warn"

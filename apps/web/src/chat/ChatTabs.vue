@@ -12,8 +12,9 @@ const session = useSession();
     <RouterLink v-if="holds(session, 'chat.use', projectId)" :to="root + '/playground'"
       >Playground</RouterLink
     >
-    <RouterLink v-if="holds(session, 'deployment.view', projectId)" :to="root + '/deployments'"
-      >Deployments</RouterLink
-    >
+    <template v-if="holds(session, 'deployment.view', projectId)">
+      <RouterLink :to="root + '/chat-deployments'">Chat Deployments</RouterLink>
+      <RouterLink :to="root + '/api-deployments'">API Deployments</RouterLink>
+    </template>
   </PageTabs>
 </template>
