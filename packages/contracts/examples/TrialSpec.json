@@ -24,7 +24,6 @@
       "gateway_address": "http://gateway:3000/v1",
       "trial_token": "example-trial-token",
       "instructions": "",
-      "later_sessions": [],
       "memory": {
         "on": false,
         "files": []
@@ -50,7 +49,6 @@
       "gateway_address": "http://gateway:3000/v1",
       "trial_token": "example-trial-token",
       "instructions": "",
-      "later_sessions": [],
       "memory": {
         "on": false,
         "files": []
@@ -59,7 +57,12 @@
         "mode": "own_and_profile",
         "profile": []
       },
-      "tools": null
+      "tools": null,
+      "task_step": {
+        "position": 1,
+        "session": 1,
+        "prompt": "What is 2 + 2?"
+      }
     }
   },
   "invalid": {
@@ -164,6 +167,12 @@
         "script": "crash"
       },
       "fault": "script"
+    },
+    "no future prompts": {
+      "fault": "later_sessions",
+      "change": {
+        "later_sessions": ["secret"]
+      }
     }
   }
 }

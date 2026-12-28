@@ -45,6 +45,9 @@ FILES = [
     "TrialSpec",
     # Every trace event in docs/prd/rules.md.
     "TraceEvent/session_started",
+    "TraceEvent/task_step_skipped",
+    "TraceEvent/task_step_ended",
+    "TraceEvent/task_step_started",
     "TraceEvent/session_ended",
     "TraceEvent/message",
     "TraceEvent/model_call",
