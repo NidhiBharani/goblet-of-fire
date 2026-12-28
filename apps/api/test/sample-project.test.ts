@@ -23,16 +23,26 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
         .parse((await admin.call('GET', '/api/session')).body).projects[0]?.id ?? '';
     const base = '/api/projects/' + project;
     const get = async (path: string) => (await admin.call('GET', base + path)).body;
-    const list = async () => taskListSchema.parse(await get('/tasks'));
+    const list = async () => taskListSchema.parse(await get('/tasks?taskSetId=' + project));
     const original = await list();
     expect(original).toHaveLength(upgrade ? 1 : 32);
+    if (upgrade) {
+      const other = await admin.call('POST', base + '/task-sets', { name: 'Training' });
+      const { id: taskSetId } = z.object({ id: z.guid() }).parse(other.body);
+      const created = await admin.call('POST', base + '/tasks', {
+        taskSetId,
+        key: 'COD-01',
+        name: 'My own exercise',
+        tags: { focus: 'Training', measures: 'control' },
+      });
+      expect(created.status).toBe(201);
+    }
     await platform.setUp({ samples: true });
     const tasks = await list();
     expect(tasks).toHaveLength(upgrade ? 33 : 32);
     expect(tasks).toEqual(expect.arrayContaining(original));
-    const sets = taskSetVersionSchema
-      .array()
-      .parse(await get('/task-sets/' + project + '/versions'));
+    const publications = await get('/task-sets/' + project + '/versions');
+    const sets = taskSetVersionSchema.array().parse(publications);
     expect(sets).toHaveLength(upgrade ? 2 : 1);
     expect(sets[0]?.taskVersionIds.toSorted()).toEqual(tasks.map((t) => t.versionId).sort());
     const published = original[0];
@@ -53,7 +63,14 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
     expect(await get('/task-versions/' + published.versionId)).toMatchObject({
       versionId: published.versionId,
     });
-    if (upgrade) return;
+    if (upgrade) {
+      const all = taskListSchema.parse(await get('/tasks'));
+      expect(all.filter((task) => task.key === 'COD-01')).toMatchObject([
+        { name: 'My own exercise', hasMyDraft: true, number: 0 },
+        { taskSetId: project, name: 'Fix a failing function', number: 1 },
+      ]);
+      return;
+    }
     const earlierFacts: Record<string, string[]> = {
       'COD-04': ['dune_', 'test_dry'],
       'COD-07': ['K7|'],
@@ -164,7 +181,7 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       .array()
       .parse((await admin.call('POST', path + '&confirm=' + preview.token)).body);
     expect(imported).toHaveLength(32);
-    expect(await get('/task-sets/' + project + '/versions')).toEqual(sets);
+    expect(await get('/task-sets/' + project + '/versions')).toEqual(publications);
     expect(await get(version)).toMatchObject({
       ...taskVersionSchema.parse(before),
       hasMyDraft: true,
