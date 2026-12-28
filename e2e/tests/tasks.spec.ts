@@ -325,6 +325,24 @@ authorTest(
     await field('Publication reason').fill('First release');
     await button('Publish').click();
     await expect(page.getByText(/Set version 1 is in use/)).toBeVisible();
+    await page.getByRole('link', { name: 'Calculate total', exact: true }).click();
+    await button('Copy task').click();
+    await field('Destination task set').selectOption({ label: 'Project tasks' });
+    await button('Create copy').click();
+    await expect(field('Session 1')).toHaveValue('Add 40 and 2.');
+    await expect(field('Session 2')).toHaveValue('Return just the total.');
+    await expect(field('Starting files content')).toHaveValue('40 2');
+    await expect(field('Hidden tests path')).toHaveValue('test_numbers.py');
+    await expect(field('Task pass mark (%)')).toHaveValue('90');
+    await field('Session 1').fill('Multiply 40 by 2.');
+    await field('Reason for version').fill('Different operation');
+    await button('Save version').click();
+    await expect(page.getByText('Version 1. Different operation')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Project tasks', exact: true })).toBeVisible();
+    await page.goto(base + '/tasks');
+    await field('Filter by task set').selectOption({ label: 'Arithmetic' });
+    await page.getByRole('link', { name: 'Calculate total', exact: true }).click();
+    await expect(page.getByText('Add 40 and 2.')).toBeVisible();
   },
 );
 authorTest(

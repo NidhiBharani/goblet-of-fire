@@ -167,9 +167,11 @@ test('a Reviewer decides each item, carries answers into a revision and declines
     await page.getByRole('link', { name: 'Reviews', exact: true }).click();
     const row = page.getByRole('row').filter({ hasText: 'REVIEW-BOTH' });
     await expect(row).toContainText('AI + human');
+    await expect(row).toContainText('Project tasks');
     await expect(row.getByRole('cell').nth(2)).not.toBeEmpty();
     await row.getByRole('link', { name: 'REVIEW-BOTH', exact: true }).click();
     await expect(page.getByText('4 decisions remaining')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Project tasks', exact: true })).toBeVisible();
     await expect(page.getByText('Prompt: “Give 42”')).toBeVisible();
     for (const name of ['Prompt', 'Reference solution', 'Graders', 'Validation'])
       await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();

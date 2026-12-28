@@ -119,6 +119,10 @@ function edit({ path: part, method, body, success }: Edit) {
           <RouterLink :to="base + '/tasks/' + r.versionId">{{ r.key }}</RouterLink>, version
           {{ r.number }} / Review</template
         >
+        /
+        <RouterLink :to="{ path: base + '/tasks', query: { taskSetId: r.taskSetId } }">{{
+          r.taskSetName
+        }}</RouterLink>
       </template>
       <template #state>
         <StateBadge v-if="returned" tone="warn"
@@ -221,6 +225,7 @@ function edit({ path: part, method, body, success }: Edit) {
             <tbody>
               <tr v-for="row in others" :key="row.id">
                 <th scope="row">
+                  <div class="muted">{{ row.taskSetName }}</div>
                   <RouterLink class="link" :to="base + '/reviews/' + row.id"
                     >{{ row.key }}, version {{ row.number }}</RouterLink
                   >

@@ -42,7 +42,8 @@ const { data, failure, retry } = useAnswer(path, summarySchema.array(), () => 10
             <tr v-for="r in data.filter((row) => row.mine === mine)" :key="r.id">
               <th scope="row">
                 <div class="muted">
-                  <span class="mono">{{ r.key }}</span>, version {{ r.number }}
+                  {{ r.taskSetName }} / <span class="mono">{{ r.key }}</span>, version
+                  {{ r.number }}
                 </div>
                 <RouterLink class="name" :to="path() + '/' + r.id">{{ r.name }}</RouterLink>
               </th>
