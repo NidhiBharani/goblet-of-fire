@@ -1,5 +1,6 @@
 import { configSettingsSchema, type ConfigSettings } from '@goblet/api/config';
 import { refusals } from '@goblet/api/allowed-options';
+import { profileProblem } from '../configs/coverage';
 import { composition, harnessText } from '../ui/words';
 import type { Choices } from './answers';
 
@@ -37,15 +38,12 @@ export function pairFor(options: Choices, setup: Selection) {
   );
 }
 export function problem(options: Choices, setup: Selection) {
-  const profiles = setup.settings.profiles;
-  if (profiles.mode === 'each_agents_own')
-    return 'This older config used different profiles. Choose one profile version or No profile.';
-  if (profiles.mode === 'named') {
-    const selected = profileNames(options).find((p) => p.id === profiles.profileVersionId);
-    if (!selected) return 'This profile is unavailable. Choose another profile or No profile.';
-    const reason = selected.refusals[setup.harnessBuildId];
-    if (reason) return reason;
-  }
+  const refusal = profileProblem(
+    profileNames(options),
+    setup.settings.profiles,
+    setup.harnessBuildId,
+  );
+  if (refusal) return refusal;
   if (setup.configVersionId) {
     const saved = options.configs.find((c) => c.configVersionId === setup.configVersionId);
     return saved ? saved.reason : 'This config version is unavailable. Choose another config.';
@@ -63,7 +61,7 @@ export function profileNames(options: Choices) {
     p.versions.map((v) => ({
       id: v.id,
       name: p.name + ' v' + String(v.number),
-      refusals: v.refusals,
+      incompatibleBuilds: v.refusals,
     })),
   );
 }
