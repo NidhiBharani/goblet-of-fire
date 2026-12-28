@@ -11,6 +11,12 @@ datasource db {
 
 /// A person who can sign in.
 model Account {
+  ownedHarnessConfigs HarnessConfig[] @relation("ownerHarnessConfig")
+  createdHarnessConfigs HarnessConfig[] @relation("createdHarnessConfig")
+  savedHarnessConfigVersions HarnessConfigVersion[]
+  ownedModelConfigs ModelConfig[] @relation("ownerModelConfig")
+  createdModelConfigs ModelConfig[] @relation("createdModelConfig")
+  savedModelConfigVersions ModelConfigVersion[]
   deploymentChanges DeploymentChange[]
   budgets ProjectBudget[]
   setups SavedSetup[]
@@ -88,6 +94,8 @@ model SignInTries {
 }
 
 model Project {
+  harnessConfigs HarnessConfig[]
+  modelConfigs ModelConfig[]
   deployments Deployment[]
   demo Boolean @default(false)
   calibrations JudgeCalibration[]
@@ -140,6 +148,7 @@ model ProjectRole {
 
 /// An installed version of a harness. Insert-only: a trigger refuses any change.
 model HarnessBuild {
+  harnessConfigVersions HarnessConfigVersion[]
   savedById String? @db.Uuid
   startedFromId String? @db.Uuid
   number Int?
@@ -193,6 +202,86 @@ model ModelEntry {
   configVersions   ConfigVersion[]
 }
 
+model ModelConfig {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  projectId    String               @db.Uuid
+  project      Project              @relation(fields: [projectId], references: [id])
+  name         String
+  ownerId      String               @db.Uuid
+  owner        Account              @relation("ownerModelConfig", fields: [ownerId], references: [id])
+  createdById  String               @db.Uuid
+  createdBy    Account              @relation("createdModelConfig", fields: [createdById], references: [id])
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+  archivedAt   DateTime?            @db.Timestamptz(3)
+  archivedById String?              @db.Uuid
+  versions     ModelConfigVersion[]
+
+  @@index([projectId])
+}
+
+/// Insert-only. Editing the library or catalog never changes a selected version.
+model ModelConfigVersion {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  configId      String    @db.Uuid
+  config        ModelConfig @relation(fields: [configId], references: [id])
+  number        Int
+  note          String
+  savedById     String    @db.Uuid
+  savedBy       Account   @relation(fields: [savedById], references: [id])
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  startedFromId String?   @db.Uuid
+  startedFrom   ModelConfigVersion? @relation("PreviousModelConfig", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       ModelConfigVersion[] @relation("PreviousModelConfig")
+  modelEntryVersionId String @db.Uuid
+  modelEntryVersion ModelEntryVersion @relation(fields: [modelEntryVersionId], references: [id])
+  settings      Json
+  contentHash   String
+  snapshots     ConfigVersion[]
+
+  @@unique([configId, number])
+  @@index([modelEntryVersionId])
+}
+
+model HarnessConfig {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  projectId    String               @db.Uuid
+  project      Project              @relation(fields: [projectId], references: [id])
+  name         String
+  ownerId      String               @db.Uuid
+  owner        Account              @relation("ownerHarnessConfig", fields: [ownerId], references: [id])
+  createdById  String               @db.Uuid
+  createdBy    Account              @relation("createdHarnessConfig", fields: [createdById], references: [id])
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+  archivedAt   DateTime?            @db.Timestamptz(3)
+  archivedById String?              @db.Uuid
+  versions     HarnessConfigVersion[]
+
+  @@index([projectId])
+}
+
+/// Insert-only. Editing the library or catalog never changes a selected version.
+model HarnessConfigVersion {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  configId      String    @db.Uuid
+  config        HarnessConfig @relation(fields: [configId], references: [id])
+  number        Int
+  note          String
+  savedById     String    @db.Uuid
+  savedBy       Account   @relation(fields: [savedById], references: [id])
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  startedFromId String?   @db.Uuid
+  startedFrom   HarnessConfigVersion? @relation("PreviousHarnessConfig", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       HarnessConfigVersion[] @relation("PreviousHarnessConfig")
+  harnessBuildId String @db.Uuid
+  harnessBuild HarnessBuild @relation(fields: [harnessBuildId], references: [id])
+  settings      Json
+  contentHash   String
+  snapshots     ConfigVersion[]
+
+  @@unique([configId, number])
+  @@index([harnessBuildId])
+}
+
 model Config {
   archivedAt DateTime? @db.Timestamptz(3)
   archivedById String? @db.Uuid
@@ -214,6 +303,16 @@ model Config {
 
 /// Insert-only: a trigger refuses any change.
 model ConfigVersion {
+  /// Composed execution snapshots pin both sources and the effective inline settings.
+  harnessSettings Json?
+  modelEntryVersionId String? @db.Uuid
+  modelEntryVersion ModelEntryVersion? @relation(fields: [modelEntryVersionId], references: [id], onDelete: Restrict)
+  harnessConfigVersionId String? @db.Uuid
+  harnessConfigVersion HarnessConfigVersion? @relation(fields: [harnessConfigVersionId], references: [id], onDelete: Restrict)
+  @@index([harnessConfigVersionId])
+  modelConfigVersionId String? @db.Uuid
+  modelConfigVersion ModelConfigVersion? @relation(fields: [modelConfigVersionId], references: [id], onDelete: Restrict)
+  @@index([modelConfigVersionId])
   legacyProfiles LegacyDeploymentProfile[]
   deployments Deployment[]
   deploymentChanges DeploymentChange[]
@@ -838,6 +937,8 @@ model CapabilityEntry {
 }
 
 model ModelEntryVersion {
+  configSnapshots ConfigVersion[]
+  modelConfigVersions ModelConfigVersion[]
   capabilityTests CapabilityTest[]
   trials                Trial[]
   id                    String      @id @default(uuid(7)) @db.Uuid
@@ -979,6 +1080,8 @@ model AccessRequest {
 }
 
 model Skill {
+  archivedAt   DateTime? @db.Timestamptz(3)
+  archivedById String?   @db.Uuid
   id        String         @id @default(uuid(7)) @db.Uuid
   projectId String         @db.Uuid
   project   Project        @relation(fields: [projectId], references: [id])
@@ -1009,6 +1112,8 @@ model SkillVersion {
 }
 
 model SeedMemory {
+  archivedAt   DateTime? @db.Timestamptz(3)
+  archivedById String?   @db.Uuid
   id        String              @id @default(uuid(7)) @db.Uuid
   projectId String              @db.Uuid
   project   Project             @relation(fields: [projectId], references: [id])
