@@ -20,6 +20,8 @@ import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { configOptions } from '../capabilities/check-config.js';
 import { isId } from '../is-id.js';
+import { profileCapabilities } from '../configs/adapter-settings.js';
+import { incompatibleProfile, profileRequirements } from '../configs/lock-profiles.js';
 import { agent, buildReason, ChatConfigs, current, missing, snapshot, visible } from './config.js';
 import { available, Chats, messageSchema, owned, startSchema, usage } from './chats.js';
 
@@ -85,10 +87,33 @@ export class ChatController {
           pairs.push({ ...ids, options: {}, reason: error.message });
         }
       }
-    const profiles = await this.db.behaviourProfile.findMany({
+    const choices = await this.db.behaviourProfile.findMany({
       where: { projectId, archivedAt: null },
-      select: { id: true, name: true, versions: { select: { id: true, number: true } } },
+      select: {
+        id: true,
+        name: true,
+        versions: { select: { id: true, number: true, ...profileRequirements } },
+      },
     });
+    const support = await Promise.all(
+      builds.map(async (build) => ({
+        build,
+        capabilities: await profileCapabilities(this.db, build),
+      })),
+    );
+    // Only names, version numbers and compatibility are public to Chat users.
+    const profiles = choices.map(({ id, name, versions }) => ({
+      id,
+      name,
+      versions: versions.map((v) => {
+        const refusals: Record<string, string> = {};
+        for (const { build, capabilities } of support) {
+          const why = incompatibleProfile(v, build, capabilities);
+          if (why) refusals[build.id] = why;
+        }
+        return { id: v.id, number: v.number, refusals };
+      }),
+    }));
     return {
       agents,
       profiles,
@@ -125,14 +150,18 @@ export class ChatController {
       where: { projectId, accountId: caller.id },
       orderBy: { updatedAt: 'desc' },
     });
-    return rows.map(({ id, agentId, state, reason, configVersionId, config }) => ({
-      id,
-      agentId,
-      state,
-      reason,
-      configVersionId,
-      config: visible(config),
-    }));
+    return rows.map(
+      ({ id, agentId, deploymentId, createdAt, state, reason, configVersionId, config }) => ({
+        id,
+        deploymentId,
+        createdAt,
+        agentId,
+        state,
+        reason,
+        configVersionId,
+        config: visible(config),
+      }),
+    );
   }
   @Get('chats/:chatId')
   @Needs('chat.use', projectInAddress)
