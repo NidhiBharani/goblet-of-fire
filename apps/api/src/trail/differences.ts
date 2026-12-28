@@ -58,6 +58,8 @@ const partFor: Record<Kind, Part> = {
   harness_build: 'harness',
   adapter_map: 'harness',
   config: 'settings',
+  model_config: 'model',
+  harness_config: 'harness',
   profile: 'settings',
   skill: 'settings',
   seed_memory: 'settings',
@@ -126,6 +128,30 @@ export function differences(
         after: text(after[part]),
       }));
   }
+  // A version draft stores nested settings. The trail compares the individual choices.
+  if (b.kind === 'model_config' || b.kind === 'harness_config') {
+    const entries = (content: Record<string, unknown>): Record<string, unknown> => {
+      const { settings, ...pin } = content;
+      return typeof settings === 'object' && settings ? { ...pin, ...settings } : pin;
+    };
+    const before = entries(a?.content ?? {});
+    return Object.entries(entries(b.content)).flatMap(([key, value]) => {
+      if (a && contentHash({ value: before[key] }) === contentHash({ value })) return [];
+      return [
+        {
+          part:
+            key === 'modelEntryVersionId'
+              ? 'model'
+              : key === 'harnessBuildId'
+                ? 'harness'
+                : 'settings',
+          name: key.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
+          before: text(before[key]),
+          after: text(value),
+        },
+      ];
+    });
+  }
   return Object.keys({ ...a?.content, ...b.content }).flatMap((key) => {
     const before = a?.content[key],
       after = b.content[key];
@@ -148,12 +174,14 @@ export function compare(a: SourceVersion, b: SourceVersion, answers: boolean) {
     b: identity(b),
     differences: changes,
     unchanged: [...parts].filter((p) => !changes.some((d) => d.part === p)),
-    oneThingChanged: b.kind === 'config' ? changes.length === 1 : null,
+    oneThingChanged: ['config', 'model_config', 'harness_config'].includes(b.kind)
+      ? changes.length === 1
+      : null,
   };
 }
 export function effect(kind: Kind, changes: PartDifference[], savedReplies = 0): Effect {
   if (changes.length) {
-    if (kind === 'config' || kind === 'adapter_map')
+    if (['config', 'model_config', 'harness_config', 'adapter_map'].includes(kind))
       return { kind: 'new_runs', savedReplies: 0, free: false };
     if (kind === 'task' && changes.some((d) => d.part === 'question'))
       return { kind: 'rerun_task', savedReplies: 0, free: false };

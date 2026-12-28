@@ -96,6 +96,7 @@ const versionInfo = z.object({
   number: z.int(),
   note: z.string(),
   savedById: id,
+  savedByName: z.string().optional(),
   startedFromId: id.nullable(),
   createdAt: z.iso.datetime(),
   contentHash: z.string(),

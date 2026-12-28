@@ -55,7 +55,9 @@ const seedError = computed(() => {
 });
 watch(
   () => !!seedError.value || attached.value.some((s) => !s.skill),
-  (value) => {emit('invalid', value);},
+  (value) => {
+    emit('invalid', value);
+  },
   { immediate: true },
 );
 const edit = ref<{ kind: 'skill' | 'seed memory'; source?: Resource }>();
