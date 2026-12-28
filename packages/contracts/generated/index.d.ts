@@ -554,6 +554,10 @@ export interface TaskStepStarted {
   time: Time;
   position: number;
   session: number;
+  /**
+   * Incoming paths written before this instruction, excluding conflicts.
+   */
+  introduced_files?: WorkspacePath[];
   reset_workspace: boolean;
 }
 export interface TaskStepEnded {
@@ -690,7 +694,7 @@ export interface GradeRequest {
    * The files in the workspace that the checks may look at.
    */
   files: OutputFile[];
-  starting_files?: StartingFile[];
+  starting_files?: OutputFile[];
   test_runs?: TestRun[];
   scoring?: Scoring1;
   rubric_result?: RubricResult | null;
@@ -815,6 +819,10 @@ export interface UnitTests {
 export interface OutputFile {
   path: WorkspacePath;
   size?: number | null;
+  /**
+   * SHA-256 of the original bytes when the body is omitted and readable.
+   */
+  sha256?: string | null;
   omitted?: "too_large" | "not_text" | null;
   /**
    * The file's text, or null when it is not UTF-8 text or is too large to carry.
@@ -1721,6 +1729,10 @@ export interface StepOutput {
   prompt?: string | null;
   status: "completed" | "budget_reached" | "interrupted";
   starting_files: StartingFile[];
+  /**
+   * Pre-step files whose bodies could not be carried as text.
+   */
+  omitted_starting_files?: OutputFile[];
   /**
    * The agent's last message, or null when it gave none.
    */

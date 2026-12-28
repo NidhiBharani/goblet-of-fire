@@ -1,18 +1,19 @@
 """The files a trial starts with, and what became of them."""
 
+import hashlib
 import json
 import os
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-from contracts import OutputFile, StartingFile, TrialSpec
+from contracts import OutputFile, StartingFile, TrialSpec, WorkspacePath
 
 _LARGEST_FILE = 5_000_000
-"""In bytes. The output carries no content for a larger file, only its name."""
+"""In bytes. The output carries no content for a larger file, only metadata."""
 
 _LARGEST_OUTPUT = 20_000_000
 """In bytes, over all files. An agent may leave behind far more than the platform can save, such as
-every package it installed. The files past this are only named too."""
+every package it installed. The files past this also carry only metadata."""
 
 
 class Workspace:
@@ -26,9 +27,12 @@ class Workspace:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(content)
 
-    def introduce(self, question: str, files: Sequence[StartingFile]) -> str:
+    def introduce(
+        self, question: str, files: Sequence[StartingFile]
+    ) -> tuple[str, list[WorkspacePath]]:
         """Offer conflicts to the harness. Never write through an existing link."""
         conflicts: list[dict[str, str]] = []
+        introduced: list[WorkspacePath] = []
         for incoming in files:
             target = self._root / incoming.path
             parents = target.relative_to(self._root).parents
@@ -46,32 +50,34 @@ class Workspace:
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("x") as new:
                 new.write(incoming.content)
-        if not conflicts:
-            return question
-        return question + (
-            "\n\nIncoming files conflict with existing paths. Decide how to use them.\n"
-            + json.dumps(conflicts, ensure_ascii=False)
-        )
+            introduced.append(WorkspacePath(incoming.path))
+        if conflicts:
+            question += (
+                "\n\nIncoming files conflict with existing paths. Decide how to use them.\n"
+                + json.dumps(conflicts, ensure_ascii=False)
+            )
+        return question, introduced
 
-    def snapshot(self) -> list[StartingFile]:
-        """Text inputs for comparison with this instruction's output."""
-        room = _LARGEST_OUTPUT
-        result: list[StartingFile] = []
-        for path, content, _ in self._read():
-            if content is None or len(content) > room:
-                continue
-            text = _as_text(content)
-            if text is not None:
-                result.append(StartingFile(path=_as_name(path), content=text))
-                room -= len(content)
-        return result
+    def snapshot(self) -> tuple[list[StartingFile], list[OutputFile]]:
+        """Keep omitted paths distinct from absent ones, under the same limits as output."""
+        text: list[StartingFile] = []
+        omitted: list[OutputFile] = []
+        for file in self._capture(changes_only=False):
+            if file.content is None:
+                omitted.append(file)
+            else:
+                text.append(StartingFile(path=file.path, content=file.content))
+        return text, omitted
 
     def changed_files(self) -> list[OutputFile]:
         """Files that are new or differ from the starting files."""
+        return self._capture(changes_only=True)
+
+    def _capture(self, *, changes_only: bool) -> list[OutputFile]:
         changed: list[OutputFile] = []
         room = _LARGEST_OUTPUT
         for path, content, size in self._read():
-            if content is not None and content == self._starting.get(path):
+            if changes_only and content is not None and content == self._starting.get(path):
                 continue
             carried = content if content is not None and len(content) <= room else None
             room -= len(carried or b"")
@@ -80,6 +86,15 @@ class Workspace:
             if text is None:
                 file.size = size
                 file.omitted = "too_large" if carried is None else "not_text"
+                if content is not None:
+                    file.sha256 = hashlib.sha256(content).hexdigest()
+                elif size is not None:
+                    # Stream large bodies, never hold them in the snapshot.
+                    try:
+                        with (self._root / path).open("rb") as source:
+                            file.sha256 = hashlib.file_digest(source, "sha256").hexdigest()
+                    except OSError:
+                        pass
             changed.append(file)
         return changed
 
