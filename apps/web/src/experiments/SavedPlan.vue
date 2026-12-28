@@ -6,6 +6,7 @@ import { RouterLink } from 'vue-router';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
+import ErrorNote from '../ui/ErrorNote.vue';
 import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { configVersionName, counted } from '../ui/words';
@@ -24,10 +25,11 @@ const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
 );
-const { data: versions, failure: noVersions } = useAnswer(
-  () => '/projects/' + props.projectId + '/config-versions',
-  configVersionListSchema,
-);
+const {
+  data: versions,
+  failure: noVersions,
+  retry: retryVersions,
+} = useAnswer(() => '/projects/' + props.projectId + '/config-versions', configVersionListSchema);
 const configs = computed(() => {
   if (!data.value) return [];
   const { plan, review } = data.value;
@@ -59,7 +61,7 @@ const readConfigs = computed(() =>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <ExperimentHead :project-id="projectId" :experiment="data" />
-    <ErrorNote v-if="noVersions">{{ noVersions }}</ErrorNote>
+    <ErrorNote v-if="noVersions" what="Configs" :retry="retryVersions">{{ noVersions }}</ErrorNote>
     <template v-if="settings">
       <LoadingState v-if="!versions && !noVersions" />
       <SavedConfigs v-else-if="versions" :project-id="projectId" :configs="readConfigs">{{

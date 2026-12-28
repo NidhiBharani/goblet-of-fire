@@ -15,7 +15,7 @@ import { useCalibrationReplies } from './judges';
 import ReplyMarks from './ReplyMarks.vue';
 
 /** The replies a judge is compared with, and labelling them. The slot is for the replies people added. */
-const { data, failure, readAgain } = useCalibrationReplies();
+const { data, failure, retry, readAgain } = useCalibrationReplies();
 const { run, busy, failure: problem, notice } = useAction();
 const open = ref(false);
 const selected = ref<number>();
@@ -59,7 +59,7 @@ function choose(event: Event) {
 </script>
 <template>
   <AppCard title="Labelled replies">
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <template v-else>
       <p>{{ labelled }} of {{ data.length }} replies are labelled by a person.</p>
