@@ -248,7 +248,6 @@ export class ChatWorker implements OnApplicationBootstrap {
           ...parts,
           chat_turn: reply.number,
           question: reply.text,
-          later_sessions: [],
           starting_files: [],
           time_limit_seconds: limits.timeLimitSeconds,
           gateway_address: GATEWAY_ADDRESS,

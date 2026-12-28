@@ -1,6 +1,12 @@
 import { setTimeout } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { TrialOutput, TrialSpec } from '@goblet/contracts';
+import {
+  parseTrialOutput,
+  type TrialOutput,
+  type TrialSpec,
+  type TaskStepInput,
+} from '@goblet/contracts';
+import { toJson } from '../database/to-json.js';
 import { Database } from '../database/database.js';
 import type { NetworkUse } from '../trials/trial.schema.js';
 import { TrialStates } from '../trials/trial-states.js';
@@ -16,7 +22,7 @@ import { GATEWAY_ADDRESS, TrialContainers, type ContainerState } from './trial-c
 export type CommonSpec = Pick<
   TrialSpec,
   | 'question'
-  | 'later_sessions'
+  | 'task_step'
   | 'instructions'
   | 'memory'
   | 'skills'
@@ -34,8 +40,11 @@ export interface AttemptToRun {
   reach: Reach;
   limits: AttemptLimits;
   spec: CommonSpec;
+  steps: { input: TaskStepInput; stopOnFailure: boolean; seconds: number | null }[];
   thinkingParam: string;
 }
+
+type StepDecision = (output: TrialOutput) => Promise<boolean>;
 
 export interface Ended {
   ending: Ending;
@@ -69,7 +78,7 @@ export class AttemptRunner {
    *
    * It throws only when the database fails. Calling it again then goes on from there.
    */
-  async run(attempt: AttemptToRun): Promise<Ended> {
+  async run(attempt: AttemptToRun, decide: StepDecision): Promise<Ended> {
     const trace = await AttemptTrace.open(this.database, attempt.id, () =>
       this.states.publishTrace(attempt.trialId),
     );
@@ -78,12 +87,18 @@ export class AttemptRunner {
         if (!trace.isEmpty) throw new PlatformFault('The container is gone.');
         await this.start(attempt);
       }
-      return await this.watch(attempt, trace);
+      return await this.watch(attempt, trace, decide);
     } catch (error) {
       if (!(error instanceof PlatformFault)) throw error;
       this.logger.warn(`Attempt ${attempt.id}: ${error.message}`);
       const networkUse = await this.readNetworkUse(attempt).catch(() => null);
-      return { ending: containerFault(error.message), output: null, networkUse };
+      const output = await this.saved(attempt.id);
+      if (trace.position)
+        await trace.skip(
+          attempt.steps.map((s) => s.input),
+          error.message,
+        );
+      return { ending: containerFault(error.message), output, networkUse };
     }
   }
 
@@ -117,6 +132,7 @@ export class AttemptRunner {
       step_budget,
       token_budget,
     });
+    if (spec.task_step) await this.gateway.advance(id, spec.task_step);
     const wholeSpec = {
       ...spec,
       time_limit_seconds: limits.timeLimitSeconds,
@@ -130,9 +146,14 @@ export class AttemptRunner {
    * Stores the trace as it comes and keeps the limits, until the container has ended. A cancel ends
    * it.
    */
-  private async watch(attempt: AttemptToRun, trace: AttemptTrace): Promise<Ended> {
+  private async watch(
+    attempt: AttemptToRun,
+    trace: AttemptTrace,
+    decide: StepDecision,
+  ): Promise<Ended> {
     const { id } = attempt;
-    const { timeLimitSeconds, diskBytes } = attempt.limits;
+    const { diskBytes } = attempt.limits;
+    let delivered = 0;
     let stopped: 'at the time limit' | 'at the disk limit' | 'by a cancel' | undefined;
     let printed = this.follow(id, trace);
     try {
@@ -153,6 +174,7 @@ export class AttemptRunner {
         do {
           await printed.next(lookAgainAt - Date.now());
           if (trace.hasWaiting) await trace.storeSoFar(() => this.gateway.read(id));
+          if (trace.boundary && trace.boundary.position > delivered) break;
         } while (Date.now() < lookAgainAt && !printed.isOver());
 
         const record = await trace.storeSoFar(() => this.gateway.read(id));
@@ -161,21 +183,89 @@ export class AttemptRunner {
           await this.containers.kill(id);
         }
         if (stopped) continue;
+        const timeout = expired(attempt, trace, container.startedAt, Date.now(), record);
         if ((await this.containers.diskUse(container)) >= diskBytes) {
           stopped = 'at the disk limit';
           await this.containers.kill(id);
-        } else if (activeSeconds(container, record) >= timeLimitSeconds) {
+        } else if (timeout !== null) {
           stopped = 'at the time limit';
-          await trace.storeTimeLimit(timeLimitSeconds, record.steps);
+          await trace.storeTimeLimit(timeout, record.steps);
           // Not waited for: what the container prints as it ends is stored as it comes.
           this.containers.stop(id).catch((error: unknown) => {
             this.logger.warn(`Attempt ${id} was not stopped: ${String(error)}`);
             stopped = undefined;
           });
+        } else if (trace.boundary && trace.boundary.position > delivered) {
+          const { position, reason } = trace.boundary;
+          delivered = position;
+          if (reason === 'finished' && position < attempt.steps.length) {
+            await this.advance(attempt, position, record, decide);
+          }
         }
       }
     } finally {
       printed.stop();
+    }
+  }
+
+  private async saved(id: string) {
+    const { output } = await this.database.attempt.findUniqueOrThrow({
+      where: { id },
+      select: { output: true },
+    });
+    return output === null ? null : parseTrialOutput(output);
+  }
+
+  /** The runner waits with no harness alive. Store its evidence before releasing any input. */
+  private async advance(
+    attempt: AttemptToRun,
+    position: number,
+    record: AttemptRecord,
+    decide: StepDecision,
+  ) {
+    const { id, steps } = attempt;
+    const step = steps[position - 1];
+    const next = steps[position];
+    if (!step || !next) throw new PlatformFault('Unexpected TaskStep boundary.');
+    const previous = await this.saved(id);
+    let output = previous;
+    if ((previous?.steps?.length ?? 0) < position) {
+      const current = await this.containers.readOutput(id);
+      if (!current || current.steps?.length !== 1 || current.steps[0]?.position !== position)
+        throw new PlatformFault('Missing TaskStep evidence.');
+      output = combine(previous, current, record.over_budget !== null);
+      await this.database.attempt.update({ where: { id }, data: { output: toJson(output) } });
+      await this.states.publishTrace(attempt.trialId);
+    }
+    if (!output || (output.steps?.length ?? 0) !== position)
+      throw new PlatformFault('Incomplete TaskStep evidence.');
+    if (await this.isCancelled(id)) return;
+    // A previous worker can have advanced the gateway just before sending the decision.
+    // The gateway and runner both recognise a redelivery by position.
+    const admitted = record.task_step && record.task_step.position > position;
+    if (admitted) {
+      // Replay may be reading old lines while the next harness is already running.
+      // Consuming the decision also removes the previous step's output.
+      const pending = await this.containers.readOutput(id);
+      if (pending?.steps?.[0]?.position !== position) return;
+    }
+    const proceed =
+      admitted ||
+      (!record.over_budget &&
+        !record.provider_fault &&
+        !record.stopped_by_model &&
+        (!step.stopOnFailure || (await this.waitForGrade(id, decide(output)))));
+    if (await this.isCancelled(id)) return;
+    if (proceed && !admitted) await this.gateway.advance(id, next.input);
+    await this.containers.decide(id, { position, following: proceed ? next.input : null });
+  }
+
+  /** Cancellation also applies while grading a step, even if the judge is unavailable. */
+  private async waitForGrade(id: string, grade: Promise<boolean>) {
+    for (;;) {
+      const result = await Promise.race([grade, setTimeout(LOOK_EVERY_MS)]);
+      if (result !== undefined) return result;
+      if (await this.isCancelled(id)) return false;
     }
   }
 
@@ -201,7 +291,30 @@ export class AttemptRunner {
 
     const container = (await this.containers.find(id)) ?? seen;
     const networkUse = await this.readNetworkUse(attempt);
-    const output = await this.containers.readOutput(id);
+    const fromRunner = await this.containers.readOutput(id);
+    const current =
+      fromRunner?.steps?.length === 1 && fromRunner.steps[0]?.position === trace.position
+        ? fromRunner
+        : null;
+    const timeout = expired(attempt, trace, container.startedAt, container.endedAt, record);
+    if (timeout !== null) await trace.storeTimeLimit(timeout, record.steps);
+    const position = trace.position;
+    const local = attempt.steps[position - 1];
+    const limit = record.over_budget;
+    if (limit) {
+      const restricted = record.task_step?.over_budget;
+      const value =
+        limit === 'steps'
+          ? (restricted && local?.input.step_budget) || spec.step_budget
+          : (restricted && local?.input.token_budget) || spec.token_budget;
+      await trace.noteLimit({
+        type: 'limit_reached',
+        time: new Date().toISOString(),
+        value,
+        limit,
+        step: record.steps,
+      });
+    }
     const ending = decideEnding({
       requested: spec.settings,
       record,
@@ -211,16 +324,48 @@ export class AttemptRunner {
         stopped === 'at the disk limit' ||
         (await this.containers.diskUse(container)) >= limits.diskBytes,
       // Worked out again from the times, for an orchestrator that started again since.
-      timeLimitPassed:
-        stopped === 'at the time limit' ||
-        activeSeconds(container, record) >= limits.timeLimitSeconds,
-      hasOutput: output !== null,
+      timeLimitPassed: stopped === 'at the time limit' || trace.timedOut,
+      hasOutput: current !== null,
     });
-    return {
-      ending,
-      output: output ?? (await this.readLeftBehind(id, spec, trace)),
-      networkUse,
-    };
+    const previous = await this.saved(id);
+    const left = current ?? (await this.readLeftBehind(id, spec, trace));
+    const budget = ending.result === 'failed_out_of_budget';
+    if (
+      budget &&
+      (record.task_step?.over_budget ||
+        (trace.timedOut && local?.seconds && local.seconds < limits.timeLimitSeconds))
+    ) {
+      ending.reason =
+        'TaskStep ' + String(position) + ' reached its ' + (limit ?? 'time') + ' limit.';
+    }
+    if (left && !left.steps?.length && position > 0) {
+      left.steps = [
+        {
+          final_answer: left.final_answer,
+          changed_files: left.changed_files,
+          removed_files: left.removed_files,
+          position,
+          starting_files: spec.starting_files,
+          status: budget ? 'budget_reached' : 'interrupted',
+        },
+      ];
+    }
+    const output = left ? combine(previous, left, budget) : previous;
+    const cancelled = stopped === 'by a cancel' || (await this.isCancelled(id));
+    if (cancelled && output) {
+      await this.database.attempt.update({ where: { id }, data: { output: toJson(output) } });
+    }
+    if (position > 0 && position < attempt.steps.length) {
+      const reason = cancelled
+        ? 'The trial was cancelled.'
+        : (ending.reason ??
+          'Execution stopped after the assessment of TaskStep ' + String(position) + '.');
+      await trace.skip(
+        attempt.steps.map((s) => s.input),
+        reason,
+      );
+    }
+    return { ending, output, networkUse };
   }
 
   private async readNetworkUse({ id, reach }: AttemptToRun): Promise<NetworkUse | null> {
@@ -276,7 +421,36 @@ function goesOut({ networkPolicy }: Reach): boolean {
   return networkPolicy !== 'no_internet';
 }
 
-/** The time the attempt has had, without what it spent waiting on a rate limit. */
-function activeSeconds({ startedAt, endedAt }: ContainerState, record: AttemptRecord): number {
-  return (endedAt - startedAt - record.rate_limit_wait_ms) / 1000;
+/** The final state stays at the top level. A repeat of the same boundary replaces only that step. */
+function combine(previous: TrialOutput | null, current: TrialOutput, budget: boolean): TrialOutput {
+  const step = current.steps?.[0];
+  if (!step) return current;
+  return {
+    ...current,
+    steps: [
+      ...(previous?.steps ?? []).slice(0, step.position - 1),
+      budget ? { ...step, status: 'budget_reached' } : step,
+    ],
+  };
+}
+
+/** The gateway measures rate-limit waits cumulatively and records the reading at each boundary. */
+function expired(
+  attempt: AttemptToRun,
+  trace: AttemptTrace,
+  start: number,
+  end: number,
+  record: AttemptRecord,
+) {
+  const local = record.task_step;
+  const resumed = local && local.position > trace.position ? local.started_at : undefined;
+  const shared = attempt.limits.timeLimitSeconds;
+  if (trace.activeMs(start, end, record.rate_limit_wait_ms, resumed) >= shared * 1000)
+    return shared;
+  if (!local) return null;
+  const seconds = attempt.steps[local.position - 1]?.seconds;
+  const until = trace.boundary?.position === local.position ? Date.parse(trace.boundary.time) : end;
+  const active =
+    until - Math.max(local.started_at, start) - (record.rate_limit_wait_ms - local.waited_ms);
+  return seconds && active >= seconds * 1000 ? seconds : null;
 }
