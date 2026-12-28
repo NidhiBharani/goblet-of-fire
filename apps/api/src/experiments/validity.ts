@@ -6,7 +6,11 @@ import {
 } from '@goblet/contracts';
 import { ConflictException } from '@nestjs/common';
 import { z } from 'zod';
-import { configSettingsSchema, type ConfigSettings } from '../configs/config.schema.js';
+import {
+  harnessSettingsSchema,
+  configSettingsSchema,
+  type ConfigSettings,
+} from '../configs/config.schema.js';
 import type { Experiment, Prisma } from '../generated/prisma/client.js';
 import { sameRealModel } from '../models/versions.js';
 import { labels, reviewed } from '../reviews/labels.js';
@@ -276,7 +280,12 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
   });
   const configs = await db.configVersion.findMany({
     where: { runs: { some: { experimentId } } },
-    select: { id: true, settings: true, modelEntry: { select: { name: true } } },
+    select: {
+      id: true,
+      settings: true,
+      harnessSettings: true,
+      modelEntry: { select: { name: true } },
+    },
   });
   const tasks = await db.taskVersion.findMany({
     where: { trials: { some: { run: { experimentId } } } },
@@ -287,9 +296,13 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
     select: { id: true, seedMemoryVersion: { select: { text: true } } },
   });
   const configOf = new Map(
-    configs.map(({ id, settings, modelEntry }) => [
+    configs.map(({ id, settings, harnessSettings, modelEntry }) => [
       id,
-      { settings: configSettingsSchema.parse(settings), model: modelEntry.name },
+      {
+        settings: configSettingsSchema.parse(settings),
+        model: modelEntry.name,
+        inlineSeed: !!harnessSettingsSchema.nullable().parse(harnessSettings)?.seedMemoryVersionId,
+      },
     ]),
   );
   const taskSteps = new Map(tasks.map((task) => [task.id, limitsSchema.parse(task.limits).steps]));
@@ -305,7 +318,7 @@ async function readAsked(db: Db, experimentId: string): Promise<Map<string, Aske
           {
             ...config,
             realModel: trial.modelEntryVersion?.realModel ?? null,
-            seeded: !!seeds.get(trial.profileVersionId ?? '')?.trim(),
+            seeded: config.inlineSeed || !!seeds.get(trial.profileVersionId ?? '')?.trim(),
             steps: Math.min(
               terms?.stepBudget ?? config.settings.stepBudget,
               taskSteps.get(trial.taskVersionId) ?? Infinity,
