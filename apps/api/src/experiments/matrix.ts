@@ -242,12 +242,13 @@ export async function buildMatrix(
   );
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map((t) => t.taskVersionId) } },
-    select: { id: true, criteria: true },
+    select: { id: true, criteria: true, steps: { select: { criteria: true } } },
   });
   const estimate = estimatePlan(plan, versions, await readTrialAverages(db, projectId, plan), {
     tasks: tasks.map((t) => ({
       versionId: t.id,
-      hasRubric: Array.isArray(t.criteria) && t.criteria.length > 0,
+      rubricCount: [...t.steps, t].filter((r) => Array.isArray(r.criteria) && r.criteria.length > 0)
+        .length,
     })),
     limits,
     defaultJudgeId: (await currentJudge(db))?.modelEntryId,
