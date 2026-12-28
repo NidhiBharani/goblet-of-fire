@@ -52,6 +52,9 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   await startTrial(page, 'Planted file and memory');
   await waitForEnd(page, 'Passed');
 
+  const versions = page.getByRole('region', { name: 'Versions' });
+  await expect(versions).toContainText('No profile');
+  await expect(versions).toContainText(scriptAdapter.label + ' ' + scriptAdapter.version);
   await expect(page.getByText(scriptAdapter.memory)).toContainText(/memory off\. .*\. \d/);
   await expect(rowsOf(page).filter({ hasText: 'Step 1' }).first()).toContainText('Tokens');
   const graders = page.getByRole('region', { name: 'Grader results' });

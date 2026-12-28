@@ -1,6 +1,5 @@
 key: MIX-04
 name: Replace an old fact with a new one
-agent: Office assistant
 tags:
   focus: Mixed use
   measures: memory

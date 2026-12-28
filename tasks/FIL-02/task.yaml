@@ -1,6 +1,5 @@
 key: FIL-02
 name: Merge two customer lists
-agent: File analyst
 tags:
   focus: File analysis
   measures: control

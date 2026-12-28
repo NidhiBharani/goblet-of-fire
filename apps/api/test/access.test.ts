@@ -749,10 +749,9 @@ const routes: Record<string, Access> = {
     at: inProject(() => 'agents'),
     body: ({ profileId }) => ({ name: randomUUID(), profileId }),
   },
-  // Shipped tasks refer to File analyst by name. Import before renaming the agent.
   'POST /api/projects/:projectId/task-imports/shipped': {
     permission: 'task.edit',
-    at: inProject(() => `task-imports/shipped`),
+    at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
   },
   'PUT /api/projects/:projectId/agents/:id': {
     permission: 'agent.edit',
@@ -894,7 +893,7 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/task-imports': {
     permission: 'task.edit',
-    at: inProject(() => `task-imports`),
+    at: inProject((p) => `task-imports?taskSetId=${p.id}`),
     refusedWith: 422,
   },
   'GET /api/projects/:projectId/tasks': {
@@ -2044,17 +2043,15 @@ test('archive is reversible for each item and a dependent trial protects its ver
 test('deleting an unused profile removes every version and an author cannot delete it', async () => {
   const root = '/api/projects/' + engineersProject.id;
   const input = { instructions: 'Explain', reason: 'Cleanup coverage' };
-  const { id } = z
-    .object({ id: z.guid() })
-    .parse(
-      (
-        await engineer.call('POST', root + '/profiles', {
-          ...input,
-          name: 'Temporary profile',
-          harnessName: 'hermes',
-        })
-      ).body,
-    );
+  const { id } = z.object({ id: z.guid() }).parse(
+    (
+      await engineer.call('POST', root + '/profiles', {
+        ...input,
+        name: 'Temporary profile',
+        harnessName: 'hermes',
+      })
+    ).body,
+  );
   const path = root + '/profiles/' + id;
   expect(
     (await engineer.call('POST', path + '/versions', { ...input, instructions: 'Summarise' }))

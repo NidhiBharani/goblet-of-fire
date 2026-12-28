@@ -1,6 +1,5 @@
 key: COD-07
 name: Remember how the project is built
-agent: Code helper
 tags:
   focus: Coding
   measures: memory

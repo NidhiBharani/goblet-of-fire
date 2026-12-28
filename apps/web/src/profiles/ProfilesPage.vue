@@ -63,7 +63,8 @@ async function saved(id: string) {
       >
         <template #item="{ item }"
           ><span
-            ><b>{{ item.name }}</b>
+            ><b>{{ item.name }}</b
+            >{{ ' ' }}
             <span class="muted"
               >Version {{ item.number }} ·
               {{ item.harnessName ? harnessName(item.harnessName) : 'Older profile' }}</span

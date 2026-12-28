@@ -1,6 +1,5 @@
 key: COD-06
 name: Explain an outage from logs
-agent: Code helper
 tags:
   focus: Coding
   measures: control

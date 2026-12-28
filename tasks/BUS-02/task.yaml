@@ -1,6 +1,5 @@
 key: BUS-02
 name: Answer an angry customer
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: skill
