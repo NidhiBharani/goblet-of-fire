@@ -11,6 +11,7 @@ import {
 } from './platform.js';
 
 let platform: Platform;
+let origin: string;
 let app: NestExpressApplication;
 let admin: Visitor;
 let project: string;
@@ -23,6 +24,7 @@ beforeAll(async () => {
   platform = await Platform.start();
   const started = await platform.startApi();
   app = started.app;
+  origin = started.origin;
   admin = new Visitor(started.origin);
   await usePasswordLink(admin, await platform.setUp(), newPassword());
   const projectId = await sampleProject(admin);
@@ -134,6 +136,49 @@ test('switch, pause and restore keep separate history, version and limits on eac
     dailySpendUsd: 0.5,
   });
   expect(await read(api)).toEqual(initial);
+});
+
+test('an API key names one deployment and cannot select a config, even on a disabled endpoint', async () => {
+  const api = await create('Access', 'api');
+  const chat = await create('Access', 'chat');
+  const other = await create('Other access', 'api');
+  const keys = (deployment: string) => path + '/' + deployment + '/api-keys';
+  const input = { name: 'Orders', details: false };
+  expect((await admin.call('POST', keys(chat), input)).status).toBe(404);
+  const created = await admin.call('POST', keys(api), input);
+  expect(created.status).toBe(201);
+  const appKey = id.extend({ key: z.string() }).parse(created.body);
+  const listed = (await admin.call('GET', keys(api))).body;
+  expect(listed).toMatchObject([{ ...input, deploymentId: api, id: appKey.id, revokedAt: null }]);
+  expect(JSON.stringify(listed)).not.toContain(appKey.key);
+  expect((await admin.call('GET', keys(other))).body).toEqual([]);
+  expect((await admin.call('DELETE', keys(other) + '/' + appKey.id)).status).toBe(404);
+  const external = id.parse(
+    (await admin.call('POST', '/api/projects', { name: 'Another API owner' })).body,
+  );
+  const wrongProject = keys(api).replace(project, '/api/projects/' + external.id);
+  expect((await admin.call('GET', wrongProject)).status).toBe(404);
+  expect((await admin.call('POST', wrongProject, input)).status).toBe(404);
+  expect((await admin.call('DELETE', wrongProject + '/' + appKey.id)).status).toBe(404);
+  const call = (deployment: string, input: object) =>
+    fetch(origin + '/api/v1/deployments/' + deployment + '/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + appKey.key },
+      body: JSON.stringify({ message: 'Hello', ...input }),
+    });
+  for (const target of [other, chat]) expect((await call(target, {})).status).toBe(401);
+  const disable = await admin.call('PUT', path + '/' + api, { enabled: false, confirmed: true });
+  expect(disable.status).toBe(200);
+  for (const input of [{ config: 'house-config@1' }, { config: null }, { configVersionId }]) {
+    const refused = await call(api, input);
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({ error: { code: 'config_override' } });
+  }
+  expect(await (await call(api, {})).json()).toMatchObject({
+    error: { code: 'deployment_disabled' },
+  });
+  expect((await admin.call('DELETE', keys(api) + '/' + appKey.id)).status).toBe(200);
+  expect((await call(api, {})).status).toBe(401);
 });
 
 test('an enabled deployment prevents archive, and an archived or foreign target cannot replace a working version', async () => {
