@@ -15,7 +15,7 @@ function hasId(answer: unknown): answer is { id: string } {
   return typeof answer === 'object' && answer !== null && 'id' in answer;
 }
 
-/** Plans an experiment through the API. The default pair is House config and Second model. */
+/** Plans an experiment through the API. The default matrix changes only the model. */
 export async function startExperiment(
   page: Page,
   name: string,
@@ -25,11 +25,12 @@ export async function startExperiment(
     draft = false,
     secondBuild = false,
     compareSecondBuild = false,
-    compareProfiles = false,
+    compareHarnesses = false,
     comparedName,
     tokenCap = 1_000_000,
     scripts = false,
     baselinePrice,
+    stepBudgets,
     addresses = [],
     ...settings
   }: {
@@ -38,17 +39,18 @@ export async function startExperiment(
     draft?: boolean;
     secondBuild?: boolean;
     compareSecondBuild?: boolean;
-    compareProfiles?: boolean;
+    compareHarnesses?: boolean;
     comparedName?: string;
     tokenCap?: number;
     scripts?: boolean;
+    stepBudgets?: number[];
     baselinePrice?: { inputUsdPerMillion: number; outputUsdPerMillion: number };
     addresses?: string[];
     trialsPerTask?: object;
     analysis?: object;
     inspection?: object;
   },
-): Promise<{ address: string; baselineId: string; comparedId: string }> {
+) {
   const project = /\/projects\/[^/]+/.exec(page.url())?.[0] ?? '';
   const call = async (method: string, path: string, data?: object): Promise<unknown> => {
     const answer = await page.request.fetch(`/api${project}/${path}`, {
@@ -63,63 +65,42 @@ export async function startExperiment(
     if (!isNamedList(all)) throw new Error(`The API answered no list of ${kind}`);
     const found = all.filter((one) => names.includes(one.name));
     expect(found).toHaveLength(names.length);
-    return found;
+    return found.sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
   };
 
-  if (compareProfiles) {
-    const [house] = await find('configs', ['House config']);
-    if (!house) throw new Error('Missing House config');
-    const version = await call('GET', 'config-versions/' + house.versionId);
-    if (
-      !version ||
-      typeof version !== 'object' ||
-      !('settings' in version) ||
-      !version.settings ||
-      typeof version.settings !== 'object' ||
-      !('harnessBuildId' in version) ||
-      !('modelEntryId' in version)
-    )
-      throw new Error('Missing settings');
-    for (const profile of await find('profiles', ['Focused business', 'File analysis'])) {
-      await call('POST', 'configs', {
-        name: profile.name + ' setup',
-        reason: 'Compare profiles',
-        harnessBuildId: version.harnessBuildId,
-        modelEntryId: version.modelEntryId,
-        settings: {
-          ...version.settings,
-          profiles: { mode: 'named', profileVersionId: profile.versionId },
-        },
-      });
-    }
-    comparedName = 'Focused business setup';
+  const buildOnly = comparedName === 'Second build';
+  const withBuild = buildOnly || secondBuild || compareSecondBuild;
+  const models = await find(
+    'model-configs',
+    compareHarnesses || buildOnly ? ['House model'] : ['House model', 'Second model'],
+  );
+  const harnesses = await find('harness-configs', [
+    scripts ? 'Script tools' : 'House harness',
+    ...(compareHarnesses ? ['Focused business', 'File analysis'] : []),
+    ...(withBuild ? ['Second build'] : []),
+  ]);
+  function named(versions: Named[], name: string) {
+    const version = versions.find((v) => v.name === name);
+    if (!version) throw new Error('Missing ' + name);
+    return version;
   }
-  const [baselineId = '', comparedId = ''] = [
-    ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
-    ...(await find('configs', [comparedName ?? (scripts ? 'Script comparison' : 'Second model')])),
-  ].map(({ versionId }) => versionId);
-  const compared = [{ configVersionId: comparedId, label: comparedName ?? 'Qwen' }];
-  if (compareProfiles) {
-    const [file] = await find('configs', ['File analysis setup']);
-    if (!file) throw new Error('Missing file config');
-    compared.push({ configVersionId: file.versionId, label: file.name });
-  }
-  if (secondBuild || compareSecondBuild) {
-    const [build] = await find('configs', ['Second build']);
-    if (!build) throw new Error('Missing build');
-    compared.push({ configVersionId: build.versionId, label: 'New build' });
-  }
+  const house = named(models, 'House model');
+  const second = models.find((v) => v.name === 'Second model');
+  const harness = named(harnesses, scripts ? 'Script tools' : 'House harness');
+  const choices = {
+    // Keep the first compared run ahead of any extra build comparison.
+    modelConfigVersionIds: second ? [second.versionId, house.versionId] : [house.versionId],
+    harnessConfigVersionIds: [
+      harness.versionId,
+      ...harnesses.filter((v) => v !== harness).map((v) => v.versionId),
+    ],
+    ...(stepBudgets && { settings: { stepBudget: stepBudgets } }),
+  };
   const prices: Record<string, NonNullable<typeof baselinePrice>> = {};
   if (baselinePrice) {
-    const baseline = await call('GET', 'config-versions/' + baselineId);
-    if (
-      !baseline ||
-      typeof baseline !== 'object' ||
-      !('modelEntryId' in baseline) ||
-      typeof baseline.modelEntryId !== 'string'
-    )
+    if (!('modelEntryId' in house) || typeof house.modelEntryId !== 'string')
       throw new Error('Missing baseline model');
-    prices[baseline.modelEntryId] = baselinePrice;
+    prices[house.modelEntryId] = baselinePrice;
   }
   const made = await call('POST', 'experiments', { name });
   if (!hasId(made)) throw new Error('The API made no experiment');
@@ -137,16 +118,49 @@ export async function startExperiment(
     ...main,
     ...other,
   ]);
+  const matrixPath = 'experiments/' + id + '/matrix';
+  const preview = cells(await call('POST', matrixPath + '/preview', choices));
+  const included = preview.filter(
+    (c) =>
+      c.selection.modelConfigVersionId === house.versionId ||
+      c.selection.harnessConfigVersionId === harness.versionId,
+  );
+  const baseline = included.find(
+    (c) =>
+      c.selection.modelConfigVersionId === house.versionId &&
+      c.selection.harnessConfigVersionId === harness.versionId,
+  );
+  const reference = included.find((c) => c.selection.modelConfigVersionId === second?.versionId);
+  const candidate = included.find((c) => c.selection.harnessConfigVersionId !== harness.versionId);
+  if (!baseline) throw Error('Missing baseline');
+  const applied = cells(
+    await call('POST', matrixPath, {
+      ...choices,
+      selected: included.map((c) => c.key),
+      baseline: baseline.key,
+      ...(compareSecondBuild &&
+        reference &&
+        candidate && { pairs: [{ reference: reference.key, candidate: candidate.key }] }),
+    }),
+  );
+  const baselineId = applied.find((c) => c.key === baseline.key)?.configVersionId;
+  const compared = applied.flatMap(({ selection, configVersionId, equivalentTo }) => {
+    if (!configVersionId || configVersionId === baselineId || equivalentTo) return [];
+    const changed = harnesses.find((h) => h.versionId === selection.harnessConfigVersionId);
+    const label = compareHarnesses
+      ? changed?.name
+      : (comparedName ?? (changed === harness ? 'Qwen' : 'New build'));
+    return [{ configVersionId, label }];
+  });
+  const comparedId = compared[0]?.configVersionId;
+  if (!baselineId || !comparedId) throw Error('Missing runs');
   await call('PUT', `experiments/${id}`, {
     name,
     plan: {
       baselineId,
       compared,
-      ...(compareSecondBuild && {
-        comparisons: [{ referenceId: comparedId, configVersionId: compared[1]?.configVersionId }],
-      }),
-      hypothesis: compareProfiles
-        ? 'The profile changes the pass rate.'
+      hypothesis: compareHarnesses
+        ? 'The harness changes the pass rate.'
         : 'The second model passes more often.',
       taskSetVersionId,
       tasks: tasks.map(({ versionId, name }) => ({
@@ -159,6 +173,57 @@ export async function startExperiment(
       ...settings,
     },
   });
+  const choice = applied.find((c) => c.configVersionId === comparedId)?.selection;
+  if (!choice) throw Error('Missing compared selection');
+  const { modelConfigVersionId, harnessConfigVersionId } = choice;
   if (!draft) await call('POST', `experiments/${id}/start`, {});
-  return { address: `${project}/experiments/${id}`, baselineId, comparedId };
+  return {
+    address: `${project}/experiments/${id}`,
+    baselineId,
+    comparedId,
+    comparedPair: { modelConfigVersionId, harnessConfigVersionId },
+  };
+}
+
+interface Cell {
+  key: string;
+  configVersionId: string | null;
+  equivalentTo: string | null;
+  selection: { modelConfigVersionId: string; harnessConfigVersionId: string };
+}
+
+function cells(answer: unknown) {
+  if (
+    !answer ||
+    typeof answer !== 'object' ||
+    !('matrix' in answer) ||
+    !answer.matrix ||
+    typeof answer.matrix !== 'object' ||
+    !('cells' in answer.matrix) ||
+    !Array.isArray(answer.matrix.cells)
+  )
+    throw Error('Missing matrix');
+  const list: unknown[] = answer.matrix.cells;
+  if (
+    !list.every(
+      (c): c is Cell =>
+        !!c &&
+        typeof c === 'object' &&
+        'key' in c &&
+        typeof c.key === 'string' &&
+        'configVersionId' in c &&
+        (typeof c.configVersionId === 'string' || c.configVersionId === null) &&
+        'equivalentTo' in c &&
+        (typeof c.equivalentTo === 'string' || c.equivalentTo === null) &&
+        'selection' in c &&
+        !!c.selection &&
+        typeof c.selection === 'object' &&
+        'modelConfigVersionId' in c.selection &&
+        typeof c.selection.modelConfigVersionId === 'string' &&
+        'harnessConfigVersionId' in c.selection &&
+        typeof c.selection.harnessConfigVersionId === 'string',
+    )
+  )
+    throw Error('Invalid cell');
+  return list;
 }
