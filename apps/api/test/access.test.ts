@@ -319,6 +319,12 @@ const routes: Record<string, Access> = {
     permission: 'chat.use',
     at: inProject(() => `chat-options`),
   },
+  'POST /api/projects/:projectId/chat-options': {
+    permission: 'chat.use',
+    at: inProject(() => 'chat-options'),
+    refusedWith: 400,
+    body: () => ({}),
+  },
   'GET /api/projects/:projectId/chats': { permission: 'chat.use', at: inProject(() => `chats`) },
   'POST /api/projects/:projectId/chats': {
     permission: 'chat.use',
