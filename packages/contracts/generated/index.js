@@ -109,6 +109,7 @@ export const [isSimulatedSampleSize, parseSimulatedSampleSize] = definition('Sim
 export const [isDetectableGap, parseDetectableGap] = definition('DetectableGap');
 export const [isSampleSizeApproximation, parseSampleSizeApproximation] = definition('SampleSizeApproximation');
 export const [isSampleSizeMethod, parseSampleSizeMethod] = definition('SampleSizeMethod');
+export const [isCalibrationPair, parseCalibrationPair] = definition('CalibrationPair');
 export const [isStatisticalCalibrationRequest, parseStatisticalCalibrationRequest] = definition('StatisticalCalibrationRequest');
 export const [isTrueEffect, parseTrueEffect] = definition('TrueEffect');
 export const [isStatisticalCalibrationResult, parseStatisticalCalibrationResult] = definition('StatisticalCalibrationResult');

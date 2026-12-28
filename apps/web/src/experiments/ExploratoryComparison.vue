@@ -86,7 +86,6 @@ const main = computed(() => outcome.value?.main_tasks);
       exploratory
       :project-id="projectId"
       :address="address"
-      :baseline="data.baselineId"
       :outcome="outcome"
       :labels="labels"
       :leaves-out="leavesOut"

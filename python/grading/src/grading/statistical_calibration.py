@@ -12,6 +12,7 @@ import numpy as np
 
 from contracts import (
     CalibratedEffect,
+    CalibrationPair,
     ComparedTask,
     ComparedTrial,
     ComparisonMethod,
@@ -51,7 +52,12 @@ def _calibrated(request: StatisticalCalibrationRequest, effect: TrueEffect) -> C
     runs = _simulated(request, effect)
     first = [comparisons[0] for comparisons in runs]
     gap = effect.config_pass_rate - effect.baseline_pass_rate
-    unchanged = [comparisons[1:] if gap else comparisons for comparisons in runs]
+    # A changed config can be on either side of another planned comparison.
+    changed = first[0].config
+    unchanged = [
+        [c for c in comparisons if not gap or changed not in (c.reference, c.config)]
+        for comparisons in runs
+    ]
     stopped_by: list[StoppingRule] = []
     for outcome in first:
         stopped_by.extend(rule for rule in outcome.stopped_by if rule not in stopped_by)
@@ -83,8 +89,13 @@ def _simulated(
     before, after = effect.baseline_pass_rate, effect.config_pass_rate
     likeness = simulation.likeness(before, after, request.variation)
     size = (request.runs, request.tasks)
-    # The baseline, then the config of each comparison.
-    pass_rates = [before, after, *[before] * (request.comparisons - 1)]
+    pairs = request.pairs or [
+        CalibrationPair(reference="baseline", config=f"config-{n}")
+        for n in range(1, request.comparisons + 1)
+    ]
+    # Draw trials once per distinct run and reuse the same draws for every pair.
+    names = list(dict.fromkeys(side for pair in pairs for side in (pair.reference, pair.config)))
+    pass_rates = [after if name == pairs[0].config else before for name in names]
     passed = [
         simulation.passed(pass_rate, likeness, request.trials, size, random)
         for pass_rate in pass_rates
@@ -92,7 +103,9 @@ def _simulated(
     seeds = random.integers(2**32, size=request.runs)
 
     def outcomes(run: int) -> list[ComparisonOutcome]:
-        experiment = _experiment(request, [side[run].tolist() for side in passed], int(seeds[run]))
+        experiment = _experiment(
+            request, pairs, names, [side[run].tolist() for side in passed], int(seeds[run])
+        )
         return comparison_outcomes(experiment)
 
     # Nearly all the time goes to random draws, during which NumPy lets other threads run.
@@ -101,7 +114,11 @@ def _simulated(
 
 
 def _experiment(
-    request: StatisticalCalibrationRequest, passed: Sequence[Sequence[int]], seed: int
+    request: StatisticalCalibrationRequest,
+    pairs: Sequence[CalibrationPair],
+    names: Sequence[str],
+    passed: Sequence[Sequence[int]],
+    seed: int,
 ) -> ComparisonRequest:
     """One simulated run as the platform would send it, with every trial scored. For each config,
     the baseline first, it is given how many trials passed on each task."""
@@ -109,10 +126,12 @@ def _experiment(
     def trials(count: int) -> list[ComparedTrial]:
         return [PASSED] * count + [FAILED] * (request.trials - count)
 
-    names = [f"config-{number}" for number in range(1, request.comparisons + 1)]
     return ComparisonRequest(
-        baseline="baseline",
-        comparisons=[PlannedComparison(config=name, planned_groups=[]) for name in names],
+        baseline=names[0],
+        comparisons=[
+            PlannedComparison(reference=p.reference, config=p.config, planned_groups=[])
+            for p in pairs
+        ],
         tasks=[
             ComparedTask(
                 task=f"task-{number}",
@@ -121,7 +140,7 @@ def _experiment(
                 baseline=trials(baseline),
                 configs=[
                     ConfigTrials(config=name, trials=trials(count))
-                    for name, count in zip(names, configs, strict=True)
+                    for name, count in zip(names[1:], configs, strict=True)
                 ],
             )
             for number, (baseline, *configs) in enumerate(zip(*passed, strict=True), start=1)

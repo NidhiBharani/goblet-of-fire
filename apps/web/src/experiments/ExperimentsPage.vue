@@ -195,7 +195,10 @@ const naming = ref(false);
             >
             <template v-else-if="experiment.state === 'completed'">
               <div class="verdicts">
-                <template v-for="one in experiment.verdicts" :key="one.configVersionId">
+                <template
+                  v-for="one in experiment.verdicts"
+                  :key="one.referenceId + '/' + one.configVersionId"
+                >
                   <span v-if="experiment.verdicts.length > 1">{{ one.label }}</span>
                   <span
                     ><StateBadge

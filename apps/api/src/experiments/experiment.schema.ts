@@ -83,6 +83,7 @@ export const experimentListSchema = z.array(
     leftOut: z.boolean(),
     verdicts: z.array(
       z.object({
+        referenceId: z.string(),
         configVersionId: z.string(),
         label: z.string(),
         verdict: z.enum(['better', 'worse', 'same', 'inconclusive', 'no_verdict']),
