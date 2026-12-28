@@ -6,6 +6,7 @@ export type Contract =
   | RunFiguresRequest
   | RunFiguresResult
   | TrialSpec
+  | StepDecision
   | TraceEvent
   | ExitCode
   | AggregateRequest
@@ -51,7 +52,10 @@ export type TraceEvent =
   | SkillOffered
   | SkillUsed
   | LimitReached
-  | ErrorEvent;
+  | ErrorEvent
+  | TaskStepStarted
+  | TaskStepEnded
+  | TaskStepSkipped;
 /**
  * When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
  */
@@ -253,11 +257,11 @@ export interface TrialSpec {
    */
   trial_token: string;
   chat_turn?: number;
-  later_sessions: string[];
   instructions: string;
   memory: TrialMemory;
   skills: TrialSkills;
   tools: ("files" | "terminal" | "web_search" | "code_execution")[] | null;
+  task_step?: TaskStepInput | null;
 }
 export interface StartingFile {
   path: WorkspacePath;
@@ -293,6 +297,19 @@ export interface ProfileSkill {
   name: string;
   version: number;
   files: StartingFile[];
+}
+export interface TaskStepInput {
+  position: number;
+  session: number;
+  prompt: string;
+  reset_workspace?: boolean;
+  files?: StartingFile[];
+  step_budget?: number | null;
+  token_budget?: number | null;
+}
+export interface StepDecision {
+  position: number;
+  following: TaskStepInput | null;
 }
 /**
  * The first event of every session.
@@ -527,6 +544,30 @@ export interface ErrorEvent {
    * What failed, in plain words.
    */
   message: string;
+}
+export interface TaskStepStarted {
+  type: "task_step_started";
+  time: Time;
+  position: number;
+  session: number;
+  reset_workspace: boolean;
+}
+export interface TaskStepEnded {
+  type: "task_step_ended";
+  time: Time;
+  position: number;
+  session: number;
+  /**
+   * A limit_reached or error event says more.
+   */
+  reason: "finished" | "limit_reached" | "error" | "cancelled";
+}
+export interface TaskStepSkipped {
+  type: "task_step_skipped";
+  time: Time;
+  position: number;
+  session: number;
+  reason: string;
 }
 /**
  * TaskStep grades in order, then the optional whole TaskVersion grade.
@@ -1666,6 +1707,24 @@ export interface TrialOutput {
    */
   removed_files: WorkspacePath[];
   memory_files?: StartingFile[] | null;
+  steps?: StepOutput[];
+}
+export interface StepOutput {
+  position: number;
+  status: "completed" | "budget_reached" | "interrupted";
+  starting_files: StartingFile[];
+  /**
+   * The agent's last message, or null when it gave none.
+   */
+  final_answer: string | null;
+  /**
+   * Files in the workspace that are new or differ from the starting files.
+   */
+  changed_files: OutputFile[];
+  /**
+   * Starting files that are gone.
+   */
+  removed_files: WorkspacePath[];
 }
 /**
  * Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
@@ -2119,3 +2178,21 @@ export declare function parseRunMeasures(value: unknown): RunMeasures;
 export declare function isRunFiguresResult(value: unknown): value is RunFiguresResult;
 /** Returns the value, or throws a ContractError that names each field at fault. */
 export declare function parseRunFiguresResult(value: unknown): RunFiguresResult;
+export declare function isTaskStepInput(value: unknown): value is TaskStepInput;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepInput(value: unknown): TaskStepInput;
+export declare function isStepDecision(value: unknown): value is StepDecision;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStepDecision(value: unknown): StepDecision;
+export declare function isStepOutput(value: unknown): value is StepOutput;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseStepOutput(value: unknown): StepOutput;
+export declare function isTaskStepStarted(value: unknown): value is TaskStepStarted;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepStarted(value: unknown): TaskStepStarted;
+export declare function isTaskStepEnded(value: unknown): value is TaskStepEnded;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepEnded(value: unknown): TaskStepEnded;
+export declare function isTaskStepSkipped(value: unknown): value is TaskStepSkipped;
+/** Returns the value, or throws a ContractError that names each field at fault. */
+export declare function parseTaskStepSkipped(value: unknown): TaskStepSkipped;

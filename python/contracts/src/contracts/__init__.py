@@ -13,10 +13,6 @@ class WorkspacePath(RootModel[str]):
     """
 
 
-class LaterSession(RootModel[str]):
-    root: Annotated[str, Field(min_length=1)]
-
-
 class StartingFile(Contract):
     model_config = ConfigDict(
         extra="forbid",
@@ -1248,29 +1244,6 @@ class IntervalCoverage(Contract):
     """
 
 
-class TrialOutput(Contract):
-    """
-    What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
-    """
-
-    model_config = ConfigDict(
-        extra="forbid",
-    )
-    final_answer: str | None
-    """
-    The agent's last message, or null when it gave none.
-    """
-    changed_files: list[OutputFile]
-    """
-    Files in the workspace that are new or differ from the starting files.
-    """
-    removed_files: list[WorkspacePath]
-    """
-    Starting files that are gone.
-    """
-    memory_files: list[StartingFile] | None = None
-
-
 class GatewayError(Contract):
     """
     Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as "token limit" does.
@@ -1592,6 +1565,108 @@ class RunFiguresRequest(Contract):
     """
 
 
+class TaskStepInput(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    prompt: Annotated[str, Field(min_length=1)]
+    reset_workspace: bool = False
+    files: Annotated[list[StartingFile], Field(validate_default=True)] = []
+    step_budget: Annotated[int | None, Field(ge=1)] = None
+    token_budget: Annotated[int | None, Field(ge=1)] = None
+
+
+class StepDecision(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    position: Annotated[int, Field(ge=1)]
+    following: TaskStepInput | None
+
+
+class StepOutput(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    position: Annotated[int, Field(ge=1)]
+    status: Literal["completed", "budget_reached", "interrupted"]
+    starting_files: list[StartingFile]
+    final_answer: str | None
+    """
+    The agent's last message, or null when it gave none.
+    """
+    changed_files: list[OutputFile]
+    """
+    Files in the workspace that are new or differ from the starting files.
+    """
+    removed_files: list[WorkspacePath]
+    """
+    Starting files that are gone.
+    """
+
+
+class TaskStepStarted(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["task_step_started"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    reset_workspace: bool
+
+
+class TaskStepEnded(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["task_step_ended"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    reason: Literal["finished", "limit_reached", "error", "cancelled"]
+    """
+    A limit_reached or error event says more.
+    """
+
+
+class TaskStepSkipped(Contract):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    type: Literal["task_step_skipped"]
+    time: Annotated[
+        str,
+        Field(
+            pattern="^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+        ),
+    ]
+    """
+    When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.
+    """
+    position: Annotated[int, Field(ge=1)]
+    session: Annotated[int, Field(ge=1)]
+    reason: Annotated[str, Field(min_length=1)]
+
+
 class TrialSpec(Contract):
     """
     Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.
@@ -1627,11 +1702,11 @@ class TrialSpec(Contract):
     The key for the model gateway. It works for this trial only.
     """
     chat_turn: Annotated[int, Field(ge=0)] = 0
-    later_sessions: list[LaterSession]
     instructions: str
     memory: TrialMemory
     skills: TrialSkills
     tools: list[Literal["files", "terminal", "web_search", "code_execution"]] | None
+    task_step: TaskStepInput | None = None
 
 
 class TraceEvent(
@@ -1648,6 +1723,9 @@ class TraceEvent(
         | SkillUsed
         | LimitReached
         | ErrorEvent
+        | TaskStepStarted
+        | TaskStepEnded
+        | TaskStepSkipped
     ]
 ):
     root: Annotated[
@@ -1662,7 +1740,10 @@ class TraceEvent(
         | SkillOffered
         | SkillUsed
         | LimitReached
-        | ErrorEvent,
+        | ErrorEvent
+        | TaskStepStarted
+        | TaskStepEnded
+        | TaskStepSkipped,
         Field(discriminator="type"),
     ]
     """
@@ -1962,6 +2043,30 @@ class CalibratedEffect(Contract):
     """
     Every rule that stopped a verdict of the first comparison. Empty when none did.
     """
+
+
+class TrialOutput(Contract):
+    """
+    What a trial left behind. The runner writes it to a file in the harness home when the session has ended.
+    """
+
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    final_answer: str | None
+    """
+    The agent's last message, or null when it gave none.
+    """
+    changed_files: list[OutputFile]
+    """
+    Files in the workspace that are new or differ from the starting files.
+    """
+    removed_files: list[WorkspacePath]
+    """
+    Starting files that are gone.
+    """
+    memory_files: list[StartingFile] | None = None
+    steps: Annotated[list[StepOutput], Field(validate_default=True)] = []
 
 
 class ComparedTask(Contract):
