@@ -114,7 +114,8 @@ const detail = computed(() => others.value.map((o) => o.dimension));
     <DataTable
       v-if="visible.length"
       :max-rows="7"
-      :min-width="150 + columns.length * 190"
+      fixed
+      :min-width="130 + columns.length * 170"
       style="--lines: 3"
     >
       <thead>
@@ -155,6 +156,9 @@ th {
   overflow-wrap: anywhere;
   max-width: 24rem;
   white-space: normal;
+}
+thead th:first-child {
+  width: 130px;
 }
 .entry + .entry {
   margin-top: 12px;

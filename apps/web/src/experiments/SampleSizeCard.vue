@@ -42,8 +42,9 @@ const trials = computed<Entered>({
   },
 });
 
+const tooMany = computed(() => plannedComparisons(plan.value) > 100);
 const size = computed<PlannedSize | undefined>(() => {
-  if (!props.mayChange) return undefined;
+  if (!props.mayChange || tooMany.value) return undefined;
   if (baseline.value === '' || expected.value === '' || trials.value === '') return undefined;
   return {
     baselinePassRate: baseline.value / 100,
@@ -99,7 +100,8 @@ const outdated = computed(() => {
 
 <template>
   <AppCard title="Sample size">
-    <template v-if="mayChange">
+    <p v-if="tooMany" class="muted">Sample size planning supports up to 100 planned comparisons.</p>
+    <template v-if="mayChange && !tooMany">
       <!-- A form of its own: an unfinished question to the planner stops no saving of the plan. -->
       <Teleport to="body"><form :id="form" @submit.prevent="choose"></form></Teleport>
       <div class="fields">
