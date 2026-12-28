@@ -42,6 +42,14 @@ const {
   (version) => (version?.state === 'in_review' ? 3000 : false),
 );
 const base = computed(() => '/projects/' + props.projectId);
+const assessments = computed(() => {
+  const t = task.value;
+  if (!t) return [];
+  return [
+    ...t.steps.map((item, i) => ({ name: 'Step ' + String(i + 1), item })),
+    ...(t.checks.length || t.criteria.length ? [{ name: 'Task', item: t }] : []),
+  ];
+});
 const mayEdit = computed(
   () => !task.value?.archivedAt && holds(session.value, 'task.edit', props.projectId),
 );
@@ -131,22 +139,43 @@ const limits = computed(() => {
     >
     <div class="columns">
       <div class="column">
-        <AppCard title="Prompt">
-          <div v-for="(s, i) in task.sessions" :key="i" class="stack session">
-            <h3 v-if="task.sessions.length > 1">Session {{ i + 1 }}</h3>
+        <AppCard title="Task steps">
+          <template #aside>Overall pass mark {{ task.overallPassMark }}%</template>
+          <div v-for="(s, i) in task.steps" :key="i" class="stack session">
+            <h3>Step {{ i + 1 }} · Session {{ s.session }}</h3>
             <p class="quoted">{{ s.prompt }}</p>
+            <p class="muted">
+              {{
+                i === 0
+                  ? 'Initial workspace'
+                  : s.resetWorkspace
+                    ? 'Reset workspace'
+                    : 'Keep workspace'
+              }}
+              · Weight {{ s.weight }} {{ s.required ? ' · Required' : ''
+              }}{{ s.stopOnFailure ? ' · Stop on failure' : '' }}
+            </p>
+            <p v-if="s.limits.steps || s.limits.minutes || s.limits.tokens" class="muted">
+              {{
+                [
+                  s.limits.steps && `${s.limits.steps} model calls`,
+                  s.limits.minutes && `${s.limits.minutes} minutes`,
+                  s.limits.tokens && `${s.limits.tokens} tokens`,
+                ]
+                  .filter(Boolean)
+                  .join(', ')
+              }}
+            </p>
+            <FileList v-if="s.files.length" :files="s.files" />
           </div>
-          <p v-if="task.sessions.length > 1" class="muted">Files are reset between sessions.</p>
+          <p v-if="task.checks.length || task.criteria.length" class="muted">
+            Task assessment weight {{ task.taskWeight }}
+          </p>
           <template v-if="task.startingFiles.length">
             <h3>Starting files</h3>
             <FileList :files="task.startingFiles" :open="task.startingFiles.length === 1" />
           </template>
           <p v-else class="muted">No starting files.</p>
-        </AppCard>
-        <AppCard v-if="task.criteria.length" title="Rubric">
-          <template #aside>Pass mark {{ task.passMark }}%</template>
-          <p v-if="task.reasoning">{{ task.reasoning }}</p>
-          <CriteriaTable :criteria="task.criteria" :examples="!task.answersHidden" />
         </AppCard>
         <TaskValidation
           v-if="!task.archivedAt"
@@ -155,43 +184,55 @@ const limits = computed(() => {
           :task
           @ready="readAgain"
         />
-        <RubricTests v-if="mayEdit && task.criteria.length" :key="versionId" :base :task />
+        <RubricTests
+          v-if="mayEdit && assessments.some((a) => a.item.criteria.length)"
+          :key="versionId"
+          :base
+          :task
+        />
       </div>
       <div class="column">
-        <CheckTable :task />
-        <AppCard title="Reference solution">
-          <AppNote v-if="!task.answer" locked
-            >Answers are hidden from your role. What each check expects stays visible.</AppNote
-          >
-          <template v-else>
-            <p v-if="task.answer.finalAnswer" class="quoted">{{ task.answer.finalAnswer }}</p>
-            <FileList :files="task.answer.files" />
-            <p v-for="path in task.answer.removedFiles" :key="path">
-              Removes <span class="mono">{{ path }}</span>
-            </p>
-            <details v-if="task.answer.goodReplies.length + task.answer.badReplies.length">
-              <summary>
-                {{ task.answer.goodReplies.length }} good and
-                {{ task.answer.badReplies.length }} bad validation replies
-              </summary>
-              <div class="stack replies">
-                <template
-                  v-for="(replies, name) in {
-                    Good: task.answer.goodReplies,
-                    Bad: task.answer.badReplies,
-                  }"
-                  :key="name"
-                >
-                  <div v-for="(text, i) in replies" :key="i">
-                    <span class="muted">{{ name }}</span>
-                    <p class="quoted">{{ text.trim() }}</p>
-                  </div>
-                </template>
-              </div>
-            </details>
-            <p class="muted">Hidden from the harness and Engineers.</p>
-          </template>
-        </AppCard>
+        <template v-for="{ name, item } in assessments" :key="name">
+          <CheckTable :task="item" :title="name + ' graders'" />
+          <AppCard v-if="item.criteria.length" :title="name + ' rubric'">
+            <template #aside>Pass mark {{ item.passMark }}%</template>
+            <p v-if="item.reasoning">{{ item.reasoning }}</p>
+            <CriteriaTable :criteria="item.criteria" :examples="!task.answersHidden" />
+          </AppCard>
+          <AppCard :title="name + ' reference solution'">
+            <AppNote v-if="!item.answer" locked
+              >Answers are hidden from your role. What each check expects stays visible.</AppNote
+            >
+            <template v-else>
+              <p v-if="item.answer.finalAnswer" class="quoted">{{ item.answer.finalAnswer }}</p>
+              <FileList :files="item.answer.files" />
+              <p v-for="path in item.answer.removedFiles" :key="path">
+                Removes <span class="mono">{{ path }}</span>
+              </p>
+              <details v-if="item.answer.goodReplies.length + item.answer.badReplies.length">
+                <summary>
+                  {{ item.answer.goodReplies.length }} good and
+                  {{ item.answer.badReplies.length }} bad validation replies
+                </summary>
+                <div class="stack replies">
+                  <template
+                    v-for="(replies, kind) in {
+                      Good: item.answer.goodReplies,
+                      Bad: item.answer.badReplies,
+                    }"
+                    :key="kind"
+                  >
+                    <div v-for="(text, i) in replies" :key="i">
+                      <span class="muted">{{ kind }}</span>
+                      <p class="quoted">{{ text.trim() }}</p>
+                    </div>
+                  </template>
+                </div>
+              </details>
+              <p class="muted">Hidden from the harness and Engineers.</p>
+            </template>
+          </AppCard>
+        </template>
         <AppCard title="Limits and tags">
           <dl class="values">
             <dt>Task set</dt>

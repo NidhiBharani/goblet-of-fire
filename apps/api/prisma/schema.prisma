@@ -456,7 +456,7 @@ model TaskVersion {
 /// One instruction and its assessment. Position and session both start at 1.
 model TaskStep {
   taskVersionId String      @db.Uuid
-  taskVersion   TaskVersion @relation(fields: [taskVersionId], references: [id])
+  taskVersion   TaskVersion @relation(fields: [taskVersionId], references: [id], onDelete: Cascade)
   position      Int
   prompt        String
   session       Int
@@ -1572,6 +1572,7 @@ model TestReply {
 }
 
 model RubricTest {
+  step Int?
   id String @id @default(uuid(7)) @db.Uuid
   versionId String @db.Uuid
   modelEntryId String @db.Uuid

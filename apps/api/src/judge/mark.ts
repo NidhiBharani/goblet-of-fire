@@ -33,6 +33,7 @@ export async function mark(
   >,
   reply: string,
   files: StartingFile[] = [],
+  evidence: Pick<JudgeRequest, 'trajectory' | 'scope'> = {},
 ): Promise<Marking> {
   const { modelEntryId, name: model } = judge;
   const result: Marking = {
@@ -43,7 +44,10 @@ export async function mark(
   };
   const gateway = (path: string) =>
     new URL('/platform-calls/' + path, settings.gatewayControlUrl).href;
-  const empty = !reply.trim() && !files.some((f) => f.content.trim());
+  const previousText =
+    evidence.scope === 'task' &&
+    evidence.trajectory?.some((t) => t.reply.trim() || t.files.some((f) => f.content.trim()));
+  const empty = !previousText && !reply.trim() && !files.some((f) => f.content.trim());
   if (!empty) await admitSpend(db, context.projectId);
   let token: string | undefined;
   try {
@@ -59,6 +63,7 @@ export async function mark(
     }
     const { finalAnswer, files: solution, removedFiles } = content.answer;
     const request: JudgeRequest = {
+      ...evidence,
       question: JSON.stringify({
         sessions: content.sessions,
         startingFiles: content.startingFiles,

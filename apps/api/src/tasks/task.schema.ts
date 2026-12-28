@@ -108,7 +108,7 @@ export const taskStepSchema = assessment.extend({
   session: z.int().positive().default(1),
   resetWorkspace: z.boolean().default(false),
   files: z.array(file).default([]),
-  limits: limitsSchema.extend({ tokens: limit }).prefault({}),
+  limits: z.strictObject({ steps: limit, tokens: limit, minutes: limit }).prefault({}),
   weight: z.number().positive().default(1),
   required: z.boolean().default(false),
   stopOnFailure: z.boolean().default(false),
@@ -232,6 +232,7 @@ const taskVersionSummarySchema = taskSummarySchema
   })
   .extend({
     hasRubric: z.boolean().default(false),
+    rubricCount: z.int().nonnegative().optional(),
     /** What the versions of one task share. */
     taskId: z.string(),
     allowedDomains: z.array(z.string()),
@@ -241,25 +242,12 @@ export type TaskVersionSummary = z.infer<typeof taskVersionSummarySchema>;
 /** What `GET /api/projects/:projectId/task-versions` answers: every version, newest first. */
 export const taskVersionListSchema = z.array(taskVersionSummarySchema);
 
-/** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
-export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
-  authorId: z.string(),
-  createdAt: z.string(),
-  source: z.string(),
-  partHashes: z.record(z.string(), z.string()),
-  answersHidden: z.boolean(),
-  sessions: versionContent.shape.sessions,
-  limits: limitsSchema,
+const visibleAssessment = {
   reasoning: z.string(),
   answer: answer.optional(),
   criteria: z.array(criterion.partial({ passExample: true, failExample: true })),
   passMark: z.number(),
   scoring: versionContent.shape.scoring,
-  /** Why the version was made. */
-  note: z.string(),
-  contentHash: z.string(),
-  question: z.string(),
-  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
   checks: z.array(
     z.object({
       weight: z.number(),
@@ -277,6 +265,25 @@ export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).ex
       expected: z.json(),
     }),
   ),
+};
+/** What `GET /api/projects/:projectId/task-versions/:versionId` answers. */
+export const taskVersionSchema = taskSummarySchema.omit({ checkTypes: true }).extend({
+  authorId: z.string(),
+  createdAt: z.string(),
+  source: z.string(),
+  partHashes: z.record(z.string(), z.string()),
+  answersHidden: z.boolean(),
+  sessions: versionContent.shape.sessions,
+  limits: limitsSchema,
+  ...visibleAssessment,
+  steps: z.array(taskStepSchema.extend(visibleAssessment)),
+  taskWeight: z.number(),
+  overallPassMark: z.number(),
+  /** Why the version was made. */
+  note: z.string(),
+  contentHash: z.string(),
+  question: z.string(),
+  startingFiles: z.array(z.custom<StartingFile>(isStartingFile)),
 });
 export type TaskVersionAnswer = z.infer<typeof taskVersionSchema>;
 export type CheckAnswer = TaskVersionAnswer['checks'][number];

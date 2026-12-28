@@ -43,6 +43,9 @@ type Look = 'talk' | 'model' | 'tool' | 'memory' | 'stop' | 'other';
 const kinds: Record<TraceEvent['type'], { label: string; icon: LucideIcon; look: Look }> = {
   session_started: { label: 'Session started', icon: CirclePlay, look: 'other' },
   session_ended: { label: 'Session ended', icon: CircleStop, look: 'other' },
+  task_step_started: { label: 'Task step started', icon: CirclePlay, look: 'other' },
+  task_step_ended: { label: 'Task step ended', icon: CircleStop, look: 'other' },
+  task_step_skipped: { label: 'Task step skipped', icon: CirclePause, look: 'stop' },
   message: { label: 'Message', icon: MessageSquare, look: 'talk' },
   model_call: { label: 'Model call', icon: Cpu, look: 'model' },
   tool_call: { label: 'Tool call', icon: Wrench, look: 'tool' },
@@ -59,6 +62,9 @@ const label = computed(() => {
   const { event, callNumber } = props;
   if (event.type === 'session_started') return `Session ${String(event.session)} started`;
   if (event.type === 'session_ended') return `Session ${String(event.session)} ended`;
+  if (event.type === 'task_step_started') return `Task step ${String(event.position)} started`;
+  if (event.type === 'task_step_ended') return `Task step ${String(event.position)} ended`;
+  if (event.type === 'task_step_skipped') return `Task step ${String(event.position)} skipped`;
   return callNumber === undefined ? kind.value.label : `${kind.value.label} ${String(callNumber)}`;
 });
 
@@ -267,7 +273,13 @@ const INSTRUCTION_LINES = 3;
           {{ allSkills ? 'Show fewer' : `Show all ${showCount(skills.length)}` }}
         </button>
       </template>
-      <template v-else-if="event.type === 'session_ended'">
+      <template v-else-if="event.type === 'task_step_started'">
+        Session {{ event.session }}{{ event.reset_workspace ? ', workspace reset' : '' }}
+      </template>
+      <template v-else-if="event.type === 'task_step_skipped'">
+        {{ event.reason }}
+      </template>
+      <template v-else-if="event.type === 'session_ended' || event.type === 'task_step_ended'">
         {{ sessionEndings[event.reason] }}
       </template>
     </div>

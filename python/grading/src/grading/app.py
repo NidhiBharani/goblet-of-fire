@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from contracts import (
+    AggregateRequest,
     ComparisonRequest,
     ComparisonResult,
     GradeRequest,
@@ -64,6 +65,31 @@ def grade(request: GradeRequest) -> GradeResult:
             [dict(loc=("body", "checks"), msg="Give a check or rubric.", type="missing")]
         )
     return checks.grade(request)
+
+
+@app.post("/aggregate")
+def aggregate(request: AggregateRequest) -> GradeResult:
+    result = checks.aggregate(request)
+    for position, row in enumerate(request.assessments, 1):
+        task = row.step is None
+        skipped = bool(result.stopped_at and not task and position > result.stopped_at)
+        if (
+            (task and (position == 1 or position != len(request.assessments)))
+            or (not task and row.step != position)
+            or skipped != (row.status == "skipped")
+            or skipped != (row.grade is None)
+            or (row.grade and row.grade.assessments)
+        ):
+            raise RequestValidationError(
+                [
+                    dict(
+                        loc=("body", "assessments", position - 1),
+                        msg="The assessment does not match the executed steps.",
+                        type="value_error",
+                    )
+                ]
+            )
+    return result
 
 
 @app.post("/judge")

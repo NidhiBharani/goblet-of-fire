@@ -84,19 +84,51 @@ export class AddedRepliesController {
     });
     const result = [];
     for (const row of rows) {
-      const score = row.scores.find((s) => isGradeResult(s.grade) && s.grade.rubric_result);
       const output = row.attempts[0]?.output;
-      if (!score || !isGradeResult(score.grade) || !score.grade.rubric_result || !output) continue;
-      const judge = score.grade.rubric_result;
-      const { final_answer, changed_files } = parseTrialOutput(output);
+      if (!output) continue;
+      const candidate = row.scores.flatMap(({ grade, taskVersionId }) =>
+        isGradeResult(grade)
+          ? (grade.assessments?.flatMap((a) =>
+              a.grade?.rubric_result
+                ? [
+                    {
+                      taskVersionId,
+                      step: a.step,
+                      judge: a.grade.rubric_result,
+                      stoppedAt: grade.stopped_at,
+                    },
+                  ]
+                : [],
+            ) ?? [])
+          : [],
+      )[0];
+      if (!candidate) continue;
+      const { judge, step, taskVersionId, stoppedAt } = candidate;
+      const steps = parseTrialOutput(output).steps ?? [];
+      const position = step ?? stoppedAt ?? steps.length;
+      const evidence = steps[position - 1];
+      if (!evidence) continue;
+      const { final_answer, changed_files } = evidence;
       const files = changed_files.flatMap((f) =>
         f.content === null ? [] : [{ path: f.path, content: f.content }],
       );
       if (!final_answer?.trim() && !files.some((f) => f.content.trim())) continue;
       const version = await this.db.taskVersion.findUniqueOrThrow({
-        where: { id: score.taskVersionId },
+        where: { id: taskVersionId },
       });
-      const content = { ...readContent(version), passMark: judge.pass_mark };
+      const task = readContent(version);
+      const rule = step === null ? task : task.steps[position - 1];
+      if (!rule) continue;
+      const content = {
+        ...task,
+        answer: rule.answer,
+        reasoning: rule.reasoning,
+        criteria: rule.criteria,
+        startingFiles: step === null ? task.startingFiles : evidence.starting_files,
+        steps: task.steps.slice(0, position),
+        sessions: task.sessions.slice(0, position),
+        passMark: judge.pass_mark,
+      };
       result.push({
         trialId: row.id,
         evidence: {

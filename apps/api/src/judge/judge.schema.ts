@@ -54,8 +54,8 @@ export type Estimate = {
 };
 export type RubricTry = Marking & { warnings: string[] };
 export const trySchema = z.union([
-  z.strictObject({ taskId: z.guid(), reply: z.string() }),
-  z.strictObject({ versionId: z.guid(), reply: z.string() }),
+  z.strictObject({ taskId: z.guid(), reply: z.string(), step: z.int().positive().optional() }),
+  z.strictObject({ versionId: z.guid(), reply: z.string(), step: z.int().positive().optional() }),
 ]);
 export type CalibrationMark = { number: number; rubric: RubricResult };
 

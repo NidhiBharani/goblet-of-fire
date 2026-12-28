@@ -1,3 +1,4 @@
+import { rubrics } from '../judge/assessments.js';
 import { inUseStates } from '../reviews/labels.js';
 import { NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import {
@@ -281,7 +282,8 @@ export async function listRuns(
         break;
       }
       if (!current || !ended) continue;
-      const rubric = readContent(target).criteria.length > 0;
+      const judged = rubrics(readContent(target));
+      const rubric = judged.length > 0;
       for (const t of r.trials) {
         if (t.taskVersionId !== used.id) continue;
         const trial = trials.get(t.id);
@@ -314,7 +316,7 @@ export async function listRuns(
           (changed ||
             differentJudge ||
             score.ending === 'not_scored_judge_fault' ||
-            (plan.analysis.rubricPassMark ?? target.passMark) !== target.passMark)
+            judged.some((r) => (plan.analysis.rubricPassMark ?? r.passMark) !== r.passMark))
         ) {
           why = 'The current judge has not marked every reply with this rubric.';
           rescore = true;
@@ -329,9 +331,20 @@ export async function listRuns(
       leftOutTasks.push({ taskId, name, why, rescore });
       continue;
     }
-    if (newest)
-      for (const p of pending)
-        p.trial.result = countsAs(await checks.grade(p.id, newest.id, p.score));
+    if (newest) {
+      for (const p of pending) {
+        const result = await checks.grade(p.id, newest.id, p.score);
+        if (result === 'rerun') {
+          why = 'A required step or its evidence is missing. Rerun this task.';
+          break;
+        }
+        p.trial.result = countsAs(result);
+      }
+      if (why) {
+        leftOutTasks.push({ taskId, name, why, rescore: false });
+        continue;
+      }
+    }
     // A task with no score on one side cannot contribute to either total.
     if (
       prepared.length > 1 &&

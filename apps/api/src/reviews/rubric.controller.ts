@@ -23,6 +23,7 @@ import { resolveConfig } from '../configs/resolve-config.js';
 import { isId } from '../is-id.js';
 import { judgeChoice, judgingCost, requireJudge } from '../judge/judge-choice.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { rubricAt } from '../tasks/reference.js';
 import { readContent } from '../tasks/versions.js';
 import { Trials } from '../trials/trials.js';
 import { rubricProblems } from './checks.js';
@@ -104,7 +105,7 @@ export class RubricController {
   }
   private async prepare(p: Version, input: z.infer<typeof selection>) {
     const v = await this.version(p);
-    if (!readContent(v).criteria.length) throw new BadRequestException('Give a rubric.');
+    if (!rubricAt(readContent(v), input.step)) throw new BadRequestException('Give a rubric.');
     const replies = await this.db.testReply.findMany({
       where: { taskId: v.taskId, ...(input.replyIds ? { id: { in: input.replyIds } } : {}) },
       orderBy: { id: 'asc' },
@@ -120,7 +121,12 @@ export class RubricController {
     const judge = requireJudge(await judgeChoice(this.db), false);
     const estimate = judgingCost(judge, replies.length * 3);
     const replyIds = replies.map((r) => r.id);
-    const estimateId = contentHash({ estimate, replyIds, versionId: p.versionId });
+    const estimateId = contentHash({
+      estimate,
+      replyIds,
+      versionId: p.versionId,
+      step: input.step ?? null,
+    });
     return {
       replyIds,
       judge,
@@ -143,7 +149,12 @@ export class RubricController {
       throw new ConflictException('Review the new cost first.');
     await admitSpend(this.db, p.projectId);
     return this.db.rubricTest.create({
-      data: { versionId: p.versionId, modelEntryId: judge.modelEntryId, replyIds },
+      data: {
+        versionId: p.versionId,
+        step: input.step ?? null,
+        modelEntryId: judge.modelEntryId,
+        replyIds,
+      },
       select: { id: true, state: true },
     });
   }
@@ -159,7 +170,7 @@ export class RubricController {
       jobs.map(async (job) => {
         const results = marks.parse(job.results);
         const { usd: costUsd } = await platformCost(this.db, Prisma.sql`"workId"=${job.id}::uuid`);
-        const warnings = rubricProblems(c);
+        const warnings = rubricProblems(rubricAt(c, job.step) ?? c);
         if (job.state === 'completed' && results.every((r) => r.rubric.passed))
           warnings.push('No reply failed this rubric.');
         return {
@@ -188,8 +199,10 @@ export class RubricController {
       where: { id: config.modelEntryVersionId },
     });
     const { inputTokens, outputTokens } = DEFAULT_TRIAL_AVERAGES;
-    const judge = readContent(v).criteria.length ? await judgeChoice(this.db) : null;
-    const grading = judge?.eligible ? judgingCost(judge, count).costUsd : 0;
+    const content = readContent(v);
+    const rubrics = [...content.steps, content].filter((a) => a.criteria.length).length;
+    const judge = rubrics ? await judgeChoice(this.db) : null;
+    const grading = judge?.eligible ? judgingCost(judge, count * rubrics).costUsd : 0;
     const costUsd =
       price.inputPricePerMillion && price.outputPricePerMillion && grading !== null
         ? grading +

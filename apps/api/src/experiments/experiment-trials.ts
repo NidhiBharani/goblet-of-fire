@@ -2,7 +2,7 @@ import { effectiveResult, countsAs, resultFields } from '../trials/effective-res
 import { categorySchema, labelSchema, type TrialFilters } from '../trials/failures.schema.js';
 import { backfill } from '../trials/classify.js';
 import { officialScore, scoringTasks, trialScoring } from '../judge/score-versions.js';
-import { readChecks } from '../tasks/task-content.js';
+import { readContent } from '../tasks/versions.js';
 import type { Plan } from './plan.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { awaitingGrading } from '../trials/awaits-grading.js';
@@ -161,14 +161,15 @@ export async function readRunOrder(
       (q.measure && q.measure !== measures)
     )
       continue;
-    if (
-      q.grader &&
-      version &&
-      !(q.grader === 'rubric'
-        ? Array.isArray(version.criteria) && version.criteria.length
-        : readChecks(version.checks).some((c) => c.type === q.grader))
-    )
-      continue;
+    if (q.grader && version) {
+      const content = readContent(version);
+      if (
+        ![...content.steps, content].some((r) =>
+          q.grader === 'rubric' ? r.criteria.length : r.checks.some((c) => c.type === q.grader),
+        )
+      )
+        continue;
+    }
     // One that was cancelled between two attempts has no result, whatever the first ended with.
     const result =
       t.state === 'cancelled'
