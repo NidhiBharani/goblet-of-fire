@@ -18,6 +18,8 @@ import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { projectInAddress } from '../projects/projects.controller.js';
+import { buildMatrix } from './matrix.js';
+import { matrixRequestSchema, type MatrixRequest } from './matrix.schema.js';
 import { buildGrid } from './grid.js';
 import { gridSchema, type Grid } from './options.schema.js';
 
@@ -29,6 +31,35 @@ export class OptionsController {
     @Inject(Database) private readonly db: Database,
     @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
   ) {}
+
+  @Post('experiments/:experimentId/matrix/preview')
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
+  previewMatrix(
+    @Param('projectId') project: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+    @Body({ schema: matrixRequestSchema }) request: MatrixRequest,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.db.$transaction(
+      async (db) =>
+        buildMatrix(db, project, id, request, await this.limits.read(db), caller, false),
+      { timeout: 60000 },
+    );
+  }
+
+  @Post('experiments/:experimentId/matrix')
+  @Needs(['experiment.run', 'experiment.view', 'config.view'], projectInAddress)
+  applyMatrix(
+    @Param('projectId') project: string,
+    @Param('experimentId', ParseUUIDPipe) id: string,
+    @Body({ schema: matrixRequestSchema }) request: MatrixRequest,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.db.$transaction(
+      async (db) => buildMatrix(db, project, id, request, await this.limits.read(db), caller, true),
+      { timeout: 60000 },
+    );
+  }
 
   @Post('experiments/:experimentId/grid/preview')
   @Needs(['experiment.run', 'config.edit'], projectInAddress)
