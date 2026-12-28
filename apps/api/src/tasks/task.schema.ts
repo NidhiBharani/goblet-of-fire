@@ -92,12 +92,7 @@ const answer = z.object({
   goodReplies: z.array(z.string()).default([]),
   badReplies: z.array(z.string()).default([]),
 });
-export const versionContent = z.strictObject({
-  sessions: z.array(z.object({ prompt: z.string().refine((t) => !!t.trim()) })).min(1),
-  startingFiles: z.array(file).default([]),
-  networkPolicy: networkPolicySchema.default('no_internet'),
-  allowedDomains: z.array(z.hostname()).default([]),
-  limits: limitsSchema.prefault({}),
+const assessment = z.strictObject({
   reasoning: z.string().default(''),
   answer: answer.prefault({}),
   criteria: z.array(criterion).default([]),
@@ -107,6 +102,29 @@ export const versionContent = z.strictObject({
     .default({ rule: 'all_must_pass' }),
   checks: z.array(z.custom<Check>(isCheck, 'Invalid check')).default([]),
 });
+
+export const taskStepSchema = assessment.extend({
+  prompt: z.string().refine((t) => !!t.trim(), 'Give a prompt.'),
+  session: z.int().positive().default(1),
+  resetWorkspace: z.boolean().default(false),
+  files: z.array(file).default([]),
+  limits: limitsSchema.extend({ tokens: limit }).prefault({}),
+  weight: z.number().positive().default(1),
+  required: z.boolean().default(false),
+  stopOnFailure: z.boolean().default(false),
+});
+export type TaskStep = z.infer<typeof taskStepSchema>;
+export const versionContent = assessment.extend({
+  steps: z.array(taskStepSchema).min(1),
+  taskWeight: z.number().positive().default(1),
+  overallPassMark: z.number().positive().max(100).default(100),
+  /** Derived prompt list for judges. Authored instructions live on steps. */
+  sessions: z.array(z.object({ prompt: z.string() })).default([]),
+  startingFiles: z.array(file).default([]),
+  networkPolicy: networkPolicySchema.default('no_internet'),
+  allowedDomains: z.array(z.hostname()).default([]),
+  limits: limitsSchema.prefault({}),
+});
 export type VersionContent = z.infer<typeof versionContent>;
 export const validationSchema = z.object({
   versionId: z.string(),
@@ -114,6 +132,7 @@ export const validationSchema = z.object({
   checks: z.array(
     z.object({
       name: z.string(),
+      step: z.int().positive().optional(),
       outcome: z.enum(['passed', 'failed', 'warning', 'not_run']),
       detail: z.string(),
       judgeCalibrated: z.boolean().optional(),

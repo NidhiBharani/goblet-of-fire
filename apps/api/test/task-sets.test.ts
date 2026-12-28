@@ -50,7 +50,28 @@ test('copying a selected task version starts an independent private draft in ano
   const { taskId } = privateDraftSchema.parse(await make(tasks, { ...task, taskSetId: id }));
   const path = tasks + '/' + taskId;
   const content = {
-    sessions: [{ prompt: 'Read the file' }, { prompt: 'Give the total' }],
+    steps: [
+      {
+        prompt: 'Read the file',
+        session: 1,
+        answer: { finalAnswer: 'Read' },
+        checks: [{ type: 'final_answer_equals', name: 'Read', expected: 'Read' }],
+      },
+      {
+        prompt: 'Give the total',
+        session: 1,
+        resetWorkspace: true,
+        weight: 2,
+        required: true,
+        stopOnFailure: true,
+        limits: { steps: 3, tokens: 800 },
+        files: [{ path: 'notes', content: 'add' }],
+        answer: { finalAnswer: '5' },
+        checks: [{ type: 'final_answer_equals', name: 'Total', expected: '5' }],
+      },
+    ],
+    taskWeight: 3,
+    overallPassMark: 75,
     startingFiles: [{ path: 'bill.txt', content: '2 + 3' }],
     answer: { finalAnswer: '5' },
     checks: [{ type: 'final_answer_equals', name: 'Total', expected: '5' }],
@@ -61,7 +82,10 @@ test('copying a selected task version starts an independent private draft in ano
   const first = saved.parse(
     await make(path + '/versions', { basedOnVersionId: null, note: 'First' }),
   );
-  await call('PUT', path + '/draft', { ...content, sessions: [{ prompt: 'Changed' }] });
+  await call('PUT', path + '/draft', {
+    ...content,
+    steps: [{ ...content.steps[0], prompt: 'Changed' }],
+  });
   await make(path + '/versions', { basedOnVersionId: first.versionId, note: 'Second' });
   const copy = base + '/task-versions/' + first.versionId + '/copy';
   const { id: taskSetId } = named.parse(await make(base + '/task-sets', { name: 'Trials' }));
@@ -74,7 +98,10 @@ test('copying a selected task version starts an independent private draft in ano
     { ...task, taskId: draft.taskId, state: 'draft', number: 0, inUseVersionId: null },
   ]);
   const target = tasks + '/' + draft.taskId;
-  await call('PUT', target + '/draft', { ...draft.content, sessions: [{ prompt: 'Independent' }] });
+  await call('PUT', target + '/draft', {
+    ...draft.content,
+    steps: [{ ...content.steps[0], prompt: 'Independent' }],
+  });
   await make(target + '/versions', { basedOnVersionId: null, note: 'Independent' });
   expect(await read(target + '/versions')).toMatchObject([
     { number: 1, startedFromId: null, runs: [], state: 'draft', question: 'Independent' },
