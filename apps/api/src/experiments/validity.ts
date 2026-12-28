@@ -79,10 +79,15 @@ async function readJudge(
   if (!modelEntryId) return null;
   const tasks = await db.taskVersion.findMany({
     where: { id: { in: plan.tasks.map(({ taskVersionId }) => taskVersionId) } },
-    select: { criteria: true },
+    select: { criteria: true, steps: { select: { criteria: true } } },
   });
   // A plan can name a judge that none of its tasks needs.
-  if (!tasks.some(({ criteria }) => Array.isArray(criteria) && criteria.length)) return null;
+  if (
+    !tasks.some((t) =>
+      [...t.steps, t].some(({ criteria }) => Array.isArray(criteria) && criteria.length),
+    )
+  )
+    return null;
   const { name } = await db.modelEntry.findUniqueOrThrow({ where: { id: modelEntryId } });
   const locked = await db.scoreVersion.findUnique({
     where: { experimentId_number: { experimentId: id, number: 1 } },

@@ -20,19 +20,21 @@ export async function taskGroups(database: Prisma.TransactionClient, plan: Plan)
       id: true,
       criteria: groupBy === 'grader',
       checks: groupBy === 'grader',
+      steps: groupBy === 'grader' ? { select: { criteria: true, checks: true } } : false,
       task: { select: { agentId: true, measures: true } },
     },
   });
   const byTask = new Map<string, TaskGroup[]>();
-  for (const { id, task, checks, criteria } of versions) {
+  for (const { id, task, checks, criteria, steps } of versions) {
     const groups: TaskGroup[] = [];
     if (task.agentId && (groupBy === 'agent' || planned.has(task.agentId)))
       groups.push(agentGroup(task.agentId));
     if (groupBy === 'measure') groups.push({ grouping: groupBy, group: task.measures });
     if (groupBy === 'grader') {
-      if (Array.isArray(criteria) && criteria.length)
+      const rules = [...steps, { criteria, checks }];
+      if (rules.some((r) => Array.isArray(r.criteria) && r.criteria.length))
         groups.push({ grouping: groupBy, group: 'rubric' });
-      const types = new Set(readChecks(checks).map(({ type }) => type));
+      const types = new Set(rules.flatMap((r) => readChecks(r.checks).map(({ type }) => type)));
       for (const group of types) groups.push({ grouping: groupBy, group });
     }
     byTask.set(id, groups);
