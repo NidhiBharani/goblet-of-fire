@@ -45,10 +45,16 @@ export class WholePlatform {
   private readonly standInNetwork: string;
   private readonly password: string;
   private readonly testAccountsPassword: string;
-  private readonly reuse = process.env['GOF_REUSE'] === '1';
+  private readonly scope =
+    process.env['GOF_REUSE'] === 'part' ? process.env['GOF_PLATFORM_SCOPE'] : '';
+  private readonly reuse = !!this.scope || process.env['GOF_REUSE'] === '1';
 
   private constructor(env: Record<string, string>) {
-    const stack = this.reuse ? reusablePlatform('reset', env) : undefined;
+    const stack = this.scope
+      ? reusablePlatform('up', env, this.scope)
+      : this.reuse
+        ? reusablePlatform('reset', env)
+        : undefined;
     this.name = stack?.COMPOSE_PROJECT_NAME ?? `gof-api-${randomBytes(4).toString('hex')}`;
     this.password = stack?.POSTGRES_PASSWORD ?? newPassword();
     this.testAccountsPassword = stack?.TEST_ACCOUNTS_PASSWORD ?? newPassword();

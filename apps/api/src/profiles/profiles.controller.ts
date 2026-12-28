@@ -2,7 +2,7 @@ import { AdapterSettings } from '../configs/adapter-settings.js';
 import { Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import { z } from 'zod';
 import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import {
@@ -54,7 +54,7 @@ export class ProfilesController {
         where: { id: { in: answer.versions.flatMap((version) => version.savedById ?? []) } },
         select: { id: true, name: true },
       }),
-      this.configsByProfileVersion(projectId),
+      this.configsByProfileVersion(projectId, id),
     ]);
     const names = new Map(authors.map((account) => [account.id, account.name]));
     return {
@@ -62,7 +62,7 @@ export class ProfilesController {
       versions: answer.versions.map((version) => ({
         ...version,
         author: names.get(version.savedById ?? '') ?? null,
-        configCount: configs.get(version.versionId)?.size ?? 0,
+        configCount: configs.get(version.versionId) ?? 0,
       })),
       harnessSupport: await this.adapters.profileSupport(
         this.database,
@@ -72,19 +72,15 @@ export class ProfilesController {
   }
 
   /** Any version of a config counts, as one that is not the newest can still be live or rerun. */
-  private async configsByProfileVersion(projectId: string) {
-    const rows = await this.database.configVersion.findMany({
-      where: { config: { projectId, archivedAt: null } },
-      select: { configId: true, settings: true },
-    });
-    const configs = new Map<string, Set<string>>();
-    for (const { configId, settings } of rows) {
-      const { profiles } = configSettingsSchema.parse(settings);
-      const held = profiles.mode === 'named' ? [profiles] : profiles.versions;
-      for (const { profileVersionId } of held)
-        configs.set(profileVersionId, (configs.get(profileVersionId) ?? new Set()).add(configId));
-    }
-    return configs;
+  private async configsByProfileVersion(projectId: string, profileId: string) {
+    const rows = z.array(z.object({ profileVersionId: z.guid(), count: z.int() })).parse(
+      await this.database.$queryRaw`
+        SELECT "profileVersionId", count(DISTINCT "configId")::int AS count
+        FROM config_profile_versions
+        WHERE "projectId"=${projectId}::uuid AND "profileId"=${profileId}::uuid AND "archivedAt" IS NULL
+        GROUP BY "profileVersionId"`,
+    );
+    return new Map(rows.map((row) => [row.profileVersionId, row.count]));
   }
 
   @Post()

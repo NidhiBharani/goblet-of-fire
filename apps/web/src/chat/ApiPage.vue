@@ -36,12 +36,16 @@ const {
 const agent = computed(() => options.value?.agents.find((a) => a.id === props.agentId));
 const address = computed(
   () =>
-    window.location.origin + '/v1/agents/' + encodeURIComponent(agent.value?.slug ?? '') + '/chat',
+    window.location.origin +
+    '/api/v1/agents/' +
+    encodeURIComponent(agent.value?.slug ?? '') +
+    '/chat',
 );
 const {
   data: rows,
   failure: historyError,
   readAgain: refresh,
+  retry: retryRows,
 } = useAnswer(() => path.value + '/live-config', history);
 const create = ref(false);
 watch(path, () => {
@@ -88,7 +92,9 @@ async function restored(notice: string) {
       </div>
     </div>
     <AppCard title="Deployment history">
-      <ErrorNote v-if="historyError || notMadeLive">{{ historyError || notMadeLive }}</ErrorNote>
+      <ErrorNote v-if="historyError || notMadeLive" :retry="retryRows">{{
+        historyError || notMadeLive
+      }}</ErrorNote>
       <AppNote v-else-if="madeLive" tone="good" announce>{{ madeLive }}</AppNote>
       <LoadingState v-if="!rows && !historyError" />
       <p v-else-if="rows && !rows.length" class="muted">

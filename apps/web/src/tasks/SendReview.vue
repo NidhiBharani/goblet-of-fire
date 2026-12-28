@@ -19,7 +19,11 @@ const props = defineProps<{ base: string; task: TaskVersionAnswer }>();
 const emit = defineEmits<{ changed: [] }>();
 const session = useSession();
 const human = computed(() => props.task.reviewMode !== 'ai_only');
-const { data: people, failure: peopleError } = useAnswer(
+const {
+  data: people,
+  failure: peopleError,
+  retry,
+} = useAnswer(
   () => props.base + '/tasks/' + props.task.taskId + '/reviewers?versionId=' + props.task.versionId,
   z.object({
     reviewers: z.array(z.object({ id: z.string(), name: z.string() })),
@@ -30,6 +34,7 @@ const {
   data: list,
   readAgain,
   failure: reviewError,
+  retry: retryList,
 } = useAnswer(
   () => props.base + '/reviews',
   summary.array(),
@@ -101,6 +106,8 @@ function act(action: 'send' | 'withdraw' | 'reviewer') {
     </button>
     <button v-if="active" class="button" :disabled="busy" @click="act('withdraw')">Withdraw</button>
   </div>
-  <ErrorNote v-if="reviewError || peopleError">{{ reviewError || peopleError }}</ErrorNote>
+  <ErrorNote v-if="reviewError || peopleError" :retry="[retry, retryList]">{{
+    reviewError || peopleError
+  }}</ErrorNote>
   <ActionNote :failure :notice />
 </template>

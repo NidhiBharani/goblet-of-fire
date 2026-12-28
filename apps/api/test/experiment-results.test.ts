@@ -1380,6 +1380,9 @@ test('tools and files are omitted only after grading and categorisation', async 
     }));
   };
   const full = await run('every_changed_file');
+  const budget = await admin.call('GET', '/api/projects/' + platform.project + '/budget');
+  expect(budget.status).toBe(200);
+  expect(projectBudgetSchema.parse(budget.body).byPurpose.length).toBeGreaterThan(0);
   expect(await run('failed_trials')).toEqual(full);
   expect(await run('none')).toEqual(full);
 });

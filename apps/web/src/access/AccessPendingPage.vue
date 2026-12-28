@@ -10,8 +10,12 @@ import { signOut } from './session';
 import { useAnswer } from '../api/use-answer';
 import { account, contacts, listed } from './answers';
 
-const { data: profile, failure: profileError } = useAnswer(() => '/account', account);
-const { data: admins, failure: contactError } = useAnswer(() => '/access-contacts', contacts);
+const { data: profile, failure: profileError, retry } = useAnswer(() => '/account', account);
+const {
+  data: admins,
+  failure: contactError,
+  retry: retryAdmins,
+} = useAnswer(() => '/access-contacts', contacts);
 const router = useRouter();
 const failure = ref<string>();
 
@@ -43,7 +47,7 @@ async function leave(): Promise<void> {
           Admins notified: {{ listed(admins.map((admin) => admin.name)) }}
         </p>
       </AppNote>
-      <ErrorNote v-if="profileError || contactError || failure">{{
+      <ErrorNote v-if="profileError || contactError || failure" :retry="[retry, retryAdmins]">{{
         failure || profileError || contactError
       }}</ErrorNote>
       <div class="page-actions">

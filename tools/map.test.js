@@ -1,8 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { affected, inventory, isTest, isSource, modules, roles } from './test-map.js';
+import {
+  selectChanges,
+  affected,
+  inventory,
+  isTest,
+  isSource,
+  modules,
+  roles,
+} from './test-map.js';
 const files = execFileSync(
   'git',
   ['ls-files', '--cached', '--others', '--exclude-standard', '-z'],
@@ -65,4 +73,35 @@ test('the release plan includes every test file exactly once', () => {
   const output = plan('all').split(/\s+/);
   for (const file of tests.keys())
     assert.equal(output.filter((word) => word === file).length, 1, file);
+});
+
+test('one module omits journeys, crossing modules adds them and unknown paths include checks', () => {
+  const trial = 'apps/api/src/trials/trial.schema.ts';
+  const browser = 'e2e/tests/trial.spec.ts';
+  assert.deepEqual(selectChanges([trial, browser], tests), { tags: ['results'], checks: false });
+  assert.deepEqual(selectChanges([trial, 'apps/web/src/tasks/TaskPage.vue'], tests), {
+    tags: ['results', 'tasks', ...roles],
+    checks: false,
+  });
+  const why = [];
+  for (const path of ['new/unknown', 'compose.yaml'])
+    assert.deepEqual(
+      selectChanges([path], tests, (...args) => why.push(args.join(' '))),
+      { tags: [...modules, ...roles], checks: true },
+    );
+  assert.match(why[0], /unknown, run everything/);
+  assert.deepEqual(selectChanges([], tests), { tags: [], checks: false });
+});
+test('the trials project and the named trials parts contain the same API tests', () => {
+  const list = readFileSync('apps/api/vitest.config.ts', 'utf8');
+  const expected = [...list.matchAll(/['"](test\/[^'*"]+\.test\.ts)['"]/g)]
+    .map((match) => 'apps/api/' + match[1])
+    .sort();
+  assert.deepEqual(
+    [...tests.values()]
+      .filter((t) => t.part.startsWith('trials-') && t.file.startsWith('apps/api/'))
+      .map((t) => t.file)
+      .sort(),
+    expected,
+  );
 });

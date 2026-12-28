@@ -7,10 +7,10 @@ import TrialTimeline from '../trials/TrialTimeline.vue';
 import { details } from './answers';
 
 const props = defineProps<{ path: string }>();
-const { data, failure } = useAnswer(() => props.path, details);
+const { data, failure, retry } = useAnswer(() => props.path, details);
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <template v-else>
     <dl class="values">
