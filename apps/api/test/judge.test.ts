@@ -981,3 +981,47 @@ test('a step judge credits a restored file but cannot cite an input or earlier f
     { grade: { passed: true, rubric_result: { marks: [{ quote: '42' }] } } },
   ]);
 });
+
+test('a file name survives the size limit, but a new check of its contents requires a rerun', async () => {
+  const { admin, project, base, name, taskId, save, validate } = await rubric();
+  const path = 'large.txt';
+  const step = {
+    prompt: 'Write a file. [canned-model: pi-large-text]',
+    answer: { files: [{ path, content: '42' }] },
+  };
+  const first = await save(
+    { ...step, checks: [{ name: 'Created', type: 'file_exists', path }] },
+    null,
+  );
+  expect(await validate(first)).toMatchObject({ state: 'passed' });
+  await release(first);
+  const address = await makeDraft(admin, project, {
+    main: [name],
+    baseline: 'Script tools',
+    compared: ['Script comparison'],
+  });
+  expect((await admin.call('POST', address + '/start', {})).status).toBe(202);
+  await waitFor(
+    address + '/results',
+    (v) => z.object({ state: z.literal('worked out') }).safeParse(v).success,
+  );
+  const versions = address + '/score-versions';
+  const scores = z.array(z.object({ state: z.string() }));
+  expect((await admin.call('POST', versions, { reason: 'Check presence again' })).status).toBe(201);
+  const done = await waitFor(versions, (v) => scores.parse(v)[1]?.state === 'completed');
+  expect(done).toMatchObject([{}, { scores: [{ ending: 'passed' }, { ending: 'passed' }] }]);
+  const revised = await save(
+    { ...step, checks: [{ name: 'Total', type: 'file_content_contains', path, expected: '42' }] },
+    first,
+  );
+  expect(await validate(revised)).toMatchObject({ state: 'passed' });
+  await release(revised);
+  const why: unknown = expect.stringMatching(/rerun/i);
+  expect((await admin.call('GET', base + '/runs?scoring=current')).body).toMatchObject({
+    leftOutTasks: [{ taskId, why, rescore: false }],
+  });
+  const change = { reason: 'Check the content', changes: [{ taskId, versionId: revised }] };
+  expect((await admin.call('POST', versions, change)).status).toBe(201);
+  const failed = await waitFor(versions, (v) => scores.parse(v)[2]?.state === 'failed');
+  expect(failed).toMatchObject([{}, {}, { official: false, error: why }]);
+});
