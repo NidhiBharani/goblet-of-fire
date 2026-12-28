@@ -69,7 +69,19 @@ async function setArchived(
     case 'agent':
       await tx.agent.update(update);
       break;
+    case 'task_set':
+      if (archivedById && (await tx.task.findFirst({ where: { taskSetId: id, archivedAt: null } })))
+        throw new ConflictException('Archive the active tasks in this set first.');
+      await tx.taskSet.update(update);
+      break;
     case 'task':
+      if (
+        !archivedById &&
+        (await tx.task.findFirst({
+          where: { id, taskSet: { archivedAt: { not: null } } },
+        }))
+      )
+        throw new ConflictException('Restore the owning task set first.');
       await tx.task.update(update);
       break;
     case 'profile':
@@ -105,7 +117,11 @@ export class ItemsController {
     const where =
       q.show === 'archived'
         ? Prisma.sql`"archivedAt" IS NOT NULL`
-        : Prisma.sql`"archivedAt" IS NULL AND NOT EXISTS(SELECT FROM item_dependents(i.kind,i.id))`;
+        : Prisma.sql`"archivedAt" IS NULL AND NOT EXISTS(SELECT FROM item_dependents(i.kind,i.id))
+          AND (i.kind <> 'task_set' OR (
+            NOT EXISTS(SELECT FROM "Task" WHERE "taskSetId"=i.id)
+            AND NOT EXISTS(SELECT FROM "TaskSetVersion" WHERE "setId"=i.id)
+          ))`;
     return row
       .array()
       .parse(
@@ -139,6 +155,8 @@ export class ItemsController {
       async (tx) => {
         if (!isId(p.projectId)) throw new NotFoundException();
         await tx.$executeRaw`SELECT 1 FROM "Project" WHERE id=${p.projectId}::uuid FOR UPDATE`;
+        if (p.kind === 'task_set' && isId(p.itemId))
+          await tx.$executeRaw`SELECT 1 FROM "TaskSet" WHERE id=${p.itemId}::uuid AND "projectId"=${p.projectId}::uuid FOR UPDATE`;
         const item = await lookup(tx, p);
         if (!item) throw new NotFoundException();
         if (action !== 'item_deleted') checkTarget(caller, 'item.archive', item);
@@ -156,11 +174,15 @@ export class ItemsController {
           ...(await setArchived(tx, item, action === 'item_archived' ? caller.id : null)),
         };
       },
-      // A config archive must see any publication that committed while it waited
-      // for the project lock. Serializable takes its snapshot before that wait.
+      // A set or config change must see writes committed while waiting for locks.
+      // Serializable takes its snapshot before that wait.
       {
         isolationLevel:
-          p.kind === 'config' && action === 'item_archived' ? 'ReadCommitted' : 'Serializable',
+          p.kind === 'task_set' ||
+          (p.kind === 'task' && action !== 'item_deleted') ||
+          (p.kind === 'config' && action === 'item_archived')
+            ? 'ReadCommitted'
+            : 'Serializable',
       },
     );
   }
