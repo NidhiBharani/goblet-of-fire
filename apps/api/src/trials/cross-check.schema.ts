@@ -1,15 +1,12 @@
 import { z } from 'zod';
-import { configVersionSchema } from '../configs/config.schema.js';
+import { configVersionSchema, configPairSchema } from '../configs/config.schema.js';
 import { configParts } from '../configs/config-difference.js';
 import { estimateSchema } from '../experiments/estimate.js';
 import { trialResultSchema, trialStateSchema, trialSchema } from './trial.schema.js';
 
 export const CROSS_CHECK_TRIALS = { minimum: 1, maximum: 10, default: 3 };
 export const selectionSchema = z.strictObject({
-  configVersionIds: z
-    .array(z.guid().toLowerCase())
-    .min(1)
-    .refine((ids) => new Set(ids).size === ids.length),
+  pairs: configPairSchema.array().min(1),
   trialsPerConfig: z
     .number()
     .int()

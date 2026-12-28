@@ -10,6 +10,7 @@ import StateBadge from '../ui/StateBadge.vue';
 import { useResources } from './resources';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
+import LibraryActions from './LibraryActions.vue';
 import SettingChanges from './SettingChanges.vue';
 import { harnessName } from '../ui/words';
 import { harnessValues, modelValues, pin, titles, type Version, type Library } from './library';
@@ -20,7 +21,11 @@ const props = defineProps<{
   version: Version;
   versions: Version[];
 }>();
-const { resourceName, failure, retry } = useResources(props.projectId, 'harness' in props.version);
+const { resourceName, failure, retry } = useResources(
+  props.projectId,
+  'harness' in props.version,
+  true,
+);
 const origin = computed(() =>
   props.versions.find((v) => v.versionId === props.version.startedFromId),
 );
@@ -56,6 +61,20 @@ const selection = computed(() =>
     <span class="muted">Version {{ version.number }}</span>
     <template #actions
       ><div class="page-actions">
+        <LibraryActions
+          :id="version.configId"
+          :project-id
+          :kind
+          :name="version.name"
+          :version-id="version.versionId"
+          :number="version.number"
+          :owner-id="version.ownerId"
+          :archived="!!version.archivedAt"
+          :has-resources="
+            'harness' in version &&
+            !!(version.settings.skillVersionIds.length || version.settings.seedMemoryVersionId)
+          "
+        />
         <RouterLink
           v-if="!version.archivedAt && holds(session, 'chat.use', projectId)"
           class="button"

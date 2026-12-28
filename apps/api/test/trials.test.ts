@@ -7,7 +7,14 @@ import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema
 import { configVersionSchema } from '../src/configs/config.schema.js';
 import { profileSchema } from '../src/profiles/profile.schema.js';
 import { Database } from '../src/database/database.js';
-import { newPassword, Platform, usePasswordLink, versionsToRun, Visitor } from './platform.js';
+import {
+  newPassword,
+  Platform,
+  savedPair,
+  usePasswordLink,
+  versionsToRun,
+  Visitor,
+} from './platform.js';
 import { freePort } from './services.js';
 
 const anyText: unknown = expect.any(String);
@@ -395,3 +402,40 @@ test('a standalone trial pins both chosen versions and rejects private snapshot 
 function expectText(value: string): unknown {
   return expect.stringContaining(value);
 }
+
+test('a pilot estimate is bound to a saved pair, never an execution snapshot', async () => {
+  const root = '/api/projects/' + project;
+  const { taskVersionId } = await versionsToRun(admin, project);
+  const pair = await savedPair(admin, root);
+  const path = root + '/task-versions/' + taskVersionId;
+  const post = (suffix: string, body: object) => admin.call('POST', path + suffix, body);
+  const cost = await post('/pilot-trials/estimate', pair);
+  expect(cost.status).toBe(201);
+  const { estimateId } = z.object({ estimateId: z.string() }).parse(cost.body);
+  expect(
+    (
+      await post('/pilot-trials', {
+        ...(await savedPair(admin, root, 'House model', 'Coding')),
+        estimateId,
+      })
+    ).status,
+  ).toBe(409);
+  const started = await post('/pilot-trials', { ...pair, estimateId });
+  const [trial] = z.object({ id: z.guid() }).array().parse(started.body);
+  const evidence = (await read(trial?.id ?? '')).body;
+  expect(evidence).toMatchObject({ pilot: true, config: pair });
+  const configVersionId = z.object({ config: z.object({ versionId: z.guid() }) }).parse(evidence)
+    .config.versionId;
+  for (const suffix of ['/pilot-trials/estimate', '/validation/memory-required/estimate']) {
+    expect((await post(suffix, { configVersionId })).status).toBe(400);
+    expect((await post(suffix, { ...pair, configVersionId })).status).toBe(400);
+  }
+  expect((await post('/validation/memory-required/estimate', pair)).status).toBe(409);
+  expect(
+    (
+      await admin.call('POST', root + '/trials/' + (trial?.id ?? '') + '/cross-checks/estimate', {
+        configVersionIds: [configVersionId],
+      })
+    ).status,
+  ).toBe(400);
+});

@@ -10,15 +10,16 @@ import { configVersionName } from '../ui/words';
 
 export type Resource = SkillAnswer | SeedMemoryAnswer;
 
-/** The pin stays visible even while an archived dependency is unavailable. */
-export function useResources(projectId: string, enabled = true) {
+/** Evidence keeps archived labels, while the editor offers only active versions. */
+export function useResources(projectId: string, enabled = true, history = false) {
   const project = '/projects/' + projectId;
+  const query = history ? '?history=true' : '';
   const skills = useAnswer(
-    () => (enabled ? project + '/skill-versions' : undefined),
+    () => (enabled ? project + '/skill-versions' + query : undefined),
     skillListSchema,
   );
   const seeds = useAnswer(
-    () => (enabled ? project + '/seed-memory-versions' : undefined),
+    () => (enabled ? project + '/seed-memory-versions' + query : undefined),
     seedMemoryListSchema,
   );
   const ready = computed(() => !!skills.data.value && !!seeds.data.value);
