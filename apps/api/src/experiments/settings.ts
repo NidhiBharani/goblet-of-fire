@@ -64,10 +64,9 @@ export const settingsReviewSchema = z.object({
 });
 export type SettingsReview = z.infer<typeof settingsReviewSchema>;
 
-/** A task that a plan can use: at the version the plan names, or else at its newest. */
+/** A task at the version in the selected publication. */
 export interface PlannableTask {
   versionId: string;
-  agent: { id: string } | null;
   tags: { measures: Measure };
 }
 
@@ -179,11 +178,7 @@ const definitions: { [Name in SettingName]: Definition<Settings[Name]['value']> 
       const used = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
       return tasks.map(({ versionId }) => versionId).filter((id) => used.has(id));
     },
-    reset: (plan, { tasks }) =>
-      withTasks(
-        plan,
-        tasks.filter(({ agent }) => !agent || plan.agentIds.includes(agent.id)),
-      ),
+    reset: (plan, { tasks }) => (plan.tasks.length ? withTasks(plan, tasks) : plan),
     say: (used, all) =>
       used.length === all.length
         ? `All ${String(all.length)}`
