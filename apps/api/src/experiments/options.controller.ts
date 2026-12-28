@@ -79,7 +79,7 @@ export class OptionsController {
     @Body({ schema: followUpSchema }) input: FollowUp,
     @CurrentCaller() caller: Caller,
   ) {
-    return followUp(this.db, this.planner, project, id, caller.id, input.gapPoints);
+    return followUp(this.db, this.planner, project, id, caller.id, input);
   }
   @Get('defaults')
   @Needs('project.view', projectInAddress)

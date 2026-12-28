@@ -159,7 +159,8 @@ const grid = computed(() => {
 const variation = computed(() => props.result.variations.find((v) => v.grouping === by.value));
 /** The agents that were planned to have a verdict of their own. */
 const planned = computed(() =>
-  props.result.comparisons.flatMap(({ config, groups }) => {
+  props.result.comparisons.flatMap(({ reference, config, groups }) => {
+    if (reference !== props.plan.baselineId) return [];
     const agents = props.plan.compared.find((one) => one.configVersionId === config);
     return groups
       .filter((g) => g.grouping === 'agent' && agents?.verdictAgentIds?.includes(g.group))

@@ -26,12 +26,12 @@ export class SampleSizePlanner {
 
   async plan(size: PlannedSize): Promise<SampleSize> {
     // Until a config is chosen, the plan is read as having the one it needs at least.
-    const comparisons = Math.max(size.comparedConfigs, 1);
+    const compared = Math.max(size.comparedConfigs, 1);
     const request: SampleSizeRequest = {
       tasks: size.mainTasks,
       trials: size.trials,
-      configs: comparisons + 1,
-      comparisons,
+      configs: compared + 1,
+      comparisons: Math.max(compared, size.plannedComparisons ?? 0),
       baseline_pass_rate: size.baselinePassRate,
       expected_pass_rate: size.expectedPassRate,
       variation: VARIATION_BETWEEN_TASKS,
