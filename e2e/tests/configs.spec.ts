@@ -455,8 +455,9 @@ test('a harness editor can see the token ceiling and save without permission to 
   if (!role || typeof role !== 'object' || !('id' in role) || typeof role.id !== 'string')
     throw new Error('Missing role');
   const membership = '/api' + project + '/people/' + account.id;
-  const assign = async (id: string) =>
+  const assign = async (id: string) => {
     expect((await admin.request.put(membership, { data: { roles: [id] } })).ok()).toBe(true);
+  };
   try {
     await assign(role.id);
     await signIn(page, 'second engineer');
