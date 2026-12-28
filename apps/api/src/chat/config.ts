@@ -61,9 +61,6 @@ export function buildReason(status: Parameters<typeof available>[0]) {
 @Injectable()
 export class ChatConfigs {
   constructor(@Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore) {}
-  async reason(tx: Tx, input: Setup) {
-    return (await this.inspect(tx, input)).reason;
-  }
   private async inspect(tx: Tx, input: Setup) {
     const build = await tx.harnessBuild.findUnique({
       where: { id: input.harnessBuildId },
@@ -83,64 +80,64 @@ export class ChatConfigs {
       throw error;
     }
   }
+  // Only the current deployment and its own immutable change log can supply this ID.
   async resolve(
     tx: Tx,
     projectId: string,
-    {
-      configVersionId: id,
-      setup,
-    }: { configVersionId?: string | undefined; setup?: Setup | undefined },
-    deployment?: { frozen: { profileVersionId: string | null } | null },
+    id: string,
+    frozen: { profileVersionId: string | null } | null,
   ) {
-    if (!id && !setup) missing();
-    const saved = id
-      ? ((await tx.configVersion.findFirst({
-          where: { id, config: { projectId, archivedAt: null } },
-          include: { config: true },
-        })) ?? missing())
-      : null;
-    const input =
-      setup ??
-      (deployment ? deploymentSetup : setupSchema).parse({
-        harnessBuildId: saved?.harnessBuildId,
-        modelEntryId: saved?.modelEntryId,
-        settings: saved?.settings,
-      });
+    const saved =
+      (await tx.configVersion.findFirst({
+        where: { id, config: { projectId, archivedAt: null } },
+        include: { config: true },
+      })) ?? missing();
+    const { modelConfigVersionId, harnessConfigVersionId } = saved;
+    if (modelConfigVersionId && harnessConfigVersionId) {
+      const resolved = await eligible(
+        tx,
+        projectId,
+        { modelConfigVersionId, harnessConfigVersionId },
+        409,
+      );
+      if (resolved.contentHash !== saved.contentHash)
+        fail(409, 'config_cannot_run', 'The saved settings have changed. Select new versions.');
+      return conversationConfig(resolved, id);
+    }
+    const input = deploymentSetup.parse({
+      harnessBuildId: saved.harnessBuildId,
+      modelEntryId: saved.modelEntryId,
+      settings: saved.settings,
+    });
     if (input.settings.profiles.mode === 'each_agents_own') {
-      if (!deployment?.frozen)
+      if (!frozen)
         fail(
           409,
           'profile_choice_required',
           'Save a version with one profile or No profile before deploying.',
         );
-      input.settings.profiles = deployment.frozen.profileVersionId
-        ? { mode: 'named', profileVersionId: deployment.frozen.profileVersionId }
+      input.settings.profiles = frozen.profileVersionId
+        ? { mode: 'named', profileVersionId: frozen.profileVersionId }
         : { mode: 'none' };
     }
     // Pin the same model and pair versions that passed validation.
     const checked = await this.inspect(tx, input);
-    if (checked.reason !== null) fail(deployment ? 409 : 422, 'config_cannot_run', checked.reason);
+    if (checked.reason !== null) fail(409, 'config_cannot_run', checked.reason);
     const {
       build,
       modelName,
       versions: { modelEntryVersionId, pairEntryId },
     } = checked;
     const { settings } = input;
-    const profiles = await lockProfiles(
-      tx,
-      projectId,
-      settings.profiles,
-      build,
-      deployment?.frozen,
-    );
+    const profiles = await lockProfiles(tx, projectId, settings.profiles, build, frozen);
     const profileVersionId = profiles.mode === 'named' ? profiles.profileVersionId : null;
     return {
-      configVersionId: id ?? null,
+      configVersionId: id,
       config: {
         ...input,
-        name: saved?.config.name ?? 'Unsaved',
-        slug: saved?.config.slug ?? null,
-        version: saved?.number ?? null,
+        name: saved.config.name,
+        slug: saved.config.slug,
+        version: saved.number,
         harness: build.name + ' ' + build.version,
         model: modelName,
         memory: settings.memoryMode,
@@ -230,7 +227,8 @@ export function conversationConfig(
   };
 }
 
+const publicConfig = snapshot.omit({ image: true, pairId: true }).strip();
 export function visible(value: unknown, showHarness = false) {
-  const { image, familyId, pairId, harnessSettings, ...config } = snapshot.parse(value);
+  const { familyId, harnessSettings, ...config } = publicConfig.parse(value);
   return { ...config, modelEntryVersionId: familyId, ...(showHarness && { harnessSettings }) };
 }

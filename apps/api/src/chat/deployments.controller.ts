@@ -13,18 +13,19 @@ import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { typedText } from '../typed-text.js';
 import { deployedProfile, resolveDeployment } from './deployments.js';
-import { ChatConfigs, fail, missing, type Tx } from './config.js';
+import { configPairSchema, type ConfigPair } from '../configs/config.schema.js';
+import { materializeConfig } from '../configs/resolve-config.js';
+import { ChatConfigs, eligible, fail, missing, type Tx } from './config.js';
 
 const confirmed = z.literal(true);
-const createSchema = z.strictObject({
+const createSchema = configPairSchema.extend({
   name: typedText.pipe(z.string().min(1).max(150)),
   channel: z.enum(['chat', 'api']),
-  configVersionId: z.guid(),
   enabled: z.boolean(),
   confirmed,
 });
 const changeSchema = z.union([
-  z.strictObject({ configVersionId: z.guid(), confirmed }),
+  configPairSchema.extend({ confirmed }),
   z.strictObject({ restoreChangeId: z.int32().positive(), confirmed }),
   z.strictObject({ enabled: z.boolean(), confirmed }),
 ]);
@@ -95,7 +96,7 @@ async function record(
       },
       select: { email: true },
     });
-    const link = new URL('/projects/' + projectId + '/deployments', publicUrl);
+    const link = new URL('/projects/' + projectId + '/' + channel + '-deployments', publicUrl);
     link.searchParams.set('deployment', d.id);
     for (const { email } of people)
       await Emails.queue(tx, {
@@ -106,8 +107,7 @@ async function record(
           label +
           ' now uses ' +
           version.config.name +
-          ' version ' +
-          String(version.number) +
+          (version.modelConfigVersionId ? '' : ' version ' + String(version.number)) +
           '. Changed by ' +
           caller.name +
           '.\n' +
@@ -115,6 +115,45 @@ async function record(
       });
   }
   return { ...d, dailySpendUsd: dailySpendUsd.toNumber() };
+}
+
+// Evidence belongs to the exact settings used in a scored experiment trial.
+// A saved source version is insufficient if the experiment overrode it.
+async function evaluatedSettings(tx: Tx, projectId: string, hashes: string[]) {
+  if (!hashes.length) return new Set<string>();
+  const rows = await tx.configVersion.findMany({
+    where: {
+      contentHash: { in: hashes },
+      config: { projectId },
+      modelConfigVersionId: { not: null },
+      trials: {
+        some: {
+          projectId,
+          runId: { not: null },
+          scores: {
+            some: {
+              ending: {
+                notIn: [
+                  'not_scored_container_fault',
+                  'not_scored_judge_fault',
+                  'not_scored_provider_fault',
+                  'not_scored_settings_mismatch',
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
+    select: { contentHash: true },
+    distinct: ['contentHash'],
+  });
+  return new Set(rows.map((r) => r.contentHash));
+}
+
+async function savePair(tx: Tx, projectId: string, actor: string, input: ConfigPair) {
+  const resolved = await eligible(tx, projectId, input, 409);
+  return (await materializeConfig(tx, projectId, actor, resolved)).id;
 }
 
 @Controller('projects/:projectId/deployments')
@@ -141,6 +180,11 @@ export class DeploymentsController {
               select: {
                 number: true,
                 settings: true,
+                modelConfigVersionId: true,
+                harnessConfigVersionId: true,
+                contentHash: true,
+                modelConfigVersion: { select: { config: { select: { archivedAt: true } } } },
+                harnessConfigVersion: { select: { config: { select: { archivedAt: true } } } },
                 config: { select: { name: true, projectId: true, archivedAt: true } },
               },
             },
@@ -149,6 +193,10 @@ export class DeploymentsController {
         sharedAllowance: true,
       },
     });
+    const hashes = deployments.flatMap((d) =>
+      d.changes.flatMap((c) => (c.configVersion ? [c.configVersion.contentHash] : [])),
+    );
+    const evaluated = await evaluatedSettings(this.db, projectId, hashes);
     return deployments.map(
       ({ dailySpendUsd, sharedAllowance, changes, legacyProfiles, ...deployment }) => {
         const history = changes.map(({ changedBy, configVersion: v, dailySpendUsd, ...change }) => {
@@ -162,16 +210,27 @@ export class DeploymentsController {
               ? {
                   name: version.config.name,
                   number: version.number,
-                  archived: !!version.config.archivedAt,
+                  modelConfigVersionId: version.modelConfigVersionId,
+                  harnessConfigVersionId: version.harnessConfigVersionId,
+                  contentHash: version.contentHash,
+                  evaluated: evaluated.has(version.contentHash),
+                  archived: !!(
+                    version.config.archivedAt ||
+                    version.modelConfigVersion?.config.archivedAt ||
+                    version.harnessConfigVersion?.config.archivedAt
+                  ),
                 }
               : null,
           };
         });
+        const current = history.find((c) => c.configVersionId === deployment.configVersionId);
         return {
           ...deployment,
-          profileVersionId:
-            history.find((c) => c.configVersionId === deployment.configVersionId)
-              ?.profileVersionId ?? null,
+          modelConfigVersionId: current?.version?.modelConfigVersionId ?? null,
+          harnessConfigVersionId: current?.version?.harnessConfigVersionId ?? null,
+          contentHash: current?.version?.contentHash ?? null,
+          evaluated: current?.version?.evaluated ?? false,
+          profileVersionId: current?.profileVersionId ?? null,
           changes: history,
           dailySpendUsd: dailySpendUsd.toNumber(),
           sharedAllowance: sharedAllowance && {
@@ -182,6 +241,30 @@ export class DeploymentsController {
     );
   }
 
+  @Post('preview')
+  @Needs('config.live', projectInAddress)
+  async preview(
+    @Param('projectId') projectId: string,
+    @Body({ schema: configPairSchema }) input: ConfigPair,
+  ) {
+    const { name, contentHash, warnings, settings, model, harness } = await eligible(
+      this.db,
+      projectId,
+      input,
+      409,
+    );
+    const evaluated = (await evaluatedSettings(this.db, projectId, [contentHash])).has(contentHash);
+    return {
+      ...input,
+      name,
+      contentHash,
+      evaluated,
+      settings,
+      model,
+      harness,
+      warnings: evaluated ? warnings : [...warnings, 'Not evaluated'],
+    };
+  }
   @Post()
   @Needs('config.live', projectInAddress)
   async create(
@@ -189,18 +272,11 @@ export class DeploymentsController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: createSchema }) input: z.infer<typeof createSchema>,
   ) {
-    const { name, channel, configVersionId, enabled } = input;
+    const { name, channel, enabled } = input;
     return this.db
       .$transaction(async (tx) => {
         await lock(tx, projectId);
-        await this.configs.resolve(
-          tx,
-          projectId,
-          { configVersionId },
-          {
-            frozen: null,
-          },
-        );
+        const configVersionId = await savePair(tx, projectId, caller.id, input);
         const d = await tx.deployment.create({
           data: { projectId, name, channel, configVersionId, enabled },
         });
@@ -227,10 +303,13 @@ export class DeploymentsController {
               where: { id: restoredFromId, deploymentId: d.id },
             })
           )?.configVersionId ?? missing();
-      } else if ('configVersionId' in input) configVersionId = input.configVersionId;
+      } else if ('modelConfigVersionId' in input) {
+        configVersionId = await savePair(tx, d.projectId, caller.id, input);
+      }
       const enabled = 'enabled' in input ? input.enabled : d.enabled;
-      if (!('enabled' in input) || enabled) {
-        if (!configVersionId) fail(409, 'no_config', 'Select a saved config version first.');
+      if (restoredFromId || ('enabled' in input && input.enabled)) {
+        if (!configVersionId)
+          fail(409, 'no_config', 'Select saved model and harness versions first.');
         await resolveDeployment(tx, this.configs, { ...d, configVersionId });
       }
       const updated = await tx.deployment.update({
