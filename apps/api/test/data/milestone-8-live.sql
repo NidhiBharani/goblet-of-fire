@@ -9,7 +9,7 @@ VALUES ('00000000-0000-7000-8000-000000000091', '00000000-0000-7000-8000-0000000
 UPDATE "Agent" SET "profileId"='00000000-0000-7000-8000-000000000090'
 WHERE "projectId"='01a2b457-dc1c-74cb-a737-8173c0698069' AND slug='file-analyst';
 INSERT INTO "Agent" (id, "projectId", name, "ownerId", "createdById", "archivedAt")
-SELECT '00000000-0000-7000-8000-000000000094', id, 'Retired analyst', "createdById", "createdById", now()
+SELECT '00000000-0000-7000-8000-000000000094', id, 'Retired analyst', "createdById", "createdById", '2026-12-21 08:00:00+00'
 FROM "Project" WHERE id='01a2b457-dc1c-74cb-a737-8173c0698069';
 INSERT INTO "ConfigVersion" (id, "configId", number, note, "harnessBuildId", "modelEntryId", settings, "contentHash")
 SELECT '00000000-0000-7000-8000-000000000093', v."configId", 3, 'Locked choices', "harnessBuildId", "modelEntryId",
@@ -83,3 +83,86 @@ FROM "ConfigVersion" WHERE id='00000000-0000-7000-8000-000000000093';
 INSERT INTO "LiveConfig" ("agentId", "configVersionId", "changedById")
 SELECT id,'00000000-0000-7000-8000-000000000121',"createdById" FROM "Agent"
 WHERE id='00000000-0000-7000-8000-000000000120';
+
+-- An agent added after the config was saved had no entry in its mapping.
+-- Its conversations hold the only record of the profile actually used.
+INSERT INTO "Agent" (id,"projectId",name,"ownerId","createdById","profileId")
+SELECT uuidv7(),"projectId",label,"ownerId","createdById",id FROM "BehaviourProfile"
+CROSS JOIN (VALUES ('Recorded'),('Conflicting'),('Unrecorded'),('Explicit null'),('Before profiles')) x(label)
+WHERE id='00000000-0000-7000-8000-000000000090';
+INSERT INTO "LiveConfig" ("agentId","configVersionId","changedById")
+SELECT id, CASE WHEN slug='before-profiles' THEN '01a2b457-dc28-736c-b3ce-d30c7acc33bb'::uuid
+                ELSE '00000000-0000-7000-8000-000000000093'::uuid END, "createdById"
+FROM "Agent" WHERE slug IN ('recorded','conflicting','unrecorded','explicit-null','before-profiles');
+INSERT INTO "Chat" (id,"projectId","agentId","accountId","configVersionId",config,state,"createdAt","updatedAt")
+SELECT uuidv7(),a."projectId",a.id,a."createdById",v.id,
+       c.config::jsonb || jsonb_build_object('version',v.number,'settings',v.settings,'profileVersionId',x.choice),
+       'ended','2026-11-12 12:00:00+00',now()
+FROM "Agent" a JOIN "LiveConfig" l ON l."agentId"=a.id JOIN "ConfigVersion" v ON v.id=l."configVersionId"
+JOIN (VALUES
+  ('recorded','00000000-0000-7000-8000-000000000091'),
+  ('conflicting','00000000-0000-7000-8000-000000000091'),
+  ('conflicting',NULL),
+  ('explicit-null',NULL),
+  ('before-profiles','00000000-0000-7000-8000-000000000091')
+) x(slug,choice) ON x.slug=a.slug
+JOIN "Chat" c ON c.id='00000000-0000-7000-8000-000000000098';
+
+-- Both an old mapping and a named publication used a profile that was also
+-- saved under another harness. The later revision exceeds the build's seed limit.
+DO $$
+DECLARE
+  source "ConfigVersion"%ROWTYPE;
+  agent uuid := uuidv7();
+  profile uuid := uuidv7();
+  other_build uuid := uuidv7();
+  seed uuid := uuidv7();
+  profile_version uuid := '00000000-0000-7000-8000-000000000150';
+  revision uuid := uuidv7();
+  named uuid := '00000000-0000-7000-8000-000000000151';
+  mapped uuid := uuidv7();
+  oversized uuid := uuidv7();
+BEGIN
+  SELECT * INTO source FROM "ConfigVersion" WHERE id='01a2b457-dc28-736c-b3ce-d30c7acc33bb';
+  INSERT INTO "HarnessBuild" (id,name,version,image) VALUES (other_build,'Another harness','1.0','old-image');
+  INSERT INTO "BehaviourProfile" (id,"projectId",name,"ownerId","createdById")
+  SELECT profile,"projectId",'Shared profile',"ownerId","createdById" FROM "Config" WHERE id=source."configId";
+  INSERT INTO "Agent" (id,"projectId",name,"ownerId","createdById","profileId")
+  SELECT agent,"projectId",'Shared analyst',"ownerId","createdById",id FROM "BehaviourProfile" WHERE id=profile;
+  INSERT INTO "SeedMemory" (id,"projectId",name) SELECT seed,"projectId",'Large seed' FROM "Agent" WHERE id=agent;
+  INSERT INTO "SeedMemoryVersion" (id,"seedMemoryId",number,note,"contentHash",text)
+  VALUES (seed,seed,1,'Long',repeat('1',64),repeat('A',2500));
+  INSERT INTO "BehaviourProfileVersion" (id,"profileId",number,note,instructions,"contentHash","skillVersionIds","seedMemoryVersionId")
+  VALUES (profile_version,profile,1,'First','Use USD',repeat('1',64),'{}',NULL),
+         (revision,profile,2,'With seed','Use USD',repeat('2',64),'{}',seed);
+  INSERT INTO "ConfigVersion" (id,"configId",number,note,"harnessBuildId","modelEntryId",settings,"contentHash")
+  SELECT x.id,source."configId",n,'Shared profile',build,source."modelEntryId",
+         source.settings || jsonb_build_object('profiles',profiles), repeat(n::text,64)
+  FROM (VALUES
+    (uuidv7(),5,other_build,jsonb_build_object('mode','named','profileVersionId',profile_version)),
+    (named,6,source."harnessBuildId",jsonb_build_object('mode','named','profileVersionId',profile_version)),
+    (oversized,7,source."harnessBuildId",jsonb_build_object('mode','named','profileVersionId',revision)),
+    (mapped,8,source."harnessBuildId",jsonb_build_object('mode','each_agents_own','versions',
+      jsonb_build_array(jsonb_build_object('agentId',agent,'profileVersionId',profile_version))))
+  ) x(id,n,build,profiles);
+  INSERT INTO "LiveConfig" ("agentId","configVersionId","changedById")
+  SELECT agent,version,"createdById" FROM "Agent" CROSS JOIN (VALUES (named,1),(oversized,2),(mapped,3)) x(version,n)
+  WHERE id=agent ORDER BY n;
+END $$;
+
+-- Archiving had already denied this key access to its own files without
+-- revoking it. This session predates the archive.
+INSERT INTO "ApiKey" (id,"agentId",name,hash,details,"createdAt")
+VALUES ('00000000-0000-7000-8000-000000000160','00000000-0000-7000-8000-000000000094',
+        'Former access','ARCHIVED_KEY_HASH',true,'2026-12-18 12:00:00+00');
+INSERT INTO "Chat" (id,"projectId","agentId","keyId",session,"configVersionId",config,state,"createdAt","updatedAt")
+SELECT '00000000-0000-7000-8000-000000000161',"projectId",'00000000-0000-7000-8000-000000000094',
+       '00000000-0000-7000-8000-000000000160',session,"configVersionId",
+       jsonb_set(config::jsonb,'{profileVersionId}','"00000000-0000-7000-8000-000000000092"'),
+       'ended','2026-12-19 12:00:00+00','2026-12-19 12:00:00+00'
+FROM "Chat" WHERE id='00000000-0000-7000-8000-000000000099';
+INSERT INTO "ChatSession" (id,"chatId",number)
+VALUES ('00000000-0000-7000-8000-000000000162','00000000-0000-7000-8000-000000000161',1);
+INSERT INTO "ChatReply" (id,"sessionId","agentId",number,text,answer,files,seconds,"createdAt")
+VALUES (uuidv7(),'00000000-0000-7000-8000-000000000162','00000000-0000-7000-8000-000000000094',
+        1,'Currency?','EUR','[{"path":"amount.txt","content":"EUR"}]',1,'2026-12-19 12:00:00+00');

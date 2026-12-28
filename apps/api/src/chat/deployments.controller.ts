@@ -13,7 +13,7 @@ import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { typedText } from '../typed-text.js';
 import { resolveDeployment } from './deployments.js';
-import { ChatConfigs, fail, missing, snapshot, type Tx } from './config.js';
+import { ChatConfigs, deploymentSetup, fail, missing, type Tx } from './config.js';
 
 const confirmed = z.literal(true);
 const createSchema = z.strictObject({
@@ -154,7 +154,7 @@ export class DeploymentsController {
         const history = changes.map(({ changedBy, configVersion: v, dailySpendUsd, ...change }) => {
           const version = v?.config.projectId === projectId ? v : null;
           const profiles = version
-            ? snapshot.shape.settings.parse(version.settings).profiles
+            ? deploymentSetup.shape.settings.parse(version.settings).profiles
             : null;
           const frozen = legacyProfiles.find((p) => p.configVersionId === change.configVersionId);
           return {
@@ -202,7 +202,9 @@ export class DeploymentsController {
     return this.db
       .$transaction(async (tx) => {
         await lock(tx, projectId);
-        await this.configs.resolve(tx, projectId, null, configVersionId, undefined, 409);
+        await this.configs.resolve(tx, projectId, null, configVersionId, undefined, 409, {
+          frozen: null,
+        });
         const d = await tx.deployment.create({
           data: { projectId, name, channel, configVersionId, enabled },
         });
