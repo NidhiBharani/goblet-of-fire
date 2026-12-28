@@ -158,6 +158,25 @@ const checkResultSchema = z
     return z.NEVER;
   });
 
+const assessmentSchema = z.object({
+  checks: z.array(checkResultSchema),
+  criteria: z.array(
+    z.object({
+      id: z.string(),
+      text: z.string(),
+      passExample: z.string().optional(),
+      failExample: z.string().optional(),
+      reason: z.string().optional(),
+      quote: z.string().optional(),
+      met: z.boolean().optional(),
+      weight: z.number(),
+      required: z.boolean(),
+    }),
+  ),
+  /** Absent for someone who may not see it, so nothing takes its place. */
+  answer: versionContent.shape.answer.unwrap().optional(),
+});
+
 /** What `GET /api/projects/:projectId/trials/:trialId` answers. */
 import { labelSchema as reviewLabelSchema } from '../reviews/label.schema.js';
 export const trialSchema = z.object({
@@ -202,22 +221,10 @@ export const trialSchema = z.object({
   settings: configSettingsSchema,
   harnessSettings: harnessSettingsSchema.optional(),
   grading: z.object({
-    checks: z.array(checkResultSchema),
-    criteria: z.array(
-      z.object({
-        id: z.string(),
-        text: z.string(),
-        passExample: z.string().optional(),
-        failExample: z.string().optional(),
-        reason: z.string().optional(),
-        quote: z.string().optional(),
-        met: z.boolean().optional(),
-        weight: z.number(),
-        required: z.boolean(),
-      }),
-    ),
-    /** Absent for someone who may not see it, so nothing takes its place. */
-    answer: versionContent.shape.answer.unwrap().optional(),
+    ...assessmentSchema.shape,
+    assessments: z
+      .array(assessmentSchema.extend({ step: z.int().positive().nullable() }))
+      .optional(),
     rule: versionContent.shape.scoring,
     score: z.number().nullable(),
     passMark: z.number().nullable(),

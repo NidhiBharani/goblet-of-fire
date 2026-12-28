@@ -68,8 +68,11 @@ async function rubric() {
     criteria: [{ id: 'sum', text: 'Gives 42', passExample: 'private-example-42' }],
     answer: { finalAnswer: '42', goodReplies: ['42'], badReplies: ['41'] },
   };
-  async function save(input: unknown, basedOnVersionId: string | null) {
-    await admin.call('PUT', task + '/draft', { steps: Array.isArray(input) ? input : [input] });
+  async function save(input: unknown, basedOnVersionId: string | null, taskRules: object = {}) {
+    await admin.call('PUT', task + '/draft', {
+      ...taskRules,
+      steps: Array.isArray(input) ? input : [input],
+    });
     const saved = await admin.call('POST', task + '/versions', {
       note: 'Scoring',
       basedOnVersionId,
@@ -386,6 +389,7 @@ test('judge spend, warnings and retry evidence keep reference answers private', 
         .object({ trials: z.array(z.object({ judgeCostUsd: z.number().nullable() })) })
         .parse(file);
       expect(rows.trials.some((t) => (t.judgeCostUsd ?? 0) > 0)).toBe(true);
+      expect(contents).toContain('"assessments"');
     }
   }
   const fault = initial[0]?.scores.find((s) => s.ending === 'not_scored_judge_fault');
@@ -699,6 +703,12 @@ test('a revised rubric changes official scoring and leaves published evidence an
   const graded = after[1]?.scores.find((s) => s.ending === 'failed_wrong_result');
   const updated = await platform.readTrial(graded?.trialId ?? '');
   expect(updated.grade?.test_runs[0]?.failed).toBe(1);
+  const hidden = await platform.readTrial(updated.id, engineer);
+  expect(hidden.grading.assessments?.[0]?.answer).toBeUndefined();
+  expect(hidden.grading.assessments?.[0]?.criteria[0]?.quote).toBeTruthy();
+  expect(hidden.grade?.assessments?.[0]?.grade?.test_runs[0]?.output).toBe('');
+  expect(hidden.grade?.assessments?.[0]?.grade?.checks[0]?.found).toBeNull();
+  expect(hidden.grade?.checks[0]?.found).toBeNull();
   expect(updated.attempts).toHaveLength(1);
   expect(updated.attempts[0]?.ending).toBe('passed');
   expect((await admin.call('POST', versions + '/1/official')).status).toBe(201);
@@ -840,4 +850,39 @@ test('a changed check cannot rescore through a previously skipped step, even on 
     { state: 'failed', official: false, error: why },
   ]);
   expect((await admin.call('POST', path + '/2/official')).status).toBe(409);
+});
+
+test('a private stop decision reuses the judge marks and includes the whole task once', async () => {
+  const { admin, path, name, content, save, validate } = await rubric();
+  for (let n = 1; n <= 30; n++)
+    expect((await admin.call('PUT', collection + '/' + String(n) + '/labels', labels)).status).toBe(
+      200,
+    );
+  await calibrate(path);
+  const check = { name: 'Total', type: 'final_answer_contains', expected: '42' };
+  const final = { answer: { finalAnswer: '42' }, checks: [check] };
+  const version = await save(
+    [
+      { ...content, stopOnFailure: true },
+      { ...final, prompt: 'later-private-instruction', session: 2, resetWorkspace: true },
+    ],
+    null,
+    { ...final, taskWeight: 2 },
+  );
+  expect(await validate(version)).toMatchObject({ state: 'passed' });
+  await release(version);
+  const trial = await platform.runTrial(name, 'House config');
+  // The canned judge needs exactly one retry, and refuses any future prompt.
+  expect(trial).toMatchObject({
+    judgeCalls: 2,
+    result: 'passed',
+    grade: {
+      score: 100,
+      assessments: [
+        { step: 1, grade: { rubric_result: { score: 100 } } },
+        { step: 2, grade: { checks: [{ outcome: 'passed' }] } },
+        { step: null, weight: 2, grade: { checks: [{ outcome: 'passed' }] } },
+      ],
+    },
+  });
 });

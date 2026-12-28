@@ -63,18 +63,24 @@ export async function evidenceFor(db: Prisma.TransactionClient, trialId: string)
     if (ending === 'failed_out_of_budget' || events.some((e) => e.type === 'limit_reached'))
       return 'limit_reached';
     if (lastInvalid || invalid >= 3) return 'invalid_tool_arguments';
-    const left = output ? parseTrialOutput(output) : null;
+    const saved = output ? parseTrialOutput(output) : null;
+    const boundaries = [
+      { rule: task, left: saved },
+      ...(saved?.steps ?? []).map((left) => ({ rule: task.steps[left.position - 1], left })),
+    ];
     if (
       steps * 4 < budget &&
-      task.checks.some((check) => {
-        if (check.type.startsWith('final_answer')) return !left?.final_answer?.trim();
-        if (!('path' in check) || check.type === 'file_absent') return false;
-        if (left?.removed_files.includes(check.path)) return true;
-        const file =
-          left?.changed_files.find((f) => f.path === check.path) ??
-          task.startingFiles.find((f) => f.path === check.path);
-        return !file || file.content?.trim() === '';
-      })
+      boundaries.some(({ rule, left }) =>
+        rule?.checks.some((check) => {
+          if (check.type.startsWith('final_answer')) return !left?.final_answer?.trim();
+          if (!('path' in check) || check.type === 'file_absent') return false;
+          if (left?.removed_files.includes(check.path)) return true;
+          const file =
+            left?.changed_files.find((f) => f.path === check.path) ??
+            task.startingFiles.find((f) => f.path === check.path);
+          return !file || file.content?.trim() === '';
+        }),
+      )
     )
       return 'stopped_early';
     if (isGradeResult(stored)) {
@@ -83,7 +89,8 @@ export async function evidenceFor(db: Prisma.TransactionClient, trialId: string)
           c.outcome === 'could_not_run' ? [] : [c.outcome === 'passed'],
         ),
       );
-      if (stored.rubric_result) votes.add(stored.rubric_result.passed);
+      for (const row of stored.assessments ?? [])
+        if (row.grade?.rubric_result) votes.add(row.grade.rubric_result.passed);
       if (votes.size > 1) return 'graders_disagree';
     }
     return 'unknown';
