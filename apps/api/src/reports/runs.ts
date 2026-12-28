@@ -19,6 +19,7 @@ import { callInternal } from '../orchestrator/internal-call.js';
 import { readContent, snapshot } from '../tasks/versions.js';
 import { differences } from '../trail/differences.js';
 import { configRow, type Db } from '../trail/sources.js';
+import { profileSelection, recordedProfile, taskSets } from './versions.js';
 import type { CheckReply } from './check-reply.js';
 import type { Filters, Pair, RunHistory } from './runs.schema.js';
 
@@ -90,6 +91,7 @@ export async function listRuns(
         select: {
           id: true,
           taskVersionId: true,
+          profileVersion: profileSelection,
           modelEntryVersionId: true,
           state: true,
           scores: {
@@ -338,6 +340,11 @@ export async function listRuns(
     }
     sharedTasks.push({ taskId, name, agent, rescored: pending.length > 0 });
   }
+  const sets = await taskSets(
+    db,
+    projectId,
+    prepared.flatMap(({ plan }) => plan.taskSetVersionId ?? []),
+  );
   const runs = [];
   for (const {
     r,
@@ -370,6 +377,9 @@ export async function listRuns(
             })),
           })
         : null;
+    const profiles = new Map(
+      r.trials.map((t) => [t.taskVersionId, recordedProfile(t.profileVersion)]),
+    );
     runs.push({
       id: r.id,
       number: r.number,
@@ -380,15 +390,17 @@ export async function listRuns(
       endedAt: e.runEvents[0]?.at.toISOString() ?? null,
       verdict,
       ...measures(result?.overall),
-      byAgent:
-        result?.by_agent
-          .filter((m) => m.id !== 'unknown')
-          .map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
+      byAgent: !plan.agentIds
+        ? []
+        : (result?.by_agent
+            .filter((m) => m.id !== 'unknown')
+            .map((m) => ({ agentId: m.id, ...measures(m) })) ?? []),
       byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
       scoreVersion: number,
       revised: revised ?? null,
       recorded: outcome ?? null,
       taskSetVersionId: plan.taskSetVersionId,
+      taskSet: sets.get(plan.taskSetVersionId ?? '') ?? null,
       modelEntryVersionId: r.trials[0]?.modelEntryVersionId ?? null,
       judge: selected?.judgeModelEntryId
         ? {
@@ -402,7 +414,8 @@ export async function listRuns(
         versionId: v.id,
         number: v.number,
         name: v.task.name,
-        agent: v.task.agent,
+        agent: plan.agentIds ? v.task.agent : null,
+        profile: profiles.get(v.id) ?? null,
         main: plan.tasks.some((t) => t.taskVersionId === v.id && t.main),
       })),
     });
@@ -419,12 +432,6 @@ export async function runDetail(db: Db, history: RunHistory) {
         include: withSaver,
       })
     : null;
-  const set = row.taskSetVersionId
-    ? await db.taskSetVersion.findUnique({
-        where: { id: row.taskSetVersionId },
-        include: { set: true },
-      })
-    : null;
   const versions = await db.taskVersion.findMany({
     where: { id: { in: row.taskVersions.map((t) => t.versionId) } },
   });
@@ -432,7 +439,6 @@ export async function runDetail(db: Db, history: RunHistory) {
     ...row,
     modelEntry: model ? describeVersion(model) : null,
     harnessBuild: { id: row.configVersion.harnessBuildId, ...row.configVersion.harness },
-    taskSet: set ? { id: set.id, number: set.number, name: set.set.name } : null,
     taskVersions: row.taskVersions.map((t) => {
       const v = versions.find((v) => v.id === t.versionId);
       if (!v) throw new NotFoundException();

@@ -1,3 +1,4 @@
+import { profileSelection, recordedProfile, taskSets } from './versions.js';
 import { decisions } from './decisions.js';
 import {
   isGradeResult,
@@ -21,7 +22,7 @@ import { changesSchema, excludedSchema } from '../judge/judge.schema.js';
 import { z } from 'zod';
 import { readContent } from '../tasks/versions.js';
 import type { Db } from '../trail/sources.js';
-import type { ExperimentExport } from './export.schema.js';
+import type { ExperimentExport, ExportQuery } from './export.schema.js';
 
 /** Allowlist the score fields. Check evidence and judge quotes can repeat protected text. */
 function marks(value: unknown) {
@@ -49,7 +50,13 @@ function marks(value: unknown) {
   };
 }
 
-export async function download(db: Db, projectId: string, id: string, leftOut: boolean) {
+export async function download(
+  db: Db,
+  projectId: string,
+  id: string,
+  leftOut: boolean,
+  scoring: ExportQuery['scoring'],
+) {
   if (!isId(id)) throw new NotFoundException();
   const e = await db.experiment.findFirst({
     where: { id, projectId },
@@ -64,14 +71,20 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
   if (!e) throw new NotFoundException();
   if (!endedStates.includes(e.state) || !e.results || e.seed === null)
     throw new ConflictException('Wait for results before exporting.');
-  const official = await officialScore(db, id);
+  const original = scoring === 'original';
+  const official = original ? null : await officialScore(db, id);
   const scoreVersion = official?.number ?? 1;
-  const revision = (await latestRevisions(db, [id])).get(id + ':' + String(scoreVersion));
+  const revision = original
+    ? undefined
+    : (await latestRevisions(db, [id])).get(id + ':' + String(scoreVersion));
   const cutoff = revision?.cutoff ?? official?.scoredAt ?? true;
   const forms = storedResults.extend({ request: z.unknown().optional() });
   const recorded = official && scoreVersion > 1 ? forms.parse(official.results) : e.results;
   const results = revision ? forms.parse(revision.results) : recorded;
   const plan = planSchema.parse(e.plan);
+  const taskSet = plan.taskSetVersionId
+    ? ((await taskSets(db, projectId, [plan.taskSetVersionId])).get(plan.taskSetVersionId) ?? null)
+    : null;
   const configs = await readConfigVersions(db, {
     config: { projectId },
     runs: { some: { experimentId: id } },
@@ -89,7 +102,9 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
       configVersionId: true,
       modelEntryVersionId: true,
       profileVersionId: true,
+      profileVersion: profileSelection,
       scores: {
+        ...(original ? { where: { number: 1 } } : {}),
         orderBy: { number: 'asc' },
         select: {
           number: true,
@@ -129,7 +144,7 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
   const request = results.request
     ? parseComparisonRequest(results.request)
     : {
-        ...(await readComparisonRequest(db, id, undefined, official ?? undefined, cutoff)),
+        ...(await readComparisonRequest(db, id, undefined, official, cutoff)),
         awaiting_diagnosis: 'count_as_failures' as const,
       };
   const included = new Set(request.tasks.map((t) => t.task));
@@ -137,12 +152,13 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
   const compared = new Map<string, ComparedTrial>();
   const effective = new Map<string, TrialResult>();
   await readTrials(db, id, scoreVersion, cutoff, undefined, compared, effective);
-  const trials = rows.map(({ scores, attempts, ...t }) => {
+  const trials = rows.map(({ scores, attempts, profileVersion, ...t }) => {
     const figures = compared.get(t.id);
     const excluded = !included.has(t.taskVersionId);
     const ending = attempts[0]?.ending ?? null;
     return {
       ...t,
+      profile: recordedProfile(profileVersion),
       ending,
       excluded,
       result: excluded ? null : (effective.get(t.id) ?? null),
@@ -162,6 +178,7 @@ export async function download(db: Db, projectId: string, id: string, leftOut: b
     plan,
     seed: e.seed,
     configs,
+    taskSet,
     runs: e.runs,
     tasks,
     trials,
@@ -214,6 +231,12 @@ export function csv(data: ExperimentExport) {
       configVersion: config,
       modelEntryVersionId: t.modelEntryVersionId,
       profileVersionId: t.profileVersionId,
+      profile: t.profile?.name ?? 'No profile',
+      profileVersionNumber: t.profile?.number,
+      taskSetVersionId: data.plan.taskSetVersionId,
+      taskSet: data.taskSet?.name,
+      taskSetVersionNumber: data.taskSet?.number,
+      taskVersionNumber: task?.number,
       taskVersionId: t.taskVersionId,
       task: task?.name,
       main: input?.main,

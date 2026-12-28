@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { configVersionSchema } from '../configs/config.schema.js';
 import { configParts } from '../configs/config-difference.js';
 import { estimateSchema } from '../experiments/estimate.js';
-import { trialResultSchema, trialStateSchema } from './trial.schema.js';
+import { trialResultSchema, trialStateSchema, trialSchema } from './trial.schema.js';
 
 export const CROSS_CHECK_TRIALS = { minimum: 1, maximum: 10, default: 3 };
 export const selectionSchema = z.strictObject({
@@ -28,6 +28,7 @@ export const crossCheckEstimateSchema = estimateSchema.extend({
 export type CrossCheckEstimate = z.infer<typeof crossCheckEstimateSchema>;
 const member = z.object({
   trialId: z.string(),
+  profile: trialSchema.shape.profile,
   state: trialStateSchema,
   result: trialResultSchema.nullable(),
 });
@@ -36,6 +37,7 @@ export const crossCheckSchema = z.object({
   hypothesis: z.string(),
   startedBy: z.object({ id: z.string(), name: z.string() }),
   spendUsd: z.number().nullable(),
+  task: trialSchema.shape.task,
   original: member.extend({ config: configVersionSchema }),
   rows: z.array(
     z.object({

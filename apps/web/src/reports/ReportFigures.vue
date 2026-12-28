@@ -74,7 +74,7 @@ const grid = computed(() =>
 
 <template>
   <template v-if="report.comparison">
-    <AppCard title="Results by agent">
+    <AppCard :title="report.agents.length ? 'Results by agent' : 'Results by config'">
       <RateGrid :rows="grid" :columns="report.agents">
         <template #default="{ row, column, text }"
           ><EvidenceLink :filters="{ config: row, agent: column, 'counts-as': 'scored' }">{{
