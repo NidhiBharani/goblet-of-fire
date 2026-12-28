@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { defaultsSchema, projectBudgetSchema } from '@goblet/api/experiment-options';
+import { projectBudgetSchema } from '@goblet/api/experiment-options';
 import { sayUsd } from '@goblet/api/plan-settings';
 import EarlierExperiments from './EarlierExperiments.vue';
 import AppNote from '../ui/AppNote.vue';
@@ -9,6 +9,7 @@ import { configVersionListSchema, harnessBuildListSchema } from '@goblet/api/con
 import { experimentSchema } from '@goblet/api/experiment';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
 import { isObstacle, reviewPlan } from '@goblet/api/plan-review';
+import type { PresetOffer } from '@goblet/api/presets';
 import type { Plan } from '@goblet/api/plan';
 import type { Permission } from '@goblet/api/permissions';
 import { taskVersionListSchema } from '@goblet/api/task';
@@ -20,7 +21,6 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { draftEstimate } from '@goblet/api/estimate';
 import { counted, harnessName, midSentence } from '../ui/words';
-import { changesAnything, withChanges } from './config-changes';
 import ErrorNote from '../ui/ErrorNote.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import { mayReset } from './may-reset';
@@ -44,17 +44,34 @@ const {
   failure: noConfigs,
   retry: retryConfigs,
   readAgain: readVersionsAgain,
-} = useAnswer(() => inProject('config-versions'), configVersionListSchema);
+} = useAnswer(() => address() + '/config-versions', configVersionListSchema);
 const {
-  data: harnessBuilds,
+  data: allBuilds,
   failure: noBuilds,
   retry: retryBuilds,
-} = useAnswer(() => '/harness-builds', harnessBuildListSchema);
+} = useAnswer(
+  () => (holds(session.value, 'adapter.view') ? '/harness-builds' : undefined),
+  harnessBuildListSchema,
+);
 const {
-  data: modelEntries,
+  data: allModels,
   failure: noModels,
   retry: retryModels,
-} = useAnswer(() => '/model-entries', modelSchema.array());
+} = useAnswer(
+  () => (holds(session.value, 'model.view') ? '/model-entries' : undefined),
+  modelSchema.array(),
+);
+// Running a saved pair need not grant access to either platform catalogue.
+const harnessBuilds = computed(() =>
+  holds(session.value, 'adapter.view')
+    ? allBuilds.value
+    : configVersions.value?.map((v) => ({ id: v.harnessBuildId, ...v.harness })),
+);
+const modelEntries = computed(() =>
+  holds(session.value, 'model.view')
+    ? allModels.value
+    : configVersions.value?.map((v) => ({ id: v.modelEntryId, name: v.model })),
+);
 const draft = computed(() => drafts.draftOf(props.experimentId));
 const selectedSet = computed(() => draft.value?.plan.taskSetVersionId);
 const {
@@ -89,32 +106,6 @@ const {
   retry: retryBudget,
   readAgain: refreshBudget,
 } = useAnswer(() => inProject('budget'), projectBudgetSchema);
-const { data: defaults } = useAnswer(() => inProject('defaults'), defaultsSchema);
-const projectBaseline = computed(() => {
-  const d = defaults.value;
-  if (!d?.harnessBuildId || !d.modelEntryId || d.problems.length) return;
-  return configVersions.value?.find((v) => {
-    if (v.harnessBuildId !== d.harnessBuildId || v.modelEntryId !== d.modelEntryId) return false;
-    return JSON.stringify(v.settings) === JSON.stringify(d.settings);
-  });
-});
-const changedBaseline = computed(() => {
-  const d = draft.value;
-  return (
-    d &&
-    projectBaseline.value &&
-    (d.plan.baselineId !== projectBaseline.value.versionId ||
-      d.configChanges.some((c) => c.configVersionId === d.plan.baselineId))
-  );
-});
-function resetBaseline() {
-  const id = projectBaseline.value?.versionId;
-  const d = draft.value;
-  if (!id || !d) return;
-  d.plan.baselineId = id;
-  d.plan.compared = d.plan.compared.filter((c) => c.configVersionId !== id);
-  d.configChanges = d.configChanges.filter((c) => c.configVersionId !== id);
-}
 const aboveBudget = computed(() => {
   const cap = draft.value?.plan.execution.spendingCap;
   const left = budget.value?.leftUsd;
@@ -140,16 +131,11 @@ const mayChange = computed(
   () =>
     isDraft.value &&
     !experiment.value?.archivedAt &&
-    holdsAll('experiment.run', 'config.edit', 'report.edit'),
+    holdsAll('experiment.run', 'experiment.view', 'config.view') &&
+    (session.value?.roles.includes('admin') ||
+      session.value?.account.id === experiment.value?.owner.id),
 );
 provide(mayReset, mayChange);
-const mayStart = computed(
-  () =>
-    isDraft.value &&
-    !experiment.value?.archivedAt &&
-    holdsAll('experiment.run', 'experiment.control'),
-);
-
 const parts = computed(() =>
   experiment.value &&
   configVersions.value &&
@@ -170,22 +156,17 @@ const parts = computed(() =>
       }
     : undefined,
 );
-/** The config versions as the unsaved changes make them. */
-const changedVersions = computed(() =>
-  draft.value && parts.value ? withChanges(parts.value, draft.value.configChanges) : [],
-);
+const changedVersions = computed(() => configVersions.value ?? []);
 const estimate = computed(() => {
   const saved = experiment.value;
   if (!saved || !draft.value || !parts.value) return null;
   if (saved.lock) return saved.estimate;
-  const changedIds = new Set<string>();
-  for (const change of draft.value.configChanges) {
-    if (changesAnything(parts.value, change)) changedIds.add(change.configVersionId);
-  }
-  const earlier = Object.fromEntries(
-    Object.entries(saved.trialAverages ?? {}).filter(([id]) => !changedIds.has(id)),
+  return draftEstimate(
+    draft.value.plan,
+    changedVersions.value,
+    saved.trialAverages ?? {},
+    parts.value,
   );
-  return draftEstimate(draft.value.plan, changedVersions.value, earlier, parts.value);
 });
 /** Whether what the API said of the tasks and the judge of the saved plan holds for the draft too. */
 const savedChecksHold = computed(() => {
@@ -202,15 +183,12 @@ const savedChecksHold = computed(() => {
     ]);
   };
   return (
-    !!experiment.value &&
-    !!draft.value &&
-    draft.value.configChanges.length === 0 &&
-    about(draft.value.plan) === about(experiment.value.plan)
+    !!experiment.value && !!draft.value && about(draft.value.plan) === about(experiment.value.plan)
   );
 });
 /** Why the plan cannot be locked yet, beside the button that waits for it. */
 const waiting = computed(() => {
-  if (!mayStart.value || !review.value || changed.value) return '';
+  if (!mayChange.value || !review.value || changed.value) return '';
   const open = review.value.readiness.filter(isObstacle).length;
   return open ? `Not ready: ${counted(open, 'open readiness check')} on Plan.` : '';
 });
@@ -218,16 +196,16 @@ const review = computed(() => {
   if (!draft.value || !parts.value) return undefined;
   const worked = reviewPlan(draft.value.plan, {
     ...parts.value,
-    configVersions: changedVersions.value,
-    configProblems: Object.fromEntries(
-      Object.entries(experiment.value?.review.configProblems ?? {}).filter(
-        ([id]) => !draft.value?.configChanges.some((c) => c.configVersionId === id),
-      ),
-    ),
+    configProblems: experiment.value?.review.configProblems ?? {},
     // A new limit never touches a locked plan.
     limits: isDraft.value ? parts.value.limits : null,
   });
-  const saved = savedChecksHold.value ? (experiment.value?.savedChecks ?? []) : [];
+  const saved = savedChecksHold.value ? [...(experiment.value?.savedChecks ?? [])] : [];
+  if (isDraft.value && worked.trialCount > 20_000)
+    saved.push({
+      state: 'blocked',
+      text: 'Choose at most 20,000 trials by reducing runs, tasks or repetitions.',
+    });
   return {
     ...worked,
     readiness: [...worked.readiness, ...saved],
@@ -238,9 +216,28 @@ const review = computed(() => {
 const busy = ref(false);
 const refusal = ref<string>();
 
-async function refreshGrid() {
+async function refreshMatrix(offer?: PresetOffer) {
+  const before = draft.value;
   await readVersionsAgain();
   await readAgain();
+  const saved = experiment.value;
+  if (!saved || failure.value || !before) return;
+  drafts.take(saved);
+  const fresh = draft.value;
+  if (offer) {
+    // Only the matrix was saved. Preserve the other fields while applying the preset's main tasks.
+    const { baselineId, compared, comparisons, matrix } = fresh.plan;
+    fresh.name = before.name;
+    fresh.plan = {
+      ...before.plan,
+      baselineId,
+      compared,
+      comparisons,
+      matrix,
+      tasks: offer.tasks,
+      presets: offer.presets,
+    };
+  }
 }
 async function save(): Promise<void> {
   await attempt(async () => {
@@ -320,12 +317,6 @@ const unreadNames = computed(() =>
           Only its owner, {{ experiment.owner.name }}, or an admin can change it.
         </span>
         <span v-if="waiting" class="muted">{{ waiting }}</span>
-        <span v-if="mayChange && changedBaseline" class="muted">
-          Baseline changed from the project default.
-          <button type="button" class="link" :disabled="busy" @click="resetBaseline">
-            Reset baseline
-          </button>
-        </span>
       </template>
       <template v-if="mayChange" #actions>
         <div class="page-actions">
@@ -339,7 +330,6 @@ const unreadNames = computed(() =>
             Save draft
           </button>
           <button
-            v-if="mayStart"
             class="button primary"
             type="button"
             :disabled="busy || changed || aboveBudget || !review?.ready"
@@ -380,6 +370,7 @@ const unreadNames = computed(() =>
           :review
           :estimate
           :may-change
+          :refresh-matrix
           :changed
           :saved-checks-hold
           :budget="isDraft ? budget : undefined"
@@ -396,7 +387,7 @@ const unreadNames = computed(() =>
       :busy
       :parts
       :changed
-      :refresh-grid
+      :refresh-matrix
     />
   </template>
 </template>
