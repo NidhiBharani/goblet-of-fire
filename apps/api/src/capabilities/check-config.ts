@@ -74,7 +74,7 @@ interface Config extends Selection {
   settings: Record<string, unknown>;
 }
 
-async function inspectConfig(database: Prisma.TransactionClient, config: Config) {
+export async function inspectConfig(database: Prisma.TransactionClient, config: Config) {
   const reasons: Refusal[] = [];
   const selected = await configOptions(database, config);
   const { model, options, adapterEntryId, modelEntryVersionId, pairEntryId } = selected;
@@ -91,7 +91,11 @@ async function inspectConfig(database: Prisma.TransactionClient, config: Config)
       instead: 'Choose a model that can call tools on Chat Completions.',
     });
   reasons.push(...refusals(options, config.settings));
-  return { reasons, versions: { adapterEntryId, modelEntryVersionId, pairEntryId } };
+  return {
+    reasons,
+    modelName: model.name,
+    versions: { adapterEntryId, modelEntryVersionId, pairEntryId },
+  };
 }
 
 export async function checkConfig(database: Prisma.TransactionClient, config: Config) {

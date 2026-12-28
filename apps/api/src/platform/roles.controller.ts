@@ -21,6 +21,8 @@ import { isId } from '../is-id.js';
 import { recordActivity } from './activity.js';
 import { customGrants, roleInput, type RoleInput, type RoleAnswer } from './platform.schema.js';
 
+import { builtInRoleName } from './roles.js';
+
 const builtIns = ['admin', 'engineer', 'author', 'reviewer', 'decision_maker'] as const;
 function key(name: string) {
   return name.toLowerCase().replaceAll('_', ' ');
@@ -65,7 +67,7 @@ export class RolesController {
     const roles: RoleAnswer[] = [
       ...builtIns.map((id) => ({
         id,
-        name: id.charAt(0).toUpperCase() + key(id).slice(1),
+        name: builtInRoleName(id),
         builtIn: true,
         grants: { ...grantsOf([id], 'everywhere'), ...grantsOf([id], 'their-projects') },
       })),

@@ -10,6 +10,7 @@ import { Needs } from '../src/access/needs.js';
 import { activityPage } from '../src/platform/platform.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import {
+  adminEmail,
   newPassword,
   Platform,
   usePasswordLink,
@@ -47,6 +48,7 @@ type Access =
   /** Open to anyone, signed in or not. */
   | 'open'
   | 'key'
+  | 'sign out'
   /** Any account, even one with no role. */
   | 'any account'
   /**
@@ -460,7 +462,7 @@ const routes: Record<string, Access> = {
   'POST /api/session': 'open',
   'POST /api/password-link/read': 'open',
   'POST /api/password-link/use': 'open',
-  'DELETE /api/session': 'any account',
+  'DELETE /api/session': 'sign out',
   'GET /api/session': { permission: 'project.view' },
   'GET /api/projects': 'any account',
   'POST /api/projects': { permission: 'project.manage', body: ({ id }) => ({ name: 'New ' + id }) },
@@ -1269,6 +1271,7 @@ const sessionAnswer = z.object({
 });
 
 const testPassword = newPassword();
+const adminPassword = newPassword();
 let platform: Platform;
 let grading: RunningService;
 let app: NestExpressApplication;
@@ -1299,7 +1302,7 @@ beforeAll(async () => {
   probe = await platform.startApi({ controllers: [ProbeController] });
 
   admin = new Visitor(origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
+  await usePasswordLink(admin, await platform.setUp(), adminPassword);
   for (const role of projectRoles) {
     const visitor = new Visitor(origin);
     await visitor.signIn(role.replace('_', '-') + '@test.example', testPassword);
@@ -1428,7 +1431,7 @@ test('every route is listed with its row of the sheet', () => {
 });
 
 test('the v1 prefix grants no API access to an unknown path', async () => {
-  for (const who of [new Visitor(origin), admin, ...visitors.values()]) {
+  for (const who of [new Visitor(origin), noRole, admin, ...visitors.values()]) {
     for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'])
       expect((await who.call(method, '/api/v1/unmatched')).status).toBe(404);
   }
@@ -1440,15 +1443,34 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
     const signedOut = new Visitor(origin);
 
     if (access === 'key') {
-      for (const who of [signedOut, admin, ...visitors.values()]) {
+      for (const who of [signedOut, noRole, admin, ...visitors.values()]) {
         expect((await who.call(method, pattern)).status, route).toBe(401);
       }
       continue;
     }
     if (access === 'open') {
       // These answer about what was sent, never about who sent it.
-      const { status } = await signedOut.call(method, pattern, method === 'GET' ? undefined : {});
-      expect([200, 400], route).toContain(status);
+      for (const who of [signedOut, noRole, admin, ...visitors.values()]) {
+        const { status } = await who.call(method, pattern, method === 'GET' ? undefined : {});
+        expect([200, 400], route).toContain(status);
+      }
+      continue;
+    }
+    if (access === 'sign out') {
+      expect((await signedOut.call(method, pattern)).status, route).toBe(401);
+      // Use independent sessions so the remaining rows still exercise signed-in callers.
+      for (const role of ['admin', 'no_role', ...projectRoles]) {
+        const who = new Visitor(origin);
+        const login =
+          role === 'admin'
+            ? await who.signIn(adminEmail, adminPassword)
+            : await who.signIn(role.replace('_', '-') + '@test.example', testPassword);
+        expect(login.status, role).toBe(204);
+        const cookie = who.cookie;
+        expect((await who.call(method, pattern)).status, role).toBe(204);
+        who.cookie = cookie;
+        expect((await who.call('GET', '/api/account')).status, role).toBe(401);
+      }
       continue;
     }
     const call = async (visitor: Visitor, project: Project) => {
@@ -1457,11 +1479,9 @@ test('every route allows and refuses each role as its row says', { timeout: 120_
     };
     expect((await call(signedOut, engineersProject)).status, route).toBe(401);
     if (access === 'any account') {
-      if (method !== 'DELETE') {
-        for (const who of [admin, noRole, ...visitors.values()]) {
-          const { status } = await call(who, engineersProject);
-          expect([200, 400], route).toContain(status);
-        }
+      for (const who of [admin, noRole, ...visitors.values()]) {
+        const { status } = await call(who, engineersProject);
+        expect([200, 400], route).toContain(status);
       }
       if (route === 'GET /api/projects') {
         expect(await call(noRole, engineersProject)).toEqual({ status: 200, body: [] });
@@ -1876,21 +1896,27 @@ test('a custom role grants every permitted row, including only own and never sel
         .status,
     ).toBe(review);
   }
+  const deletions = async () =>
+    activityPage.parse(
+      (
+        await admin.call(
+          'GET',
+          '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
+        )
+      ).body,
+    ).entries;
+  const before = await deletions();
   expect(await admin.call('DELETE', '/api/roles/' + id)).toMatchObject({
     status: 409,
     body: { inUseBy: [{ id: who.id, name: who.name }] },
   });
+  expect(await deletions()).toEqual(before);
   await admin.call('PUT', path, { roles: ['engineer'] });
   expect((await admin.call('DELETE', '/api/roles/' + id)).status).toBe(204);
-  const entries = (
-    await admin.call(
-      'GET',
-      '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
-    )
-  ).body;
-  expect(entries).toMatchObject({
-    entries: [{ accountId: adminId, targetId: id, action: 'role_deleted', targetName: name }],
-  });
+  expect(await deletions()).toMatchObject([
+    { accountId: adminId, targetId: id, action: 'role_deleted', targetName: name },
+    ...before,
+  ]);
   const changes = activityPage.parse(
     (await admin.call('GET', '/api/activity?signIns=no&person=' + adminId)).body,
   );
@@ -1998,5 +2024,65 @@ test('model and adapter usage only names configs in projects with config.view', 
       expect(new Set(rows.map((r) => r.projectId))).toEqual(new Set([engineersProject.id]));
   } finally {
     await admin.call('PUT', path, { roles: [] });
+  }
+});
+
+test('a key cannot grant reply details its creator cannot see', async () => {
+  const root = '/api/projects/' + engineersProject.id;
+  const account = (await sessionOf(secondEngineer)).account.id;
+  const memberPath = root + '/people/' + account;
+  const role = z.object({ id: z.guid() }).parse(
+    (
+      await admin.call('POST', '/api/roles', {
+        name: 'Key issuer',
+        grants: { 'project.view': 'yes', 'api.manage': 'yes' },
+      })
+    ).body,
+  );
+  const keys = root + '/agents/' + engineersProject.agentId + '/api-keys';
+  try {
+    expect((await admin.call('PUT', memberPath, { roles: [role.id] })).status).toBe(204);
+    const issue = (details: boolean) =>
+      secondEngineer.call('POST', keys, { name: 'Integration', details });
+    const denied = await issue(true);
+    expect(denied.status).toBe(403);
+    expect(denied.body).toMatchObject({ permission: 'chat.details' });
+    const allowed = await issue(false);
+    expect(allowed.status).toBe(201);
+    const keyId = z.object({ id: z.guid() }).parse(allowed.body).id;
+    expect((await secondEngineer.call('DELETE', keys + '/' + keyId)).status).toBe(200);
+  } finally {
+    await admin.call('PUT', memberPath, { roles: ['engineer'] });
+    await admin.call('DELETE', '/api/roles/' + role.id);
+  }
+});
+
+test('publishing and archiving the same config cannot both succeed', async () => {
+  const { id, agentId, modelEntryId, harnessBuildId, settings } = engineersProject;
+  const root = '/api/projects/' + id;
+  const live = root + '/agents/' + agentId + '/live-config';
+  const created = await admin.call('POST', root + '/configs', {
+    name: 'Concurrent deployment',
+    modelEntryId,
+    harnessBuildId,
+    settings,
+    reason,
+  });
+  const { configId, versionId } = z
+    .object({ configId: z.guid(), versionId: z.guid() })
+    .parse(created.body);
+  const item = root + '/items/config/' + configId;
+  const [published, archived] = await Promise.all([
+    admin.call('POST', live, { configVersionId: versionId, confirmed: true }),
+    admin.call('POST', item + '/archive'),
+  ]);
+  if (published.status === 201) {
+    expect(archived.status).toBe(409);
+    expect((await admin.call('GET', live)).body).toMatchObject([
+      { state: 'live', configVersionId: versionId },
+    ]);
+  } else {
+    expect(archived.status).toBe(201);
+    expect([404, 409]).toContain(published.status);
   }
 });

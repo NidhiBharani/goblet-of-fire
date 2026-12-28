@@ -35,7 +35,11 @@ async function lookup(tx: Tx, { projectId, kind, itemId }: Partial<Address>) {
     )[0];
 }
 const target: FindTarget = (p, db) => lookup(db, p);
-async function setArchived(tx: Tx, { kind, id }: ItemAnswer, archivedById: string | null) {
+async function setArchived(
+  tx: Tx,
+  { kind, id, projectId }: ItemAnswer,
+  archivedById: string | null,
+) {
   const data = { archivedById, archivedAt: archivedById ? new Date() : null };
   const update = { where: { id }, data };
   switch (kind) {
@@ -44,7 +48,7 @@ async function setArchived(tx: Tx, { kind, id }: ItemAnswer, archivedById: strin
         const live = await tx.$queryRaw<{ name: string }[]>`
         SELECT a.name FROM "Agent" a
         JOIN LATERAL (SELECT "configVersionId" FROM "LiveConfig" WHERE "agentId"=a.id ORDER BY id DESC LIMIT 1) l ON true
-        JOIN "ConfigVersion" v ON v.id=l."configVersionId" WHERE v."configId"=${id}::uuid`;
+        JOIN "ConfigVersion" v ON v.id=l."configVersionId" WHERE a."projectId"=${projectId}::uuid AND v."configId"=${id}::uuid ORDER BY a.name`;
         if (live.length)
           throw new ConflictException(
             'Make another config live for ' +
@@ -144,7 +148,12 @@ export class ItemsController {
           ...(await setArchived(tx, item, action === 'item_archived' ? caller.id : null)),
         };
       },
-      { isolationLevel: 'Serializable' },
+      // A config archive must see any publication that committed while it waited
+      // for the project lock. Serializable takes its snapshot before that wait.
+      {
+        isolationLevel:
+          p.kind === 'config' && action === 'item_archived' ? 'ReadCommitted' : 'Serializable',
+      },
     );
   }
 }
