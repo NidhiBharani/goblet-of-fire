@@ -1,6 +1,5 @@
 key: BUS-03
 name: Apply a changed refund limit
-agent: Shop assistant
 tags:
   focus: Focused business
   measures: memory

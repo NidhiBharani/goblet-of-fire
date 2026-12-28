@@ -141,6 +141,20 @@ export const taskSetSchema = z.object({
   name: z.string(),
   taskIds: z.array(z.string()),
 });
+export const importPreviewSchema = z.object({
+  taskSetId: z.guid(),
+  token: z.string(),
+  items: z.array(
+    z.object({
+      key: keySchema,
+      name: z.string(),
+      action: z.enum(['create', 'update']),
+      taskId: z.guid().nullable(),
+      hasDraft: z.boolean(),
+      basedOnVersionId: z.guid().nullable(),
+    }),
+  ),
+});
 export const changesSchema = z.object({
   added: z.array(z.string()),
   removed: z.array(z.string()),

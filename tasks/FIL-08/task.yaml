@@ -1,6 +1,5 @@
 key: FIL-08
 name: Reuse an agreed definition
-agent: File analyst
 tags:
   focus: File analysis
   measures: memory

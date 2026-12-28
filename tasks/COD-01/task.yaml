@@ -1,6 +1,5 @@
 key: COD-01
 name: Fix a failing function
-agent: Code helper
 tags:
   focus: Coding
   measures: control

@@ -1,6 +1,5 @@
 key: MIX-06
 name: Read, calculate and write
-agent: Office assistant
 tags:
   focus: Mixed use
   measures: control

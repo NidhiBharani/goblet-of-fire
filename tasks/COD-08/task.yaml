@@ -1,6 +1,5 @@
 key: COD-08
 name: Avoid a known trap
-agent: Code helper
 tags:
   focus: Coding
   measures: memory
