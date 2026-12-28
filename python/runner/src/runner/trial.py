@@ -17,6 +17,7 @@ from contracts import (
     LimitReached,
     MemoryLoaded,
     MemoryWritten,
+    OutputFile,
     SessionEnded,
     SessionStarted,
     SkillOffered,
@@ -73,6 +74,7 @@ class Trial:
         turn = 1
         while True:
             self._before: list[StartingFile] = []
+            self._omitted: list[OutputFile] = []
             report = self._run_session(home, workspace, files, step, turn)
             calls += report.usage.steps
             ending = report.ending
@@ -131,6 +133,7 @@ class Trial:
         started = now()
         version, problem = self._manifest.version, None
         self._question = step.prompt if step else self._spec.question
+        introduced: list[WorkspacePath] = []
         try:
             if step and step.position > 1:
                 if turn == 1:
@@ -140,8 +143,8 @@ class Trial:
             if not step or step.position == 1 or step.reset_workspace:
                 files.write_starting_files()
             if step:
-                self._question = files.introduce(self._question, step.files)
-                self._before = files.snapshot()
+                self._question, introduced = files.introduce(self._question, step.files)
+                self._before, self._omitted = files.snapshot()
             version = self._adapter.prepare(
                 self._spec.model_copy(
                     update={
@@ -173,6 +176,7 @@ class Trial:
                     position=step.position,
                     session=self._session,
                     reset_workspace=step.reset_workspace,
+                    introduced_files=introduced,
                 )
             )
         if not problem:
@@ -218,6 +222,7 @@ class Trial:
                         else "interrupted"
                     ),
                     starting_files=self._before,
+                    omitted_starting_files=self._omitted,
                     final_answer=output.final_answer,
                     changed_files=output.changed_files,
                     removed_files=output.removed_files,

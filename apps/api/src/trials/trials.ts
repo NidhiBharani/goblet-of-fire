@@ -1,4 +1,4 @@
-import { describeChanges, stepChanges } from './step-changes.js';
+import { describeChanges, stepChanges, workspaceBefore } from './step-changes.js';
 import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { platformCost } from '../experiments/priced-calls.js';
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
@@ -521,7 +521,7 @@ function describeOutput(
         prompt: startingFiles ? (step.prompt ?? null) : null,
         finalAnswer: step.final_answer,
         changes:
-          delta && describeChanges(step.starting_files, delta.changed_files, delta.removed_files),
+          delta && describeChanges(workspaceBefore(step), delta.changed_files, delta.removed_files),
       };
     }),
   };

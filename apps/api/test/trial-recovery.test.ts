@@ -111,12 +111,14 @@ describe('with small limits', () => {
       content: null,
       size: 10000000,
       omitted: 'too_large',
+      sha256: 'f5e02aa71e67f41d79023a128ca35bad86cf7b6656967bfe0884b3a3c4325eaf',
     });
     expect(output?.changedFiles).toContainEqual({
       path: 'part-2',
       content: null,
       size: 10000000,
       omitted: 'too_large',
+      sha256: 'f5e02aa71e67f41d79023a128ca35bad86cf7b6656967bfe0884b3a3c4325eaf',
     });
     await platform.waitUntilClean();
   });
@@ -185,6 +187,56 @@ describe('with small limits', () => {
       { name: 'File changed', outcome: 'passed', found: 'after\n' },
       { name: 'File kept', outcome: 'passed', found: 'kept\n' },
       { name: 'File removed', outcome: 'failed', found: null },
+    ]);
+    await platform.waitUntilClean();
+  });
+
+  test('a killed TaskStep compares against retained work and this instruction’s incoming files', async () => {
+    const { question, startingFiles } = await platform.readTask('Frozen harness');
+    const task = await platform.addTask({
+      startingFiles,
+      steps: [
+        {
+          prompt: 'Write both files. [canned-model: pi-binary-output]',
+          checks: [{ name: 'Binary', type: 'file_exists', path: 'binary.dat' }],
+        },
+        {
+          session: 2,
+          prompt: 'Write the large file. [canned-model: pi-large-text]',
+          checks: [{ name: 'Large only', type: 'only_changed', paths: ['large.txt'] }],
+        },
+        {
+          session: 3,
+          prompt: question,
+          files: [
+            { path: 'incoming.txt', content: 'new input' },
+            { path: 'result.txt', content: 'conflict' },
+          ],
+          checks: [
+            {
+              name: 'Last changes',
+              type: 'only_changed',
+              paths: ['changed.txt', 'removed.txt', 'folder/new.txt', 'hard-link.txt', 'link.txt'],
+            },
+          ],
+        },
+      ],
+    });
+    const trial = await platform.runTrial(task);
+    const steps = lastAttempt(trial).output?.steps;
+    expect(steps?.[1]?.changes?.files).toMatchObject([{ path: 'large.txt', change: 'created' }]);
+    expect(steps?.[2]?.status).toBe('budget_reached');
+    expect(steps?.[2]?.changes?.files.map((file) => file.path).sort()).toEqual([
+      'changed.txt',
+      'folder/new.txt',
+      'hard-link.txt',
+      'link.txt',
+      'removed.txt',
+    ]);
+    expect(trial.checkResults).toMatchObject([
+      { outcome: 'passed' },
+      { outcome: 'passed' },
+      { outcome: 'passed' },
     ]);
     await platform.waitUntilClean();
   });
