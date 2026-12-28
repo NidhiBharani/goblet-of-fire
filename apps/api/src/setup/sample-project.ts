@@ -1,4 +1,6 @@
 import { addStarters } from '../profiles/starters.js';
+import { createModelConfig, createHarnessConfig } from '../configs/components.js';
+import { prepareModels, lockedModel } from '../models/versions.js';
 import { createConfig } from '../configs/create-config.js';
 import type { ModelEntry, Prisma } from '../generated/prisma/client.js';
 import { createTask } from '../tasks/task-content.js';
@@ -14,15 +16,13 @@ export async function prepareSampleProject(
   harnessesFolder: string,
   singleTask = true,
 ): Promise<{ id: string }> {
-  // Nothing makes a config before setup does, so the first one is the sample project's.
-  const first = await database.config.findFirst({ orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-  if (first) {
-    const previous = await database.project.findMany({
-      where: { demo: false, profiles: { none: {} } },
-    });
-    for (const project of previous) await addStarters(database, project.id);
-    return { id: first.projectId };
-  }
+  // The sample predates all user-created projects and may have been renamed.
+  const first = await database.project.findFirst({
+    where: { demo: false },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true },
+  });
+  if (first) return first;
   return createProjectToRun(database, 'Sample project', adminId, harnessesFolder, singleTask);
 }
 
@@ -41,7 +41,24 @@ export async function createProjectToRun(
   const modelEntry = await modelEntryNamed(database, MODEL);
 
   const project = await database.project.create({ data: { name, createdById: adminId } });
-  await addStarters(database, project.id);
+  await prepareModels(database);
+  const reason = 'Made by setup';
+  const { currentVersion } = await lockedModel(database, modelEntry.id);
+  await createModelConfig(database, project.id, adminId, {
+    name: 'House model',
+    reason,
+    modelEntryVersionId: currentVersion.id,
+  });
+  await createHarnessConfig(database, project.id, adminId, {
+    name: 'House harness',
+    reason,
+    harnessBuildId: harnessBuild.id,
+    settings: { memoryMode: 'on' },
+  });
+  await addStarters(database, project.id, adminId);
+  if (!singleTask) return project;
+  // Combined fixtures exist only for older HTTP and runner tests.
+
   const bySetup = { projectId: project.id, createdById: adminId, note: 'Made by setup' };
   await createConfig(database, {
     ...bySetup,
@@ -58,7 +75,6 @@ export async function createProjectToRun(
       tokenBudget: 200_000,
     },
   });
-  if (!singleTask) return project;
   // The canned model's default script answers it: "The total is 42."
   await createTask(database, {
     ...bySetup,

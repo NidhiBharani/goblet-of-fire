@@ -155,7 +155,7 @@ test('a profile keeps the skill and seed memory versions it named, all in its pr
     expect((await admin.call('GET', other + '/' + kind + '/' + item.id)).status).toBe(404);
   }
 });
-test('the sample and each new project have their own four starter profiles without agents', async () => {
+test('the sample and each new project have their own four starter harness configs without agents', async () => {
   const starters = [
     ['File analysis', 'report'],
     ['Focused business', 'tone'],
@@ -166,22 +166,29 @@ test('the sample and each new project have their own four starter profiles witho
   const created = projects + '/' + named.parse(await make(projects, { name: 'Fresh team' })).id;
   for (const path of [sample, created]) {
     expect(await read(path + '/agents')).toEqual([]);
-    const profiles = saved
-      .extend({
+    const harnesses = z.object({
+      name: z.string(),
+      versionId: z.guid(),
+      settings: z.object({
         instructions: z.string().min(1),
-        skills: saved.array().length(1),
-        seedMemory: saved.extend({ text: z.string().min(1) }),
-      })
+        skillVersionIds: z.array(z.guid()).length(1),
+        seedMemoryVersionId: z.guid(),
+      }),
+    });
+    const skills = saved.array().parse(await read(path + '/skill-versions'));
+    const seeds = saved
+      .extend({ text: z.string().min(1) })
       .array()
-      .parse(await read(path + '/profiles'));
+      .parse(await read(path + '/seed-memory-versions'));
+    const configs = z
+      .array(z.looseObject({ name: z.string() }))
+      .parse(await read(path + '/harness-configs'));
     for (const [name, skill] of starters) {
-      const profile = profiles.find((p) => p.name === name);
-      if (!profile) throw new Error('Missing ' + name);
-      expect(profile.skills[0]?.name).toContain(skill);
-      ids
-        .add(profile.versionId)
-        .add(profile.seedMemory.versionId)
-        .add(profile.skills[0]?.versionId ?? '');
+      const { versionId, settings } = harnesses.parse(configs.find((c) => c.name === name));
+      const [skillId = ''] = settings.skillVersionIds;
+      expect(skills.find((s) => s.versionId === skillId)?.name).toContain(skill);
+      expect(seeds.find((s) => s.versionId === settings.seedMemoryVersionId)?.name).toBe(name);
+      ids.add(versionId).add(settings.seedMemoryVersionId).add(skillId);
     }
   }
   expect(ids.size).toBe(24);
