@@ -460,8 +460,8 @@ function save() {
     </h2>
     <div v-if="!creating" class="page-actions">
       <ItemActions
-        :project-id
         :id="source.id"
+        :project-id
         kind="profile"
         :name="source.name"
         :owner-id="source.ownerId"
