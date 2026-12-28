@@ -270,6 +270,8 @@ enum Measure {
 }
 
 model Task {
+  taskSetId   String        @db.Uuid
+  taskSet     TaskSet       @relation(fields: [taskSetId, projectId], references: [id, projectId])
   archivedAt DateTime? @db.Timestamptz(3)
   archivedById String? @db.Uuid
   key         String
@@ -292,7 +294,7 @@ model Task {
   createdAt   DateTime      @default(now()) @db.Timestamptz(3)
   versions    TaskVersion[]
 
-  @@unique([projectId, key])
+  @@unique([taskSetId, key])
   @@index([projectId])
   @@index([agentId])
 }
@@ -758,12 +760,14 @@ model TaskValidation {
 }
 
 model TaskSet {
+  tasks     Task[]
   id        String           @id @default(uuid(7)) @db.Uuid
   projectId String           @db.Uuid
   name      String
   taskIds   String[]         @db.Uuid
   versions  TaskSetVersion[]
 
+  @@unique([id, projectId])
   @@unique([projectId, name])
 }
 

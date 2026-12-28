@@ -1,3 +1,4 @@
+import { taskVersionListSchema, taskVersionSchema } from '../src/tasks/task.schema.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { test, expect } from 'vitest';
 import { Platform, newPassword, Visitor, usePasswordLink } from './platform.js';
@@ -55,7 +56,11 @@ test('first start without keys serves one read-only recorded verdict and trace a
     );
     const trial = trialSchema.parse(await get('/trials/' + failed.id));
     expect(await get('/config-versions/' + trial.config.versionId)).toMatchObject(trial.config);
-    expect(await get('/task-versions/' + trial.task.versionId)).toMatchObject(trial.task);
+    const task = taskVersionSchema.parse(await get('/task-versions/' + trial.task.versionId));
+    expect(task).toMatchObject({ ...trial.task, taskSetId: project.id });
+    expect(taskVersionListSchema.parse(await get('/task-versions'))).toContainEqual(
+      expect.objectContaining({ versionId: trial.task.versionId, taskSetId: project.id }),
+    );
     expect(
       (await admin.call('GET', root + '/task-versions/' + trial.task.versionId + '/validation'))
         .status,
