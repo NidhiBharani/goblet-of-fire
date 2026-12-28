@@ -68,7 +68,10 @@ export async function saveSkill(
   }
   const where = inProject(projectId, id);
   await database.$executeRaw`SELECT 1 FROM "Skill" WHERE id=${id}::uuid AND "projectId"=${projectId}::uuid FOR UPDATE`;
-  const item = await database.skill.findUnique({ where, include: { versions: newest } });
+  const item = await database.skill.findUnique({
+    where: { ...where, archivedAt: null },
+    include: { versions: newest },
+  });
   if (!item) throw new NotFoundException();
   if (item.name !== name)
     throw new BadRequestException('Keep the skill name when saving another version.');

@@ -7,7 +7,13 @@ import { Needs } from '../access/needs.js';
 import type { ProjectPermission } from '../access/permissions.js';
 import { Database } from '../database/database.js';
 import { projectInAddress } from './projects.controller.js';
-import { copySchema, type CopyDestination } from './project.schema.js';
+import {
+  copySchema,
+  copyVersionSchema,
+  copyConfigSchema,
+  type CopyDestination,
+  type ConfigDestination,
+} from './project.schema.js';
 import { ProjectCopy } from './project-copy.js';
 
 const copyTask = copySchema.extend({
@@ -79,15 +85,45 @@ export class CopiesController {
     return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.profile(id));
   }
 
+  @Post('model-configs/:id/copy')
+  @Needs('config.view', projectInAddress)
+  modelConfig(
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copyConfigSchema }) destination: ConfigDestination,
+  ) {
+    return this.copy(projectId, destination, caller, 'config.edit', (copy) =>
+      copy.modelConfig(id, destination),
+    );
+  }
+
+  @Post('harness-configs/:id/copy')
+  @Needs('config.view', projectInAddress)
+  harnessConfig(
+    @Param('projectId') projectId: string,
+    @Param('id') id: string,
+    @CurrentCaller() caller: Caller,
+    @Body({ schema: copyConfigSchema }) destination: ConfigDestination,
+  ) {
+    return this.copy(projectId, destination, caller, 'config.edit', (copy) =>
+      copy.harnessConfig(id, destination, () => {
+        checkTarget(caller, 'profile.edit', destination);
+      }),
+    );
+  }
+
   @Post('skills/:id/copy')
   @Needs('config.view', projectInAddress)
   skill(
     @Param('projectId') projectId: string,
     @Param('id') id: string,
     @CurrentCaller() caller: Caller,
-    @Body({ schema: copySchema }) destination: CopyDestination,
+    @Body({ schema: copyVersionSchema }) destination: z.infer<typeof copyVersionSchema>,
   ) {
-    return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.skill(id));
+    return this.copy(projectId, destination, caller, 'profile.edit', (copy) =>
+      copy.skill(id, destination.versionId),
+    );
   }
 
   @Post('seed-memories/:id/copy')
@@ -96,8 +132,10 @@ export class CopiesController {
     @Param('projectId') projectId: string,
     @Param('id') id: string,
     @CurrentCaller() caller: Caller,
-    @Body({ schema: copySchema }) destination: CopyDestination,
+    @Body({ schema: copyVersionSchema }) destination: z.infer<typeof copyVersionSchema>,
   ) {
-    return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.seedMemory(id));
+    return this.copy(projectId, destination, caller, 'profile.edit', (copy) =>
+      copy.seedMemory(id, destination.versionId),
+    );
   }
 }

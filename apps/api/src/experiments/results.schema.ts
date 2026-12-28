@@ -1,3 +1,9 @@
+import {
+  modelConfigVersionSchema,
+  harnessConfigVersionSchema,
+  newModelConfigSchema,
+  newHarnessConfigSchema,
+} from '../configs/config.schema.js';
 import { reviewsSchema, labelSchema } from '../reviews/label.schema.js';
 import { excludedSchema, changesSchema } from '../judge/judge.schema.js';
 import { isComparisonResult, type ComparisonResult } from '@goblet/contracts';
@@ -67,6 +73,25 @@ export const exploratoryResultsSchema = z.strictObject({
   comparison: comparisonSchema,
 });
 export type ExploratoryResults = z.infer<typeof exploratoryResultsSchema>;
+
+export const saveEvaluatedSchema = z
+  .strictObject({
+    configVersionId: z.guid().toLowerCase(),
+    modelName: newModelConfigSchema.shape.name.optional(),
+    harnessName: newHarnessConfigSchema.shape.name.optional(),
+    reason: newModelConfigSchema.shape.reason,
+  })
+  .refine(
+    ({ modelName, harnessName }) => modelName || harnessName,
+    'Choose at least one config to save.',
+  );
+export type SaveEvaluated = z.infer<typeof saveEvaluatedSchema>;
+
+export const savedConfigsSchema = z.object({
+  model: modelConfigVersionSchema.optional(),
+  harness: harnessConfigVersionSchema.optional(),
+});
+export type SavedConfigs = z.infer<typeof savedConfigsSchema>;
 
 const taskFiguresSchema = z.object({
   passed: z.number(),

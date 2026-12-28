@@ -15,7 +15,7 @@ export class SkillsController {
   @Needs('config.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<SkillAnswer[]> {
     const items = await this.database.skill.findMany({
-      where: { projectId },
+      where: { projectId, archivedAt: null },
       include: { versions: newest },
       orderBy: byCreation,
     });

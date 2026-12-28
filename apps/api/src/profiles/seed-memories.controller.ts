@@ -25,7 +25,7 @@ export class SeedMemoriesController {
   @Needs('config.view', projectInAddress)
   async list(@Param('projectId') projectId: string): Promise<SeedMemoryAnswer[]> {
     const items = await this.database.seedMemory.findMany({
-      where: { projectId },
+      where: { projectId, archivedAt: null },
       include: { versions: newest },
       orderBy: byCreation,
     });
