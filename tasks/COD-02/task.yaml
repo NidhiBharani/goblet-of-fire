@@ -1,6 +1,5 @@
 key: COD-02
 name: Add an option to a command-line tool
-agent: Code helper
 tags:
   focus: Coding
   measures: control

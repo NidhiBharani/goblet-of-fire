@@ -1,6 +1,5 @@
 key: COD-03
 name: Prepare a release
-agent: Code helper
 tags:
   focus: Coding
   measures: skill

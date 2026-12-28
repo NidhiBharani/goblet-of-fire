@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { z } from 'zod';
 import {
   taskListSchema,
+  importPreviewSchema,
   taskVersionSchema,
   taskSetVersionSchema,
   privateDraftSchema,
@@ -22,18 +23,28 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
         .parse((await admin.call('GET', '/api/session')).body).projects[0]?.id ?? '';
     const base = '/api/projects/' + project;
     const get = async (path: string) => (await admin.call('GET', base + path)).body;
-    const list = async () => taskListSchema.parse(await get('/tasks'));
+    const list = async () => taskListSchema.parse(await get('/tasks?taskSetId=' + project));
     const original = await list();
     expect(original).toHaveLength(upgrade ? 1 : 32);
+    if (upgrade) {
+      const other = await admin.call('POST', base + '/task-sets', { name: 'Training' });
+      const { id: taskSetId } = z.object({ id: z.guid() }).parse(other.body);
+      const created = await admin.call('POST', base + '/tasks', {
+        taskSetId,
+        key: 'COD-01',
+        name: 'My own exercise',
+        tags: { focus: 'Training', measures: 'control' },
+      });
+      expect(created.status).toBe(201);
+    }
     await platform.setUp({ samples: true });
     const tasks = await list();
     expect(tasks).toHaveLength(upgrade ? 33 : 32);
     expect(tasks).toEqual(expect.arrayContaining(original));
-    const sets = taskSetVersionSchema
-      .array()
-      .parse(await get('/task-sets/' + project + '/versions'));
+    const publications = await get('/task-sets/' + project + '/versions');
+    const sets = taskSetVersionSchema.array().parse(publications);
     expect(sets).toHaveLength(upgrade ? 2 : 1);
-    expect(sets[0]?.taskVersionIds.sort()).toEqual(tasks.map((t) => t.versionId).sort());
+    expect(sets[0]?.taskVersionIds.toSorted()).toEqual(tasks.map((t) => t.versionId).sort());
     const published = original[0];
     if (!published) throw new Error('Missing published sample');
     const item = '/items/task/' + published.taskId;
@@ -52,7 +63,14 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
     expect(await get('/task-versions/' + published.versionId)).toMatchObject({
       versionId: published.versionId,
     });
-    if (upgrade) return;
+    if (upgrade) {
+      const all = taskListSchema.parse(await get('/tasks'));
+      expect(all.filter((task) => task.key === 'COD-01')).toMatchObject([
+        { name: 'My own exercise', hasMyDraft: true, number: 0 },
+        { taskSetId: project, name: 'Fix a failing function', number: 1 },
+      ]);
+      return;
+    }
     const earlierFacts: Record<string, string[]> = {
       'COD-04': ['dune_', 'test_dry'],
       'COD-07': ['K7|'],
@@ -87,6 +105,8 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       const state = key === 'BUS-08' ? 'not_reviewed' : 'accepted';
       expect(row).toMatchObject({
         name,
+        taskSetId: project,
+        agent: null,
         tags: { focus, measures: measure?.toLowerCase() },
         sessionCount: Number(sessions),
         reviewMode: mode,
@@ -134,8 +154,6 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
         expect(version.answer?.badReplies.length).toBeGreaterThan(0);
       }
     }
-    for (const agent of ['File analyst', 'Shop assistant', 'Code helper', 'Office assistant'])
-      expect(tasks.filter((t) => t.agent?.name === agent)).toHaveLength(8);
     expect(tasks.filter((t) => t.graderTypes.includes('rubric'))).toHaveLength(10);
     for (const [measure, count] of Object.entries({ memory: 12, skill: 4, control: 16 }))
       expect(tasks.filter((t) => t.tags.measures === measure)).toHaveLength(count);
@@ -153,10 +171,21 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       ...taskVersionSchema.parse(before),
       hasMyDraft: true,
     });
+    const path = base + '/task-imports/shipped?taskSetId=' + project;
+    const preview = importPreviewSchema.parse((await admin.call('POST', path)).body);
+    expect(preview.items.filter((item) => item.hasDraft)).toMatchObject([
+      { key: 'BUS-07', action: 'update' },
+    ]);
+    expect(await get(draft)).toMatchObject({ content: { reasoning: 'Private change' } });
     const imported = privateDraftSchema
       .array()
-      .parse((await admin.call('POST', base + '/task-imports/shipped')).body);
+      .parse((await admin.call('POST', path + '&confirm=' + preview.token)).body);
     expect(imported).toHaveLength(32);
+    expect(await get('/task-sets/' + project + '/versions')).toEqual(publications);
+    expect(await get(version)).toMatchObject({
+      ...taskVersionSchema.parse(before),
+      hasMyDraft: true,
+    });
     expect(imported.map((d) => d.basedOnVersionId).sort()).toEqual(
       tasks.map((t) => t.versionId).sort(),
     );

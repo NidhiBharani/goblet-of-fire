@@ -31,7 +31,6 @@ As the sample project's admin, create a new folder `SUM-01` with three UTF-8 fil
 ```yaml
 key: SUM-01
 name: Add three amounts
-agent: File analyst
 tags: { focus: Arithmetic, measures: control }
 review_mode: none
 network: { policy: no_internet, allowed_domains: [] }
@@ -44,9 +43,13 @@ checks:
 - In `prompt.md` write `Add 12, 9 and 21. Reply exactly “The total is N.” with N replaced by the sum.`
 - In `solution/answer.md` write `The total is 42.`
 
-1. Open **Tasks** → **Import tasks** → **Choose folder** and select **SUM-01** itself. Open the draft named **Add three amounts**. Fix any import errors in the named files and import again.
+1. Open **Tasks** → **Import tasks**. Select **Project tasks** or another destination set. Click **Choose folder** and select **SUM-01** itself, or use **Choose ZIP** with the folder inside the archive. Review the keys and draft changes, then choose **Confirm import**. If any file has an error or a key conflicts, fix it and preview again. Nothing is saved until every task is valid. Open the draft named **Add three amounts**.
 2. Enter a **Reason for version**, for example “First arithmetic check”, and **Save version**. Choose **Run validation**. The reference answer must pass and the untouched workspace must fail. Once validation passes choose **Mark as ready**. This example needs no review.
 3. Open the saved task from **Tasks**, select House config and **Start trial**. Compare the expected and actual final answer under **Total**. Publishing a task set version is a separate step for using it in experiments.
+
+Keys are unique within a set. Repeating an import replaces only your private draft for each matching key in the selected set. A matching key in another set is independent. Saved task versions and published sets stay unchanged. Older folders may contain an `agent` field. The importer ignores it. Choose a profile or **No profile** in the config.
+
+A new Sample project includes 32 published examples in **Project tasks**. Use **Preview sample tasks** to import the examples as drafts into any set.
 
 For a file task see [FIL-01](tasks/FIL-01). Put starting files in `files/`, reference files in `solution/files/` and paths to delete in `solution/removed.txt`, one per line. A `unit_tests` check names files relative to `graders/` in `test_files`.
 

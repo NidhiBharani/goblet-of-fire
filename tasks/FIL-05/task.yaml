@@ -1,6 +1,5 @@
 key: FIL-05
 name: Use a corrected unit
-agent: File analyst
 tags:
   focus: File analysis
   measures: memory
