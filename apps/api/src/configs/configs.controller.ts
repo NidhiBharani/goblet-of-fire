@@ -28,7 +28,7 @@ import type { z } from 'zod';
 import { platformGrants, projectGrants, CurrentCaller, type Caller } from '../access/caller.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
 import { reasonOverLimit } from '../experiment-limits/over-limit.js';
-import { createConfig } from './create-config.js';
+import { createConfig, requireLegacyConfig } from './create-config.js';
 import {
   configSettingsSchema,
   configChangeSchema,
@@ -163,6 +163,7 @@ export class ConfigsController {
     @CurrentCaller() caller: Caller,
     @Body({ schema: newConfigSchema }) input: NewConfig,
   ): Promise<ConfigVersionAnswer> {
+    await requireLegacyConfig(this.database, projectId);
     const { name, harnessBuildId, modelEntryId, settings, reason } = input;
     const [known, modelEntry, limits] = await Promise.all([
       this.database.harnessBuild.findUnique({ where: { id: harnessBuildId } }),

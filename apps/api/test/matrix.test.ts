@@ -212,7 +212,7 @@ test('a private version cannot be edited, forged, shared as a setup or supplied 
         settings: {},
       })
     ).status,
-  ).toBe(400);
+  ).toBe(404);
   expect(
     (await admin.call('POST', sample + '/saved-setups', { name, experimentId: id })).status,
   ).toBe(409);

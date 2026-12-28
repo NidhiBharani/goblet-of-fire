@@ -63,28 +63,6 @@ export class CopiesController {
     );
   }
 
-  @Post('configs/:id/copy')
-  @Needs('config.view', projectInAddress)
-  config(
-    @Param('projectId') projectId: string,
-    @Param('id') id: string,
-    @CurrentCaller() caller: Caller,
-    @Body({ schema: copySchema }) destination: CopyDestination,
-  ) {
-    return this.copy(projectId, destination, caller, 'config.edit', (copy) => copy.config(id));
-  }
-
-  @Post('profiles/:id/copy')
-  @Needs('config.view', projectInAddress)
-  profile(
-    @Param('projectId') projectId: string,
-    @Param('id') id: string,
-    @CurrentCaller() caller: Caller,
-    @Body({ schema: copySchema }) destination: CopyDestination,
-  ) {
-    return this.copy(projectId, destination, caller, 'profile.edit', (copy) => copy.profile(id));
-  }
-
   @Post('model-configs/:id/copy')
   @Needs('config.view', projectInAddress)
   modelConfig(

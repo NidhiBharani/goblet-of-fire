@@ -15,39 +15,20 @@ import { z } from 'zod';
 import { canViewAnswers, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { checkTarget } from '../access/access.guard.js';
-import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { createModelConfig, createHarnessConfig } from '../configs/components.js';
-import {
-  configChangeSchema,
-  modelConfigChangeSchema,
-  harnessConfigChangeSchema,
-} from '../configs/config.schema.js';
-import { saveConfigChanges } from '../configs/save-config-changes.js';
+import { modelConfigChangeSchema, harnessConfigChangeSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
-import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
-import { reasonOverLimit } from '../experiment-limits/over-limit.js';
 import { isId } from '../is-id.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { addVersion, checkedContent, lockedModel } from '../models/versions.js';
-import {
-  profileChangeSchema,
-  seedMemoryChangeSchema,
-  skillUploadSchema,
-} from '../profiles/profile.schema.js';
-import { saveProfile } from '../profiles/profiles.js';
+import { seedMemoryChangeSchema, skillUploadSchema } from '../profiles/profile.schema.js';
 import { saveSeedMemory } from '../profiles/seed-memories.js';
 import { saveSkill } from '../profiles/skills.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { versionContent } from '../tasks/task.schema.js';
 import { saveTaskDraft } from '../tasks/tasks.controller.js';
-import {
-  comparedConfig,
-  differences,
-  effect,
-  identity,
-  type SourceVersion,
-} from './differences.js';
+import { differences, effect, identity, type SourceVersion } from './differences.js';
 import { find, grants, newestFirst, replies, replyCount, source } from './sources.js';
 import {
   draftBody,
@@ -59,17 +40,14 @@ import {
 } from './trail.schema.js';
 
 const edit = {
-  config: 'config.edit',
   model_config: 'config.edit',
   harness_config: 'config.edit',
   model_entry: 'model.manage',
-  profile: 'profile.edit',
   seed_memory: 'profile.edit',
   skill: 'profile.edit',
   task: 'task.edit',
 } as const;
 type Address = { projectId: string; draftId: string };
-const configContent = configChangeSchema.omit({ configVersionId: true, reason: true });
 function checked<T>(schema: z.ZodType<T>, input: unknown) {
   const parsed = schema.safeParse(input);
   if (!parsed.success)
@@ -81,7 +59,6 @@ export class DraftsController {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(SETTINGS) private readonly settings: Settings,
-    @Inject(ExperimentLimitsStore) private readonly limits: ExperimentLimitsStore,
   ) {}
   private async describe(
     row: { id: string; basedOnVersionId: string | null; content: unknown } & (
@@ -90,7 +67,6 @@ export class DraftsController {
   ): Promise<Draft> {
     const kind = 'taskId' in row ? 'task' : editable.parse(row.kind);
     const content = draftBody.parse(row.content);
-    const warnings: string[] = [];
     const entry =
       kind === 'model_config' && isId(content.modelEntryVersionId)
         ? await this.db.modelEntryVersion.findUnique({
@@ -98,11 +74,6 @@ export class DraftsController {
             select: { modelEntryId: true },
           })
         : null;
-    if (kind === 'config' && isId(content.modelEntryId)) {
-      const model = await this.db.modelEntry.findUnique({ where: { id: content.modelEntryId } });
-      if (model?.state === 'retired')
-        warnings.push(model.name + ' is retired. Choose another model before saving.');
-    }
     return {
       id: row.id,
       ...entry,
@@ -110,7 +81,7 @@ export class DraftsController {
       itemId: 'taskId' in row ? row.taskId : row.itemId,
       basedOnVersionId: row.basedOnVersionId,
       content,
-      warnings,
+      warnings: [],
     };
   }
   private checkEdit(caller: Caller, projectId: string, kind: Draft['kind']) {
@@ -170,8 +141,9 @@ export class DraftsController {
     if (!isId(id)) throw new NotFoundException();
     const accountId = caller.id;
     const row =
-      (await this.db.versionDraft.findFirst({ where: { id, accountId, projectId } })) ??
-      (await this.db.taskDraft.findFirst({ where: { id, accountId, task: { projectId } } }));
+      (await this.db.versionDraft.findFirst({
+        where: { id, accountId, projectId, kind: { in: editable.options } },
+      })) ?? (await this.db.taskDraft.findFirst({ where: { id, accountId, task: { projectId } } }));
     if (!row) throw new NotFoundException();
     const draft = await this.describe(row);
     this.checkEdit(caller, projectId, draft.kind);
@@ -234,13 +206,6 @@ export class DraftsController {
         content,
       );
     if (kind === 'task') next.content = checked(versionContent, content);
-    if (kind === 'config') {
-      const c = checked(configContent, content);
-      const build = await this.db.harnessBuild.findUnique({ where: { id: c.harnessBuildId } });
-      const model = await this.db.modelEntry.findUnique({ where: { id: c.modelEntryId } });
-      if (!build || !model) throw new NotFoundException();
-      next.config = comparedConfig(build, model.name, c.settings);
-    }
     const changes = differences(latest, next, true);
     const count = kind === 'task' ? replyCount(rows, await replies(this.db, p.projectId), next) : 0;
     return {
@@ -307,15 +272,6 @@ export class DraftsController {
             configId: itemId,
             basedOnVersionId,
           });
-        case 'profile':
-          return saveProfile(
-            tx,
-            projectId,
-            accountId,
-            checked(profileChangeSchema, { ...content, reason }),
-            itemId,
-            origin,
-          );
         case 'skill':
           return saveSkill(
             tx,
@@ -347,22 +303,6 @@ export class DraftsController {
             basedOnVersionId,
           );
           return { ...version, versionId: version.id };
-        }
-        case 'config': {
-          const change = {
-            ...checked(configContent, content),
-            configVersionId: basedOnVersionId,
-            reason,
-          };
-          const over = reasonOverLimit(
-            await this.limits.read(),
-            'tokensPerTrial',
-            change.settings.tokenBudget,
-          );
-          if (over) throw new BadRequestException(over);
-          refuseInvalid(await checkConfig(tx, change));
-          const saved = await saveConfigChanges(tx, [change], accountId, seenVersionId);
-          return { versionId: saved.get(basedOnVersionId), startedFromId: basedOnVersionId };
         }
       }
     });

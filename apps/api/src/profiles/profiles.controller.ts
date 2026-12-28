@@ -1,3 +1,4 @@
+import { requireLegacyConfig } from '../configs/create-config.js';
 import { AdapterSettings } from '../configs/adapter-settings.js';
 import { BadRequestException, Body, Controller, Get, Post, Param, Inject } from '@nestjs/common';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -91,6 +92,7 @@ export class ProfilesController {
     @Body({ schema: createProfileSchema }) input: CreateProfile,
   ): Promise<ProfileAnswer> {
     return this.database.$transaction(async (tx) => {
+      await requireLegacyConfig(tx, projectId);
       const harness = await tx.harnessBuild.findFirst({
         where: { name: input.harnessName, status: { installed: true } },
       });

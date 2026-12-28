@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { compose } from '../compose.js';
+import { chooseMatrix } from '../choose-matrix.js';
 import { signIn } from '../sign-in.js';
 
 /** Real trials, one at a time. */
@@ -31,9 +32,7 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   await page.getByLabel('Name').fill('Controlled run');
   await page.getByRole('button', { name: 'Create draft' }).click();
   const configs = region('Configs');
-  await configs.getByLabel('Baseline').selectOption('Script tools v1');
-  await configs.getByRole('button', { name: 'Add config' }).click();
-  await configs.getByLabel('Config version').selectOption('Script comparison v1');
+  await chooseMatrix(page, ['House model v1', 'Second model v1'], ['Script tools v1']);
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('Both wait.');
   const tasks = region('Tasks');
