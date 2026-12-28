@@ -24,6 +24,7 @@ const colour = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
   font-weight: 500;
 }
 
