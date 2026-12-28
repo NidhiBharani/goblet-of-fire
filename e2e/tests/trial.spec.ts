@@ -69,6 +69,7 @@ test('the timeline tells a session from its question to its answer', async ({ pa
   const rows = rowsOf(page);
   const kinds = [
     'Session 1 started',
+    'Task step 1 started',
     'Message\\s*From the harness',
     'Skills offered',
     'Message\\s*From the task',
@@ -80,25 +81,29 @@ test('the timeline tells a session from its question to its answer', async ({ pa
     'Tool result [12]',
     'Model call',
     'Message\\s*From the agent',
+    'Task step 1 ended',
     'Session 1 ended',
   ];
   await expect(rows).toHaveText(kinds.map((kind) => new RegExp(`^\\s*\\d+:\\d\\d\\s*${kind}`)));
 
   await expect(rows.nth(0)).toContainText('deepseek-v4-pro');
   // The harness's own instructions are long: they start folded, and open to the last line.
-  await expect(rows.nth(1)).toContainText('You are a coding assistant');
+  const instructions = rows.filter({ hasText: 'From the harness' });
+  await expect(instructions).toContainText('You are a coding assistant');
   // What is folded stays in the page, for the browser's own search.
-  const end = rows.nth(1).getByText('</cwd>');
+  const end = instructions.getByText('</cwd>');
   await expect(end).toBeHidden();
-  const ellipsis = rows.nth(1).getByText('…', { exact: true });
+  const ellipsis = instructions.getByText('…', { exact: true });
   await expect(ellipsis).toBeVisible();
-  await rows.nth(1).getByRole('button', { name: 'Show all' }).click();
+  await instructions.getByRole('button', { name: 'Show all' }).click();
   await expect(end).toBeVisible();
   await expect(ellipsis).toHaveCount(0);
-  await rows.nth(1).getByRole('button', { name: 'Show less' }).click();
+  await instructions.getByRole('button', { name: 'Show less' }).click();
   await expect(end).toBeHidden();
-  await expect(rows.nth(3)).toContainText('Write planted.txt in the workspace, and a memory.');
-  const call = rows.nth(5);
+  await expect(rows.filter({ hasText: 'From the task' })).toContainText(
+    'Write planted.txt in the workspace, and a memory.',
+  );
+  const call = rows.filter({ hasText: 'Tool call 1' });
   await expect(call).toContainText('write');
   await expect(call).toContainText('Files');
   await expect(call).toContainText('planted.txt');
@@ -110,7 +115,8 @@ test('the timeline tells a session from its question to its answer', async ({ pa
     await expect(result).toContainText(/\d m?s/);
     await expect(result).toContainText(`Successfully wrote to ${path}`);
   }
-  await expect(rows.nth(11)).toContainText('Finished');
+  await expect(rows.filter({ hasText: 'Task step 1 ended' })).toContainText('Finished');
+  await expect(rows.filter({ hasText: 'Session 1 ended' })).toContainText('Finished');
 });
 
 test('a model call shows what was asked for, what answered, its settings and its tokens', async ({
@@ -311,6 +317,9 @@ test('the timeline takes every type of event the contract has', async ({ page })
     ...[
       'Session 1 started',
       'Session 1 ended',
+      'Task step 2 started',
+      'Task step 2 ended',
+      'Task step 2 skipped',
       'Message',
       'Model call',
       'Tool call',
