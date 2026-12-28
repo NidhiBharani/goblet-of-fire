@@ -20,6 +20,8 @@ declare module 'vue-router' {
     opensTo?: 'signed-out' | 'no-role' | { permission: Permission };
     /** The page stands alone, without the sidebar. */
     bare?: true;
+    /** The menu's screen that the page belongs to, where its address does not say so. */
+    screen?: '/rubrics';
   }
 }
 
@@ -246,7 +248,7 @@ export const router = createRouter({
       path: '/projects/:projectId/tasks/:taskId/rubric',
       component: page(() => import('./tasks/TaskEditor.vue')),
       props: ({ params }) => ({ ...params, rubric: true }),
-      meta: { opensTo: { permission: 'rubric.edit' } },
+      meta: { opensTo: { permission: 'rubric.edit' }, screen: '/rubrics' },
     },
     {
       path: '/projects/:projectId/tasks/:taskId/versions',

@@ -28,6 +28,19 @@ The observations below use real harnesses with the canned model. Scripted replie
 - **PLT-04/05/07** — On `589fa8f` the setup and imported arithmetic trials both passed with House config. Model registration used the canned catalogue. The [adapter kit](../python/adapter_kit) passed all 125 selected cases for the README exercise, including the language split checks. Both copied Hermes releases passed 22 of 22 adapter cases. These checks cover a subset of the no-key suite.
 - **Explicit exclusions** — No single sign-on or second factor (ACC-10), planned early stopping (RUN-10), automatic release gate (REP-05), production monitoring (REP-06) or multi-machine execution (PLT-08). The dispatcher assumes one orchestrator. Running trials can finish after a spending pause. See [cost and missing usage](cost-estimate.md).
 
+## What was tried with a real model
+
+On 28 December 2026 the platform ran against a self-hosted `mistral-5-nano` behind a live LiteLLM proxy, through the same screens and API. These are single observations. They show that the paths work and say nothing about the model's quality.
+
+| Path | Observed |
+| --- | --- |
+| Sync and approval | The proxy's models were listed. Prices and setting support were entered by hand from the model's published pages. |
+| Trial | One Hermes trial of the setup task passed in 3 min 41 s. |
+| Judge | It passed a suitable reply and failed an invented one, with exact quotes, in about 5 s each. The judge was not calibrated. |
+| AI task review | One review ended with usable findings after 2 min 12 s. A platform call stops at 245 s, so a slow model can fail on a long task. The review can be sent again. |
+| Chat | Replies arrived in 12 to 15 s. |
+| Cost | The proxy reported no cost, so the platform used the model entry's prices. |
+
 ## What remains unverified with real models
 
-No real proxy link was exercised for these documents. The canned model supplies scripted responses only. This leaves discovery, permissions, alias stability, prices, caching, usage and throttling unverified on a live proxy. It also leaves actual settings support, tool calls, memory and skill behaviour across releases, web drafts, AI reviews, judge agreement, rubric scores, failure suggestions, live chat and API behaviour unverified with real models. There is no real memory comparison, measured cost, release recommendation or demonstration video here.
+The rest of the evidence uses the canned model. OpenCode and Pi, the public API, web drafts, failure suggestions, judge calibration and agreement, caching, throttling and memory and skill behaviour are unverified with real models. Whether the proxy applies a thinking effort is unknown: a small probe was inconclusive because 3 of its 12 calls timed out. No priced model was used. There is no real memory comparison, measured cost, release recommendation or demonstration video here.

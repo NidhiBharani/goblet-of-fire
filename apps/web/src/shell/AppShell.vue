@@ -59,11 +59,13 @@ function isOpen(to: string): boolean {
   return route.path === to || route.path.startsWith(`${to}/`);
 }
 
-/** The screen the person is in. A reviewer's own Reviews comes before Tasks, which only covers them. */
+/** The screen the person is in, which a page may name itself. A reviewer's own Reviews comes before Tasks, which only covers them. */
 const current = computed(() => {
   const items = groups.value.flatMap((group) => group.items);
+  const { screen } = route.meta;
   return (
-    items.find(({ to }) => to && isOpen(to)) ?? items.find(({ covers }) => covers.some(isOpen))
+    (screen && items.find(({ to }) => to?.endsWith(screen))) ||
+    (items.find(({ to }) => to && isOpen(to)) ?? items.find(({ covers }) => covers.some(isOpen)))
   )?.label;
 });
 
