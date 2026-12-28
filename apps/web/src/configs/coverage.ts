@@ -47,9 +47,10 @@ const valueNames: Record<string, string> = { ...memoryNames, ...skillNames };
 /** The value of a part of a config as a person reads it. */
 export function shown(
   part: string,
-  value: ConfigSettings[keyof ConfigSettings],
+  value: ConfigSettings[keyof ConfigSettings] | string[],
   profiles: ProfileName[],
 ): string {
+  if (part === 'seedMemoryVersionId' && value === null) return 'None';
   if (value === null) return part === 'tools' ? 'Harness defaults without web' : 'Model default';
   if (Array.isArray(value)) return inWords(value.join(', ')) || 'None';
   if (typeof value === 'object') {
@@ -63,6 +64,7 @@ export function shown(
   if (typeof value === 'number') return value.toLocaleString('en', { maximumFractionDigits: 10 });
   if (part === 'thinkingEffort' && value === 'xhigh') return 'Extra high';
   if (part === 'harness') return harnessName(value);
+  if (part === 'instructions') return value || 'None';
   if (part === 'memoryMode' || part === 'skills') return valueNames[value] ?? inWords(value);
   return part === 'model' || part === 'harnessVersion' ? value : inWords(value);
 }
