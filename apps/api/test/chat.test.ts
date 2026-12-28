@@ -9,6 +9,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { type ConfigPair } from '../src/configs/config.schema.js';
+import { makeDraft } from './experiment-drafts.js';
 import { channelPair } from './channel-pair.js';
 import { WholePlatform } from './whole-platform.js';
 import { type Visitor } from './platform.js';
@@ -661,6 +662,63 @@ test('memory survives a new session in its chat alone, and restart and idle time
   await expect
     .poll(async () => (await admin.call('GET', idle)).body, { timeout: 20000 })
     .toMatchObject({ state: 'ended', reason: 'Idle timeout' });
+  await platform.waitUntilClean();
+});
+
+test('deployment evidence follows the exact settings that ran, including private overrides', async () => {
+  const address = await makeDraft(
+    admin,
+    platform.project,
+    { main: ['Order total'], compared: [] },
+    'Short budgets',
+  );
+  const matrix = await admin.call('POST', address + '/matrix', {
+    modelConfigVersionIds: [saved.modelConfigVersionId],
+    harnessConfigVersionIds: [saved.harnessConfigVersionId],
+    settings: { stepBudget: [6, 7] },
+  });
+  expect(matrix.status).toBe(201);
+  const {
+    matrix: { cells },
+  } = z
+    .object({ matrix: z.object({ cells: z.array(z.object({ configVersionId: z.guid() })) }) })
+    .parse(matrix.body);
+  const preview = async (input: ConfigPair) =>
+    (await admin.call('POST', root + '/deployments/preview', input)).body;
+  const { harness } = await channelPair(
+    admin,
+    root,
+    'Evaluated setup',
+    scriptHarness().manifest.name,
+    {},
+    scriptHarness().manifest.version,
+  );
+  const match = await admin.call(
+    'POST',
+    root + '/harness-configs/' + harness.configId + '/versions',
+    {
+      baseVersionId: harness.versionId,
+      harnessBuildId: harness.harnessBuildId,
+      reason: 'Allow six steps',
+      settings: { ...harness.settings, stepBudget: 6 },
+    },
+  );
+  const exact = {
+    ...saved,
+    harnessConfigVersionId: z.object({ versionId: z.guid() }).parse(match.body).versionId,
+  };
+  expect(await preview(exact)).toMatchObject({ evaluated: false, warnings: ['Not evaluated'] });
+  expect((await admin.call('POST', address + '/start', { seed: 1 })).status).toBe(202);
+  await expect
+    .poll(() => preview(exact), { timeout: 60000 })
+    .toMatchObject({ evaluated: true, warnings: [] });
+  expect(await preview(saved)).toMatchObject({ evaluated: false, warnings: ['Not evaluated'] });
+  for (const { configVersionId } of cells) {
+    expect((await admin.call('POST', root + '/chats', { configVersionId })).status).toBe(400);
+    expect(
+      (await admin.call('PUT', apiControls, { configVersionId, confirmed: true })).status,
+    ).toBe(400);
+  }
   await platform.waitUntilClean();
 });
 

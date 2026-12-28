@@ -7,7 +7,10 @@ import CopyButton from '../ui/CopyButton.vue';
 
 const props = defineProps<{
   address: string;
-  version: { name: string; number: number } | null | undefined;
+  version:
+    | { name: string; modelConfigVersionId: string | null; harnessConfigVersionId: string | null }
+    | null
+    | undefined;
 }>();
 const languages = ['curl', 'JavaScript', 'Python'] as const;
 const language = ref<(typeof languages)[number]>('curl');
@@ -55,7 +58,8 @@ const response = computed(() => {
       files: [],
       config: {
         name: c.name,
-        version: c.number,
+        modelConfigVersionId: c.modelConfigVersionId,
+        harnessConfigVersionId: c.harnessConfigVersionId,
       },
       ...(detailed.value && {
         steps: [
@@ -89,11 +93,11 @@ const response = computed(() => {
     <p class="muted">
       Set GOBLET_KEY to a key for this deployment.
       {{ language === 'JavaScript' ? 'Run with Node.js.' : '' }}
-      Remove “config” from older requests. Only the deployment selects the config version.
+      Remove “config” from older requests. Only the deployment selects both versions.
     </p>
     <p class="muted">
-      Use the same “session” string on each call to continue a conversation. If the version changes,
-      start a new session.
+      Use the same “session” string on each call to continue a conversation. If either version
+      changes, start a new session.
     </p>
   </AppCard>
   <AppCard v-if="version" title="Response">
