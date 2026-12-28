@@ -33,7 +33,7 @@ const harnessVersion = useAnswer(
   () => (canRead.value ? root + '/harness-config-versions/' + props.harnessId : undefined),
   harnessConfigVersionSchema,
 );
-const { resourceName } = useResources(props.projectId, canRead.value);
+const { resourceName } = useResources(props.projectId, canRead.value, true);
 const versions = computed(() =>
   [modelVersion.data.value, harnessVersion.data.value].flatMap((v) => (v ? [v] : [])),
 );

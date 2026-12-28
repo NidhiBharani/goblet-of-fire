@@ -10,11 +10,58 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   test.setTimeout(720_000);
   await openExperiments(page);
   const { address } = await startExperiment(page, 'Shared evidence', {
+    stepBudgets: [12, 12],
     main: ['Recall 01, second model only', 'Recall 02, second model only'],
     trialsPerTask: { main: 1, other: 1 },
   });
   await page.goto(address + '/results');
   await waitForVerdict(page, 560_000);
+  const matrix = region(page, 'Task matrix');
+  await expect(matrix).toContainText('4 combinations shown');
+  await expect(matrix).toContainText('Equivalent');
+  await matrix.getByLabel('Rows', { exact: true }).selectOption('stepBudget');
+  await matrix.getByLabel('Columns', { exact: true }).selectOption('harnessConfigVersionId');
+  await matrix.getByLabel('Filter model config').selectOption({ label: 'Second model v1' });
+  await matrix.getByLabel('Matrix task').selectOption({ label: 'Recall 02, second model only' });
+  await expect(matrix).toContainText('2 combinations shown');
+  await expect(matrix).toContainText('100%');
+  await expect(matrix).toContainText('1 of 1 scored');
+  await expect(matrix).toContainText('Cost');
+  await expect(matrix).toContainText('Latency');
+  await expect(matrix).toContainText('Tokens');
+  await matrix
+    .getByRole('button', { name: /Trials and settings/ })
+    .last()
+    .click();
+  const cell = page.getByRole('dialog', { name: 'Trials and settings' });
+  await expect(cell).toContainText('Recall 02, second model only');
+  await expect(cell).toContainText('Equivalent');
+  await expect(cell.getByRole('link', { name: 'Second model v1' })).toHaveAttribute(
+    'href',
+    /model-configs\/[\da-f-]+\/[\da-f-]+$/,
+  );
+  await expect(cell).toContainText(/Step budget.*30.*12/s);
+  await cell.getByRole('button', { name: 'Save evaluated settings' }).click();
+  await cell.getByLabel('Save model config').check();
+  await cell.getByLabel('Model config name').fill('Recall model');
+  await cell.getByLabel('Save harness config').check();
+  await cell.getByLabel('Harness config name').fill('Recall harness');
+  await cell.getByLabel('Reason').fill('One scored trial per task');
+  await cell.getByRole('button', { name: 'Save to library' }).click();
+  await expect(cell.getByRole('link', { name: 'Recall harness v1' })).toHaveAttribute(
+    'href',
+    /harness-configs\/[\da-f-]+\/[\da-f-]+$/,
+  );
+  await expect(cell.getByRole('link', { name: 'Recall model v1' })).toBeVisible();
+  await cell.getByRole('link', { name: 'Trial 1 and trace' }).click();
+  await expect(region(page, 'Timeline')).toContainText('Model call');
+  await expect(
+    region(page, 'Versions').getByRole('link', { name: 'House harness v1' }),
+  ).toBeVisible();
+  await expect(region(page, 'Versions')).toContainText(/Step budget.*30.*12/s);
+  await expect(
+    page.getByRole('link', { name: 'Recall 02, second model only' }).first(),
+  ).toBeVisible();
   await page.goto(address + '/report?awaiting-diagnosis=left-out');
   const publication = region(page, 'Publication').getByRole('listitem');
   await page.getByLabel('Recommendation', { exact: true }).fill('Keep the second model');
@@ -96,17 +143,21 @@ test('an Engineer publishes two versions and shares the first with a Decision ma
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(region(page, 'Recommendation')).toContainText('Keep the second model');
   await expect(page.getByRole('link', { name: 'Edit draft' })).toHaveCount(0);
+  await expect(
+    region(page, 'Decision').getByRole('link', { name: /Try .*in Playground/ }),
+  ).toHaveCount(2);
   await expect(page).toHaveURL(/awaiting-diagnosis=left-out/);
   const setup = region(page, 'Hypothesis and setup');
-  await setup.getByText('Task and profile versions').click();
+  await setup.getByText('Task versions').click();
+  await expect(setup).toContainText(/Step budget.*30.*12/s);
   await expect(setup.getByRole('link', { name: /Recall 01.*v1/ })).toHaveAttribute(
     'href',
     /tasks\/[\da-f-]+$/,
   );
-  await expect(setup.getByRole('table')).toContainText('No profile');
-  await expect(setup.getByRole('link', { name: 'House config v1' })).toHaveAttribute(
+  await expect(setup.getByRole('table')).toContainText('2 configs');
+  await expect(setup.getByRole('link', { name: 'House model v1' })).toHaveAttribute(
     'href',
-    /configs\/[\da-f-]+$/,
+    /model-configs\/[\da-f-]+\/[\da-f-]+$/,
   );
   await expect(region(page, 'Evidence').getByRole('link').first()).toHaveAttribute(
     'href',
@@ -132,7 +183,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   await openExperiments(page);
   const build = primaryBuild.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const name = 'Decision evidence';
-  const { address, comparedId } = await startExperiment(page, name, {
+  const { address, comparedPair } = await startExperiment(page, name, {
     main: Array.from(
       { length: 10 },
       (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
@@ -167,7 +218,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
       name: 'Report choice',
       channel: 'api',
       enabled: true,
-      configVersionId: comparedId,
+      ...comparedPair,
       confirmed: true,
     },
   });
@@ -186,7 +237,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
     await expect(region(page, title)).toBeVisible();
   await expect(region(page, 'Pass rate by run')).toContainText(name);
   await expect(region(page, 'Pass rate by config')).toContainText(
-    new RegExp('House config\\s*' + build + ' × \\S+ × memory on'),
+    new RegExp('House model v1 / House harness v1\\s*' + build + ' × \\S+ × memory on'),
   );
   await expect(region(page, 'Latest verdicts')).toContainText(/[+−]?\d+ to [+−]?\d+/);
   await expect(region(page, 'Decision required')).toContainText('Repeat the experiment');
@@ -194,7 +245,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   await expect(page.getByText('Published · version 2')).toBeVisible();
   await expect(page.getByRole('link', { name: 'API · Report choice' })).toHaveAttribute(
     'href',
-    /deployments\?deployment=/,
+    /api-deployments\?deployment=/,
   );
   const decide = page.getByRole('button', { name: 'Record decision' });
   await page.getByRole('button', { name: /^Keep/ }).click();
@@ -203,7 +254,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   await decide.click();
   await expect(page.getByRole('link', { name: /in Playground/ }).first()).toHaveAttribute(
     'href',
-    /playground\?version=/,
+    /playground\?modelConfigVersionId=[\da-f-]+&harnessConfigVersionId=/,
   );
   await page.emulateMedia({ media: 'print' });
   await expect(
@@ -213,9 +264,14 @@ test('a Decision maker records and revises a decision and reads the earlier evid
       .first(),
   ).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
-  await page.getByRole('link', { name: /Second model v1 in Playground/ }).click();
+  await page.getByRole('link', { name: /Second model v1 .*in Playground/ }).click();
   await expect(page.getByRole('heading', { name: 'Playground' })).toBeVisible();
-  await expect(page.getByRole('combobox', { name: 'Saved config' })).toHaveValue(comparedId);
+  await expect(page.getByRole('combobox', { name: 'Model config version' })).toHaveValue(
+    comparedPair.modelConfigVersionId,
+  );
+  await expect(page.getByRole('combobox', { name: 'Harness config version' })).toHaveValue(
+    comparedPair.harnessConfigVersionId,
+  );
   await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
     'Second model v1',
   );

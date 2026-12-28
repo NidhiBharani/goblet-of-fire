@@ -17,8 +17,9 @@ import { judgeChoice } from '../judge/judge-choice.js';
 import { sameRealModel, describeVersion, withSaver } from '../models/versions.js';
 import { callInternal } from '../orchestrator/internal-call.js';
 import { readContent, snapshot } from '../tasks/versions.js';
-import { differences } from '../trail/differences.js';
-import { configRow, type Db } from '../trail/sources.js';
+import { configChanges } from '../trail/differences.js';
+import { compareConfigs } from '../configs/config-difference.js';
+import type { Db } from '../trail/sources.js';
 import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { taskSets } from './versions.js';
 import type { CheckReply } from './check-reply.js';
@@ -111,6 +112,11 @@ export async function listRuns(
     orderBy: { number: 'desc' },
   });
   if (ids && rows.length !== ids.length) throw new NotFoundException();
+  // Run lists always report the overall baseline. A two-run comparison can have its own reference.
+  const comparedIds =
+    ids?.length === 2 && rows[0]?.experimentId === rows[1]?.experimentId
+      ? new Set(rows.map((r) => r.configVersionId))
+      : undefined;
   const scores = await db.scoreVersion.findMany({
     where: {
       experimentId: { in: rows.map((r) => r.experimentId) },
@@ -192,8 +198,18 @@ export async function listRuns(
       await readTrials(db, e.id, number, scoring?.cutoff ?? true, undefined, trials);
       loaded.add(e.id);
     }
+    const pair =
+      comparedIds &&
+      plan.comparisons?.find(
+        (p) => comparedIds.has(p.referenceId) && comparedIds.has(p.configVersionId),
+      );
+    const reference = pair?.referenceId ?? plan.baselineId;
     const role =
-      plan.baselineId === r.configVersionId ? ('baseline' as const) : ('compared' as const);
+      r.configVersionId !== reference
+        ? ('compared' as const)
+        : pair
+          ? ('reference' as const)
+          : ('baseline' as const);
     const form =
       ended && results
         ? parseComparisonResult(
@@ -206,12 +222,10 @@ export async function listRuns(
             q['awaiting-diagnosis'] === 'left-out'
               ? scoring.results.leftOut
               : scoring.results.countedAsFailures,
-          ).comparisons.find(
-            (c) => c.reference === plan.baselineId && c.config === r.configVersionId,
-          )
+          ).comparisons.find((c) => c.reference === reference && c.config === r.configVersionId)
         : null;
     const outcome = form?.comparisons.find(
-      (c) => c.reference === plan.baselineId && c.config === r.configVersionId,
+      (c) => c.reference === reference && c.config === r.configVersionId,
     );
     const verdict: ComparisonOutcome['verdict'] | null =
       e.state === 'cancelled' ? 'no_verdict' : (outcome?.verdict ?? null);
@@ -468,21 +482,23 @@ export async function runDetail(db: Db, history: RunHistory) {
 }
 
 export function compareRuns({ runs, leftOutTasks, sharedTasks }: RunHistory, q: Pair) {
-  const a = runs.find((r) => r.id === q.a),
-    b = runs.find((r) => r.id === q.b);
-  if (!a || !b) throw new NotFoundException();
-  const planned = a.experiment.id === b.experiment.id && a.role !== b.role;
-  const changes = differences(configRow(a.configVersion), configRow(b.configVersion), false);
-  if (
-    a.configVersion.modelEntryId === b.configVersion.modelEntryId &&
-    a.modelEntryVersionId !== b.modelEntryVersionId
-  )
-    changes.push({
-      part: 'model',
-      name: 'Model entry version',
-      before: a.modelEntryVersionId,
-      after: b.modelEntryVersionId,
-    });
+  const first = runs.find((r) => r.id === q.a),
+    second = runs.find((r) => r.id === q.b);
+  if (!first || !second) throw new NotFoundException();
+  const planned = first.experiment.id === second.experiment.id && first.role !== second.role;
+  // The recorded direction also determines which settings, task rates and verdict are shown first.
+  const [a, b] = planned && first.role === 'compared' ? [second, first] : [first, second];
+  const compared = compareConfigs(
+    {
+      ...a.configVersion,
+      modelEntryVersionId: a.configVersion.modelEntryVersionId ?? a.modelEntryVersionId,
+    },
+    {
+      ...b.configVersion,
+      modelEntryVersionId: b.configVersion.modelEntryVersionId ?? b.modelEntryVersionId,
+    },
+  );
+  const changes = configChanges(compared.differences);
   if (a.taskSetVersionId !== b.taskSetVersionId)
     changes.push({
       part: 'question',
@@ -506,18 +522,21 @@ export function compareRuns({ runs, leftOutTasks, sharedTasks }: RunHistory, q: 
         : [{ ...t, before, after, change: after - before }];
     })
     .sort((x, y) => Math.abs(y.change) - Math.abs(x.change));
-  const compared = a.role === 'compared' ? a : b;
   return {
     a,
     b,
     differences: changes,
     oneThingChanged: changes.length === 1,
     planned,
+    ...(planned && {
+      referenceId: a.configVersion.versionId,
+      configVersionId: b.configVersion.versionId,
+    }),
     verdict:
       !endedStates.includes(a.state) || !endedStates.includes(b.state)
         ? null
         : planned
-          ? compared.verdict
+          ? b.verdict
           : ('no_verdict' as const),
     taskChanges,
     leftOutTasks,
