@@ -22,8 +22,9 @@ import { callApi, reasonOf } from '../api/call-api';
 import { useAnswer } from '../api/use-answer';
 import { draftEstimate } from '@goblet/api/estimate';
 import { useCoverage } from '../configs/coverage';
-import { counted, harnessName } from '../ui/words';
+import { counted, harnessName, midSentence } from '../ui/words';
 import { changesAnything, withChanges } from './config-changes';
+import ErrorNote from '../ui/ErrorNote.vue';
 import ExperimentHead from './ExperimentHead.vue';
 import { mayReset } from './may-reset';
 import { showMonth } from './show-moment';
@@ -318,30 +319,34 @@ async function attempt(action: () => Promise<void>): Promise<void> {
   }
 }
 
-const problem = computed(() =>
-  [refusal, failure, noConfigs, noBuilds, noModels, noAgents, noTasks, noLimits, noBudget]
-    .map(({ value }) => value)
-    .find((reason) => reason !== undefined),
+/** What the plan is built from and could not be read. */
+const unread = computed(() =>
+  [
+    { what: 'Configs', reason: noConfigs.value, retry: retryConfigs.value },
+    { what: 'Harness builds', reason: noBuilds.value, retry: retryBuilds.value },
+    { what: 'Models', reason: noModels.value, retry: retryModels.value },
+    { what: 'Agents', reason: noAgents.value, retry: retryAgents.value },
+    { what: 'Tasks', reason: noTasks.value, retry: retryTasks.value },
+    { what: 'Limits', reason: noLimits.value, retry: retryLimits.value },
+    { what: 'Project budget', reason: noBudget.value, retry: retryBudget.value },
+  ].filter(({ reason }) => reason !== undefined),
+);
+/** One note for all of them: when the API is away, none can be read. */
+const unreadNames = computed(() =>
+  new Intl.ListFormat('en-GB').format(
+    unread.value.map(({ what }, index) => (index ? midSentence(what) : what)),
+  ),
 );
 </script>
 
 <template>
   <ExperimentFailure
-    v-if="problem"
+    v-if="failure && !experiment"
     :project-id
     :experiment-id
-    :read="!!experiment"
-    :retry="[
-      retry,
-      retryConfigs,
-      retryBuilds,
-      retryModels,
-      retryAgents,
-      retryTasks,
-      retryLimits,
-      retryBudget,
-    ]"
-    >{{ problem }}</ExperimentFailure
+    :read="false"
+    :retry="[retry]"
+    >{{ failure }}</ExperimentFailure
   >
   <LoadingState v-else-if="!experiment" />
   <template v-if="experiment && draft">
@@ -377,6 +382,8 @@ const problem = computed(() =>
         </div>
       </template>
     </ExperimentHead>
+    <ErrorNote v-if="refusal">{{ refusal }}</ErrorNote>
+    <ErrorNote v-if="failure" what="Experiment" :retry>{{ failure }}</ErrorNote>
     <EarlierExperiments
       v-if="isDraft && experiment.follows"
       :project-id
@@ -392,6 +399,9 @@ const problem = computed(() =>
       The spending cap exceeds the remaining project budget. {{ sayUsd(budget.leftUsd) }} is left in
       {{ showMonth(budget.month) }}.
     </AppNote>
+    <ErrorNote v-if="unread.length" :what="unreadNames" :retry="unread.map(({ retry }) => retry)">{{
+      unread[0]?.reason
+    }}</ErrorNote>
     <form v-if="parts && review" id="draft" @submit.prevent="save">
       <!-- Another person's draft and a locked plan can be read, not changed, and nothing changes while it is saved. -->
       <fieldset class="column" :disabled="!mayChange || busy">
@@ -408,7 +418,7 @@ const problem = computed(() =>
         />
       </fieldset>
     </form>
-    <LoadingState v-else-if="!problem">Loading the plan…</LoadingState>
+    <LoadingState v-else-if="!unread.length">Loading the plan…</LoadingState>
     <slot
       v-if="review && parts"
       name="after"
