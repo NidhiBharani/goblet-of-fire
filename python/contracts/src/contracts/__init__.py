@@ -1612,6 +1612,10 @@ class StepOutput(Contract):
         extra="forbid",
     )
     position: Annotated[int, Field(ge=1)]
+    prompt: str | None = None
+    """
+    The instruction given to the harness, including any incoming file conflicts.
+    """
     status: Literal["completed", "budget_reached", "interrupted"]
     starting_files: list[StartingFile]
     final_answer: str | None

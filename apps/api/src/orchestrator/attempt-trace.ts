@@ -8,6 +8,7 @@ import {
   type LimitReached,
 } from '@goblet/contracts';
 import type { Database } from '../database/database.js';
+import { leftOutSchema } from '../trials/failures.schema.js';
 import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 
@@ -193,6 +194,21 @@ export class AttemptTrace {
     );
     const limited = await this.describeLimits(limits);
     await this.database.$transaction(async (tx) => {
+      // A cancelled runner can still print. Order tool output with the cancellation transaction.
+      if (placed.some(({ event }) => event.type === 'tool_result')) {
+        await tx.$executeRaw`
+          SELECT 1 FROM "Trial"
+          WHERE "id" = (SELECT "trialId" FROM "Attempt" WHERE "id" = ${attemptId}::uuid)
+          FOR SHARE`;
+        const { trial } = await tx.attempt.findUniqueOrThrow({
+          where: { id: attemptId },
+          select: { trial: { select: { leftOut: true } } },
+        });
+        if (leftOutSchema.parse(trial.leftOut).some((item) => item.what === 'tool_output')) {
+          for (const item of placed)
+            if (item.event.type === 'tool_result') item.event = { ...item.event, output: '' };
+        }
+      }
       await tx.traceEvent.createMany({
         data: placed.map(({ position, event }) => ({ attemptId, position, event: toJson(event) })),
       });
