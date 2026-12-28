@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import type { Prisma } from '../generated/prisma/client.js';
 import { snapshot } from './versions.js';
-import { versionContent, networkPolicySchema, type TaskTags } from './task.schema.js';
+import { limitsSchema, versionContent, networkPolicySchema, type TaskTags } from './task.schema.js';
 
 const startingFilesSchema = z.array(
   z.custom<StartingFile>(isStartingFile, 'Not a valid StartingFile'),
@@ -16,6 +16,7 @@ export const taskContentSchema = z
     laterSessions: z.array(z.string().min(1)).default([]),
     startingFiles: startingFilesSchema.default([]),
     checks: z.array(z.unknown()),
+    limits: limitsSchema.optional(),
     networkPolicy: networkPolicySchema.default('no_internet'),
     allowedDomains: z.array(z.hostname()).default([]),
   })
@@ -70,6 +71,7 @@ export async function createTask(
               sessions: [rest.question, ...rest.laterSessions].map((prompt) => ({ prompt })),
               startingFiles,
               checks,
+              limits: rest.limits,
               networkPolicy: rest.networkPolicy,
               allowedDomains: rest.allowedDomains,
             }),

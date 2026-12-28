@@ -8,7 +8,13 @@ function git(...args: string[]) {
   return execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
 }
 // The Git directory is private to this checkout, outside the Docker build context.
-const stateFile = () => join(git('rev-parse', '--absolute-git-dir'), 'test-platform.json');
+function stateFile(scope: string) {
+  if (scope && !/^[0-9a-f]{20}$/.test(scope)) throw Error('Invalid test scope');
+  return join(
+    git('rev-parse', '--absolute-git-dir'),
+    scope ? 'test-part-' + scope + '.json' : 'test-platform.json',
+  );
+}
 const secret = () => randomBytes(16).toString('hex');
 function create(): State {
   const offset = randomInt(2 ** 13 - 16) * 16;
@@ -34,8 +40,8 @@ interface State {
   subnet: string;
   hashes: Record<string, string>;
 }
-function read(): State {
-  const value: unknown = JSON.parse(readFileSync(stateFile(), 'utf8'));
+function read(path: string): State {
+  const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
   if (
     !value ||
     typeof value !== 'object' ||
@@ -114,11 +120,12 @@ function inputs(tasks: string) {
 export function reusablePlatform(
   action: 'up' | 'reset' | 'down',
   settings: Record<string, string> = {},
+  scope = '',
 ) {
-  const path = stateFile();
+  const path = stateFile(scope);
   if (action === 'reset' && !existsSync(path))
     throw Error('Start this worktree with pnpm platform:up first');
-  const state = existsSync(path) ? read() : create();
+  const state = existsSync(path) ? read(path) : create();
   const env = {
     ...settings,
     COMPOSE_PROJECT_NAME: state.project,

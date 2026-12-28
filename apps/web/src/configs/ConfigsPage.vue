@@ -40,7 +40,17 @@ const rows = computed(() => (all.value ? versions.value : latest.value));
 const chosen = computed(() =>
   selected.value.flatMap((id) => versions.value.filter((v) => v.versionId === id)),
 );
-const copy = ref('');
+const picked = ref('');
+const copy = computed({
+  get: () => picked.value || (latest.value[0]?.configId ?? ''),
+  set: (id) => (picked.value = id),
+});
+/** There is another project that this person may copy a config to. */
+const mayCopy = computed(() =>
+  session.value?.projects.some(
+    ({ id }) => id !== props.projectId && holds(session.value, 'config.edit', id),
+  ),
+);
 const valueOf = (version: CoverageVersion) => version.settings[dimension.value];
 const columns = computed(() => {
   const field = dimension.value;
@@ -178,31 +188,24 @@ const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' '
             <td><VersionResult :version="v" /></td>
           </tr></tbody
       ></DataTable>
-      <div v-if="session && session.projects.length > 1" class="toolbar">
+      <div v-if="mayCopy" class="toolbar">
         <div class="field">
           <label for="copy">Config to copy</label>
           <select id="copy" v-model="copy">
-            <option value="">First config</option>
             <option v-for="v in latest" :key="v.configId" :value="v.configId">{{ v.name }}</option>
           </select>
         </div>
-        <CopyToProject
-          v-if="latest[0]"
-          :id="copy || latest[0].configId"
-          :key="copy"
-          :project-id="projectId"
-          kind="configs"
-        />
+        <CopyToProject :id="copy" :key="copy" :project-id="projectId" kind="configs" />
       </div>
     </AppCard>
   </template>
 </template>
 <style scoped>
 .harness {
-  width: 13%;
+  width: 15%;
 }
 .model {
-  width: 14%;
+  width: 13%;
 }
 .cell {
   display: grid;

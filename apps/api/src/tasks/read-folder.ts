@@ -68,8 +68,15 @@ export async function readTaskFolder(
     if (!prompt) issue(file, 'prompt', 'Give a prompt.');
     return { prompt: prompt || 'Missing' };
   });
-  const limits = record(data.limits);
-  const network = record(data.network);
+  function mapping(field: string) {
+    const value = fields.optional().safeParse(data[field]);
+    if (!value.success) issue('task.yaml', field, 'Supply a mapping.');
+    return value.data ?? {};
+  }
+  const limits = mapping('limits');
+  const network = mapping('network');
+  if (data.checks !== undefined && !Array.isArray(data.checks))
+    issue('task.yaml', 'checks', 'Supply a list of checks.');
   const scoring = record(data.scoring);
   const checks = list(data.checks).map((raw, i) => {
     const x = record(raw);

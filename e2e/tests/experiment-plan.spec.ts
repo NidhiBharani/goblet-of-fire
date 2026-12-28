@@ -31,7 +31,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
     'Report',
   ]);
   const readiness = region(page, 'Readiness checks').getByRole('listitem');
-  await expect(readiness.filter({ hasText: 'Missing' })).toHaveText([
+  const missing = readiness.filter({ hasText: /^\s*(No|Set|Enter) / });
+  await expect(missing).toHaveText([
     /No hypothesis/,
     /No baseline/,
     /No config to compare with the baseline/,
@@ -43,8 +44,15 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   const configs = region(page, 'Configs');
   await configs.getByLabel('Baseline').selectOption('House config v1');
   await configs.getByRole('button', { name: 'Add config' }).click();
+  // A label names the version that is chosen, until the person writes another.
+  await configs.getByLabel('Config version').selectOption('Second model v1');
+  await expect(configs.getByLabel('Label')).toHaveValue('Second model v1');
   await configs.getByLabel('Config version').selectOption('Fewer steps v1');
+  await expect(configs.getByLabel('Label')).toHaveValue('Fewer steps v1');
   await configs.getByLabel('Label').fill('20 steps');
+  await configs.getByLabel('Config version').selectOption('Second model v1');
+  await expect(configs.getByLabel('Label')).toHaveValue('20 steps');
+  await configs.getByLabel('Config version').selectOption('Fewer steps v1');
   await expect(configs.getByRole('row').last().getByRole('cell').nth(1)).toHaveText('Step budget');
 
   await page.getByLabel('Expected outcome').fill('Twenty steps are enough.');
@@ -89,12 +97,13 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(estimate).toContainText('7 trials ×');
   // 2 configs x (1 main task x 4 trials + 1 other task x 3 trials) = 14.
   await expect(tasks).toContainText('= 14 trials');
-  await expect(readiness.filter({ hasText: 'Missing' })).toHaveCount(0);
+  await expect(missing).toHaveCount(0);
   await expect(readiness.filter({ hasText: 'Warning' })).toHaveText([
     /There will be no verdict with fewer than 10/,
   ]);
 
   await expect(page.getByRole('status')).toHaveText('Unsaved changes');
+  await expect(region(page, 'Readiness checks')).toContainText('Save the draft to check its task');
   // The unsaved plan outlives its page.
   await page.getByRole('link', { name: 'Experiments' }).first().click();
   await expect(heading(page, 'Experiments')).toBeVisible();
@@ -104,6 +113,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await expect(page.getByRole('status')).toHaveText('Saved');
 
   await page.reload();
+  // What only the API knows of the saved plan.
+  await expect(readiness.filter({ hasText: '2 tasks set to no review' })).toBeVisible();
   await expect(configs.getByLabel('Baseline').locator('option:checked')).toHaveText(
     'House config v1',
   );
@@ -125,7 +136,8 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   const row = page.getByRole('row').filter({ hasText: 'Step budget' });
   await expect(row.getByRole('cell')).toHaveText([
-    '—',
+    // What the plan changes, worked out from its configs.
+    'Step budget',
     'Draft',
     '—',
     /Engineer$/,
@@ -142,7 +154,7 @@ test('an engineer makes a draft, plans it, and finds it as saved after a reload'
   await page.reload();
   await expect(page.getByLabel('Search')).toHaveValue('STEP');
   await expect(page.getByLabel('Owner').locator('option:checked')).toHaveText('Engineer');
-  await expect(page.getByText(/^0 of \d+ experiments/)).toBeVisible();
+  await expect(page.getByText(/^0 of \d+ experiments?$/)).toBeVisible();
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.getByLabel('Search')).toHaveValue('');
   await expect(page.getByLabel('Owner')).toHaveValue('');

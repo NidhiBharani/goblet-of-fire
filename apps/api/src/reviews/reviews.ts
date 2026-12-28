@@ -11,7 +11,8 @@ import { z } from 'zod';
 import { taskParts } from '../trail/trail.schema.js';
 import { lockTask, readContent, snapshot } from '../tasks/versions.js';
 import { changes, outcomeOf, undecided } from './checks.js';
-import { versionLabel } from './labels.js';
+import { aiFailed } from './label.schema.js';
+import { inUseStates, versionLabel } from './labels.js';
 import {
   checks,
   recordSchema,
@@ -238,7 +239,7 @@ export async function persist(db: Db, r: TaskReview, record: ReviewRecord) {
   });
 }
 export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, state: string) {
-  let label = 'review not finished';
+  let label = r.state === 'ai_failed' ? aiFailed : 'review not finished';
   const dismissed = record.findings.flatMap((f) =>
     f.decision === 'dismiss' && f.decisionReason
       ? [{ finding: f.reason, reason: f.decisionReason }]
@@ -269,7 +270,7 @@ export async function publishState(db: Db, r: TaskReview, record: ReviewRecord, 
       .filter(Boolean)
       .join(', ');
     const { number } = await db.taskVersion.findUniqueOrThrow({ where: { id: r.versionId } });
-    const active = { version: { taskId: r.taskId }, state: { in: ['accepted', 'not_reviewed'] } };
+    const active = { version: { taskId: r.taskId }, state: { in: inUseStates } };
     if (
       await db.taskVersionState.findFirst({
         where: { ...active, version: { taskId: r.taskId, number: { gt: number } } },

@@ -3,7 +3,7 @@ import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
 import { beforeAll, afterAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { makeDraft } from './experiment-drafts.js';
+import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { WholePlatform } from './whole-platform.js';
 import type { Visitor } from './platform.js';
 let platform: WholePlatform, admin: Visitor, base: string, agentId: string;
@@ -98,8 +98,20 @@ test('project defaults, mode changes and lock-time policy stay visible after a p
   for (const mode of ['record', 'warn']) {
     const path = await makeDraft(admin, platform.project, { main: ['POLICY', 'Order total'] });
     await policy('block');
+    expect((await readExperiment(admin, path)).savedChecks).toEqual([
+      { state: 'missing', text: 'Task review not finished for POLICY.' },
+    ]);
     expect((await admin.call('POST', path + '/start', {})).status).toBe(409);
     await policy(mode);
+    expect((await readExperiment(admin, path)).savedChecks).toEqual([
+      {
+        state: 'warning',
+        text:
+          mode === 'warn'
+            ? 'Task review not finished for POLICY.'
+            : '1 task set to no review, 1 not finished',
+      },
+    ]);
     expect((await admin.call('POST', path + '/start', {})).status).toBe(202);
     await policy('block');
     const result = await wait(path + '/results', 'worked out');
@@ -216,6 +228,18 @@ test('human review excludes the saver, requires answers, carries only unaffected
     undecided: ['scoring'],
   });
   expect((await admin.call('GET', next.version)).body).toMatchObject({ inUseVersionId: versionId });
+  const preview = async () => {
+    const response = await admin.call('GET', base + '/task-sets/' + platform.project + '/changes');
+    return z
+      .object({ taskVersionIds: z.array(z.guid()), incompleteReviewIds: z.array(z.guid()) })
+      .parse(response.body);
+  };
+  expect((await preview()).incompleteReviewIds).toContain(next.versionId);
+  await policy('block');
+  const blocked = await preview();
+  expect(blocked.taskVersionIds).toContain(versionId);
+  expect(blocked.taskVersionIds).not.toContain(next.versionId);
+  await policy('record');
   await reviewer.call('PUT', second + '/answers/scoring', keep);
   expect((await reviewer.call('POST', second + '/finish')).body).toMatchObject({
     outcome: 'accepted',
@@ -376,7 +400,11 @@ test('AI accepts a clean version, a failed review accepts nothing and can restar
       failure: 'The model did not answer in the form a review needs. Trying again may help.',
     },
   });
-  expect((await admin.call('GET', retry.version)).body).toMatchObject({ inUseVersionId: null });
+  expect((await admin.call('GET', retry.version)).body).toMatchObject({
+    inUseVersionId: null,
+    state: 'in_review',
+    review: { label: 'AI review failed' },
+  });
   expect(await wait(await send(retry.version), 'finished')).toMatchObject({ outcome: 'accepted' });
 });
 const firstFinding = (body: unknown) =>
@@ -560,13 +588,14 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   });
   await admin.call('PUT', task + '/draft', { ...missing, passMark: 0 });
   expect(
-    (
-      await admin.call('POST', task + '/versions', {
-        note: 'Impossible to fail',
-        basedOnVersionId: second.versionId,
-      })
-    ).status,
-  ).toBe(422);
+    await admin.call('POST', task + '/versions', {
+      note: 'Impossible to fail',
+      basedOnVersionId: second.versionId,
+    }),
+  ).toMatchObject({
+    status: 422,
+    body: { problems: [{ field: 'passMark', message: 'Use more than 0.' }] },
+  });
 });
 
 test('an admin who wrote an inherited part is excluded until all five parts are replaced, including after a restore', async () => {

@@ -6,6 +6,7 @@ import { displayFigure, dollars, measureLabels, type Measure } from '../experime
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
 import DataTable from '../ui/DataTable.vue';
+import { madeOfVersion } from '../ui/words';
 import EvidenceLink from './EvidenceLink.vue';
 import RateGrid from './RateGrid.vue';
 import type { Report } from './report';
@@ -58,6 +59,10 @@ const grid = computed(() =>
   byPlace(props.report.resultsByAgent, (r) => r.configVersionId).map((row) => ({
     id: row.configVersionId,
     name: props.labels.name(row.configVersionId),
+    madeOf: props.report.configs
+      .filter((c) => c.versionId === row.configVersionId)
+      .map(madeOfVersion)
+      .join(),
     place: props.labels.place(row.configVersionId),
     rates: [
       known(configs.value.find((c) => c.config === row.configVersionId)?.pass_rate),
