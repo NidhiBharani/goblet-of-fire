@@ -1,4 +1,4 @@
-import { checkTypeSchema, versionContent, type CheckType } from '@goblet/api/task';
+import { checkTypeSchema, taskStepSchema, versionContent, type CheckType } from '@goblet/api/task';
 import { z } from 'zod';
 
 // Private drafts can contain unfinished paths, prompts and checks.
@@ -17,13 +17,8 @@ const check = z.object({
   pointer: z.string().optional(),
   expected: z.json().optional(),
 });
-export const editorSchema = versionContent.extend({
-  sessions: z.array(z.object({ prompt: z.string() })).default([{ prompt: '' }]),
-  startingFiles: file.array().default([]),
-  allowedDomains: z.string().array().default([]),
-  limits: z
-    .object({ steps: number.nullish(), minutes: number.nullish(), memoryGb: number.nullish() })
-    .default({}),
+const assessment = z.object({
+  reasoning: z.string().default(''),
   answer: versionContent.shape.answer
     .unwrap()
     .extend({ files: file.array().default([]) })
@@ -41,6 +36,24 @@ export const editorSchema = versionContent.extend({
     ])
     .default({ rule: 'all_must_pass' }),
   passMark: number.default(80),
+});
+export type Assessment = z.infer<typeof assessment>;
+const limits = z.object({ steps: number.nullish(), minutes: number.nullish() });
+export const editorStep = taskStepSchema.extend({
+  ...assessment.shape,
+  prompt: z.string().default(''),
+  weight: number.default(1),
+  files: file.array().default([]),
+  limits: limits.extend({ tokens: number.nullish() }).default({}),
+});
+export const editorSchema = versionContent.extend({
+  ...assessment.shape,
+  steps: editorStep.array().min(1).prefault([{}]),
+  taskWeight: number.default(1),
+  overallPassMark: number.default(100),
+  startingFiles: file.array().default([]),
+  allowedDomains: z.string().array().default([]),
+  limits: limits.extend({ memoryGb: number.nullish() }).default({}),
 });
 export type Editor = z.infer<typeof editorSchema>;
 export function blankCheck(type: CheckType): Editor['checks'][number] {

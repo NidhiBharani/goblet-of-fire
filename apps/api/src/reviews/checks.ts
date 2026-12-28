@@ -9,6 +9,7 @@ import { taskParts } from '../trail/trail.schema.js';
 import { consistencySchema } from './label.schema.js';
 import {
   checks,
+  reviewTargets,
   recordSchema,
   type AppliedChange,
   type CheckOutcome,
@@ -81,13 +82,13 @@ export function outcomeOf(
 function flag(check: Finding['check'], reason: string): Finding {
   return { id: randomUUID(), source: 'platform', check, reason, suggestion: null, decision: null };
 }
-export function rubricProblems(c: VersionContent) {
+export function rubricProblems(c: Pick<VersionContent, 'criteria'>) {
   return c.criteria.flatMap((x) =>
     !x.passExample.trim() && !x.failExample.trim() ? [x.id + ' has no example.'] : [],
   );
 }
 export async function scoring(db: Prisma.TransactionClient, versionId: string, c: VersionContent) {
-  const issues = rubricProblems(c);
+  const issues = [...c.steps, c].flatMap(rubricProblems);
   if (c.criteria.length) {
     const tests = await db.rubricTest.findMany({
       where: { versionId, state: 'completed' },
@@ -97,7 +98,8 @@ export async function scoring(db: Prisma.TransactionClient, versionId: string, c
       tests.flatMap((t) => consistencySchema.parse(t.consistency).inconsistent),
     );
     for (const id of inconsistent) issues.push(id + ' was marked both ways on the same reply.');
-  } else {
+  }
+  if ([...c.steps, c].some((a) => a.checks.length)) {
     const validation = validationSchema.parse(
       await db.taskValidation.findUnique({ where: { versionId } }),
     );
@@ -105,32 +107,46 @@ export async function scoring(db: Prisma.TransactionClient, versionId: string, c
       where: { taskVersionId: versionId },
       select: { grade: true },
     });
-    const results = [...validation.checks, ...trials].flatMap((r) =>
-      isGradeResult(r.grade) ? r.grade.checks : [],
-    );
-    for (const { name } of c.checks) {
-      const outcomes = results.filter((r) => r.name === name).map((r) => r.outcome);
+    for (const t of reviewTargets(c).filter((t) => t.kind === 'check')) {
+      const step = t.index < c.steps.length ? t.index + 1 : undefined;
+      const results = validation.checks
+        .filter((v) => v.step === step)
+        .flatMap((v) => v.grade?.checks ?? []);
+      for (const { grade } of trials) {
+        if (!isGradeResult(grade)) continue;
+        const marks = grade.assessments?.find((a) => a.step === (step ?? null))?.grade;
+        if (marks) results.push(...marks.checks);
+        else if (!grade.assessments && c.steps.length === 1 && !c.checks.length)
+          results.push(...grade.checks);
+      }
+      const outcomes = results.filter((r) => r.name === t.words).map((r) => r.outcome);
       for (const outcome of ['passed', 'failed'] as const)
         if (!outcomes.includes(outcome))
-          issues.push(name + ' has never ' + outcome + ' in validation or a trial.');
+          issues.push(t.id + ' has never ' + outcome + ' in validation or a trial.');
     }
   }
   return issues.map((reason) => flag('scoring', reason));
 }
 export function alignment(c: VersionContent, record: ReviewRecord, input?: Evidence) {
-  const prompts = c.sessions.map((s) => s.prompt);
-  const targets = [
-    ...c.criteria.map((x) => ({ kind: 'criterion' as const, id: x.id, words: x.text })),
-    ...c.checks.map((x) => ({ kind: 'check' as const, id: x.name, words: x.name })),
-  ];
-  const files = c.startingFiles.filter((f) => prompts.some((p) => p.includes(f.path)));
-  function appears(q: Evidence['requests'][number]) {
+  const prompts = c.steps.map((s) => s.prompt);
+  const targets = reviewTargets(c);
+  const sources = (index: number) => {
+    const through = prompts.slice(0, index + 1);
+    const files = [
+      ...c.startingFiles,
+      ...c.steps.slice(0, index + 1).flatMap((s) => s.files),
+    ].filter((f) => through.some((p) => p.includes(f.path)));
+    return { through, files };
+  };
+  function appears(q: Evidence['requests'][number], index = prompts.length) {
+    const { through, files } = sources(index);
     return q.file === null
-      ? prompts.some((p) => p.includes(q.words))
+      ? through.some((p) => p.includes(q.words))
       : files.some((f) => f.path === q.file && f.content.includes(q.words));
   }
-  const inferred = targets.flatMap<Evidence['links'][number]>((t) => {
-    if (prompts.some((p) => p.includes(t.words))) return [{ ...t, file: null }];
+  const inferred = targets.flatMap<Evidence['links'][number]>(({ index, ...t }) => {
+    const { through, files } = sources(index);
+    if (through.some((p) => p.includes(t.words))) return [{ ...t, file: null }];
     const file = files.find((f) => f.content.includes(t.words));
     return file ? [{ ...t, file: file.path }] : [];
   });
@@ -144,10 +160,10 @@ export function alignment(c: VersionContent, record: ReviewRecord, input?: Evide
   const proposed =
     input ??
     (record.links.length || record.requests.length ? record : { links: inferred, requests });
-  record.links = proposed.links.filter(
-    (l) => appears(l) && targets.some((t) => t.kind === l.kind && t.id === l.id),
+  record.links = proposed.links.filter((l) =>
+    targets.some((t) => t.kind === l.kind && t.id === l.id && appears(l, t.index)),
   );
-  record.requests = proposed.requests.filter(appears);
+  record.requests = proposed.requests.filter((q) => appears(q));
   if (!record.requests.length) record.requests = requests;
   const earlier = record.findings.filter((f) => f.source === 'platform' && f.check === 'alignment');
   record.findings = record.findings.filter((f) => !earlier.includes(f));

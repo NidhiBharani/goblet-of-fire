@@ -58,12 +58,14 @@ export class MemoryPilotsController {
         overrides: { memoryMode: 'off', seedMemoryVersionId: null },
       }),
     );
-    const { sessions, criteria } = readContent(version);
-    if (sessions.length < 2) throw new ConflictException('A memory check needs several sessions.');
-    const judge = criteria.length ? requireJudge(await judgeChoice(this.db)) : null;
-    const grading = judgingCost(judge, judge ? count : 0);
-    // One call per session, with the same token assumptions as a judge estimate.
-    const calls = count * sessions.length;
+    const content = readContent(version);
+    const rubrics = [...content.steps, content].filter((a) => a.criteria.length).length;
+    if (!content.steps.some((s) => s.session > 1))
+      throw new ConflictException('A memory check needs several sessions.');
+    const judge = rubrics ? requireJudge(await judgeChoice(this.db)) : null;
+    const grading = judgingCost(judge, count * rubrics);
+    // One call per instruction, with the same token assumptions as a judge estimate.
+    const calls = count * content.steps.length;
     const model = await this.db.modelEntryVersion.findUniqueOrThrow({
       where: { id: config.modelEntryVersionId },
     });

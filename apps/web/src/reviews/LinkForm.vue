@@ -1,22 +1,29 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ReviewDetail } from '@goblet/api/reviews';
+import { reviewTargets, type ReviewDetail } from '@goblet/api/reviews';
 import FormField from '../ui/FormField.vue';
 import type { Edit, Unlinked } from './review';
 
 /** Links a criterion or grader to the words of the prompt, or of a file it names, that ask for it. */
 const props = defineProps<{ review: ReviewDetail; about: Unlinked; busy: boolean }>();
 const emit = defineEmits<{ edit: [edit: Edit]; close: [] }>();
-const targets = computed(() => [
-  ...(props.review.task?.criteria.map(({ id, text }) => ({ kind: 'criterion', id, text })) ?? []),
-  ...(props.review.task?.checks.map(({ name }) => ({ kind: 'check', id: name, text: name })) ?? []),
-]);
-const files = computed(
-  () =>
-    props.review.task?.startingFiles.filter(({ path }) =>
-      props.review.task?.sessions.some((s) => s.prompt.includes(path)),
-    ) ?? [],
+const targets = computed(() =>
+  props.review.task
+    ? reviewTargets(props.review.task).map((t) => ({
+        kind: t.kind,
+        id: t.id,
+        text: t.id.includes(' / ') ? t.id + ' · ' + t.words : t.words,
+      }))
+    : [],
 );
+const files = computed(() => {
+  const task = props.review.task;
+  if (!task) return [];
+  const paths = new Set(
+    [...task.startingFiles, ...task.steps.flatMap((s) => s.files)].map((f) => f.path),
+  );
+  return [...paths].filter((path) => task.steps.some((s) => s.prompt.includes(path)));
+});
 const chosen = ref(
   props.about.target
     ? targets.value.findIndex(
@@ -52,7 +59,7 @@ function save() {
     <FormField v-if="files.length" v-slot="{ field }" label="Where it is asked">
       <select v-bind="field" v-model="file">
         <option value="">Prompt</option>
-        <option v-for="f in files" :key="f.path" :value="f.path">{{ f.path }}</option>
+        <option v-for="f in files" :key="f" :value="f">{{ f }}</option>
       </select>
     </FormField>
     <FormField
