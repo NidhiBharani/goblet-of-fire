@@ -1,3 +1,4 @@
+import { primaryBuild } from '../adapter-fixtures.js';
 import { startExperiment } from '../start-experiment.js';
 import { expect, test } from '@playwright/test';
 import { signIn } from '../sign-in.js';
@@ -77,7 +78,7 @@ test('an engineer previews a grid and reuses its setup for the same ten tasks', 
   await expect(button('Build from grid')).toHaveCount(0);
   await expect(
     region(page, 'Configs').getByRole('row', { name: 'Baseline House config v1' }),
-  ).toContainText('Hermes Agent 1.1.1, deepseek-v4-pro, memory on');
+  ).toContainText(`${primaryBuild}, deepseek-v4-pro, memory on`);
   await expect(region(page, 'Configs').getByRole('row').last()).toContainText('Step budget');
   await tabs.getByRole('link', { name: 'Settings' }).click();
   await expect(

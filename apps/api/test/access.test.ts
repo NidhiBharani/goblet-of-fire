@@ -1936,7 +1936,11 @@ test('a custom role grants every permitted row, including only own and never sel
   expect(await deletions()).toEqual(before);
   await admin.call('PUT', path, { roles: ['engineer'] });
   expect((await admin.call('DELETE', '/api/roles/' + id)).status).toBe(204);
-  expect(await deletions()).toMatchObject([
+  const after = await deletions();
+  for (const entry of after) {
+    expect(entry).toMatchObject({ accountId: adminId, action: 'role_deleted' });
+  }
+  expect(after).toMatchObject([
     { accountId: adminId, targetId: id, action: 'role_deleted', targetName: name },
     ...before,
   ]);
