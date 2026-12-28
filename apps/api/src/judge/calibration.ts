@@ -68,6 +68,7 @@ export async function calibrate(db: Database, settings: Settings, id: string) {
       entry.content,
       entry.reply,
       entry.files,
+      'trajectory' in entry ? { trajectory: entry.trajectory, scope: entry.scope } : {},
     );
     if (!rubric || !actual) return fail('The judge gave no usable marks.');
     if (realModel && !sameRealModel(realModel, actual))

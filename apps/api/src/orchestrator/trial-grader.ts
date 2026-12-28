@@ -1,7 +1,7 @@
 import { Inspection } from './inspection.js';
 import { Database } from '../database/database.js';
 import { planSchema } from '../experiments/plan.js';
-import { needsFiles } from '../judge/assessments.js';
+import { judgeEvidence, needsFiles } from '../judge/assessments.js';
 import { judgeChoice } from '../judge/judge-choice.js';
 import { mark } from '../judge/mark.js';
 import { sameRealModel } from '../models/versions.js';
@@ -31,7 +31,7 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { readContent } from '../tasks/versions.js';
 import { TrialContainers } from './trial-containers.js';
 import { limitsUnder } from './attempt-limits.js';
-import { stepChanges, workspaceAfter, workspaceBefore } from '../trials/step-changes.js';
+import { workspaceAfter, workspaceBefore } from '../trials/step-changes.js';
 import { TrialStates } from '../trials/trial-states.js';
 import type { TrialTerms } from '../trials/trial.schema.js';
 import { callInternal, PlatformFault } from './internal-call.js';
@@ -323,21 +323,9 @@ export class TrialGrader {
             (!choice.realModel || !sameRealModel(scoring.realModel, choice.realModel)))
         )
           return result;
-        // Select only prompt and evidence. Never serialize TaskStep, which contains the answer.
-        const trajectory = steps.map((s) => {
-          const instruction = content.steps[s.position - 1];
-          if (!instruction) throw new RerunRequired();
-          const changes = stepChanges(s, content.startingFiles);
-          return {
-            session: instruction.session,
-            prompt: s.prompt ?? instruction.prompt,
-            reply: s.final_answer ?? '',
-            files: changes.changed_files.flatMap(({ path, content }) =>
-              content === null ? [] : [{ path, content }],
-            ),
-            removed_files: changes.removed_files,
-          };
-        });
+        const evidence = judgeEvidence(content, steps, position);
+        if (!evidence) throw new RerunRequired();
+        const { trajectory, scope, reply, files } = evidence;
         const marking = await mark(
           this.db,
           this.settings,
@@ -349,9 +337,9 @@ export class TrialGrader {
             startingFiles,
             passMark: passMark ?? assessment.passMark,
           },
-          last.final_answer ?? '',
-          trajectory.at(-1)?.files ?? [],
-          { trajectory, scope: position === null ? 'task' : 'step' },
+          reply,
+          files,
+          { trajectory, scope },
         );
         result.realModel = marking.realModel;
         rubric = marking.rubric;

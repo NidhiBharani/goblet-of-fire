@@ -441,7 +441,7 @@ test('task step evidence survives a reset and explains a stopped trial above its
     startingFiles: [{ path: 'total.txt', content: '42' }],
     steps: [
       {
-        prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+        prompt: 'Prepare the workspace. [canned-model: ' + scriptAdapter.name + '-step-evidence]',
         ...assessment('First total', '41'),
         weight: 2,
       },
