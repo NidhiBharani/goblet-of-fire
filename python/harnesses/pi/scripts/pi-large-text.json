@@ -1,0 +1,14 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": { "command": "yes 42 | head -c 5100000 > large.txt" }
+        }
+      ],
+      "usage": { "prompt_tokens": 10, "completion_tokens": 5 }
+    },
+    { "text": "Done.", "usage": { "prompt_tokens": 10, "completion_tokens": 2 } }
+  ]
+}
