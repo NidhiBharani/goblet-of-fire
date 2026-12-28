@@ -6,12 +6,14 @@ import { computed } from 'vue';
 import FormRow from '../ui/FormRow.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import StateLine from '../ui/StateLine.vue';
+import { useMayReset } from './may-reset';
 import { useJudges } from '../tasks/judges';
 const props = defineProps<{
   configs: ConfigVersionAnswer[];
   /** What the project starts an experiment with, to say so when it was changed. */
   projectDefaults?: Plan['analysis'] | undefined;
 }>();
+const mayBeReset = useMayReset();
 const plan = defineModel<Plan>({ required: true });
 const { data: judges, failure } = useJudges();
 const eligible = computed(() => judges.value?.filter((j) => j.eligible) ?? []);
@@ -70,6 +72,7 @@ const passMark = computed({
         }}</span><template v-if="changedMark"
           >This experiment. Default: {{ defaultMark }}
           <button
+            v-if="mayBeReset"
             class="link"
             type="button"
             aria-label="Reset rubric pass mark"
@@ -97,6 +100,7 @@ const passMark = computed({
         <template v-else
           >This experiment. Default: {{ defaultJudge }}
           <button
+            v-if="mayBeReset"
             class="link"
             type="button"
             aria-label="Reset judge"

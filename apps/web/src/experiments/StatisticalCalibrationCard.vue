@@ -43,7 +43,7 @@ const {
       <template v-else>
         <p>{{ methodWords(calibration) }}</p>
         <p class="muted">{{ simulationWords(calibration) }}</p>
-        <DataTable :min-width="420">
+        <DataTable>
           <thead>
             <tr>
               <th scope="col">True effect</th>

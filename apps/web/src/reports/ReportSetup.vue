@@ -4,7 +4,7 @@ import type { PlanLabels } from '../experiments/plan-labels';
 import { describeReviews } from '../experiments/verdict-words';
 import AppCard from '../ui/AppCard.vue';
 import ConfigName from '../ui/ConfigName.vue';
-import { counted, harnessBuild } from '../ui/words';
+import { counted, madeOfVersion } from '../ui/words';
 import EvidenceLink from './EvidenceLink.vue';
 import { configName, type Report } from './report';
 
@@ -29,8 +29,7 @@ const results = computed(() =>
         <p v-for="c in configs" :key="c.versionId">
           <ConfigName :name="labels.name(c.versionId)" :place="labels.place(c.versionId)" />
           <span class="muted">
-            · {{ configName(report, c.versionId) }}, {{ harnessBuild(c.harness) }} ×
-            {{ c.model }}</span
+            · {{ configName(report, c.versionId) }}, {{ madeOfVersion(c) }}</span
           >
         </p>
       </dd>
