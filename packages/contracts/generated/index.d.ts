@@ -753,7 +753,7 @@ export interface ScorePart {
   earned: number;
 }
 /**
- * The trial results of an experiment, for the grading service to compare each config with the baseline.
+ * The trial results of an experiment, for the grading service to compare each planned pair.
  */
 export interface ComparisonRequest {
   /**
@@ -761,7 +761,7 @@ export interface ComparisonRequest {
    */
   baseline: string;
   /**
-   * The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.
+   * The comparisons planned before the run, each unordered pair once. The correction counts them all. In an exploratory request, the pair that was not planned.
    *
    * @minItems 1
    */
@@ -803,9 +803,13 @@ export interface ComparisonRequest {
   shared_memory?: string[];
 }
 /**
- * One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.
+ * One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.
  */
 export interface PlannedComparison {
+  /**
+   * The reference config's id. Null or omitted uses the overall baseline.
+   */
+  reference?: string | null;
   /**
    * The config's id, given back with its figures.
    */
@@ -891,9 +895,13 @@ export interface ComparisonResult {
   method: ComparisonMethod;
 }
 /**
- * What one config shows against the baseline.
+ * What one config shows against its reference. Within this outcome, baseline figures refer to that reference.
  */
 export interface ComparisonOutcome {
+  /**
+   * The id of the reference for this comparison.
+   */
+  reference: string;
   /**
    * The config's id.
    */

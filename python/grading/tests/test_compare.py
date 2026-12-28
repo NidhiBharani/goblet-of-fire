@@ -944,3 +944,68 @@ def test_shared_memory_prevents_a_verdict(side: str) -> None:
     result = compare(*up(10), shared_memory=[side])
     assert result["verdict"] == "no_verdict"
     assert [rule["rule"] for rule in result["stopped_by"]] == ["shared_memory"]
+
+
+def test_three_pairs_share_three_runs_and_one_holm_correction() -> None:
+    request = experiment(*(task(str(i), "ff", "pf", "pp") for i in range(10)))
+    request["comparisons"].append(
+        {"reference": "config-1", "config": "config-2", "planned_groups": []}
+    )
+    result = answer(request)
+    assert [side["config"] for side in result["configs"]] == ["baseline", "config-1", "config-2"]
+    assert result["method"]["comparisons"] == 3
+    assert [
+        (c["reference"], c["config"], c["main_tasks"]["points"]) for c in result["comparisons"]
+    ] == [
+        ("baseline", "config-1", 50),
+        ("baseline", "config-2", 100),
+        ("config-1", "config-2", 50),
+    ]
+    for comparison in result["comparisons"]:
+        # All ten signs agree, so 2/1024 each. The first step multiplies by three.
+        assert comparison["main_tasks"]["corrected_p_value"] == 6 / 1024
+        assert comparison["verdict"] == "better"
+
+
+def test_stopping_rules_for_an_extra_pair_only_use_its_two_runs() -> None:
+    request = experiment(*(task(str(i), "ff", "pa", "pp") for i in range(10)))
+    request["comparisons"].append(
+        {"reference": "config-1", "config": "config-2", "planned_groups": []}
+    )
+    request["shared_memory"] = ["baseline"]
+    first, second, extra = answer(request)["comparisons"]
+    assert first["verdict"] == second["verdict"] == "no_verdict"
+    assert extra["verdict"] == "better"
+    request["awaiting_diagnosis"] = "leave_out"
+    extra = answer(request)["comparisons"][-1]
+    assert extra["verdict"] == "no_verdict"
+    assert extra["main_tasks"] is None
+    few, missing = extra["stopped_by"]
+    assert few["rule"] == "too_few_main_tasks"
+    assert (missing["rule"], missing["config"], missing["unscored"]) == (
+        "too_many_unscored",
+        "config-1",
+        10,
+    )
+
+
+def test_a_planned_group_uses_its_pairs_reference_and_joins_the_same_correction() -> None:
+    tasks = [task(str(i), "ff", "pf", "pp") for i in range(10)]
+    for row in tasks:
+        row["groups"] = [SHOP]
+    request = experiment(*tasks)
+    request["comparisons"].append(
+        {"reference": "config-1", "config": "config-2", "planned_groups": [SHOP]}
+    )
+    result = answer(request)
+    assert result["method"]["comparisons"] == 4
+    first, second, extra = result["comparisons"]
+    assert first["groups"][0]["verdict"] == second["groups"][0]["verdict"] == "no_verdict"
+    [group] = extra["groups"]
+    assert group["main_tasks"]["points"] == 50
+    for comparison in (first, second, extra, group):
+        assert comparison["main_tasks"]["corrected_p_value"] == 8 / 1024
+    request["comparisons"].append(
+        {"reference": "config-2", "config": "config-1", "planned_groups": []}
+    )
+    assert faults(request) == [["body", "comparisons", 3, "config"]]

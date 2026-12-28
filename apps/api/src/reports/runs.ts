@@ -206,9 +206,13 @@ export async function listRuns(
             q['awaiting-diagnosis'] === 'left-out'
               ? scoring.results.leftOut
               : scoring.results.countedAsFailures,
-          ).comparisons.find((c) => c.config === r.configVersionId)
+          ).comparisons.find(
+            (c) => c.reference === plan.baselineId && c.config === r.configVersionId,
+          )
         : null;
-    const outcome = form?.comparisons.find((c) => c.config === r.configVersionId);
+    const outcome = form?.comparisons.find(
+      (c) => c.reference === plan.baselineId && c.config === r.configVersionId,
+    );
     const verdict: ComparisonOutcome['verdict'] | null =
       e.state === 'cancelled' ? 'no_verdict' : (outcome?.verdict ?? null);
     const tasks = new Map(
