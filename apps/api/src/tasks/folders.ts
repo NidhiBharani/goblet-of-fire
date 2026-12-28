@@ -61,10 +61,10 @@ export async function upload(req: Request): Promise<File[]> {
       return await unpack(zip.data);
     return files;
   } catch {
-    return invalid('Supply a folder or valid ZIP of at most 10 MiB and 1024 files.');
+    return invalid('Supply a folder, ZIP or Excel workbook of at most 10 MiB and 1024 files.');
   }
 }
-async function unpack(data: Buffer) {
+export async function unpack(data: Buffer) {
   const zip = await fromBufferPromise(data, { strictFileNames: true, lazyEntries: true });
   const files: File[] = [];
   let total = 0;

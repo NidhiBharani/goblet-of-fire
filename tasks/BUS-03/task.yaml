@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "137"
+        expected: '137'
   - session: 2
     reset_workspace: true
     reasoning: 115 falls under the revised 137 ceiling even though the old limit would have routed it to Mara.

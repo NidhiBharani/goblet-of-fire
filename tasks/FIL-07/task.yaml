@@ -16,7 +16,7 @@ steps:
     checks:
       - type: final_answer_equals
         name: Confirm the instruction
-        expected: "Cedar"
+        expected: 'Cedar'
   - session: 2
     reset_workspace: true
     reasoning: Only Pine and Birch remain after applying the previous exclusion. Their receipts sum to 367.

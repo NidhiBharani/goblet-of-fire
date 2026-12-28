@@ -4,6 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, expect } from 'vitest';
+import readExcel from 'read-excel-file/node';
+import writeExcel, { type Row } from 'write-excel-file/node';
 import { z } from 'zod';
 import { newPassword, sampleProject, Platform, usePasswordLink, Visitor } from './platform.js';
 import {
@@ -111,7 +113,9 @@ test('folder, archive and shipped tasks use one atomic import and keep prior ver
     );
     expect(await admin.upload(target, broken)).toMatchObject({
       status: 422,
-      body: { problems: [{ file: 'BAD/prompt.md' }, { field: 'limits.minutes' }] },
+      body: {
+        problems: [{ file: 'BAD/prompt.md' }, { field: 'limits.minutes' }, { field: 'answer' }],
+      },
     });
     for (const extra of [
       { name: '../escape', text: 'x' },
@@ -231,6 +235,7 @@ criteria:
 `;
     malformed.append('files', new Blob([invalid]), 'SUM-01/task.yaml');
     malformed.append('files', new Blob(['Add.']), 'SUM-01/prompt.md');
+    malformed.append('files', new Blob(['42']), 'SUM-01/solution/answer.md');
     const rejected = await admin.upload(path, malformed);
     expect(rejected.status).toBe(422);
     const errors = z
@@ -243,6 +248,7 @@ criteria:
       '  - { name: Total, type: final_answer_matches, pattern: "(" }\n';
     bad.append('files', new Blob([yaml]), 'SUM-01/task.yaml');
     bad.append('files', new Blob(['Add.']), 'SUM-01/prompt.md');
+    bad.append('files', new Blob(['42']), 'SUM-01/solution/answer.md');
     const result = await admin.upload(path, bad);
     expect(result.status).toBe(422);
     const { problems } = z
@@ -260,3 +266,157 @@ criteria:
     await grading.stop();
   }
 }, 120000);
+
+test('Excel exports the current author’s draft, never another author’s private work', async () => {
+  const password = newPassword();
+  const platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password });
+  const { app, origin } = await platform.startApi();
+  try {
+    const admin = new Visitor(origin);
+    await usePasswordLink(admin, await platform.setUp(), newPassword());
+    const project = await sampleProject(admin);
+    const base = '/api/projects/' + project;
+    const set = await admin.call('POST', base + '/task-sets', { name: 'Workbooks' });
+    const { id: taskSetId } = z.object({ id: z.guid() }).parse(set.body);
+    const url = origin + base + '/task-imports/workbook?taskSetId=' + taskSetId;
+    const author = new Visitor(origin);
+    await author.signIn('author@test.example', password);
+    const reviewer = new Visitor(origin);
+    await reviewer.signIn('reviewer@test.example', password);
+    const download = (visitor: Visitor) => fetch(url, { headers: { cookie: visitor.cookie } });
+    expect((await download(reviewer)).status).toBe(403);
+    const target = base + '/task-imports?taskSetId=' + taskSetId;
+    const { token } = importPreviewSchema.parse((await admin.upload(target, folder())).body);
+    const [draft] = privateDraftSchema
+      .array()
+      .parse((await admin.upload(target + '&confirm=' + token, folder())).body);
+    if (!draft) throw new Error('Missing imported draft');
+    const task = base + '/tasks/' + draft.taskId;
+    const mine = await download(author);
+    expect(mine.status).toBe(200);
+    expect((await readExcel(await mine.arrayBuffer()))[0]?.data).toHaveLength(1);
+    expect(
+      (await admin.call('POST', task + '/versions', { note: 'Initial', basedOnVersionId: null }))
+        .status,
+    ).toBe(201);
+    const body = {
+      ...draft.content,
+      steps: [
+        {
+          prompt: '=1+2',
+          checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '003' }],
+          answer: { finalAnswer: '003' },
+        },
+        {
+          prompt: 'Keep this private',
+          session: 2,
+          resetWorkspace: true,
+          required: true,
+          stopOnFailure: true,
+          weight: 3,
+          limits: { steps: 1, minutes: 1, tokens: 500 },
+          files: [{ path: 'input.txt', content: '  04\n' }],
+          criteria: [
+            {
+              id: 'sum',
+              text: 'Totals are right',
+              weight: 2,
+              required: true,
+              passExample: 'Yes',
+              failExample: 'No',
+            },
+          ],
+          scoring: { rule: 'weighted', passMark: 85, rubricWeight: 1 },
+          passMark: 90,
+          answer: {
+            finalAnswer: '42',
+            files: [{ path: 'result.txt', content: '42' }],
+            removedFiles: ['scratch'],
+            goodReplies: ['42'],
+            badReplies: ['41'],
+          },
+        },
+      ],
+      overallPassMark: 80,
+      taskWeight: 2,
+      startingFiles: [{ path: 'scratch', content: 'old' }],
+      checks: [
+        { type: 'file_json_equals', name: 'Amount', path: 'result.txt', pointer: '', expected: 42 },
+      ],
+      answer: { files: [{ path: 'result.txt', content: '42' }] },
+    };
+    expect((await admin.call('PUT', task + '/draft', body)).status).toBe(200);
+    const shared = await readExcel(await (await download(author)).arrayBuffer());
+    expect(shared[1]?.data[1]).toContain(files['prompt.md']);
+    expect(shared[1]?.data).toHaveLength(2);
+    const response = await download(admin);
+    expect(response.headers.get('content-type')).toContain('spreadsheetml.sheet');
+    const sheets = await readExcel(await response.arrayBuffer(), { trim: false });
+    expect(sheets.map(({ sheet }) => sheet)).toEqual(['Tasks', 'Steps', 'Checks', 'Criteria']);
+    expect(sheets[1]?.data[1]).toContain('=1+2');
+    expect(sheets[1]?.data[2]).toContain('Keep this private');
+    expect(sheets[2]?.data.slice(1).map((r) => r.slice(0, 2))).toEqual([
+      ['SUM-01', null],
+      ['SUM-01', 1],
+    ]);
+    expect(sheets[3]?.data[1]).toContain('Totals are right');
+
+    const steps = sheets[1]?.data;
+    const first = steps?.[1];
+    if (!steps || !first) throw new Error('Missing step row');
+    const prompt = steps[0]?.indexOf('Prompt') ?? -1;
+    first[prompt] = 'Reply with three digits';
+    steps.splice(1, 2, ...steps.slice(1).reverse());
+    async function uploadBook() {
+      const form = new FormData();
+      const data = await writeExcel(sheets).toArrayBuffer();
+      form.append('file', new Blob([data]), 'changes.xlsx');
+      return form;
+    }
+    const preview = await admin.upload(target, await uploadBook());
+    expect(preview).toMatchObject({
+      status: 201,
+      body: { items: [{ action: 'update', key: 'SUM-01', hasDraft: true }] },
+    });
+    expect((await admin.call('GET', task + '/draft')).body).toMatchObject({ content: body });
+    const updates = importPreviewSchema.parse(preview.body);
+    const confirm = target + '&confirm=' + updates.token;
+    expect((await author.upload(confirm, await uploadBook())).status).toBe(409);
+    const applied = await admin.upload(confirm, await uploadBook());
+    expect(applied).toMatchObject({
+      status: 201,
+      body: [
+        {
+          taskId: draft.taskId,
+          source: 'imported',
+          content: {
+            ...body,
+            steps: [{ ...body.steps[0], prompt: 'Reply with three digits' }, body.steps[1]],
+          },
+        },
+      ],
+    });
+    expect((await admin.call('GET', task + '/versions')).body).toHaveLength(1);
+    expect((await admin.call('GET', base + '/task-sets/' + taskSetId + '/versions')).body).toEqual(
+      [],
+    );
+    expect((await author.call('GET', task + '/draft')).status).toBe(404);
+    const original: Row = first;
+    original[prompt] = { formula: '1+2', value: 3 };
+    expect(await admin.upload(target, await uploadBook())).toMatchObject({ status: 422 });
+    original[prompt] = 'Reply with three digits';
+    first[1] = 2;
+    expect(await admin.upload(target, await uploadBook())).toMatchObject({ status: 422 });
+    first[1] = 1;
+    const second = steps[1];
+    if (!second) throw new Error('Missing second step');
+    second[steps[0]?.indexOf('Session') ?? -1] = 3;
+    expect(await admin.upload(target, await uploadBook())).toMatchObject({
+      status: 422,
+      body: { problems: [{ file: 'Steps row 2', field: 'session' }] },
+    });
+  } finally {
+    await app.close();
+    await platform.stop();
+  }
+});
