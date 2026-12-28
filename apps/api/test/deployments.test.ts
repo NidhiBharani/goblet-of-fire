@@ -437,3 +437,45 @@ test('a decision maker deploys without editing, while a reviewer chats privately
     await reviewer.call('POST', conversation + '/end');
   }
 });
+
+test('the release preview excludes inactive skill pins from the settings to be served', async () => {
+  const skill = await admin.call('POST', project + '/skills', {
+    reason: 'Explain approvals',
+    files: [
+      {
+        path: 'SKILL.md',
+        content:
+          '---\nname: approvals\ndescription: Explain approvals\n---\nAsk for the original receipt.',
+      },
+    ],
+  });
+  const { versionId } = z.object({ versionId: z.guid() }).parse(skill.body);
+  const { harness } = await channelPair(admin, project, 'Inactive skill');
+  const version = await admin.call(
+    'POST',
+    project + '/harness-configs/' + harness.configId + '/versions',
+    {
+      baseVersionId: harness.versionId,
+      harnessBuildId: harness.harnessBuildId,
+      reason: 'Use instructions only',
+      settings: {
+        ...harness.settings,
+        skills: 'off',
+        skillVersionIds: [versionId],
+        instructions: 'Ask for a receipt.',
+      },
+    },
+  );
+  const selected = {
+    ...pair,
+    harnessConfigVersionId: z.object({ versionId: z.guid() }).parse(version.body).versionId,
+  };
+  const preview = await admin.call('POST', path + '/preview', selected);
+  expect(preview).toMatchObject({
+    status: 201,
+    body: {
+      ...selected,
+      harnessSettings: { instructions: 'Ask for a receipt.', skills: 'off', skillVersionIds: [] },
+    },
+  });
+});

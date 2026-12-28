@@ -2,6 +2,7 @@
 import {
   modelConfigVersionSchema,
   harnessConfigVersionSchema,
+  harnessSettingsSchema,
   configSettingsSchema,
 } from '@goblet/api/config';
 import { computed, ref } from 'vue';
@@ -47,7 +48,7 @@ const {
   failure: harnessFailure,
   retry: retryHarnesses,
 } = useAnswer(
-  () => (verify ? props.root + '/harness-config-versions' : undefined),
+  () => (choosing ? props.root + '/harness-config-versions' : undefined),
   harnessConfigVersionSchema.array(),
 );
 const name = ref('');
@@ -73,6 +74,7 @@ const { data: preview, failure: problem } = usePreview(
   () => (verify ? pair.value : undefined),
   z.object({
     settings: configSettingsSchema,
+    harnessSettings: harnessSettingsSchema.optional(),
     model: z.string(),
     harness: z.object({ name: z.string(), version: z.string() }),
     warnings: z.string().array(),
@@ -157,7 +159,7 @@ function save() {
           <ConfigSummary
             :project-id
             :settings="preview.settings"
-            :harness="harnesses?.find((h) => h.versionId === pair.harnessConfigVersionId)?.settings"
+            :harness="preview.harnessSettings"
           />
         </details>
       </template>
