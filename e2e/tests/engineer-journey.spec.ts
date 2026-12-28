@@ -13,11 +13,14 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   const navigation = page.getByRole('navigation', { name: 'Main' });
 
   await signIn(page, 'engineer');
-  await navigation.getByRole('link', { name: 'Configs' }).click();
-  await expect(heading('Configs')).toBeVisible();
-  await page.getByRole('link', { name: 'House config' }).click();
-  await expect(heading('House config')).toBeVisible();
-  await navigation.getByRole('link', { name: 'Tasks' }).click();
+  await navigation.getByRole('link', { name: 'Model Configs' }).click();
+  await page.getByRole('link', { name: 'House model' }).click();
+  await expect(heading('House model')).toBeVisible();
+  await navigation.getByRole('link', { name: 'Harness Configs' }).click();
+  await expect(heading('Harness Configs')).toBeVisible();
+  await page.getByRole('link', { name: 'House harness' }).click();
+  await expect(heading('House harness')).toBeVisible();
+  await navigation.getByRole('link', { name: 'Task Sets' }).click();
   await expect(heading('Tasks')).toBeVisible();
   await page.getByRole('link', { name: 'Order total' }).click();
   await expect(heading('Order total')).toBeVisible();
@@ -31,7 +34,8 @@ test('an engineer reads the config and the task, runs and reads a trial, and is 
   } finally {
     compose('unpause', 'orchestrator');
   }
-  await expect(page.getByRole('link', { name: 'House config v1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'House model v1' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'House harness v1' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Order total, version 1' })).toBeVisible();
   // The defaults of the Settings sheet, known before anything has run.
   const terms = page.getByRole('region', { name: 'Trial terms' });

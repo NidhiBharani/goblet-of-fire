@@ -23,7 +23,7 @@ test('the task list filters by set and tags and keeps the selection in the addre
   page,
 }) => {
   await signIn(page, 'engineer');
-  await page.getByRole('link', { name: 'Tasks' }).click();
+  await page.getByRole('link', { name: 'Task Sets' }).click();
   const focus = page.getByLabel('Filter by focus');
   const measures = page.getByLabel('Filter by measure');
   // Low-signal tasks have a table of their own on this page.

@@ -167,7 +167,7 @@ test('An admin tries a rubric, runs a scored trial and adds human marks', async 
   await expect(nav).toBeVisible();
   await eligibleJudge(page);
   await field('Project').selectOption({ label: 'Other project' });
-  await nav.getByRole('link', { name: 'Tasks' }).click();
+  await nav.getByRole('link', { name: 'Task Sets' }).click();
   await field('Destination set').selectOption({ label: 'Project tasks' });
   await field('Choose folder').setInputFiles(
     resolve(import.meta.dirname, '../task-folders/ADD-42'),
