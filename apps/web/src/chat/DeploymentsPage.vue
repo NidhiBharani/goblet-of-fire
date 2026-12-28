@@ -107,7 +107,7 @@ async function saved(id: string) {
             <td>
               {{ d.callsPerMinute }}/min · {{ showCost(d.dailySpendUsd) }}/day
               <p v-if="d.sharedAllowance" class="muted">
-                Shared Chat and API cap of {{ d.sharedAllowance.callsPerMinute }}/min and
+                Shared Chat and API cap of
                 {{ showCost(d.sharedAllowance.dailySpendUsd) }}/day also applies.
               </p>
             </td>

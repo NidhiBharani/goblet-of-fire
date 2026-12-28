@@ -21,7 +21,7 @@ export const deployments = limits
     channel: z.enum(['chat', 'api']),
     configVersionId: z.guid().nullable(),
     enabled: z.boolean(),
-    sharedAllowance: limits.nullable(),
+    sharedAllowance: limits.pick({ dailySpendUsd: true }).nullable(),
     changes: change.array(),
   })
   .array();
