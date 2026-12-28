@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { configVersionListSchema } from '../src/configs/config.schema.js';
-import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
+import {
+  experimentTrialsSchema,
+  repeatPreviewSchema,
+} from '../src/experiments/experiment.schema.js';
 import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
@@ -547,3 +551,71 @@ test.each(['pi', 'opencode'])(
     expect(trials.filter((t) => t.configVersionId === first?.configVersionId)).toHaveLength(2);
   },
 );
+
+test('an accepted token reduction keeps the selected pins and changes the repeat evidence only', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request } = await choices();
+  await make(address + '/matrix', { ...request, settings: { stepBudget: [4, 5, 4] } });
+  await make(address + '/start', {});
+  const { plan } = await readExperiment(admin, address);
+  const path = '/api/experiment-limits';
+  const { limits } = limitsInForceSchema.parse(await read(path));
+  try {
+    await make(path, { ...limits, tokensPerTrial: 100000 });
+    const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
+    expect(preview).toMatchObject({ blockers: [], tokenLimit: 100000 });
+    expect(preview.changes).toHaveLength(2);
+    expect((await admin.call('POST', address + '/repeats', {})).status).toBe(409);
+    const { id } = z
+      .object({ id: z.guid() })
+      .parse(await make(address + '/repeats', { acceptedChanges: preview.changes }));
+    const target = sample + '/experiments/' + id;
+    const repeat = await readExperiment(admin, target);
+    const cells = repeat.plan.matrix?.cells;
+    expect(cells?.map((c) => c.selection)).toEqual(plan.matrix?.cells.map((c) => c.selection));
+    expect(cells?.map((c) => c.resolved)).toEqual(
+      preview.plan.matrix?.cells.map((c) => c.resolved),
+    );
+    expect(cells?.map((c) => c.resolved?.harnessSettings.tokenBudget)).toEqual([
+      100000, 100000, 100000,
+    ]);
+    expect(cells?.[0]?.resolved?.contentHash).not.toBe(
+      plan.matrix?.cells[0]?.resolved?.contentHash,
+    );
+    const trials = experimentTrialsSchema.parse(await read(target + '/trials'));
+    expect(trials).toHaveLength(2);
+    for (const trial of trials)
+      expect(await read(sample + '/trials/' + trial.id)).toMatchObject({
+        terms: { tokenBudget: 100000 },
+      });
+    expect((await readExperiment(admin, address)).plan).toEqual(plan);
+    expect(await read(target + '/repeat-preview')).toMatchObject({ blockers: [], changes: [] });
+  } finally {
+    await make(path, limits);
+  }
+});
+
+test('a lower limit cannot silently double the repetitions of one effective config', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request } = await choices();
+  await make(address + '/matrix', { ...request, settings: { tokenBudget: [150000, 200000] } });
+  await make(address + '/start', {});
+  const path = '/api/experiment-limits';
+  const { limits } = limitsInForceSchema.parse(await read(path));
+  try {
+    await make(path, { ...limits, tokensPerTrial: 100000 });
+    const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
+    expect(preview.blockers.join(' ')).toMatch(/same settings/);
+    expect(
+      (await admin.call('POST', address + '/repeats', { acceptedChanges: preview.changes })).status,
+    ).toBe(409);
+  } finally {
+    await make(path, limits);
+  }
+});
