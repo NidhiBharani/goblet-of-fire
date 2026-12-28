@@ -91,7 +91,7 @@ async function read(deploymentId: string) {
   if (!row) throw new Error('Missing deployment');
   return row;
 }
-async function otherConfig(name: string) {
+async function otherConfig(name: string, profileVersionId?: string) {
   const { modelEntryId, harnessBuildId } = z
     .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
     .parse((await admin.call('GET', project + '/config-versions/' + configVersionId)).body);
@@ -99,6 +99,7 @@ async function otherConfig(name: string) {
     name,
     modelEntryId,
     harnessBuildId,
+    settings: profileVersionId ? { profiles: { mode: 'named', profileVersionId } } : undefined,
     reason: 'Update the refund policy',
   });
   return z.object({ configId: z.guid(), versionId: z.guid() }).parse(created.body);
@@ -215,6 +216,24 @@ test('an enabled deployment prevents archive, and an archived or foreign target 
     (await admin.call('PUT', foreign + '/' + target, { enabled: false, confirmed: true })).status,
   ).toBe(404);
   expect(await read(target)).toEqual(before);
+});
+
+test('only an enabled deployment using a profile prevents its archive', async () => {
+  const [profile] = id
+    .extend({ versionId: z.guid() })
+    .array()
+    .parse((await admin.call('GET', project + '/profiles')).body);
+  if (!profile) throw new Error('Missing starter profile');
+  const { versionId } = await otherConfig('Pinned profile', profile.versionId);
+  const api = await create('Pinned', 'api');
+  const update = (input: object) =>
+    admin.call('PUT', path + '/' + api, { ...input, confirmed: true });
+  expect((await update({ configVersionId: versionId })).status).toBe(200);
+  const archive = () => admin.call('POST', project + '/items/profile/' + profile.id + '/archive');
+  expect((await archive()).status).toBe(409);
+  expect((await update({ enabled: false })).status).toBe(200);
+  expect((await archive()).status).toBe(201);
+  expect((await update({ enabled: true })).status).toBe(400);
 });
 
 test('signed-in Chat serves only the selected Chat deployment and retains its version after a switch', async () => {

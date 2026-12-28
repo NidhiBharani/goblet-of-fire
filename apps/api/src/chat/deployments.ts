@@ -2,7 +2,50 @@ import { z } from 'zod';
 import { chatCalls } from '../experiments/priced-calls.js';
 import { Prisma, type Deployment, type DeploymentChannel } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
-import { type ChatConfigs, fail, missing, type Tx } from './config.js';
+import { type ChatConfigs, deploymentSetup, fail, missing, type Tx } from './config.js';
+
+// Only the choice for this publication can stand in for old profile mappings.
+export function deployedProfile(
+  version: { settings: unknown } | null,
+  configVersionId: string | null,
+  legacyProfiles: { configVersionId: string; profileVersionId: string | null }[],
+) {
+  const profiles = version ? deploymentSetup.shape.settings.parse(version.settings).profiles : null;
+  const frozen =
+    profiles?.mode === 'each_agents_own'
+      ? legacyProfiles.find((p) => p.configVersionId === configVersionId)
+      : null;
+  return {
+    profileVersionId:
+      profiles?.mode === 'named' ? profiles.profileVersionId : (frozen?.profileVersionId ?? null),
+    unresolved: profiles?.mode === 'each_agents_own' && !frozen,
+  };
+}
+
+export const deploymentProfileSelection = {
+  configVersion: { select: { settings: true } },
+  legacyProfiles: { select: { configVersionId: true, profileVersionId: true } },
+} as const;
+
+export async function servingProfile(tx: Tx, projectId: string, profileId: string) {
+  const versions = await tx.behaviourProfileVersion.findMany({
+    where: { profileId },
+    select: { id: true },
+  });
+  const ids = new Set(versions.map((v) => v.id));
+  const live = await tx.deployment.findMany({
+    where: { projectId, enabled: true },
+    select: { name: true, configVersionId: true, ...deploymentProfileSelection },
+  });
+  return live.find((d) => {
+    const { profileVersionId } = deployedProfile(
+      d.configVersion,
+      d.configVersionId,
+      d.legacyProfiles,
+    );
+    return profileVersionId && ids.has(profileVersionId);
+  });
+}
 
 /** Hold through admission only. All management writes lock the project first. */
 export async function requireDeployment(

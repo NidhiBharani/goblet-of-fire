@@ -15,6 +15,7 @@ import { checkTarget } from '../access/access.guard.js';
 import { CurrentCaller, platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import { IN_ANY_PROJECT, Needs, type FindTarget } from '../access/needs.js';
 import type { Tx } from '../accounts/people.js';
+import { servingProfile } from '../chat/deployments.js';
 import { Database } from '../database/database.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { isId } from '../is-id.js';
@@ -71,6 +72,13 @@ async function setArchived(
       await tx.task.update(update);
       break;
     case 'profile':
+      if (archivedById) {
+        const active = await servingProfile(tx, projectId, id);
+        if (active)
+          throw new ConflictException(
+            'Disable or switch ' + active.name + ' before archiving this profile.',
+          );
+      }
       await tx.behaviourProfile.update(update);
       break;
     case 'experiment':
@@ -160,13 +168,13 @@ export class ItemsController {
           ...(await setArchived(tx, item, action === 'item_archived' ? caller.id : null)),
         };
       },
-      // A set or config change must see writes committed while waiting for locks.
+      // An archive or set change must see writes committed while waiting for locks.
       // Serializable takes its snapshot before that wait.
       {
         isolationLevel:
           p.kind === 'task_set' ||
           (p.kind === 'task' && action !== 'item_deleted') ||
-          (p.kind === 'config' && action === 'item_archived')
+          ((p.kind === 'config' || p.kind === 'profile') && action === 'item_archived')
             ? 'ReadCommitted'
             : 'Serializable',
       },
