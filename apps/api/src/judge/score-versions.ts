@@ -101,6 +101,7 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
   const missing = await db.trial.findFirst({
     where: {
       run: { experimentId },
+      state: { not: 'cancelled' },
       taskVersionId: { in: needsFiles },
       leftOut: { array_contains: [{ what: 'changed_files' }] },
     },
