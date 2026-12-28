@@ -350,14 +350,14 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   );
 });
 
-test('all three profiles of one task stay together through a trial link and reload', async ({
+test('all three harnesses of one task stay together through a trial link and reload', async ({
   page,
 }) => {
   await openExperiments(page);
   const name = 'Order total';
-  const { address } = await startExperiment(page, 'Profile comparison', {
+  const { address } = await startExperiment(page, 'Harness comparison', {
     main: [name],
-    compareProfiles: true,
+    compareHarnesses: true,
     baselinePrice: { inputUsdPerMillion: 1, outputUsdPerMillion: 1 },
   });
   await page.goto(address + '/results');
@@ -372,17 +372,17 @@ test('all three profiles of one task stay together through a trial link and relo
   await main.getByRole('button', { name }).click();
   const file = page
     .getByRole('group', { name: 'Compared config' })
-    .getByRole('button', { name: /File analysis setup/ });
+    .getByRole('button', { name: /File analysis/ });
   await file.click();
   await expect(file).toHaveAttribute('aria-pressed', 'true');
   const selection = page.url();
   const configs = main.getByRole('table', { name: 'Configs for ' + name });
   await expect(configs.getByRole('rowheader')).toHaveText([
-    /House config v1/,
-    /Focused business setup v1/,
-    /File analysis setup v1/,
+    /House model v1.*House harness v1/,
+    /Focused business v1/,
+    /File analysis v1/,
   ]);
-  await expect(configs).toContainText('No profile');
+  await expect(configs).toContainText('House harness v1');
   await expect(configs).toContainText('Focused business v1');
   await expect(configs).toContainText('File analysis v1');
   await expect(configs.getByText('5 of 5', { exact: true })).toHaveCount(3);
@@ -392,7 +392,7 @@ test('all three profiles of one task stay together through a trial link and relo
   await expect(trials.getByRole('link')).toHaveCount(15);
   const link = trials
     .getByRole('row')
-    .filter({ hasText: 'File analysis setup' })
+    .filter({ hasText: 'File analysis' })
     .getByRole('link', { name: 'Trial 5' });
   const shared = await link.getAttribute('href');
   if (!shared) throw new Error('Missing trial link');
@@ -401,7 +401,7 @@ test('all three profiles of one task stay together through a trial link and relo
   await expect(region(page, 'Final answer')).toContainText('The total is 42.');
   await expect(region(page, 'Grader results')).toContainText('Total stated');
   await expect(region(page, 'Timeline')).toContainText('Model call');
-  await page.locator('.crumb').getByRole('link', { name: 'Profile comparison' }).click();
+  await page.locator('.crumb').getByRole('link', { name: 'Harness comparison' }).click();
   await expect(page).toHaveURL(selection);
   await expect(configs).toBeVisible();
   await page.reload();
