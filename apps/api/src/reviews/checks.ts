@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { isGradeResult } from '@goblet/contracts';
 import { ConflictException } from '@nestjs/common';
@@ -200,16 +201,22 @@ export function applyChange(content: unknown, s: NonNullable<Finding['suggestion
   } else updated = replace(value);
   if (matches !== 1)
     throw new ConflictException('The suggestion needs one exact match in the draft.');
-  const next = { ...parts, [s.part]: updated };
-  const parsed = versionContent.safeParse({
-    ...next.question,
-    answer: next.answer,
-    reasoning: next.reasoning,
-    ...next.criteria,
-    checks: next.checks,
+  // A proposed whole-part replacement must keep the same number of instructions.
+  const part = z.looseObject({
+    steps: z.array(z.record(z.string(), z.unknown())).length(parts.question.steps.length),
   });
+  const changed = part.safeParse(updated);
+  if (!changed.success) throw new ConflictException('The suggested change needs editing.');
+  const next = Object.values({ ...parts, [s.part]: changed.data });
+  const merged: Record<string, unknown> = {};
+  const steps = parts.question.steps.map(() => ({}));
+  for (const { steps: updates, ...task } of next) {
+    Object.assign(merged, task);
+    for (const [i, item] of steps.entries()) Object.assign(item, updates[i]);
+  }
+  const parsed = versionContent.safeParse({ ...merged, steps });
   if (!parsed.success) throw new ConflictException('The suggested change needs editing.');
-  return parsed.data;
+  return { ...parsed.data, sessions: parsed.data.steps.map(({ prompt }) => ({ prompt })) };
 }
 
 /**
