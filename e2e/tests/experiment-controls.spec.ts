@@ -36,7 +36,6 @@ test('an engineer pauses a run, resumes it and cancels it, and nobody else is of
   await configs.getByLabel('Config version').selectOption('Script comparison v1');
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('Both wait.');
-  await region('Agents').getByLabel('Platform tester').check();
   const tasks = region('Tasks');
   await tasks.getByRole('checkbox', { name: 'Use all shown', exact: true }).uncheck();
   const task = 'Short wait';

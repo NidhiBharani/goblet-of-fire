@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import type { AgentSummary } from '@goblet/api/agent';
-import { plannedComparisons, type Plan } from '@goblet/api/plan';
+import type { ExperimentAnswer } from '@goblet/api/experiment';
+import type { Plan } from '@goblet/api/plan';
 import type { PlanReview } from '@goblet/api/plan-review';
 import { measureNames, type TaskVersionSummary } from '@goblet/api/task';
 import { computed, ref } from 'vue';
 import { useMayReset } from './may-reset';
 import AppCard from '../ui/AppCard.vue';
-import CheckOption from '../ui/CheckOption.vue';
 import DataTable from '../ui/DataTable.vue';
 import FormField from '../ui/FormField.vue';
 import { counted } from '../ui/words';
 
-/** The agents an experiment covers, and which of their tasks it uses. */
 const props = defineProps<{
-  agents: AgentSummary[];
+  choices: ExperimentAnswer['taskSetChoices'];
   tasks: TaskVersionSummary[];
   review: PlanReview;
 }>();
@@ -24,17 +22,14 @@ const plan = defineModel<Plan>('plan', { required: true });
 const planned = computed(
   () => new Map(plan.value.tasks.map(({ taskVersionId, main }) => [taskVersionId, main])),
 );
-const covered = computed(() =>
-  props.tasks.filter(({ agent }) => !agent || plan.value.agentIds.includes(agent.id)),
-);
 const tagsOf = ({ tags }: TaskVersionSummary) => [tags.focus, measureNames[tags.measures]];
-const tags = computed(() => [...new Set(covered.value.flatMap(tagsOf))].sort());
+const tags = computed(() => [...new Set(props.tasks.flatMap(tagsOf))].sort());
 const tag = ref<string>();
-/** A tag that no covered task has any more narrows nothing. */
+/** A tag that no task in the publication has any more narrows nothing. */
 const shown = computed(() => {
   const chosen = tag.value;
-  if (chosen === undefined || !tags.value.includes(chosen)) return covered.value;
-  return covered.value.filter((task) => tagsOf(task).includes(chosen));
+  if (chosen === undefined || !tags.value.includes(chosen)) return props.tasks;
+  return props.tasks.filter((task) => tagsOf(task).includes(chosen));
 });
 
 /** Uses the tasks, as main tasks or not, or leaves them out. The plan keeps the list's order. */
@@ -70,16 +65,6 @@ function markAll(tasks: TaskVersionSummary[], checked: boolean): void {
     );
 }
 
-/** An agent comes with all its tasks, and goes with them. */
-function cover(agentId: string, checked: boolean): void {
-  const others = plan.value.agentIds.filter((id) => id !== agentId);
-  plan.value.agentIds = checked ? [...others, agentId] : others;
-  useAll(
-    props.tasks.filter(({ agent }) => agent?.id === agentId),
-    checked,
-  );
-}
-
 const isUsed = ({ versionId }: TaskVersionSummary) => planned.value.has(versionId);
 const isMain = ({ versionId }: TaskVersionSummary) => planned.value.get(versionId) === true;
 /** One box for all shown tasks: ticked for all, empty for none, and in between for some. */
@@ -96,13 +81,6 @@ function checkedOf(event: Event): boolean {
   return event.target instanceof HTMLInputElement && event.target.checked;
 }
 
-function requestFor(config: Plan['compared'][number], id: string, event: Event) {
-  const others = (config.verdictAgentIds ?? []).filter((agent) => agent !== id);
-  config.verdictAgentIds = checkedOf(event) ? [...others, id] : others;
-}
-const eligible = computed(() =>
-  props.agents.filter((agent) => props.review.eligibleAgentIds.includes(agent.id)),
-);
 const size = computed(() => {
   const { configCount, mainTaskCount, otherTaskCount, trialCount } = props.review;
   const { main, other } = plan.value.trialsPerTask;
@@ -112,40 +90,22 @@ const size = computed(() => {
 </script>
 
 <template>
-  <AppCard title="Agents">
-    <div class="fields">
-      <CheckOption
-        v-for="{ id, name, taskCount } in agents"
-        :key="id"
-        :name="name"
-        :note="counted(taskCount, 'task')"
-        :checked="plan.agentIds.includes(id)"
-        @change="cover(id, checkedOf($event))"
-      />
-    </div>
-    <template v-if="plan.compared.length">
-      <h3>Separate verdicts by agent</h3>
-      <p class="muted">
-        Each needs at least 10 main tasks and adds one comparison to the Holm correction.
-        {{ counted(plannedComparisons(plan), 'planned comparison') }}.
-      </p>
-      <div v-if="eligible.length" class="fields">
-        <template v-for="agent in eligible" :key="agent.id">
-          <CheckOption
-            v-for="config in plan.compared"
-            :key="config.configVersionId"
-            :name="agent.name"
-            :note="config.label"
-            :checked="config.verdictAgentIds?.includes(agent.id) ?? false"
-            @change="requestFor(config, agent.id, $event)"
-          />
-        </template>
-      </div>
-      <p v-else class="muted">No chosen agent has 10 main tasks.</p>
-    </template>
-  </AppCard>
   <AppCard title="Tasks">
-    <p>Main tasks decide the verdict. The others check for regressions.</p>
+    <FormField v-slot="{ field }" label="Task set version">
+      <select v-bind="field" v-model="plan.taskSetVersionId" @change="plan.tasks = []">
+        <option :value="null" disabled>Choose a published version</option>
+        <option v-for="choice in choices" :key="choice.id" :value="choice.id">
+          {{ choice.name }} v{{ choice.number }}
+        </option>
+      </select>
+    </FormField>
+    <p>
+      Every config runs the same tasks. Main tasks decide the verdict. The others check for
+      regressions.
+    </p>
+    <p v-if="choices.length > 1 && plan.tasks.length" class="muted">
+      Changing the version clears the task selection.
+    </p>
     <div class="fields numbers">
       <FormField v-slot="{ field }" label="Trials per main task">
         <input
@@ -197,7 +157,9 @@ const size = computed(() => {
       </FormField>
     </div>
     <p>{{ size }}</p>
-    <p v-if="covered.length === 0" class="muted">Tasks appear once an agent is chosen.</p>
+    <p v-if="tasks.length === 0" class="muted">
+      Choose a published task set version to select tasks.
+    </p>
     <DataTable v-else class="list" :min-width="570" :max-rows="8">
       <thead>
         <tr>
@@ -225,7 +187,6 @@ const size = computed(() => {
           </th>
           <th scope="col">Task</th>
           <th scope="col" class="number">Version</th>
-          <th scope="col">Agent</th>
           <th scope="col">Tags</th>
         </tr>
       </thead>
@@ -249,7 +210,6 @@ const size = computed(() => {
           </td>
           <th scope="row">{{ task.name }}</th>
           <td class="number">{{ task.number }}</td>
-          <td>{{ task.agent?.name ?? 'None' }}</td>
           <td>
             {{ task.tags.focus }}
             <p class="muted">{{ measureNames[task.tags.measures] }}</p>
@@ -257,7 +217,7 @@ const size = computed(() => {
         </tr>
       </tbody>
     </DataTable>
-    <p v-if="covered.length" class="muted">
+    <p v-if="tasks.length" class="muted">
       {{ counted(shown.length, 'task') }} shown, {{ shown.filter(isUsed).length }} used,
       {{ shown.filter(isMain).length }} main
     </p>

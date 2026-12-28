@@ -102,7 +102,6 @@ import {
   type PlanParts,
   type ReadinessItem,
 } from './review-plan.js';
-import { tasksToPlan } from './settings.js';
 import { takeNewerTasks } from './take-newer-tasks.js';
 import type { RunEvent } from './run-event.schema.js';
 import { pauseReasons, readRunEvents } from './run-events.js';
@@ -536,7 +535,7 @@ export class Experiments {
               };
         const published = plan.taskSetVersionId
           ? await transaction.taskSetVersion.findUnique({
-              where: { id: plan.taskSetVersionId },
+              where: { id: plan.taskSetVersionId, set: { projectId } },
               include: { set: true },
             })
           : null;
@@ -548,6 +547,17 @@ export class Experiments {
               incompleteReviewIds: published.incompleteReviewIds,
             }
           : null;
+        const taskSetChoices = lock
+          ? taskSetVersion
+            ? [taskSetVersion]
+            : []
+          : (
+              await transaction.taskSetVersion.findMany({
+                where: { set: { projectId } },
+                select: { id: true, number: true, set: { select: { name: true } } },
+                orderBy: [{ set: { name: 'asc' } }, { number: 'desc' }],
+              })
+            ).map(({ id, number, set }) => ({ id, number, name: set.name }));
         const [lastPause] = runEvents;
         const pause =
           lastPause && pauseReason
@@ -600,6 +610,7 @@ export class Experiments {
           ...(archivedAt ? { archivedAt: archivedAt.toISOString() } : {}),
           plan,
           taskSetVersion,
+          taskSetChoices,
           earlierExperiments: await earlierExperiments(transaction, projectId, followsId),
           executionDefaults: parts.executionDefaults,
           projectDefaults: parts.projectDefaults ?? null,
@@ -828,18 +839,18 @@ export class Experiments {
       isDraft ? this.limits.read(database) : null,
     ]);
     const set = plan.taskSetVersionId
-      ? await database.taskSetVersion.findUnique({ where: { id: plan.taskSetVersionId } })
+      ? await database.taskSetVersion.findUnique({
+          where: { id: plan.taskSetVersionId, set: { projectId } },
+        })
       : null;
+    const byId = new Map(taskVersions.map((v) => [v.versionId, v]));
     const { defaults } = await storedDefaults(database, projectId);
     return {
       executionDefaults: defaults?.execution ?? this.executionDefaults,
       projectDefaults: defaults,
       ...parts,
       defaultJudgeId: isDraft ? ((await currentJudge(database))?.modelEntryId ?? null) : null,
-      tasks: tasksToPlan(
-        plan,
-        taskVersions.filter((v) => set?.taskVersionIds.includes(v.versionId)),
-      ),
+      tasks: (set?.taskVersionIds ?? []).flatMap((id) => byId.get(id) ?? []),
       limits,
     };
   }
@@ -860,7 +871,6 @@ export class Experiments {
     if (!stored) throw noSuchExperiment();
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
     plan.prices = await registryPrices(this.database, plan.prices);
-    plan.taskSetVersionId ??= await this.latestSet(projectId);
     await checkPlan(this.database, projectId, plan);
     await checkCap(this.database, projectId, plan.execution.spendingCap);
     const limits = await this.limits.read();
@@ -1059,17 +1069,13 @@ function countReviews(reviews: ReviewLabel[]): ReadinessItem {
 /** All that a plan of a project can name, with every version of every task. */
 async function readParts(database: Prisma.TransactionClient, projectId: string, active = true) {
   const scope = { projectId, ...(active ? { archivedAt: null } : {}) };
-  const [configVersions, harnessBuilds, modelEntries, agents, taskVersions] = await Promise.all([
+  const [configVersions, harnessBuilds, modelEntries, taskVersions] = await Promise.all([
     readConfigVersions(database, { config: scope }),
     readHarnessBuilds(database),
     readModelEntries(database),
-    database.agent.findMany({
-      where: scope,
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    }),
     readTaskVersions(database, { task: scope }),
   ]);
-  return { configVersions, harnessBuilds, modelEntries, agents, taskVersions };
+  return { configVersions, harnessBuilds, modelEntries, taskVersions };
 }
 
 /** The config versions that any of the plans name. */

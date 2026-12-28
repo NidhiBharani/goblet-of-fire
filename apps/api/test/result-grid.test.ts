@@ -10,7 +10,7 @@ test('the twelve main tasks of one agent have a planned verdict beside the grid 
     other: ['Report 12, neither model'],
   });
   const { plan, name } = await readExperiment(platform.admin, address);
-  const [shop, code] = plan.agentIds;
+  const [shop, code] = plan.agentIds ?? [];
   const compared = plan.compared.map((one) => ({ ...one, verdictAgentIds: [shop] }));
   expect(
     (await platform.admin.call('PUT', address, { name, plan: { ...plan, compared } })).status,

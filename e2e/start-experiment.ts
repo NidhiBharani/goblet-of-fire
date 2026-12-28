@@ -3,7 +3,6 @@ import { expect, type Page } from '@playwright/test';
 interface Named {
   versionId: string;
   name: string;
-  agent?: { id: string };
 }
 
 function isNamedList(answer: unknown): answer is Named[] {
@@ -55,14 +54,14 @@ export async function startExperiment(
     expect(answer.ok(), await answer.text()).toBe(true);
     return answer.json();
   };
-  const find = async (kind: 'configs' | 'tasks', names: string[]): Promise<Named[]> => {
+  const find = async (kind: string, names: string[]): Promise<Named[]> => {
     const all = await call('GET', kind);
     if (!isNamedList(all)) throw new Error(`The API answered no list of ${kind}`);
     const found = all.filter((one) => names.includes(one.name));
     expect(found).toHaveLength(names.length);
     return found;
   };
-  const tasks = await find('tasks', [...main, ...other]);
+
   const [baselineId = '', comparedId = ''] = [
     ...(await find('configs', [scripts ? 'Script tools' : 'House config'])),
     ...(await find('configs', [comparedName ?? (scripts ? 'Script comparison' : 'Second model')])),
@@ -88,13 +87,26 @@ export async function startExperiment(
   const made = await call('POST', 'experiments', { name });
   if (!hasId(made)) throw new Error('The API made no experiment');
   const { id } = made;
+  const created = await call('GET', 'experiments/' + id);
+  if (
+    !created ||
+    typeof created !== 'object' ||
+    !('taskSetVersion' in created) ||
+    !hasId(created.taskSetVersion)
+  )
+    throw new Error('Expected a published task set version');
+  const taskSetVersionId = created.taskSetVersion.id;
+  const tasks = await find('task-versions?taskSetVersionId=' + taskSetVersionId, [
+    ...main,
+    ...other,
+  ]);
   await call('PUT', `experiments/${id}`, {
     name,
     plan: {
       baselineId,
       compared,
       hypothesis: 'The second model passes more often.',
-      agentIds: [...new Set(tasks.map(({ agent }) => agent?.id))],
+      taskSetVersionId,
       tasks: tasks.map(({ versionId, name }) => ({
         taskVersionId: versionId,
         main: main.includes(name),

@@ -11,14 +11,13 @@ const region = (page: Page, name: string) => page.getByRole('region', { name });
 interface RunDraft {
   name: string;
   compared: string;
-  agent: string;
   tasks: string[];
   trials: number;
   cap?: number;
 }
 
 async function saveDraft(page: Page, draft: RunDraft) {
-  const { compared, agent, tasks: names, trials } = draft;
+  const { compared, tasks: names, trials } = draft;
   await signIn(page, 'engineer');
   await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
   await page.getByRole('button', { name: 'New experiment' }).click();
@@ -34,7 +33,6 @@ async function saveDraft(page: Page, draft: RunDraft) {
   await configs.getByLabel('Config version').selectOption(`${compared} v1`);
   await configs.getByLabel('Label').fill(compared);
   await page.getByLabel('Expected outcome').fill('The second passes more often.');
-  await region(page, 'Agents').getByLabel(agent).check();
   const tasks = region(page, 'Tasks');
   await tasks.getByRole('checkbox', { name: 'Use all shown', exact: true }).uncheck();
   for (const name of names) {
@@ -52,7 +50,6 @@ async function saveDraft(page: Page, draft: RunDraft) {
 const capped: RunDraft = {
   name: 'Second model',
   compared: 'Second model',
-  agent: 'Shop assistant',
   tasks: ['Recall 01, second model only'],
   trials: 2,
   cap: 10,
@@ -60,21 +57,18 @@ const capped: RunDraft = {
 const retries: RunDraft = {
   name: 'Rate limit and retries',
   compared: 'Second build',
-  agent: 'Platform tester',
   tasks: ['Rate limit', 'Provider outage'],
   trials: 1,
 };
 const outage: RunDraft = {
   name: 'Automatic recovery',
   compared: 'Second build',
-  agent: 'Platform tester',
   tasks: ['Provider outage'],
   trials: 2,
 };
 const repeat: RunDraft = {
   name: 'Original recall',
   compared: 'Second model',
-  agent: 'Shop assistant',
   tasks: ['Recall 01, second model only'],
   trials: 1,
 };

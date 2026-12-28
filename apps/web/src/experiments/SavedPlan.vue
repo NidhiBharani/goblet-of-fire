@@ -12,6 +12,7 @@ import ExperimentFailure from './ExperimentFailure.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import { configVersionName, counted } from '../ui/words';
 import BaselineDifference from './BaselineDifference.vue';
+import { useCoverage } from '../configs/coverage';
 import { compositionOf } from './config-words';
 import CostEstimate from './CostEstimate.vue';
 import ExperimentHead from './ExperimentHead.vue';
@@ -22,6 +23,7 @@ import SavedSettings from './SavedSettings.vue';
 
 // Reading an experiment does not grant access to the editor's models, adapters or limits.
 const props = defineProps<{ projectId: string; experimentId: string; settings?: boolean }>();
+const { data: coverage } = useCoverage(props.projectId);
 const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments/' + props.experimentId,
   experimentSchema,
@@ -32,12 +34,13 @@ const {
   retry: retryVersions,
 } = useAnswer(() => '/projects/' + props.projectId + '/config-versions', configVersionListSchema);
 const { data: allAgents } = useAnswer(
-  () => '/projects/' + props.projectId + '/agents',
+  () =>
+    data.value?.plan.agentIds?.length ? '/projects/' + props.projectId + '/agents' : undefined,
   agentListSchema,
 );
 const agents = computed(() =>
   allAgents.value
-    ?.filter(({ id }) => data.value?.plan.agentIds.includes(id))
+    ?.filter(({ id }) => data.value?.plan.agentIds?.includes(id))
     .map(({ name }) => name)
     .join(', '),
 );
@@ -96,7 +99,13 @@ const readConfigs = computed(() =>
                   ></ConfigName
                 >
               </th>
-              <td>{{ versions && !version ? 'Not recorded' : compositionOf(version) }}</td>
+              <td>
+                {{
+                  versions && !version
+                    ? 'Not recorded'
+                    : compositionOf(version, coverage?.profiles ?? [])
+                }}
+              </td>
               <td :class="{ difference: comparison }">
                 <BaselineDifference v-if="comparison" :comparison="comparison" />
               </td>
@@ -111,6 +120,10 @@ const readConfigs = computed(() =>
         </AppCard>
         <AppCard title="Tasks">
           <dl class="values">
+            <template v-if="data.taskSetVersion">
+              <dt>Task set version</dt>
+              <dd>{{ data.taskSetVersion.name }} v{{ data.taskSetVersion.number }}</dd>
+            </template>
             <template v-if="agents">
               <dt>Agents</dt>
               <dd>{{ agents }}</dd>

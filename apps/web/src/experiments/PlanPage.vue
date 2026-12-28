@@ -82,6 +82,7 @@ function pricedModels(
         <div class="column">
           <PlanConfigs
             v-model:plan="draft.plan"
+            :project-id
             :versions="changedVersions"
             :changes="draft.configChanges"
             :comparisons="review.comparisons"
@@ -109,7 +110,7 @@ function pricedModels(
           </AppCard>
           <PlanTasks
             v-model:plan="draft.plan"
-            :agents="parts.agents"
+            :choices="parts.taskSetChoices"
             :tasks="parts.tasks"
             :review="review"
           />

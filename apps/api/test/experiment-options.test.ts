@@ -335,7 +335,7 @@ test('an ordinary draft uses the dated model entry prices and keeps explicit pri
   }
 });
 
-test('archiving one of two tasks or their agent blocks the draft until restored', async () => {
+test('archiving one of two tasks blocks the draft until restored', async () => {
   const address = await makeDraft(engineer, project, {
     ...small,
     other: ['Recall 02, second model only'],
@@ -351,15 +351,13 @@ test('archiving one of two tasks or their agent blocks the draft until restored'
         )
       ).body,
     );
-  for (const item of ['task/' + task.taskId, 'agent/' + (plan.agentIds[0] ?? '')]) {
-    const target = path() + '/items/' + item;
-    expect((await admin.call('POST', target + '/archive')).status).toBe(201);
-    try {
-      expect((await readExperiment(engineer, address)).review.ready).toBe(false);
-      expect((await engineer.call('POST', address + '/start')).status).toBe(409);
-    } finally {
-      expect((await admin.call('POST', target + '/restore')).status).toBe(201);
-    }
-    expect((await readExperiment(engineer, address)).review.ready).toBe(true);
+  const target = path() + '/items/task/' + task.taskId;
+  expect((await admin.call('POST', target + '/archive')).status).toBe(201);
+  try {
+    expect((await readExperiment(engineer, address)).review.ready).toBe(false);
+    expect((await engineer.call('POST', address + '/start')).status).toBe(409);
+  } finally {
+    expect((await admin.call('POST', target + '/restore')).status).toBe(201);
   }
+  expect((await readExperiment(engineer, address)).review.ready).toBe(true);
 });
