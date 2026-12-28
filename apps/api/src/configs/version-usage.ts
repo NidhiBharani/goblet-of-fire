@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import { projectGrants, type Caller } from '../access/caller.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { library } from './library.js';
 import { isId } from '../is-id.js';
 import type { LibraryUsage } from '../projects/project.schema.js';
 
@@ -12,24 +13,6 @@ export function resourcePin(kind: 'skills' | 'seed-memories', id: string) {
     : { path: ['seedMemoryVersionId'], equals: id };
 }
 
-async function exists(db: Tx, projectId: string, kind: string, id: string) {
-  if (!isId(id)) return false;
-  const select = { id: true };
-  const config = { projectId };
-  switch (kind) {
-    case 'model-configs':
-      return db.modelConfigVersion.findUnique({ where: { id, config }, select });
-    case 'harness-configs':
-      return db.harnessConfigVersion.findUnique({ where: { id, config }, select });
-    case 'skills':
-      return db.skillVersion.findUnique({ where: { id, skill: config }, select });
-    case 'seed-memories':
-      return db.seedMemoryVersion.findUnique({ where: { id, seedMemory: config }, select });
-    default:
-      return false;
-  }
-}
-
 /** Only expose navigable evidence. Neither private chats nor internal snapshot
  * identifiers belong in a project library. Match resources after overrides. */
 export async function versionUsage(
@@ -39,7 +22,7 @@ export async function versionUsage(
   kind: string,
   id: string,
 ): Promise<LibraryUsage> {
-  if (!(await exists(db, projectId, kind, id))) throw new NotFoundException();
+  if (!isId(id) || !(await library(db, projectId, kind).count([id]))) throw new NotFoundException();
   const answer: LibraryUsage = { harnesses: [], deployments: [], experiments: [], trials: 0 };
   if (kind === 'skills' || kind === 'seed-memories') {
     const pins = await db.harnessConfigVersion.findMany({
