@@ -3,10 +3,10 @@ import type { Plan, Price } from '@goblet/api/plan';
 import { ref } from 'vue';
 import FormField from '../ui/FormField.vue';
 
-const props = defineProps<{ id: string; name: string }>();
+const props = defineProps<{ id: string; name: string; price: Price | undefined }>();
 const prices = defineModel<Plan['prices']>({ required: true });
 // A partial pair has no price. Keep the entered half while the second field is being edited.
-const pair = ref<Partial<Price>>({ ...prices.value[props.id] });
+const pair = ref<Partial<Price>>({ ...props.price });
 function update(key: keyof Price, event: Event) {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
@@ -23,7 +23,7 @@ function update(key: keyof Price, event: Event) {
 <template>
   <div class="price" role="group" :aria-label="name">
     <p>
-      <b>{{ name }}</b> <span v-if="!prices[id]" class="muted">Price unknown</span>
+      <b>{{ name }}</b> <span v-if="!price" class="muted">Price unknown</span>
     </p>
     <FormField v-slot="{ field }" label="Input, $ per million">
       <input

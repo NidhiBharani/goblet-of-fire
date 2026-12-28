@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { configVersionListSchema } from '../src/configs/config.schema.js';
-import { experimentTrialsSchema } from '../src/experiments/experiment.schema.js';
+import { limitsInForceSchema } from '../src/experiment-limits/experiment-limits.schema.js';
+import {
+  experimentTrialsSchema,
+  repeatPreviewSchema,
+} from '../src/experiments/experiment.schema.js';
 import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
@@ -39,12 +43,12 @@ test('a preview explains every unavailable combination without changing the draf
   expect(await read(address)).toEqual(before);
 });
 
-async function choices() {
+async function choices(harnessName = 'hermes') {
   const [entry] = modelSchema.array().parse(await read('/api/model-entries'));
   const build = named
     .array()
     .parse(await read('/api/harness-builds'))
-    .find((b) => b.name === 'hermes');
+    .find((b) => b.name === harnessName);
   if (!entry || !build) throw new Error('Missing sample model or harness');
   const saved = z.object({ versionId: z.guid() });
   const reason = 'Compare settings';
@@ -520,4 +524,155 @@ test('private selections require scored evidence before they can enter the libra
   expect(await read(sample + '/model-configs')).not.toContainEqual(
     expect.objectContaining({ name: save.modelName }),
   );
+});
+
+test.each(['pi', 'opencode'])(
+  '%s tool order shares repetitions while defaults and no tools stay distinct',
+  async (name) => {
+    const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+      main: ['Order total'],
+      compared: [],
+      trialsPerTask: { main: 2, other: 1 },
+    });
+    const { request } = await choices(name);
+    const tools = [['files', 'terminal'], ['terminal', 'files'], [], null];
+    const answer = matrixAnswerSchema.parse(
+      await make(address + '/matrix', { ...request, settings: { tools } }),
+    );
+    expect(answer).toMatchObject({ runs: 3, trials: 6, plannedComparisons: 2 });
+    expect(answer.matrix.cells.map((c) => c.selection.overrides.tools)).toEqual(tools);
+    const [first, alias] = answer.matrix.cells;
+    expect(alias).toMatchObject({
+      equivalentTo: first?.key,
+      configVersionId: first?.configVersionId,
+    });
+    await make(address + '/start', {});
+    const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+    expect(trials.filter((t) => t.configVersionId === first?.configVersionId)).toHaveLength(2);
+  },
+);
+
+test('an accepted token reduction keeps the selected pins and changes the repeat evidence only', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request } = await choices();
+  await make(address + '/matrix', { ...request, settings: { stepBudget: [4, 5, 4] } });
+  await make(address + '/start', {});
+  const { plan } = await readExperiment(admin, address);
+  const path = '/api/experiment-limits';
+  const { limits } = limitsInForceSchema.parse(await read(path));
+  try {
+    await make(path, { ...limits, tokensPerTrial: 100000 });
+    const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
+    expect(preview).toMatchObject({ blockers: [], tokenLimit: 100000 });
+    expect(preview.changes).toHaveLength(2);
+    expect((await admin.call('POST', address + '/repeats', {})).status).toBe(409);
+    const { id } = z
+      .object({ id: z.guid() })
+      .parse(await make(address + '/repeats', { acceptedChanges: preview.changes }));
+    const target = sample + '/experiments/' + id;
+    const repeat = await readExperiment(admin, target);
+    const cells = repeat.plan.matrix?.cells;
+    expect(cells?.map((c) => c.selection)).toEqual(plan.matrix?.cells.map((c) => c.selection));
+    expect(cells?.map((c) => c.resolved)).toEqual(
+      preview.plan.matrix?.cells.map((c) => c.resolved),
+    );
+    expect(cells?.map((c) => c.resolved?.harnessSettings.tokenBudget)).toEqual([
+      100000, 100000, 100000,
+    ]);
+    expect(cells?.[0]?.resolved?.contentHash).not.toBe(
+      plan.matrix?.cells[0]?.resolved?.contentHash,
+    );
+    const trials = experimentTrialsSchema.parse(await read(target + '/trials'));
+    expect(trials).toHaveLength(2);
+    for (const trial of trials)
+      expect(await read(sample + '/trials/' + trial.id)).toMatchObject({
+        terms: { tokenBudget: 100000 },
+      });
+    expect((await readExperiment(admin, address)).plan).toEqual(plan);
+    expect(await read(target + '/repeat-preview')).toMatchObject({ blockers: [], changes: [] });
+  } finally {
+    await make(path, limits);
+  }
+});
+
+test('a lower limit cannot silently double the repetitions of one effective config', async () => {
+  const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+    main: ['Order total'],
+    compared: [],
+  });
+  const { request } = await choices();
+  await make(address + '/matrix', { ...request, settings: { tokenBudget: [150000, 200000] } });
+  await make(address + '/start', {});
+  const path = '/api/experiment-limits';
+  const { limits } = limitsInForceSchema.parse(await read(path));
+  try {
+    await make(path, { ...limits, tokensPerTrial: 100000 });
+    const preview = repeatPreviewSchema.parse(await read(address + '/repeat-preview'));
+    expect(preview.blockers.join(' ')).toMatch(/same settings/);
+    expect(
+      (await admin.call('POST', address + '/repeats', { acceptedChanges: preview.changes })).status,
+    ).toBe(409);
+  } finally {
+    await make(path, limits);
+  }
+});
+
+test('catalog pins quote independently, including an unpriced pin and a private price', async () => {
+  const { modelEntryId, request } = await choices();
+  const path = '/api/model-entries/' + modelEntryId;
+  const original = modelSchema.parse(await read(path)).currentVersion;
+  const set = async (content: typeof original.content) => {
+    await make(path + '/versions', {
+      baseVersionId: modelSchema.parse(await read(path)).currentVersion.id,
+      content,
+      reason: 'Test catalog pins',
+    });
+    return modelSchema.parse(await read(path)).currentVersion.id;
+  };
+  const model = async (rate: number) => {
+    const version = await set({
+      ...original.content,
+      inputPricePerMillion: rate,
+      outputPricePerMillion: 5,
+      priceDate: '2026-12-01',
+    });
+    return z.object({ versionId: z.guid() }).parse(
+      await make(sample + '/model-configs', {
+        name: 'Price ' + String(rate),
+        modelEntryVersionId: version,
+        reason: 'Pin a price',
+      }),
+    ).versionId;
+  };
+  try {
+    const first = await model(1);
+    const second = await model(3);
+    const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+      main: ['Order total'],
+      compared: [],
+      execution: { spendingCap: { unit: 'usd', amount: 1 } },
+    });
+    const selection = {
+      ...request,
+      modelConfigVersionIds: [first, second, ...request.modelConfigVersionIds],
+    };
+    const preview = matrixAnswerSchema.parse(await make(address + '/matrix/preview', selection));
+    expect(preview.estimate.configs.map((c) => c.costUsd)).toEqual([0.1, 0.2, null]);
+    const applied = matrixAnswerSchema.parse(await make(address + '/matrix', selection));
+    const { plan, name, review, estimate } = await readExperiment(admin, address);
+    expect(estimate).toEqual(applied.estimate);
+    expect(review.ready).toBe(false);
+    expect((await admin.call('POST', address + '/start', {})).status).toBe(409);
+    plan.prices[original.id] = { inputUsdPerMillion: 2, outputUsdPerMillion: 5 };
+    await call('PUT', address, { name, plan });
+    expect(await make(address + '/start', {})).toMatchObject({
+      review: { ready: true },
+      estimate: { configs: [{ costUsd: 0.1 }, { costUsd: 0.2 }, { costUsd: 0.15 }] },
+    });
+  } finally {
+    await set(original.content);
+  }
 });

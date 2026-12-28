@@ -3,6 +3,7 @@ import { sameRealModel } from '../models/versions.js';
 import { checkConfig, explainRefusal } from '../capabilities/check-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { RepeatPreview } from './experiment.schema.js';
+import { repeatMatrix } from './matrix.js';
 import { estimatePlan } from './estimate.js';
 import { findOverLimits, held } from './over-limits.js';
 import type { Plan } from './plan.js';
@@ -51,7 +52,7 @@ export async function previewRepeat(
       { part: 'Model entry', name: config.model, matched: present },
     );
     // reviewPlan reports unavailable builds and models once, with the remedy.
-    if (installed && present) {
+    if (installed && present && !original.matrix) {
       const reasons = await checkConfig(database, config);
       blockers.push(...reasons.map((reason) => config.name + ' — ' + explainRefusal(reason)));
     }
@@ -84,6 +85,8 @@ export async function previewRepeat(
   for (const [setting, limit] of held)
     execution[setting] = Math.min(execution[setting], limits[limit]);
   const plan = { ...original, execution };
+  if (plan.matrix)
+    blockers.push(...(await repeatMatrix(database, source.projectId, plan.matrix, tokenLimit)));
   checks.push(
     {
       part: 'Settings',

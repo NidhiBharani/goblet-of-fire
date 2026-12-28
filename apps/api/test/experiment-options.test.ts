@@ -391,6 +391,7 @@ test('an ordinary draft uses the dated model entry prices and keeps explicit pri
     const address = await makeDraft(engineer, project, small);
     const { plan, estimate, name } = await readExperiment(engineer, address);
     expect(plan.prices[base.modelEntryId]).toEqual({
+      catalog: true,
       inputUsdPerMillion: 0.3,
       outputUsdPerMillion: 1.2,
     });
