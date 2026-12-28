@@ -263,9 +263,7 @@ const scored = computed(() => {
         :items="shown.comparisons"
         :selected="outcome"
         :item-key="(item) => item.config"
-        @choose="
-          router.replace({ query: { ...route.query, config: $event.config, task: undefined } })
-        "
+        @choose="router.replace({ query: { ...route.query, config: $event.config } })"
       >
         <template #item="{ item: one }"
           ><b class="label"

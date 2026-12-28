@@ -134,8 +134,8 @@ test('the recorded verdict shows its figures, analysis conditions and spending',
   await expect(spend).toContainText('/ 1,000,000');
   await expect(spend).not.toContainText(/\d\.\d+ × \$/);
   await expect(spend).toContainText('Incomplete');
-  const grid = region(page, 'Results by agent');
-  await expect(grid).toContainText('Platform tester');
+  const grid = region(page, 'Results by what a task measures');
+  await expect(grid).toContainText('Control');
   await expect(grid).toContainText('No verdict');
   await expect(grid).toContainText('90.9%');
   await expect(spend.getByRole('row').filter({ hasText: 'Retries' })).toContainText(
@@ -149,7 +149,7 @@ test('leaving out trials awaiting diagnosis survives drill-down, reload and navi
   const address = await readComparison(page);
   const verdict = region(page, 'Verdict');
   const qwen = region(page, 'Cost and latency').getByRole('row').filter({ hasText: 'Qwen' });
-  const grid = region(page, 'Results by agent');
+  const grid = region(page, 'Results by what a task measures');
   const changes = region(page, 'Main tasks');
   const rows = changes.locator('tbody > tr');
   await expect(rows).toHaveCount(11);
@@ -274,7 +274,7 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   page,
 }) => {
   await openExperiments(page);
-  // Everything at its default but the spending cap, with the one task of its agent.
+  // Everything at its default but the spending cap, with one main task.
   const { address, baselineId, comparedId } = await startExperiment(page, 'Defaults', {
     main: ['Order total'],
   });
@@ -350,57 +350,61 @@ test('No verdict names its rule and the fix, and every verdict and rule has its 
   );
 });
 
-test('the plan locks a separate agent comparison and the grid keeps its measure and rows', async ({
+test('all three profiles of one task stay together through a trial link and reload', async ({
   page,
 }) => {
   await openExperiments(page);
-  const { address } = await startExperiment(page, 'Shop comparison', {
-    draft: true,
-    main: [
-      ...Array.from(
-        { length: 10 },
-        (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
-      ),
-      'Recall 11, both models',
-      'Recall 12, both models',
-    ],
-    other: ['Report 12, neither model'],
-    trialsPerTask: { main: 1, other: 1 },
+  const name = 'Order total';
+  const { address } = await startExperiment(page, 'Profile comparison', {
+    main: [name],
+    compareProfiles: true,
+    baselinePrice: { inputUsdPerMillion: 1, outputUsdPerMillion: 1 },
   });
-  await page.goto(address);
-  const shop = page.getByRole('checkbox', { name: 'Shop assistant Qwen', exact: true });
-  await expect(shop).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'Code helper Qwen', exact: true })).toHaveCount(
-    0,
-  );
-  await shop.check();
-  await page.getByRole('button', { name: 'Save draft' }).click();
-  await page.getByRole('button', { name: 'Lock plan and run' }).click();
-  await expect(page).toHaveURL(/\/run$/);
-  await page.goto(address);
-  await expect(shop).toBeChecked();
-  await expect(shop).toBeDisabled();
   await page.goto(address + '/results');
   await waitForVerdict(page);
-  await expect(region(page, 'Verdict')).toContainText('Holm-corrected for 2 planned comparisons');
-  const grid = region(page, 'Results by agent');
-  await expect(grid).toContainText('Shop assistant · Qwen');
-  await expect(grid).toContainText('Better');
-  await expect(grid).toContainText('Qwen ranges from 0% on Code helper to 100% on Shop assistant');
-  const row = grid.getByRole('row').filter({ hasText: 'Qwen' }).first();
-  await expect(row.getByRole('cell')).toHaveText([
-    /92.3%.*76.9 points/,
-    /100%.*83.3 points/,
-    /0%.*0 points/,
-  ]);
-  await expect(region(page, 'Main tasks').getByRole('row').last()).toContainText('Other tasks (1)');
+  await expect(region(page, 'Verdict')).toContainText('Only 1 main task was compared');
+  const grid = region(page, 'Results by what a task measures');
+  await expect(grid).toContainText('Control');
+  await expect(grid).toContainText('1 task');
   await grid.getByLabel('Measure').selectOption('cost_per_trial_usd');
-  await expect(grid).toContainText('Unknown');
-  await grid.getByRole('button', { name: 'By agent' }).click();
-  await expect(page).toHaveURL(/rows=groups/);
+  await grid.getByRole('button', { name: /By what a task measures/i }).click();
+  const main = region(page, 'Main tasks');
+  await main.getByRole('button', { name }).click();
+  const file = page
+    .getByRole('group', { name: 'Compared config' })
+    .getByRole('button', { name: /File analysis setup/ });
+  await file.click();
+  const configs = main.getByRole('table', { name: 'Configs for ' + name });
+  await expect(configs.getByRole('rowheader')).toHaveText([
+    /House config v1/,
+    /Focused business setup v1/,
+    /File analysis setup v1/,
+  ]);
+  await expect(configs).toContainText('No profile');
+  await expect(configs).toContainText('Focused business v1');
+  await expect(configs).toContainText('File analysis v1');
+  await expect(configs.getByText('5 of 5', { exact: true })).toHaveCount(3);
+  await expect(configs.getByText('5,050', { exact: true })).toHaveCount(3);
+  await expect(configs.getByText('$0.00505', { exact: true })).toHaveCount(3);
+  const trials = main.getByRole('table', { name: 'Trials of ' + name });
+  await expect(trials.getByRole('link')).toHaveCount(15);
+  const link = trials
+    .getByRole('row')
+    .filter({ hasText: 'File analysis setup' })
+    .getByRole('link', { name: 'Trial 5' });
+  const shared = await link.getAttribute('href');
+  if (!shared) throw new Error('Missing trial link');
+  await page.goto(shared);
+  await expect(region(page, 'Versions')).toContainText('File analysis v1');
+  await expect(region(page, 'Final answer')).toContainText('The total is 42.');
+  await expect(region(page, 'Grader results')).toContainText('Total stated');
+  await expect(region(page, 'Timeline')).toContainText('Model call');
+  await page.locator('.crumb').getByRole('link', { name: 'Profile comparison' }).click();
   await page.reload();
+  await expect(file).toHaveAttribute('aria-pressed', 'true');
+  await expect(configs).toBeVisible();
   await expect(grid.getByLabel('Measure')).toHaveValue('cost_per_trial_usd');
-  await expect(grid.getByRole('rowheader', { name: 'Shop assistant' })).toBeVisible();
+  await expect(grid.getByRole('rowheader', { name: /Control/ })).toBeVisible();
 });
 
 test('only planned pairs have verdicts and an exploratory comparison uses the same diagnosis filter', async ({
