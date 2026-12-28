@@ -88,7 +88,7 @@ export const navigation: NavigationGroup[] = [
         label: 'Chat and API',
         icon: MessageSquare,
         to: '/chat',
-        covers: ['/chats', '/api', '/agents'],
+        covers: ['/chats', '/playground', '/deployments', '/api', '/agents'],
         permission: 'chat.use',
         inProject: true,
       },

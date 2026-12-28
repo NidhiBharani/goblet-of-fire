@@ -15,12 +15,7 @@ import {
   presetsNotHeld,
   type PresetParts,
 } from './presets.js';
-import {
-  reviewSettings,
-  settingsReviewSchema,
-  type PlannableTask,
-  type SettingsBasis,
-} from './settings.js';
+import { reviewSettings, settingsReviewSchema, type SettingsBasis } from './settings.js';
 
 export const comparisonSchema = z.object({
   configVersionId: z.string(),
@@ -50,8 +45,6 @@ export const planReviewSchema = settingsReviewSchema.extend({
   /** The baseline and the compared configs. */
   configCount: z.number(),
   mainTaskCount: z.number(),
-  /** Only these agents have enough main tasks to plan their own verdict. */
-  eligibleAgentIds: z.array(z.string()),
   otherTaskCount: z.number(),
   /** Tasks x configs x trials, with main and other tasks each at their own number of trials. */
   trialCount: z.number(),
@@ -69,8 +62,7 @@ export type PlanReview = z.infer<typeof planReviewSchema>;
 export interface PlanParts extends PresetParts, SettingsBasis {
   defaultJudgeId?: string | null | undefined;
   configProblems?: Record<string, string[]>;
-  agents: { id: string; name: string }[];
-  /** Each at the version the plan names, or else at its newest. */
+  /** Tasks in the selected publication, in publication order. */
   tasks: TaskVersionSummary[];
   /** The experiment limits in force, or null for a locked plan: a new limit never touches one. */
   limits: LimitsInForce | null;
@@ -103,7 +95,6 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     configCount,
     configProblems: parts.configProblems ?? {},
     mainTaskCount,
-    eligibleAgentIds: eligibleAgents(plan, parts.tasks),
     otherTaskCount,
     trialCount: configCount * (mainTaskCount * main + otherTaskCount * other),
     comparisons,
@@ -111,18 +102,6 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
     readiness,
     ready: !readiness.some(isObstacle),
   };
-}
-
-export function eligibleAgents(
-  plan: Plan,
-  tasks: Pick<PlannableTask, 'versionId' | 'agent'>[],
-): string[] {
-  const main = new Set(plan.tasks.filter((task) => task.main).map((task) => task.taskVersionId));
-  const counts = new Map<string, number>();
-  for (const { versionId, agent } of tasks) {
-    if (agent && main.has(versionId)) counts.set(agent.id, (counts.get(agent.id) ?? 0) + 1);
-  }
-  return plan.agentIds.filter((id) => (counts.get(id) ?? 0) >= MAIN_TASKS_FOR_A_VERDICT);
 }
 
 function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedComparison[] {
@@ -159,16 +138,7 @@ export function describeComparison(
 function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): ReadinessItem[] {
   const item = (met: boolean, ready: string, missing: string): ReadinessItem =>
     met ? { state: 'ready', text: ready } : { state: 'missing', text: missing };
-  const planned = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
   const availableTasks = new Set(parts.tasks.map((t) => t.versionId));
-  const withTasks = new Set(
-    parts.tasks
-      .filter(({ versionId }) => planned.has(versionId))
-      .flatMap(({ agent }) => (agent ? [agent.id] : [])),
-  );
-  const withoutTasks = parts.agents.filter(
-    ({ id }) => plan.agentIds.includes(id) && !withTasks.has(id),
-  );
   const cap = plan.execution.spendingCap;
   const selected = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
   const available = new Set(parts.configVersions.map((v) => v.versionId));
@@ -213,6 +183,9 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
           }))
         : [],
     ),
+    ...(!plan.taskSetVersionId && parts.limits
+      ? [item(false, '', 'Choose a published task set version')]
+      : []),
     item(plan.tasks.length > 0, 'Tasks chosen', 'No task'),
     ...(parts.limits && plan.tasks.some((t) => !availableTasks.has(t.taskVersionId))
       ? [
@@ -222,16 +195,6 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
           },
         ]
       : []),
-    ...(parts.limits && plan.agentIds.some((id) => !parts.agents.some((a) => a.id === id))
-      ? [
-          {
-            state: 'blocked' as const,
-            text: 'A chosen agent is unavailable. Restore it or choose another agent.',
-          },
-        ]
-      : []),
-    // Each config runs the tasks of every chosen agent, so one with none is not covered.
-    ...withoutTasks.map(({ name }) => item(false, '', `No task of ${name}`)),
     checkMainTasks(mainTaskCount),
     item(cap !== null, 'Spending cap set', 'Set a spending cap in dollars or tokens'),
     ...(models && cap?.unit !== 'tokens'
