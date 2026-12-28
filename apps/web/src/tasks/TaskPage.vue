@@ -184,7 +184,12 @@ const limits = computed(() => {
           :task
           @ready="readAgain"
         />
-        <RubricTests v-if="mayEdit && task.criteria.length" :key="versionId" :base :task />
+        <RubricTests
+          v-if="mayEdit && assessments.some((a) => a.item.criteria.length)"
+          :key="versionId"
+          :base
+          :task
+        />
       </div>
       <div class="column">
         <template v-for="{ name, item } in assessments" :key="name">

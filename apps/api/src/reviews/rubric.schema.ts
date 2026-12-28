@@ -13,7 +13,10 @@ export const uploads = z.object({
     )
     .min(1),
 });
-export const selection = z.object({ replyIds: z.array(z.guid()).optional() });
+export const selection = z.object({
+  step: z.int().positive().optional(),
+  replyIds: z.array(z.guid()).optional(),
+});
 export const pilot = configPairSchema.extend({
   count: z.int().positive().max(20).default(1),
 });
@@ -40,6 +43,7 @@ export type PilotEstimate = ConfigPair & {
 };
 export type PilotStarted = { id: string; pilot: boolean }[];
 export type RubricTestAnswer = {
+  step: number | null;
   id: string;
   versionId: string;
   modelEntryId: string;

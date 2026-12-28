@@ -178,12 +178,12 @@ test('a step needs its own assessment, reference, ordered session and isolated m
     resetWorkspace: { session: 2 },
     'answer.files': { answer: { removedFiles: ['../outside'] } },
   })) {
-    expect(await save(change)).toMatchObject({
-      status: 422,
-      body: {
-        problems: expect.arrayContaining([expect.objectContaining({ field: 'steps.1.' + field })]),
-      },
-    });
+    const response = await save(change);
+    expect(response.status).toBe(422);
+    const { problems } = z
+      .object({ problems: z.array(z.object({ field: z.string() })) })
+      .parse(response.body);
+    expect(problems).toContainEqual({ field: 'steps.1.' + field });
   }
   expect(await save({ session: 2, resetWorkspace: true })).toMatchObject({
     status: 201,
