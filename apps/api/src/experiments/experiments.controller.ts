@@ -30,6 +30,8 @@ import {
 import { ExperimentControls } from './experiment-controls.js';
 import { Experiments } from './experiments.js';
 import {
+  saveEvaluatedSchema,
+  type SaveEvaluated,
   exploratoryPairSchema,
   type ExploratoryPair,
   type ExploratoryResults,
@@ -277,6 +279,17 @@ export class ExperimentsController {
     @Param('experimentId') id: string,
   ): Promise<TaskResults> {
     return this.experiments.taskResults(projectId, id);
+  }
+
+  @Post(':experimentId/results/save-configs')
+  @Needs(['experiment.view', 'config.view', 'config.edit'], projectInAddress)
+  saveEvaluated(
+    @Param('projectId') projectId: string,
+    @Param('experimentId') id: string,
+    @Body({ schema: saveEvaluatedSchema }) input: SaveEvaluated,
+    @CurrentCaller() caller: Caller,
+  ) {
+    return this.experiments.saveEvaluated(projectId, id, caller.id, input);
   }
 
   @Get(':experimentId/results/exploratory')
