@@ -265,6 +265,7 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
       profile: row.profile,
     });
   for (const row of rows) {
+    expect(row.config).toMatchObject(pair);
     expect(row.countedAsFailures).toMatchObject({
       passed: row.configVersionId === matrix.cells[1]?.configVersionId ? 5 : 0,
       scored: 5,
@@ -317,6 +318,98 @@ test('one task shows all fifteen trials and saves the evaluated pins before a Ch
   });
   expect((await viewer.call('GET', address + '/results/tasks')).body).toEqual(body);
   expect(await readResults(address)).toMatchObject({ countedAsFailures: results });
+});
+
+test('saving both sides is atomic and keeps the skill and seed versions used by the trial', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const first = readFirstHarness(harnessesFolder).manifest;
+  const { model, harness } = await channelPair(
+    admin,
+    root,
+    'Resource evidence',
+    first.name,
+    {},
+    first.version,
+  );
+  const reason = 'Confirm resource pins';
+  const files = (body: string) => [
+    {
+      path: 'SKILL.md',
+      content: '---\nname: check-total\ndescription: Check orders.\n---\n' + body,
+    },
+  ];
+  const resource = z.object({ id: z.guid(), versionId: z.guid() });
+  const skill = resource.parse(
+    (await admin.call('POST', root + '/skills', { reason, files: files('Read the receipt.') }))
+      .body,
+  );
+  const seed = resource.parse(
+    (
+      await admin.call('POST', root + '/seed-memories', {
+        name: 'Order policy',
+        reason,
+        text: 'Original order.',
+      })
+    ).body,
+  );
+  const address = await makeDraft(admin, project, { main: ['Order total'], compared: [] });
+  const answer = await admin.call('POST', address + '/matrix', {
+    modelConfigVersionIds: [model.versionId],
+    harnessConfigVersionIds: [harness.versionId],
+    settings: {
+      skillVersionIds: [[], [skill.versionId]],
+      memoryMode: ['on_from_seed'],
+      seedMemoryVersionId: [seed.versionId],
+    },
+  });
+  const { matrix } = matrixAnswerSchema.parse(answer.body);
+  expect((await admin.call('POST', address + '/start', { seed: 1 })).status).toBe(202);
+  await waitForResults(address);
+  const skillPath = root + '/skills/' + skill.id;
+  expect(
+    (
+      await admin.call('POST', skillPath + '/versions', {
+        reason,
+        files: files('Check the amount.'),
+      })
+    ).status,
+  ).toBe(201);
+  expect(
+    (
+      await admin.call('POST', root + '/seed-memories/' + seed.id + '/versions', {
+        reason,
+        text: 'New policy.',
+      })
+    ).status,
+  ).toBe(201);
+  const input = {
+    configVersionId: matrix.cells[1]?.configVersionId,
+    reason,
+    modelName: 'Totals model',
+    harnessName: 'Totals harness',
+  };
+  const save = () => admin.call('POST', address + '/results/save-configs', input);
+  const models = async () => (await admin.call('GET', root + '/model-configs')).body;
+  const before = await models();
+  expect((await admin.call('POST', skillPath + '/archive')).status).toBe(201);
+  expect((await save()).status).toBe(400);
+  expect(await models()).toEqual(before);
+  expect((await admin.call('POST', skillPath + '/restore')).status).toBe(201);
+  expect(await save()).toMatchObject({
+    status: 201,
+    body: {
+      model: { modelEntryVersionId: model.modelEntryVersionId },
+      harness: {
+        harnessBuildId: harness.harnessBuildId,
+        settings: {
+          skillVersionIds: [skill.versionId],
+          seedMemoryVersionId: seed.versionId,
+          memoryMode: 'on_from_seed',
+        },
+      },
+    },
+  });
 });
 
 test.each(['measure', 'grader', 'off'] as const)(

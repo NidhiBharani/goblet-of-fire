@@ -18,7 +18,9 @@ const rows = computed(() =>
     const figures = props.leavesOut ? side.leftOut : side.countedAsFailures;
     // Older demo recordings only have the trial list.
     if (!figures || !side.config) return [];
-    const name = side.config.name;
+    const name = side.config.modelConfigVersionId
+      ? side.config.name
+      : configVersionName(side.config);
     const label = props.labels.name(side.configVersionId);
     return [
       {
