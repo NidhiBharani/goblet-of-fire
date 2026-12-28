@@ -233,6 +233,7 @@ export type NewConfig = z.infer<typeof newConfigSchema>;
 
 const differenceValue = z.union([
   z.string(),
+  id.array(),
   z.number(),
   configSettingsSchema.shape.tools.unwrap(),
   profilesSchema,

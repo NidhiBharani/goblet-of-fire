@@ -11,6 +11,10 @@ export const configParts = [
   'harnessVersion',
   'model',
   ...configSettingsSchema.keyof().options,
+  'modelEntryVersionId',
+  'instructions',
+  'skillVersionIds',
+  'seedMemoryVersionId',
 ] as const;
 export type ConfigPart = (typeof configParts)[number];
 
@@ -19,27 +23,45 @@ export const configPartNames: Record<ConfigPart, string> = {
   harnessVersion: 'Harness version',
   model: 'Model',
   ...settingNames,
+  modelEntryVersionId: 'Model entry version',
+  instructions: 'Instructions',
+  skillVersionIds: 'Skill versions',
+  seedMemoryVersionId: 'Seed memory',
 };
 
-interface Compared {
+interface Compared extends Pick<ConfigVersionAnswer, 'modelEntryVersionId' | 'harnessSettings'> {
   harness: ConfigVersionAnswer['harness'];
   model: string;
   settings: ConfigSettings;
 }
 
+/** A version can only be held fixed within the same model or harness. */
+export function comparableParts(one: Compared, other: Compared): ConfigPart[] {
+  return configParts.filter((part) => {
+    switch (part) {
+      case 'harnessVersion':
+        return one.harness.name === other.harness.name;
+      case 'modelEntryVersionId':
+        return (
+          one.model === other.model && !!one.modelEntryVersionId && !!other.modelEntryVersionId
+        );
+      case 'instructions':
+      case 'skillVersionIds':
+      case 'seedMemoryVersionId':
+        return !!one.harnessSettings && !!other.harnessSettings;
+      case 'profiles':
+        return !one.harnessSettings || !other.harnessSettings;
+      default:
+        return true;
+    }
+  });
+}
+
 /** The one place that says what differs between two config versions. */
 export function differencesBetween(one: Compared, other: Compared): ConfigPart[] {
-  const sameHarness = one.harness.name === other.harness.name;
-  const differs: Partial<Record<ConfigPart, boolean>> = {
-    harness: !sameHarness,
-    harnessVersion: sameHarness && one.harness.version !== other.harness.version,
-    model: one.model !== other.model,
-  };
-  for (const setting of configSettingsSchema.keyof().options) {
-    differs[setting] =
-      JSON.stringify(one.settings[setting]) !== JSON.stringify(other.settings[setting]);
-  }
-  return configParts.filter((part) => differs[part]);
+  return comparableParts(one, other).filter(
+    (part) => JSON.stringify(value(one, part)) !== JSON.stringify(value(other, part)),
+  );
 }
 
 export function findingFor(parts: ConfigPart[]) {
@@ -51,6 +73,9 @@ function value(config: Compared, part: ConfigPart) {
   if (part === 'harness') return config.harness.name;
   if (part === 'harnessVersion') return config.harness.version;
   if (part === 'model') return config.model;
+  if (part === 'modelEntryVersionId') return config.modelEntryVersionId ?? null;
+  if (part === 'instructions' || part === 'skillVersionIds' || part === 'seedMemoryVersionId')
+    return config.harnessSettings?.[part] ?? null;
   return config.settings[part];
 }
 
