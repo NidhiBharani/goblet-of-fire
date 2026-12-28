@@ -61,9 +61,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   await configs.getByLabel('Config version').selectOption('Second model v1');
   await configs.getByLabel('Label').fill('Second model');
   await page.getByLabel('Expected outcome').fill('The second model remembers more.');
-  await region(page, 'Agents').getByLabel('Shop assistant').check();
   const tasks = region(page, 'Tasks');
-  await tasks.getByRole('checkbox', { name: 'Use all shown', exact: true }).uncheck();
   for (const task of [kept, taken]) {
     await tasks.getByRole('checkbox', { name: `Main ${task}`, exact: true }).check();
   }
@@ -86,6 +84,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   const row = (name: string) =>
     dialog.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
   await expect(row('Baseline')).toContainText('House config v1');
+  await expect(row('Agents')).toHaveCount(0);
   await expect(row('Tasks')).toContainText('2 main, 0 other');
   await expect(row('Trials per task')).toContainText('4 main, 5 other');
   await expect(row('Hypothesis')).toContainText('Not copied');

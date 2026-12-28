@@ -179,7 +179,7 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
       selected.has(v.versionId)
         ? (parts.configProblems?.[v.versionId] ?? []).map((reason) => ({
             state: 'blocked' as const,
-            text: v.name + ' — ' + reason,
+            text: v.name + ' ' + reason,
           }))
         : [],
     ),
