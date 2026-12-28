@@ -138,6 +138,9 @@ export function readContent(v: TaskVersion) {
     checks,
   } = v;
   return versionContent.parse({
+    steps: v.stepData,
+    taskWeight: v.taskWeight,
+    overallPassMark: v.overallPassMark,
     sessions,
     startingFiles,
     networkPolicy,
@@ -174,7 +177,7 @@ export function partsOfTask(c: VersionContent) {
   };
 }
 export function snapshot(c: VersionContent) {
-  const parts = partsOfTask(c);
+  const parts = partsOfTask({ ...c, sessions: c.steps.map(({ prompt }) => ({ prompt })) });
   const {
     question: { sessions, startingFiles, networkPolicy, allowedDomains, limits },
     reasoning,
@@ -187,6 +190,19 @@ export function snapshot(c: VersionContent) {
   );
   return {
     sessions,
+    stepData: c.steps.map(toJson),
+    steps: {
+      create: c.steps.map((step, i) => ({
+        ...step,
+        position: i + 1,
+        files: step.files.map(toJson),
+        checks: step.checks.map(toJson),
+        answer: toJson(step.answer),
+        scoring: toJson(step.scoring),
+      })),
+    },
+    taskWeight: c.taskWeight,
+    overallPassMark: c.overallPassMark,
     startingFiles: startingFiles.map(toJson),
     networkPolicy,
     allowedDomains,
