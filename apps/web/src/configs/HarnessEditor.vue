@@ -2,12 +2,13 @@
 import { allowedOptions } from '@goblet/api/allowed-options';
 import { capabilityVersionSchema } from '@goblet/api/capabilities';
 import {
+  harnessConfigChangeSchema,
   harnessSettingsSchema,
   harnessBuildListSchema,
   type HarnessConfigVersion,
 } from '@goblet/api/config';
 import { limitsInForceSchema } from '@goblet/api/experiment-limits';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
@@ -15,7 +16,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import { harnessBuild } from '../ui/words';
 import HarnessFields from './HarnessFields.vue';
 import SaveConfig from './SaveConfig.vue';
-import { problems, type Version } from './library';
+import { type PrivateDraft, problems, type Version } from './library';
 
 const props = defineProps<{
   projectId: string;
@@ -30,11 +31,14 @@ const {
   retry: retryLimits,
 } = useAnswer(() => '/experiment-limits', limitsInForceSchema);
 const limit = computed(() => limits.value?.limits.tokensPerTrial ?? 200000);
-const chosen = ref(props.source?.harnessBuildId);
-const buildId = computed({
-  get: () => chosen.value ?? builds.value?.findLast((b) => b.name === builds.value?.[0]?.name)?.id,
-  set: (id) => (chosen.value = id),
-});
+const buildId = ref(props.source?.harnessBuildId);
+watch(
+  builds,
+  (installed) => {
+    buildId.value ??= installed?.findLast((b) => b.name === installed[0]?.name)?.id;
+  },
+  { immediate: true },
+);
 const build = computed(() => builds.value?.find((b) => b.id === buildId.value));
 const {
   data: entries,
@@ -65,6 +69,14 @@ const settings = ref(
     },
   ),
 );
+function resume(draft: PrivateDraft) {
+  const saved = harnessConfigChangeSchema
+    .omit({ baseVersionId: true, reason: true })
+    .safeParse(draft.content);
+  if (!saved.success) return;
+  buildId.value = saved.data.harnessBuildId;
+  settings.value = saved.data.settings;
+}
 const invalid = ref(false);
 const errors = computed(() => {
   const errors = problems(harnessSettingsSchema, settings.value, options.value);
@@ -83,13 +95,14 @@ const content = computed(() => ({ harnessBuildId: buildId.value ?? '', settings:
   <SaveConfig
     v-else
     :project-id
-    :pin="build?harnessBuild(build):'Unavailable'"
+    :pin="build ? harnessBuild(build) : 'Unavailable'"
     :root
     :source
     :latest
     :content
     :errors
     :disabled="!build || !adapter || !!noEntries || invalid"
+    @resume="resume"
   >
     <template #pin>
       <FormField

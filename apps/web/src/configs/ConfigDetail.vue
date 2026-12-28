@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed,ref } from 'vue';
+import { computed, ref } from 'vue';
 import { holds, useSession } from '../access/session';
 import { showMoment } from '../experiments/show-moment';
 import AppCard from '../ui/AppCard.vue';
@@ -21,8 +21,18 @@ const props = defineProps<{
   versions: Version[];
 }>();
 const { resourceName, failure, retry } = useResources(props.projectId, 'harness' in props.version);
-const comparison = ref(props.versions.find(v=>v.versionId!==props.version.versionId)?.versionId);
-const compared=computed(()=>props.versions.find(v=>v.versionId===comparison.value));
+const origin = computed(() =>
+  props.versions.find((v) => v.versionId === props.version.startedFromId),
+);
+const author = ref('');
+const authors = computed(() => new Map(props.versions.map((v) => [v.savedById, v.savedByName])));
+const history = computed(() =>
+  props.versions.filter((v) => !author.value || v.savedById === author.value),
+);
+const comparison = ref(
+  props.versions.find((v) => v.versionId !== props.version.versionId)?.versionId,
+);
+const compared = computed(() => props.versions.find((v) => v.versionId === comparison.value));
 const session = useSession();
 const project = '/projects/' + props.projectId;
 const root = project + '/' + props.kind;
@@ -96,23 +106,36 @@ const selection = computed(() =>
       <dl class="values">
         <dt>Change note</dt>
         <dd>{{ version.note }}</dd>
+        <template v-if="origin">
+          <dt>Based on</dt>
+          <dd>Version {{ origin.number }}</dd>
+        </template>
         <dt>Saved</dt>
         <dd>{{ showMoment(version.createdAt) }}</dd>
       </dl>
     </AppCard>
   </div>
   <AppCard title="Version history" flush>
-    <DataTable :min-width="550">
+    <template v-if="authors.size > 1" #aside>
+      <FormField v-slot="{ field }" label="Author">
+        <select v-bind="field" v-model="author">
+          <option value="">All authors</option>
+          <option v-for="[id, name] in authors" :key="id" :value="id">{{ name }}</option>
+        </select>
+      </FormField>
+    </template>
+    <DataTable :min-width="600" :max-rows="8">
       <thead>
         <tr>
           <th scope="col">Version</th>
           <th scope="col">{{ kind === 'model-configs' ? 'Model entry' : 'Harness build' }}</th>
           <th scope="col">Change note</th>
+          <th scope="col">Author</th>
           <th scope="col">Saved</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="v in versions" :key="v.versionId">
+        <tr v-for="v in history" :key="v.versionId">
           <th scope="row">
             <StateBadge v-if="v.versionId === version.versionId" tone="good"
               >Version {{ v.number }}</StateBadge
@@ -123,20 +146,32 @@ const selection = computed(() =>
           </th>
           <td>{{ pin(v) }}</td>
           <td>{{ v.note }}</td>
+          <td>{{ v.savedByName }}</td>
           <td>{{ showMoment(v.createdAt) }}</td>
         </tr>
       </tbody>
     </DataTable>
   </AppCard>
-  <AppCard v-if="versions.length>1" title="Compare versions">
+  <AppCard v-if="versions.length > 1" title="Compare versions">
     <template #aside>
-      <FormField v-slot="{field}" label="Compare with">
+      <FormField v-slot="{ field }" label="Compare with">
         <select v-bind="field" v-model="comparison">
-          <option v-for="item in versions.filter(v=>v.versionId!==version.versionId)" :key="item.versionId" :value="item.versionId">Version {{item.number}}</option>
+          <option
+            v-for="item in versions.filter((v) => v.versionId !== version.versionId)"
+            :key="item.versionId"
+            :value="item.versionId"
+          >
+            Version {{ item.number }}
+          </option>
         </select>
       </FormField>
     </template>
-    <SettingChanges v-if="compared" :project-id :from="version" :to="{settings:compared.settings,pin:pin(compared),number:compared.number}"/>
+    <SettingChanges
+      v-if="compared"
+      :project-id
+      :from="version"
+      :to="{ settings: compared.settings, pin: pin(compared), number: compared.number }"
+    />
   </AppCard>
 </template>
 <style scoped>

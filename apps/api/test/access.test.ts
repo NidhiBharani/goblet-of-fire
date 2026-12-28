@@ -705,6 +705,14 @@ const routes: Record<string, Access> = {
   },
   'GET /api/model-entries': { permission: 'model.view' },
   'GET /api/model-assignments/families-under-test': { permission: 'model.view' },
+  'GET /api/projects/:projectId/skill-versions': {
+    permission: 'config.view',
+    at: inProject(() => 'skill-versions'),
+  },
+  'GET /api/projects/:projectId/seed-memory-versions': {
+    permission: 'config.view',
+    at: inProject(() => 'seed-memory-versions'),
+  },
   'GET /api/projects/:projectId/skills': {
     permission: 'config.view',
     at: inProject(() => 'skills'),

@@ -22,7 +22,7 @@ function editor(page: Page) {
     field: (name: string) => page.getByLabel(name, { exact: true }),
     button: (name: string) => page.getByRole('button', { name, exact: true }),
     link: (name: string) => page.getByRole('link', { name, exact: true }),
-    save:async(note: string)=>{
+    save: async (note: string) => {
       await page.getByLabel('Change note', { exact: true }).fill(note);
       await page.getByRole('button', { name: 'Save version', exact: true }).click();
     },
@@ -39,7 +39,7 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await link('New model config').click();
     await field('Model config name').fill('Quick reply');
     await field('Model entry').selectOption({ label: 'deepseek-v4-pro' });
-    await expect(field('Model entry version').locator('option:checked')).toHaveText(/^Version \d+/);
+    await expect(field('Model entry version').locator('option:checked')).toHaveText(/Version \d+/);
     await field('Max output tokens').fill('0');
     await expect(field('Max output tokens')).toHaveAccessibleDescription(/must be above zero/);
     await expect(button('Save version')).toBeDisabled();
@@ -51,12 +51,19 @@ test('a fresh project can pin a model entry, revise one setting and inspect both
     await expect(valueOf(page, 'Max output tokens')).toHaveText('512');
     await link('New version').click();
     await field('Max output tokens').fill('256');
+    await button('Save draft').click();
+    await expect(page.getByText('Private draft saved')).toBeVisible();
+    await page.reload();
+    await button('Resume draft').click();
+    await expect(field('Max output tokens')).toHaveValue('256');
     await save('Shorter replies');
     await expect(valueOf(page, 'Max output tokens')).toHaveText('256');
-    await expect(page.getByRole('row', { name: /Version 2/ })).toContainText('Shorter replies');
+    await expect(
+      page.getByRole('region', { name: 'Version history' }).getByRole('row', { name: /Version 2/ }),
+    ).toContainText('Shorter replies');
     await link('Version 1').click();
     await expect(valueOf(page, 'Max output tokens')).toHaveText('512');
-    await link('Model Configs').click();
+    await page.getByRole('main').getByRole('link', { name: 'Model Configs' }).click();
     await link('Quick reply').click();
     await expect(valueOf(page, 'Max output tokens')).toHaveText('256');
   } finally {
@@ -171,46 +178,140 @@ test('an engineer uploads, revises and reuses pinned skills and seed memory inli
   await button('Add skill').click();
   await field('Memory').selectOption('on_from_seed');
   await field('Seed memory').selectOption({ label: 'Return rules v1' });
+  await field('Harness build').selectOption({ label: 'OpenCode 1.19.6' });
+  await expect(field('Memory')).toHaveAccessibleDescription(/no built-in memory/);
+  await expect(field('Memory').locator('option:checked')).toBeDisabled();
+  await field('Change note').fill('Reuse the original versions');
+  await expect(button('Save version')).toBeDisabled();
+  await field('Harness build').selectOption({ label: 'Hermes Agent 1.1.1' });
+  await expect(field('Memory')).toHaveValue('on_from_seed');
+  await expect(field('Seed memory').locator('option:checked')).toHaveText('Return rules v1');
   await save('Reuse the original versions');
   await expect(valueOf(page, 'Seed memory')).toHaveText('Return rules v1');
   await expect(valueOf(page, 'Skills')).toHaveText('return-policy v1');
 });
 
-test('two editors compare conflicting changes, confirm a new version and restore an earlier one',async({page,browser})=>{
-  await signIn(page,'engineer');
+test('two editors compare conflicting changes, confirm a new version and restore an earlier one', async ({
+  page,
+  browser,
+}) => {
+  await signIn(page, 'engineer');
   await expect(page).toHaveURL(/\/projects\/[^/]+\//);
-  const root=new URL(page.url()).pathname.split('/').slice(0,3).join('/');
-  const mine=editor(page);
-  const other=await browser.newPage({baseURL:process.env['PLATFORM_URL']??''});
-  const theirs=editor(other);
-  try{
-    await page.goto(root+'/harness-configs/new');
+  const root = new URL(page.url()).pathname.split('/').slice(0, 3).join('/');
+  const mine = editor(page);
+  const other = await browser.newPage({ baseURL: process.env['PLATFORM_URL'] ?? '' });
+  const theirs = editor(other);
+  try {
+    await page.goto(root + '/harness-configs/new');
     await mine.field('Harness config name').fill('Night shift');
     await mine.field('System instructions').fill('Answer at night');
     await mine.save('Start');
     await mine.link('New version').click();
-    await signIn(other,'admin');
+    await signIn(other, 'admin');
     await other.goto(page.url());
     await theirs.field('System instructions').fill('Admin text');
     await mine.field('System instructions').fill('Engineer text');
     await mine.save('Engineer edit');
-    await expect(valueOf(page,'Instructions')).toHaveText('Engineer text');
+    await expect(valueOf(page, 'Instructions')).toHaveText('Engineer text');
     await theirs.save('Admin edit');
     await expect(other.getByText(/A newer version exists/)).toBeVisible();
-    const diff=other.getByRole('region',{name:'Changes from version 2'});
-    await expect(diff.getByRole('row',{name:/Instructions/})).toContainText(/Engineer text.*Admin text/);
+    const diff = other.getByRole('region', { name: 'Changes from version 2' });
+    await expect(diff.getByRole('row', { name: /Instructions/ })).toContainText(
+      /Engineer text.*Admin text/,
+    );
+    await other.reload();
+    await theirs.button('Resume draft').click();
+    await expect(theirs.field('System instructions')).toHaveValue('Admin text');
+    await theirs.field('Change note').fill('Admin edit');
     await theirs.button('Confirm new version').click();
-    await expect(valueOf(other,'Instructions')).toHaveText('Admin text');
+    await expect(valueOf(other, 'Instructions')).toHaveText('Admin text');
     await theirs.link('Version 1').click();
-    await theirs.field('Compare with').selectOption({label:'Version 3'});
-    await expect(other.getByRole('row',{name:/Instructions/})).toContainText(/Answer at night.*Admin text/);
+    await theirs.field('Compare with').selectOption({ label: 'Version 3' });
+    await expect(other.getByRole('row', { name: /Instructions/ })).toContainText(
+      /Answer at night.*Admin text/,
+    );
     await theirs.link('New version').click();
     await expect(theirs.field('System instructions')).toHaveValue('Answer at night');
     await theirs.field('Change note').fill('Back to the first');
     await theirs.button('Confirm new version').click();
-    await expect(other.getByRole('row',{name:/Version 4/})).toContainText('Back to the first');
-    await expect(valueOf(other,'Instructions')).toHaveText('Answer at night');
-  }finally{
+    await expect(
+      other
+        .getByRole('region', { name: 'Version history' })
+        .getByRole('row', { name: /Version 4/ }),
+    ).toContainText('Back to the first');
+    await expect(valueOf(other, 'Instructions')).toHaveText('Answer at night');
+    await expect(valueOf(other, 'Based on')).toHaveText('Version 1');
+    await theirs.field('Author').selectOption({ label: 'Engineer' });
+    const trail = other.getByRole('region', { name: 'Version history' });
+    await expect(trail.getByRole('row')).toHaveCount(3);
+    await expect(trail).toContainText('Engineer edit');
+    await expect(trail).not.toContainText('Admin edit');
+  } finally {
     await other.close();
+  }
+});
+
+test('a proxy change is visible and upgrading the catalog pin is explicit', async ({ page }) => {
+  const root = await freshProject(page, 'Catalog changes');
+  const { field, link, save } = editor(page);
+  const response = await page.request.post('/api/model-entries', {
+    data: { name: 'zz-catalog-test', reason: 'Check a proxy alias' },
+  });
+  const added: unknown = await response.json();
+  if (!added || typeof added !== 'object' || !('id' in added) || typeof added.id !== 'string')
+    throw new Error('Missing test model');
+  const path = '/api/model-entries/' + added.id;
+  async function pointAt(realModel: string) {
+    const entry: unknown = await (await page.request.get(path)).json();
+    if (!entry || typeof entry !== 'object' || !('currentVersion' in entry))
+      throw new Error('Missing catalog version');
+    const v = entry.currentVersion;
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      !('id' in v) ||
+      !('content' in v) ||
+      !v.content ||
+      typeof v.content !== 'object'
+    )
+      throw new Error('Missing catalog content');
+    const saved = await page.request.post(path + '/versions', {
+      data: {
+        baseVersionId: v.id,
+        reason: 'Change upstream model',
+        content: { ...v.content, realModel },
+      },
+    });
+    expect(saved.ok()).toBe(true);
+  }
+  try {
+    await pointAt('first-version');
+    expect((await page.request.post(path + '/approve')).ok()).toBe(true);
+    await page.goto(root + '/model-configs/new');
+    await field('Model config name').fill('Proxy pin');
+    await field('Model entry').selectOption({ label: 'zz-catalog-test' });
+    await expect(page.getByText(/Real model first-version/)).toBeVisible();
+    await save('First pin');
+    await expect(valueOf(page, 'Model entry')).toHaveText('Version 2');
+    await pointAt('updated-version');
+    await page.reload();
+    await expect(
+      page.getByText(/proxy link changed from first-version to updated-version/),
+    ).toBeVisible();
+    await link('New version').click();
+    await expect(field('Model entry version').locator('option:checked')).toHaveText('Version 2');
+    await field('Model entry version').selectOption({ label: 'Version 3 · Current' });
+    await save('Move to updated upstream model');
+    await expect(valueOf(page, 'Real model')).toHaveText('updated-version');
+    await link('Version 1').click();
+    await expect(valueOf(page, 'Real model')).toHaveText('first-version');
+    await page.request.post(path + '/disable');
+    await page.reload();
+    await expect(page.getByText(/zz-catalog-test is disabled/)).toBeVisible();
+    await link('New version').click();
+    await expect(field('Model entry').locator('option:checked')).toBeDisabled();
+  } finally {
+    await page.request.post(path + '/disable');
+    await page.request.post('/api' + root + '/archive');
   }
 });

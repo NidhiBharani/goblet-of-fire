@@ -2,6 +2,7 @@
 import type { Options } from '@goblet/api/allowed-options';
 import { harnessSettingsSchema, type HarnessSettings } from '@goblet/api/config';
 import { computed } from 'vue';
+import { holds, useSession } from '../access/session';
 import NumberSetting from '../experiments/NumberSetting.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
@@ -19,6 +20,7 @@ const props = defineProps<{
   limit?: number;
   errors?: Errors;
 }>();
+const session = useSession();
 const emit = defineEmits<{ invalid: [invalid: boolean] }>();
 const settings = defineModel<HarnessSettings>({ required: true });
 function fieldFor<K extends keyof HarnessSettings>(key: K) {
@@ -136,6 +138,7 @@ function toggle(tool: (typeof toolNames)[number]) {
       >Shared memory carries over between trials. There will be no verdict.</AppNote
     >
     <HarnessResources
+      v-if="holds(session, 'config.view', projectId)"
       v-model="settings"
       :project-id
       :manage="!!manage"

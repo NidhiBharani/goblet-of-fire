@@ -5,17 +5,27 @@ import { useRouter } from 'vue-router';
 import { callApi, Refusal } from '../api/call-api';
 import { queryClient } from '../api/query-client';
 import { useAction } from '../api/use-action';
+import { useAnswer } from '../api/use-answer';
+import { openDraft, SavedFirst } from '../profiles/version-drafts';
+import ErrorNote from '../ui/ErrorNote.vue';
 import ActionNote from '../ui/ActionNote.vue';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import FormField from '../ui/FormField.vue';
 import SettingChanges from './SettingChanges.vue';
-import { detailSchema, versionSchema, type Version, type Errors } from './library';
+import {
+  draftsSchema,
+  type PrivateDraft,
+  detailSchema,
+  versionSchema,
+  type Version,
+  type Errors,
+} from './library';
 
 const props = defineProps<{
   root: string;
-  projectId?:string;
-  pin:string;
+  projectId: string;
+  pin: string;
   source: Version | undefined;
   latest: Version | undefined;
   content:
@@ -24,51 +34,97 @@ const props = defineProps<{
   errors: Errors;
   disabled: boolean;
 }>();
+const emit = defineEmits<{ resume: [draft: PrivateDraft] }>();
+const project = '/projects/' + props.projectId;
+const kind = 'modelEntryVersionId' in props.content ? 'model_config' : 'harness_config';
+const {
+  data: drafts,
+  failure: noDrafts,
+  retry,
+} = useAnswer(() => (props.source ? project + '/drafts' : undefined), draftsSchema);
+const draft = computed(() =>
+  drafts.value?.find((d) => d.kind === kind && d.itemId === props.source?.configId),
+);
+const settled = ref(false);
+const origin = ref(props.source?.versionId);
+const pending = computed(() => !!draft.value && !settled.value);
+function resume() {
+  if (!draft.value) return;
+  origin.value = draft.value.basedOnVersionId ?? props.source?.versionId;
+  if (origin.value !== props.latest?.versionId) newer.value = props.latest;
+  emit('resume', draft.value);
+  settled.value = true;
+}
 const name = ref(props.source?.name ?? '');
 const reason = ref('');
 const router = useRouter();
-const { busy, failure, run } = useAction();
+const { busy, failure, run, notice } = useAction();
 const refused = ref<Errors>({});
 const path = props.source ? props.root + '/' + props.source.configId : props.root;
 const newer = ref(props.latest?.versionId !== props.source?.versionId ? props.latest : undefined);
 const canSave = computed(
-  () => !props.disabled && name.value && reason.value && !Object.values(props.errors).some(Boolean),
+  () =>
+    (!props.source || !!drafts.value) &&
+    !props.disabled &&
+    !pending.value &&
+    name.value &&
+    reason.value &&
+    !Object.values(props.errors).some(Boolean),
 );
 watch(
   () => props.content,
   () => {
     refused.value = {};
     failure.value = undefined;
+    notice.value = undefined;
   },
   { deep: true },
 );
+function keepDraft() {
+  return run(async () => {
+    if (!props.source) return;
+    const saved = await openDraft(
+      project,
+      kind,
+      origin.value ?? props.source.versionId,
+      props.content,
+    );
+    settled.value = true;
+    await saved.readAgain();
+    return 'Private draft saved';
+  });
+}
+
+async function publish() {
+  if (!props.source)
+    return callApi('POST', path, {
+      answer: versionSchema,
+      body: { ...props.content, reason: reason.value, name: name.value },
+    });
+  const opened = await openDraft(
+    project,
+    kind,
+    origin.value ?? props.source.versionId,
+    props.content,
+  );
+  settled.value = true;
+  return opened.save(reason.value, newer.value?.versionId ?? props.source.versionId, versionSchema);
+}
+
 function save() {
   if (!canSave.value) return;
   return run(async () => {
-    const base = newer.value ?? props.source;
-    const body = {
-      ...props.content,
-      reason: reason.value,
-      ...(base ? { baseVersionId: base.versionId } : { name: name.value }),
-    };
     try {
-      const saved = await callApi('POST', base ? path + '/versions' : path, {
-        answer: versionSchema,
-        body,
-      });
+      const saved = await publish();
       await queryClient.invalidateQueries({ queryKey: ['answer', path] });
       await router.push(props.root + '/' + saved.configId + '/' + saved.versionId);
     } catch (error) {
-      if (error instanceof Refusal) {
-        if (error.status === 409 && base) {
-          const current = await callApi('GET', path, { answer: detailSchema });
-          if (current.versionId !== base.versionId) {
-            newer.value = current;
-            return;
-          }
-        }
-        for (const r of error.refusals) refused.value[r.setting] = r.reason + ' ' + r.instead;
+      if (error instanceof SavedFirst) {
+        newer.value = await callApi('GET', path, { answer: detailSchema });
+        return;
       }
+      if (error instanceof Refusal)
+        for (const r of error.refusals) refused.value[r.setting] = r.reason + ' ' + r.instead;
       throw error;
     }
   });
@@ -88,12 +144,26 @@ function save() {
         <slot name="pin" />
       </AppCard>
       <slot :errors="{ ...errors, ...refused }" />
-      <AppCard v-if="source" :title="'Changes from version '+(newer??source).number">
-        <SettingChanges :project-id :from="newer??source" :to="{settings:content.settings,pin}"/>
+      <AppCard v-if="source" :title="'Changes from version ' + (newer ?? source).number">
+        <SettingChanges
+          :project-id
+          :from="newer ?? source"
+          :to="{ settings: content.settings, pin }"
+        />
       </AppCard>
     </div>
     <div class="column">
       <AppCard :title="source ? 'New version' : 'Version 1'">
+        <ErrorNote v-if="noDrafts" :retry>{{ noDrafts }}</ErrorNote>
+        <AppNote v-if="pending" tone="warn">
+          A private draft exists.
+          <template #actions>
+            <button class="button" type="button" @click="resume">Resume draft</button>
+            <button class="link" type="button" @click="settled = true">
+              Replace draft on save
+            </button>
+          </template>
+        </AppNote>
         <AppNote v-if="newer" tone="warn" announce>
           A newer version exists. Review
           <RouterLink :to="path + '/' + newer.versionId" target="_blank"
@@ -102,16 +172,26 @@ function save() {
           before saving.
         </AppNote>
         <p v-if="source" class="muted">
-          Starting from version {{ source.number }}. Existing experiments and deployments keep their
-          saved versions.
+          Existing experiments and deployments keep their saved versions.
         </p>
         <FormField v-slot="{ field }" label="Change note"
           ><input v-bind="field" v-model.trim="reason" required maxlength="500"
         /></FormField>
-        <ActionNote :failure />
+        <ActionNote :failure :notice />
         <div class="page-actions">
           <button class="button primary" :disabled="busy || !canSave">
             {{ newer ? 'Confirm new version' : 'Save version' }}
+          </button>
+          <button
+            v-if="source"
+            class="button"
+            type="button"
+            :disabled="
+              busy || !drafts || pending || disabled || Object.values(errors).some(Boolean)
+            "
+            @click="keepDraft"
+          >
+            Save draft
           </button>
           <RouterLink class="button" :to="source ? path + '/' + source.versionId : root"
             >Cancel</RouterLink

@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { allowedOptions } from '@goblet/api/allowed-options';
 import { withOutputLimit } from '@goblet/api/capabilities';
-import { modelSettingsSchema, type ModelConfigVersion } from '@goblet/api/config';
+import {
+  modelConfigChangeSchema,
+  modelSettingsSchema,
+  type ModelConfigVersion,
+} from '@goblet/api/config';
 import { modelSchema, modelVersionSchema } from '@goblet/api/models';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useAnswer } from '../api/use-answer';
 import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
@@ -12,23 +16,29 @@ import FormField from '../ui/FormField.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import ModelFields from './ModelFields.vue';
 import SaveConfig from './SaveConfig.vue';
-import { problems, type Version } from './library';
+import { type PrivateDraft, problems, type Version } from './library';
 
 const props = defineProps<{
+  projectId: string;
   root: string;
   source: ModelConfigVersion | undefined;
   latest: Version | undefined;
 }>();
 const { data: models, failure, retry } = useAnswer(() => '/model-entries', modelSchema.array());
 const approved = computed(() => models.value?.filter((m) => m.state === 'approved'));
-const entryId = ref(props.source?.modelEntryId);
-const modelId = computed({
-  get: () => entryId.value ?? approved.value?.[0]?.id,
-  set: (id) => {
-    entryId.value = id;
-    chosen.value = undefined;
+const modelId = ref(props.source?.modelEntryId);
+const versionId = ref(props.source?.modelEntryVersionId);
+// Only a deliberate model change should move the pin after the first choice.
+watch(
+  approved,
+  (entries) => {
+    if (!modelId.value && entries?.[0]) {
+      modelId.value = entries[0].id;
+      versionId.value = entries[0].currentVersion.id;
+    }
   },
-});
+  { immediate: true },
+);
 const model = computed(() => models.value?.find((m) => m.id === modelId.value));
 const {
   data: versions,
@@ -38,17 +48,21 @@ const {
   () => (modelId.value ? '/model-entries/' + modelId.value + '/versions' : undefined),
   modelVersionSchema.array(),
 );
-const chosen = ref(props.source?.modelEntryVersionId);
-const versionId = computed({
-  get: () => chosen.value ?? model.value?.currentVersion.id,
-  set: (id) => (chosen.value = id),
-});
 const version = computed(() => versions.value?.find((v) => v.id === versionId.value));
 const settings = ref(
   modelSettingsSchema.parse(
     props.source?.settings ?? { temperature: null, thinkingEffort: null, maxOutputTokens: null },
   ),
 );
+function resume(draft: PrivateDraft) {
+  const saved = modelConfigChangeSchema
+    .omit({ baseVersionId: true, reason: true })
+    .safeParse(draft.content);
+  if (!saved.success) return;
+  modelId.value = draft.modelEntryId ?? props.source?.modelEntryId;
+  versionId.value = saved.data.modelEntryVersionId;
+  settings.value = saved.data.settings;
+}
 const options = computed(() => {
   const entry = version.value?.content;
   if (!entry) return {};
@@ -73,24 +87,22 @@ const content = computed(() => ({
   <ErrorNote v-else-if="!approved.length">Ask an admin to approve a model entry first.</ErrorNote>
   <SaveConfig
     v-else
-    :pin="model&&version?model.name+' v'+version.number:'Unavailable'"
+    :pin="model && version ? model.name + ' v' + version.number : 'Unavailable'"
     :root
+    :project-id
     :source
     :latest
     :content
     :errors
     :disabled="!version || model?.state !== 'approved' || !!noVersions"
+    @resume="resume"
   >
     <template #pin>
       <div class="fields">
         <FormField v-slot="{ field }" label="Model entry">
-          <select v-bind="field" v-model="modelId">
-            <option
-              v-if="source && model?.state !== 'approved'"
-              :value="source.modelEntryId"
-              disabled
-            >
-              {{ source.model }} (unavailable)
+          <select v-bind="field" v-model="modelId" @change="versionId = model?.currentVersion.id">
+            <option v-if="model && model.state !== 'approved'" :value="model.id" disabled>
+              {{ model.name }} ({{ model.state }})
             </option>
             <option v-for="m in approved" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
