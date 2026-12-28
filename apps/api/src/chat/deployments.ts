@@ -53,27 +53,41 @@ export async function deploymentSpend(tx: Tx, ids: string[]) {
     .parse(rows)[0];
 }
 
-// Called inside the same serialized admission transaction as insertion of
-// the replies. Conversations, including upgraded ones, own every charge once.
-export async function admitDeployment(tx: Tx, d: Deployment, count: number) {
-  await enforce(tx, [d.id], d, count);
+type Limits = Pick<Deployment, 'callsPerMinute' | 'dailySpendUsd'>;
+async function allowances(tx: Tx, d: Deployment) {
+  const caps: { ids: string[]; limits: Limits }[] = [{ ids: [d.id], limits: d }];
   if (d.legacyAgentId) {
-    const allowance = await tx.apiLimits.findUniqueOrThrow({
+    const shared = await tx.apiLimits.findUniqueOrThrow({
       where: { agentId: d.legacyAgentId },
       include: { deployments: { select: { id: true } } },
     });
-    await enforce(
-      tx,
-      allowance.deployments.map((item) => item.id),
-      allowance,
-      count,
-    );
+    caps.push({ ids: shared.deployments.map((item) => item.id), limits: shared });
   }
+  return caps;
+}
+
+// A replay reserves all of its turns at admission. Earlier replies may have
+// spent the remaining daily allowance before the next turn is ready.
+export async function replayStop(tx: Tx, id: string, versionId: string | null) {
+  const deployment = await tx.deployment.findUniqueOrThrow({ where: { id } });
+  if (!deployment.enabled) return 'Deployment disabled';
+  if (deployment.configVersionId !== versionId) return 'Deployment version changed';
+  for (const { ids, limits } of await allowances(tx, deployment)) {
+    const { spentTodayUsd } = await deploymentSpend(tx, ids);
+    if (limits.dailySpendUsd.lte(spentTodayUsd)) return 'Daily spend limit reached';
+  }
+  return null;
+}
+
+// Called inside the same serialized admission transaction as insertion of
+// the replies. Conversations, including upgraded ones, own every charge once.
+export async function admitDeployment(tx: Tx, d: Deployment, count: number) {
+  for (const { ids, limits } of await allowances(tx, d)) await enforce(tx, ids, limits, count);
 }
 async function enforce(
   tx: Tx,
   ids: string[],
-  { callsPerMinute, dailySpendUsd }: Pick<Deployment, 'callsPerMinute' | 'dailySpendUsd'>,
+  { callsPerMinute, dailySpendUsd }: Limits,
   count: number,
 ) {
   const label = ids.length > 1 ? 'The shared allowance' : 'This deployment';
