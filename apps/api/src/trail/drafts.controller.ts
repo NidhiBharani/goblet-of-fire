@@ -16,7 +16,12 @@ import { canViewAnswers, CurrentCaller, type Caller } from '../access/caller.js'
 import { Needs } from '../access/needs.js';
 import { checkTarget } from '../access/access.guard.js';
 import { checkConfig, refuseInvalid } from '../capabilities/check-config.js';
-import { configChangeSchema } from '../configs/config.schema.js';
+import { createModelConfig, createHarnessConfig } from '../configs/components.js';
+import {
+  configChangeSchema,
+  modelConfigChangeSchema,
+  harnessConfigChangeSchema,
+} from '../configs/config.schema.js';
 import { saveConfigChanges } from '../configs/save-config-changes.js';
 import { Database } from '../database/database.js';
 import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js';
@@ -55,6 +60,8 @@ import {
 
 const edit = {
   config: 'config.edit',
+  model_config: 'config.edit',
+  harness_config: 'config.edit',
   model_entry: 'model.manage',
   profile: 'profile.edit',
   seed_memory: 'profile.edit',
@@ -84,6 +91,13 @@ export class DraftsController {
     const kind = 'taskId' in row ? 'task' : editable.parse(row.kind);
     const content = draftBody.parse(row.content);
     const warnings: string[] = [];
+    const entry =
+      kind === 'model_config' && isId(content.modelEntryVersionId)
+        ? await this.db.modelEntryVersion.findUnique({
+            where: { id: content.modelEntryVersionId },
+            select: { modelEntryId: true },
+          })
+        : null;
     if (kind === 'config' && isId(content.modelEntryId)) {
       const model = await this.db.modelEntry.findUnique({ where: { id: content.modelEntryId } });
       if (model?.state === 'retired')
@@ -91,6 +105,7 @@ export class DraftsController {
     }
     return {
       id: row.id,
+      ...entry,
       kind,
       itemId: 'taskId' in row ? row.taskId : row.itemId,
       basedOnVersionId: row.basedOnVersionId,
@@ -208,6 +223,16 @@ export class DraftsController {
       startedFromId: basedOnVersionId,
       reason: null,
     };
+    if (kind === 'model_config')
+      next.content = checked(
+        modelConfigChangeSchema.omit({ reason: true, baseVersionId: true }),
+        content,
+      );
+    if (kind === 'harness_config')
+      next.content = checked(
+        harnessConfigChangeSchema.omit({ reason: true, baseVersionId: true }),
+        content,
+      );
     if (kind === 'task') next.content = checked(versionContent, content);
     if (kind === 'config') {
       const c = checked(configContent, content);
@@ -262,6 +287,26 @@ export class DraftsController {
       });
       if (!deleted.count) throw new ConflictException('The draft changed.');
       switch (kind) {
+        case 'model_config':
+          return createModelConfig(tx, projectId, accountId, {
+            ...checked(modelConfigChangeSchema, {
+              ...content,
+              reason,
+              baseVersionId: seenVersionId,
+            }),
+            configId: itemId,
+            basedOnVersionId,
+          });
+        case 'harness_config':
+          return createHarnessConfig(tx, projectId, accountId, {
+            ...checked(harnessConfigChangeSchema, {
+              ...content,
+              reason,
+              baseVersionId: seenVersionId,
+            }),
+            configId: itemId,
+            basedOnVersionId,
+          });
         case 'profile':
           return saveProfile(
             tx,

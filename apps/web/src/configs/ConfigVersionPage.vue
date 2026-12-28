@@ -57,6 +57,7 @@ const version = computed(() =>
     <ModelEditor
       v-else-if="kind === 'model-configs' && (!version || 'model' in version)"
       :key="route.path"
+      :project-id
       :root
       :source="version"
       :latest="data"
