@@ -40,6 +40,14 @@ export class ChatController {
         configVersionId: true,
         enabled: true,
         ...deploymentProfileSelection,
+        configVersion: {
+          select: {
+            settings: true,
+            modelConfigVersionId: true,
+            harnessConfigVersionId: true,
+            config: { select: { name: true } },
+          },
+        },
       },
       orderBy: { name: 'asc' },
     });
@@ -52,6 +60,9 @@ export class ChatController {
       deployments: deployments.map(({ configVersion, legacyProfiles, ...d }) => ({
         ...d,
         ...deployedProfile(configVersion, d.configVersionId, legacyProfiles),
+        modelConfigVersionId: configVersion?.modelConfigVersionId ?? null,
+        harnessConfigVersionId: configVersion?.harnessConfigVersionId ?? null,
+        configName: configVersion?.config.name ?? null,
       })),
       modelConfigs: models.map(
         ({ versionId, name, number, configId, modelEntryVersionId, model, settings }) => ({

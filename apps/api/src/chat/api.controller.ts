@@ -38,7 +38,14 @@ function hasOverride(value: unknown) {
   return (
     !!value &&
     typeof value === 'object' &&
-    ['config', 'configVersionId', 'setup'].some((name) => Object.hasOwn(value, name))
+    [
+      'config',
+      'configVersionId',
+      'setup',
+      'modelConfigVersionId',
+      'harnessConfigVersionId',
+      'overrides',
+    ].some((name) => Object.hasOwn(value, name))
   );
 }
 
@@ -115,7 +122,7 @@ export class ApiController {
       fail(
         422,
         'config_override',
-        'Remove the config override. This deployment selects the config version.',
+        'Remove the config override. The deployment selects both versions.',
       );
     const parsed = call.safeParse(body);
     if (!parsed.success) fail(422, 'invalid_request', 'Send a message and an optional session.');
@@ -128,12 +135,19 @@ export class ApiController {
     );
     if (!replyId) missing();
     const row = await this.chats.wait(id, replyId);
-    const { name, version, harness, model, memory } = visible(row.session.chat.config);
+    const { name, version, harness, model, memory, modelConfigVersionId, harnessConfigVersionId } =
+      visible(row.session.chat.config);
     return {
       session,
       reply: row.answer,
       files: files.parse(row.files).map((f) => f.path),
-      config: { name, version, harness, model, memory },
+      config: {
+        name,
+        ...(modelConfigVersionId ? { modelConfigVersionId, harnessConfigVersionId } : { version }),
+        harness,
+        model,
+        memory,
+      },
       ...(key.details && {
         steps: row.events.map((e) => e.event),
         usage: await usage(this.db, row),

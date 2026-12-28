@@ -1,28 +1,25 @@
+import { channelPair } from './channel-pair.js';
+import type { ConfigPair } from '../src/configs/config.schema.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { dashboardSchema } from '../src/reports/dashboard.schema.js';
-import {
-  newPassword,
-  Platform,
-  sampleProject,
-  usePasswordLink,
-  versionsToRun,
-  Visitor,
-} from './platform.js';
+import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
 
+const password = newPassword();
 let platform: Platform;
 let origin: string;
 let app: NestExpressApplication;
 let admin: Visitor;
 let project: string;
 let path: string;
-let configVersionId: string;
+let pair: ConfigPair;
+
 const time: unknown = expect.any(String);
 const id = z.object({ id: z.guid() });
 
 beforeAll(async () => {
-  platform = await Platform.start();
+  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password });
   const started = await platform.startApi();
   app = started.app;
   origin = started.origin;
@@ -31,7 +28,7 @@ beforeAll(async () => {
   const projectId = await sampleProject(admin);
   project = '/api/projects/' + projectId;
   path = project + '/deployments';
-  ({ configVersionId } = await versionsToRun(admin, projectId));
+  ({ pair } = await channelPair(admin, project, 'Desk'));
 });
 afterAll(async () => {
   await app.close();
@@ -42,7 +39,7 @@ async function create(name: string, channel: 'chat' | 'api') {
   const result = await admin.call('POST', path, {
     name,
     channel,
-    configVersionId,
+    ...pair,
     enabled: true,
     confirmed: true,
   });
@@ -51,15 +48,31 @@ async function create(name: string, channel: 'chat' | 'api') {
 }
 
 test('a confirmed selection is listed with its author and time, independently for each channel', async () => {
-  const choice = { name: 'Refunds', channel: 'chat', configVersionId, enabled: true };
+  const choice = { name: 'Refunds', channel: 'chat', ...pair, enabled: true };
   expect((await admin.call('POST', path, choice)).status).toBe(400);
+  expect(await admin.call('POST', path + '/preview', pair)).toMatchObject({
+    status: 201,
+    body: { ...pair, evaluated: false, warnings: ['Not evaluated'] },
+  });
   const chat = await create('Refunds', 'chat');
   const api = await create('Refunds', 'api');
   expect(chat).not.toBe(api);
+  const snapshot = (await read(chat)).configVersionId;
+  const request = { name: 'Snapshot bypass', channel: 'chat', enabled: true, confirmed: true };
+  for (const body of [{ configVersionId: snapshot }, { ...pair, overrides: { temperature: 0.6 } }])
+    expect((await admin.call('POST', path, { ...request, ...body })).status).toBe(400);
+  expect((await admin.call('POST', project + '/chats', { configVersionId: snapshot })).status).toBe(
+    400,
+  );
+  expect(
+    (await admin.call('PUT', path + '/' + api, { configVersionId: snapshot, confirmed: true }))
+      .status,
+  ).toBe(400);
   const { account } = z
     .object({ account: id.extend({ name: z.string() }) })
     .parse((await admin.call('GET', '/api/session')).body);
   const rows = (await admin.call('GET', path)).body;
+  const selected: unknown = expect.objectContaining({ ...pair, name: 'Desk v1 / Desk v1' });
   for (const [deploymentId, channel] of [
     [chat, 'chat'],
     [api, 'api'],
@@ -71,7 +84,7 @@ test('a confirmed selection is listed with its author and time, independently fo
         channel,
         changes: [
           expect.objectContaining({
-            configVersionId,
+            version: selected,
             changedById: account.id,
             changedBy: account.name,
             createdAt: time,
@@ -83,7 +96,11 @@ test('a confirmed selection is listed with its author and time, independently fo
 });
 
 const deployments = z.array(
-  z.looseObject({ id: z.guid(), changes: z.array(z.looseObject({ id: z.int() })) }),
+  z.looseObject({
+    id: z.guid(),
+    configVersionId: z.guid(),
+    changes: z.array(z.looseObject({ id: z.int() })),
+  }),
 );
 async function read(deploymentId: string) {
   const rows = deployments.parse((await admin.call('GET', path)).body);
@@ -91,49 +108,44 @@ async function read(deploymentId: string) {
   if (!row) throw new Error('Missing deployment');
   return row;
 }
-async function otherConfig(name: string, profileVersionId?: string) {
-  const { modelEntryId, harnessBuildId } = z
-    .object({ modelEntryId: z.guid(), harnessBuildId: z.guid() })
-    .parse((await admin.call('GET', project + '/config-versions/' + configVersionId)).body);
-  const created = await admin.call('POST', project + '/configs', {
-    name,
-    modelEntryId,
-    harnessBuildId,
-    settings: profileVersionId ? { profiles: { mode: 'named', profileVersionId } } : undefined,
-    reason: 'Update the refund policy',
-  });
-  return z.object({ configId: z.guid(), versionId: z.guid() }).parse(created.body);
-}
 test('switch, pause and restore keep separate history, version and limits on each deployment', async () => {
   const chat = await create('Help', 'chat');
   const api = await create('Help', 'api');
   const initial = await read(api);
-  const first = (await read(chat)).changes[0]?.id;
-  const { versionId } = await otherConfig('Refund policy');
+  const original = await read(chat);
+  const first = original.changes[0]?.id;
+  const { pair: next } = await channelPair(admin, project, 'Refund policy');
+  const harnessOnly = { ...pair, harnessConfigVersionId: next.harnessConfigVersionId };
   const update = (body: object, tail = '') =>
     admin.call('PUT', path + '/' + chat + tail, { ...body, confirmed: true });
-  expect((await update({ configVersionId: versionId })).status).toBe(200);
+  expect((await update(harnessOnly)).status).toBe(200);
+  expect(await read(chat)).toMatchObject(harnessOnly);
+  expect((await update(next)).status).toBe(200);
+  expect(await read(chat)).toMatchObject(next);
   expect((await update({ enabled: false })).status).toBe(200);
   expect((await update({ callsPerMinute: 7, dailySpendUsd: 0.5 }, '/limits')).status).toBe(200);
   expect((await update({ restoreChangeId: initial.changes[0]?.id })).status).toBe(404);
   expect((await update({ restoreChangeId: first })).status).toBe(200);
   expect(await read(chat)).toMatchObject({
     enabled: false,
-    configVersionId,
+    ...pair,
+    configVersionId: original.configVersionId,
     callsPerMinute: 7,
     dailySpendUsd: 0.5,
     changes: [
-      { action: 'restored', restoredFromId: first, configVersionId },
+      { action: 'restored', restoredFromId: first, version: pair },
       { action: 'limits', callsPerMinute: 7, dailySpendUsd: 0.5 },
       { action: 'disabled', enabled: false },
-      { action: 'switched', configVersionId: versionId },
+      { action: 'switched', version: next },
+      { action: 'switched', version: harnessOnly },
       { action: 'created', enabled: true },
     ],
   });
   expect((await update({ enabled: true })).status).toBe(200);
   expect(await read(chat)).toMatchObject({
     enabled: true,
-    configVersionId,
+    ...pair,
+    configVersionId: original.configVersionId,
     callsPerMinute: 7,
     dailySpendUsd: 0.5,
   });
@@ -171,7 +183,14 @@ test('an API key names one deployment and cannot select a config, even on a disa
   for (const target of [other, chat]) expect((await call(target, {})).status).toBe(401);
   const disable = await admin.call('PUT', path + '/' + api, { enabled: false, confirmed: true });
   expect(disable.status).toBe(200);
-  for (const input of [{ config: 'house-config@1' }, { config: null }, { configVersionId }]) {
+  for (const input of [
+    { config: 'house-config@1' },
+    { config: null },
+    { configVersionId: api },
+    pair,
+    { overrides: {} },
+    { harnessConfigVersionId: api },
+  ]) {
     const refused = await call(api, input);
     expect(refused.status).toBe(422);
     expect(await refused.json()).toMatchObject({ error: { code: 'config_override' } });
@@ -184,19 +203,20 @@ test('an API key names one deployment and cannot select a config, even on a disa
 });
 
 test('an enabled deployment prevents archive, and an archived or foreign target cannot replace a working version', async () => {
-  const { configId, versionId } = await otherConfig('Returns only');
+  const { model, pair: next } = await channelPair(admin, project, 'Returns only');
   const target = await create('Archive test', 'api');
   const change = (input: object) =>
     admin.call('PUT', path + '/' + target, { ...input, confirmed: true });
-  const archive = () => admin.call('POST', project + '/items/config/' + configId + '/archive');
-  expect((await change({ configVersionId: versionId })).status).toBe(200);
+  const archive = () =>
+    admin.call('POST', project + '/model-configs/' + model.configId + '/archive');
+  expect((await change(next)).status).toBe(200);
   const switched = (await read(target)).changes[0]?.id;
   expect((await archive()).status).toBe(409);
-  expect((await change({ configVersionId })).status).toBe(200);
+  expect((await change(pair)).status).toBe(200);
   expect((await archive()).status).toBe(201);
   const before = await read(target);
-  expect((await change({ restoreChangeId: switched })).status).toBe(404);
-  expect((await change({ configVersionId: versionId })).status).toBe(404);
+  expect((await change({ restoreChangeId: switched })).status).toBe(409);
+  expect((await change(next)).status).toBe(409);
   const other = id.parse(
     (await admin.call('POST', '/api/projects', { name: 'Other support' })).body,
   );
@@ -206,34 +226,36 @@ test('an enabled deployment prevents archive, and an archived or foreign target 
       await admin.call('POST', foreign, {
         name: 'Wrong project',
         channel: 'api',
-        configVersionId,
+        ...pair,
         enabled: true,
         confirmed: true,
       })
     ).status,
-  ).toBe(404);
+  ).toBe(409);
   expect(
     (await admin.call('PUT', foreign + '/' + target, { enabled: false, confirmed: true })).status,
   ).toBe(404);
   expect(await read(target)).toEqual(before);
 });
 
-test('only an enabled deployment using a profile prevents its archive', async () => {
-  const [profile] = id
-    .extend({ versionId: z.guid() })
-    .array()
-    .parse((await admin.call('GET', project + '/profiles')).body);
-  if (!profile) throw new Error('Missing starter profile');
-  const { versionId } = await otherConfig('Pinned profile', profile.versionId);
+test('only an enabled deployment using a harness prevents its archive', async () => {
+  const { harness, pair: next } = await channelPair(admin, project, 'Pinned harness');
   const api = await create('Pinned', 'api');
   const update = (input: object) =>
     admin.call('PUT', path + '/' + api, { ...input, confirmed: true });
-  expect((await update({ configVersionId: versionId })).status).toBe(200);
-  const archive = () => admin.call('POST', project + '/items/profile/' + profile.id + '/archive');
+  expect((await update(next)).status).toBe(200);
+  const archive = () =>
+    admin.call('POST', project + '/harness-configs/' + harness.configId + '/archive');
   expect((await archive()).status).toBe(409);
   expect((await update({ enabled: false })).status).toBe(200);
   expect((await archive()).status).toBe(201);
-  expect((await update({ enabled: true })).status).toBe(400);
+  expect(await update({ enabled: true })).toMatchObject({
+    status: 409,
+    body: {
+      code: 'config_cannot_run',
+      message: 'Choose an available harness config version in this project.',
+    },
+  });
 });
 
 test('signed-in Chat serves only the selected Chat deployment and retains its version after a switch', async () => {
@@ -247,14 +269,15 @@ test('signed-in Chat serves only the selected Chat deployment and retains its ve
   expect(
     (await admin.call('POST', '/api/projects/' + foreign.id + '/chats', { deploymentId })).status,
   ).toBe(404);
-  expect((await start({ deploymentId, configVersionId })).status).toBe(400);
+  expect((await start({ deploymentId, ...pair })).status).toBe(400);
+  const { configVersionId, changes } = await read(deploymentId);
   const first = await start({ deploymentId });
   expect(first).toMatchObject({ status: 201, body: { deploymentId, configVersionId } });
   const conversation = project + '/chats/' + id.parse(first.body).id;
-  const { versionId } = await otherConfig('Support update');
-  const switchTo = (configVersionId: string) =>
-    admin.call('PUT', path + '/' + deploymentId, { configVersionId, confirmed: true });
-  expect((await switchTo(versionId)).status).toBe(200);
+  const { pair: next } = await channelPair(admin, project, 'Support update');
+  const switchTo = (input: object) =>
+    admin.call('PUT', path + '/' + deploymentId, { ...input, confirmed: true });
+  expect((await switchTo(next)).status).toBe(200);
   expect(await admin.call('POST', conversation + '/messages', { text: 'Continue' })).toMatchObject({
     status: 409,
     body: { code: 'deployment_changed' },
@@ -265,8 +288,8 @@ test('signed-in Chat serves only the selected Chat deployment and retains its ve
     configVersionId,
   });
   const second = await start({ deploymentId });
-  expect(second).toMatchObject({ status: 201, body: { deploymentId, configVersionId: versionId } });
-  expect((await switchTo(configVersionId)).status).toBe(200);
+  expect(second).toMatchObject({ status: 201, body: { deploymentId, config: next } });
+  expect((await switchTo({ restoreChangeId: changes[0]?.id })).status).toBe(200);
   expect((await admin.call('POST', conversation + '/messages', { text: 'Continue' })).status).toBe(
     202,
   );
@@ -297,7 +320,7 @@ test('disabling Chat blocks starts, sessions, messages and replay while preservi
   expect(await admin.call('POST', chats + '/' + second + '/sessions')).toMatchObject(blocked);
   expect(await admin.call('GET', chats + '/' + first)).toEqual(before);
   expect((await start({ deploymentId: other, replayOf: first })).status).toBe(404);
-  expect((await start({ configVersionId, replayOf: first })).status).toBe(404);
+  expect((await start({ ...pair, replayOf: first })).status).toBe(404);
   const independent = await open(other);
   expect((await message(independent)).status).toBe(202);
   await update({ enabled: true });
@@ -324,7 +347,9 @@ test('Chat choices include paused deployments and omit API access and management
   expect(options.deployments.find((d) => d.id === deploymentId)).toEqual({
     id: deploymentId,
     name: 'Visible',
-    configVersionId,
+    configVersionId: (await read(deploymentId)).configVersionId,
+    ...pair,
+    configName: 'Desk v1 / Desk v1',
     profileVersionId: null,
     unresolved: false,
     enabled: false,
@@ -343,13 +368,13 @@ test('parallel messages use the last place once and dashboard usage follows the 
     project + '/chats/' + id.parse((await admin.call('POST', project + '/chats', body)).body).id;
   const first = await open({ deploymentId: chat });
   const second = await open({ deploymentId: chat });
-  const privateChat = await open({ configVersionId });
+  const privateChat = await open(pair);
   const send = (chat: string) => admin.call('POST', chat + '/messages', { text: 'Order detail' });
   const replies = await Promise.all([send(first), send(second)]);
   expect(replies.map((r) => r.status).sort()).toEqual([202, 429]);
   expect((await send(privateChat)).status).toBe(202);
   await change({ enabled: false });
-  await change({ configVersionId: (await otherConfig('Returns revision')).versionId });
+  await change((await channelPair(admin, project, 'Returns revision')).pair);
   await change({ restoreChangeId: original });
   const answer = await admin.call('GET', project + '/dashboard');
   expect(answer.status).toBe(200);
@@ -359,7 +384,7 @@ test('parallel messages use the last place once and dashboard usage follows the 
     name: 'Returns',
     channel: 'chat',
     enabled: false,
-    configVersionId,
+    configVersionId: (await read(chat)).configVersionId,
     calls: 1,
     chats: 2,
     spentTodayUsd: 0,
@@ -371,7 +396,7 @@ test('parallel messages use the last place once and dashboard usage follows the 
     name: 'Returns',
     channel: 'api',
     enabled: true,
-    configVersionId,
+    configVersionId: (await read(api)).configVersionId,
     calls: 0,
     chats: 0,
     spentTodayUsd: 0,
@@ -381,4 +406,31 @@ test('parallel messages use the last place once and dashboard usage follows the 
   await change({ enabled: true });
   expect((await send(replies[0].status === 429 ? first : second)).status).toBe(429);
   for (const path of [first, second, privateChat]) await admin.call('POST', path + '/end');
+});
+
+test('a decision maker deploys without editing, while a reviewer chats privately without reading instructions', async () => {
+  const { pair: choice } = await channelPair(admin, project, 'Approvals', 'hermes', {
+    instructions: 'Use the private procedure.',
+  });
+  const reviewer = new Visitor(origin);
+  const decider = new Visitor(origin);
+  await reviewer.signIn('reviewer@test.example', password);
+  await decider.signIn('decision-maker@test.example', password);
+  const request = { name: 'Approvals', channel: 'chat', ...choice, enabled: true, confirmed: true };
+  expect((await reviewer.call('POST', path, request)).status).toBe(403);
+  expect((await decider.call('POST', project + '/model-configs', {})).status).toBe(403);
+  const live = await decider.call('POST', path, request);
+  expect(live.status).toBe(201);
+  expect((await reviewer.call('GET', path)).status).toBe(403);
+  const chats = project + '/chats';
+  for (const body of [choice, { deploymentId: id.parse(live.body).id }]) {
+    const chat = await reviewer.call('POST', chats, body);
+    expect(chat).toMatchObject({ status: 201, body: { config: choice } });
+    const conversation = chats + '/' + id.parse(chat.body).id;
+    for (const url of [chats, conversation, project + '/chat-options'])
+      expect(JSON.stringify((await reviewer.call('GET', url)).body)).not.toContain(
+        'private procedure',
+      );
+    await reviewer.call('POST', conversation + '/end');
+  }
 });
