@@ -66,6 +66,9 @@ const toneOf = ({ outcome }: Line) =>
     <p v-if="validation === null" class="muted">
       Checks that the reference solution passes and an untouched workspace fails.
     </p>
+    <p v-if="validation?.checks.some((c) => c.judgeCalibrated === false)" class="muted">
+      The judge is not calibrated.
+    </p>
     <DataTable v-if="validation?.checks.length">
       <thead>
         <tr>
@@ -80,7 +83,6 @@ const toneOf = ({ outcome }: Line) =>
           <td><StateTag :state="validationResult(c)" /></td>
           <td>
             <p v-if="c.outcome !== 'passed' || !c.grade">{{ c.detail }}</p>
-            <p v-if="c.judgeCalibrated === false" class="muted">The judge is not calibrated.</p>
             <details v-if="c.grade">
               <summary>Score {{ c.grade.score }} of 100</summary>
               <div class="stack grade">

@@ -1,6 +1,6 @@
 # Cost of comparing memory on and off
 
-**Actual real-model spend recorded for this work through 27 December 2026 is USD 0.** No real model was called for these deliverables and no real experiment or paid calibration is evidenced here. This is not a reconciliation of anyone's external proxy account. The [build allowance](agents/workflow.md) is a ceiling, not spend. Canned usage and cost fields are scripted test data.
+**Actual real-model spend recorded for this work through 28 December 2026 is USD 0.** The later [real-model checks](known-limits.md#what-was-tried-with-a-real-model) used a self-hosted model with a price of zero. No real model was called for these deliverables and no real experiment or paid calibration is evidenced here. This is not a reconciliation of anyone's external proxy account. The [build allowance](agents/workflow.md) is a ceiling, not spend. Canned usage and cost fields are scripted test data.
 
 ## What the plan estimates
 
