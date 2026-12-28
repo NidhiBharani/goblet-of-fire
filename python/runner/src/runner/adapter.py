@@ -6,7 +6,7 @@ same for every harness: the workspace, the session, limit and error events, the 
 code.
 """
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
@@ -132,3 +132,6 @@ class HarnessAdapter(Protocol):
     def clean_up(self) -> None:
         """Removes what must not outlive the trial, such as the token. Called however it ended."""
         ...
+
+
+type AdapterFactory = Callable[[], HarnessAdapter]

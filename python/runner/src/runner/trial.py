@@ -32,10 +32,10 @@ from contracts import (
     WorkspacePath,
 )
 from runner.adapter import (
+    AdapterFactory,
     BudgetReached,
     Failed,
     Finished,
-    HarnessAdapter,
     Report,
     SessionEvent,
     Usage,
@@ -46,10 +46,13 @@ _CONTAINER_FAULT = 1
 
 
 class Trial:
-    def __init__(self, manifest: HarnessManifest, adapter: HarnessAdapter, spec: TrialSpec) -> None:
+    def __init__(
+        self, manifest: HarnessManifest, make_adapter: AdapterFactory, spec: TrialSpec
+    ) -> None:
         self._manifest = manifest
         self._session: int = 1
-        self._adapter = adapter
+        self._make_adapter = make_adapter
+        self._adapter = make_adapter()
         self._spec = spec
         self._cancelled = threading.Event()
 
@@ -103,7 +106,7 @@ class Trial:
             output_file.unlink(missing_ok=True)
             turn = turn + 1 if following.session == self._session else 1
             self._session = following.session
-            self._adapter = type(self._adapter)()
+            self._adapter = self._make_adapter()
             step = following
 
     def _following(self, mailbox: Path, position: int) -> TaskStepInput | None:
