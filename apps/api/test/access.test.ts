@@ -1896,21 +1896,27 @@ test('a custom role grants every permitted row, including only own and never sel
         .status,
     ).toBe(review);
   }
+  const deletions = async () =>
+    activityPage.parse(
+      (
+        await admin.call(
+          'GET',
+          '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
+        )
+      ).body,
+    ).entries;
+  const before = await deletions();
   expect(await admin.call('DELETE', '/api/roles/' + id)).toMatchObject({
     status: 409,
     body: { inUseBy: [{ id: who.id, name: who.name }] },
   });
+  expect(await deletions()).toEqual(before);
   await admin.call('PUT', path, { roles: ['engineer'] });
   expect((await admin.call('DELETE', '/api/roles/' + id)).status).toBe(204);
-  const entries = (
-    await admin.call(
-      'GET',
-      '/api/activity?person=' + adminId + '&action=role_deleted&from=2020-01-01',
-    )
-  ).body;
-  expect(entries).toMatchObject({
-    entries: [{ accountId: adminId, targetId: id, action: 'role_deleted', targetName: name }],
-  });
+  expect(await deletions()).toMatchObject([
+    { accountId: adminId, targetId: id, action: 'role_deleted', targetName: name },
+    ...before,
+  ]);
   const changes = activityPage.parse(
     (await admin.call('GET', '/api/activity?signIns=no&person=' + adminId)).body,
   );
