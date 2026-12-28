@@ -1,4 +1,5 @@
 import { taskVersionListSchema, taskVersionSchema } from '../src/tasks/task.schema.js';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { test, expect } from 'vitest';
 import { Platform, newPassword, Visitor, usePasswordLink } from './platform.js';
@@ -8,7 +9,7 @@ import {
   experimentSchema,
   experimentTrialsSchema,
 } from '../src/experiments/experiment.schema.js';
-import { resultsSchema } from '../src/experiments/results.schema.js';
+import { resultsSchema, taskResultsSchema } from '../src/experiments/results.schema.js';
 import { trialSchema } from '../src/trials/trial.schema.js';
 
 test('first start without keys serves one read-only recorded verdict and trace across restarts', async () => {
@@ -37,7 +38,8 @@ test('first start without keys serves one read-only recorded verdict and trace a
     expect(experimentSchema.parse(await get(path))).toMatchObject({ savedChecks: [] });
     const results = resultsSchema.parse(await get(path + '/results'));
     if (results.state !== 'worked out') throw new Error(results.state);
-    expect(await get('/dashboard')).toMatchObject({
+    expect(dashboardSchema.parse(await get('/dashboard'))).toMatchObject({
+      deployments: [],
       latestVerdicts: [{ experimentId: experiment.id, verdict: 'better' }],
     });
     expect(await get(path + '/score-versions')).toMatchObject([{ number: 1, official: true }]);
@@ -54,6 +56,14 @@ test('first start without keys serves one read-only recorded verdict and trace a
     expect(await get('/agents')).toContainEqual(
       expect.objectContaining({ id: failed.agentId, name: 'Shop assistant' }),
     );
+    expect(results.countedAsFailures.configs[0]?.groups).toMatchObject([
+      { grouping: 'agent', group: failed.agentId },
+    ]);
+    const evidence = taskResultsSchema.parse(await get(path + '/results/tasks'));
+    const taskTrials = evidence.find((task) => task.taskVersionId === failed.taskVersionId);
+    expect(
+      taskTrials?.configs.find((c) => c.configVersionId === failed.configVersionId)?.trials,
+    ).toContainEqual(expect.objectContaining({ id: failed.id }));
     const trial = trialSchema.parse(await get('/trials/' + failed.id));
     expect(await get('/config-versions/' + trial.config.versionId)).toMatchObject(trial.config);
     const task = taskVersionSchema.parse(await get('/task-versions/' + trial.task.versionId));
