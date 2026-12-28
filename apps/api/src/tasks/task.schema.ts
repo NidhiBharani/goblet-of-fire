@@ -63,10 +63,10 @@ export const newTaskSchema = z.strictObject({
   tags: taskTagsSchema,
   reviewMode: reviewModeSchema.optional(),
 });
-export const editTaskSchema = newTaskSchema
-  .omit({ key: true, reviewMode: true })
-  .partial()
-  .extend({ reviewMode: reviewModeSchema.optional() });
+export const editTaskSchema = newTaskSchema.omit({ key: true, agentId: true }).partial();
+export const createTaskSchema = newTaskSchema
+  .omit({ agentId: true })
+  .extend({ taskSetId: z.guid() });
 export const noteSchema = nonempty.regex(/^[^\r\n]+$/);
 export const saveSchema = z.strictObject({
   note: noteSchema,
@@ -146,6 +146,7 @@ export const changesSchema = z.object({
   removed: z.array(z.string()),
   changed: z.array(z.object({ from: z.string(), to: z.string() })),
   blocked: z.array(z.string()),
+  reordered: z.boolean().default(false),
   incompleteReviewIds: z.array(z.string()),
   taskVersionIds: z.array(z.string()),
 });
@@ -158,6 +159,7 @@ export const privateDraftSchema = z.object({
 export type TaskDraftAnswer = z.infer<typeof privateDraftSchema>;
 const taskSummarySchema = z.object({
   taskSetId: z.guid(),
+  taskSetName: z.string().default('Project tasks'),
   ownerId: z.guid().optional(),
   archivedAt: z.iso.datetime().optional(),
   review: labelSchema,
@@ -173,7 +175,7 @@ const taskSummarySchema = z.object({
   versionId: z.string(),
   name: z.string(),
   number: z.number(),
-  agent: z.object({ id: z.string(), name: z.string() }),
+  agent: z.object({ id: z.string(), name: z.string() }).nullable(),
   tags: taskTagsSchema,
   /** One for each check, in order. */
   checkTypes: z.array(checkTypeSchema),

@@ -37,7 +37,12 @@ export class InsightController {
     if (id && !experiments.length) throw new NotFoundException();
     const tasks = await this.db.taskVersion.findMany({
       where: {
-        task: { projectId, ...(id ? {} : { archivedAt: null, agent: { archivedAt: null } }) },
+        task: {
+          projectId,
+          ...(id
+            ? {}
+            : { archivedAt: null, OR: [{ agentId: null }, { agent: { archivedAt: null } }] }),
+        },
       },
       select: { id: true, task: { select: { id: true, name: true } } },
     });

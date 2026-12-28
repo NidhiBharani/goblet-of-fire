@@ -627,26 +627,77 @@ test('a saved plan and the single trial both recheck a family edit before starti
     ).toBe(201);
   }
 });
-test('publishing a smaller set leaves a run pinned and excludes outside versions from new plans', async () => {
+test('reordering keeps every task in its own set and publishes only the previewed order', async () => {
   const running = await makeDraft(admin, project, small);
   await admin.call('POST', running + '/start');
-  const before = await readExperiment(admin, running);
-  const base = `/api/projects/${project}`;
-  const task = z
-    .array(z.object({ taskId: z.string() }))
-    .parse((await admin.call('GET', base + '/tasks')).body)[0];
-  const set = base + '/task-sets/' + project;
-  await admin.call('PUT', set + '/tasks', { taskIds: [task?.taskId] });
-  const published = await admin.call('POST', set + '/versions', { note: 'Only order total' });
-  const { id } = z.object({ id: z.string() }).parse(published.body);
-  expect((await readExperiment(admin, running)).taskSetVersion).toEqual(before.taskSetVersion);
+  const pinned = (await readExperiment(admin, running)).taskSetVersion;
+  const sample = '/api/projects/' + project;
+  const read = async (path: string) => (await admin.call('GET', path)).body;
+  const make = async (path: string, body: unknown) => (await admin.call('POST', path, body)).body;
+  const sets = sample + '/task-sets';
+  const set = sets + '/' + project;
+  const snapshot = z.object({ taskVersionIds: z.string().array() });
+  const before = snapshot.parse(await read(set + '/changes')).taskVersionIds;
+  expect(before.length).toBeGreaterThan(1);
+  const previous = snapshot.array().parse(await read(set + '/versions'))[0];
+  const order =
+    z
+      .object({ taskIds: z.string().array() })
+      .array()
+      .parse(await read(sets))[0]?.taskIds ?? [];
+  const { id } = z.object({ id: z.string() }).parse(await make(sets, { name: 'Separate' }));
+  const other = z
+    .object({ taskId: z.string() })
+    .parse(
+      await make(sample + '/tasks', {
+        key: 'TOTAL',
+        name: 'Total',
+        tags: { focus: 'Math', measures: 'skill' },
+        taskSetId: id,
+      }),
+    );
+  expect((await admin.call('POST', sets, { name: 'Shared', taskIds: order })).status).toBe(400);
+  for (const taskIds of [order.slice(1), [...order, other.taskId]]) {
+    expect((await admin.call('PUT', set + '/tasks', { taskIds })).status).toBe(409);
+  }
+  expect(await read(set + '/changes')).toMatchObject({ taskVersionIds: before });
+  await admin.call('PUT', set + '/tasks', { taskIds: order.toReversed() });
+  const taskVersionIds = before.toReversed();
+  expect(await read(set + '/changes')).toMatchObject({ taskVersionIds, reordered: true });
+  expect(
+    z
+      .object({ taskId: z.string() })
+      .array()
+      .parse(await read(sample + '/tasks?taskSetId=' + project))
+      .map((t) => t.taskId),
+  ).toEqual(order.toReversed());
+  const versions = set + '/versions';
+  const note = 'Reverse order';
+  expect((await admin.call('POST', versions, { taskVersionIds: before, note })).status).toBe(409);
+  const published = await make(versions, { taskVersionIds, note });
+  expect(published).toMatchObject({ taskVersionIds });
+  await admin.call('PUT', set + '/tasks', { taskIds: order });
+  const history = snapshot.array().parse(await read(versions));
+  expect(history[0]).toEqual({ taskVersionIds });
+  expect(history[1]).toEqual(previous);
+  expect((await readExperiment(admin, running)).taskSetVersion).toEqual(pinned);
   const draft = await makeDraft(admin, project, { main: ['Order total'] });
-  expect((await readExperiment(admin, draft)).plan.taskSetVersionId).toBe(id);
+  const { plan } = await readExperiment(admin, draft);
+  expect(plan.taskSetVersionId).toBe(z.object({ id: z.string() }).parse(published).id);
+  const outside = taskVersionIds[0];
+  const firstSet = z
+    .array(z.object({ id: z.string() }))
+    .parse(await read(versions))
+    .at(-1);
   expect(
     (
       await admin.call('PUT', draft, {
         name: 'Outside',
-        plan: { ...before.plan, taskSetVersionId: id },
+        plan: {
+          ...plan,
+          taskSetVersionId: firstSet?.id,
+          tasks: [{ taskVersionId: outside, main: true }],
+        },
       })
     ).status,
   ).toBe(400);
@@ -654,7 +705,6 @@ test('publishing a smaller set leaves a run pinned and excludes outside versions
 
 test('a duration estimate cannot use more places than the workers have', async () => {
   const draft = await makeDraft(engineer, project, {
-    // Included both in the original set and in the smaller publication above.
     main: ['Order total'],
     execution: { concurrentTrials: 8 },
   });
