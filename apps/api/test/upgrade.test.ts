@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { configVersionSchema } from '../src/configs/config.schema.js';
+import { dashboardSchema } from '../src/reports/dashboard.schema.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { taskListSchema } from '../src/tasks/task.schema.js';
 import { scriptHarness } from './platform.js';
@@ -236,8 +237,23 @@ test('a saved chat keeps its replies and both channels have one shared allowance
   const limits = { callsPerMinute: 11, dailySpendUsd: 0.75 };
   for (const d of rows)
     expect(d).toMatchObject({ legacyAgentId: chat.legacyAgentId, sharedAllowance: limits });
-  const usage = await admin.call('GET', project + '/agents/' + chat.legacyAgentId + '/api-limits');
-  expect(usage.body).toMatchObject({ ...limits, spentTodayUsd: 0.75, unknownReplies: 0 });
+  const dashboard = dashboardSchema.parse((await admin.call('GET', project + '/dashboard')).body);
+  expect(dashboard.liveUsage).toMatchObject({
+    value: 2,
+    chats: 1,
+    deployments: 2,
+    callsByDay: [0, 0, 0, 0, 0, 0, 2],
+  });
+  for (const row of rows) {
+    const usage = dashboard.deployments.find((d) => d.id === row.id);
+    expect(usage).toMatchObject({
+      channel: row.channel,
+      calls: 1,
+      spentTodayUsd: row.channel === 'chat' ? 0.25 : 0.5,
+      unknownReplies: 0,
+      sharedAllowance: { ...limits, spentTodayUsd: 0.75, unknownReplies: 0 },
+    });
+  }
   const budget = await admin.call('GET', project + '/budget');
   const { byPurpose } = projectBudgetSchema.parse(budget.body);
   expect(byPurpose).toContainEqual({ purpose: 'chat', spentUsd: 0.25, unknownPriceCalls: 0 });

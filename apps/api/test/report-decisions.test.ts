@@ -71,7 +71,7 @@ test('the dashboard follows decisions, the budget and the archived experiment', 
   expect(view.baselinePassRate).toMatchObject({ value: 0, period: textValue });
   expect(view.costPerTrial.period).toBeTruthy();
   expect(view.byConfigAndAgent).toHaveLength(3);
-  expect(view.byConfigAndAgent[0]?.agents.length).toBeGreaterThan(0);
+  expect(view.byConfigAndAgent.every((row) => row.agents.length === 0)).toBe(true);
   const engineerView = dashboardSchema.parse((await platform.engineer.call('GET', dashboard)).body);
   expect(
     engineerView.pendingActions.some((a) => a.kind === 'decision' || a.kind === 'access_request'),

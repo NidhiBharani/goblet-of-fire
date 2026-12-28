@@ -142,26 +142,41 @@ test('a Decision maker records and revises a decision and reads the earlier evid
       true,
     );
   }
+  const project = address.slice(0, address.indexOf('/experiments/'));
+  const deployment = await page.request.post('/api' + project + '/deployments', {
+    data: {
+      name: 'Report choice',
+      channel: 'api',
+      enabled: true,
+      configVersionId: comparedId,
+      confirmed: true,
+    },
+  });
+  expect(deployment.ok()).toBe(true);
   const url = new URL(address + '/report?version=1&awaiting-diagnosis=left-out', page.url());
   await signIn(page, 'decision maker');
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   for (const title of [
     'Pass rate by run',
-    'Pass rate by config and agent',
+    'Pass rate by config',
     'Latest verdicts',
-    'Live configs',
+    'Deployment usage',
     'Pending actions',
   ])
     await expect(region(page, title)).toBeVisible();
   await expect(region(page, 'Pass rate by run')).toContainText(name);
-  await expect(region(page, 'Pass rate by config and agent')).toContainText(
+  await expect(region(page, 'Pass rate by config')).toContainText(
     new RegExp('House config\\s*' + build + ' × \\S+ × memory on'),
   );
   await expect(region(page, 'Latest verdicts')).toContainText(/[+−]?\d+ to [+−]?\d+/);
   await expect(region(page, 'Decision required')).toContainText('Repeat the experiment');
   await page.getByRole('link', { name: 'Review report' }).click();
   await expect(page.getByText('Published · version 2')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'API · Report choice' })).toHaveAttribute(
+    'href',
+    /deployments\?deployment=/,
+  );
   const decide = page.getByRole('button', { name: 'Record decision' });
   await page.getByRole('button', { name: /^Keep/ }).click();
   await expect(decide).toBeDisabled();

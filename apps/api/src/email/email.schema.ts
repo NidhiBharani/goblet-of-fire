@@ -57,7 +57,7 @@ export const emailKinds = {
   live_config_change: {
     required: false,
     subject: 'Live config changed',
-    intro: 'Chat and the API now use a different config.',
+    intro: 'The live config changed for one deployment.',
   },
   results_affected: {
     required: false,

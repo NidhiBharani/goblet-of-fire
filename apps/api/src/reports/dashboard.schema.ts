@@ -39,6 +39,13 @@ const run = z.object({
   whatWasTried: z.string(),
 });
 const agent = z.object({ id: z.guid(), name: z.string() });
+const allowance = z.object({
+  callsPerMinute: z.number(),
+  callsLastMinute: z.number(),
+  dailySpendUsd: z.number(),
+  spentTodayUsd: z.number(),
+  unknownReplies: z.number(),
+});
 export const dashboardSchema = z.object({
   decisionRequired: decision.nullable(),
   baselinePassRate: figure,
@@ -49,7 +56,7 @@ export const dashboardSchema = z.object({
   }),
   liveUsage: figure.extend({
     chats: z.number(),
-    agents: z.number(),
+    deployments: z.number(),
     callsByDay: z.array(z.number()),
   }),
   runs: z.array(run),
@@ -76,12 +83,17 @@ export const dashboardSchema = z.object({
       agents: z.array(agent.extend({ passRate: rate })),
     }),
   ),
-  liveConfigs: z.array(
-    agent.extend({
+  deployments: z.array(
+    allowance.extend({
+      id: z.guid(),
+      name: z.string(),
+      channel: z.enum(['chat', 'api']),
+      enabled: z.boolean(),
       chats: z.number(),
       calls: z.number(),
       configVersionId: z.guid().nullable(),
-      live: configVersionSchema.nullable(),
+      version: z.object({ name: z.string(), number: z.number() }).nullable(),
+      sharedAllowance: allowance.nullable(),
     }),
   ),
 });
