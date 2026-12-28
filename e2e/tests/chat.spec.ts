@@ -14,35 +14,27 @@ async function configId(page: Page, name: string) {
   return id;
 }
 
-test('an Engineer issues scoped keys, calls the agent and restores an earlier live config', async ({
-  page,
-}) => {
+test('an Engineer issues scoped keys and calls the selected API version', async ({ page }) => {
   await signIn(page, 'engineer');
   await link(page, 'Configs').click();
-  const script = await configId(page, 'Script tools');
   const house = await configId(page, 'House config');
   const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
-  await page.goto(root + '/api');
-  const agent = page.getByRole('row').filter({ hasText: 'Shop assistant' });
-  await expect(agent).toContainText('No live config');
-  const path = await agent.getByRole('link', { name: 'API' }).getAttribute('href');
-  if (!path) throw new Error('Missing API address');
-  const controls = '/api' + path.slice(0, -4);
-  for (const configVersionId of [script, house]) {
-    expect(
-      (
-        await page.request.post(controls + '/live-config', {
-          data: { configVersionId, confirmed: true },
-        })
-      ).ok(),
-    ).toBe(true);
-  }
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Chat and API' })
-      .getByRole('link', { name: 'API', exact: true }),
-  ).toBeVisible();
-  await expect(agent.locator('.badge.warn')).toHaveText('No live config');
+  const created = await page.request.post('/api' + root + '/deployments', {
+    data: {
+      name: 'Orders API',
+      channel: 'api',
+      configVersionId: house,
+      enabled: true,
+      confirmed: true,
+    },
+  });
+  expect(created.ok()).toBe(true);
+  await page.goto(root + '/deployments');
+  const deployment = page.getByRole('row').filter({ hasText: 'Orders API' });
+  const accessLink = deployment.getByRole('link', { name: 'API access' });
+  const path = await accessLink.getAttribute('href');
+  const deploymentId = path?.split('/').at(-2);
+  if (!deploymentId) throw new Error('Missing API address');
   const role = '00000000-0000-4000-8000-000000000001';
   await page.route('**/api/roles', (route) =>
     route.fulfill({
@@ -77,9 +69,12 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
       ],
     });
   });
-  await page.goto(path);
+  await accessLink.click();
+  await expect(page.getByRole('heading', { name: 'API access' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Config' })).toHaveCount(0);
   const address = page.locator('code.mono');
-  await expect(address).toContainText('/api/v1/agents/shop-assistant/chat');
+  await expect(address).toContainText('/api/v1/deployments/' + deploymentId + '/chat');
+  await expect(page.locator('pre').first()).not.toContainText('"config"');
   await expect(page.locator('pre').first()).toContainText('curl');
   for (const [language, text] of [
     ['JavaScript', 'fetch('],
@@ -87,16 +82,12 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
   ] as const) {
     await button(page, language).click();
     await expect(page.locator('pre').first()).toContainText(text);
+    await expect(page.locator('pre').first()).not.toContainText('"config"');
   }
   await button(page, 'Chat only').click();
   await expect(page.locator('pre').last()).not.toContainText('"steps"');
   await button(page, 'With details').click();
   await expect(page.locator('pre').last()).toContainText('"usage"');
-  await page.getByLabel('Calls per minute').fill('15');
-  await page.getByLabel('Daily spend, $').fill('3');
-  await button(page, 'Save limits').click();
-  await expect(page.getByText('Limits saved.')).toBeVisible();
-  await expect(page.getByText(/Spent today/)).toBeVisible();
   const access = page.getByRole('table').filter({
     has: page.getByRole('columnheader', { name: 'User or key' }),
   });
@@ -139,7 +130,10 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
       },
       await address.innerText(),
     );
-    expect(result).toMatchObject({ reply: 'First reply.', config: { name: 'House config' } });
+    expect(result).toMatchObject({
+      reply: 'First reply.',
+      config: { name: 'House config', version: 1 },
+    });
     if (detailed) expect(result).toHaveProperty('usage');
     else expect(result).not.toHaveProperty('steps');
     await button(page, 'Done').click();
@@ -159,55 +153,14 @@ test('an Engineer issues scoped keys, calls the agent and restores an earlier li
     await button(page, 'Revoke key').click();
     await expect(row.getByRole('cell')).toHaveText(['No', 'No', 'No', 'Revoked']);
   }
-  const previous = page
-    .getByRole('row')
-    .filter({ hasText: 'Script tools' })
-    .filter({ hasText: 'Previous' });
-  await previous.getByRole('button', { name: 'Restore' }).click();
-  await button(page, 'Confirm and make live').click();
-  await expect(page.getByRole('row').filter({ hasText: 'Script tools' }).first()).toContainText(
-    'Live',
-  );
-  await link(page, 'Live configs').click();
-  await expect(agent).toContainText('Script tools');
-  await expect(agent.getByRole('cell', { name: '2', exact: true })).toBeVisible();
-  await agent.locator('summary').click();
-  await expect(agent).toContainText('Step budget');
-  // The lists of configs and of versions say what is live too.
-  const live = page.url();
-  await link(page, 'Configs').click();
-  const saved = page.getByRole('region', { name: 'Saved configs' });
-  const config = (name: string) => saved.getByRole('row').filter({ hasText: name });
-  await expect(config('Script tools')).toContainText('Live for Shop assistant');
-  await expect(config('House config')).not.toContainText('Shop assistant');
-  await page.goto(root + '/configs/' + script + '/versions');
-  await expect(page.getByRole('row', { name: /Version 1/ })).toContainText(
-    'Live for Shop assistant',
-  );
-  await page.goto(live);
-  // Exercise a retirement without changing a model used by other browser flows.
-  await page.route('**/agents/*/live-config', async (route) => {
-    const response = await route.fetch();
-    const rows: unknown = await response.json();
-    if (!Array.isArray(rows)) throw new Error('Missing history');
-    const entries: unknown[] = rows;
-    for (const row of entries) {
-      if (
-        row &&
-        typeof row === 'object' &&
-        'state' in row &&
-        row.state === 'previous' &&
-        'config' in row &&
-        row.config &&
-        typeof row.config === 'object'
-      )
-        Object.assign(row.config, { reason: 'Model retired.' });
-    }
-    await route.fulfill({ response, json: rows });
-  });
-  await agent.getByRole('link', { name: 'API' }).click();
-  await expect(page.getByText('Model retired.').first()).toBeVisible();
-  await expect(button(page, 'Restore')).toHaveCount(0);
+  await link(page, 'Deployment settings').click();
+  await expect(deployment).toContainText('House config v1');
+  await deployment.getByRole('button', { name: 'Disable' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(deployment).toContainText('Disabled');
+  await accessLink.click();
+  await expect(page.getByText('Disabled', { exact: true })).toBeVisible();
+  await expect(accessRow('Analysis app')).toContainText('Revoked');
 });
 
 const message = (page: Page) => page.getByRole('textbox', { name: 'Message' });
@@ -329,4 +282,53 @@ test('Playground keeps its heading and tabs and retries an options failure', asy
   await page.unroute('**/chat-options');
   await button(page, 'Try again').click();
   await expect(saved(page)).toBeVisible();
+});
+
+test('Chat shows the deployment, preserves the original version and keeps history readable while disabled', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await link(page, 'Configs').click();
+  const first = await configId(page, 'Script tools');
+  const second = await configId(page, 'House config');
+  const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
+  const deployments = '/api' + root + '/deployments';
+  const name = 'Chat history';
+  const response = await page.request.post(deployments, {
+    data: { name, channel: 'chat', configVersionId: first, enabled: true, confirmed: true },
+  });
+  expect(response.ok()).toBe(true);
+  await page.goto(root + '/chat');
+  const choice = page.getByRole('combobox', { name: 'Chat deployment' });
+  await choice.selectOption({ label: name });
+  const id = await choice.inputValue();
+  const change = async (body: object) => {
+    expect(
+      (await page.request.put(deployments + '/' + id, { data: { ...body, confirmed: true } })).ok(),
+    ).toBe(true);
+    await page.reload();
+    await expect(choice).toHaveValue(id);
+  };
+  const active = page.getByRole('region', { name: 'Active config' });
+  await expect(active).toContainText('Script tools v1');
+  await expect(saved(page)).toHaveCount(0);
+  await message(page).fill('[canned-model: chat-turns]');
+  await button(page, 'Send').click();
+  await expect(page.getByRole('log')).toContainText('First reply.', waitForReply);
+  await change({ configVersionId: second });
+  await expect(active).toContainText('House config v1');
+  const history = page.getByLabel('Previous conversation');
+  await history.selectOption({ index: 1 });
+  await expect(page.getByRole('log')).toContainText('First reply.');
+  await expect(active).toContainText('Script tools v1');
+  await expect(button(page, 'Replay with current version')).toBeVisible();
+  await expect(message(page)).toBeDisabled();
+  await change({ enabled: false });
+  await history.selectOption({ index: 1 });
+  await expect(page.getByRole('log')).toContainText('First reply.');
+  await expect(button(page, 'Replay with current version')).toHaveCount(0);
+  await expect(button(page, 'New session')).toBeDisabled();
+  await expect(message(page)).toBeDisabled();
+  await button(page, 'End chat').click();
+  await expect(page.getByText(/Chat ended by you/)).toBeVisible();
 });

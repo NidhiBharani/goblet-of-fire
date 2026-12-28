@@ -1,7 +1,7 @@
 import { recordActivity } from '../platform/activity.js';
 import { granting } from '../platform/roles.js';
-import { randomBytes, randomUUID } from 'node:crypto';
-import { Controller, Get, Post, Delete, Put, Body, Param, Inject } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { Controller, Get, Post, Put, Body, Param, Inject } from '@nestjs/common';
 import { z } from 'zod';
 import { Needs } from '../access/needs.js';
 import { CurrentCaller, type Caller } from '../access/caller.js';
@@ -9,11 +9,9 @@ import { checkTarget } from '../access/access.guard.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { Database } from '../database/database.js';
 import { Emails } from '../email/emails.js';
-import { typedText } from '../typed-text.js';
 import { requireBuild } from '../adapters/builds.js';
 import { AdapterSettings } from '../configs/adapter-settings.js';
 import { storeLockedConfig, versionContent } from '../configs/create-config.js';
-import { isId } from '../is-id.js';
 import {
   agent,
   ChatConfigs,
@@ -25,20 +23,8 @@ import {
   visible,
   type Tx,
 } from './config.js';
-import { digest, limits } from './limits.js';
+import { limits } from './limits.js';
 
-const keyFields = {
-  deploymentId: true,
-  id: true,
-  name: true,
-  details: true,
-  createdAt: true,
-  revokedAt: true,
-} as const;
-const keySchema = z.strictObject({
-  name: typedText.pipe(z.string().min(1).max(150)),
-  details: z.boolean(),
-});
 const limitsSchema = z.strictObject({
   callsPerMinute: z.int32().positive(),
   dailySpendUsd: z.number().nonnegative(),
@@ -58,51 +44,6 @@ export class LiveController {
     @Inject(ChatConfigs) private readonly configs: ChatConfigs,
     @Inject(AdapterSettings) private readonly adapters: AdapterSettings,
   ) {}
-  @Get('agents/:agentId/api-keys')
-  @Needs('api.manage', projectInAddress)
-  async keys(@Param() { projectId, agentId }: Address) {
-    await agent(this.db, projectId, agentId);
-    return this.db.apiKey.findMany({ where: { agentId }, select: keyFields });
-  }
-  @Post('agents/:agentId/api-keys')
-  @Needs('api.manage', projectInAddress)
-  async issue(
-    @CurrentCaller() caller: Caller,
-    @Param() { projectId, agentId }: Address,
-    @Body({ schema: keySchema }) input: z.infer<typeof keySchema>,
-  ) {
-    await agent(this.db, projectId, agentId);
-    if (input.details) checkTarget(caller, 'chat.details', { projectId });
-    const key = 'gof_' + randomBytes(32).toString('hex');
-    const row = await this.db.apiKey.create({
-      data: { ...input, agentId, hash: digest(key) },
-      select: keyFields,
-    });
-    return { ...row, key };
-  }
-  @Delete('agents/:agentId/api-keys/:keyId')
-  @Needs('api.manage', projectInAddress)
-  async revoke(@Param() { projectId, agentId, keyId }: Address & { keyId: string }) {
-    await agent(this.db, projectId, agentId);
-    if (!isId(keyId)) missing();
-    return this.db.$transaction(async (tx) => {
-      const revokedAt = new Date();
-      if (
-        !(
-          await tx.apiKey.updateMany({
-            where: { id: keyId, agentId, revokedAt: null },
-            data: { revokedAt },
-          })
-        ).count
-      )
-        missing();
-      await tx.chat.updateMany({
-        where: { keyId, state: { not: 'ended' } },
-        data: { state: 'ended', reason: 'Key revoked' },
-      });
-      return { revokedAt };
-    });
-  }
   @Get('agents/:agentId/api-limits')
   @Needs('agent.view', projectInAddress)
   async read(@Param() { projectId, agentId }: Address) {

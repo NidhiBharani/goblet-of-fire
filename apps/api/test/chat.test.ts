@@ -18,12 +18,13 @@ const numberValue: unknown = expect.any(Number),
   toolsWithCall: unknown = expect.arrayContaining([expect.objectContaining({ type: 'tool_call' })]);
 let platform: WholePlatform;
 let root: string;
-let agentId: string;
+let apiDeploymentId: string;
 let admin: Visitor;
-let controls: string;
+let apiControls: string;
 let api: string;
 let saved: string;
 let house: string;
+let chatDeploymentId: string;
 const id = z.object({ id: z.string() });
 const conversation = id.extend({
   state: z.string(),
@@ -37,25 +38,54 @@ beforeAll(async () => {
   platform = await WholePlatform.start();
   admin = platform.admin;
   root = '/api/projects/' + platform.project;
-  const { agents } = z
-    .object({ agents: z.array(id.extend({ name: z.string(), slug: z.string() })) })
-    .parse((await admin.call('GET', root + '/chat-options')).body);
-  const a = agents.find((a) => a.name === 'File analyst');
-  if (!a) throw new Error('Missing sample agent');
-  agentId = a.id;
-  controls = root + '/agents/' + agentId;
-  api = 'http://' + (await platform.address('api', 3000)) + '/api/v1/agents/' + a.slug;
   saved = (await versionsToRun(admin, platform.project, 'Order total', 'Script tools'))
     .configVersionId;
   house = (await versionsToRun(admin, platform.project)).configVersionId;
+  const chat = await admin.call('POST', root + '/deployments', {
+    name: 'Chat support',
+    channel: 'chat',
+    configVersionId: saved,
+    enabled: true,
+    confirmed: true,
+  });
+  chatDeploymentId = id.parse(chat.body).id;
+  const deployed = await admin.call('POST', root + '/deployments', {
+    name: 'Order service',
+    channel: 'api',
+    configVersionId: saved,
+    enabled: true,
+    confirmed: true,
+  });
+  apiDeploymentId = id.parse(deployed.body).id;
+  apiControls = root + '/deployments/' + apiDeploymentId;
+  api =
+    'http://' + (await platform.address('api', 3000)) + '/api/v1/deployments/' + apiDeploymentId;
 });
 afterAll(async () => {
   await platform.stop();
 });
 
-async function start(input: object, who = admin) {
-  const result = await who.call('POST', root + '/chats', { agentId, ...input });
-  expect(result.status).toBe(201);
+async function chatSpend() {
+  const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  return budget.byPurpose.find((p) => p.purpose === 'chat')?.spentUsd ?? 0;
+}
+async function chatLimits(callsPerMinute: number, dailySpendUsd: number) {
+  const result = await admin.call('PUT', root + '/deployments/' + chatDeploymentId + '/limits', {
+    callsPerMinute,
+    dailySpendUsd,
+    confirmed: true,
+  });
+  expect(result.status).toBe(200);
+}
+async function start(input: object = {}, who = admin) {
+  const result = await who.call('POST', root + '/chats', {
+    deploymentId: chatDeploymentId,
+    ...input,
+  });
+  expect(result).toMatchObject({
+    status: 201,
+    body: { deploymentId: chatDeploymentId, configVersionId: saved },
+  });
   return root + '/chats/' + id.parse(result.body).id;
 }
 async function playground(input: object, who = admin) {
@@ -77,7 +107,7 @@ async function message(path: string, text: string, who = admin) {
   return path + '/replies/' + replyId + '/details';
 }
 async function issue(details: boolean) {
-  const row = await admin.call('POST', controls + '/api-keys', { name: 'App', details });
+  const row = await admin.call('POST', apiControls + '/api-keys', { name: 'App', details });
   return id.extend({ key: z.string() }).parse(row.body);
 }
 async function send(key: string, input: object = {}, url = api) {
@@ -89,8 +119,10 @@ async function send(key: string, input: object = {}, url = api) {
   const body: unknown = await response.json();
   return { status: response.status, body, retry: response.headers.get('Retry-After') };
 }
-const live = (configVersionId: string) =>
-  admin.call('POST', controls + '/live-config', { configVersionId, confirmed: true });
+async function updateApi(input: object, tail = '') {
+  const update = await admin.call('PUT', apiControls + tail, { ...input, confirmed: true });
+  expect(update.status).toBe(200);
+}
 const close = (path: string) => admin.call('POST', path + '/end');
 
 test('the config API returns its error format even when JSON parsing fails', async () => {
@@ -142,38 +174,29 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
       outputPricePerMillion,
       priceDate: '2026-12-01',
     });
-  const url = controls + '/api-limits';
-  const limit = (dailySpendUsd: number) =>
-    admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd });
+  const limit = (dailySpendUsd: number) => chatLimits(20, dailySpendUsd);
   const plant = '[canned-model: ' + scriptHarness().manifest.name + '-plant]';
-  const app = await issue(true);
-  const ask = () => send(app.key, { config: 'script-tools@1', message: plant });
+  const ask = () => admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId });
   try {
     await prices(100, 250);
     await limit(0.22);
-    const path = await start({ configVersionId: saved });
+    const path = await start();
     const details = await message(path, plant);
     await close(path);
     // 2,100 input tokens at $100 and 40 output tokens at $250 per million.
-    expect((await admin.call('GET', url)).body).toMatchObject({
-      spentTodayUsd: 0.22,
-      unknownReplies: 0,
-    });
+    expect(await chatSpend()).toBeCloseTo(0.22);
     expect(await ask()).toMatchObject({
       status: 429,
-      body: { error: { code: 'daily_spend_reached' } },
+      body: { code: 'daily_spend_reached' },
     });
     await limit(2);
     await prices(0, 0);
-    const free = await start({ configVersionId: saved });
+    const free = await start();
     const freeDetails = await message(free, plant);
     await close(free);
     expect((await admin.call('GET', freeDetails)).body).toMatchObject({ cost: 0, tokens: 2140 });
     expect((await admin.call('GET', details)).body).toMatchObject({ cost: 0.22 });
-    expect((await admin.call('GET', url)).body).toMatchObject({
-      spentTodayUsd: 0.22,
-      unknownReplies: 0,
-    });
+    expect(await chatSpend()).toBeCloseTo(0.22);
     const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
     expect(budget.byPurpose).toContainEqual({
       purpose: 'chat',
@@ -247,114 +270,70 @@ test('a reviewer can chat without seeing details or credentials on any route', a
   await who.call('POST', path + '/end');
 });
 
-test('live changes are confirmed, mailed, restored and shared with the keyed address', async () => {
+test('API version changes and restores keep Chat and open application sessions separate', async () => {
   const app = await issue(false);
-  expect((await send(app.key)).body).toMatchObject({ error: { code: 'no_live_config' } });
-  expect(
-    await admin.call('POST', controls + '/live-config', { configVersionId: saved }),
-  ).toMatchObject({ status: 409, body: { code: 'profile_left_out' } });
-  expect((await live(saved)).status).toBe(201);
-  const mail = 'http://' + (await platform.address('mailpit', 8025));
-  for (const role of ['engineer', 'decision-maker'])
-    expect(await readMail(mail, role + '@test.example', 'Live config changed')).toContain(
-      'File analyst',
-    );
-  const a = await start({});
+  const second = await issue(false);
+  const selected = z
+    .array(id.extend({ changes: z.array(z.object({ id: z.int() })) }))
+    .parse((await admin.call('GET', root + '/deployments')).body)
+    .find((d) => d.id === apiDeploymentId);
+  const restoreChangeId = selected?.changes[0]?.id;
+  expect(await platform.keyHashes(apiDeploymentId)).toContainEqual({
+    hash: createHash('sha256').update(app.key).digest('hex'),
+  });
+  expect((await send('')).status).toBe(401);
+  expect((await send(randomUUID())).status).toBe(401);
   const first = await send(app.key, { session: 'repeat' });
-  expect(first.body).toMatchObject({ reply: 'First reply.', config: { name: 'Script tools' } });
+  expect(first.body).toMatchObject({
+    reply: 'First reply.',
+    config: { name: 'Script tools', version: 1 },
+  });
   expect(first.body).not.toHaveProperty('steps');
   expect(first.body).not.toHaveProperty('usage');
+  expect((await send(second.key, { session: 'repeat' })).body).toMatchObject({
+    reply: 'First reply.',
+  });
+  expect(await send(app.key, { session: 'repeat', config: 'house-config@1' })).toMatchObject({
+    status: 422,
+    body: { error: { code: 'config_override' } },
+  });
   expect((await send(app.key, { session: 'repeat', message: 'Continue' })).body).toMatchObject({
     reply: 'Second reply.',
   });
-  expect((await live(house)).status).toBe(201);
-  const version = configVersionSchema.parse(
-    (await admin.call('GET', root + '/config-versions/' + house)).body,
-  );
-  const item = root + '/items/config/' + version.configId;
-  const archiveReason: unknown = expect.stringContaining('Make another config live');
-  expect(await admin.call('POST', item + '/archive')).toMatchObject({
+  await updateApi({ configVersionId: house });
+  const mail = 'http://' + (await platform.address('mailpit', 8025));
+  for (const role of ['engineer', 'decision-maker'])
+    expect(await readMail(mail, role + '@test.example', 'Live config changed', 2)).toContain(
+      'Order service',
+    );
+  expect(await send(app.key, { session: 'repeat' })).toMatchObject({
     status: 409,
-    body: { message: archiveReason },
+    body: { error: { code: 'deployment_changed' } },
   });
-
-  expect((await send(app.key, { session: 'repeat' })).body).toMatchObject({
+  expect((await send(app.key)).body).toMatchObject({
     reply: 'First reply.',
-    config: { name: 'House config' },
+    config: { name: 'House config', version: 1 },
   });
-  const b = await start({});
-  expect((await admin.call('GET', b)).body).toMatchObject({ configVersionId: house });
-  expect((await admin.call('GET', a)).body).toMatchObject({ configVersionId: saved });
-  await close(a);
-  await close(b);
-  expect((await send(app.key, { config: 'script-tools@1' })).body).toMatchObject({
-    config: { name: 'Script tools' },
+  const chat = await start();
+  await close(chat);
+  await updateApi({ restoreChangeId });
+  await admin.call('DELETE', apiControls + '/api-keys/' + second.id);
+  expect((await send(second.key)).status).toBe(401);
+  expect((await send(app.key, { session: 'repeat', message: 'Next' })).body).toMatchObject({
+    reply: 'Third reply.',
+    config: { name: 'Script tools', version: 1 },
   });
-  await live(saved);
-  expect((await admin.call('POST', item + '/archive')).status).toBe(201);
-  const previous = (await admin.call('GET', controls + '/live-config')).body;
-  const archivedConfig: unknown = expect.objectContaining({
-    reason: 'Restore this archived config first.',
-  });
-  expect(previous).toEqual(containsRow({ configVersionId: house, config: archivedConfig }));
-  expect((await admin.call('POST', item + '/restore')).status).toBe(201);
   expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
     entries: containsRow({ action: 'config_made_live' }),
   });
-  expect((await admin.call('GET', controls + '/live-config')).body).toMatchObject([
-    { state: 'live', changedById: stringValue, createdAt: stringValue },
-    { state: 'previous', configVersionId: house },
-    { state: 'previous', configVersionId: saved },
-  ]);
-  const expectedLiveconfigs: unknown = expect.arrayContaining([
-    expect.objectContaining({ id: agentId, configVersionId: saved, calls: 4 }),
-  ]);
-  expect((await admin.call('GET', root + '/dashboard')).body).toMatchObject({
-    liveUsage: { period: 'Last 7 days', value: 4, callsByDay: [0, 0, 0, 0, 0, 0, 4] },
-    liveConfigs: expectedLiveconfigs,
-  });
-  const archived = root + '/items/agent/' + agentId;
-  await admin.call('POST', archived + '/archive');
-  expect((await admin.call('GET', root + '/live-configs')).body).not.toContainEqual(
-    expect.objectContaining({ id: agentId }),
-  );
-  expect((await admin.call('GET', root + '/dashboard')).body).not.toMatchObject({
-    liveConfigs: expectedLiveconfigs,
-  });
-  await admin.call('POST', archived + '/restore');
-  const liveVersion: unknown = expect.objectContaining({ configVersionId: saved });
-  expect((await admin.call('GET', root + '/live-configs')).body).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({
-        id: agentId,
-        live: liveVersion,
-        calls: 4,
-      }),
-      expect.objectContaining({ live: null }),
-    ]),
-  );
-  expect(JSON.stringify((await admin.call('GET', controls + '/api-keys')).body)).not.toContain(
-    app.key,
-  );
-  expect((await platform.chatEvidence(agentId)).keys).toContainEqual({
-    hash: createHash('sha256').update(app.key).digest('hex'),
-  });
-  expect((await send('', {})).status).toBe(401);
-  expect((await send(randomUUID())).status).toBe(401);
-  expect((await send(app.key, {}, api.replace('file-analyst', 'platform-tester'))).status).toBe(
-    401,
-  );
-  await admin.call('DELETE', controls + '/api-keys/' + app.id);
+  await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
   expect((await send(app.key)).status).toBe(401);
   await platform.waitUntilClean();
 });
 
-test('a details key gets steps, usage and files, and chat limits leave trials alone', async () => {
-  expect((await live(saved)).status).toBe(201);
+test('a details key gets steps, usage and private files while API limits leave Chat and trials alone', async () => {
   const app = await issue(true);
-  const before = z
-    .object({ unknownReplies: z.int() })
-    .parse((await admin.call('GET', controls + '/api-limits')).body);
+  const other = await issue(false);
   const result = await send(app.key, {
     message: '[canned-model: ' + scriptHarness().manifest.name + '-plant]',
   });
@@ -364,66 +343,54 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
     usage: { cost: null, tokens: 2140 },
   });
   const { session } = z.object({ session: z.string() }).parse(result.body);
-  const file = await fetch(api + '/sessions/' + session + '/files/planted.txt', {
-    headers: { Authorization: 'Bearer ' + app.key },
-  });
-  expect(await file.text()).toBe('planted in the workspace\n');
-  expect(await send(app.key)).toMatchObject({
+  const readFile = (key: string, url = api) =>
+    fetch(url + '/sessions/' + session + '/files/planted.txt', {
+      headers: { Authorization: 'Bearer ' + key },
+    });
+  expect(await (await readFile(app.key)).text()).toBe('planted in the workspace\n');
+  expect((await readFile(other.key)).status).toBe(404);
+  expect((await readFile(app.key, api.replace(apiDeploymentId, chatDeploymentId))).status).toBe(
+    401,
+  );
+  expect(await send(app.key, { session: 'limits' })).toMatchObject({
     status: 200,
     body: { reply: 'First reply.', usage: { cost: 0.1 } },
-  });
-  const path = await start({});
-  const url = controls + '/api-limits';
-  expect((await admin.call('GET', url)).body).toMatchObject({
-    callsPerMinute: 20,
-    dailySpendUsd: 2,
-    unknownReplies: before.unknownReplies + 1,
   });
   const trial = await platform.startTrial('Order total');
   for (const [callsPerMinute, dailySpendUsd, code] of [
     [1, 2, 'calls_per_minute_reached'],
     [20, 0.01, 'daily_spend_reached'],
   ] as const) {
-    await admin.call('PUT', url, { callsPerMinute, dailySpendUsd });
-    const refused = await send(app.key);
+    await updateApi({ callsPerMinute, dailySpendUsd }, '/limits');
+    const refused = await send(app.key, { session: 'limits', message: 'Next' });
     expect(refused).toMatchObject({ status: 429, body: { error: { code } } });
     if (callsPerMinute === 1) expect(Number(refused.retry)).toBeGreaterThan(0);
-    expect(await admin.call('POST', path + '/messages', { text: 'Hello' })).toMatchObject({
-      status: 429,
-      body: { code },
-    });
   }
+  const chat = await start();
+  await message(chat, '[canned-model: chat-turns]');
+  await close(chat);
   expect((await platform.waitForEnd(trial)).result).toBe('passed');
-  expect((await platform.chatEvidence(agentId)).calls).toContainEqual({ purpose: 'api' });
-  await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
-  await close(path);
+  await updateApi({ callsPerMinute: 20, dailySpendUsd: 20 }, '/limits');
+  await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
+  expect((await readFile(app.key)).status).toBe(401);
 });
 
-test('a replay longer than the calls per minute waits for a free minute and stops at the daily spend', async () => {
-  const url = controls + '/api-limits';
-  const old = await start({ configVersionId: saved });
+test('a replay reserves every turn and stops when an earlier turn reaches daily spend', async () => {
+  const old = await start();
   for (const text of ['[canned-model: chat-turns]', 'Continue', 'Go on']) await message(old, text);
   expect((await ready(old)).sessions[0]?.replies[2]?.reply).toBe('Third reply.');
   await close(old);
-  const { spentTodayUsd } = z
-    .object({ spentTodayUsd: z.number() })
-    .parse((await admin.call('GET', url)).body);
-  // The first reply of this script costs 0.1.
-  await admin.call('PUT', url, { callsPerMinute: 2, dailySpendUsd: spentTodayUsd + 0.05 });
-  const replay = { agentId, configVersionId: saved, replayOf: old.split('/').at(-1) };
-  const ask = () => admin.call('POST', root + '/chats', replay);
-  expect((await ask()).status).toBe(429);
-  let path = '';
-  await expect
-    .poll(
-      async () => {
-        const { status, body } = await ask();
-        if (status === 201) path = root + '/chats/' + id.parse(body).id;
-        return status;
-      },
-      { timeout: 70000, interval: 2000 },
-    )
-    .toBe(201);
+  const before = await chatSpend();
+  const replay = { replayOf: old.split('/').at(-1) };
+  await chatLimits(2, before + 0.05);
+  expect(
+    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId, ...replay }),
+  ).toMatchObject({
+    status: 429,
+    body: { code: 'calls_per_minute_reached' },
+  });
+  await chatLimits(20, before + 0.05);
+  const path = await start(replay);
   const read = async () => (await admin.call('GET', path)).body;
   await expect.poll(read, { timeout: 60000 }).toMatchObject({
     state: 'ended',
@@ -438,19 +405,18 @@ test('a replay longer than the calls per minute waits for a free minute and stop
       },
     ],
   });
-  await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
+  await chatLimits(20, 20);
 });
 
 test('the project budget covers chat and keyed calls including new replies', async () => {
-  await live(saved);
   const key = await issue(false);
-  const chat = await start({ configVersionId: saved });
+  const chat = await start();
   await ready(chat);
   const read = async () =>
     projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
   const before = await read();
   await message(chat, '[canned-model: chat-turns]');
-  await send(key.key);
+  expect((await send(key.key)).status).toBe(200);
   const after = await read();
   for (const purpose of ['chat', 'api_call']) {
     const cost = (b: typeof before) =>
@@ -463,7 +429,7 @@ test('the project budget covers chat and keyed calls including new replies', asy
     expect((await send(key.key)).body).toMatchObject({ error: { code: 'project_budget' } });
     expect((await admin.call('POST', chat + '/messages', { text: 'Hello' })).status).toBe(409);
     expect(
-      (await admin.call('POST', root + '/chats', { agentId, configVersionId: saved })).status,
+      (await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId })).status,
     ).toBe(409);
   } finally {
     await set(null);
@@ -472,9 +438,10 @@ test('the project budget covers chat and keyed calls including new replies', asy
 });
 
 test('the fifth concurrent chat is refused until a place opens', async () => {
-  expect((await live(saved)).status).toBe(201);
-  const paths = await Promise.all(Array.from({ length: 4 }, () => start({})));
-  expect(await admin.call('POST', root + '/chats', { agentId })).toMatchObject({
+  const paths = await Promise.all(Array.from({ length: 4 }, () => start()));
+  expect(
+    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
+  ).toMatchObject({
     status: 503,
     body: { code: 'chats_busy' },
   });
@@ -500,10 +467,9 @@ test('Playground settings cannot serve as a deployment version', async () => {
 });
 
 const slow = '[canned-model: chat-in-progress]';
-async function spend() {
-  return z
-    .object({ spentTodayUsd: z.number() })
-    .parse((await admin.call('GET', controls + '/api-limits')).body).spentTodayUsd;
+async function apiSpend() {
+  const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  return budget.byPurpose.find((p) => p.purpose === 'api_call')?.spentUsd ?? 0;
 }
 
 // Synchronize on the second model call. The first has already cost $0.10.
@@ -514,12 +480,38 @@ async function duringReply(chatId?: string) {
   await expect.poll(() => platform.runIn('orchestrator', script), { timeout: 60000 }).toBe('true');
 }
 
+test('disabling the API stops follow-ups while an accepted reply completes on its selected version', async () => {
+  const app = await issue(false);
+  const before = await apiSpend();
+  const session = 'in-progress';
+  const reply = send(app.key, { session, message: slow });
+  await duringReply();
+  try {
+    await updateApi({ enabled: false });
+    for (const request of [{ session }, {}]) {
+      expect(await send(app.key, request)).toMatchObject({
+        status: 409,
+        body: { error: { code: 'deployment_disabled' } },
+      });
+    }
+    await updateApi({ configVersionId: house });
+    expect(await reply).toMatchObject({
+      status: 200,
+      body: { reply: 'Done.', config: { name: 'Script tools', version: 1 } },
+    });
+    expect(await apiSpend()).toBeCloseTo(before + 0.1);
+  } finally {
+    await updateApi({ configVersionId: saved });
+    await updateApi({ enabled: true });
+    await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
+  }
+});
+
 test('revoking a key as a session starts leaves no active session', async () => {
-  await live(saved);
   const app = await issue(false);
   const [reply, revoke] = await Promise.all([
     send(app.key, { session: 'admission', message: slow }),
-    admin.call('DELETE', controls + '/api-keys/' + app.id),
+    admin.call('DELETE', apiControls + '/api-keys/' + app.id),
   ]);
   expect(revoke.status).toBe(200);
   expect([401, 502]).toContain(reply.status);
@@ -528,21 +520,53 @@ test('revoking a key as a session starts leaves no active session', async () => 
 });
 
 test('revoking a key during a reply keeps its spend and refuses the next call', async () => {
-  expect((await live(saved)).status).toBe(201);
   const app = await issue(false);
-  const before = await spend();
+  const before = await apiSpend();
   const reply = send(app.key, { message: slow });
   await duringReply();
-  await admin.call('DELETE', controls + '/api-keys/' + app.id);
+  await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
   expect(await reply).toMatchObject({ status: 502, body: { error: { code: 'reply_failed' } } });
   expect((await send(app.key)).status).toBe(401);
-  await expect.poll(spend, { timeout: 20000 }).toBeCloseTo(before + 0.1);
+  await expect.poll(apiSpend, { timeout: 20000 }).toBeCloseTo(before + 0.1);
+});
+
+test('a paused deployment finishes an accepted reply and the reviewer retains private history', async () => {
+  const who = await platform.reviewer();
+  const path = await start({}, who);
+  const enable = async (enabled: boolean) => {
+    const result = await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+      enabled,
+      confirmed: true,
+    });
+    expect(result.status).toBe(200);
+  };
+  const send = (text: string) => who.call('POST', path + '/messages', { text });
+  try {
+    expect((await send('[canned-model: chat-turns]')).status).toBe(202);
+    await enable(false);
+    const first = (await ready(path, who)).sessions[0]?.replies[0];
+    expect(first?.reply).toBe('First reply.');
+    expect(
+      (await who.call('GET', path + '/replies/' + String(first?.id) + '/details')).status,
+    ).toBe(403);
+    expect((await admin.call('GET', path)).status).toBe(404);
+    expect(await send('Continue')).toMatchObject({
+      status: 409,
+      body: { code: 'deployment_disabled' },
+    });
+    await enable(true);
+    await message(path, 'Continue', who);
+    expect((await ready(path, who)).sessions[0]?.replies[1]?.reply).toBe('Second reply.');
+  } finally {
+    await enable(true);
+    await who.call('POST', path + '/end');
+  }
 });
 
 for (const interrupt of ['End', 'Restart']) {
   test(interrupt + ' during a reply marks it failed and keeps its spend', async () => {
-    const before = await spend();
-    const path = await start({ configVersionId: saved });
+    const before = await chatSpend();
+    const path = await start();
     const { id } = await ready(path);
     const ask = () => admin.call('POST', path + '/messages', { text: slow });
     expect((await ask()).status).toBe(202);
@@ -561,7 +585,7 @@ for (const interrupt of ['End', 'Restart']) {
         reason: interrupt === 'End' ? 'Ended by owner' : 'Orchestrator restarted',
         sessions: [{ replies: [{ failed: true, reply: null }] }],
       });
-    expect(await spend()).toBeCloseTo(before + 0.1);
+    expect(await chatSpend()).toBeCloseTo(before + 0.1);
   });
 }
 
@@ -593,7 +617,7 @@ test('memory survives a new session in its chat alone, and restart and idle time
   await platform.waitUntilClean();
 });
 
-test('a locked option and a refused restore give the same reason', async () => {
+test('a locked option and a refused deployment switch give the same reason', async () => {
   const v = configVersionSchema.parse(
     (await admin.call('GET', root + '/config-versions/' + saved)).body,
   );
@@ -606,9 +630,14 @@ test('a locked option and a refused restore give the same reason', async () => {
   const reason = options.configs.find((c) => c.configVersionId === saved)?.reason;
   expect(reason).toContain('disabled');
   expect(
-    await admin.call('POST', root + '/chats', { agentId, configVersionId: saved }),
-  ).toMatchObject({ status: 422, body: { code: 'config_cannot_run', message: reason } });
-  expect(await live(house)).toMatchObject({
+    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
+  ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
+  expect(
+    await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+      configVersionId: house,
+      confirmed: true,
+    }),
+  ).toMatchObject({
     status: 409,
     body: { code: 'config_cannot_run', message: reason },
   });

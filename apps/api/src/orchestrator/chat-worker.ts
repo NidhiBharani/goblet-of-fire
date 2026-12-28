@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { familySchema, pairSchema } from '../capabilities/capabilities.schema.js';
 import { snapshot } from '../chat/config.js';
 import { redact } from '../chat/chats.js';
-import { limits, reached } from '../chat/limits.js';
+import { replayStop } from '../chat/deployments.js';
 import { Database } from '../database/database.js';
 import { Prisma, type Chat, type ChatReply } from '../generated/prisma/client.js';
 import { filesSchema } from '../profiles/profile.schema.js';
@@ -138,10 +138,14 @@ export class ChatWorker implements OnApplicationBootstrap {
           });
           break;
         }
-        if (replaying && chat.agentId && reached(await limits(this.db, chat.agentId))) {
+        const reason =
+          replaying && chat.deploymentId
+            ? await replayStop(this.db, chat.deploymentId, chat.configVersionId)
+            : null;
+        if (reason) {
           await this.db.chat.updateMany({
             where: { id, state: 'replying' },
-            data: { state: 'ended', reason: 'Daily spend limit reached' },
+            data: { state: 'ended', reason },
           });
           break;
         }
@@ -151,7 +155,7 @@ export class ChatWorker implements OnApplicationBootstrap {
         action = 'collecting gateway record';
         const record = await this.gateway.revoke(id);
         action = 'saving reply';
-        await this.store(
+        replaying = await this.store(
           chat,
           reply,
           inOrder(result.events, record.calls),
@@ -161,7 +165,6 @@ export class ChatWorker implements OnApplicationBootstrap {
         );
         action = 'removing gateway record';
         await this.gateway.forget(id);
-        replaying = true;
       }
     } catch (error) {
       this.report(id, action, error);
@@ -336,7 +339,7 @@ export class ChatWorker implements OnApplicationBootstrap {
     const answer = output?.final_answer;
     const replyId = reply.id;
     const purpose = chat.keyId ? 'api' : chat.deploymentId || chat.agentId ? 'chat' : 'playground';
-    await this.db.$transaction(async (tx) => {
+    return this.db.$transaction(async (tx) => {
       // Serialize completion with End and key revocation. A late answer still has spend.
       const open = await tx.chat.updateMany({
         where: { id: chat.id, state: 'replying' },
@@ -371,6 +374,7 @@ export class ChatWorker implements OnApplicationBootstrap {
           ? { state: 'ended', reason: 'Reply complete' }
           : { state: more ? 'replying' : 'ready' };
       await tx.chat.updateMany({ where: { id: chat.id, state: 'replying' }, data });
+      return more > 0;
     });
   }
 }

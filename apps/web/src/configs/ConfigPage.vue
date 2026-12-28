@@ -69,8 +69,8 @@ const base = computed(() =>
           /><RouterLink
             v-if="!config.archivedAt && holds(session, 'chat.use', projectId)"
             class="button"
-            :to="{ path: `/projects/${projectId}/chat`, query: { config: versionId } }"
-            >Test in chat</RouterLink
+            :to="{ path: `/projects/${projectId}/playground`, query: { version: versionId } }"
+            >Open in Playground</RouterLink
           ><RouterLink
             v-if="!config.archivedAt && holds(session, 'config.edit', projectId) && version"
             class="button primary"

@@ -1,143 +1,89 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
-import AppCard from '../ui/AppCard.vue';
 import AppNote from '../ui/AppNote.vue';
 import CopyButton from '../ui/CopyButton.vue';
-import DataTable from '../ui/DataTable.vue';
+import EmptyState from '../ui/EmptyState.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { chatOptions, history } from './answers';
+import { configVersionName } from '../ui/words';
 import ApiAccess from './ApiAccess.vue';
-import ApiLimits from './ApiLimits.vue';
 import ApiSamples from './ApiSamples.vue';
 import ChatTabs from './ChatTabs.vue';
-import PublishConfig from './PublishConfig.vue';
-import { madeOf } from './setup';
-import { showMoment } from '../experiments/show-moment';
+import { deployments, selection } from './deployments';
 
-const props = defineProps<{ projectId: string; agentId: string }>();
+const props = defineProps<{ projectId: string; deploymentId?: string; agentId?: string }>();
 const session = useSession();
-const manage = computed(() => holds(session.value, 'api.manage', props.projectId));
-const root = '/projects/' + props.projectId;
-const path = computed(() => root + '/agents/' + props.agentId);
-const {
-  data: options,
-  failure,
-  retry,
-  readAgain,
-} = useAnswer(
-  () => root + '/chat-options?agentId=' + encodeURIComponent(props.agentId),
-  chatOptions,
+const root = computed(() => '/projects/' + props.projectId);
+const { data, failure, retry } = useAnswer(() => root.value + '/deployments', deployments);
+const api = computed(() =>
+  data.value?.find(
+    (d) =>
+      d.channel === 'api' &&
+      (props.deploymentId ? d.id === props.deploymentId : d.legacyAgentId === props.agentId),
+  ),
 );
-const agent = computed(() => options.value?.agents.find((a) => a.id === props.agentId));
+const version = computed(() => api.value && selection(api.value)?.version);
 const address = computed(
-  () =>
-    window.location.origin +
-    '/api/v1/agents/' +
-    encodeURIComponent(agent.value?.slug ?? '') +
-    '/chat',
+  () => window.location.origin + '/api/v1/deployments/' + (api.value?.id ?? '') + '/chat',
 );
-const {
-  data: rows,
-  failure: historyError,
-  readAgain: refresh,
-  retry: retryRows,
-} = useAnswer(() => path.value + '/live-config', history);
 const create = ref(false);
-watch(path, () => {
-  create.value = false;
-  madeLive.value = '';
-  notMadeLive.value = undefined;
-});
-const madeLive = ref('');
-const notMadeLive = ref<string>();
-async function restored(notice: string) {
-  madeLive.value = notice;
-  await Promise.all([readAgain(), refresh()]);
-}
+watch(
+  () => api.value?.id,
+  () => {
+    create.value = false;
+  },
+);
 </script>
 <template>
-  <PageHead title="API access"
-    ><span class="muted">{{ agent?.name }}</span>
-    <template #actions
-      ><button v-if="manage && agent" class="button primary" @click="create = true">
-        Create key
-      </button></template
-    >
+  <PageHead title="API access">
+    <template v-if="api" #breadcrumb>
+      <RouterLink class="link" :to="{ path: root + '/deployments', query: { deployment: api.id } }"
+        >Deployment settings</RouterLink
+      >
+    </template>
+    <template v-if="api">
+      <span>{{ api.name }}</span>
+      <StateBadge v-if="api.enabled" tone="good" sign="live">Enabled</StateBadge>
+      <StateBadge v-else tone="neutral">Disabled</StateBadge>
+      <span class="muted">{{ version ? configVersionName(version) : 'No version selected' }}</span>
+    </template>
+    <template #actions>
+      <button v-if="api" class="button primary" @click="create = true">Create key</button>
+    </template>
   </PageHead>
-  <ChatTabs :project-id="projectId" :agent-id="agentId" />
+  <ChatTabs :project-id="projectId" />
   <ErrorNote v-if="failure" what="API access" :retry>{{ failure }}</ErrorNote>
-  <LoadingState v-else-if="!options || !agent" />
+  <LoadingState v-else-if="!data" />
+  <EmptyState v-else-if="!api" title="API deployment unavailable">
+    Open Deployments to choose an API deployment in this project.
+  </EmptyState>
   <template v-else>
+    <AppNote v-if="!api.enabled" tone="warn"
+      >This deployment accepts no messages until enabled. Existing keys keep their
+      permissions.</AppNote
+    >
     <section class="card address" aria-label="API address">
       <span class="mono"
         >POST <code class="mono">{{ address }}</code></span
-      ><CopyButton :text="address" />
+      >
+      <CopyButton :text="address" />
     </section>
-    <div :key="path" :class="manage ? 'columns' : 'column'">
-      <div v-if="manage" class="column"><ApiSamples :address="address" :options="options" /></div>
+    <div :key="api.id" class="columns">
+      <div class="column"><ApiSamples :address :version /></div>
       <div class="column">
         <ApiAccess
-          v-if="manage"
           v-model="create"
-          :root="root"
-          :path="path"
+          :root
+          :path="root + '/deployments/' + api.id"
           :may-detail="holds(session, 'chat.details', projectId)"
         />
-        <ApiLimits :path="path" :manage="manage" />
       </div>
     </div>
-    <AppCard title="Deployment history">
-      <ErrorNote v-if="historyError || notMadeLive" :retry="retryRows">{{
-        historyError || notMadeLive
-      }}</ErrorNote>
-      <AppNote v-else-if="madeLive" tone="good" announce>{{ madeLive }}</AppNote>
-      <LoadingState v-if="!rows && !historyError" />
-      <p v-else-if="rows && !rows.length" class="muted">
-        No live config. Make a config live from Chat.
-      </p>
-      <DataTable v-else-if="rows" :min-width="760">
-        <thead>
-          <tr>
-            <th scope="col">Version</th>
-            <th scope="col">Status</th>
-            <th scope="col">Config</th>
-            <th scope="col">Deployed by</th>
-            <th scope="col"><span class="hidden-text">Restore</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in rows" :key="row.id">
-            <th scope="row">{{ row.config.name }} v{{ row.config.version }}</th>
-            <td>
-              <StateBadge v-if="row.state === 'live'" tone="good" sign="live">Live</StateBadge>
-              <StateBadge v-else-if="row.config.reason" tone="neutral" sign="locked"
-                >Unavailable</StateBadge
-              >
-              <StateBadge v-else tone="neutral">Previous</StateBadge>
-            </td>
-            <td>{{ madeOf(row.config) }}</td>
-            <td>{{ row.changedBy }}, {{ showMoment(row.createdAt) }}</td>
-            <td>
-              <span v-if="row.config.reason" class="muted">{{ row.config.reason }}</span>
-              <PublishConfig
-                v-else-if="row.state === 'previous' && holds(session, 'config.live', projectId)"
-                restore
-                :root="root"
-                :agent-id="agentId"
-                :target="{ configVersionId: row.config.configVersionId }"
-                @published="(_, notice) => restored(notice)"
-                @failed="notMadeLive = $event"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </DataTable>
-    </AppCard>
   </template>
 </template>
 <style scoped>
