@@ -3,7 +3,7 @@ import {
   type StatisticalCalibrationRequest,
   type TrueEffect,
 } from '@goblet/contracts';
-import { plannedComparisons, type Plan } from './plan.js';
+import { plannedComparisons, plannedPairs, type Plan } from './plan.js';
 
 /**
  * No effect, a large, a medium and a small one, as the simulated power table of
@@ -27,6 +27,12 @@ export function designOf(plan: Plan, seed: number): StatisticalCalibrationReques
     tasks: tasks.filter(({ main }) => main).length,
     trials: trialsPerTask.main,
     comparisons: plannedComparisons(plan),
+    ...(plan.comparisons?.length && {
+      pairs: plannedPairs(plan).map(({ referenceId, configVersionId }) => ({
+        reference: referenceId,
+        config: configVersionId,
+      })),
+    }),
     effects: TRUE_EFFECTS,
     variation: VARIATION_BETWEEN_TASKS,
     level: analysis.confidenceLevel / 100,

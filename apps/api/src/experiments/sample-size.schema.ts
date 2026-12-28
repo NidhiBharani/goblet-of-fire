@@ -27,8 +27,14 @@ export const plannedSizeSchema = z.strictObject({
   /** Per main task, for each config. */
   trials: count(1, 1_000, 'Enter a whole number of trials from 1 to 1,000'),
   mainTasks: count(0, 2_000, 'Sample sizes are worked out for up to 2,000 main tasks'),
-  /** Each one is a planned comparison with the baseline. */
+  /** Distinct runs besides the baseline. Each also gets a baseline comparison. */
   comparedConfigs: count(0, 100, 'Sample sizes are worked out for up to 100 comparisons'),
+  /** All planned pairs and group verdicts. Omit for a baseline-only design. */
+  plannedComparisons: count(
+    0,
+    100,
+    'Sample sizes are worked out for up to 100 comparisons',
+  ).optional(),
 });
 export type PlannedSize = z.infer<typeof plannedSizeSchema>;
 

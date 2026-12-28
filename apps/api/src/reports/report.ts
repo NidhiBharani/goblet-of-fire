@@ -150,7 +150,8 @@ export function present(
     };
   });
   const findings =
-    comparison?.comparisons.map(({ config, verdict, stopped_by }) => ({
+    comparison?.comparisons.map(({ reference, config, verdict, stopped_by }) => ({
+      reference,
       config,
       verdict,
       words:

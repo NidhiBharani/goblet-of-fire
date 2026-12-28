@@ -70,6 +70,7 @@ import { lockPlan } from './lock-plan.js';
 import { findOverLimits } from './over-limits.js';
 import { noSuchExperiment } from './no-such-experiment.js';
 import {
+  comparisonLabel,
   editablePlan,
   effectivePlan,
   emptyPlan,
@@ -255,9 +256,10 @@ export class Experiments {
         ).length,
         awaitingDiagnosis: results?.awaitingDiagnosis ?? 0,
         leftOut: awaitingDiagnosis === 'leftOut' && results !== null,
-        verdicts: comparisons.map(({ config, verdict, stopped_by, main_tasks }) => ({
+        verdicts: comparisons.map(({ reference, config, verdict, stopped_by, main_tasks }) => ({
+          referenceId: reference,
           configVersionId: config,
-          label: plan.compared.find((one) => one.configVersionId === config)?.label ?? config,
+          label: comparisonLabel(plan, reference, config),
           verdict,
           mainTasks:
             stopped_by.find((reason) => reason.rule === 'too_few_main_tasks')?.main_tasks ??

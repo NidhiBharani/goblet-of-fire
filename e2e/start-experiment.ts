@@ -24,6 +24,7 @@ export async function startExperiment(
     other = [],
     draft = false,
     secondBuild = false,
+    compareSecondBuild = false,
     compareProfiles = false,
     comparedName,
     tokenCap = 1_000_000,
@@ -36,6 +37,7 @@ export async function startExperiment(
     other?: string[];
     draft?: boolean;
     secondBuild?: boolean;
+    compareSecondBuild?: boolean;
     compareProfiles?: boolean;
     comparedName?: string;
     tokenCap?: number;
@@ -102,7 +104,7 @@ export async function startExperiment(
     if (!file) throw new Error('Missing file config');
     compared.push({ configVersionId: file.versionId, label: file.name });
   }
-  if (secondBuild) {
+  if (secondBuild || compareSecondBuild) {
     const [build] = await find('configs', ['Second build']);
     if (!build) throw new Error('Missing build');
     compared.push({ configVersionId: build.versionId, label: 'New build' });
@@ -140,6 +142,9 @@ export async function startExperiment(
     plan: {
       baselineId,
       compared,
+      ...(compareSecondBuild && {
+        comparisons: [{ referenceId: comparedId, configVersionId: compared[1]?.configVersionId }],
+      }),
       hypothesis: compareProfiles
         ? 'The profile changes the pass rate.'
         : 'The second model passes more often.',
