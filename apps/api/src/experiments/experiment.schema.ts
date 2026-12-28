@@ -198,6 +198,9 @@ export const experimentSchema = experimentSummarySchema.extend({
       verdicts: experimentListSchema.element.shape.verdicts,
     }),
   ),
+  taskSetChoices: z
+    .array(z.object({ id: z.string(), name: z.string(), number: z.number() }))
+    .default([]),
   taskSetVersion: z
     .object({
       id: z.string(),

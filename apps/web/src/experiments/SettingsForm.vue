@@ -56,11 +56,8 @@ const onOrOff = [
   { value: 'on', name: 'On' },
 ];
 
-/** All tasks of the chosen agents, or those of them that measure one thing. */
 const taskChoices = computed(() => {
-  const covered = props.basis.tasks.filter(
-    ({ agent }) => !agent || plan.value.agentIds.includes(agent.id),
-  );
+  const covered = props.basis.tasks;
   const some = measureSchema.options
     .map((measure) => ({
       value: measure,
@@ -153,7 +150,9 @@ function reset(...settings: SettingName[]): void {
             :bare="defaults"
             @reset="reset('tasksUsed')"
           >
-            <span v-if="plan.agentIds.length === 0" class="muted">No agent chosen</span>
+            <span v-if="!plan.taskSetVersionId" class="muted"
+              >Choose a task set version on Plan.</span
+            >
             <ChoiceButtons v-else :choices="taskChoices" :chosen="chosenTasks" @choose="useTasks" />
           </SettingRow>
           <SettingRow

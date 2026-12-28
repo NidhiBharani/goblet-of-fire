@@ -39,7 +39,6 @@ const emptyPlan = {
   baselineId: null,
   compared: [],
   hypothesis: '',
-  agentIds: [],
   tasks: [],
   trialsPerTask: { main: 5, other: 5 },
 };
