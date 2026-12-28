@@ -33,6 +33,9 @@ export async function resolveConfig(
     .strip()
     .parse({ ...harness.settings, ...overrides });
   await checkHarness(tx, projectId, harnessBuildId, harnessSettings);
+  // Pi and OpenCode enable tools by membership. Other adapters may honor the order.
+  if (harnessSettings.tools && ['pi', 'opencode'].includes(harness.harness.name))
+    harnessSettings.tools = [...new Set(harnessSettings.tools)].sort();
   // Inactive resources must not turn one execution into several paid runs.
   if (harnessSettings.skills === 'off') harnessSettings.skillVersionIds = [];
   if (!['on_from_seed', 'shared'].includes(harnessSettings.memoryMode))

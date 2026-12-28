@@ -155,7 +155,6 @@ export async function selectMatrix(
   plan.compared = [];
   plan.presets = [];
   plan.matrix = matrix;
-  plan.prices = await registryPrices(db, plan.prices);
   for (const cell of first ? [first, ...included.filter((c) => c !== first)] : []) {
     const { resolved } = cell;
     if (!resolved) continue;
@@ -170,7 +169,11 @@ export async function selectMatrix(
       ? (await materializeConfig(db, projectId, ownerId, resolved)).id
       : cell.key;
     cell.configVersionId = versionId;
-    versions.push({ versionId, modelEntryId: resolved.modelEntryId });
+    versions.push({
+      versionId,
+      modelEntryId: resolved.modelEntryId,
+      modelEntryVersionId: resolved.modelEntryVersionId,
+    });
     if (cell === first) plan.baselineId = versionId;
     else
       plan.compared.push({
@@ -188,6 +191,11 @@ export async function selectMatrix(
       );
     plan.comparisons.push(pair);
   }
+  plan.prices = await registryPrices(
+    db,
+    plan.prices,
+    versions.map((v) => v.modelEntryVersionId),
+  );
   return { versions, matrix };
 }
 
@@ -266,17 +274,62 @@ export function retainMatrix(original: Plan, draft: Draft) {
   if (original.comparisons) plan.comparisons = original.comparisons;
 }
 
+/** Revalidate the pins with the effective budget. Preserve the original request even on a repeat of a repeat. */
+async function recheckCell(db: Db, projectId: string, cell: MatrixCell, limit: number | null) {
+  const saved = cell.resolved;
+  if (!saved) throw new ConflictException('A selected matrix cell is missing.');
+  const tokenBudget = Math.min(saved.settings.tokenBudget, limit ?? Infinity);
+  const { resolved, reason } = await inspectCell(db, projectId, {
+    ...cell.selection,
+    overrides: { ...cell.selection.overrides, tokenBudget },
+  });
+  if (!resolved) throw new ConflictException(reason);
+  if (
+    saved.modelEntryVersionId !== resolved.modelEntryVersionId ||
+    saved.harnessBuildId !== resolved.harnessBuildId ||
+    !isDeepStrictEqual(saved.modelSettings, resolved.modelSettings) ||
+    !isDeepStrictEqual({ ...saved.harnessSettings, tokenBudget }, resolved.harnessSettings)
+  )
+    throw new ConflictException('These settings no longer reproduce the selected config.');
+  return resolved;
+}
+
+export async function repeatMatrix(
+  db: Db,
+  projectId: string,
+  matrix: Matrix,
+  limit: number | null,
+) {
+  const blockers = new Set<string>();
+  const runs = new Set<string>();
+  for (const cell of matrix.cells) {
+    if (!cell.configVersionId) continue;
+    try {
+      cell.resolved = await recheckCell(db, projectId, cell, limit);
+      if (!cell.equivalentTo) {
+        if (runs.has(cell.resolved.contentHash))
+          blockers.add(
+            'The lower token limit gives two runs the same settings. Choose distinct combinations in a new experiment.',
+          );
+        runs.add(cell.resolved.contentHash);
+      }
+    } catch (error) {
+      if (!(error instanceof ConflictException)) throw error;
+      blockers.add(error.message);
+    }
+  }
+  return [...blockers];
+}
+
 /** Make a new private identity for each run, preserving the original selections and aliases. */
 export async function copyMatrix(db: Db, projectId: string, ownerId: string, plan: Plan) {
   const copies = new Map<string, string>();
   if (!plan.matrix) return copies;
   for (const cell of plan.matrix.cells) {
     if (!cell.configVersionId || cell.equivalentTo || !cell.resolved) continue;
-    const { resolved, reason } = await inspectCell(db, projectId, cell.selection);
-    if (!resolved || resolved.contentHash !== cell.resolved.contentHash)
-      throw new ConflictException(
-        reason ?? 'These settings no longer reproduce the selected config.',
-      );
+    const resolved = await recheckCell(db, projectId, cell, null);
+    if (resolved.contentHash !== cell.resolved.contentHash)
+      throw new ConflictException('These settings no longer reproduce the selected config.');
     const copy = await materializeConfig(db, projectId, ownerId, resolved);
     copies.set(cell.configVersionId, copy.id);
   }

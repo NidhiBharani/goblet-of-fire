@@ -608,7 +608,7 @@ export class Experiments {
           original: storedPlan,
         });
         if (!lock) {
-          plan.prices = await registryPrices(transaction, plan.prices);
+          plan.prices = await registryPrices(transaction, plan.prices, pricePins(plan));
           const ids = new Set([plan.baselineId, ...plan.compared.map((c) => c.configVersionId)]);
           parts.configProblems ??= {};
           for (const version of parts.configVersions) {
@@ -942,7 +942,7 @@ export class Experiments {
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
     const original = this.readPlan(stored.plan);
     retainMatrix(original, { name, plan, configChanges });
-    plan.prices = await registryPrices(this.database, plan.prices);
+    plan.prices = await registryPrices(this.database, plan.prices, pricePins(plan));
     await checkPlan(this.database, projectId, plan);
     await checkCap(this.database, projectId, plan.execution.spendingCap);
     const limits = await this.limits.read();
@@ -1059,7 +1059,7 @@ export class Experiments {
         }
         const original = this.readPlan(experiment.plan);
         const plan = editablePlan(original);
-        plan.prices = await registryPrices(transaction, plan.prices);
+        plan.prices = await registryPrices(transaction, plan.prices, pricePins(plan));
         const parts = await this.planParts(transaction, projectId, plan, {
           isDraft: true,
           original,
@@ -1170,6 +1170,14 @@ async function readParts(
     readTaskVersions(database, { task: scope }),
   ]);
   return { configVersions, harnessBuilds, modelEntries, taskVersions };
+}
+
+function pricePins(plan: Plan) {
+  return (
+    plan.matrix?.cells.flatMap((c) =>
+      c.selected && c.resolved ? [c.resolved.modelEntryVersionId] : [],
+    ) ?? []
+  );
 }
 
 function plannedIds({ baselineId, compared }: Plan) {

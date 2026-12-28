@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ConfigVersionAnswer } from '@goblet/api/config';
-import type { Estimate } from '@goblet/api/estimate';
+import { priceFor, type Estimate } from '@goblet/api/estimate';
 import type { Budget } from '@goblet/api/experiment-options';
 import type { Plan } from '@goblet/api/plan';
 import type { ReadinessItem } from '@goblet/api/plan-review';
@@ -41,16 +41,23 @@ function pricedModels(
   versions: ConfigVersionAnswer[],
   models: { id: string; name: string }[],
 ) {
-  const ids = new Set(estimate.configs.map((one) => one.modelEntryId));
-  if (estimate.judge?.modelEntryId) ids.add(estimate.judge.modelEntryId);
-  return new Map(
-    [...ids].map((id) => [
-      id,
-      models.find((m) => m.id === id)?.name ??
-        versions.find((v) => v.modelEntryId === id)?.model ??
-        'Judge',
-    ]),
-  );
+  const rates = new Map<string, { name: string; modelEntryId: string }>();
+  for (const { modelEntryId, modelEntryVersionId, configVersionId } of estimate.configs) {
+    const id = modelEntryVersionId ?? modelEntryId;
+    if (rates.has(id)) continue;
+    const version = versions.find((v) => v.versionId === configVersionId);
+    const name = version?.model ?? models.find((m) => m.id === modelEntryId)?.name ?? 'Model';
+    const label = version?.modelEntryNumber
+      ? name + ' · catalog v' + String(version.modelEntryNumber)
+      : name;
+    rates.set(id, { name: label, modelEntryId });
+  }
+  const judge = estimate.judge?.modelEntryId;
+  if (judge && !rates.has(judge)) {
+    const model = models.find((m) => m.id === judge);
+    rates.set(judge, { name: model ? 'Judge · ' + model.name : 'Judge', modelEntryId: judge });
+  }
+  return rates;
 }
 </script>
 
@@ -152,9 +159,19 @@ function pricedModels(
             </div>
             <template v-if="estimate.configs.length">
               <ModelPrice
-                v-for="[id, name] in pricedModels(estimate, changedVersions, parts.modelEntries)"
+                v-for="[id, { name, modelEntryId }] in pricedModels(
+                  estimate,
+                  changedVersions,
+                  parts.modelEntries,
+                )"
                 :id
                 :key="experimentId + id"
+                :price="
+                  priceFor(draft.plan.prices, {
+                    modelEntryId,
+                    modelEntryVersionId: id === modelEntryId ? null : id,
+                  })
+                "
                 v-model="draft.plan.prices"
                 :name
               />
