@@ -7,10 +7,11 @@ const TRIES = 3;
 
 /**
  * Reads what a page shows from the API, and why it cannot when it fails. `again` says after how many
- * milliseconds to read an answer that is not final again, or false for one that is.
+ * milliseconds to read an answer that is not final again, or false for one that is. Asks nothing while
+ * `path` gives none.
  */
 export function useAnswer<T extends z.ZodType>(
-  path: () => string,
+  path: () => string | undefined,
   answer: T,
   again: (data: z.output<T> | undefined) => number | false = () => false,
 ): {
@@ -27,7 +28,12 @@ export function useAnswer<T extends z.ZodType>(
 } {
   const { data, error, refetch, isFetchedAfterMount } = useQuery({
     queryKey: computed(() => ['answer', path()]),
-    queryFn: () => callApi('GET', path(), { answer }),
+    queryFn: () => {
+      const asked = path();
+      if (asked === undefined) throw new Error('Nothing to read');
+      return callApi('GET', asked, { answer });
+    },
+    enabled: () => path() !== undefined,
     refetchInterval: ({ state }) => again(state.data),
     // Asking again does not change a no.
     retry: (tries, reason) => tries < TRIES && !isNo(reason),
