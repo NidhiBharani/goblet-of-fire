@@ -415,3 +415,64 @@ test('an editor inspects usage, copies pinned resources, archives and restores f
     await page.request.post('/api' + destination + '/archive');
   }
 });
+
+test('a harness editor can see the token ceiling and save without permission to run experiments', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error('Missing test URL');
+  const admin = await browser.newPage({ baseURL });
+  await signIn(admin, 'admin');
+  await admin.getByRole('navigation', { name: 'Main' }).getByText('Harness Configs').click();
+  await expect(admin).toHaveURL(/\/projects\/[^/]+\/harness-configs$/);
+  const project = new URL(admin.url()).pathname.replace(/\/harness-configs$/, '');
+  const accounts: unknown = await (await admin.request.get('/api/accounts')).json();
+  if (!Array.isArray(accounts)) throw new Error('Missing accounts');
+  const account: unknown = accounts.find(
+    (a: { email: string }) => a.email === 'second-engineer@test.example',
+  );
+  if (
+    !account ||
+    typeof account !== 'object' ||
+    !('id' in account) ||
+    typeof account.id !== 'string'
+  )
+    throw new Error('Missing editor');
+  const role: unknown = await (
+    await admin.request.post('/api/roles', {
+      data: {
+        name: 'Harness editor',
+        grants: {
+          'project.view': 'yes',
+          'config.view': 'yes',
+          'config.edit': 'yes',
+          'adapter.view': 'yes',
+        },
+      },
+    })
+  ).json();
+  if (!role || typeof role !== 'object' || !('id' in role) || typeof role.id !== 'string')
+    throw new Error('Missing role');
+  const membership = '/api' + project + '/people/' + account.id;
+  const assign = async (id: string) =>
+    expect((await admin.request.put(membership, { data: { roles: [id] } })).ok()).toBe(true);
+  try {
+    await assign(role.id);
+    await signIn(page, 'second engineer');
+    expect((await page.request.get('/api/experiment-limits')).status()).toBe(403);
+    await page.goto(project + '/harness-configs/new');
+    const { field, save, button } = editor(page);
+    await field('Harness config name').fill('Editor only');
+    await field('Token budget').fill('500001');
+    await expect(field('Token budget')).toHaveAccessibleDescription(/at most 500,000/i);
+    await expect(button('Save version')).toBeDisabled();
+    await field('Token budget').fill('500000');
+    await save('No run permission required');
+    await expect(valueOf(page, 'Change note')).toHaveText('No run permission required');
+  } finally {
+    await assign('engineer');
+    expect((await admin.request.delete('/api/roles/' + role.id)).ok()).toBe(true);
+    await admin.close();
+  }
+});

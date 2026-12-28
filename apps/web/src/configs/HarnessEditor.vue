@@ -7,7 +7,7 @@ import {
   harnessBuildListSchema,
   type HarnessConfigVersion,
 } from '@goblet/api/config';
-import { limitsInForceSchema } from '@goblet/api/experiment-limits';
+import { experimentLimitsSchema } from '@goblet/api/experiment-limits';
 import { computed, ref, watch } from 'vue';
 import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -29,8 +29,11 @@ const {
   data: limits,
   failure: noLimits,
   retry: retryLimits,
-} = useAnswer(() => '/experiment-limits', limitsInForceSchema);
-const limit = computed(() => limits.value?.limits.tokensPerTrial ?? 200000);
+} = useAnswer(
+  () => '/experiment-limits/token-budget',
+  experimentLimitsSchema.pick({ tokensPerTrial: true }),
+);
+const limit = computed(() => limits.value?.tokensPerTrial ?? 200000);
 const buildId = ref(props.source?.harnessBuildId);
 watch(
   builds,

@@ -20,6 +20,16 @@ export class ExperimentLimitsController {
     return this.store.read();
   }
 
+  /** Editors need the token ceiling without access to other limits or their history. */
+  @Get('token-budget')
+  @Needs('config.edit', IN_ANY_PROJECT)
+  async tokenBudget() {
+    const {
+      limits: { tokensPerTrial },
+    } = await this.store.read();
+    return { tokensPerTrial };
+  }
+
   @Get('versions')
   @Needs('limits.configure')
   async versions(): Promise<LimitsVersion[]> {
