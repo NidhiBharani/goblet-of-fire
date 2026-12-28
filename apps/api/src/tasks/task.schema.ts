@@ -108,7 +108,7 @@ export const taskStepSchema = assessment.extend({
   session: z.int().positive().default(1),
   resetWorkspace: z.boolean().default(false),
   files: z.array(file).default([]),
-  limits: limitsSchema.extend({ tokens: limit }).prefault({}),
+  limits: z.strictObject({ steps: limit, tokens: limit, minutes: limit }).prefault({}),
   weight: z.number().positive().default(1),
   required: z.boolean().default(false),
   stopOnFailure: z.boolean().default(false),

@@ -10,7 +10,7 @@ import {
 } from '@goblet/api/task';
 import { isRubricResult, type RubricResult } from '@goblet/contracts';
 import { computed, nextTick, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { z } from 'zod';
 import { callApi, Refusal } from '../api/call-api';
 import { useAction } from '../api/use-action';
@@ -27,6 +27,7 @@ import PageTabs from '../ui/PageTabs.vue';
 import StateBadge from '../ui/StateBadge.vue';
 import StateLine from '../ui/StateLine.vue';
 import { inWords } from '../ui/words';
+import StepFields from './StepFields.vue';
 import CheckFields from './CheckFields.vue';
 import { editorSchema, lines, type Editor } from './draft';
 import FileFields from './FileFields.vue';
@@ -50,6 +51,13 @@ const basedOn = ref<string | null>(null),
   newer = ref<TaskVersionAnswer>(),
   problems = ref<Refusal['problems']>();
 const latest = ref<TaskVersionAnswer>();
+const selected = ref(0);
+const assessment = computed(() => draft.value?.steps[selected.value] ?? draft.value);
+watch(selected, () => {
+  result.value = undefined;
+  reply.value = '';
+});
+
 const impact = computed(() => {
   const previous = newer.value ?? latest.value;
   const current = draft.value;
@@ -97,6 +105,13 @@ watch(
       task.value = t;
       originalMode = t.reviewMode;
       draft.value = editorSchema.parse(saved.content);
+      const index = Number(router.currentRoute.value.query.step);
+      selected.value =
+        Number.isInteger(index) && index >= -1 && index < draft.value.steps.length
+          ? index
+          : props.rubric && draft.value.criteria.length
+            ? -1
+            : 0;
       if (router.currentRoute.value.hash === '#review-mode') {
         await nextTick();
         document.querySelector<HTMLButtonElement>('#review-mode [aria-pressed="true"]')?.focus();
@@ -117,11 +132,18 @@ async function persist() {
     d = draft.value;
   if (!t || !d || invalid.value)
     throw new Refusal(422, 'Correct the check before saving.', undefined);
-  const limits = Object.fromEntries(
-    Object.entries(d.limits).map(([key, value]) => [key, value === '' ? null : value]),
-  );
+  const limits = (values: object) =>
+    Object.fromEntries(
+      Object.entries(values).map(([key, value]) => [key, value === '' ? null : value]),
+    );
   await callApi('PUT', path.value + '/draft', {
-    body: { ...d, limits, allowedDomains: d.networkPolicy === 'limited' ? d.allowedDomains : [] },
+    body: {
+      ...d,
+      sessions: d.steps.map(({ prompt }) => ({ prompt })),
+      steps: d.steps.map((step) => ({ ...step, limits: limits(step.limits) })),
+      limits: limits(d.limits),
+      allowedDomains: d.networkPolicy === 'limited' ? d.allowedDomains : [],
+    },
     answer: privateDraftSchema,
   });
   await callApi('PATCH', path.value, {
@@ -134,6 +156,15 @@ async function persist() {
   });
   originalMode = t.reviewMode;
 }
+onBeforeRouteLeave(async (to) => {
+  if (!draft.value || ![path.value + '/edit', path.value + '/rubric'].includes(to.path)) return;
+  let saved = false;
+  await run(async () => {
+    await persist();
+    saved = true;
+  });
+  return saved;
+});
 watch(note, () => {
   noteError.value = undefined;
 });
@@ -176,7 +207,11 @@ function tryReply() {
     await persist();
     result.value = await callApi('POST', base.value + '/rubric-tries', {
       answer: tryResult,
-      body: { taskId: props.taskId, reply: reply.value },
+      body: {
+        taskId: props.taskId,
+        reply: reply.value,
+        ...(selected.value >= 0 ? { step: selected.value + 1 } : {}),
+      },
       limitMs: 120000,
     });
   });
@@ -186,7 +221,7 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
 <template>
   <ActionNote v-if="!draft" :failure />
   <LoadingState v-if="busy && !draft" />
-  <template v-if="task && draft">
+  <template v-if="task && draft && assessment">
     <PageHead :title="task.name"
       ><template #breadcrumb
         ><RouterLink :to="base + '/tasks'">Tasks</RouterLink> / {{ task.key }}</template
@@ -216,8 +251,8 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
       >
     </PageHead>
     <PageTabs label="Task"
-      ><RouterLink :to="path + '/edit'">Definition</RouterLink
-      ><RouterLink :to="path + '/rubric'">Rubric</RouterLink
+      ><RouterLink :to="{ path: path + '/edit', query: { step: selected } }">Definition</RouterLink
+      ><RouterLink :to="{ path: path + '/rubric', query: { step: selected } }">Rubric</RouterLink
       ><RouterLink v-if="task.versionId" :to="path + '/versions'">Versions</RouterLink></PageTabs
     >
     <ActionNote :failure :notice />
@@ -259,43 +294,43 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
     </AppCard>
     <AppNote v-if="latest || newer"><b>Effect on results.</b> {{ impact }}</AppNote>
 
-    <RubricFields v-if="rubric" v-model="draft" />
+    <AppCard v-if="!rubric" title="Shared settings">
+      <FormField v-slot="{ field }" label="Overall pass mark (%)"
+        ><input
+          v-bind="field"
+          v-model.number="draft.overallPassMark"
+          type="number"
+          min="1"
+          max="100"
+      /></FormField>
+      <FileFields v-model="draft.startingFiles" label="Starting files" />
+    </AppCard>
+    <StepFields
+      v-model="draft"
+      v-model:selected="selected"
+      :memory="task.tags.measures === 'memory'"
+      :invalid
+    />
+    <RubricFields
+      v-if="rubric"
+      :model-value="assessment"
+      :prompts="selected < 0 ? draft.steps : draft.steps.slice(0, selected + 1)"
+    />
     <div class="columns" :class="{ even: rubric }">
       <div class="column">
         <template v-if="!rubric">
-          <AppCard title="Prompt"
-            ><template #aside>
-              <button class="button" @click="draft.sessions.push({ prompt: '' })">
-                Add session
-              </button>
-            </template>
-            <div v-for="(s, i) in draft.sessions" :key="i">
-              <FormField v-slot="{ field }" :label="'Session ' + (i + 1)">
-                <textarea v-bind="field" v-model="s.prompt" rows="4" />
-              </FormField>
-              <button
-                v-if="draft.sessions.length > 1"
-                class="link remove"
-                @click="draft.sessions.splice(i, 1)"
-              >
-                Remove session
-              </button>
-            </div>
-            <p v-if="draft.sessions.length > 1" class="muted">Files are reset between sessions.</p>
-            <FileFields v-model="draft.startingFiles" label="Starting files" />
-          </AppCard>
           <AppCard title="Reference solution">
             <FormField v-slot="{ field }" label="Final answer">
-              <textarea v-bind="field" v-model="draft.answer.finalAnswer" />
+              <textarea v-bind="field" v-model="assessment.answer.finalAnswer" />
             </FormField>
-            <FileFields v-model="draft.answer.files" label="Solution files" />
+            <FileFields v-model="assessment.answer.files" label="Solution files" />
             <FormField v-slot="{ field }" label="Removed files, one per line">
               <textarea
                 v-bind="field"
                 class="mono"
                 rows="2"
-                :value="draft.answer.removedFiles.join('\n')"
-                @change="draft.answer.removedFiles = lines($event)"
+                :value="assessment.answer.removedFiles.join('\n')"
+                @change="assessment.answer.removedFiles = lines($event)"
               />
             </FormField>
             <p class="muted">Hidden from the harness and Engineers.</p>
@@ -365,7 +400,7 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
           <RubricMarks
             v-if="result?.rubric"
             :result="result.rubric"
-            :criteria="draft.criteria"
+            :criteria="assessment.criteria"
             :model="result.realModel"
           />
           <ErrorNote v-else-if="result">The judge gave no usable marks.</ErrorNote>
@@ -387,7 +422,12 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
       </div>
       <div class="column">
         <!-- Kept while the rubric is open, so that a value it could not read still stops a save. -->
-        <CheckFields v-show="!rubric" v-model="draft" @invalid="invalid = $event" />
+        <CheckFields
+          v-show="!rubric"
+          :key="selected"
+          :model-value="assessment"
+          @invalid="invalid = $event"
+        />
         <VersionActions
           v-if="rubric && task.versionId"
           :key="task.versionId"
@@ -406,10 +446,6 @@ const limitNames = { steps: 'Steps', minutes: 'Minutes', memoryGb: 'Memory (GB)'
 
 td {
   vertical-align: top;
-}
-
-.remove {
-  margin-top: 4px;
 }
 
 .text {
