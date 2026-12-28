@@ -13,8 +13,14 @@ function charge(model?: Prisma.Sql) {
 
 export const totalCost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN COALESCE(SUM(usd), 0)::float8 END`;
 
+// A replay reserves replies together. Charge each call when it runs, falling
+// back to the reservation only for historical events with no timestamp.
 export const chatCalls = Prisma.sql`
-  SELECT c."projectId", c."deploymentId", r."createdAt", m."replyId", m.position, m.purpose,
+  SELECT c."projectId", c."deploymentId", m."replyId", m.position, m.purpose,
+         COALESCE((
+           SELECT (trace.event->>'time')::timestamptz FROM "ChatTraceEvent" trace
+           WHERE trace."replyId"=m."replyId" AND trace.position=m.position
+         ),r."createdAt") AS "createdAt",
          m."inputTokens" AS i, m."outputTokens" AS o, ${charge()} AS usd
   FROM "ChatModelCall" m JOIN "ChatReply" r ON r.id=m."replyId"
   JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"

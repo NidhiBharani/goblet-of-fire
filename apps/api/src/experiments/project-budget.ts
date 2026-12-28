@@ -174,10 +174,7 @@ function projectCharges(projectId: string) {
  FROM (${platformCalls}) m
  WHERE m."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'
  UNION ALL
- SELECT NULL::uuid,COALESCE((
-   SELECT (trace.event->>'time')::timestamptz FROM "ChatTraceEvent" trace
-   WHERE trace."replyId"=m."replyId" AND trace.position=m.position
- ),m."createdAt"),CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END, m.usd
+ SELECT NULL::uuid,m."createdAt",CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END, m.usd
  FROM (${chatCalls}) m WHERE m."projectId"=${projectId}::uuid`;
 }
 
