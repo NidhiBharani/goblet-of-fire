@@ -1,5 +1,6 @@
 import { settingNames } from '@goblet/api/config';
 import type { Setting } from '@goblet/api/capabilities';
+import { skillModes } from '../configs/library';
 import { inWords } from '../ui/words';
 
 /** The settings whose values are a number of tokens. */
@@ -12,6 +13,10 @@ export function values(setting: Setting, name = ''): string {
   if (setting.support === 'unknown') return 'Unknown';
   if (setting.support === 'no') return setting.reason ?? 'Not available';
   if (setting.fixed !== undefined) return figure(setting.fixed) + unit;
+  if (name === 'skills' && setting.values?.length) {
+    const modes = new Map(Object.entries(skillModes));
+    return setting.values.map((mode) => modes.get(mode) ?? inWords(mode)).join(', ');
+  }
   if (setting.values?.length) return inWords(setting.values.join(', '));
   if (setting.max != null)
     return (

@@ -24,7 +24,7 @@ export function harnessText(text: string): string {
   return [harnessName(name), ...version].join(' ');
 }
 
-/** A version of a config, as in "House config v4". */
+/** A named version, as in "House model v4". */
 export function configVersionName({ name, number }: { name: string; number: number }): string {
   return `${name} v${String(number)}`;
 }
@@ -48,7 +48,7 @@ export function plainWords(value: string): string {
   return value.replaceAll('_', ' ');
 }
 
-/** A stored value as words of its own, as in a table or a select: "own_and_profile" is "Own and profile". */
+/** A stored value as words of its own, as in a table or a select: "on_from_seed" is "On from seed". */
 export function inWords(value: string): string {
   const words = plainWords(value);
   return words.charAt(0).toUpperCase() + words.slice(1);

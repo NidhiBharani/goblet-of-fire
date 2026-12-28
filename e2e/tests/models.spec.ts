@@ -127,20 +127,15 @@ test('an admin tests the proxy link and registers a model for a config', async (
   }
   await page.getByRole('link', { name: 'deepseek-v4-pro', exact: true }).click();
   await button('Disable').click();
-  await expect(page.getByRole('dialog')).toContainText('House config');
+  await expect(page.getByRole('dialog')).toContainText('House model');
   await button('Cancel').click();
-  await nav.getByRole('link', { name: 'Experiments' }).click();
-  await button('New experiment').click();
-  await page.getByLabel('Name').fill('New model options');
-  await button('Create draft').click();
-  await page.getByLabel('Baseline', { exact: true }).selectOption('House config v1');
-  await page
-    .getByRole('navigation', { name: 'Experiment' })
-    .getByRole('link', { name: 'Settings' })
-    .click();
-  await page.getByLabel('Model, Baseline').selectOption({ label: 'acme-large-2' });
-  await expect(page.getByLabel('Model, Baseline').locator('option:checked')).toHaveText(
-    'acme-large-2',
+  await nav.getByRole('link', { name: 'Model Configs' }).click();
+  await page.getByRole('link', { name: 'New model config' }).click();
+  const model = page.getByLabel('Model entry', { exact: true });
+  await model.selectOption({ label: 'acme-large-2' });
+  await expect(model.locator('option:checked')).toHaveText('acme-large-2');
+  await expect(page.getByLabel('Model entry version').locator('option:checked')).toHaveText(
+    'Version 5 · Current',
   );
 });
 
@@ -152,6 +147,10 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   const map = page.getByRole('table').first();
   await expect(map.getByRole('columnheader')).toHaveCount(manifests().length + 1);
   await expect(map.getByText('Not available').first()).toBeVisible();
+  const skills = map.getByRole('row', { name: /^Skills / });
+  await expect(skills).toContainText('Harness and selected skills');
+  await expect(skills).toContainText('Selected skills only');
+  await expect(skills).not.toContainText(/profile/i);
   const header = map.getByRole('columnheader').nth(1);
   await header.getByRole('button', { name: 'Edit JSON' }).click();
   const dialog = page.getByRole('dialog');
@@ -174,9 +173,9 @@ test('an admin edits the capability map and reinstalls an unused harness build',
   await dialog.getByRole('button', { name: 'Close' }).click();
   const row = page.getByRole('row');
   await expect(
-    row.filter({ hasText: 'House config' }).getByRole('button', { name: 'Remove' }).first(),
+    row.filter({ hasText: 'House harness' }).getByRole('button', { name: 'Remove' }).first(),
   ).toBeDisabled();
-  await expect(row.filter({ hasText: 'House config' }).first()).toContainText('Sample project');
+  await expect(row.filter({ hasText: 'House harness' }).first()).toContainText('Sample project');
   const unused = row.filter({ hasText: 'Not in use' }).first();
   const version = await unused.getByRole('cell').first().innerText();
   await unused.getByRole('button', { name: 'Remove' }).click();

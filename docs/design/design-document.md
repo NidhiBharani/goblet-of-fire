@@ -1,6 +1,6 @@
 # How a comparison earns a verdict
 
-A config version answers “what ran?”, a task version answers “what was asked?” and an attempt holds the evidence. A trial contributes at most one result, even if the platform had to try again. This is a description of the implementation and its test cases. No real model experiment or judge calibration was performed for this document.
+A frozen pair and its effective settings answer “what ran?”, a task version answers “what was asked?” and an attempt holds the evidence. A trial contributes at most one result, even if the platform had to try again. This is a description of the implementation and its test cases. No real model experiment or judge calibration was performed for this document.
 
 ## Architecture
 
@@ -47,9 +47,11 @@ The model gateway accepts a scoped token, applies call settings, counts steps an
 
 The [Prisma schema](../../apps/api/prisma/schema.prisma) separates editable identities and working state from insert-only versions.
 
-- A project groups agents and tasks. TaskDraft is editable. TaskVersion snapshots the question including sessions and files, reasoning, answer, criteria and checks. TaskVersionState and TaskValidation can change separately. TaskSetVersion lists task version IDs.
-- ConfigVersion binds settings to a HarnessBuild and ModelEntry. ModelEntryVersion records model details. Behaviour profiles, skills and seed memory have versions too. Task and config versions have numbers, content hashes and provenance. Restoring content creates another version. HarnessBuildStatus tracks installation and kit results independently.
-- Experiment holds the validated plan as JSONB, owner, lifecycle, lock and seed. The API checks references inside the document. Run links one config version to the experiment. Trial pins task and config versions, terms, and where applicable profile, model entry and capability references. Its run and place can be absent outside experiments.
+- A project groups model configs, harness configs and task sets. TaskDraft is editable. TaskVersion snapshots the question including sessions and files, reasoning, answer, criteria and checks. TaskVersionState and TaskValidation can change separately. TaskSetVersion lists task version IDs.
+- ModelConfigVersion pins a ModelEntryVersion and per-call settings. HarnessConfigVersion pins an installed build and owns instructions, tools, memory, budgets and reusable skill and seed memory versions. HarnessBuildStatus tracks installation and kit results independently. The [project API](../reference/configs.md) exposes the two libraries.
+- [Resolution](../../apps/api/src/configs/resolve-config.ts) checks eligibility and compatibility, applies overrides and records exactly which settings take effect. ConfigVersion is an internal snapshot of the pair. Disabled skills and unused seed memory are omitted from its effective settings. The original selections stay in the matrix.
+- Experiment holds the validated plan as JSONB, owner, lifecycle, lock and seed. Run links one distinct effective config to the experiment. Equivalent cells share a run within that experiment. Trial pins task version, snapshot, terms, model entry and capability references. Its run and place can be absent outside experiments.
+- Each Chat or API deployment has its own release history. A version switch or restore selects a saved pair and leaves keys and limits with the deployment. Evaluation status follows scored trials for matching effective settings in the same project.
 - Attempt belongs to a trial and keeps its own timing, ending and output. TraceEvent is ordered by attempt ID and position. A ModelCall row at that position makes spend searchable. Trace, output and check evidence use PostgreSQL JSON where escaped NUL must survive. The last attempt determines the original result.
 - TrialScore and ScoreVersion preserve scoring history. A rescore uses stored outputs and can become official. Diagnosis can change the effective result. RevisedResults remains distinguishable from the recorded comparison. ReportDraft is editable and ReportVersion freezes a publication.
 
@@ -59,7 +61,7 @@ The [SQL migrations](../../apps/api/prisma/migrations) define the guards. A vers
 
 | Tables | What PostgreSQL refuses |
 | --- | --- |
-| `HarnessBuild`, `TaskSetVersion`, `ModelEntryVersion`, `CapabilityEntry`, `ModelAssignment`, `SkillVersion`, `SeedMemoryVersion`, `ExperimentLimitsVersion`, `LiveConfig` | The `insert_only` row trigger rejects updates to any column and deletes. |
+| `ModelConfigVersion`, `HarnessConfigVersion`, `HarnessBuild`, `TaskSetVersion`, `ModelEntryVersion`, `CapabilityEntry`, `ModelAssignment`, `SkillVersion`, `SeedMemoryVersion`, `ExperimentLimitsVersion`, `LiveConfig` | The `insert_only` row trigger rejects updates to any column and deletes. |
 | `ProjectBudget`, `BudgetAlert`, `CapabilityTest`, `CalibrationLabel`, `SuggestionResponse`, `ReportVersion`, `ReportDecision`, `DemoPage` | The same unconditional row guard rejects updates and deletes. |
 | `ConfigVersion`, `TaskVersion`, `BehaviourProfileVersion`, `Diagnosis`, `RevisedResults`, `FailureLabel`, `PlatformModelCall` | Updates always fail. Deletes fail unless the transaction sets `goblet.delete_item` to `on`. The [archive migration](../../apps/api/prisma/migrations/20261228008613_archive/migration.sql) permits this exception for [permanent deletion](../../apps/api/src/platform/delete.ts). |
 | `AddedReply` | Updates and deletes fail only when the old state is `labelled`. The transition into that state is allowed. |
@@ -69,7 +71,7 @@ No insert-only guard applies just to deletes or just to particular columns. The 
 
 The following records have **no insert-only trigger**. Application rules and relational constraints still apply.
 
-- Identities, drafts and status include `Project`, `Agent`, `Config`, `Task`, `TaskSet`, `ModelEntry`, `BehaviourProfile`, `Skill`, `SeedMemory`, `HarnessBuildStatus`, `VersionDraft`, `TaskDraft`, `TaskVersionState`, `TaskValidation` and `ReportDraft`.
+- Identities, drafts and status include `Project`, `ModelConfig`, `HarnessConfig`, `Agent`, `Config`, `Task`, `TaskSet`, `ModelEntry`, `BehaviourProfile`, `Skill`, `SeedMemory`, `HarnessBuildStatus`, `VersionDraft`, `TaskDraft`, `TaskVersionState`, `TaskValidation` and `ReportDraft`.
 - Execution and evidence include `Experiment` (including the locked plan), `Run`, `RunEvent`, `Trial`, `Attempt`, `TraceEvent`, `ModelCall` and `CrossCheck`. In particular, the guard on `PlatformModelCall` does not extend to an attempt's `ModelCall` rows.
 - Scoring and analysis include `TrialScore`, `ScoreVersion`, `ExperimentResults`, `StatisticalCalibration` and `JudgeCalibration`. The official score selection can change while the application retains earlier scores.
 
@@ -77,9 +79,9 @@ The following records have **no insert-only trigger**. Application rules and rel
 
 [Trial containers](../../apps/api/src/orchestrator/trial-containers.ts) get a fresh container and isolated internal network per attempt. A read-only root, dropped capabilities, bounded processors, memory, processes, workspace and time limit the attempt. Disk usage is monitored, so a burst can exceed the limit before detection. Cleanup removes the container and network. The gateway is reachable under every policy. No internet is the default. Limited permits listed domains through the egress proxy. Internet allows public destinations through it. Private, link-local, host and other trial destinations are excluded by design. Configure the host's own public addresses in `EGRESS_REFUSED_ADDRESSES`. Experiment settings allow only no outside access or an allowed list, so unrestricted Internet tasks are for standalone use.
 
-Sessions share the trial's home. Off disables memory, On starts fresh and On from seed supplies the profile seed. Shared mode serializes work in a run and carries forward memory files from an earlier completed or graded attempt, falling back to the seed. Those trials are dependent and cannot yield a verdict.
+Sessions share the trial's home. Off disables memory, On starts fresh and On from seed supplies the harness config’s selected seed. Shared mode serializes work in a run and carries forward memory files from an earlier completed or graded attempt, falling back to the seed. Those trials are dependent and cannot yield a verdict.
 
-[Run order](../../apps/api/src/experiments/run-order.ts) shuffles rounds and the config order within each round using the lock seed. A round fixes task and trial number. Stored positions permit recovery. Seeded analysis can be repeated on saved observations. To run again, preview a repeat, resolve missing builds, versions, model or judge availability and accept the exact changes required by today's limits. A repeat links to the original, keeps task and config versions and deliberately draws a different seed. A duplicate is an editable draft. Neither freezes remote model weights, alias routing, tool responses, network content, rate limits or concurrent timing.
+[Run order](../../apps/api/src/experiments/run-order.ts) shuffles rounds and the config order within each round using the lock seed. A round fixes task and trial number. Stored positions permit recovery. Seeded analysis can be repeated on saved observations. To run again, preview a repeat, resolve missing builds, versions, model or judge availability and accept the exact changes required by today's limits. A repeat links to the original, keeps task versions and effective settings and deliberately draws a different seed. A duplicate is an editable draft. Neither freezes remote model weights, alias routing, tool responses, network content, rate limits or concurrent timing.
 
 ## Graders and validation
 
@@ -95,11 +97,13 @@ The written tests exercise these boundaries. [Grade HTTP cases](../../python/gra
 
 [ADR-0005](../adr/0005-tasks-are-the-unit-of-analysis.md) makes tasks the unit because repeats of one task are correlated. The [comparison](../../python/grading/src/grading/comparison.py) implements the [verdict rules](../prd/rules.md).
 
-1. Divide passes by scored trials for each task and config. Keep a pair only when more than half the trials on **each** side were scored. Average compared minus baseline across retained main tasks with equal weight. Other tasks, cost, time and tokens cannot change the direction.
+1. Divide passes by scored trials for each task and config. Keep a pair only when more than half the trials on **each** side were scored. Average compared minus reference across retained main tasks with equal weight. Other tasks, cost, time and tokens cannot change the direction.
 2. For the interval, draw 10,000 bootstrap samples of paired tasks with replacement. Within each sampled task resample scored trials separately on each side. Take equal-tail percentiles of the mean differences. If every task difference is zero use ±min(1, 3 / tasks).
 3. The two-sided [paired permutation test](../../python/grading/src/grading/permutation.py) flips the signs of task differences and counts absolute sums at least as large as observed. Enumerate all signs through 20 tasks. Above that use 10,000 random arrangements and add one to numerator and denominator.
-4. Sort planned p-values, including planned agent comparisons. At each step with m comparisons remaining, multiply p by m, cap at one and take the running maximum (Holm). Use interval confidence 1 − α/m. Default α is 0.05.
+4. Sort the p-values of all planned comparisons together, including pairs added along a matrix dimension. Each distinct pair counts once even when requested twice. At each step with m comparisons remaining, multiply p by m, cap at one and take the running maximum (Holm). Use interval confidence 1 − α/m. Default α is 0.05.
 5. **No verdict** takes precedence for cancellation, shared memory, unplanned comparisons, fewer than ten retained main tasks, more than the allowed share unscored on either side (default 5%), or a verdict change when missing trials count as failures and the correction is recomputed. **Same** requires a preselected minimum and an interval strictly inside its positive and negative bounds. Otherwise a corrected p below α gives **Better** for a positive change or **Worse** for a negative one. **Inconclusive** shows the largest absolute interval endpoint.
+
+Each non-baseline run is compared with the baseline. Additional reference pairs share the same trials. The correction counts comparisons while trial estimates count distinct runs.
 
 The [sample size planner](../../python/grading/src/grading/planner.py) searches 10 to 2,000 main tasks for at least 80% correct-direction detection in 1,500 simulated runs at the strictest correction step. It draws task probabilities and trial counts, using variation 0.2, confidence 95% and seed 2208 from the API. It also shows the workbook approximation. For rates p and q, variance is (p(1−p) + q(1−q))/N plus squared variation. Divide by tasks and take the square root for the standard error. Multiply by the strictest two-sided normal critical value for the half-width.
 
