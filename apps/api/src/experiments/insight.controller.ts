@@ -96,14 +96,21 @@ export class InsightController {
     const e = await this.db.experiment.findFirst({ where: { id, projectId, state: 'completed' } });
     if (!e) throw new NotFoundException();
     const plan = planSchema.parse(e.plan);
-    if (!plan.compared.some((c) => c.configVersionId === q.configVersionId))
+    const referenceId = q.referenceId ?? plan.baselineId;
+    const ids = new Set([plan.baselineId, ...plan.compared.map((one) => one.configVersionId)]);
+    if (
+      !referenceId ||
+      referenceId === q.configVersionId ||
+      !ids.has(referenceId) ||
+      !ids.has(q.configVersionId)
+    )
       throw new NotFoundException();
     const rows = await readRunOrder(this.db, id, { task: taskVersionId }, plan);
     const forConfig = (config: string | null) =>
       rows.filter(
         (t) => t.taskVersionId === taskVersionId && t.configVersionId === config && t.result,
       );
-    const baseline = forConfig(plan.baselineId),
+    const baseline = forConfig(referenceId),
       other = forConfig(q.configVersionId);
     const a = baseline[0],
       b = other[0];

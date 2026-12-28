@@ -1056,7 +1056,7 @@
       }
     },
     "ComparisonRequest": {
-      "description": "The trial results of an experiment, for the grading service to compare each config with the baseline.",
+      "description": "The trial results of an experiment, for the grading service to compare each planned pair.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1078,7 +1078,7 @@
           "minLength": 1
         },
         "comparisons": {
-          "description": "The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.",
+          "description": "The comparisons planned before the run, each unordered pair once. The correction counts them all. In an exploratory request, the pair that was not planned.",
           "type": "array",
           "minItems": 1,
           "items": {
@@ -1139,11 +1139,17 @@
       }
     },
     "PlannedComparison": {
-      "description": "One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.",
+      "description": "One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.",
       "type": "object",
       "additionalProperties": false,
       "required": ["config", "planned_groups"],
       "properties": {
+        "reference": {
+          "description": "The reference config's id. Null or omitted uses the overall baseline.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "default": null
+        },
         "config": {
           "description": "The config's id, given back with its figures.",
           "type": "string",
@@ -1298,10 +1304,11 @@
       }
     },
     "ComparisonOutcome": {
-      "description": "What one config shows against the baseline.",
+      "description": "What one config shows against its reference. Within this outcome, baseline figures refer to that reference.",
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "reference",
         "config",
         "verdict",
         "stopped_by",
@@ -1312,6 +1319,11 @@
         "groups"
       ],
       "properties": {
+        "reference": {
+          "description": "The id of the reference for this comparison.",
+          "type": "string",
+          "minLength": 1
+        },
         "config": {
           "description": "The config's id.",
           "type": "string",

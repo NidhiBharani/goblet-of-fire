@@ -4,7 +4,7 @@ import { officialScore, scoringTasks } from '../judge/score-versions.js';
 import type { ScoreVersion } from '../generated/prisma/client.js';
 import { parseTraceEvent, type ComparedTrial, type ComparisonRequest } from '@goblet/contracts';
 import { ExperimentState, type Prisma } from '../generated/prisma/client.js';
-import { planSchema, type Plan } from './plan.js';
+import { planSchema, plannedPairs } from './plan.js';
 import { attemptFigures } from './spend.js';
 import { agentGroup, taskGroups } from './task-groups.js';
 import type { ExploratoryPair } from './results.schema.js';
@@ -45,9 +45,10 @@ export async function readComparisonRequest(
   if (selected) plan.tasks = plan.tasks.filter((t) => selected.has(t.taskVersionId));
   const { tasks, analysis } = plan;
   const baselineId = pair?.baselineId ?? plan.baselineId;
-  const compared: Pick<Plan['compared'][number], 'configVersionId' | 'verdictAgentIds'>[] = pair
-    ? [pair]
-    : plan.compared;
+  const compared = pair ? [pair] : plan.compared;
+  const comparisons: ReturnType<typeof plannedPairs> = pair
+    ? [{ referenceId: pair.baselineId, configVersionId: pair.configVersionId }]
+    : plannedPairs(plan);
   if (baselineId === null || seed === null) throw new Error('The plan is not locked');
   const { byTask } = await taskGroups(database, {
     ...plan,
@@ -71,7 +72,8 @@ export async function readComparisonRequest(
   return {
     baseline: baselineId,
     exploratory: pair !== undefined,
-    comparisons: compared.map(({ configVersionId, verdictAgentIds = [] }) => ({
+    comparisons: comparisons.map(({ referenceId, configVersionId, verdictAgentIds = [] }) => ({
+      reference: referenceId,
       config: configVersionId,
       planned_groups: verdictAgentIds
         .filter((id) =>
