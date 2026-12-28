@@ -8,13 +8,21 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
 import { chatCalls, totalCost } from '../experiments/priced-calls.js';
-import { ChatConfigs, fail, missing, conversationConfig, visible, type Tx } from './config.js';
+import {
+  ChatConfigs,
+  eligible,
+  checkConversation,
+  fail,
+  missing,
+  conversationConfig,
+  visible,
+  type Tx,
+} from './config.js';
 import { admitDeployment, requireDeployment, resolveDeployment } from './deployments.js';
 import type { Deployment } from '../generated/prisma/client.js';
 import { invalidKey } from './api-key-auth.js';
 
 import { configSelectionSchema } from '../configs/config.schema.js';
-import { eligible, checkConversation } from './config.js';
 
 const replayOf = z.guid().optional();
 export const startSchema = z.union([
@@ -112,7 +120,7 @@ export class Chats {
       const selected =
         'deploymentId' in input
           ? await resolveDeployment(tx, this.configs, deployment ?? missing())
-          : conversationConfig(await eligible(tx, projectId, input, 422));
+          : conversationConfig(await eligible(tx, projectId, input, 422), null, input.overrides);
       if (app?.session && deployment) {
         const open = await tx.chat.findFirst({
           where: {

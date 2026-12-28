@@ -73,14 +73,10 @@ test('Playground pins a private saved version and replays messages under unsaved
 test('Playground offers saved components and explains incompatible private overrides before starting', async () => {
   const { pair, model, harness } = await channelPair(admin, sample, 'Help');
   const options = await read(sample + '/chat-options');
-  expect(options).toMatchObject({
-    modelConfigs: expect.arrayContaining([
-      expect.objectContaining({ versionId: model.versionId, name: 'Help' }),
-    ]),
-    harnessConfigs: expect.arrayContaining([
-      expect.objectContaining({ versionId: harness.versionId, name: 'Help' }),
-    ]),
-  });
+  const versions = z.array(z.object({ name: z.string(), versionId: z.guid() }));
+  const choices = z.object({ modelConfigs: versions, harnessConfigs: versions }).parse(options);
+  expect(choices.modelConfigs).toContainEqual({ versionId: model.versionId, name: 'Help' });
+  expect(choices.harnessConfigs).toContainEqual({ versionId: harness.versionId, name: 'Help' });
   expect(options).not.toHaveProperty('configs');
   expect(options).not.toHaveProperty('profiles');
   const input = { ...pair, overrides: { memoryMode: 'on_from_seed' } };
@@ -102,4 +98,21 @@ test('Playground offers saved components and explains incompatible private overr
     expect((await admin.call('POST', sample + '/chats', body)).status).toBe(400);
   const ok = await make(sample + '/chat-options', { ...pair, overrides: { stepBudget: 9 } });
   expect(ok).toMatchObject({ name: 'Help v1 / Help v1', settings: { stepBudget: 9 } });
+});
+test('Playground keeps private changes visible in history when the saved versions stay the same', async () => {
+  const { pair, model } = await channelPair(admin, sample, 'Short reply');
+  const path = sample + '/chats';
+  const overrides = { stepBudget: 13, maxOutputTokens: 120 };
+  const changed = await make(path, { ...pair, overrides });
+  expect(changed).toMatchObject({ config: { ...pair, overrides } });
+  const chat = path + '/' + z.object({ id: z.guid() }).parse(changed).id;
+  expect(await read(chat)).toMatchObject({ config: { ...pair, overrides } });
+  expect(
+    (await admin.call('POST', '/api/model-entries/' + model.modelEntryId + '/disable', {})).status,
+  ).toBe(201);
+  const refused = await admin.call('POST', chat + '/messages', {
+    text: 'Do not substitute a different version.',
+  });
+  expect(refused).toMatchObject({ status: 409, body: { code: 'config_cannot_run' } });
+  expect(JSON.stringify(refused.body)).toContain('Choose an approved model.');
 });

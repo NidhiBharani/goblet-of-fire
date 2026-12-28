@@ -332,7 +332,9 @@ test('API version changes and restores keep Chat and open application sessions s
   await updateApi(house);
   const mail = 'http://' + (await platform.address('mailpit', 8025));
   for (const role of ['engineer', 'decision-maker']) {
-    const notice = await readMail(mail, role + '@test.example', 'Live config changed', 2);
+    const latest = () => readMail(mail, role + '@test.example', 'Live config changed');
+    await expect.poll(latest, { timeout: 20000 }).toContain('Memory release v1');
+    const notice = await latest();
     expect(notice).toContain('API · Order service');
     expect(notice).not.toContain('Chat and the API');
     expect(notice).toContain('/api-deployments?deployment=' + apiDeploymentId);
