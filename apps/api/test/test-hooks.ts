@@ -11,7 +11,9 @@ beforeAll(() => {
 beforeEach(({ task }) => {
   file = basename(task.file.filepath);
   const start = performance.now();
-  return () => report(file, task.name, start);
+  return () => {
+    report(file, task.name, start);
+  };
 });
 afterAll(() => {
   if (file) report(file, 'file total', suiteStart);
