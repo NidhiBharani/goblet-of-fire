@@ -5,7 +5,7 @@ import { planReviews } from '../reviews/labels.js';
 import { planJudge } from '../judge/plan-judge.js';
 import { requireJudge } from '../judge/judge-choice.js';
 import { taskTerms } from '../tasks/task-limits.js';
-import { trialVersions } from '../capabilities/check-config.js';
+import { trialVersions } from '../configs/resolve-config.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { trialProfiles } from '../configs/lock-profiles.js';
 import { toJson } from '../database/to-json.js';

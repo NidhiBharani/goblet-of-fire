@@ -38,6 +38,8 @@ export async function saveConfigChanges(
       where: { id: configVersionId },
       include: versionParts,
     });
+    if (from.modelConfigVersionId)
+      throw new BadRequestException('Save the evaluated settings as a model or harness config.');
     const known = await database.harnessBuild.findUnique({ where: { id: harnessBuildId } });
     const modelEntry = await database.modelEntry.findUnique({ where: { id: modelEntryId } });
     if (!known || !modelEntry)
