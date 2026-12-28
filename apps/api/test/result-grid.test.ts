@@ -511,3 +511,46 @@ test('a repeat of a completed experiment reaches the same verdicts with a fresh 
     expect(again[form].comparisons[0]?.verdict).toBe('better');
   }
 });
+
+test('equivalent OpenCode 1.19.6 choices share trial evidence when previewing a deployment', async () => {
+  const { admin, project } = platform;
+  const root = '/api/projects/' + project;
+  const { model, harness, pair } = await channelPair(
+    admin,
+    root,
+    'OpenCode defaults',
+    'opencode',
+    {},
+    '1.19.6',
+  );
+  const alternative = harnessConfigVersionSchema.parse(
+    (
+      await admin.call('POST', root + '/harness-configs', {
+        name: 'Selected tools',
+        harnessBuildId: harness.harnessBuildId,
+        reason: 'Use the same tools explicitly',
+        settings: { tools: ['terminal', 'files'], skills: 'profile_only' },
+      })
+    ).body,
+  );
+  const selection = { ...pair, harnessConfigVersionId: alternative.versionId };
+  const preview = async (choice: ConfigPair) =>
+    (await admin.call('POST', root + '/deployments/preview', choice)).body;
+  expect(await preview(selection)).toMatchObject({ evaluated: false });
+  const address = await makeDraft(admin, project, {
+    baseline: null,
+    compared: [],
+    main: ['Order total'],
+  });
+  const applied = await admin.call('POST', address + '/matrix', {
+    modelConfigVersionIds: [model.versionId],
+    harnessConfigVersionIds: [harness.versionId],
+    settings: { tools: [null, ['files', 'terminal'], []], skills: ['off', 'profile_only'] },
+  });
+  expect(applied.body).toMatchObject({ runs: 2, trials: 2 });
+  expect((await admin.call('POST', address + '/start', { seed: 1 })).status).toBe(202);
+  await waitForResults(address);
+  expect(await preview(selection)).toMatchObject({ evaluated: true });
+  // The saved source also loads the harness's own skills. Neither scored run did.
+  expect(await preview(pair)).toMatchObject({ evaluated: false });
+});
