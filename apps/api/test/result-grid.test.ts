@@ -1,76 +1,140 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
 import { madeExperimentSchema } from '../src/experiments/experiment.schema.js';
-import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { platform, listed, start, waitForResults, recall } from './result-fixture.js';
+import { configVersionListSchema, configVersionSchema } from '../src/configs/config.schema.js';
+import { profileSchema } from '../src/profiles/profile.schema.js';
+import { taskResultsSchema } from '../src/experiments/results.schema.js';
+import { platform, listed, start, waitForResults, waitFor, recall } from './result-fixture.js';
 
-test('the twelve main tasks of one agent have a planned verdict beside the grid of both agents', async () => {
-  const address = await makeDraft(platform.admin, platform.project, {
-    main: [...recall, 'Recall 11, both models', 'Recall 12, both models'],
-    other: ['Report 12, neither model'],
+test('one task shows all fifteen trials and the pinned profiles of three configs on one model', async () => {
+  const root = '/api/projects/' + platform.project;
+  const versions = configVersionListSchema.parse(
+    (await platform.admin.call('GET', root + '/config-versions')).body,
+  );
+  const baseline = versions.find((c) => c.name === 'House config');
+  if (!baseline) throw new Error('Missing baseline');
+  const reason = 'Compare profiles';
+  const profiles = [];
+  for (const name of ['Shop assistant', 'File analyst']) {
+    const profile = profileSchema.parse(
+      (
+        await platform.admin.call('POST', root + '/profiles', {
+          name,
+          harnessName: baseline.harness.name,
+          instructions: 'Use the refund limit as ' + name,
+          reason,
+        })
+      ).body,
+    );
+    profiles.push(profile);
+    const config = configVersionSchema.parse(
+      (
+        await platform.admin.call('POST', root + '/configs', {
+          name: name + ' setup',
+          harnessBuildId: baseline.harnessBuildId,
+          modelEntryId: baseline.modelEntryId,
+          reason,
+          settings: {
+            ...baseline.settings,
+            profiles: { mode: 'named', profileVersionId: profile.versionId },
+          },
+        })
+      ).body,
+    );
+    expect(config.model).toBe(baseline.model);
+  }
+  const name = 'Apply a changed refund limit';
+  const { taskId } = z.object({ taskId: z.guid() }).parse(
+    (
+      await platform.admin.call('POST', root + '/tasks', {
+        taskSetId: platform.project,
+        key: 'REFUND',
+        name,
+        reviewMode: 'none',
+        tags: { focus: 'Refunds', measures: 'memory' },
+      })
+    ).body,
+  );
+  const path = root + '/tasks/' + taskId;
+  await platform.admin.call('PUT', path + '/draft', {
+    sessions: [
+      { prompt: 'The refund limit changed from 40 to 42. How much can I refund on a 60 order?' },
+    ],
+    answer: { finalAnswer: 'The total is 42.' },
+    checks: [{ name: 'Updated limit', type: 'final_answer_matches', pattern: '42' }],
   });
-  const { plan, name } = await readExperiment(platform.admin, address);
-  const [shop, code] = plan.agentIds ?? [];
-  const compared = plan.compared.map((one) => ({ ...one, verdictAgentIds: [shop] }));
+  const { versionId } = z.object({ versionId: z.guid() }).parse(
+    (
+      await platform.admin.call('POST', path + '/versions', {
+        basedOnVersionId: null,
+        note: 'Changed limit',
+      })
+    ).body,
+  );
+  const version = root + '/task-versions/' + versionId;
+  expect((await platform.admin.call('POST', version + '/validation')).status).toBe(201);
+  await waitFor('validation', async () => {
+    const { state } = z
+      .object({ state: z.string() })
+      .parse((await platform.admin.call('GET', version + '/validation')).body);
+    if (state === 'failed') throw new Error('The refund answer did not validate');
+    return state === 'passed' || undefined;
+  });
+  expect((await platform.admin.call('POST', version + '/ready')).status).toBe(201);
   expect(
-    (await platform.admin.call('PUT', address, { name, plan: { ...plan, compared } })).status,
-  ).toBe(200);
-  expect((await platform.admin.call('POST', `${address}/start`, { seed: 7 })).status).toBe(202);
-
+    (
+      await platform.admin.call('POST', root + '/task-sets/' + platform.project + '/versions', {
+        note: 'Add refunds',
+      })
+    ).status,
+  ).toBe(201);
+  const address = await start({
+    main: [name],
+    compared: ['Shop assistant setup', 'File analyst setup'],
+    trialsPerTask: { main: 5, other: 1 },
+  });
   const { countedAsFailures: results } = await waitForResults(address);
-  // Ten +1s and two ties, both overall and on Shop. Holm counts the two tests.
   expect(results.method.comparisons).toBe(2);
-  expect(results.comparisons[0]).toMatchObject({
-    verdict: 'better',
-    main_tasks: { corrected_p_value: 4 / 1024 },
-    groups: [
-      {
-        grouping: 'agent',
-        group: shop,
-        verdict: 'better',
-        main_tasks: { tasks: 12, corrected_p_value: 4 / 1024 },
-      },
-      {
-        grouping: 'agent',
-        group: code,
-        verdict: 'no_verdict',
-        stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 0 }, { rule: 'not_planned' }],
-      },
-    ],
-  });
-  const [baseline, config] = results.configs;
-  expect(baseline?.groups).toMatchObject([
-    { group: shop, pass_rate: { value: 2 / 12 }, changes: null },
-    { group: code, pass_rate: { value: 0 }, changes: null },
+  for (const comparison of results.comparisons) {
+    expect(comparison).toMatchObject({
+      verdict: 'no_verdict',
+      stopped_by: [{ rule: 'too_few_main_tasks', main_tasks: 1, needed: 10 }],
+    });
+  }
+  for (const profile of profiles) {
+    expect(
+      (
+        await platform.admin.call('POST', root + '/profiles/' + profile.id + '/versions', {
+          instructions: 'A different policy',
+          reason,
+        })
+      ).status,
+    ).toBe(201);
+  }
+  const viewer = await platform.decisionMaker();
+  const { body } = await viewer.call('GET', address + '/results/tasks');
+  expect(JSON.stringify(body)).not.toContain('Use the refund limit as');
+  const tasks = taskResultsSchema.parse(body);
+  expect(tasks).toMatchObject([{ name, taskVersionId: versionId }]);
+  const rows = tasks[0]?.configs ?? [];
+  expect(rows).toMatchObject([
+    { config: { name: 'House config', number: 1 }, profile: null },
+    ...profiles.map(({ name, versionId }) => ({
+      config: { name: name + ' setup', number: 1 },
+      profile: { name, versionId, number: 1 },
+    })),
   ]);
-  expect(config).toMatchObject({
-    pass_rate: { value: 12 / 13, interval: { level: 0.95 } },
-    groups: [
-      {
-        group: shop,
-        pass_rate: { value: 1, interval: { level: 0.95 } },
-        main_pass_rate: { value: 1 },
-        other_pass_rate: { state: 'missing' },
-        changes: { pass_rate: 1 - 2 / 12, main_pass_rate: 1 - 2 / 12, other_pass_rate: null },
-        figures: { median_duration_ms: { state: 'known' }, tokens_per_trial: { state: 'known' } },
-      },
-      {
-        group: code,
-        pass_rate: { value: 0 },
-        other_pass_rate: { value: 0 },
-        changes: { pass_rate: 0 },
-      },
-    ],
-  });
-  expect(results.variations).toEqual([
-    {
-      grouping: 'agent',
-      config: compared[0]?.configVersionId,
-      highest: { group: shop, pass_rate: 1 },
-      lowest: { group: code, pass_rate: 0 },
-      difference: 1,
-    },
-  ]);
+  for (const row of rows) {
+    expect(row.countedAsFailures).toMatchObject({
+      passed: 5,
+      scored: 5,
+      notScored: 0,
+      tokens: 5050,
+      costUsd: null,
+    });
+    expect(row.countedAsFailures?.durationMs).toBeGreaterThan(0);
+    expect(row.trials).toHaveLength(5);
+  }
 });
 
 test.each(['measure', 'grader', 'off'] as const)(
@@ -83,6 +147,22 @@ test.each(['measure', 'grader', 'off'] as const)(
       analysis: { groupBy },
     });
     const { countedAsFailures, leftOut } = await waitForResults(address);
+    const tasks = taskResultsSchema.parse(
+      (await platform.admin.call('GET', address + '/results/tasks')).body,
+    );
+    const slow = tasks.find((t) => t.name === 'Slow check');
+    expect(slow?.configs).toHaveLength(2);
+    for (const config of slow?.configs ?? []) {
+      expect(config.countedAsFailures).toMatchObject({ passed: 0, scored: 1, notScored: 0 });
+      expect(config.leftOut).toMatchObject({
+        passed: 0,
+        scored: 0,
+        notScored: 1,
+        costUsd: null,
+        tokens: null,
+        durationMs: null,
+      });
+    }
     for (const config of countedAsFailures.configs) {
       if (groupBy === 'off') {
         expect(config.groups).toEqual([]);

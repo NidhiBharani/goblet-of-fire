@@ -2139,7 +2139,7 @@ test('a key cannot grant reply details its creator cannot see', async () => {
     (
       await admin.call('POST', '/api/roles', {
         name: 'Key issuer',
-        grants: { 'project.view': 'yes', 'api.manage': 'yes' },
+        grants: { 'project.view': 'yes', 'api.manage': 'yes', 'experiment.view': 'yes' },
       })
     ).body,
   );
@@ -2154,6 +2154,10 @@ test('a key cannot grant reply details its creator cannot see', async () => {
   const keys = root + '/deployments/' + deployment.id + '/api-keys';
   try {
     expect((await admin.call('PUT', memberPath, { roles: [role.id] })).status).toBe(204);
+    expect((await secondEngineer.call('GET', root + '/deployments')).status).toBe(403);
+    const dashboard = await secondEngineer.call('GET', root + '/dashboard');
+    expect(dashboard).toMatchObject({ status: 200, body: { deployments: [] } });
+    expect(JSON.stringify(dashboard.body)).not.toContain(deployment.id);
     const issue = (details: boolean) =>
       secondEngineer.call('POST', keys, { name: 'Integration', details });
     const denied = await issue(true);
