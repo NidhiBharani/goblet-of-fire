@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvaluatedSettings from '../experiments/EvaluatedSettings.vue';
 import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
@@ -11,6 +12,7 @@ import type { Detail } from './runs';
 
 /** The exact versions a run used, however many came after. */
 const props = defineProps<{ run: Detail; projectId: string }>();
+const version = computed(() => props.run.configVersion);
 const session = useSession();
 const { query } = useAwaitingDiagnosis();
 const historical = computed(() => props.run.taskVersions.some((t) => t.agent));
@@ -39,11 +41,19 @@ const tasks = computed(() =>
       </dd>
       <dt>Config</dt>
       <dd>
-        <RouterLink
-          class="name"
-          :to="{ name: 'config', params: { projectId, versionId: run.configVersion.versionId } }"
-          >{{ run.configVersion.name }} v{{ run.configVersion.number }}</RouterLink
-        >
+        <EvaluatedSettings
+          v-if="
+            version.modelConfigVersionId &&
+            version.harnessConfigVersionId &&
+            version.harnessSettings
+          "
+          :project-id
+          :model-id="version.modelConfigVersionId"
+          :harness-id="version.harnessConfigVersionId"
+          :model="version.settings"
+          :harness="version.harnessSettings"
+        />
+        <template v-else>{{ configVersionName(version) }}</template>
       </dd>
       <dt>Harness build</dt>
       <dd>{{ harnessBuild(run.harnessBuild) }}</dd>
@@ -93,7 +103,6 @@ const tasks = computed(() =>
           <tr>
             <th scope="col">Task</th>
             <th scope="col">Part</th>
-            <th scope="col">Profile</th>
             <th v-if="historical" scope="col">Agent</th>
             <th scope="col">Checks</th>
             <th scope="col">Rubric</th>
@@ -109,15 +118,6 @@ const tasks = computed(() =>
               >
             </th>
             <td>{{ t.main ? 'Main' : 'Other' }}</td>
-            <td>
-              {{
-                t.profile === undefined
-                  ? 'Not recorded'
-                  : t.profile
-                    ? configVersionName(t.profile)
-                    : 'No profile'
-              }}
-            </td>
             <td v-if="historical">{{ t.agent?.name ?? 'None' }}</td>
             <td>
               <p v-for="c in t.checks" :key="c.name">

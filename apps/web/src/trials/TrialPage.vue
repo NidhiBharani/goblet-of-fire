@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EvaluatedSettings from '../experiments/EvaluatedSettings.vue';
 import ReviewLabel from '../reviews/ReviewLabel.vue';
 import { categoryNames } from './categories';
 import FailureCategory from './FailureCategory.vue';
@@ -10,7 +11,7 @@ import ShareDialog from '../sharing/ShareDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import { trialSchema } from '@goblet/api/trial';
 import { parseTraceEvent } from '@goblet/contracts';
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, watchPostEffect, useTemplateRef } from 'vue';
 import { networkPolicyNames } from '@goblet/api/task';
 import { RouterLink, useRoute } from 'vue-router';
 import ErrorNote from '../ui/ErrorNote.vue';
@@ -36,6 +37,10 @@ import TrialTimeline from './TrialTimeline.vue';
 const props = defineProps<{ projectId: string; trialId: string }>();
 const address = () => `/projects/${props.projectId}/trials/${props.trialId}`;
 const route = useRoute();
+const tracePanel = useTemplateRef<HTMLElement>('tracePanel');
+watchPostEffect(() => {
+  if (route.hash === '#trace') tracePanel.value?.scrollIntoView();
+});
 const selection = computed(() => {
   const params = new URLSearchParams();
   for (const key of ['scoreVersion', 'scoring']) {
@@ -118,7 +123,7 @@ const context = computed(() => {
     <PageHead :title="`Trial ${trial.index}`">
       <template #actions>
         <div class="page-actions">
-          <ShareDialog :key="trialId" :project-id="projectId" :id="trialId" type="trial" />
+          <ShareDialog :id="trialId" :key="trialId" :project-id="projectId" type="trial" />
           <ComparePassing
             v-if="failed && trial.run && !selection && !trial.demo"
             :project-id
@@ -211,8 +216,8 @@ const context = computed(() => {
         />
         <DiagnosisCard
           v-if="failed || trial.category || trial.diagnoses.length || trial.crossChecks.length"
-          :snapshot="!!selection || !!trial.demo"
           :key="trialId"
+          :snapshot="!!selection || !!trial.demo"
           :trial="trial"
           :project-id="projectId"
           @saved="readAgain"
@@ -229,13 +234,15 @@ const context = computed(() => {
         <AppCard v-if="shown?.output?.finalAnswer" title="Final answer">
           <LongText :text="shown.output.finalAnswer" />
         </AppCard>
-        <TrialTimeline
-          :key="trialId + '-' + String(shown?.number)"
-          :cut-off-after="shown?.cutOffAfter ?? null"
-          :steps="shown?.steps"
-          :trace="trace"
-          :attempt-ended="shown !== undefined && shown.state !== 'running'"
-        />
+        <div id="trace" ref="tracePanel">
+          <TrialTimeline
+            :key="trialId + '-' + String(shown?.number)"
+            :cut-off-after="shown?.cutOffAfter ?? null"
+            :steps="shown?.steps"
+            :trace="trace"
+            :attempt-ended="shown !== undefined && shown.state !== 'running'"
+          />
+        </div>
       </div>
       <div class="column">
         <TrialFiles v-if="changedFiles && hasFileContents" :address="address()" />
@@ -264,21 +271,28 @@ const context = computed(() => {
             </template>
             <dt>Config</dt>
             <dd>
-              <RouterLink
-                class="link"
-                :to="{ name: 'config', params: { projectId, versionId: trial.config.versionId } }"
-              >
-                {{ configVersionName(trial.config) }}
-              </RouterLink>
+              <EvaluatedSettings
+                v-if="
+                  trial.config.modelConfigVersionId &&
+                  trial.config.harnessConfigVersionId &&
+                  trial.harnessSettings
+                "
+                :project-id
+                :model-id="trial.config.modelConfigVersionId"
+                :harness-id="trial.config.harnessConfigVersionId"
+                :model="trial.settings"
+                :harness="trial.harnessSettings"
+              />
+              <template v-else>{{ configVersionName(trial.config) }}</template>
             </dd>
             <template v-if="trial.harness">
               <dt>Harness build</dt>
               <dd>{{ harnessBuild(trial.harness) }}</dd>
             </template>
-            <dt>Agent profile</dt>
-            <dd v-if="trial.profile">{{ configVersionName(trial.profile) }}</dd>
-            <dd v-else-if="trial.profileVersionId" class="mono">{{ trial.profileVersionId }}</dd>
-            <dd v-else>No profile</dd>
+            <template v-if="trial.profile">
+              <dt>Profile</dt>
+              <dd>{{ configVersionName(trial.profile) }}</dd>
+            </template>
             <dt>Task</dt>
             <dd>
               <RouterLink

@@ -63,7 +63,7 @@ const row = measures.extend({
   number: z.number(),
   configVersion: configVersionSchema,
   experiment: named,
-  role: z.enum(['baseline', 'compared']),
+  role: z.enum(['baseline', 'reference', 'compared']),
   state: experimentStateSchema,
   endedAt: z.string().nullable(),
   verdict: verdict.nullable(),

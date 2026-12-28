@@ -33,12 +33,10 @@ const eligible = computed(() =>
   ),
 );
 const kinds = {
-  config: 'Config',
   model_config: 'Model config',
   harness_config: 'Harness config',
   task: 'Task',
   experiment: 'Experiment',
-  profile: 'Agent profile',
 };
 function project(id: string) {
   return session.value?.projects.find((p) => p.id === id)?.name ?? id;

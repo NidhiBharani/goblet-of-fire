@@ -83,15 +83,21 @@ test('run comparisons show the locked versions, filters and report for a planned
   await expect(page.getByLabel('Harness', { exact: true })).toContainText(primaryLabel);
   const header = (config: string) =>
     matrix.getByRole('columnheader').filter({ hasText: name }).filter({ hasText: config });
-  await expect(header('House config')).toBeVisible({ timeout: 30000 });
+  await expect(header('House model v1 / House harness v1')).toBeVisible({ timeout: 30000 });
+  await expect(
+    header('House model v1 / House harness v1').getByRole('link', {
+      name: 'House model v1',
+      exact: true,
+    }),
+  ).toHaveAttribute('href', /model-configs\/[\da-f-]+\/[\da-f-]+$/);
   for (const label of ['Config', 'Model', 'Harness']) {
     const select = page.getByRole('combobox', { name: label, exact: true });
     await select.selectOption({ index: 1 });
     await expect(matrix).toBeVisible();
     await select.selectOption('');
-    await expect(header('House config')).toBeVisible();
+    await expect(header('House model v1 / House harness v1')).toBeVisible();
   }
-  await header('House config')
+  await header('House model v1 / House harness v1')
     .getByRole('link', { name: /^Run \d/ })
     .click();
   // One run opens as it was scored, however many versions came after it.
@@ -100,10 +106,9 @@ test('run comparisons show the locked versions, filters and report for a planned
     'true',
   );
   const versions = region(page, 'Versions used');
-  await expect(versions.getByRole('link', { name: /House config v/ })).toBeVisible();
+  await expect(versions.getByRole('link', { name: 'House model v1' })).toBeVisible();
   await versions.getByText(/Tasks, checks and rubrics/).click();
-  await expect(versions.getByRole('columnheader', { name: 'Profile' })).toBeVisible();
-  await expect(versions).toContainText('No profile');
+  await expect(versions.getByRole('link', { name: 'House harness v1' })).toBeVisible();
   await expect(versions.getByRole('link', { name: /Recall 01/ })).toBeVisible();
   await page.getByRole('button', { name: 'Current scoring' }).click();
   await expect(page).toHaveURL(/scoring=current/);
@@ -120,7 +125,7 @@ test('run comparisons show the locked versions, filters and report for a planned
   await expect(matrix).toContainText('No verdict');
   await expect(page.getByRole('button', { name: 'Plan experiment' })).toBeVisible();
   await page.getByRole('link', { name: 'All runs' }).click();
-  await compare('House config', 'Second model');
+  await compare('House model v1 / House harness v1', 'Second model');
   await expect(matrix).toContainText('Better');
   for (const label of [
     'Pass rate, interval',
@@ -128,7 +133,7 @@ test('run comparisons show the locked versions, filters and report for a planned
     'Cost per trial',
     'Median time',
     'Tokens per trial',
-    'No profile',
+    'House harness v1',
     'Task set',
     'By task',
   ])

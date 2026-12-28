@@ -14,7 +14,8 @@ import AppCard from '../ui/AppCard.vue';
 import FormField from '../ui/FormField.vue';
 import OptionCards from '../ui/OptionCards.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { configName } from './report';
+import { savedPairOf, useMatrixLibrary } from '../experiments/matrix';
+import { configVersionName } from '../ui/words';
 
 /** The decision on one published version, the ones it replaced, and what a Keep leads to. */
 const props = defineProps<{
@@ -41,6 +42,26 @@ const configs = computed(() =>
     (a, b) => props.labels.place(a.versionId) - props.labels.place(b.versionId),
   ),
 );
+const { library } = useMatrixLibrary(props.projectId);
+const playable = computed(() =>
+  configs.value.flatMap((c) => {
+    const saved = library.value;
+    if (!saved) return [];
+    const pair = savedPairOf(c, saved);
+    if (!pair) return [];
+    const model = saved.models.find((v) => v.versionId === pair.modelConfigVersionId);
+    const harness = saved.harnesses.find((v) => v.versionId === pair.harnessConfigVersionId);
+    return model && harness
+      ? [
+          {
+            pair,
+            id: c.versionId,
+            name: configVersionName(model) + ' / ' + configVersionName(harness),
+          },
+        ]
+      : [];
+  }),
+);
 // Current availability is separate from the published evidence and never printed.
 const { data: available } = useAnswer(
   () =>
@@ -51,10 +72,8 @@ const { data: available } = useAnswer(
 );
 const serving = computed(() =>
   available.value?.flatMap((d) => {
-    const config = configs.value.find((c) => c.versionId === d.configVersionId);
-    return config && d.enabled
-      ? [{ ...d, config: configName(props.report, config.versionId) }]
-      : [];
+    const config = configs.value.find((c) => c.contentHash === d.contentHash);
+    return config && d.enabled ? [{ ...d, config: props.labels.name(config.versionId) }] : [];
   }),
 );
 const current = computed(() => props.report.decisions[0]);
@@ -91,14 +110,14 @@ function save() {
     <p v-else-if="!mayDecide" class="muted">A decision maker has not decided yet.</p>
     <div v-if="holds(session, 'chat.use', projectId)" class="next screen-only">
       <RouterLink
-        v-for="c in configs"
-        :key="c.versionId"
+        v-for="c in playable"
+        :key="c.id"
         class="link"
         :to="{
           path: '/projects/' + projectId + '/playground',
-          query: { version: c.versionId },
+          query: c.pair,
         }"
-        >Try {{ configName(report, c.versionId) }} in Playground</RouterLink
+        >Try {{ c.name }} in Playground</RouterLink
       >
     </div>
     <div v-if="serving?.length" class="next screen-only">
@@ -106,7 +125,10 @@ function save() {
       <p v-for="d in serving" :key="d.id">
         <RouterLink
           class="link"
-          :to="{ path: '/projects/' + projectId + '/deployments', query: { deployment: d.id } }"
+          :to="{
+            path: '/projects/' + projectId + '/' + d.channel + '-deployments',
+            query: { deployment: d.id },
+          }"
           >{{ channelName(d.channel) }} · {{ d.name }}</RouterLink
         >
         <span class="muted"> · {{ d.config }}</span>
