@@ -1724,12 +1724,16 @@ class GradeResult(Contract):
 
 class PlannedComparison(Contract):
     """
-    One config compared with the baseline: over all the tasks, and over each group that was planned to have a verdict of its own.
+    One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
+    reference: Annotated[str | None, Field(min_length=1)] = None
+    """
+    The reference config's id. Null or omitted uses the overall baseline.
+    """
     config: Annotated[str, Field(min_length=1)]
     """
     The config's id, given back with its figures.
@@ -2089,7 +2093,7 @@ class StatisticalCalibrationResult(Contract):
 
 class ComparisonRequest(Contract):
     """
-    The trial results of an experiment, for the grading service to compare each config with the baseline.
+    The trial results of an experiment, for the grading service to compare each planned pair.
     """
 
     model_config = ConfigDict(
@@ -2101,7 +2105,7 @@ class ComparisonRequest(Contract):
     """
     comparisons: Annotated[list[PlannedComparison], Field(min_length=1)]
     """
-    The comparisons planned before the run, each config once. The correction counts them all. In an exploratory request, the pair that was not planned.
+    The comparisons planned before the run, each unordered pair once. The correction counts them all. In an exploratory request, the pair that was not planned.
     """
     tasks: Annotated[list[ComparedTask], Field(min_length=1)]
     """
@@ -2235,12 +2239,16 @@ class RunFiguresResult(Contract):
 
 class ComparisonOutcome(Contract):
     """
-    What one config shows against the baseline.
+    What one config shows against its reference. Within this outcome, baseline figures refer to that reference.
     """
 
     model_config = ConfigDict(
         extra="forbid",
     )
+    reference: Annotated[str, Field(min_length=1)]
+    """
+    The id of the reference for this comparison.
+    """
     config: Annotated[str, Field(min_length=1)]
     """
     The config's id.
