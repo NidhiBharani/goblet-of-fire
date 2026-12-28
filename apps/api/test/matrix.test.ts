@@ -451,6 +451,12 @@ test('skill choices with skills off share one run, active sets each keep their o
     }),
   );
   expect(made).toMatchObject({ runs: 5, plannedComparisons: 6 });
+  const { review } = await readExperiment(admin, address);
+  const offered = review.presets.flatMap(({ configs }) =>
+    configs ? [configs.baselineId, ...configs.compared.map((c) => c.configVersionId)] : [],
+  );
+  for (const cell of made.matrix.cells.filter((c) => c.selected))
+    expect(offered).not.toContain(cell.configVersionId);
   const cells = made.matrix.cells.filter((c) => c.selected);
   expect(cells.filter((c) => c.equivalentTo === disabled.key)).toHaveLength(3);
   expect(cells[1]?.selection.overrides.skillVersionIds).toEqual([a]);
