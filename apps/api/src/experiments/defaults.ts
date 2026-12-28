@@ -1,8 +1,9 @@
 import { registryPrices } from './registry-prices.js';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import type { LimitsInForce } from '../experiment-limits/experiment-limits.schema.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { prepareConfig, problem } from './grid.js';
+import { resolveConfig } from '../configs/resolve-config.js';
+import { selectMatrix } from './matrix.js';
 import {
   projectPlanSchema,
   defaultsSchema,
@@ -21,18 +22,23 @@ export async function storedDefaults(db: Prisma.TransactionClient, projectId: st
   if (!project) throw new NotFoundException();
   const defaults = projectPlanSchema.nullable().parse(project.experimentDefaults);
   if (defaults?.analysis.groupBy === 'agent') defaults.analysis.groupBy = 'measure';
-  // With no default config there is no profile to resolve or edit.
-  if (
-    defaults &&
-    !defaults.harnessBuildId &&
-    !defaults.modelEntryId &&
-    defaults.settings.profiles.mode === 'each_agents_own'
-  )
-    defaults.settings.profiles = { mode: 'none' };
   return {
     reviewMode: project.startingMode,
     defaults,
   };
+}
+
+export async function checkBaseline(
+  db: Prisma.TransactionClient,
+  projectId: string,
+  { modelConfigVersionId, harnessConfigVersionId }: ProjectPlan,
+) {
+  if (!modelConfigVersionId && !harnessConfigVersionId) return;
+  if (!modelConfigVersionId || !harnessConfigVersionId)
+    throw new BadRequestException(
+      'Choose both a model config version and a harness config version.',
+    );
+  await resolveConfig(db, projectId, { modelConfigVersionId, harnessConfigVersionId });
 }
 
 async function checkDefaults(
@@ -40,44 +46,25 @@ async function checkDefaults(
   projectId: string,
   defaults: ProjectPlan,
   limits: LimitsInForce,
-  ownerId?: string,
 ) {
-  const { harnessBuildId, modelEntryId, settings, execution } = defaults;
+  const { execution } = defaults;
   const problems: ProjectDefaults['problems'] = findOverLimits(
     { ...emptyPlan, execution },
     [],
     limits,
   ).map((o) => ({ field: o.setting ?? 'execution', reason: o.text }));
-  let baselineId: string | null = null;
-  if (harnessBuildId && modelEntryId) {
-    try {
-      const config = await prepareConfig(
-        db,
-        projectId,
-        { harnessBuildId, modelEntryId, settings },
-        limits,
-      );
-      baselineId = await config.use(ownerId);
-    } catch (error) {
-      const reason = problem(error);
-      const field = /harness/i.test(reason)
-        ? 'harnessBuildId'
-        : /modelEntryId|Model entry|Model —/i.test(reason)
-          ? 'modelEntryId'
-          : 'settings';
-      problems.push({ field, reason });
-    }
-  } else if (harnessBuildId || modelEntryId)
-    problems.push({
-      field: harnessBuildId ? 'modelEntryId' : 'harnessBuildId',
-      reason: 'Choose a harness build and model together.',
-    });
+  try {
+    await checkBaseline(db, projectId, defaults);
+  } catch (error) {
+    if (!(error instanceof BadRequestException)) throw error;
+    problems.push({ field: 'baseline', reason: error.message });
+  }
   if (execution.spendingCap?.unit === 'usd') {
     const { leftUsd } = await budget(db, projectId);
     if (leftUsd !== null && execution.spendingCap.amount > leftUsd)
       problems.push({ field: 'spendingCap', reason: 'Above the remaining project budget.' });
   }
-  return { baselineId, problems };
+  return problems;
 }
 
 export async function readDefaults(
@@ -90,20 +77,13 @@ export async function readDefaults(
   const values =
     defaults ??
     projectPlanSchema.parse({
-      harnessBuildId: null,
-      modelEntryId: null,
-      settings: {
-        temperature: null,
-        thinkingEffort: null,
-        maxOutputTokens: null,
-        stepBudget: 30,
-        tokenBudget: 200000,
-      },
+      modelConfigVersionId: null,
+      harnessConfigVersionId: null,
       execution,
       trialsPerTask: emptyPlan.trialsPerTask,
       analysis: emptyPlan.analysis,
     });
-  const problems = defaults ? (await checkDefaults(db, projectId, values, limits)).problems : [];
+  const problems = defaults ? await checkDefaults(db, projectId, values, limits) : [];
   return defaultsSchema.parse({ ...values, reviewMode, problems });
 }
 
@@ -117,11 +97,10 @@ export async function startingPlan(
   const { defaults } = await storedDefaults(db, projectId);
   const prices = await registryPrices(db);
   if (!defaults) return { ...emptyPlan, execution, prices };
-  const { baselineId, problems } = await checkDefaults(db, projectId, defaults, limits, ownerId);
-  return {
+  const problems = await checkDefaults(db, projectId, defaults, limits);
+  const plan: Plan = {
     ...emptyPlan,
     prices,
-    baselineId,
     trialsPerTask: defaults.trialsPerTask,
     analysis: defaults.analysis,
     execution: {
@@ -131,4 +110,21 @@ export async function startingPlan(
         : defaults.execution.spendingCap,
     },
   };
+  const { modelConfigVersionId, harnessConfigVersionId } = defaults;
+  if (
+    modelConfigVersionId &&
+    harnessConfigVersionId &&
+    !problems.some((p) => p.field === 'baseline')
+  )
+    await selectMatrix(
+      db,
+      projectId,
+      plan,
+      {
+        modelConfigVersionIds: [modelConfigVersionId],
+        harnessConfigVersionIds: [harnessConfigVersionId],
+      },
+      ownerId,
+    );
+  return plan;
 }

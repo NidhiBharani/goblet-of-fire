@@ -5,7 +5,7 @@ import { NotFoundException } from '@nestjs/common';
 import { platformGrants, projectGrants, type Caller } from '../access/caller.js';
 import type { Permission } from '../access/permissions.js';
 import { readConfigVersions } from '../configs/config-versions.js';
-import type { ConfigVersionAnswer } from '../configs/config.schema.js';
+import { harnessSettingsSchema, type ConfigVersionAnswer } from '../configs/config.schema.js';
 import { planSchema } from '../experiments/plan.js';
 import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
 import { describeVersion, withSaver } from '../models/versions.js';
@@ -72,23 +72,69 @@ export async function source(db: Db, projectId: string, kind: Kind): Promise<Sou
       return (
         await db.modelConfigVersion.findMany({
           where: { config: { projectId } },
-          include: { config: true },
+          include: {
+            config: true,
+            modelEntryVersion: { include: { modelEntry: { select: { name: true } } } },
+          },
         })
-      ).map((v) =>
-        row(kind, v.config, v, {
+      ).map((v) => ({
+        ...row(kind, v.config, v, {
           modelEntryVersionId: v.modelEntryVersionId,
           settings: v.settings,
         }),
-      );
-    case 'harness_config':
-      return (
-        await db.harnessConfigVersion.findMany({
-          where: { config: { projectId } },
-          include: { config: true },
-        })
-      ).map((v) =>
-        row(kind, v.config, v, { harnessBuildId: v.harnessBuildId, settings: v.settings }),
-      );
+        pins: {
+          modelEntryVersionId: {
+            name: 'Model entry',
+            versions: [
+              {
+                id: v.modelEntryVersionId,
+                label:
+                  v.modelEntryVersion.modelEntry.name + ' v' + String(v.modelEntryVersion.number),
+              },
+            ],
+          },
+        },
+      }));
+    case 'harness_config': {
+      const versions = await db.harnessConfigVersion.findMany({
+        where: { config: { projectId } },
+        include: { config: true, harnessBuild: { select: { name: true, version: true } } },
+      });
+      const [skills, seeds] = await Promise.all([
+        db.skillVersion.findMany({
+          where: { skill: { projectId } },
+          select: { id: true, number: true, skill: { select: { name: true } } },
+        }),
+        db.seedMemoryVersion.findMany({
+          where: { seedMemory: { projectId } },
+          select: { id: true, number: true, seedMemory: { select: { name: true } } },
+        }),
+      ]);
+      const names = new Map([
+        ...skills.map((s) => [s.id, s.skill.name + ' v' + String(s.number)] as const),
+        ...seeds.map((s) => [s.id, s.seedMemory.name + ' v' + String(s.number)] as const),
+      ]);
+      const resource = (id: string) => ({ id, label: names.get(id) ?? 'Unavailable' });
+      return versions.map((v) => {
+        const { skillVersionIds, seedMemoryVersionId } = harnessSettingsSchema.parse(v.settings);
+        return {
+          ...row(kind, v.config, v, { harnessBuildId: v.harnessBuildId, settings: v.settings }),
+          pins: {
+            harnessBuildId: {
+              name: 'Harness build',
+              versions: [
+                { id: v.harnessBuildId, label: v.harnessBuild.name + ' ' + v.harnessBuild.version },
+              ],
+            },
+            skillVersionIds: { name: 'Skills', versions: skillVersionIds.map(resource) },
+            seedMemoryVersionId: {
+              name: 'Seed memory',
+              versions: seedMemoryVersionId ? [resource(seedMemoryVersionId)] : [],
+            },
+          },
+        };
+      });
+    }
     case 'config':
       return (
         await readConfigVersions(db, { modelConfigVersionId: null, config: { projectId } })

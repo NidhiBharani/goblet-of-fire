@@ -14,6 +14,8 @@ import {
 
 export interface SourceVersion extends Version {
   content: Record<string, unknown>;
+  /** Display names and exact references, separate from the editable version content. */
+  pins?: Record<string, { name: string; versions: { id: string; label: string }[] }>;
   config?: Parameters<typeof compareConfigs>[0];
 }
 export function identity({
@@ -137,6 +139,9 @@ export function differences(
     const before = entries(a?.content ?? {});
     return Object.entries(entries(b.content)).flatMap(([key, value]) => {
       if (a && contentHash({ value: before[key] }) === contentHash({ value })) return [];
+      const pin = b.pins?.[key];
+      const labels = (v: SourceVersion | undefined) =>
+        v?.pins?.[key]?.versions.map((version) => version.label).join(', ') || null;
       return [
         {
           part:
@@ -145,9 +150,9 @@ export function differences(
               : key === 'harnessBuildId'
                 ? 'harness'
                 : 'settings',
-          name: key.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
-          before: text(before[key]),
-          after: text(value),
+          name: pin?.name ?? key.replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
+          before: pin ? labels(a) : text(before[key]),
+          after: pin ? labels(b) : text(value),
         },
       ];
     });
