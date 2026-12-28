@@ -1,3 +1,4 @@
+import { savedPair } from './platform.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { failuresSchema, suggestionsSchema } from '../src/trials/failures.schema.js';
@@ -143,7 +144,18 @@ test('only a person can cross-check a failure after its estimate, with no effect
   expect(trial.crossChecks).toEqual([]);
   const spend = await read(address + '/results/spend');
   const path = (id: string) => '/api/projects/' + project + '/trials/' + id + '/cross-checks';
-  const choice = { configVersionIds: [passed.configVersionId], trialsPerConfig: 1 };
+  const pair = await savedPair(admin, '/api/projects/' + project, 'Second model');
+  const choice = { pairs: [pair], trialsPerConfig: 1 };
+  expect(
+    (await admin.call('POST', path(failed.id) + '/estimate', { pairs: [pair, pair] })).status,
+  ).toBe(409);
+  expect(
+    (
+      await admin.call('POST', path(failed.id) + '/estimate', {
+        configVersionIds: [failed.configVersionId],
+      })
+    ).status,
+  ).toBe(400);
   const input = { ...choice, hypothesis: 'Another model may pass' };
   expect((await admin.call('POST', path(passed.id) + '/estimate', choice)).status).toBe(409);
   expect((await admin.call('POST', path(failed.id), input)).status).toBe(409);
@@ -169,14 +181,14 @@ test('only a person can cross-check a failure after its estimate, with no effect
     crossCheckId: id,
     terms: trial.terms,
     task: trial.task,
-    config: { versionId: passed.configVersionId },
+    config: pair,
     profileVersionId: passed.profileVersionId,
     result: 'passed',
   });
   expect(await grid()).toMatchObject({
     task: trial.task,
     original: { profile: trial.profile },
-    rows: [{ config: { versionId: passed.configVersionId }, trials: [{ profile: other.profile }] }],
+    rows: [{ config: pair, trials: [{ profile: other.profile }] }],
   });
   expect((await grid()).rows[0]?.differsIn).toContain('model');
   expect((await grid()).hint).toContain('passed');

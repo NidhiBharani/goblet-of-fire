@@ -45,8 +45,22 @@ export async function cleanupProbe(
     throw Error('Missing projects');
   const project = '/projects/' + text(session.projects[0], 'id');
   const taskVersionId = text(item(await call(project + '/tasks'), task), 'versionId');
-  const configVersionId = text(item(await call(project + '/configs'), 'House config'), 'versionId');
-  const id = text(await call(project + '/trials', { taskVersionId, configVersionId }), 'id');
+  const modelConfigVersionId = text(
+    item(await call(project + '/model-configs'), 'House model'),
+    'versionId',
+  );
+  const harnessConfigVersionId = text(
+    item(await call(project + '/harness-configs'), 'House harness'),
+    'versionId',
+  );
+  const id = text(
+    await call(project + '/trials', {
+      taskVersionId,
+      modelConfigVersionId,
+      harnessConfigVersionId,
+    }),
+    'id',
+  );
   return async () => {
     const trial = await call(project + '/trials/' + id);
     if (!trial || typeof trial !== 'object' || !('result' in trial) || !trial.result)

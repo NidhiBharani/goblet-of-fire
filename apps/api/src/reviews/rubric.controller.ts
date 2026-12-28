@@ -19,7 +19,7 @@ import { Needs } from '../access/needs.js';
 import { contentHash } from '../content-hash.js';
 import { Database } from '../database/database.js';
 import { DEFAULT_TRIAL_AVERAGES } from '../experiments/estimate.js';
-import { readTrialAverages } from '../experiments/trial-averages.js';
+import { resolveConfig } from '../configs/resolve-config.js';
 import { isId } from '../is-id.js';
 import { judgeChoice, judgingCost, requireJudge } from '../judge/judge-choice.js';
 import { projectInAddress } from '../projects/projects.controller.js';
@@ -178,21 +178,20 @@ export class RubricController {
   @Needs('rubric.edit', projectInAddress)
   async pilotEstimate(
     @Param() p: Version,
-    @Body({ schema: pilot }) { configVersionId, count }: z.infer<typeof pilot>,
+    @Body({ schema: pilot })
+    { modelConfigVersionId, harnessConfigVersionId, count }: z.infer<typeof pilot>,
   ): Promise<PilotEstimate> {
     const v = await this.version(p);
-    const config = await this.db.configVersion.findFirst({
-      where: { id: configVersionId, config: { projectId: p.projectId } },
-      include: { modelEntry: { include: { currentVersion: true } } },
+    const pair = { modelConfigVersionId, harnessConfigVersionId };
+    const config = await this.db.$transaction((tx) => resolveConfig(tx, p.projectId, pair));
+    const price = await this.db.modelEntryVersion.findUniqueOrThrow({
+      where: { id: config.modelEntryVersionId },
     });
-    if (!config) throw new NotFoundException();
-    const price = config.modelEntry.currentVersion;
-    const { inputTokens, outputTokens } =
-      (await readTrialAverages(this.db, p.projectId))[configVersionId] ?? DEFAULT_TRIAL_AVERAGES;
+    const { inputTokens, outputTokens } = DEFAULT_TRIAL_AVERAGES;
     const judge = readContent(v).criteria.length ? await judgeChoice(this.db) : null;
     const grading = judge?.eligible ? judgingCost(judge, count).costUsd : 0;
     const costUsd =
-      price?.inputPricePerMillion && price.outputPricePerMillion && grading !== null
+      price.inputPricePerMillion && price.outputPricePerMillion && grading !== null
         ? grading +
           (count *
             (inputTokens * price.inputPricePerMillion.toNumber() +
@@ -201,9 +200,9 @@ export class RubricController {
         : null;
     return {
       count,
-      configVersionId,
+      ...pair,
       costUsd,
-      estimateId: contentHash({ versionId: p.versionId, configVersionId, count, costUsd }),
+      estimateId: contentHash({ versionId: p.versionId, pair, count, costUsd }),
     };
   }
   @Post('task-versions/:versionId/pilot-trials')
@@ -220,7 +219,11 @@ export class RubricController {
     for (let i = 0; i < input.count; i++) {
       const { id } = await this.trials.start(
         p.projectId,
-        { configVersionId: input.configVersionId, taskVersionId: p.versionId },
+        {
+          modelConfigVersionId: input.modelConfigVersionId,
+          harnessConfigVersionId: input.harnessConfigVersionId,
+          taskVersionId: p.versionId,
+        },
         caller.id,
         true,
       );

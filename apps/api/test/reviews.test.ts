@@ -1,3 +1,4 @@
+import { savedPair } from './platform.js';
 import { containsRow } from './contains-row.js';
 import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { setTimeout } from 'node:timers/promises';
@@ -498,22 +499,16 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
   const estimate = () => admin.call('POST', tests + '/estimate', {});
   await add(['42', '42 is right', '42 or 41', '42.0'].map((reply) => ({ reply, good: true })));
   expect((await estimate()).status).toBe(400);
-  const configs = z
-    .array(z.object({ name: z.string(), versionId: z.string() }))
-    .parse((await admin.call('GET', base + '/configs')).body);
-  const configVersionId = configs.find((c) => c.name === 'House config')?.versionId;
+  const pair = await savedPair(admin, base);
   const preview = z.object({ estimateId: z.string(), costUsd: z.number().nullable() });
-  const pilot = preview.parse(
-    (await admin.call('POST', pilots + '/estimate', { configVersionId })).body,
-  );
+  const pilot = preview.parse((await admin.call('POST', pilots + '/estimate', pair)).body);
   const started = z
     .array(id.extend({ pilot: z.literal(true) }))
-    .parse(
-      (await admin.call('POST', pilots, { configVersionId, estimateId: pilot.estimateId })).body,
-    );
+    .parse((await admin.call('POST', pilots, { ...pair, estimateId: pilot.estimateId })).body);
   const trialId = started[0]?.id ?? '';
   expect(await platform.waitForEnd(trialId)).toMatchObject({
     pilot: true,
+    config: pair,
     run: null,
     attempts: [{ output: { finalAnswer: 'The total is 42.' } }],
   });
@@ -529,7 +524,7 @@ test('author tries a rubric, estimates and tests uploaded and pilot replies, and
         .status,
     ).toBe(409);
     expect(
-      (await admin.call('POST', pilots, { configVersionId, estimateId: pilot.estimateId })).status,
+      (await admin.call('POST', pilots, { ...pair, estimateId: pilot.estimateId })).status,
     ).toBe(409);
   } finally {
     await admin.call('PUT', base + '/budget', { amountUsd: null });
