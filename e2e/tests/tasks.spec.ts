@@ -1,6 +1,8 @@
 import { text } from '../response-fields.js';
 import { startExperiment } from '../start-experiment.js';
 import { resolve } from 'node:path';
+import readExcel from 'read-excel-file/node';
+import writeExcel from 'write-excel-file/node';
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { signIn } from '../sign-in.js';
 import { valueOf } from '../trial-page.js';
@@ -541,5 +543,54 @@ authorTest(
     await expect(page.getByRole('row', { name: /BUS-01/ })).toContainText('Practice');
     // A draft that was never a version is described by what it holds.
     await expect(page.getByRole('row', { name: /MIX-07/ })).toContainText('Final answer equals');
+  },
+);
+
+authorTest(
+  'An author edits the Excel workbook, previews the changes and imports only drafts',
+  async ({ page, base, button, field }) => {
+    const importing = page.getByRole('region', { name: 'Import tasks' });
+    await importing.getByLabel('Destination set').selectOption({ label: 'Project tasks' });
+    await button('Preview sample tasks').click();
+    await button('Confirm import').click();
+    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
+    const downloaded = page.waitForEvent('download');
+    await button('Download Excel').click();
+    const file = await downloaded;
+    const sheets = await readExcel(await file.path(), { trim: false });
+    expect(sheets.map(({ sheet }) => sheet)).toEqual(['Tasks', 'Steps', 'Checks', 'Criteria']);
+    expect(sheets[0]?.data).toHaveLength(33);
+    const steps = sheets[1]?.data;
+    const second = steps?.find((row) => row[0] === 'FIL-05' && row[1] === 2);
+    if (!second) throw new Error('Missing second instruction');
+    second[2] = 'Give total net revenue in dollars, as digits only.';
+    second[4] = false;
+    const upload = async () =>
+      field('Choose Excel').setInputFiles({
+        name: 'tasks.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer: await writeExcel(sheets).toBuffer(),
+      });
+    await upload();
+    await expect(importing).toContainText(
+      'Memory tasks must reset the workspace between sessions.',
+    );
+    await expect(button('Confirm import')).toHaveCount(0);
+    second[4] = true;
+    await upload();
+    await expect(importing.getByLabel('Draft changes')).toContainText('Replace my draft');
+    await button('Confirm import').click();
+    await expect(importing.getByRole('status')).toHaveText('32 drafts imported.');
+    const row = page.getByRole('row', { name: /FIL-05/ });
+    await expect(row).toContainText('Draft');
+    await row.getByRole('link', { name: 'Use a corrected unit' }).click();
+    await button('Step 2').click();
+    await expect(field('Step prompt')).toHaveValue(
+      'Give total net revenue in dollars, as digits only.',
+    );
+    const versions = await page.request.get(
+      '/api' + base + '/task-sets/' + base.slice('/projects/'.length) + '/versions',
+    );
+    expect(await versions.json()).toEqual([]);
   },
 );
