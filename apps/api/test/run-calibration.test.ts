@@ -1,0 +1,118 @@
+import { setTimeout } from 'node:timers/promises';
+import { expect, test } from 'vitest';
+import {
+  statisticalCalibrationSchema,
+  type StatisticalCalibrationAnswer,
+} from '../src/experiments/statistical-calibration.schema.js';
+import { readExperiment, type NamedPlan } from './experiment-drafts.js';
+import { platform, start, follow } from './run-fixture.js';
+
+async function readCalibration(address: string): Promise<StatisticalCalibrationAnswer> {
+  const { body } = await platform.admin.call('GET', `${address}/statistical-calibration`);
+  return statisticalCalibrationSchema.parse(body);
+}
+
+async function waitForCalibration(address: string, state: StatisticalCalibrationAnswer['state']) {
+  const deadline = Date.now() + 160_000;
+  for (;;) {
+    const calibration = await readCalibration(address);
+    if (calibration.state === state) return calibration;
+    if (Date.now() > deadline) {
+      const log = await platform.compose('logs', '--tail', '40', 'orchestrator', 'grading');
+      throw new Error(`Still ${calibration.state}, not ${state}\n${log}`);
+    }
+    await setTimeout(200);
+  }
+}
+
+async function workedOutCalibration(address: string) {
+  const calibration = await waitForCalibration(address, 'worked_out');
+  if (calibration.state !== 'worked_out') throw new Error('It is not worked out');
+  return calibration;
+}
+
+test('a locked experiment gets the statistical calibration of its own design, as the grading service gives it', async () => {
+  const main = Array.from(
+    { length: 10 },
+    (_, at) => `Recall ${String(at + 1).padStart(2, '0')}, second model only`,
+  );
+  const plan: NamedPlan = {
+    main,
+    other: ['Report 12, neither model'],
+    analysis: { confidenceLevel: 90 },
+  };
+  const address = await start(plan, 2026);
+  expect(await readCalibration(address)).toEqual({ state: 'waiting' });
+
+  const calibration = await workedOutCalibration(address);
+
+  // The effects are those of the simulated power table of docs/prd/run-size.md.
+  const request = {
+    tasks: 10,
+    trials: 1,
+    comparisons: 1,
+    effects: [
+      { baseline_pass_rate: 0.5, config_pass_rate: 0.5 },
+      { baseline_pass_rate: 0.2, config_pass_rate: 0.8 },
+      { baseline_pass_rate: 0.4, config_pass_rate: 0.8 },
+      { baseline_pass_rate: 0.5, config_pass_rate: 0.75 },
+    ],
+    variation: 0,
+    level: 0.9,
+    runs: 1500,
+    seed: 2026,
+  };
+  expect(calibration).toMatchObject({ request, result: { runs: 1500, method: { seed: 2026 } } });
+  const asked = await platform.runIn(
+    'api',
+    `fetch(process.env.GRADING_URL + '/statistical-calibration', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: ${JSON.stringify(JSON.stringify(request))},
+    }).then(async (answer) => console.log(await answer.text()));`,
+  );
+  expect(calibration.result).toEqual(JSON.parse(asked));
+  // The locked design and response are the evidence. No trial result is read here.
+  const state = (await readExperiment(platform.admin, address)).state;
+  if (state === 'running') await platform.admin.call('POST', address + '/cancel');
+  await follow(address);
+});
+
+test('a statistical calibration is worked out once, and one of few main tasks says why it finds nothing', async () => {
+  const address = await start({
+    main: ['Recall 01, second model only', 'Recall 11, both models'],
+    compared: ['Second model', 'Second build'],
+    trialsPerTask: { main: 2, other: 1 },
+  });
+  const calibration = await workedOutCalibration(address);
+
+  expect(calibration).toMatchObject({ request: { tasks: 2, trials: 2, comparisons: 2 } });
+  const { result } = calibration;
+  expect(result.method).toMatchObject({ correction: 'holm', comparisons: 2, resamples: 10_000 });
+  expect(result.effects).toHaveLength(4);
+  for (const { verdicts, stopped_by } of result.effects) {
+    expect(verdicts).toEqual({ better: 0, worse: 0, inconclusive: 0, no_verdict: 1 });
+    expect(stopped_by).toMatchObject([{ rule: 'too_few_main_tasks', main_tasks: 2, needed: 10 }]);
+  }
+
+  await follow(address);
+  await platform.restart({});
+  // Another experiment gets its own only after the orchestrator has looked at what is still to do.
+  const later = await start({ main: ['Harness crash'], compared: ['Second build'] });
+  await waitForCalibration(later, 'worked_out');
+  expect(await readCalibration(address)).toEqual(calibration);
+  await follow(later);
+});
+
+test('without the grading service the calibration says so and the run goes on, and it is worked out once the service is back', async () => {
+  await platform.compose('stop', 'grading');
+  // No trial of it is graded.
+  const address = await start({ main: ['Harness crash'], compared: ['Second build'] });
+
+  await waitForCalibration(address, 'not_reachable');
+  const readings = await follow(address);
+  expect(readings.at(-1)).toMatchObject({ state: 'completed', lock: { trials: { finished: 2 } } });
+
+  await platform.compose('start', 'grading');
+  await waitForCalibration(address, 'worked_out');
+});
