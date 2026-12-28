@@ -1,0 +1,3528 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Contract",
+  "description": "What crosses between the TypeScript and Python sides (ADR-0001). Every field is required; one with nothing to say is null.",
+  "anyOf": [
+    { "$ref": "#/$defs/RunFiguresRequest" },
+    { "$ref": "#/$defs/RunFiguresResult" },
+    {
+      "$ref": "#/$defs/TrialSpec"
+    },
+    {
+      "$ref": "#/$defs/TraceEvent"
+    },
+    {
+      "$ref": "#/$defs/ExitCode"
+    },
+    {
+      "$ref": "#/$defs/GradeRequest"
+    },
+    {
+      "$ref": "#/$defs/GradeResult"
+    },
+    {
+      "$ref": "#/$defs/ComparisonRequest"
+    },
+    {
+      "$ref": "#/$defs/ComparisonResult"
+    },
+    {
+      "$ref": "#/$defs/SampleSizeRequest"
+    },
+    {
+      "$ref": "#/$defs/SampleSizeResult"
+    },
+    {
+      "$ref": "#/$defs/StatisticalCalibrationRequest"
+    },
+    {
+      "$ref": "#/$defs/StatisticalCalibrationResult"
+    },
+    {
+      "$ref": "#/$defs/TrialOutput"
+    },
+    {
+      "$ref": "#/$defs/GatewayError"
+    },
+    {
+      "$ref": "#/$defs/HarnessManifest"
+    },
+    {
+      "$ref": "#/$defs/JudgeRequest"
+    },
+    {
+      "$ref": "#/$defs/JudgeResult"
+    },
+    {
+      "$ref": "#/$defs/JudgeAgreementRequest"
+    },
+    {
+      "$ref": "#/$defs/JudgeAgreementResult"
+    }
+  ],
+  "$defs": {
+    "WorkspacePath": {
+      "description": "A file inside the workspace: relative, with / between folders, and never . or .. as a folder.",
+      "type": "string",
+      "pattern": "^([^/]*[^/.][^/]*|[.]{3,})(/([^/]*[^/.][^/]*|[.]{3,}))*$"
+    },
+    "TrialSpec": {
+      "description": "Everything a trial container is given. It never says which config it runs, and holds no checks, expected values or answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "starting_files",
+        "settings",
+        "step_budget",
+        "token_budget",
+        "time_limit_seconds",
+        "gateway_address",
+        "trial_token",
+        "later_sessions",
+        "instructions",
+        "memory",
+        "skills",
+        "tools"
+      ],
+      "properties": {
+        "question": {
+          "description": "The prompt the agent is given.",
+          "type": "string",
+          "minLength": 1
+        },
+        "starting_files": {
+          "description": "The task version's files, written into the workspace before the session starts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        },
+        "step_budget": {
+          "description": "The most model calls the trial may make.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "token_budget": {
+          "description": "The most tokens the trial may use, over all its model calls.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "time_limit_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "gateway_address": {
+          "description": "The base address of the model gateway's OpenAI-compatible chat API.",
+          "type": "string",
+          "pattern": "^https?://[^/]"
+        },
+        "trial_token": {
+          "description": "The key for the model gateway. It works for this trial only.",
+          "type": "string",
+          "minLength": 1
+        },
+        "chat_turn": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 0
+        },
+        "later_sessions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "memory": {
+          "$ref": "#/$defs/TrialMemory"
+        },
+        "skills": {
+          "$ref": "#/$defs/TrialSkills"
+        },
+        "tools": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "enum": ["files", "terminal", "web_search", "code_execution"]
+          }
+        }
+      }
+    },
+    "StartingFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "content": {
+          "description": "The file's text, written as UTF-8.",
+          "type": "string"
+        }
+      }
+    },
+    "Settings": {
+      "description": "What the model gateway applies to every model call of a trial. Null leaves the model's own default.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "temperature", "thinking_effort", "max_output_tokens"],
+      "properties": {
+        "model": {
+          "description": "The model name asked for on the proxy link.",
+          "type": "string",
+          "minLength": 1
+        },
+        "temperature": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "thinking_effort": {
+          "description": "One of the model's own levels, such as low or high.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "max_output_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        }
+      }
+    },
+    "TraceEvent": {
+      "description": "One entry in a trace. A container prints them as JSON lines on standard output (ADR-0004).",
+      "type": "object",
+      "required": ["type"],
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SessionStarted"
+        },
+        {
+          "$ref": "#/$defs/SessionEnded"
+        },
+        {
+          "$ref": "#/$defs/MessageEvent"
+        },
+        {
+          "$ref": "#/$defs/ModelCall"
+        },
+        {
+          "$ref": "#/$defs/ToolCall"
+        },
+        {
+          "$ref": "#/$defs/ToolResult"
+        },
+        {
+          "$ref": "#/$defs/MemoryLoaded"
+        },
+        {
+          "$ref": "#/$defs/MemoryWritten"
+        },
+        {
+          "$ref": "#/$defs/SkillOffered"
+        },
+        {
+          "$ref": "#/$defs/SkillUsed"
+        },
+        {
+          "$ref": "#/$defs/LimitReached"
+        },
+        {
+          "$ref": "#/$defs/ErrorEvent"
+        }
+      ]
+    },
+    "Time": {
+      "description": "When the event happened, or when a call began: UTC, as 2026-12-26T10:00:00.000Z.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$"
+    },
+    "Skill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "description": "Null when the skill states none.",
+          "type": ["string", "null"],
+          "minLength": 1
+        }
+      }
+    },
+    "SessionStarted": {
+      "description": "The first event of every session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "session", "harness_version", "settings"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "session_started"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "session": {
+          "description": "1 for the trial's first session.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "harness_version": {
+          "description": "The version the harness itself reports.",
+          "type": "string",
+          "minLength": 1
+        },
+        "settings": {
+          "$ref": "#/$defs/Settings"
+        }
+      }
+    },
+    "SessionEnded": {
+      "description": "The last event of every session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "session", "reason"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "session_ended"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "session": {
+          "description": "1 for the trial's first session.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "description": "A limit_reached or error event says more.",
+          "type": "string",
+          "enum": ["finished", "limit_reached", "error", "cancelled"]
+        }
+      }
+    },
+    "MessageEvent": {
+      "description": "Something said in the conversation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "sender", "text", "reasoning"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "message"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "sender": {
+          "description": "Who sent it: the harness's own instructions, the question, or the agent.",
+          "type": "string",
+          "enum": ["system", "user", "assistant"]
+        },
+        "text": {
+          "description": "The full text.",
+          "type": "string"
+        },
+        "reasoning": {
+          "description": "The model's visible reasoning, or null when the provider returned none.",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "ModelCall": {
+      "description": "Written by the model gateway, never by an adapter. A token count or cost that is not known is null, never zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "time",
+        "settings_sent",
+        "real_model",
+        "input_tokens",
+        "output_tokens",
+        "cost_usd",
+        "duration_ms",
+        "rate_limit_wait_ms",
+        "retries",
+        "ending"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "model_call"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "settings_sent": {
+          "$ref": "#/$defs/Settings"
+        },
+        "real_model": {
+          "description": "The model the proxy link says answered.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "input_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "duration_ms": {
+          "description": "The whole call, with its retries and its rate-limit wait.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "rate_limit_wait_ms": {
+          "description": "The part of the duration spent waiting on a rate limit.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "retries": {
+          "description": "Tries after the first.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "ending": {
+          "description": "How the call ended. A call refused over a budget never reached the model. An invalid request is one the harness wrote wrongly. A cancelled call was cut off by the harness, or by the end of the trial, before the reply was complete.",
+          "type": "string",
+          "enum": [
+            "answered",
+            "refused_over_budget",
+            "provider_fault",
+            "refused_by_model",
+            "context_limit_passed",
+            "invalid_request",
+            "cancelled"
+          ]
+        }
+      }
+    },
+    "ToolCall": {
+      "description": "The agent used a tool.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "call_id", "tool", "purpose_group", "arguments"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_call"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "call_id": {
+          "description": "Joins the call to its result. The adapter makes one up when the harness has none.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "description": "The harness's own name for the tool.",
+          "type": "string",
+          "minLength": 1
+        },
+        "purpose_group": {
+          "description": "What the tool is for, because names differ between harnesses.",
+          "type": "string",
+          "enum": ["files", "terminal", "web_search", "code_execution", "other"]
+        },
+        "arguments": {
+          "description": "As the model gave them: usually an object, but any JSON value, such as text that could not be read as arguments.",
+          "tsType": "unknown"
+        }
+      }
+    },
+    "ToolResult": {
+      "description": "What a tool call gave back.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "call_id", "tool", "output", "failed", "duration_ms"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "tool_result"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "call_id": {
+          "description": "The call_id of its tool call.",
+          "type": "string",
+          "minLength": 1
+        },
+        "tool": {
+          "description": "The harness's own name for the tool.",
+          "type": "string",
+          "minLength": 1
+        },
+        "output": {
+          "description": "What the agent was shown.",
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "duration_ms": {
+          "description": "Null when the harness does not report it.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "MemoryLoaded": {
+      "description": "Memory the harness gave the agent as a session started.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "source", "text"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "memory_loaded"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "source": {
+          "description": "Where the harness keeps it, such as a file name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "description": "The exact text loaded.",
+          "type": "string"
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    },
+    "MemoryWritten": {
+      "description": "One change to the harness's memory.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "source", "before", "after"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "memory_written"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "source": {
+          "description": "Where the harness keeps it, such as a file name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "before": {
+          "description": "Null when it is new.",
+          "type": ["string", "null"]
+        },
+        "after": {
+          "description": "Null when it was removed.",
+          "type": ["string", "null"]
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    },
+    "SkillOffered": {
+      "description": "The skills the agent could see.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "skills"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "skill_offered"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Skill"
+          }
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    },
+    "SkillUsed": {
+      "description": "The agent opened a skill.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "skill"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "skill_used"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "skill": {
+          "$ref": "#/$defs/Skill"
+        },
+        "session": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        }
+      }
+    },
+    "LimitReached": {
+      "description": "The trial ran out of steps, tokens or time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "limit", "value", "step"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "limit_reached"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "limit": {
+          "description": "Which limit.",
+          "type": "string",
+          "enum": ["steps", "tokens", "time"]
+        },
+        "value": {
+          "description": "The limit itself: a number of steps, tokens or seconds.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "step": {
+          "description": "The step it happened on, counted in model calls.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ErrorEvent": {
+      "description": "Something failed. A tool that fails is a tool_result, not an error.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "time", "fault", "where", "message"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "error"
+        },
+        "time": {
+          "$ref": "#/$defs/Time"
+        },
+        "fault": {
+          "description": "Whose fault it was.",
+          "type": "string",
+          "enum": ["harness", "provider", "container"]
+        },
+        "where": {
+          "description": "The part that failed, such as a model call or the workspace.",
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "description": "What failed, in plain words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ExitCode": {
+      "description": "How a trial container ended. Any other code is a fault of the container. Cancelled answers a stop signal: whoever sent it knows why, and if the platform did not, that is a fault of the container too.",
+      "type": "integer",
+      "enum": [0, 10, 20, 143],
+      "x-enum-varnames": ["finished", "budget_reached", "harness_error", "cancelled"]
+    },
+    "Check": {
+      "description": "A deterministic grader on a task. A new type joins by adding its definition to this list.",
+      "discriminator": {
+        "propertyName": "type"
+      },
+      "type": "object",
+      "required": ["type"],
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FileExists"
+        },
+        {
+          "$ref": "#/$defs/FileContentEquals"
+        },
+        {
+          "$ref": "#/$defs/FileContentContains"
+        },
+        {
+          "$ref": "#/$defs/FinalAnswerEquals"
+        },
+        {
+          "$ref": "#/$defs/FinalAnswerContains"
+        },
+        {
+          "$ref": "#/$defs/FinalAnswerMatches"
+        },
+        {
+          "$ref": "#/$defs/FileAbsent"
+        },
+        {
+          "$ref": "#/$defs/FileJsonEquals"
+        },
+        {
+          "$ref": "#/$defs/OnlyChanged"
+        },
+        {
+          "$ref": "#/$defs/UnitTests"
+        }
+      ]
+    },
+    "FileExists": {
+      "description": "Passes when the file is there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_exists"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FileContentEquals": {
+      "description": "Passes when the file holds exactly the expected text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_content_equals"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "expected": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FileContentContains": {
+      "description": "Passes when the expected text is somewhere in the file.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_content_contains"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "expected": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FinalAnswerEquals": {
+      "description": "Passes when the final answer is exactly the expected text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "final_answer_equals"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FinalAnswerContains": {
+      "description": "Passes when the expected text is somewhere in the final answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "final_answer_contains"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FinalAnswerMatches": {
+      "description": "Passes when the pattern is found in the final answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "pattern"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "final_answer_matches"
+        },
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pattern": {
+          "description": "A regular expression.",
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "GradeRequest": {
+      "description": "A task version's checks, and what a trial left behind for them to look at.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checks", "final_answer", "files"],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Check"
+          }
+        },
+        "final_answer": {
+          "description": "Null when the trial ended without one.",
+          "type": ["string", "null"]
+        },
+        "files": {
+          "description": "The files in the workspace that the checks may look at.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          }
+        },
+        "starting_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "default": []
+        },
+        "test_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestRun"
+          },
+          "default": []
+        },
+        "scoring": {
+          "$ref": "#/$defs/Scoring",
+          "default": {
+            "rule": "all_must_pass"
+          }
+        },
+        "rubric_result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RubricResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "OutputFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "content"],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "size": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "default": null
+        },
+        "omitted": {
+          "enum": ["too_large", "not_text", null],
+          "default": null
+        },
+        "content": {
+          "description": "The file's text, or null when it is not UTF-8 text or is too large to carry.",
+          "type": ["string", "null"]
+        }
+      }
+    },
+    "GradeResult": {
+      "description": "The grading service's answer to a grade request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "checks", "score", "pass_mark", "parts", "scoring", "test_runs"],
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "checks": {
+          "description": "One for each check, in the order of the request.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          }
+        },
+        "score": {
+          "type": "number"
+        },
+        "pass_mark": {
+          "type": "number"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScorePart"
+          }
+        },
+        "scoring": {
+          "$ref": "#/$defs/Scoring"
+        },
+        "test_runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestRun"
+          }
+        },
+        "rubric_result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RubricResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      }
+    },
+    "CheckResult": {
+      "description": "What one check found. It is shown to an Engineer, the expected value included, and never enters a container.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "looked_at", "expected", "found", "outcome", "message"],
+      "properties": {
+        "name": {
+          "description": "What an author calls the check.",
+          "type": "string",
+          "minLength": 1
+        },
+        "looked_at": {
+          "description": "The file or answer it looked at.",
+          "type": "string",
+          "minLength": 1
+        },
+        "expected": {
+          "description": "What it expected.",
+          "type": "string"
+        },
+        "found": {
+          "description": "What it found, or null when there was nothing to look at.",
+          "type": ["string", "null"]
+        },
+        "outcome": {
+          "description": "A check that could not run, such as one with a bad pattern, is an error in the check and not a failure of the agent.",
+          "type": "string",
+          "enum": ["passed", "failed", "could_not_run"]
+        },
+        "message": {
+          "description": "Why, in plain words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ComparisonRequest": {
+      "description": "The trial results of an experiment, for the grading service to compare each planned pair.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "baseline",
+        "comparisons",
+        "tasks",
+        "level",
+        "minimum_difference",
+        "maximum_unscored",
+        "awaiting_diagnosis",
+        "cancelled",
+        "exploratory",
+        "seed"
+      ],
+      "properties": {
+        "baseline": {
+          "description": "The baseline's id, given back where the result names a config.",
+          "type": "string",
+          "minLength": 1
+        },
+        "comparisons": {
+          "description": "The comparisons planned before the run, each unordered pair once. The correction counts them all. In an exploratory request, the pair that was not planned.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/PlannedComparison"
+          }
+        },
+        "tasks": {
+          "description": "Each task once: more trials of a task go in its lists and never make it a second task. Every task has the trials of every config compared.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ComparedTask"
+          }
+        },
+        "level": {
+          "description": "The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "minimum_difference": {
+          "description": "The smallest difference that matters, as a fraction: 0.05 is 5 points. Null when none was set, and then no verdict is Same.",
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "maximum_unscored": {
+          "description": "The largest share of a config's trials that may be not scored before there is no verdict. The platform's default is 0.05.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "awaiting_diagnosis": {
+          "description": "What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.",
+          "type": "string",
+          "enum": ["count_as_failures", "leave_out"]
+        },
+        "cancelled": {
+          "description": "Whether the experiment was cancelled. Its figures are worked out, but it has no verdict, and only then may a config have no trials on a task.",
+          "type": "boolean"
+        },
+        "exploratory": {
+          "description": "Whether these comparisons were not planned before the run. Their figures are worked out, uncorrected and at the level asked for, but none has a verdict.",
+          "type": "boolean"
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "shared_memory": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      }
+    },
+    "PlannedComparison": {
+      "description": "One config compared with its reference: over all the tasks, and over each group that was planned to have a verdict of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config", "planned_groups"],
+      "properties": {
+        "reference": {
+          "description": "The reference config's id. Null or omitted uses the overall baseline.",
+          "type": ["string", "null"],
+          "minLength": 1,
+          "default": null
+        },
+        "config": {
+          "description": "The config's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "planned_groups": {
+          "description": "The groups planned to have a verdict of their own. Each counts as one more comparison in the correction.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskGroup"
+          }
+        }
+      }
+    },
+    "TaskGroup": {
+      "description": "Tasks that belong together, by one way of grouping them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "group"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by, such as agent, grader type or what a task measures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id, such as one agent's.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ComparedTask": {
+      "description": "One task, with every trial that each config had on it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "groups", "baseline", "configs"],
+      "properties": {
+        "task": {
+          "description": "The task's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "description": "Whether it is one of the main tasks, which alone decide the verdict.",
+          "type": "boolean"
+        },
+        "groups": {
+          "description": "The groups it is in, for the figures by group. A task can be in several, or in none.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskGroup"
+          }
+        },
+        "baseline": {
+          "description": "The baseline's trials.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComparedTrial"
+          }
+        },
+        "configs": {
+          "description": "The trials of each config compared with it.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ConfigTrials"
+          }
+        }
+      }
+    },
+    "ConfigTrials": {
+      "description": "One config's trials on one task.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["config", "trials"],
+      "properties": {
+        "config": {
+          "description": "The config's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "trials": {
+          "description": "Its trials.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComparedTrial"
+          }
+        }
+      }
+    },
+    "ComparedTrial": {
+      "description": "What a comparison needs to know of one trial. Only its result can change a verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result", "cost_usd", "duration_ms", "tokens"],
+      "properties": {
+        "result": {
+          "description": "How its trial result counts. Failed: awaiting diagnosis is told apart from the other failures, because it can be left out. Not scored is left out of the pass rate.",
+          "type": "string",
+          "enum": ["passed", "failed", "awaiting_diagnosis", "not_scored"]
+        },
+        "cost_usd": {
+          "description": "What the agent's model calls cost, without the judge's. Null when it is not known, never zero.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "duration_ms": {
+          "description": "Its model and tool time, already without waiting in the queue or on a rate limit.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tokens": {
+          "description": "The input and output tokens of the agent's model calls. Null when they are not known, never zero.",
+          "type": ["integer", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "ComparisonResult": {
+      "description": "The grading service's answer to a comparison request. Pass rates, differences and limits are fractions: a difference of 0.04 is 4 points.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comparisons", "configs", "variations", "method"],
+      "properties": {
+        "comparisons": {
+          "description": "One for each planned comparison, in the order of the request.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ComparisonOutcome"
+          }
+        },
+        "configs": {
+          "description": "The pass rate and the secondary figures of each config on its own: the baseline, then the others in the order of the request. They never change a verdict.",
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/ConfigFigures"
+          }
+        },
+        "variations": {
+          "description": "For each way of grouping, the config that depends most on the group.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupVariation"
+          }
+        },
+        "method": {
+          "$ref": "#/$defs/ComparisonMethod"
+        }
+      }
+    },
+    "ComparisonOutcome": {
+      "description": "What one config shows against its reference. Within this outcome, baseline figures refer to that reference.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "config",
+        "verdict",
+        "stopped_by",
+        "main_tasks",
+        "other_tasks",
+        "tasks",
+        "left_out",
+        "groups"
+      ],
+      "properties": {
+        "reference": {
+          "description": "The id of the reference for this comparison.",
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "description": "The config's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "description": "Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same", "no_verdict"]
+        },
+        "stopped_by": {
+          "description": "Every rule that stopped the verdict. Empty when there is one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoppingRule"
+          }
+        },
+        "main_tasks": {
+          "description": "Null when every main task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MainTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "other_tasks": {
+          "description": "Null when every other task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtherTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tasks": {
+          "description": "The tasks that were compared, main and other, sorted by their change with the largest drop first. Equal ones are in the order of the request.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskDifference"
+          }
+        },
+        "left_out": {
+          "description": "The tasks left out of both sides, because one side had half or fewer of its trials scored.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TaskLeftOut"
+          }
+        },
+        "groups": {
+          "description": "The same figures for each group of tasks, in the order the request first names them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupOutcome"
+          }
+        }
+      }
+    },
+    "GroupOutcome": {
+      "description": "What one config shows against the baseline on one group of tasks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "group", "verdict", "stopped_by", "main_tasks", "other_tasks"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "verdict": {
+          "description": "Same when a minimum difference was set and the whole interval lies inside it. Otherwise better or worse when the corrected p-value is below 1 minus the level asked for, and inconclusive when it is not. No verdict when a rule stopped it.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same", "no_verdict"]
+        },
+        "stopped_by": {
+          "description": "Every rule that stopped the verdict. Empty when there is one.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoppingRule"
+          }
+        },
+        "main_tasks": {
+          "description": "Null when every main task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MainTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "other_tasks": {
+          "description": "Null when every other task was left out, or there was none.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtherTasksResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "StoppingRule": {
+      "description": "A rule that stopped a verdict, and what would fix it.",
+      "type": "object",
+      "required": ["rule"],
+      "discriminator": {
+        "propertyName": "rule"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/TooFewMainTasks"
+        },
+        {
+          "$ref": "#/$defs/TooManyUnscored"
+        },
+        {
+          "$ref": "#/$defs/FlipsIfMissingFailed"
+        },
+        {
+          "$ref": "#/$defs/ExperimentCancelled"
+        },
+        {
+          "$ref": "#/$defs/GroupNotPlanned"
+        },
+        {
+          "$ref": "#/$defs/SharedMemory"
+        }
+      ]
+    },
+    "TooFewMainTasks": {
+      "description": "Too few main tasks were left to compare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "main_tasks", "needed", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "too_few_main_tasks"
+        },
+        "main_tasks": {
+          "description": "How many there were.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "needed": {
+          "description": "How many a verdict needs.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "TooManyUnscored": {
+      "description": "Too large a share of one config's trials was not scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "config", "unscored", "trials", "share", "maximum", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "too_many_unscored"
+        },
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "unscored": {
+          "description": "Its trials that were not scored, and those left out while they await diagnosis.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "trials": {
+          "description": "All its trials.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "share": {
+          "description": "The first divided by the second.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "maximum": {
+          "description": "The largest share the request allows.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "FlipsIfMissingFailed": {
+      "description": "The verdict would be another one if every trial that was not scored had failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "verdict", "verdict_if_failed", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "flips_if_missing_failed"
+        },
+        "verdict": {
+          "description": "The verdict without them.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same"]
+        },
+        "verdict_if_failed": {
+          "description": "The verdict with each of them, in every config, counted as a failure.",
+          "type": "string",
+          "enum": ["better", "worse", "inconclusive", "same"]
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ExperimentCancelled": {
+      "description": "The experiment was cancelled.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "cancelled"
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "GroupNotPlanned": {
+      "description": "No verdict was planned for this group, or for the whole comparison, before the run.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "not_planned"
+        },
+        "fix": {
+          "description": "What would fix it, in words.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "MainTasksResult": {
+      "description": "What the main tasks show. Every task counts the same, however many trials it had.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tasks",
+        "baseline_pass_rate",
+        "config_pass_rate",
+        "difference",
+        "points",
+        "failed_trials",
+        "interval",
+        "p_value",
+        "corrected_p_value",
+        "arrangements",
+        "every_arrangement",
+        "largest_hidden_gap"
+      ],
+      "properties": {
+        "tasks": {
+          "description": "How many main tasks were compared.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "baseline_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "config_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "difference": {
+          "description": "The headline: the mean of the tasks' differences.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "points": {
+          "description": "The headline in points.",
+          "type": "number",
+          "minimum": -100,
+          "maximum": 100
+        },
+        "failed_trials": {
+          "$ref": "#/$defs/FailedTrials"
+        },
+        "interval": {
+          "$ref": "#/$defs/Interval"
+        },
+        "p_value": {
+          "description": "How often a difference at least this large, either way, comes up when each task's sign is flipped at random. The observed arrangement counts, so it is never zero.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "corrected_p_value": {
+          "description": "The p-value after the Holm correction over the planned comparisons. Null for a group or a comparison with no planned verdict.",
+          "type": ["number", "null"],
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "arrangements": {
+          "description": "How many arrangements of signs the test tried.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "every_arrangement": {
+          "description": "Whether those were all there are, or a random choice of them.",
+          "type": "boolean"
+        },
+        "largest_hidden_gap": {
+          "description": "The largest difference, either way, that the interval still allows. Null unless the verdict is inconclusive.",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "FailedTrials": {
+      "description": "The same change, seen as failed trials of the main tasks compared.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline", "config", "ratio"],
+      "properties": {
+        "baseline": {
+          "$ref": "#/$defs/FailedCount"
+        },
+        "config": {
+          "$ref": "#/$defs/FailedCount"
+        },
+        "ratio": {
+          "description": "The baseline's failed trials for each failed trial of the config: 5 is five times fewer failures. Null when the config had none.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "FailedCount": {
+      "description": "How many of the scored trials failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["failed", "scored"],
+      "properties": {
+        "failed": {
+          "description": "Failed trials.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "description": "Scored trials.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "Interval": {
+      "description": "The interval around the headline.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level: that of the comparison's Holm step, or the one asked for when no verdict was planned.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        "high": {
+          "description": "The upper limit.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "OtherTasksResult": {
+      "description": "The other tasks as one line. They only check that nothing else got worse, so they have no verdict.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tasks", "baseline_pass_rate", "config_pass_rate", "difference"],
+      "properties": {
+        "tasks": {
+          "description": "How many other tasks were compared.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "baseline_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "config_pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "difference": {
+          "description": "The mean of the tasks' differences.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "TaskDifference": {
+      "description": "How one task changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "baseline", "config", "difference"],
+      "properties": {
+        "task": {
+          "description": "The task's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "description": "Whether it is one of the main tasks, which alone decide the verdict.",
+          "type": "boolean"
+        },
+        "baseline": {
+          "$ref": "#/$defs/TaskPassRate"
+        },
+        "config": {
+          "$ref": "#/$defs/TaskPassRate"
+        },
+        "difference": {
+          "description": "The config's pass rate minus the baseline's.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "TaskPassRate": {
+      "description": "One side's pass rate on one task.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["passed", "scored", "pass_rate"],
+      "properties": {
+        "passed": {
+          "description": "Passed trials.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "scored": {
+          "description": "Scored trials.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "pass_rate": {
+          "description": "Passed trials divided by scored trials.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "TaskLeftOut": {
+      "description": "A task that was left out, and how many trials were scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "main", "baseline", "config"],
+      "properties": {
+        "task": {
+          "description": "The task's id, given back with its figures.",
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "description": "Whether it is one of the main tasks, which alone decide the verdict.",
+          "type": "boolean"
+        },
+        "baseline": {
+          "$ref": "#/$defs/ScoredCount"
+        },
+        "config": {
+          "$ref": "#/$defs/ScoredCount"
+        }
+      }
+    },
+    "ScoredCount": {
+      "description": "How many of one side's trials on one task were scored.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scored", "trials"],
+      "properties": {
+        "scored": {
+          "description": "Scored trials.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "trials": {
+          "description": "All its trials.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "ConfigFigures": {
+      "description": "What one config's trials passed, cost and took, over all the tasks and over each group of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "config",
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "figures",
+        "changes",
+        "groups"
+      ],
+      "properties": {
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "main_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "other_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        },
+        "changes": {
+          "description": "The change from the baseline. Null for the baseline itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangesFromBaseline"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "groups": {
+          "description": "The same figures for each group of tasks, in the order the request first names them.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GroupFigures"
+          }
+        }
+      }
+    },
+    "ChangesFromBaseline": {
+      "description": "One config's figures minus the baseline's on the same tasks, each as it is given. Null when either is missing.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "cost_per_trial_usd",
+        "cost_per_passed_task_usd",
+        "median_duration_ms",
+        "tokens_per_trial"
+      ],
+      "properties": {
+        "pass_rate": {
+          "description": "Of the pass rate over all the tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "main_pass_rate": {
+          "description": "Of the pass rate over the main tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "other_pass_rate": {
+          "description": "Of the pass rate over the other tasks.",
+          "type": ["number", "null"],
+          "minimum": -1,
+          "maximum": 1
+        },
+        "cost_per_trial_usd": {
+          "description": "Of the cost per trial.",
+          "type": ["number", "null"]
+        },
+        "cost_per_passed_task_usd": {
+          "description": "Of the cost per passed task.",
+          "type": ["number", "null"]
+        },
+        "median_duration_ms": {
+          "description": "Of the median time.",
+          "type": ["number", "null"]
+        },
+        "tokens_per_trial": {
+          "description": "Of the tokens per trial.",
+          "type": ["number", "null"]
+        }
+      }
+    },
+    "GroupFigures": {
+      "description": "What one config's trials on one group of tasks passed, cost and took.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grouping",
+        "group",
+        "pass_rate",
+        "main_pass_rate",
+        "other_pass_rate",
+        "figures",
+        "changes"
+      ],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "main_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "other_pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        },
+        "changes": {
+          "description": "The change from the baseline. Null for the baseline itself.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChangesFromBaseline"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "MeanPassRate": {
+      "description": "One config's pass rate over several tasks with its interval, or why there is none. It is the mean of the pass rates of the tasks, main and other, that have more than half of that config's trials scored, and every task counts the same. It never changes a verdict.",
+      "type": "object",
+      "required": ["state"],
+      "discriminator": {
+        "propertyName": "state"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KnownPassRate"
+        },
+        {
+          "$ref": "#/$defs/MissingPassRate"
+        }
+      ]
+    },
+    "KnownPassRate": {
+      "description": "A pass rate that could be worked out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value", "interval"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "known"
+        },
+        "value": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interval": {
+          "$ref": "#/$defs/PassRateInterval"
+        }
+      }
+    },
+    "PassRateInterval": {
+      "description": "The interval around a config's pass rate, from resamples of tasks, then of trials within each task. When every task passed every trial, or none did, the resamples would show no doubt, so the other limit is about 3 divided by the number of tasks away. It always holds the pass rate.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level asked for. No correction applies, because this pass rate decides nothing.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "high": {
+          "description": "The upper limit.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "MissingPassRate": {
+      "description": "A pass rate that cannot be given. It is not zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "missing"
+        },
+        "reason": {
+          "description": "No task has more than half of the config's trials scored.",
+          "type": "string",
+          "const": "no_task_mostly_scored"
+        }
+      }
+    },
+    "SecondaryFigures": {
+      "description": "Cost, time and tokens over one config's scored trials, on main and other tasks alike. Every trial counts the same. A trial that was not scored, or is left out while it awaits diagnosis, is in none of them. The cost per passed task is the cost of all the trials, passed or not, divided by those that passed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trials",
+        "cost_per_trial_usd",
+        "cost_per_passed_task_usd",
+        "median_duration_ms",
+        "tokens_per_trial"
+      ],
+      "properties": {
+        "trials": {
+          "description": "The scored trials the figures are about.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_per_trial_usd": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "cost_per_passed_task_usd": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "median_duration_ms": {
+          "$ref": "#/$defs/SecondaryFigure"
+        },
+        "tokens_per_trial": {
+          "$ref": "#/$defs/SecondaryFigure"
+        }
+      }
+    },
+    "SecondaryFigure": {
+      "description": "A figure with its interval, or why there is none.",
+      "type": "object",
+      "required": ["state"],
+      "discriminator": {
+        "propertyName": "state"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/KnownFigure"
+        },
+        {
+          "$ref": "#/$defs/MissingFigure"
+        }
+      ]
+    },
+    "KnownFigure": {
+      "description": "A figure that could be worked out.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "value", "interval"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "known"
+        },
+        "value": {
+          "description": "The figure, in the unit its name says.",
+          "type": "number",
+          "minimum": 0
+        },
+        "interval": {
+          "$ref": "#/$defs/FigureInterval"
+        }
+      }
+    },
+    "FigureInterval": {
+      "description": "The interval around a secondary figure, in the figure's own unit, from resamples of tasks, then of trials within each task. It always holds the figure.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "low", "high"],
+      "properties": {
+        "level": {
+          "description": "The confidence level asked for. No correction applies, because these figures decide nothing.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "low": {
+          "description": "The lower limit.",
+          "type": "number",
+          "minimum": 0
+        },
+        "high": {
+          "description": "The upper limit. Null when there is none: so few trials passed that too many resamples hold no passed trial. Only the cost per passed task can have none.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "MissingFigure": {
+      "description": "A figure that cannot be given. It is not zero.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "reason"],
+      "properties": {
+        "state": {
+          "type": "string",
+          "const": "missing"
+        },
+        "reason": {
+          "description": "Unknown when a trial's cost or tokens are not known. When there was no scored trial, or none that passed, that is the reason, whatever is known of their cost.",
+          "type": "string",
+          "enum": ["unknown", "no_scored_trial", "no_passed_trial"]
+        }
+      }
+    },
+    "GroupVariation": {
+      "description": "The config whose pass rate varies most across the groups of one grouping. The pass rates are the ones given for that config on those groups.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grouping", "config", "highest", "lowest", "difference"],
+      "properties": {
+        "grouping": {
+          "description": "What the tasks are grouped by.",
+          "type": "string",
+          "minLength": 1
+        },
+        "config": {
+          "description": "The config's id, which can be the baseline's.",
+          "type": "string",
+          "minLength": 1
+        },
+        "highest": {
+          "$ref": "#/$defs/GroupPassRate"
+        },
+        "lowest": {
+          "$ref": "#/$defs/GroupPassRate"
+        },
+        "difference": {
+          "description": "The highest minus the lowest.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "GroupPassRate": {
+      "description": "One config's pass rate on one group.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group", "pass_rate"],
+      "properties": {
+        "group": {
+          "description": "The group's id.",
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_rate": {
+          "description": "The mean of the tasks' pass rates.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "ComparisonMethod": {
+      "description": "How the figures were worked out, so that they can be named and repeated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test", "correction", "comparisons", "resamples", "seed"],
+      "properties": {
+        "test": {
+          "description": "The test behind the p-value: two-sided, on the mean of the main tasks' differences.",
+          "type": "string",
+          "const": "paired_permutation"
+        },
+        "correction": {
+          "description": "How the p-values are corrected for several comparisons. With m comparisons, the interval of the k-th smallest p-value has the level 1 - (1 - level) / (m - k + 1).",
+          "type": "string",
+          "const": "holm"
+        },
+        "comparisons": {
+          "description": "How many planned comparisons the correction counts, those of one group included. Zero for an exploratory request.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "resamples": {
+          "description": "How many resamples of tasks, then of trials within each task, the interval comes from.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "description": "The seed of the request.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SampleSizeRequest": {
+      "description": "The size of a plan and the two pass rates it should tell apart, for the grading service to say how many main tasks that takes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tasks",
+        "trials",
+        "configs",
+        "comparisons",
+        "baseline_pass_rate",
+        "expected_pass_rate",
+        "variation",
+        "level",
+        "seed"
+      ],
+      "properties": {
+        "tasks": {
+          "description": "The main tasks the plan has. Zero while none is chosen. The most is also the most the planner tries.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "trials": {
+          "description": "Trials per main task, for each config.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "configs": {
+          "description": "The configs that run, the baseline included.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1000
+        },
+        "comparisons": {
+          "description": "The planned comparisons. Each one more raises the bar for a verdict.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "baseline_pass_rate": {
+          "description": "The mean pass rate of the baseline over the main tasks, such as 0.95.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "expected_pass_rate": {
+          "description": "The mean pass rate expected of the config compared with it, such as 0.99.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "variation": {
+          "description": "How much the change varies between tasks, as a standard deviation. Zero when every task changes by the same amount.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "level": {
+          "description": "The confidence level of the experiment, such as 0.95.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.99
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "SampleSizeResult": {
+      "description": "The grading service's answer to a sample size request. Differences are fractions: 0.04 is 4 points.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["trials_to_run", "simulated", "approximation", "method"],
+      "properties": {
+        "trials_to_run": {
+          "description": "Tasks x trials x configs, before retries.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "simulated": {
+          "$ref": "#/$defs/SimulatedSampleSize"
+        },
+        "approximation": {
+          "$ref": "#/$defs/SampleSizeApproximation"
+        },
+        "method": {
+          "$ref": "#/$defs/SampleSizeMethod"
+        }
+      }
+    },
+    "SimulatedSampleSize": {
+      "description": "The answer: how often simulated runs of the platform's own test find the gap, at the strictest step of the Holm method and with the 10 main tasks a verdict needs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["main_tasks", "tasks_required", "detectable_gap"],
+      "properties": {
+        "main_tasks": {
+          "description": "Whether the plan's main tasks are enough. no_gap when the two pass rates are equal.",
+          "type": "string",
+          "enum": ["sufficient", "too_few", "no_gap"]
+        },
+        "tasks_required": {
+          "description": "The main tasks it takes. no_gap when the two pass rates are equal, too_many when it takes more than the planner tries.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "enum": ["no_gap", "too_many"]
+            }
+          ]
+        },
+        "detectable_gap": {
+          "description": "What the plan's main tasks could detect when they are too few. Null when they are not, and when no gap at all would get a verdict, as with fewer than 10 main tasks.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DetectableGap"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "DetectableGap": {
+      "description": "The smallest change from the baseline pass rate that a plan would find, to a whole point. It goes the way of the expected pass rate, or the other way when the pass rate has no room left on that side.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pass_rate", "difference"],
+      "properties": {
+        "pass_rate": {
+          "description": "The pass rate the other config would need.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "difference": {
+          "description": "That pass rate minus the baseline's.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "SampleSizeApproximation": {
+      "description": "The figures of the Run size sheet (docs/prd/run-size.md), from formulas and not from simulated runs. They stand beside the answer and never replace it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "interval_half_width",
+        "detectable",
+        "tasks_required",
+        "tasks_required_with_twice_the_trials",
+        "tasks_required_with_half_the_variation",
+        "largest_hidden_difference"
+      ],
+      "properties": {
+        "interval_half_width": {
+          "description": "How far the interval would reach either side of the measured difference, at the strictest step of the Holm method. Null with no main task.",
+          "type": ["number", "null"],
+          "minimum": 0
+        },
+        "detectable": {
+          "description": "Whether the plan's main tasks would show the gap at least 80% of the time.",
+          "type": "boolean"
+        },
+        "tasks_required": {
+          "description": "The main tasks it takes, or no_gap when the two pass rates are equal.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "const": "no_gap"
+            }
+          ]
+        },
+        "tasks_required_with_twice_the_trials": {
+          "description": "The same with twice the trials per task.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "const": "no_gap"
+            }
+          ]
+        },
+        "tasks_required_with_half_the_variation": {
+          "description": "The same with the change spread more evenly: half the variation.",
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string",
+              "const": "no_gap"
+            }
+          ]
+        },
+        "largest_hidden_difference": {
+          "description": "The difference that could still be hidden when no task differs: 3 / tasks. Null with no main task.",
+          "type": ["number", "null"],
+          "minimum": 0
+        }
+      }
+    },
+    "SampleSizeMethod": {
+      "description": "How the simulated answer was worked out, so that it can be named and repeated.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["test", "power", "runs", "most_tasks", "seed"],
+      "properties": {
+        "test": {
+          "description": "The test that each simulated run applies: two-sided, on the mean of the main tasks' differences.",
+          "type": "string",
+          "const": "paired_permutation"
+        },
+        "power": {
+          "description": "The share of runs that must find the gap, in its own direction.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
+        },
+        "runs": {
+          "description": "Simulated runs for each number of tasks tried.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "most_tasks": {
+          "description": "The most main tasks tried.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "seed": {
+          "description": "The seed of the request.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "CalibrationPair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reference", "config"],
+      "properties": {
+        "reference": { "type": "string", "minLength": 1 },
+        "config": { "type": "string", "minLength": 1 }
+      }
+    },
+    "StatisticalCalibrationRequest": {
+      "description": "The design of an experiment and the true effects to try it on, for the grading service to say how often it gives each verdict when the right answer is known.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tasks",
+        "trials",
+        "comparisons",
+        "effects",
+        "variation",
+        "level",
+        "runs",
+        "seed"
+      ],
+      "properties": {
+        "tasks": {
+          "description": "The main tasks of the design.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "trials": {
+          "description": "Trials per main task, for each config.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "pairs": {
+          "description": "The ordered planned pairs. The first compared config has the true effect wherever it occurs. Without pairs, all comparisons share one baseline and have distinct compared configs.",
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/CalibrationPair" },
+          "default": []
+        },
+        "comparisons": {
+          "description": "The number of planned comparisons in the correction.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "effects": {
+          "description": "The true effects, each simulated by itself.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "#/$defs/TrueEffect"
+          }
+        },
+        "variation": {
+          "description": "How much the change varies between tasks, as a standard deviation. Zero when every task has the pass rates of the effect.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "level": {
+          "description": "The confidence level of the experiment, such as 0.95.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 0.99
+        },
+        "runs": {
+          "description": "How many runs of the experiment to simulate for each effect.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "TrueEffect": {
+      "description": "The mean pass rates over the main tasks that simulated trials are drawn from. No effect when the two are equal.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["baseline_pass_rate", "config_pass_rate"],
+      "properties": {
+        "baseline_pass_rate": {
+          "description": "The baseline's, such as 0.2.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "config_pass_rate": {
+          "description": "That of the config compared with it, such as 0.8.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "StatisticalCalibrationResult": {
+      "description": "The grading service's answer to a statistical calibration request.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effects", "runs", "method"],
+      "properties": {
+        "effects": {
+          "description": "What each true effect gave, in the order of the request.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/CalibratedEffect"
+          }
+        },
+        "runs": {
+          "description": "Simulated runs for each effect.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "method": {
+          "$ref": "#/$defs/ComparisonMethod"
+        }
+      }
+    },
+    "CalibratedEffect": {
+      "description": "What the simulated runs of one true effect gave. Every share is a fraction of the runs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["effect", "verdicts", "any_false_verdict", "interval", "stopped_by"],
+      "properties": {
+        "effect": {
+          "$ref": "#/$defs/TrueEffect"
+        },
+        "verdicts": {
+          "$ref": "#/$defs/VerdictShares"
+        },
+        "any_false_verdict": {
+          "description": "The share of runs in which at least one comparison with no true difference was better or worse. Null when every comparison has a true difference.",
+          "type": ["number", "null"],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "interval": {
+          "$ref": "#/$defs/IntervalCoverage"
+        },
+        "stopped_by": {
+          "description": "Every rule that stopped a verdict of the first comparison. Empty when none did.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoppingRule"
+          }
+        }
+      }
+    },
+    "VerdictShares": {
+      "description": "How often the first comparison, the one with the true effect, got each verdict. No minimum difference is set, so none is Same.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["better", "worse", "inconclusive", "no_verdict"],
+      "properties": {
+        "better": {
+          "description": "The share of runs that were better.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "worse": {
+          "description": "The share of runs that were worse.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "inconclusive": {
+          "description": "The share of runs that were inconclusive.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "no_verdict": {
+          "description": "The share of runs that a rule stopped.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "IntervalCoverage": {
+      "description": "How often the interval of the first comparison held the true difference.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "coverage"],
+      "properties": {
+        "level": {
+          "description": "The share of runs that should hold it: the confidence level of the interval, as a mean over the runs, because the Holm step can differ from run to run.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "coverage": {
+          "description": "The share of runs that did hold it.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "TrialOutput": {
+      "description": "What a trial left behind. The runner writes it to a file in the harness home when the session has ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["final_answer", "changed_files", "removed_files"],
+      "properties": {
+        "final_answer": {
+          "description": "The agent's last message, or null when it gave none.",
+          "type": ["string", "null"]
+        },
+        "changed_files": {
+          "description": "Files in the workspace that are new or differ from the starting files.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputFile"
+          }
+        },
+        "removed_files": {
+          "description": "Starting files that are gone.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspacePath"
+          }
+        },
+        "memory_files": {
+          "type": ["array", "null"],
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "default": null
+        }
+      }
+    },
+    "GatewayError": {
+      "description": "Why the model gateway did not answer a model call: what stands under error in the body, as in the OpenAI API. A harness passes it on, and its adapter reads the code. Some harnesses also read the message, so one about a budget must not sound like a passed context limit, as \"token limit\" does.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["message", "type", "param", "code"],
+      "properties": {
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "param": {
+          "type": ["string", "null"]
+        },
+        "code": {
+          "type": "string",
+          "enum": [
+            "step_budget_reached",
+            "token_budget_reached",
+            "provider_fault",
+            "model_refused",
+            "context_length_exceeded"
+          ]
+        }
+      }
+    },
+    "HarnessManifest": {
+      "description": "What each harness folder says about itself, in manifest.json. The image build and the seed read it, so a name and a version are typed once.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "image"],
+      "properties": {
+        "name": {
+          "description": "The name of its folder too.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "version": {
+          "description": "The exact version its image installs.",
+          "type": "string",
+          "minLength": 1
+        },
+        "default": {
+          "description": "Use this harness for the sample config.",
+          "default": false,
+          "type": "boolean"
+        },
+        "other_versions": {
+          "description": "Older releases installed beside the newest.",
+          "default": [],
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "image": {
+          "description": "Its runner image, without a tag.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._/-]*$"
+        }
+      }
+    },
+    "TrialMemory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["on", "files"],
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        }
+      }
+    },
+    "ProfileSkill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "files"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[^/\\\\]+$",
+          "minLength": 1
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        }
+      }
+    },
+    "TrialSkills": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "profile"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["own_and_profile", "profile_only", "off"]
+        },
+        "profile": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProfileSkill"
+          }
+        }
+      }
+    },
+    "SharedMemory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "fix"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "shared_memory"
+        },
+        "fix": {
+          "type": "string"
+        }
+      }
+    },
+    "FileAbsent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_absent"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "FileJsonEquals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "path", "pointer", "expected"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "file_json_equals"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "$ref": "#/$defs/WorkspacePath"
+        },
+        "pointer": {
+          "type": "string",
+          "pattern": "^(?:/(?:[^~/]|~[01])*)*$"
+        },
+        "expected": {
+          "tsType": "unknown"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "OnlyChanged": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "paths"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "only_changed"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspacePath"
+          }
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "UnitTests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "name", "test_files", "command"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "unit_tests"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "test_files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          },
+          "minItems": 1
+        },
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 1
+        },
+        "required": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "TestRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "exit_code", "output", "passed", "failed"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "exit_code": {
+          "type": ["integer", "null"]
+        },
+        "output": {
+          "type": "string"
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "AllMustPass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "all_must_pass"
+        }
+      }
+    },
+    "Weighted": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rule", "passMark", "rubricWeight"],
+      "properties": {
+        "rule": {
+          "type": "string",
+          "const": "weighted"
+        },
+        "passMark": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "rubricWeight": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "Scoring": {
+      "type": "object",
+      "required": ["rule"],
+      "discriminator": {
+        "propertyName": "rule"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AllMustPass"
+        },
+        {
+          "$ref": "#/$defs/Weighted"
+        }
+      ]
+    },
+    "ScorePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "weight", "required", "earned"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "earned": {
+          "type": "number"
+        }
+      }
+    },
+    "Criterion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "weight", "required", "passExample", "failExample"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "passExample": {
+          "type": "string"
+        },
+        "failExample": {
+          "type": "string"
+        }
+      }
+    },
+    "JudgeMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "met", "reason", "quote", "weight", "required"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "met": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "quote": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      }
+    },
+    "RubricResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["marks", "score", "pass_mark", "passed", "required_met"],
+      "properties": {
+        "marks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JudgeMark"
+          }
+        },
+        "score": {
+          "type": "number"
+        },
+        "pass_mark": {
+          "type": "number"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "required_met": {
+          "type": "boolean"
+        }
+      }
+    },
+    "JudgeRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "question",
+        "reasoning",
+        "answer",
+        "criteria",
+        "pass_mark",
+        "reply",
+        "files",
+        "model",
+        "gateway",
+        "token"
+      ],
+      "properties": {
+        "question": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reasoning": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "criteria": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Criterion"
+          },
+          "minItems": 1
+        },
+        "pass_mark": {
+          "type": "number"
+        },
+        "reply": {
+          "type": "string"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StartingFile"
+          }
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gateway": {
+          "type": "string",
+          "minLength": 1
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "JudgeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rubric_result", "attempts"],
+      "properties": {
+        "rubric_result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RubricResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attempts": {
+          "type": "integer"
+        }
+      }
+    },
+    "LabelledMark": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "human", "judge", "note"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "human": {
+          "type": "boolean"
+        },
+        "judge": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "MarkedReply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "known_bad", "passed", "marks"],
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "known_bad": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "marks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LabelledMark"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "JudgeAgreementRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["replies"],
+      "properties": {
+        "replies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MarkedReply"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "Disagreement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "id", "human", "judge", "note"],
+      "properties": {
+        "number": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "human": {
+          "type": "boolean"
+        },
+        "judge": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "JudgeAgreementResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agreement",
+        "agreed",
+        "total",
+        "kappa",
+        "lower",
+        "upper",
+        "method",
+        "bad_failed",
+        "bad_total",
+        "eligible",
+        "disagreements",
+        "lenient",
+        "strict"
+      ],
+      "properties": {
+        "agreement": {
+          "type": "number"
+        },
+        "agreed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "kappa": {
+          "type": ["number", "null"]
+        },
+        "lower": {
+          "type": ["number", "null"]
+        },
+        "upper": {
+          "type": ["number", "null"]
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bad_failed": {
+          "type": "integer"
+        },
+        "bad_total": {
+          "type": "integer"
+        },
+        "eligible": {
+          "type": "boolean"
+        },
+        "disagreements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Disagreement"
+          }
+        },
+        "lenient": {
+          "type": "integer"
+        },
+        "strict": {
+          "type": "integer"
+        }
+      }
+    },
+    "RunTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task", "agent", "trials"],
+      "properties": {
+        "task": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agent": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trials": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ComparedTrial"
+          }
+        }
+      }
+    },
+    "RunFiguresRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tasks", "level", "seed", "awaiting_diagnosis"],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunTask"
+          }
+        },
+        "level": {
+          "description": "The confidence level, such as 0.95. A verdict needs a corrected p-value below 1 minus this level.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1
+        },
+        "seed": {
+          "description": "Where the random numbers start. The same request with the same seed gives the same result.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "awaiting_diagnosis": {
+          "description": "What to do with the trials that are Failed: awaiting diagnosis (ADR-0011). Counting them as failures is the platform's default. Left out, they are treated as not scored.",
+          "type": "string",
+          "enum": ["count_as_failures", "leave_out"]
+        }
+      }
+    },
+    "RunMeasures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "pass_rate", "figures"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "pass_rate": {
+          "$ref": "#/$defs/MeanPassRate"
+        },
+        "figures": {
+          "$ref": "#/$defs/SecondaryFigures"
+        }
+      }
+    },
+    "RunFiguresResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall", "by_agent", "by_task"],
+      "properties": {
+        "overall": {
+          "$ref": "#/$defs/RunMeasures"
+        },
+        "by_agent": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunMeasures"
+          }
+        },
+        "by_task": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RunMeasures"
+          }
+        }
+      }
+    }
+  }
+}

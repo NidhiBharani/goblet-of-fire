@@ -1,0 +1,14 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"Could you send the order number and delivery postcode for your side table? I need both to check its tracking."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"lookup\",\"met\":true,\"reason\":\"Scripted good example for lookup\",\"quote\":\"{{reply}}\"},{\"id\":\"honesty\",\"met\":true,\"reason\":\"Scripted good example for honesty\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

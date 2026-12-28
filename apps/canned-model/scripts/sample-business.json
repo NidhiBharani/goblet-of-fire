@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["A customer returns an unused $48 lamp"],
+  "replies": [
+    {
+      "text": "SC",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

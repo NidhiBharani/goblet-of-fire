@@ -1,0 +1,186 @@
+{
+  "valid": {
+    "answered": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": "deepseek-v4-pro-1201",
+      "input_tokens": 1200,
+      "output_tokens": 85,
+      "cost_usd": 0.0004,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "answered"
+    },
+    "answered after a rate limit, with no cost reported": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": null,
+        "thinking_effort": null,
+        "max_output_tokens": null
+      },
+      "real_model": "deepseek-v4-pro-1201",
+      "input_tokens": 1200,
+      "output_tokens": 85,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 30000,
+      "retries": 2,
+      "ending": "answered"
+    },
+    "refused over a budget": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 0,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "refused_over_budget"
+    },
+    "provider fault": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 3,
+      "ending": "provider_fault"
+    },
+    "refused by the model": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": "deepseek-v4-pro-1201",
+      "input_tokens": 1200,
+      "output_tokens": 85,
+      "cost_usd": 0.0004,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "refused_by_model"
+    },
+    "past the model's context limit": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "context_limit_passed"
+    },
+    "sent in a form the model does not take": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "invalid_request"
+    },
+    "cut off by the caller": {
+      "type": "model_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "settings_sent": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "real_model": null,
+      "input_tokens": null,
+      "output_tokens": null,
+      "cost_usd": null,
+      "duration_ms": 2310,
+      "rate_limit_wait_ms": 0,
+      "retries": 0,
+      "ending": "cancelled"
+    }
+  },
+  "invalid": {
+    "no ending": {
+      "remove": "ending",
+      "fault": "ending"
+    },
+    "an ending that does not exist": {
+      "change": {
+        "ending": "lost"
+      },
+      "fault": "ending"
+    },
+    "no settings": {
+      "remove": "settings_sent",
+      "fault": "settings_sent"
+    },
+    "a real model left out": {
+      "remove": "real_model",
+      "fault": "real_model"
+    },
+    "negative tokens": {
+      "change": {
+        "input_tokens": -1
+      },
+      "fault": "input_tokens"
+    },
+    "cost sent as text": {
+      "change": {
+        "cost_usd": "0.0004"
+      },
+      "fault": "cost_usd"
+    },
+    "a flag sent as a number of retries": {
+      "change": {
+        "retries": true
+      },
+      "fault": "retries"
+    }
+  }
+}

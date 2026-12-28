@@ -1,0 +1,10 @@
+.claude/
+docs/
+python/
+pnpm-lock.yaml
+skills-lock.json
+**/dist/
+**/generated/
+**/test-results/
+*.md
+apps/api/demo/recording.json

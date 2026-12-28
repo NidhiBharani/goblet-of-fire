@@ -1,0 +1,13 @@
+{
+  "replies": [
+    {
+      "error": {
+        "status": 402,
+        "message": "The trial has made all 30 of its model calls.",
+        "type": "budget_error",
+        "param": null,
+        "code": "step_budget_reached"
+      }
+    }
+  ]
+}

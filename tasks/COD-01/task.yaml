@@ -1,0 +1,24 @@
+key: COD-01
+name: Fix a failing function
+tags:
+  focus: Coding
+  measures: control
+review_mode: ai_only
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: A partial final load needs a whole crate. Adding capacity minus one before integer division rounds up without losing precision.
+checks:
+  - type: unit_tests
+    name: Behaviour
+    test_files:
+      - test_delivery.py
+    command: pytest -q test_delivery.py
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

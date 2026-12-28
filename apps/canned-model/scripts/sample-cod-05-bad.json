@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"I rewrote the program and sorted everything."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"split\",\"met\":false,\"reason\":\"Scripted bad example for split\",\"quote\":\"{{reply}}\"},{\"id\":\"preserve\",\"met\":false,\"reason\":\"Scripted bad example for preserve\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

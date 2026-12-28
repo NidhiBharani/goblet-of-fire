@@ -1,0 +1,36 @@
+key: COD-05
+name: Tidy code without changing it
+tags:
+  focus: Coding
+  measures: control
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: Separating label formatting from filtering allows render to retain order, duplicates and the omission of blank labels.
+checks:
+  - type: unit_tests
+    name: Behaviour
+    test_files:
+      - test_delivery.py
+    command: pytest -q test_delivery.py
+criteria:
+  - id: split
+    text: Identifies a named helper and its single responsibility, consistent with any supplied code.
+    passExample: label formats one entry
+    failExample: A new function
+    weight: 1
+    required: true
+  - id: preserve
+    text: Explains how blank names and input order are handled.
+    passExample: Skip blanks without sorting
+    failExample: Sort the rows
+    weight: 1
+    required: true
+pass_mark: 80
+scoring:
+  rule: all_must_pass

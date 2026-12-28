@@ -1,0 +1,16 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+
+# Prisma fetches its migration engine when it installs. vue-demi, which TanStack Query needs, points
+# itself at Vue 3; it is allowed because pnpm 11.0.4 fails the install when it is refused.
+# Nothing else may run a script.
+allowBuilds:
+  '@prisma/engines': true
+  cpu-features: false
+  msgpackr-extract: false
+  prisma: true
+  protobufjs: false
+  ssh2: false
+  vue-demi: true

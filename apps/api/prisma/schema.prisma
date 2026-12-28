@@ -1,0 +1,1619 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  // Named, because Prisma otherwise guesses it from a tsconfig that the image build does not have yet.
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// A person who can sign in.
+model Account {
+  ownedHarnessConfigs HarnessConfig[] @relation("ownerHarnessConfig")
+  createdHarnessConfigs HarnessConfig[] @relation("createdHarnessConfig")
+  savedHarnessConfigVersions HarnessConfigVersion[]
+  ownedModelConfigs ModelConfig[] @relation("ownerModelConfig")
+  createdModelConfigs ModelConfig[] @relation("createdModelConfig")
+  savedModelConfigVersions ModelConfigVersion[]
+  deploymentChanges DeploymentChange[]
+  budgets ProjectBudget[]
+  setups SavedSetup[]
+  capabilityTests CapabilityTest[]
+  id                            String                    @id @default(uuid(7)) @db.Uuid
+  /// Always lower case.
+  email                         String                    @unique
+  name                          String
+  /// Covers the whole platform. Every other role is given per project.
+  admin                         Boolean                   @default(false)
+  /// Argon2id with its parameters and salt. Empty until the person sets a password.
+  passwordHash                  String?
+  /// Goes up each time the password changes, which ends every session of an earlier one.
+  passwordVersion               Int                       @default(0)
+  createdAt                     DateTime                  @default(now()) @db.Timestamptz(3)
+  emailConfirmedAt              DateTime?                 @default(now()) @db.Timestamptz(3)
+  deactivatedAt                 DateTime?                 @db.Timestamptz(3)
+  pendingEmail                  String?
+  confirmationHash              String?                   @unique
+  confirmationExpiresAt         DateTime?                 @db.Timestamptz(3)
+  sessions                      Session[]
+  passwordLink                  PasswordLink?
+  roles                         ProjectRole[]
+  projects                      Project[]                 @relation("Created")
+  archivedProjects              Project[]                 @relation("Archived")
+  savedConfigVersions           ConfigVersion[]
+  savedBehaviourProfileVersions BehaviourProfileVersion[]
+  savedSeedMemoryVersions       SeedMemoryVersion[]
+  savedSkillVersions            SkillVersion[]
+  ownedProfiles                 BehaviourProfile[]        @relation("ownerProfile")
+  createdProfiles               BehaviourProfile[]        @relation("createdProfile")
+  configs                       Config[]                  @relation("createdByConfig")
+  ownerConfigs                  Config[]                  @relation("ownerConfig")
+  agents                        Agent[]                   @relation("createdByAgent")
+  ownerAgents                   Agent[]                   @relation("ownerAgent")
+  tasks                         Task[]                    @relation("createdByTask")
+  ownerTasks                    Task[]                    @relation("ownerTask")
+  trials                        Trial[]
+  savedLimits                   ExperimentLimitsVersion[]
+  runEvents                     RunEvent[]
+  assignments                   ModelAssignment[]
+  savedModels                   ModelEntryVersion[]
+  capabilities                  CapabilityEntry[]
+  experiments                   Experiment[]              @relation("ownerExperiment")
+  createdByExperiments          Experiment[]              @relation("createdByExperiment")
+}
+
+/// A one-time link to set a password. An account has at most one, and using it removes it.
+model PasswordLink {
+  accountId String   @id @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id])
+  /// SHA-256 of the token, so the database never holds a link that works.
+  tokenHash String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+}
+
+/// One signed-in browser.
+model Session {
+  /// SHA-256 of the token in the cookie.
+  tokenHash       String   @id
+  accountId       String   @db.Uuid
+  account         Account  @relation(fields: [accountId], references: [id])
+  passwordVersion Int
+  expiresAt       DateTime @db.Timestamptz(3)
+
+  @@index([accountId])
+}
+
+/// Recent tries to sign in to one account or from one address.
+model SignInTries {
+  /// SHA-256 of what is counted. People type passwords into the wrong field, so it is never kept.
+  subjectHash String   @id
+  tries       Int
+  lastAt      DateTime @db.Timestamptz(3)
+}
+
+model Project {
+  harnessConfigs HarnessConfig[]
+  modelConfigs ModelConfig[]
+  deployments Deployment[]
+  demo Boolean @default(false)
+  calibrations JudgeCalibration[]
+  experimentDefaults Json?
+  budgets ProjectBudget[]
+  budgetAlerts BudgetAlert[]
+  setups SavedSetup[]
+  capabilityTests CapabilityTest[]
+  startingMode String @default("ai_and_human")
+  incompleteReview String @default("block")
+  id            String              @id @default(uuid(7)) @db.Uuid
+  name          String              @unique
+  archivedAt    DateTime?           @db.Timestamptz(3)
+  archivedById  String?             @db.Uuid
+  archivedBy    Account?            @relation("Archived", fields: [archivedById], references: [id])
+  profiles      BehaviourProfile[]
+  seedMemories  SeedMemory[]
+  skills        Skill[]
+  createdBy     Account             @relation("Created", fields: [createdById], references: [id])
+  createdById   String              @db.Uuid
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  roles         ProjectRole[]
+  configs       Config[]
+  agents        Agent[]
+  tasks         Task[]
+  trials        Trial[]
+  experiments   Experiment[]
+  runs          Run[]
+  platformCalls PlatformModelCall[]
+}
+
+/// The roles a person can have in a project. Admin is not one: it is on the account.
+enum Role {
+  engineer
+  author
+  reviewer
+  decision_maker
+}
+
+model ProjectRole {
+  accountId String  @db.Uuid
+  account   Account @relation(fields: [accountId], references: [id])
+  projectId String  @db.Uuid
+  project   Project @relation(fields: [projectId], references: [id])
+  role      String
+
+  @@id([accountId, projectId, role])
+  @@index([projectId])
+}
+
+/// An installed version of a harness. Insert-only: a trigger refuses any change.
+model HarnessBuild {
+  harnessConfigVersions HarnessConfigVersion[]
+  savedById String? @db.Uuid
+  startedFromId String? @db.Uuid
+  number Int?
+  note String?
+  settings Json?
+  @@unique([name, number])
+  id             String          @id @default(uuid(7)) @db.Uuid
+  name           String
+  version        String
+  /// The runner image, without a tag.
+  image          String
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  configVersions ConfigVersion[]
+
+  status HarnessBuildStatus?
+
+  @@unique([name, version])
+}
+
+/// Installation can change without changing the release a config version locked.
+model HarnessBuildStatus {
+  harnessBuildId String       @id @db.Uuid
+  harnessBuild   HarnessBuild @relation(fields: [harnessBuildId], references: [id])
+  installed      Boolean      @default(true)
+  /// The per-version entry from kit-results.json. Null if the kit has not run.
+  kit            Json?
+}
+
+enum ModelState {
+  discovered
+  draft
+  approved
+  disabled
+  retired
+}
+
+/// A stable proxy name. Config versions reference this, trials its exact version.
+model ModelEntry {
+  platformCalls    PlatformModelCall[]
+  assignments      ModelAssignment[]
+  id               String              @id @default(uuid(7)) @db.Uuid
+  name             String              @unique
+  state            ModelState          @default(discovered)
+  lastSeenAt       DateTime?           @db.Timestamptz(3)
+  reported         Json?
+  warning          String?
+  currentVersionId String?             @unique @db.Uuid
+  currentVersion   ModelEntryVersion?  @relation("CurrentModel", fields: [currentVersionId], references: [id])
+  versions         ModelEntryVersion[]
+  createdAt        DateTime            @default(now()) @db.Timestamptz(3)
+  configVersions   ConfigVersion[]
+}
+
+model ModelConfig {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  projectId    String               @db.Uuid
+  project      Project              @relation(fields: [projectId], references: [id])
+  name         String
+  ownerId      String               @db.Uuid
+  owner        Account              @relation("ownerModelConfig", fields: [ownerId], references: [id])
+  createdById  String               @db.Uuid
+  createdBy    Account              @relation("createdModelConfig", fields: [createdById], references: [id])
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+  archivedAt   DateTime?            @db.Timestamptz(3)
+  archivedById String?              @db.Uuid
+  versions     ModelConfigVersion[]
+
+  @@index([projectId])
+}
+
+/// Insert-only. Editing the library or catalog never changes a selected version.
+model ModelConfigVersion {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  configId      String    @db.Uuid
+  config        ModelConfig @relation(fields: [configId], references: [id])
+  number        Int
+  note          String
+  savedById     String    @db.Uuid
+  savedBy       Account   @relation(fields: [savedById], references: [id])
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  startedFromId String?   @db.Uuid
+  startedFrom   ModelConfigVersion? @relation("PreviousModelConfig", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       ModelConfigVersion[] @relation("PreviousModelConfig")
+  modelEntryVersionId String @db.Uuid
+  modelEntryVersion ModelEntryVersion @relation(fields: [modelEntryVersionId], references: [id])
+  settings      Json
+  contentHash   String
+  snapshots     ConfigVersion[]
+
+  @@unique([configId, number])
+  @@index([modelEntryVersionId])
+}
+
+model HarnessConfig {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  projectId    String               @db.Uuid
+  project      Project              @relation(fields: [projectId], references: [id])
+  name         String
+  ownerId      String               @db.Uuid
+  owner        Account              @relation("ownerHarnessConfig", fields: [ownerId], references: [id])
+  createdById  String               @db.Uuid
+  createdBy    Account              @relation("createdHarnessConfig", fields: [createdById], references: [id])
+  createdAt    DateTime             @default(now()) @db.Timestamptz(3)
+  archivedAt   DateTime?            @db.Timestamptz(3)
+  archivedById String?              @db.Uuid
+  versions     HarnessConfigVersion[]
+
+  @@index([projectId])
+}
+
+/// Insert-only. Editing the library or catalog never changes a selected version.
+model HarnessConfigVersion {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  configId      String    @db.Uuid
+  config        HarnessConfig @relation(fields: [configId], references: [id])
+  number        Int
+  note          String
+  savedById     String    @db.Uuid
+  savedBy       Account   @relation(fields: [savedById], references: [id])
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+  startedFromId String?   @db.Uuid
+  startedFrom   HarnessConfigVersion? @relation("PreviousHarnessConfig", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       HarnessConfigVersion[] @relation("PreviousHarnessConfig")
+  harnessBuildId String @db.Uuid
+  harnessBuild HarnessBuild @relation(fields: [harnessBuildId], references: [id])
+  settings      Json
+  contentHash   String
+  snapshots     ConfigVersion[]
+
+  @@unique([configId, number])
+  @@index([harnessBuildId])
+}
+
+model Config {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
+  slug        String          @default(dbgenerated())
+  id          String          @id @default(uuid(7)) @db.Uuid
+  ownerId     String          @db.Uuid
+  owner       Account         @relation("ownerConfig", fields: [ownerId], references: [id])
+  projectId   String          @db.Uuid
+  project     Project         @relation(fields: [projectId], references: [id])
+  name        String
+  createdById String          @db.Uuid
+  createdBy   Account         @relation("createdByConfig", fields: [createdById], references: [id])
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  versions    ConfigVersion[]
+
+  @@unique([projectId, slug])
+  @@index([projectId])
+}
+
+/// Insert-only: a trigger refuses any change.
+model ConfigVersion {
+  /// Composed execution snapshots pin both sources and the effective inline settings.
+  harnessSettings Json?
+  modelEntryVersionId String? @db.Uuid
+  modelEntryVersion ModelEntryVersion? @relation(fields: [modelEntryVersionId], references: [id], onDelete: Restrict)
+  harnessConfigVersionId String? @db.Uuid
+  harnessConfigVersion HarnessConfigVersion? @relation(fields: [harnessConfigVersionId], references: [id], onDelete: Restrict)
+  @@index([harnessConfigVersionId])
+  modelConfigVersionId String? @db.Uuid
+  modelConfigVersion ModelConfigVersion? @relation(fields: [modelConfigVersionId], references: [id], onDelete: Restrict)
+  @@index([modelConfigVersionId])
+  legacyProfiles LegacyDeploymentProfile[]
+  deployments Deployment[]
+  deploymentChanges DeploymentChange[]
+  id             String          @id @default(uuid(7)) @db.Uuid
+  configId       String          @db.Uuid
+  config         Config          @relation(fields: [configId], references: [id])
+  number         Int
+  /// Why it was made.
+  note           String
+  savedById      String?         @db.Uuid
+  savedBy        Account?        @relation(fields: [savedById], references: [id])
+  startedFromId  String?         @db.Uuid
+  startedFrom    ConfigVersion?  @relation("ConfigStart", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes        ConfigVersion[] @relation("ConfigStart")
+  harnessBuildId String          @db.Uuid
+  harnessBuild   HarnessBuild    @relation(fields: [harnessBuildId], references: [id])
+  modelEntryId   String          @db.Uuid
+  modelEntry     ModelEntry      @relation(fields: [modelEntryId], references: [id])
+  /// `configSettingsSchema` in src/configs/config.schema.ts.
+  settings       Json
+  /// SHA-256 of what the version holds. Equal hashes mean equal content.
+  contentHash    String
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  trials         Trial[]
+  runs           Run[]
+
+  @@unique([configId, number])
+}
+
+/// A kind of work, as a named group of tasks. Results are split by it, and it is never compared.
+model Agent {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
+  slug        String            @default(dbgenerated())
+  id          String            @id @default(uuid(7)) @db.Uuid
+  ownerId     String            @db.Uuid
+  owner       Account           @relation("ownerAgent", fields: [ownerId], references: [id])
+  projectId   String            @db.Uuid
+  project     Project           @relation(fields: [projectId], references: [id])
+  name        String
+  createdById String            @db.Uuid
+  createdBy   Account           @relation("createdByAgent", fields: [createdById], references: [id])
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  profileId   String?           @db.Uuid
+  profile     BehaviourProfile? @relation(fields: [profileId, projectId], references: [id, projectId], onDelete: Restrict)
+  tasks       Task[]
+
+  @@unique([projectId, slug])
+  @@unique([projectId, name])
+  /// For `Task.agent`, which must be of the task's own project.
+  @@unique([id, projectId])
+}
+
+/// What a task is there to show.
+enum Measure {
+  memory
+  skill
+  control
+}
+
+model Task {
+  taskSetId   String        @db.Uuid
+  taskSet     TaskSet       @relation(fields: [taskSetId, projectId], references: [id, projectId])
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
+  key         String
+  reviewMode  String        @default("ai_and_human")
+  drafts      TaskDraft[]
+  id          String        @id @default(uuid(7)) @db.Uuid
+  ownerId     String        @db.Uuid
+  owner       Account       @relation("ownerTask", fields: [ownerId], references: [id])
+  projectId   String        @db.Uuid
+  project     Project       @relation(fields: [projectId], references: [id])
+  agentId     String?       @db.Uuid
+  agent       Agent?        @relation(fields: [agentId, projectId], references: [id, projectId])
+  /// The tag for its kind of work, such as File analysis.
+  focus       String
+  /// The tag for what it measures.
+  measures    Measure
+  name        String
+  createdById String        @db.Uuid
+  createdBy   Account       @relation("createdByTask", fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  versions    TaskVersion[]
+
+  @@unique([taskSetId, key])
+  @@index([projectId])
+  @@index([agentId])
+}
+
+/// What a trial's container may reach (ADR-0007), narrowest first.
+enum NetworkPolicy {
+  no_internet
+  limited
+  internet
+}
+
+/// Insert-only: a trigger refuses any change.
+model TaskVersion {
+  savedById String? @db.Uuid
+  startedFromId String? @db.Uuid
+  authorId       String            @db.Uuid
+  source         String
+  sessions       Json
+  limits         Json
+  reasoning      String
+  answer         Json
+  criteria       Json
+  passMark       Float
+  scoring        Json
+  partHashes     Json
+  state          TaskVersionState?
+  validation     TaskValidation?
+  id             String            @id @default(uuid(7)) @db.Uuid
+  taskId         String            @db.Uuid
+  task           Task              @relation(fields: [taskId], references: [id])
+  number         Int
+  /// Why it was made.
+  note           String
+  question       String
+  /// `StartingFile[]` in the contracts.
+  startingFiles  Json
+  /// `Check[]` in the contracts.
+  checks         Json
+  networkPolicy  NetworkPolicy     @default(no_internet)
+  /// Empty unless the policy is limited.
+  allowedDomains String[]
+  /// SHA-256 of what the version holds. Equal hashes mean equal content.
+  contentHash    String
+  createdAt      DateTime          @default(now()) @db.Timestamptz(3)
+  trials         Trial[]
+
+  @@unique([taskId, number])
+}
+
+/// The states in docs/prd/rules.md that an experiment can be in so far.
+enum ExperimentState {
+  draft
+  running
+  paused
+  completed
+  cancelled
+}
+
+model Experiment {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
+  followsId String? @db.Uuid
+  follows Experiment? @relation("FollowUp", fields:[followsId],references:[id],onDelete:Restrict)
+  followUps Experiment[] @relation("FollowUp")
+  taskReviews Json?
+  id                     String                  @id @default(uuid(7)) @db.Uuid
+  createdById            String                  @db.Uuid
+  createdBy              Account                 @relation("createdByExperiment", fields: [createdById], references: [id])
+  projectId              String                  @db.Uuid
+  project                Project                 @relation(fields: [projectId], references: [id])
+  /// Who controls it.
+  ownerId                String                  @db.Uuid
+  owner                  Account                 @relation("ownerExperiment", fields: [ownerId], references: [id])
+  name                   String
+  state                  ExperimentState         @default(draft)
+  /// `planSchema` in src/experiments/plan.ts (ADR-0013). It never changes once it is locked.
+  plan                   Json
+  /// What the presets of the plan vary, in words. Null without a preset.
+  variable               String?
+  createdAt              DateTime                @default(now()) @db.Timestamptz(3)
+  /// When the run started, which locked the plan. This and the fields of the run
+  /// below are empty in a draft.
+  lockedAt               DateTime?               @db.Timestamptz(3)
+  /// How many comparisons were planned when the plan was locked.
+  plannedComparisons     Int?
+  /// Where the random numbers of the run order start, and those of its results.
+  seed                   Int?
+  /// The most of its trials that run at once: the plan's, copied by the lock. It can change while the
+  /// experiment runs.
+  concurrentTrials       Int?
+  /// `spendingCapSchema` in src/experiments/plan.ts: the plan's, copied by the lock. It can change
+  /// while the experiment runs. Empty in one that started before there were caps.
+  spendingCap            Json?
+  /// `estimateSchema` in src/experiments/estimate.ts, as it was when the plan was locked. Empty in one
+  /// that started before there were estimates.
+  estimate               Json?
+  /// Why it is paused. Empty unless it is.
+  pauseReason            PauseReason?
+  /// Consecutive attempts ending in provider fault, from the first until recovery.
+  providerFaults         Int                     @default(0)
+  firstFaultAt           DateTime?               @db.Timestamptz(3)
+  /// When one of its trials was last given a place. The experiment for which that is longest ago has
+  /// the next turn. Empty before the first.
+  lastTurnAt             DateTime?               @db.Timestamptz(3)
+  runs                   Run[]
+  runEvents              RunEvent[]
+  results                ExperimentResults?
+  /// Of its design. Made when the plan is locked, so a draft has none.
+  statisticalCalibration StatisticalCalibration?
+  /// The experiment its plan was copied from. Empty when it was made from nothing.
+  copiedFromId           String?                 @db.Uuid
+  copiedFrom             Experiment?             @relation("copies", fields: [copiedFromId], references: [id], onDelete: Restrict)
+  copies                 Experiment[]            @relation("copies")
+  repeatedFromId         String?                 @db.Uuid
+  repeatedFrom           Experiment?             @relation("repeats", fields: [repeatedFromId], references: [id], onDelete: Restrict)
+  repeats                Experiment[]            @relation("repeats")
+  repeatChanges          String[]                @default([])
+  /// An accepted reduction in trial terms leaves the config versions intact.
+  repeatTokenLimit       Int?
+
+  @@index([repeatedFromId])
+
+  @@index([projectId])
+}
+
+/// What the grading service made of a completed experiment, worked out once. Each is a
+/// `ComparisonResult` in the contracts, with its method and its seed.
+model ExperimentResults {
+  request           Json?
+  experimentId      String     @id @db.Uuid
+  experiment        Experiment @relation(fields: [experimentId], references: [id])
+  /// How many trials were Failed: awaiting diagnosis (ADR-0011).
+  awaitingDiagnosis Int
+  /// With those trials counted as failures. It holds the recorded verdicts.
+  countedAsFailures Json
+  /// With those trials left out.
+  leftOut           Json
+}
+
+enum StatisticalCalibrationState {
+  waiting
+  /// The grading service gave no answer. It is asked again.
+  not_reachable
+  /// The grading service takes no design of this size, so it is never asked.
+  too_large
+  worked_out
+}
+
+/// How often the comparison is right on an experiment's design, on simulated results.
+model StatisticalCalibration {
+  experimentId String                      @id @db.Uuid
+  experiment   Experiment                  @relation(fields: [experimentId], references: [id])
+  state        StatisticalCalibrationState
+  /// `StatisticalCalibrationRequest` of the contracts, with its seed.
+  request      Json
+  /// `StatisticalCalibrationResult` of the contracts. It never changes once it is there.
+  result       Json?
+  workedOutAt  DateTime?                   @db.Timestamptz(3)
+
+  @@index([state])
+}
+
+/// Why an experiment is paused.
+enum PauseReason {
+  config_unavailable
+  project_budget
+  by_hand
+  spending_cap
+  proxy_link
+}
+
+enum RunEventType {
+  started
+  rate_limited
+  retried
+  not_scored
+  paused
+  resumed
+  concurrent_trials_changed
+  spending_cap_changed
+  completed
+  cancelled
+}
+
+/// Something that happened to an experiment while it ran.
+model RunEvent {
+  id           String       @id @default(uuid(7)) @db.Uuid
+  experimentId String       @db.Uuid
+  experiment   Experiment   @relation(fields: [experimentId], references: [id])
+  at           DateTime     @default(now()) @db.Timestamptz(3)
+  type         RunEventType
+  /// Who did it. Empty when the platform did.
+  byId         String?      @db.Uuid
+  by           Account?     @relation(fields: [byId], references: [id])
+  /// The trial it happened to. Empty when it happened to the whole experiment.
+  trialId      String?      @db.Uuid
+  trial        Trial?       @relation(fields: [trialId], references: [id], onDelete: Restrict)
+  /// Of `retried` and `not_scored`: why the attempt before it had no score.
+  reason       String?
+  /// Of `rate_limited`: the model asked for.
+  model        String?
+  /// Of `rate_limited`: how long one call waited from `at` on. Of a pause because of the proxy link
+  /// and the resume after it: how long the proxy link had been away by then.
+  lastedMs     Int?
+  /// Of `paused`.
+  pauseReason  PauseReason?
+  /// Of the two changes: `{ from, to }`, each a number of trials or a spending cap.
+  change       Json?
+
+  @@index([experimentId, at])
+}
+
+/// One config version in one experiment. Locking the plan makes it.
+model Run {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  projectId       String        @db.Uuid
+  project         Project       @relation(fields: [projectId], references: [id])
+  /// Counts the runs of a project, from 1.
+  number          Int
+  experimentId    String        @db.Uuid
+  experiment      Experiment    @relation(fields: [experimentId], references: [id])
+  configVersionId String        @db.Uuid
+  configVersion   ConfigVersion @relation(fields: [configVersionId], references: [id])
+  trials          Trial[]
+
+  @@unique([projectId, number])
+  @@unique([experimentId, configVersionId])
+}
+
+/// `completed` is a container that ended by itself, whatever the result. `fault` is a harness,
+/// provider or container fault. The last attempt says which. `cancelled` is a trial that had no trial
+/// result when its experiment was cancelled, and never gets one.
+enum TrialState {
+  planned
+  queued
+  running
+  completed
+  timed_out
+  fault
+  graded
+  cancelled
+}
+
+model Trial {
+  labels FailureLabel[]
+  diagnoses Diagnosis[]
+  crossCheckId String? @db.Uuid
+  crossCheck CrossCheck? @relation("members", fields: [crossCheckId], references: [id])
+  crossChecks CrossCheck[] @relation("original")
+  leftOut Json @default("[]")
+  pilot Boolean @default(false)
+  id               String                   @id @default(uuid(7)) @db.Uuid
+  projectId        String                   @db.Uuid
+  project          Project                  @relation(fields: [projectId], references: [id])
+  configVersionId  String                   @db.Uuid
+  configVersion    ConfigVersion            @relation(fields: [configVersionId], references: [id])
+  profileVersionId String?                  @db.Uuid
+  profileVersion   BehaviourProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: Restrict)
+  taskVersionId    String                   @db.Uuid
+  taskVersion      TaskVersion              @relation(fields: [taskVersionId], references: [id])
+  /// Empty for a trial that was started by itself, from a task's page. It is in no experiment.
+  runId            String?                  @db.Uuid
+  run              Run?                     @relation(fields: [runId], references: [id], onDelete: Restrict)
+  /// Its place in the run order of its experiment, from 1. Empty outside a run.
+  place            Int?
+  /// Counts the trials of one config version on one task version, from 1: those of its run, or all
+  /// those outside any run.
+  index            Int
+  state            TrialState               @default(planned)
+  /// `trialTermsSchema` in src/trials/trial.schema.ts. Empty for a trial made before they were kept,
+  /// which runs under the platform defaults.
+  terms            Json?
+  /// The policy it ran under. Empty until its first attempt.
+  networkPolicy    NetworkPolicy?
+  /// The domains it could reach. Empty unless the policy is limited.
+  allowedDomains   String[]
+  createdById      String                   @db.Uuid
+  createdBy        Account                  @relation(fields: [createdById], references: [id])
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
+  attempts         Attempt[]
+  scores           TrialScore[]
+  runEvents        RunEvent[]
+
+  modelEntryVersionId String?            @db.Uuid
+  modelEntryVersion   ModelEntryVersion? @relation(fields: [modelEntryVersionId], references: [id])
+  adapterEntryId      String?            @db.Uuid
+  adapterEntry        CapabilityEntry?   @relation("AdapterEntry", fields: [adapterEntryId], references: [id])
+  pairEntryId         String?            @db.Uuid
+  pairEntry           CapabilityEntry?   @relation("PairEntry", fields: [pairEntryId], references: [id])
+
+  /// NULLS NOT DISTINCT in the migration, so that it also holds for the trials outside any run.
+  @@unique([runId, configVersionId, taskVersionId, index])
+  @@index([projectId])
+  /// The orchestrator looks for the trials that wait or are going.
+  @@index([state])
+}
+
+enum AttemptState {
+  running
+  completed
+  timed_out
+  fault
+  graded
+  cancelled
+}
+
+/// The trial results in docs/prd/rules.md that the platform can give so far, and the one ADR-0011 adds.
+enum TrialResult {
+  not_scored_judge_fault
+  passed
+  failed_wrong_result
+  failed_out_of_budget
+  failed_harness_crash
+  failed_broke_container
+  failed_model_refused
+  failed_awaiting_diagnosis
+  not_scored_provider_fault
+  not_scored_container_fault
+  not_scored_settings_mismatch
+}
+
+/// One execution of a trial in its own container. A retry adds one to the same trial.
+model Attempt {
+  id         String       @id @default(uuid(7)) @db.Uuid
+  trialId    String       @db.Uuid
+  trial      Trial        @relation(fields: [trialId], references: [id])
+  /// From 1.
+  number     Int
+  /// Empty for an attempt from before it was kept.
+  startedAt  DateTime?    @default(now()) @db.Timestamptz(3)
+  /// When its container had ended and what it left was saved. Empty until then, and for an attempt
+  /// from before it was kept.
+  endedAt    DateTime?    @db.Timestamptz(3)
+  state      AttemptState @default(running)
+  /// Which trial result it ended with. Only the last attempt decides the trial's.
+  ending     TrialResult?
+  /// Why it ended so, in plain words.
+  reason     String?
+  /// `TrialOutput` in the contracts, or empty when the container left none. JSONB takes no NUL, and a
+  /// file may hold one.
+  output     Json?        @db.Json
+  /// `networkUseSchema` in src/trials/trial.schema.ts. Empty without an egress proxy, or when its
+  /// record was lost.
+  networkUse Json?
+  trace      TraceEvent[]
+  modelCalls ModelCall[]
+
+  @@unique([trialId, number])
+}
+
+model TraceEvent {
+  attemptId String     @db.Uuid
+  attempt   Attempt    @relation(fields: [attemptId], references: [id])
+  /// Its place in the trace.
+  position  Int
+  /// `TraceEvent` in the contracts. JSONB takes no NUL, and what a tool prints may hold one.
+  event     Json       @db.Json
+  modelCall ModelCall?
+
+  @@id([attemptId, position])
+}
+
+/// What a model call was made for.
+enum ModelCallPurpose {
+  model_test
+  failure_suggestion
+  judge
+  calibration
+  rubric_test
+  ai_review
+  pilot
+  web_draft
+  /// The agent's own, in a trial. Those of an attempt that was not its trial's last are its retries.
+  agent
+}
+
+/// `ending` of a `ModelCall` in the contracts.
+enum ModelCallEnding {
+  answered
+  refused_over_budget
+  provider_fault
+  refused_by_model
+  context_limit_passed
+  invalid_request
+  cancelled
+}
+
+/// The figures of a model call, to search and to sum. Its trace event is the evidence (ADR-0012).
+model ModelCall {
+  attemptId       String           @db.Uuid
+  attempt         Attempt          @relation(fields: [attemptId], references: [id])
+  /// The place of its trace event in the trace.
+  position        Int
+  traceEvent      TraceEvent       @relation(fields: [attemptId, position], references: [attemptId, position])
+  purpose         ModelCallPurpose
+  modelAskedFor   String
+  /// The model the proxy link says answered. This and the three below are empty when not known.
+  realModel       String?
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal?
+  /// The whole call, with its retries and its rate-limit wait.
+  durationMs      Int
+  rateLimitWaitMs Int
+  /// Tries after the first.
+  retries         Int
+  ending          ModelCallEnding
+
+  @@id([attemptId, position])
+}
+
+model TrialScore {
+  judgeModelEntryId String? @db.Uuid
+  realModel String?
+  scoreVersionId String? @db.Uuid
+  trialId       String      @db.Uuid
+  trial         Trial       @relation(fields: [trialId], references: [id])
+  number        Int
+  taskVersionId String      @db.Uuid
+  ending        TrialResult
+  reason        String?
+  grade         Json?       @db.Json
+
+  @@id([trialId, number])
+}
+
+model VersionDraft {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  accountId String @db.Uuid
+  kind String
+  itemId String @db.Uuid
+  basedOnVersionId String @db.Uuid
+  content Json
+
+  @@unique([projectId, accountId, kind, itemId])
+}
+
+model TaskDraft {
+  id String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  taskId           String  @db.Uuid
+  task             Task    @relation(fields: [taskId], references: [id])
+  accountId        String  @db.Uuid
+  basedOnVersionId String? @db.Uuid
+  content          Json
+  source           String
+
+  @@id([taskId, accountId])
+}
+
+model TaskVersionState {
+  review Json?
+  consistency Json?
+  versionId String      @id @db.Uuid
+  version   TaskVersion @relation(fields: [versionId], references: [id])
+  state     String      @default("draft")
+}
+
+model TaskValidation {
+  versionId String      @id @db.Uuid
+  version   TaskVersion @relation(fields: [versionId], references: [id])
+  state     String      @default("waiting")
+  checks    Json        @default("[]") @db.Json
+}
+
+model TaskSet {
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
+  tasks     Task[]
+  id        String           @id @default(uuid(7)) @db.Uuid
+  projectId String           @db.Uuid
+  name      String
+  taskIds   String[]         @db.Uuid
+  versions  TaskSetVersion[]
+
+  @@unique([id, projectId])
+  @@unique([projectId, name])
+}
+
+model TaskSetVersion {
+  savedById String? @db.Uuid
+  startedFromId String? @db.Uuid
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  setId               String   @db.Uuid
+  set                 TaskSet  @relation(fields: [setId], references: [id])
+  number              Int
+  note                String
+  taskVersionIds      String[] @db.Uuid
+  incompleteReviewIds String[] @db.Uuid
+  createdAt           DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([setId, number])
+}
+
+/// The most any experiment may use. The newest version is in force on the whole platform, and the
+/// migration makes the first. Insert-only: a trigger refuses any change.
+model ExperimentLimitsVersion {
+  /// From 1.
+  number           Int      @id
+  minutesPerTrial  Int
+  tokensPerTrial   Int
+  concurrentTrials Int
+  processors       Int
+  memoryGb         Int
+  diskGb           Int
+  /// The domains an experiment may open.
+  addresses        String[]
+  /// Empty when the platform set it.
+  savedById        String?  @db.Uuid
+  savedBy          Account? @relation(fields: [savedById], references: [id])
+  savedAt          DateTime @default(now()) @db.Timestamptz(3)
+}
+
+enum CapabilityKind {
+  adapter
+  model_family
+  pair
+}
+
+model CapabilityEntry {
+  adapterTrials   Trial[]        @relation("AdapterEntry")
+  pairTrials      Trial[]        @relation("PairEntry")
+  id              String         @id @default(uuid(7)) @db.Uuid
+  kind            CapabilityKind
+  name            String
+  harnessVersions String[]
+  entry           Json
+  number          Int
+  note            String
+  savedById       String?        @db.Uuid
+  savedBy         Account?       @relation(fields: [savedById], references: [id])
+  startedFromId   String?        @db.Uuid
+  contentHash     String
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+
+  @@unique([kind, name, number])
+}
+
+model ModelEntryVersion {
+  configSnapshots ConfigVersion[]
+  modelConfigVersions ModelConfigVersion[]
+  capabilityTests CapabilityTest[]
+  trials                Trial[]
+  id                    String      @id @default(uuid(7)) @db.Uuid
+  modelEntryId          String      @db.Uuid
+  modelEntry            ModelEntry  @relation(fields: [modelEntryId], references: [id])
+  currentFor            ModelEntry? @relation("CurrentModel")
+  number                Int
+  family                String?
+  realModel             String?
+  contextWindow         Int?
+  maxOutputTokens       Int?
+  inputPricePerMillion  Decimal?
+  outputPricePerMillion Decimal?
+  priceDate             DateTime?   @db.Date
+  capabilities          Json
+  origin                String
+  note                  String
+  savedById             String?     @db.Uuid
+  savedBy               Account?    @relation(fields: [savedById], references: [id])
+  startedFromId         String?     @db.Uuid
+  contentHash           String
+  createdAt             DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@unique([modelEntryId, number])
+}
+
+model ProxyLink {
+  id           Int      @id @default(1)
+  address      String
+  encryptedKey String
+  savedAt      DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model ModelSync {
+  id           Int      @id @default(1)
+  lastSyncedAt DateTime @db.Timestamptz(3)
+}
+
+enum ModelJob {
+  judge
+  ai_reviewer
+  default_model
+}
+
+model ModelAssignment {
+  id           String     @id @default(uuid(7)) @db.Uuid
+  job          ModelJob
+  modelEntryId String     @db.Uuid
+  modelEntry   ModelEntry @relation(fields: [modelEntryId], references: [id])
+  savedById    String     @db.Uuid
+  savedBy      Account    @relation(fields: [savedById], references: [id])
+  /// Why the judge was changed. Empty for the other jobs, and in rows from before it was asked.
+  reason       String?
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([job, createdAt])
+}
+
+model PlatformModelCall {
+  workId String? @db.Uuid
+  trialId String? @db.Uuid
+  @@index([workId])
+  id              String           @id @default(uuid(7)) @db.Uuid
+  projectId       String?           @db.Uuid
+  project         Project?          @relation(fields: [projectId], references: [id])
+  modelEntryId    String           @db.Uuid
+  modelEntry      ModelEntry       @relation(fields: [modelEntryId], references: [id])
+  purpose         ModelCallPurpose
+  modelAskedFor   String
+  realModel       String?
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal?
+  durationMs      Int
+  rateLimitWaitMs Int
+  retries         Int
+  ending          ModelCallEnding
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+
+  @@index([projectId, purpose])
+}
+
+model AccountSettings {
+  id     Int  @id
+  policy Json
+}
+
+model Invitation {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  email       String
+  projectId   String?          @db.Uuid
+  role        String?
+  invitedBy   String
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  expiresAt   DateTime         @db.Timestamptz(3)
+  acceptedAt  DateTime?        @db.Timestamptz(3)
+  cancelledAt DateTime?        @db.Timestamptz(3)
+  links       InvitationLink[]
+}
+
+model InvitationLink {
+  tokenHash    String     @id
+  invitationId String     @db.Uuid
+  invitation   Invitation @relation(fields: [invitationId], references: [id])
+  ended        Boolean    @default(false)
+}
+
+model MailServer {
+  id                Int     @id
+  host              String
+  port              Int
+  security          String
+  username          String
+  encryptedPassword String?
+  from              String
+}
+
+model Email {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  kind      String
+  to        String
+  text      String?
+  senderId  String?   @db.Uuid
+  projectId String?   @db.Uuid
+  state     String    @default("waiting")
+  tries     Int       @default(0)
+  lastError String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  sentAt    DateTime? @db.Timestamptz(3)
+  nextAt    DateTime  @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime? @db.Timestamptz(3)
+
+  @@index([state, nextAt])
+}
+
+model AccessRequest {
+  key     String   @id
+  askedAt DateTime @db.Timestamptz(3)
+}
+
+model Skill {
+  archivedAt   DateTime? @db.Timestamptz(3)
+  archivedById String?   @db.Uuid
+  id        String         @id @default(uuid(7)) @db.Uuid
+  projectId String         @db.Uuid
+  project   Project        @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  versions  SkillVersion[]
+
+  @@index([projectId])
+}
+
+model SkillVersion {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  skillId       String         @db.Uuid
+  skill         Skill          @relation(fields: [skillId], references: [id])
+  number        Int
+  note          String
+  savedById     String?        @db.Uuid
+  savedBy       Account?       @relation(fields: [savedById], references: [id])
+  startedFromId String?        @db.Uuid
+  startedFrom   SkillVersion?  @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       SkillVersion[] @relation("StartedFrom")
+  createdAt     DateTime       @default(now()) @db.Timestamptz(3)
+  contentHash   String
+  description   String
+  files         Json
+
+  @@unique([skillId, number])
+}
+
+model SeedMemory {
+  archivedAt   DateTime? @db.Timestamptz(3)
+  archivedById String?   @db.Uuid
+  id        String              @id @default(uuid(7)) @db.Uuid
+  projectId String              @db.Uuid
+  project   Project             @relation(fields: [projectId], references: [id])
+  name      String
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  versions  SeedMemoryVersion[]
+
+  @@index([projectId])
+}
+
+model SeedMemoryVersion {
+  profiles      BehaviourProfileVersion[]
+  id            String                    @id @default(uuid(7)) @db.Uuid
+  seedMemoryId  String                    @db.Uuid
+  seedMemory    SeedMemory                @relation(fields: [seedMemoryId], references: [id])
+  number        Int
+  note          String
+  savedById     String?                   @db.Uuid
+  savedBy       Account?                  @relation(fields: [savedById], references: [id])
+  startedFromId String?                   @db.Uuid
+  startedFrom   SeedMemoryVersion?        @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes       SeedMemoryVersion[]       @relation("StartedFrom")
+  createdAt     DateTime                  @default(now()) @db.Timestamptz(3)
+  contentHash   String
+  text          String
+
+  @@unique([seedMemoryId, number])
+}
+
+model BehaviourProfile {
+  /// Null only for an older profile with no unambiguous harness.
+  harnessName String?
+  archivedAt DateTime? @db.Timestamptz(3)
+  archivedById String? @db.Uuid
+  ownerId     String                    @db.Uuid
+  owner       Account                   @relation("ownerProfile", fields: [ownerId], references: [id])
+  createdById String                    @db.Uuid
+  createdBy   Account                   @relation("createdProfile", fields: [createdById], references: [id])
+  agents      Agent[]
+  id          String                    @id @default(uuid(7)) @db.Uuid
+  projectId   String                    @db.Uuid
+  project     Project                   @relation(fields: [projectId], references: [id])
+  name        String
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  versions    BehaviourProfileVersion[]
+
+  @@unique([id, projectId])
+  @@index([projectId])
+}
+
+model BehaviourProfileVersion {
+  legacyProfiles LegacyDeploymentProfile[]
+  trials              Trial[]
+  id                  String                    @id @default(uuid(7)) @db.Uuid
+  profileId           String                    @db.Uuid
+  profile             BehaviourProfile          @relation(fields: [profileId], references: [id])
+  number              Int
+  note                String
+  savedById           String?                   @db.Uuid
+  savedBy             Account?                  @relation(fields: [savedById], references: [id])
+  startedFromId       String?                   @db.Uuid
+  startedFrom         BehaviourProfileVersion?  @relation("StartedFrom", fields: [startedFromId], references: [id], onDelete: Restrict)
+  changes             BehaviourProfileVersion[] @relation("StartedFrom")
+  createdAt           DateTime                  @default(now()) @db.Timestamptz(3)
+  contentHash         String
+  instructions        String
+  seedMemoryVersionId String?                   @db.Uuid
+  seedMemoryVersion   SeedMemoryVersion?        @relation(fields: [seedMemoryVersionId], references: [id], onDelete: Restrict)
+  skillVersionIds     String[]                  @db.Uuid
+
+  @@unique([profileId, number])
+}
+
+enum DeploymentChannel {
+  chat
+  api
+}
+
+model Deployment {
+  legacyProfiles LegacyDeploymentProfile[]
+  id              String             @id @default(uuid(7)) @db.Uuid
+  projectId       String             @db.Uuid
+  project         Project            @relation(fields: [projectId], references: [id])
+  name            String
+  slug            String             @default(dbgenerated())
+  channel         DeploymentChannel
+  configVersionId String?            @db.Uuid
+  configVersion   ConfigVersion?     @relation(fields: [configVersionId], references: [id], onDelete: Restrict)
+  enabled         Boolean            @default(false)
+  callsPerMinute  Int                @default(20)
+  dailySpendUsd   Decimal            @default(2)
+  /// Identifies the saved profile mapping and the single allowance shared by this migrated pair.
+  legacyAgentId   String?            @db.Uuid
+  sharedAllowance ApiLimits?         @relation(fields: [legacyAgentId], references: [agentId], onDelete: Restrict)
+  changes         DeploymentChange[]
+  keys            ApiKey[]
+  chats           Chat[]
+
+  @@unique([projectId, channel, slug])
+  @@unique([projectId, channel, name])
+  @@unique([legacyAgentId, channel])
+}
+
+/// The exact profile a legacy publication used. An explicit null means No profile.
+model LegacyDeploymentProfile {
+  deploymentId String @db.Uuid
+  deployment Deployment @relation(fields: [deploymentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  configVersionId String @db.Uuid
+  configVersion ConfigVersion @relation(fields: [configVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  profileVersionId String? @db.Uuid
+  profileVersion BehaviourProfileVersion? @relation(fields: [profileVersionId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([deploymentId,configVersionId])
+}
+
+model DeploymentChange {
+  id                 Int           @id @default(autoincrement())
+  deploymentId       String        @db.Uuid
+  deployment         Deployment    @relation(fields: [deploymentId], references: [id])
+  configVersionId    String?       @db.Uuid
+  configVersion      ConfigVersion? @relation(fields: [configVersionId], references: [id])
+  changedById        String        @db.Uuid
+  changedBy          Account       @relation(fields: [changedById], references: [id])
+  createdAt          DateTime      @default(now()) @db.Timestamptz(3)
+  legacyLiveConfigId Int?
+  action             String        @default("published")
+  enabled            Boolean?
+  callsPerMinute     Int?
+  dailySpendUsd      Decimal?
+  restoredFromId     Int?
+
+  @@unique([deploymentId, legacyLiveConfigId])
+  @@index([deploymentId, id])
+}
+
+model LiveConfig {
+  id              Int      @id @default(autoincrement())
+  agentId         String   @db.Uuid
+  configVersionId String   @db.Uuid
+  changedById     String   @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([agentId, id])
+}
+
+model ApiKey {
+  /// The archived address already denied access to this key before migration.
+  legacyArchivedAt DateTime? @db.Timestamptz(3)
+  deploymentId    String?       @db.Uuid
+  deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
+  id        String    @id @default(uuid(7)) @db.Uuid
+  agentId   String?   @db.Uuid
+  name      String
+  hash      String    @unique
+  details   Boolean
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([deploymentId])
+}
+
+model ApiLimits {
+  deployments Deployment[]
+  agentId        String  @id @db.Uuid
+  callsPerMinute Int     @default(20)
+  dailySpendUsd  Decimal @default(2)
+}
+
+model Chat {
+  deploymentId    String?       @db.Uuid
+  deployment      Deployment?   @relation(fields: [deploymentId], references: [id], onDelete: Restrict)
+  id              String        @id @default(uuid(7)) @db.Uuid
+  projectId       String        @db.Uuid
+  agentId         String?       @db.Uuid
+  accountId       String?       @db.Uuid
+  keyId           String?       @db.Uuid
+  session         String?
+  oneShot         Boolean       @default(false)
+  configVersionId String?       @db.Uuid
+  config          Json          @db.Json
+  state           String        @default("starting")
+  reason          String?
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime      @updatedAt @db.Timestamptz(3)
+  sessions        ChatSession[]
+
+  @@index([state])
+  @@index([agentId, createdAt])
+  @@index([deploymentId])
+}
+
+model ChatSession {
+  id      String      @id @default(uuid(7)) @db.Uuid
+  chatId  String      @db.Uuid
+  chat    Chat        @relation(fields: [chatId], references: [id])
+  number  Int
+  replies ChatReply[]
+
+  @@unique([chatId, number])
+}
+
+model ChatReply {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  sessionId String           @db.Uuid
+  session   ChatSession      @relation(fields: [sessionId], references: [id])
+  agentId   String?          @db.Uuid
+  number    Int
+  text      String
+  answer    String?          @db.Text
+  files     Json             @default("[]") @db.Json
+  seconds   Float?
+  failed    Boolean          @default(false)
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  events    ChatTraceEvent[]
+  calls     ChatModelCall[]
+
+  @@unique([sessionId, number])
+  @@index([agentId, createdAt])
+}
+
+model ChatTraceEvent {
+  replyId  String    @db.Uuid
+  reply    ChatReply @relation(fields: [replyId], references: [id])
+  position Int
+  event    Json      @db.Json
+
+  @@id([replyId, position])
+}
+
+model ChatModelCall {
+  replyId         String          @db.Uuid
+  reply           ChatReply       @relation(fields: [replyId], references: [id])
+  position        Int
+  purpose         String
+  modelAskedFor   String
+  realModel       String?
+  inputTokens     Int?
+  outputTokens    Int?
+  costUsd         Decimal?
+  durationMs      Int
+  rateLimitWaitMs Int
+  retries         Int
+  ending          String
+
+  @@id([replyId, position])
+}
+
+model ProjectBudget {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  amountUsd Decimal?
+  savedBy String @db.Uuid
+  account Account @relation(fields:[savedBy],references:[id])
+  savedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([projectId,savedAt])
+}
+
+model BudgetAlert {
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  month String
+  @@id([projectId, month])
+}
+
+model SavedSetup {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  ownerId String @db.Uuid
+  owner Account @relation(fields:[ownerId],references:[id])
+  name String
+  plan Json
+  @@unique([projectId,name])
+}
+
+model CapabilityTest {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  project Project @relation(fields:[projectId],references:[id])
+  versionId String @db.Uuid
+  version ModelEntryVersion @relation(fields:[versionId],references:[id])
+  testedById String @db.Uuid
+  testedBy Account @relation(fields:[testedById],references:[id])
+  testedAt DateTime @default(now()) @db.Timestamptz(3)
+  results Json
+  @@index([versionId])
+}
+model CalibrationLabel {
+  number Int @id
+  labels Json
+  accountId String @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+}
+
+model JudgeCalibration {
+  projectId String? @db.Uuid
+  project Project? @relation(fields:[projectId],references:[id],onDelete:Restrict)
+  id String @id @default(uuid(7)) @db.Uuid
+  modelEntryId String @db.Uuid
+  realModel String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  state String
+  labels Json
+  marks Json @db.Json
+  figures Json?
+  error String?
+  @@index([modelEntryId, createdAt])
+}
+
+model ScoreVersion {
+  scoredAt DateTime? @db.Timestamptz(3)
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  number Int
+  reason String
+  official Boolean @default(false)
+  state String
+  changes Json
+  excluded Json
+  judgeModelEntryId String? @db.Uuid
+  realModel String?
+  limitations String[] @default([])
+  results Json? @db.Json
+  error String?
+  @@unique([experimentId, number])
+}
+
+model ReportDraft {
+  experimentId String @id @db.Uuid
+  text         Json
+}
+
+model ReportVersion {
+  experimentId  String   @db.Uuid
+  number        Int
+  publishedById String   @db.Uuid
+  publishedAt   DateTime @default(now()) @db.Timestamptz(3)
+  snapshot      Json     @db.Json
+
+  @@id([experimentId, number])
+}
+
+model FailureLabel {
+  id String @id @default(uuid(7)) @db.Uuid
+  trialId String @db.Uuid
+  trial Trial @relation(fields: [trialId], references: [id])
+  category String
+  source String
+  evidence Json @db.Json
+  note String?
+  byId String? @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([trialId, at])
+}
+
+model Diagnosis {
+  suggestionId String?
+  id String @id @default(uuid(7)) @db.Uuid
+  trialId String @db.Uuid
+  trial Trial @relation(fields: [trialId], references: [id])
+  number Int
+  cause String
+  note String
+  byId String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  crossCheckId String? @db.Uuid
+  taskVersionId String @db.Uuid
+  afterCompletion Boolean
+  @@unique([trialId, number])
+}
+
+model RevisedResults {
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  scoreNumber Int
+  diagnosisId String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  results Json @db.Json
+  @@unique([experimentId, scoreNumber, diagnosisId])
+}
+
+model CrossCheck {
+  id String @id @default(uuid(7)) @db.Uuid
+  trialId String @db.Uuid
+  original Trial @relation("original", fields: [trialId], references: [id])
+  hypothesis String
+  startedById String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  trials Trial[] @relation("members")
+}
+
+model CrossCheckEstimate {
+  trialId String @db.Uuid
+  byId String @db.Uuid
+  selection String
+  @@id([trialId, byId])
+}
+
+model TaskReview {
+  id String @id @default(uuid(7)) @db.Uuid
+  projectId String @db.Uuid
+  taskId String @db.Uuid
+  versionId String @db.Uuid
+  previousId String? @db.Uuid
+  authorId String @db.Uuid
+  reviewerId String? @db.Uuid
+  mode String
+  state String
+  outcome String?
+  record Json @db.Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([projectId, state])
+  @@index([versionId])
+}
+
+model TestReply {
+  id String @id @default(uuid(7)) @db.Uuid
+  taskId String @db.Uuid
+  trialId String? @unique @db.Uuid
+  reply String
+  good Boolean
+  @@index([taskId])
+}
+
+model RubricTest {
+  id String @id @default(uuid(7)) @db.Uuid
+  versionId String @db.Uuid
+  modelEntryId String @db.Uuid
+  replyIds String[] @db.Uuid
+  state String @default("waiting")
+  results Json @default("[]") @db.Json
+  consistency Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([versionId])
+}
+
+model CustomRole {
+  id String @id @default(uuid(7)) @db.Uuid
+  name String @unique
+  grants Json
+}
+
+model ActivityEntry {
+  id String @id @default(uuid(7)) @db.Uuid
+  at DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(3)
+  accountId String @db.Uuid
+  personName String
+  action String
+  targetKind String
+  targetId String? @db.Uuid
+  targetName String
+  projectId String? @db.Uuid
+  detail String @default("")
+
+  @@index([at,id])
+}
+
+model EmailOptOut {
+  accountId String @db.Uuid
+  kind String
+  @@id([accountId,kind])
+}
+
+model DemoPage {
+  path String @id
+  answer Json @db.Json
+}
+
+model ReportDecision {
+  id String @id @default(uuid(7)) @db.Uuid
+  experimentId String @db.Uuid
+  number Int
+  decision String
+  reason String
+  accountId String @db.Uuid
+  name String
+  at DateTime @default(now()) @db.Timestamptz(3)
+  @@index([experimentId, number, at])
+}
+
+model AddedReply {
+  id String @id @default(uuid(7)) @db.Uuid
+  number Int @unique @default(autoincrement())
+  trialId String @unique @db.Uuid
+  accountId String @db.Uuid
+  knownBad Boolean
+  state String @default("marking")
+  evidence Json @db.Json
+  marks Json @default("[]")
+}
+
+model SuggestionResponse {
+  trialId String @db.Uuid
+  suggestionId String
+  byId String @db.Uuid
+  at DateTime @default(now()) @db.Timestamptz(3)
+  reason String?
+  evidence Json
+  @@id([trialId,suggestionId])
+}

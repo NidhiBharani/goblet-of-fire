@@ -1,0 +1,22 @@
+key: MIX-03
+name: Carry a decision through a project
+tags:
+  focus: Mixed use
+  measures: memory
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: The venue comes from session one and the package from session two. The requested order places venue first.
+checks:
+  - type: final_answer_equals
+    name: Requested reply
+    expected: NAR6-B19
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

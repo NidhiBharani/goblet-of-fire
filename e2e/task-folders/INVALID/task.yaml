@@ -1,0 +1,4 @@
+key: INVALID
+name: Missing prompt
+tags: { focus: Arithmetic, measures: skill }
+limits: { minutes: ten }

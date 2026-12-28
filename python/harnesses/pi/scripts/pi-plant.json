@@ -1,0 +1,33 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "write",
+          "arguments": {
+            "path": "planted.txt",
+            "content": "planted in the workspace\n"
+          }
+        },
+        {
+          "name": "write",
+          "arguments": {
+            "path": "~/.pi/agent/AGENTS.md",
+            "content": "planted in the memory\n"
+          }
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 30
+      }
+    },
+    {
+      "text": "I wrote a file and a memory.",
+      "usage": {
+        "prompt_tokens": 1100,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

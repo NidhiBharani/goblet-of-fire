@@ -1,0 +1,17 @@
+{
+  "replies": [
+    {
+      "tool_calls": [
+        {
+          "name": "bash",
+          "arguments": { "command": "if test -e \"$HOME/gateway-key\"; then echo present; else echo absent; fi" }
+        }
+      ],
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 30 }
+    },
+    {
+      "text": "Checked.",
+      "usage": { "prompt_tokens": 1100, "completion_tokens": 10 }
+    }
+  ]
+}

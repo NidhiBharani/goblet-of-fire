@@ -135,7 +135,7 @@ figcaption{color:var(--muted);font-size:13px;margin-top:8px;max-width:86ch}
       <tbody>
         <tr><td class="k">Runtime</td><td>Node.js 26 LTS, TypeScript strict, pnpm workspaces</td><td>One language and one lockfile for API and UI.</td></tr>
         <tr><td class="k">API</td><td>NestJS 12, REST and SSE, OpenAPI generated from code</td><td>Set by the brief. SSE covers live run progress and chat streaming.</td></tr>
-        <tr><td class="k">Database</td><td>PostgreSQL 18</td><td>Relational core, JSONB for config snapshots and trace payloads, one store to back up.</td></tr>
+        <tr><td class="k">Database</td><td>PostgreSQL 18</td><td>Relational core, JSONB for config snapshots, JSON for trace payloads (ADR-0009), one store to back up.</td></tr>
         <tr><td class="k">Data access</td><td>Prisma 7, raw SQL for aggregates</td><td>The schema file doubles as the data-model section of the design document.</td></tr>
         <tr><td class="k">Queue</td><td>BullMQ on Redis</td><td>Concurrency, rate limits and delayed retries per queue. The same Redis carries live progress.</td></tr>
         <tr><td class="k">Trial execution</td><td>Python runner, one container per trial</td><td>Hermes is Python. OpenCode runs as a command inside the same contract.</td></tr>
@@ -491,7 +491,7 @@ networks:
         <li>Version rows are insert-only. A trigger rejects updates and deletes.</li>
         <li>Each version stores a SHA-256 of its canonical JSON. Equal hash means equal content.</li>
         <li>UUIDv7 keys, <code>timestamptz</code> everywhere, foreign keys from runs to versions set to restrict.</li>
-        <li>JSONB for settings and event payloads, validated by schema in the API before insert.</li>
+        <li>JSONB for settings and JSON for event payloads (ADR-0009), validated by schema in the API before insert.</li>
         <li>Counts and rates in SQL views. Intervals and tests in evalkit.</li>
         <li>The queue job id is the trial id, so a double submit cannot run a trial twice.</li>
         <li>Redis with append-only file and <code>noeviction</code>, as BullMQ requires.</li>

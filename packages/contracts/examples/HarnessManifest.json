@@ -1,0 +1,34 @@
+{
+  "valid": {
+    "a harness": {
+      "name": "some-harness",
+      "version": "0.52.1",
+      "image": "goblet-runner-some-harness"
+    },
+    "a default with a second build": {
+      "name": "some-harness",
+      "version": "0.52.1",
+      "image": "goblet-runner-some-harness",
+      "default": true,
+      "other_versions": ["0.51.0"]
+    }
+  },
+  "invalid": {
+    "a name that cannot be a folder": {
+      "change": {
+        "name": "Some Harness"
+      },
+      "fault": "name"
+    },
+    "no version": {
+      "remove": "version",
+      "fault": "version"
+    },
+    "an image with a tag": {
+      "change": {
+        "image": "goblet-runner-some-harness:local"
+      },
+      "fault": "image"
+    }
+  }
+}

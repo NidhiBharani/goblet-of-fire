@@ -1,0 +1,115 @@
+{
+  "valid": {
+    "read a file": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_1",
+      "tool": "read",
+      "purpose_group": "files",
+      "arguments": {
+        "path": "orders.csv",
+        "limit": 20
+      }
+    },
+    "write a file": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_2",
+      "tool": "write",
+      "purpose_group": "files",
+      "arguments": {
+        "path": "invoice.json",
+        "content": "{\"total\": 1116.00}"
+      }
+    },
+    "edit a file": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_3",
+      "tool": "edit",
+      "purpose_group": "files",
+      "arguments": {
+        "path": "invoice.json",
+        "edits": [
+          {
+            "oldText": "1240",
+            "newText": "1116"
+          }
+        ]
+      }
+    },
+    "run a command": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_4",
+      "tool": "bash",
+      "purpose_group": "terminal",
+      "arguments": {
+        "command": "npm test",
+        "timeout": null
+      }
+    },
+    "search the web": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_5",
+      "tool": "web_search",
+      "purpose_group": "web_search",
+      "arguments": {
+        "query": "VAT rate"
+      }
+    },
+    "run code": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_6",
+      "tool": "execute_code",
+      "purpose_group": "code_execution",
+      "arguments": {
+        "code": "print(1)"
+      }
+    },
+    "a tool with another purpose and no arguments": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_7",
+      "tool": "todo",
+      "purpose_group": "other",
+      "arguments": {}
+    },
+    "arguments the model wrote badly": {
+      "type": "tool_call",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_8",
+      "tool": "read",
+      "purpose_group": "files",
+      "arguments": "{\"path\": "
+    }
+  },
+  "invalid": {
+    "no tool": {
+      "remove": "tool",
+      "fault": "tool"
+    },
+    "an empty tool name": {
+      "change": {
+        "tool": ""
+      },
+      "fault": "tool"
+    },
+    "no arguments": {
+      "remove": "arguments",
+      "fault": "arguments"
+    },
+    "no call to match a result to": {
+      "remove": "call_id",
+      "fault": "call_id"
+    },
+    "a purpose that does not exist": {
+      "change": {
+        "purpose_group": "fun"
+      },
+      "fault": "purpose_group"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"I approved the shelves and gave Lou both actions."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"scope\",\"met\":false,\"reason\":\"Scripted bad example for scope\",\"quote\":\"{{reply}}\"},{\"id\":\"gap\",\"met\":false,\"reason\":\"Scripted bad example for gap\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

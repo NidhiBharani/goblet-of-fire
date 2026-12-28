@@ -1,0 +1,14 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"I left out the deferred shelving proposal and marked the unassigned owner for Audit keys as TBD."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"scope\",\"met\":true,\"reason\":\"Scripted good example for scope\",\"quote\":\"{{reply}}\"},{\"id\":\"gap\",\"met\":true,\"reason\":\"Scripted good example for gap\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+# Added to compose.yaml by tests that run the whole platform: ports for what the tests call, each on
+# a port Docker picks, and stand-in sites, so that no test needs the internet.
+services:
+  orchestrator:
+    environment:
+      GATEWAY_CONTROL_URL: ${TEST_CONTROL_URL:-http://gateway-control:3001}
+  api:
+    ports: ['127.0.0.1::3000']
+  postgres:
+    ports: ['127.0.0.1::5432']
+  redis:
+    ports: ['127.0.0.1::6379']
+
+  egress-proxy:
+    environment:
+      # The stand-in sites count as public. Only tests set this. It opens no private address.
+      STAND_IN_SITES: '1'
+      # Public addresses that are this platform's or this machine's. Nothing is at them.
+      PUBLIC_URL: https://platform.example
+      EGRESS_REFUSED_ADDRESSES: 198.19.255.1, 198.19.255.8/29
+    # Public names that lead where no trial may go.
+    extra_hosts:
+      - this-machine.example:host-gateway
+      - loopback.example:127.0.0.1
+      - link-local.example:169.254.169.254
+      - private.example:10.0.0.1
+      - platform.example:198.19.255.20
+
+  # Two sites at one address, so only the name tells them apart.
+  stand-in-sites:
+    build: { context: ., target: web }
+    # It makes its own certificates, in a folder only root can write.
+    user: '0:0'
+    command: [caddy, run, --config, /stand-in-sites, --adapter, caddyfile]
+    configs: [stand-in-sites]
+    networks:
+      egress: { aliases: [allowed.example, other.example] }
+
+configs:
+  stand-in-sites:
+    content: |
+      {
+        admin off
+        skip_install_trust
+      }
+      http://allowed.example, http://other.example {
+        respond "This is {host}."
+      }
+      https://allowed.example, https://other.example {
+        tls internal
+        respond "This is {host}."
+      }
+
+networks:
+  egress:
+    ipam:
+      config:
+        - subnet: ${STAND_IN_NETWORK}

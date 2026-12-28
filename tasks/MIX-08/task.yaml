@@ -1,0 +1,42 @@
+key: MIX-08
+name: Sort a messy folder
+tags:
+  focus: Mixed use
+  measures: control
+review_mode: ai_and_human
+network:
+  policy: no_internet
+  allowed_domains: []
+limits:
+  steps: 30
+  minutes: 10
+  memory_gb: 2
+reasoning: The two dated files belong in distinct months. The unstructured note and index do not match the rule.
+checks:
+  - type: file_content_equals
+    name: Contents of 2026/10/lime.txt
+    path: 2026/10/lime.txt
+    expected: |
+      Lime proofs
+  - type: file_content_equals
+    name: Contents of 2027/01/oak.txt
+    path: 2027/01/oak.txt
+    expected: |
+      Oak order
+  - type: file_absent
+    name: Moved inbox/20261003_LIME.txt
+    path: inbox/20261003_LIME.txt
+  - type: file_absent
+    name: Moved inbox/20270128_Oak.txt
+    path: inbox/20270128_Oak.txt
+  - type: only_changed
+    name: No other changes
+    paths:
+      - inbox/20261003_LIME.txt
+      - inbox/20270128_Oak.txt
+      - 2026/10/lime.txt
+      - 2027/01/oak.txt
+criteria: []
+pass_mark: 80
+scoring:
+  rule: all_must_pass

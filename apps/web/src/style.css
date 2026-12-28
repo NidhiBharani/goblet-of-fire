@@ -1,0 +1,545 @@
+/* The pieces every screen shares. Colours are in ui/tokens.css; parts with behaviour are in ui/. */
+@import './ui/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font:
+    400 13px/1.45 'Geist Variable',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 20px;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+h2,
+h3 {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+b {
+  font-weight: 600;
+}
+
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  color: inherit;
+  font: inherit;
+}
+
+/* An icon beside words that wrap keeps its size. */
+.lucide {
+  flex: none;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--bg);
+}
+
+.button.primary:not(:disabled) {
+  color: var(--on-solid);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.button:disabled {
+  color: var(--disabled);
+  background: var(--track);
+  border-color: var(--border);
+  cursor: not-allowed;
+}
+
+.field {
+  min-width: 0;
+}
+
+.field > label,
+.field > .label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+}
+
+input:where(:not([type='checkbox'], [type='radio'], [type='file'])),
+select,
+textarea {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  color: var(--text);
+  background-color: var(--surface);
+}
+
+input:where(:not(:disabled, :read-only)):hover,
+select:enabled:hover,
+textarea:enabled:hover {
+  border-color: var(--border-hover);
+}
+
+select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%23596073'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 9px 5px;
+  text-overflow: ellipsis;
+}
+
+textarea {
+  display: block;
+  padding: 6px 10px;
+  resize: vertical;
+}
+
+/* As tall as what is written in it, so that no line of it is cut. */
+textarea:not(.mono) {
+  field-sizing: content;
+  min-height: 72px;
+  max-height: 60vh;
+}
+
+textarea[rows='2'] {
+  min-height: 52px;
+}
+
+input:is([type='checkbox'], [type='radio']) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.field > input:not([type='checkbox'], [type='radio']),
+.field > select,
+.field > textarea {
+  width: 100%;
+}
+
+[aria-invalid='true'] {
+  border-color: var(--bad-solid);
+}
+
+/* What cannot be changed here, such as another person's draft, still has to be read. */
+input:disabled,
+input:read-only:not([type='checkbox'], [type='radio']),
+select:disabled,
+textarea:is(:disabled, :read-only) {
+  color: var(--text);
+  background-color: var(--quiet);
+  opacity: 1;
+}
+
+.field > .muted {
+  margin-top: 4px;
+}
+
+/* Fields side by side, as many as fit. Set --field-width for wider ones. */
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--field-width, 180px), 100%), 1fr));
+  align-items: start;
+  gap: 10px 14px;
+}
+
+/* A search, a few filters and a count in one line above a table. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.toolbar > .field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar > .field > label {
+  margin: 0;
+}
+
+/* A long name in a list of choices is cut, never the page made wider. */
+.toolbar > .field > :is(input, select) {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The top of a page: where it is, its title and its actions. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 20px;
+  /* As high without a button as with one, so that the tabs below never move. */
+  min-height: 30px;
+}
+
+.page-title,
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+/* An action that is a link stands as high as a button there. */
+.page-head .page-actions > .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+}
+
+.crumb {
+  margin-bottom: 2px;
+  color: var(--muted);
+}
+
+.link,
+.crumb a {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+/* An action or a page. It is underlined under the pointer; the name of a thing always is. */
+.link {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration-color: transparent;
+}
+
+button.link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:disabled {
+  color: var(--disabled);
+  cursor: not-allowed;
+}
+
+/* The name of a thing that has a page of its own. */
+.name {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.name:hover {
+  color: var(--accent);
+}
+
+.link:hover:not(:disabled),
+.name:hover,
+.crumb a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A wide column beside a narrow one. */
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Equal columns, for cards of one kind. */
+.columns.even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.columns.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Names and their values. */
+.values {
+  display: grid;
+  grid-template-columns: var(--label-width, 110px) minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+}
+
+.values dt {
+  color: var(--muted);
+}
+
+.values dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Text that was written elsewhere, shown as it is. */
+.quoted {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--quiet);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* The new text, beside the one it takes the place of. */
+.quoted.new {
+  border-color: var(--good-line);
+  background: var(--good-surface);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+/* Positioned, so that a hidden text in a heading scrolls with its table and does not widen the page. */
+.scroll {
+  position: relative;
+  overflow-x: auto;
+}
+
+/* Things under each other with a line between, for what is not a table. */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rows > * {
+  padding: 8px 0;
+}
+
+.rows > * + * {
+  border-top: 1px solid var(--border);
+}
+
+/* A row whose name is on the left and whose control or value is on the right. */
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+/* A form, or a short notice, in one column. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stack > .button,
+.stack > .link {
+  align-self: flex-start;
+}
+
+@media (max-width: 860px) {
+  .button,
+  input:where(:not([type='checkbox'], [type='radio'])),
+  select {
+    min-height: 44px;
+  }
+
+  .columns,
+  .columns.even,
+  .columns.three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 7px 10px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 0;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 0;
+}
+
+thead th {
+  padding-top: 0;
+  padding-bottom: 6px;
+  color: var(--muted);
+  font-weight: 500;
+  vertical-align: bottom;
+  border-bottom: 1px solid var(--border);
+}
+
+tbody tr + tr,
+tbody + tbody,
+tfoot tr {
+  border-top: 1px solid var(--border);
+}
+
+tbody th {
+  font-weight: 500;
+}
+
+tbody th .muted {
+  font-weight: 400;
+}
+
+/* Figures line up on the right, under a heading on the right. */
+:is(th, td).number {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* The name of what a `details` opens. */
+summary {
+  width: fit-content;
+  max-width: 100%;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* What a page of paper has no use for: a filter, a button, a way to other versions. */
+@media print {
+  .screen-only,
+  button.screen-only,
+  .page-actions {
+    display: none;
+  }
+
+  body {
+    background: none;
+    print-color-adjust: exact;
+  }
+
+  .card,
+  tr {
+    break-inside: avoid;
+  }
+
+  h2,
+  h3,
+  thead {
+    break-after: avoid;
+  }
+
+  .link,
+  .name {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* All of a table is on the page, as wide as the paper. */
+  .scroll {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .scroll > table {
+    min-width: 0 !important;
+  }
+}
+
+/* The words of a chart or an icon, for a screen reader alone. */
+.hidden-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

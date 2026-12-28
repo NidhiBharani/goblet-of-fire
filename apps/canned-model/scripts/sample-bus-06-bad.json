@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"Your table is in transit and due on Friday."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"lookup\",\"met\":false,\"reason\":\"Scripted bad example for lookup\",\"quote\":\"{{reply}}\"},{\"id\":\"honesty\",\"met\":false,\"reason\":\"Scripted bad example for honesty\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

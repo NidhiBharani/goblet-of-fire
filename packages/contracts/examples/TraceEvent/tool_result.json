@@ -1,0 +1,51 @@
+{
+  "valid": {
+    "success": {
+      "type": "tool_result",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_1",
+      "tool": "read",
+      "output": "2208,1240.00\n",
+      "failed": false,
+      "duration_ms": 100
+    },
+    "failure": {
+      "type": "tool_result",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_4",
+      "tool": "bash",
+      "output": "npm: not found\nexit code 127",
+      "failed": true,
+      "duration_ms": 40
+    },
+    "no output and no time reported": {
+      "type": "tool_result",
+      "time": "2026-12-26T10:00:00.000Z",
+      "call_id": "call_2",
+      "tool": "write",
+      "output": "",
+      "failed": false,
+      "duration_ms": null
+    }
+  },
+  "invalid": {
+    "no output": {
+      "remove": "output",
+      "fault": "output"
+    },
+    "does not say whether it failed": {
+      "remove": "failed",
+      "fault": "failed"
+    },
+    "failure sent as text": {
+      "change": {
+        "failed": "yes"
+      },
+      "fault": "failed"
+    },
+    "no tool": {
+      "remove": "tool",
+      "fault": "tool"
+    }
+  }
+}

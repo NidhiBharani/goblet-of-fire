@@ -1,0 +1,9 @@
+{
+  "replies": [
+    {
+      "tool_calls": [{ "name": "skill_view", "arguments": { "name": "hermes-agent" } }],
+      "usage": { "prompt_tokens": 900, "completion_tokens": 30 }
+    },
+    { "text": "I read the instructions.", "usage": { "prompt_tokens": 970, "completion_tokens": 12 } }
+  ]
+}

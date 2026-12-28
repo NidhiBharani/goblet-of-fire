@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"dispatch.py:3",
+    "\"reply\":\"dispatch.py:3 divides by the empty batch length, so division by zero stopped the worker."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"cause\",\"met\":true,\"reason\":\"Scripted good example for cause\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

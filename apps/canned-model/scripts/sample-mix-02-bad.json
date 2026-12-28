@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"J2 is better."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"style\",\"met\":false,\"reason\":\"Scripted bad example for style\",\"quote\":\"{{reply}}\"},{\"id\":\"comparison\",\"met\":false,\"reason\":\"Scripted bad example for comparison\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

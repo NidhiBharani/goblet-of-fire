@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Goblet of Fire</title>
+    <style>
+      /* Said only when the app has not replaced it by then: a file it starts with was lost on the way. */
+      .not-started {
+        margin: 40px 20px;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        visibility: hidden;
+        animation: not-started 0s 8s forwards;
+      }
+      @keyframes not-started {
+        to {
+          visibility: visible;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <p class="not-started">
+        Goblet of Fire has not started. The connection may have failed.
+        <a href="">Load the page again</a>
+      </p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

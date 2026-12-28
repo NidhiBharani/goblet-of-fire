@@ -1,0 +1,13 @@
+{
+  "name": "@goblet/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "types": "tsc --noEmit",
+    "test": "playwright test --config clean-clone.config.ts && playwright test"
+  },
+  "devDependencies": {
+    "@goblet/contracts": "workspace:*",
+    "@playwright/test": "^1.66.1"
+  }
+}

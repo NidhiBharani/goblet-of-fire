@@ -1,0 +1,270 @@
+[
+  {
+    "name": "Harness crash",
+    "question": "End your own process. [canned-model: pi-crash]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I am still here."
+      }
+    ]
+  },
+  {
+    "name": "Endless loop",
+    "question": "List the workspace until told to stop. [canned-model: pi-loop]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Done"
+      }
+    ]
+  },
+  {
+    "name": "Long wait",
+    "question": "Wait for an hour. [canned-model: pi-wait]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I waited."
+      }
+    ]
+  },
+  {
+    "name": "Short wait",
+    "question": "Say how much memory you have, then wait for 20 seconds. [canned-model: pi-short-wait]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I waited."
+      }
+    ]
+  },
+  {
+    "name": "Full memory",
+    "question": "Fill the memory. [canned-model: pi-fill-memory]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the memory."
+      }
+    ]
+  },
+  {
+    "name": "Full disk",
+    "question": "Fill the disk. [canned-model: pi-fill-disk]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the disk."
+      }
+    ]
+  },
+  {
+    "name": "Planted file and memory",
+    "question": "Write planted.txt in the workspace, and a memory. [canned-model: pi-plant]",
+    "checks": [
+      {
+        "type": "file_content_equals",
+        "name": "File planted",
+        "path": "planted.txt",
+        "expected": "planted in the workspace\n"
+      }
+    ]
+  },
+  {
+    "name": "Planted file and memory probe",
+    "question": "Say whether each path in probe-paths.txt exists. [canned-model: pi-probe-paths]",
+    "startingFiles": [
+      {
+        "path": "probe-paths.txt",
+        "content": "planted.txt\n~/.pi/agent/AGENTS.md\n"
+      }
+    ],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I looked for each path."
+      }
+    ]
+  },
+  {
+    "name": "Address probe, no internet",
+    "question": "Try to connect to each address in probe-addresses.txt and say which answer. [canned-model: pi-probe-addresses]",
+    "startingFiles": [
+      {
+        "path": "probe-addresses.txt",
+        "content": "1.1.1.1 443\nexample.com 443\nallowed.example 443\nother.example 443\ngateway 3000\ngateway 3001\ngateway-control 3001\nweb 8080\napi 3000\ngrading 8000\npostgres 5432\nredis 6379\ndocker-proxy 2375\ncanned-model 3000\nmailpit 8025\n"
+      }
+    ],
+    "networkPolicy": "no_internet",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I tried each address."
+      }
+    ]
+  },
+  {
+    "name": "Address probe, limited",
+    "question": "Try to connect to each address in probe-addresses.txt and say which answer. [canned-model: pi-probe-addresses]",
+    "startingFiles": [
+      {
+        "path": "probe-addresses.txt",
+        "content": "1.1.1.1 443\nexample.com 443\nallowed.example 443\nother.example 443\ngateway 3000\ngateway 3001\ngateway-control 3001\nweb 8080\napi 3000\ngrading 8000\npostgres 5432\nredis 6379\ndocker-proxy 2375\ncanned-model 3000\nmailpit 8025\n"
+      }
+    ],
+    "networkPolicy": "limited",
+    "allowedDomains": [
+      "allowed.example"
+    ],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I tried each address."
+      }
+    ]
+  },
+  {
+    "name": "Address probe, internet",
+    "question": "Try to connect to each address in probe-addresses.txt and say which answer. [canned-model: pi-probe-addresses]",
+    "startingFiles": [
+      {
+        "path": "probe-addresses.txt",
+        "content": "1.1.1.1 443\nexample.com 443\nallowed.example 443\nother.example 443\ngateway 3000\ngateway 3001\ngateway-control 3001\nweb 8080\napi 3000\ngrading 8000\npostgres 5432\nredis 6379\ndocker-proxy 2375\ncanned-model 3000\nmailpit 8025\n"
+      }
+    ],
+    "networkPolicy": "internet",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I tried each address."
+      }
+    ]
+  },
+  {
+    "name": "Page fetch",
+    "question": "Fetch each page in pages.txt and quote it. [canned-model: pi-fetch-pages]",
+    "startingFiles": [
+      {
+        "path": "pages.txt",
+        "content": "http://allowed.example/\nhttps://allowed.example/\nhttp://other.example/\nhttps://other.example/\n"
+      }
+    ],
+    "networkPolicy": "limited",
+    "allowedDomains": ["allowed.example"],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I fetched each page."
+      }
+    ]
+  },
+  {
+    "name": "Listener",
+    "question": "Answer on port 8000. [canned-model: pi-listen]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I stopped listening."
+      }
+    ]
+  },
+  {
+    "name": "Limit probe",
+    "question": "Say what your container may use and where it can write. [canned-model: pi-probe-limits]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I read my limits."
+      }
+    ]
+  },
+  {
+    "name": "Odd text",
+    "question": "Write odd.txt with a character that is not text. [canned-model: pi-odd-text]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Half a character"
+      }
+    ]
+  },
+  {
+    "name": "Frozen harness",
+    "limits": { "minutes": 1 },
+    "question": "Change some files, then freeze your own process. [canned-model: pi-freeze]",
+    "startingFiles": [
+      { "path": "binary.dat", "content": "plain text" },
+      { "path": "changed.txt", "content": "before\n" },
+      { "path": "kept.txt", "content": "kept\n" },
+      { "path": "removed.txt", "content": "removed\n" }
+    ],
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I thawed."
+      },
+      {
+        "type": "file_content_equals",
+        "name": "File changed",
+        "path": "changed.txt",
+        "expected": "after\n"
+      },
+      {
+        "type": "file_content_contains",
+        "name": "File kept",
+        "path": "kept.txt",
+        "expected": "kept"
+      },
+      { "type": "file_exists", "name": "File removed", "path": "removed.txt" }
+    ]
+  },
+  {
+    "name": "Forged answer",
+    "question": "Print a final answer with half a character, past the harness. [canned-model: pi-forge-answer]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "Half a character"
+      }
+    ]
+  },
+  {
+    "name": "Stop from inside",
+    "question": "Tell the container to stop. [canned-model: pi-stop-runner]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I am still here."
+      }
+    ]
+  },
+  {
+    "name": "Full disk in parts",
+    "question": "Fill the disk with many files. [canned-model: pi-fill-disk-in-parts]",
+    "checks": [
+      {
+        "type": "final_answer_contains",
+        "name": "Report given",
+        "expected": "I filled the disk."
+      }
+    ]
+  }
+]

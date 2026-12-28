@@ -1,0 +1,50 @@
+[project]
+name = "goblet"
+version = "0.0.0"
+requires-python = "==3.14.*"
+dependencies = ["goblet-adapter-kit", "goblet-contracts", "goblet-grading", "goblet-runner"]
+
+[dependency-groups]
+dev = [
+    "datamodel-code-generator>=0.117.0",
+    "httpx2>=2.18",
+    "pyright>=1.1.414",
+    "pytest>=9.2",
+    "ruff>=0.17.8",
+    "types-jsonschema>=4.26.0.20261224",
+    # Later stubs use a type that the typeshed inside pyright 1.1.414 does not have.
+    "types-regex==2026.11.19.20261119",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["adapter_kit", "contracts", "grading", "runner"]
+
+[tool.uv.sources]
+goblet-adapter-kit = { workspace = true }
+goblet-contracts = { workspace = true }
+goblet-grading = { workspace = true }
+goblet-runner = { workspace = true }
+
+[tool.ruff]
+line-length = 100
+src = ["adapter_kit/src", "contracts/src", "grading/src", "runner/src"]
+# Generated from the JSON Schema.
+extend-exclude = ["contracts/src/contracts/__init__.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "UP", "B", "ANN", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101"]
+
+[tool.pyright]
+typeCheckingMode = "strict"
+include = ["adapter_kit", "contracts", "grading", "harnesses", "runner"]
+
+[tool.pytest]
+testpaths = ["contracts/tests", "grading/tests", "adapter_kit/tests", "harnesses"]
+# Gives every test the canned model and the runner images, and the option --harness.
+addopts = ["-p", "adapter_kit.plugin"]

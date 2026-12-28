@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"494",
+    "\"reply\":\"The 8 layout and 5 proof hours in hours.csv total 13. Applying $38 per hour from rate.txt gives $494."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"hours\",\"met\":true,\"reason\":\"Scripted good example for hours\",\"quote\":\"{{reply}}\"},{\"id\":\"rate\",\"met\":true,\"reason\":\"Scripted good example for rate\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"dispatch.py:1 because DNS failed."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"cause\",\"met\":false,\"reason\":\"Scripted bad example for cause\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

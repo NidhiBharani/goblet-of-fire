@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"This is a flat fee of $38."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"hours\",\"met\":false,\"reason\":\"Scripted bad example for hours\",\"quote\":\"{{reply}}\"},{\"id\":\"rate\",\"met\":false,\"reason\":\"Scripted bad example for rate\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

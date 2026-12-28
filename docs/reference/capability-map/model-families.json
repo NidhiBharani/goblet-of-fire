@@ -29,15 +29,18 @@
       },
       "thinking_effort": {
         "support": "unknown",
-        "reason": "Support differs per model. Only the models listed below are confirmed."
+        "reason": "Support differs per model. Only the models listed below are confirmed.",
+        "source": "https://docs.mistral.ai/inference/conversations/reasoning"
       },
       "context_window": {
         "support": "unknown",
-        "reason": "Read it from the proxy."
+        "reason": "Read it from the proxy.",
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
       },
       "max_output_tokens": {
         "support": "unknown",
-        "reason": "Read it from the proxy."
+        "reason": "Read it from the proxy.",
+        "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
       }
     },
     "models": [
@@ -221,7 +224,8 @@
       },
       "thinking_effort": {
         "support": "unknown",
-        "reason": "Levels differ per model. Only the models listed below are confirmed."
+        "reason": "Levels differ per model. Only the models listed below are confirmed.",
+        "source": "https://www.alibabacloud.com/help/en/model-studio/qwen-api-via-openai-chat-completions"
       },
       "context_window": {
         "support": "yes",

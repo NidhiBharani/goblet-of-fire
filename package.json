@@ -1,0 +1,39 @@
+{
+  "name": "goblet-of-fire",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.0.4",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "check": "node tools/suite.js all",
+    "contracts:check": "pnpm --filter @goblet/contracts generate --check",
+    "contracts:generate": "pnpm --filter @goblet/contracts generate",
+    "format": "prettier --write . && uv run --project python ruff format python",
+    "format:check": "prettier --check . && uv run --project python ruff format --check python",
+    "lint": "eslint . && uv run --project python ruff check python",
+    "types": "pnpm -r types && uv run --directory python pyright",
+    "test": "node tools/suite.js tests",
+    "test:part": "node tools/suite.js",
+    "test:plan": "GOF_PLAN=1 node tools/suite.js",
+    "test:module": "node tools/suite.js module",
+    "test:journey": "node tools/suite.js journey",
+    "test:changed": "node tools/suite.js changed",
+    "test:failed": "node tools/suite.js failed",
+    "test:summary": "node tools/suite.js summary",
+    "platform:up": "GOF_TIMES=1 node tools/platform.ts up",
+    "platform:down": "node tools/platform.ts down",
+    "test:reuse": "node tools/reuse.js"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "^10.14.0",
+    "prettier": "^3.10.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}

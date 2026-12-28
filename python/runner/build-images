@@ -1,0 +1,57 @@
+#!/bin/sh
+# Builds the runner image of every harness: each folder in python/harnesses with a manifest.json gets
+# one, under the image name in it. Nothing lists the harnesses.
+#
+#   build-images TAG            builds them all with this tag
+#   build-images TAG NAME...    builds these only
+#
+# Compose runs it too, on `docker compose up`, as the provider of the service `runner-images`:
+#
+#   build-images compose --project-name=NAME up --tag=TAG runner-images
+#
+# It runs beside Compose, as the person who started Compose, and never in a container.
+set -eu
+cd "$(dirname "$0")/.."
+
+build() {
+  TAG=$1 docker buildx bake --file runner/images.hcl --file "$2" harness
+}
+
+if [ "${1-}" = compose ]; then
+  action='' tag=''
+  for argument; do
+    case $argument in
+      up) action=up ;;
+      --tag=*) tag=${argument#--tag=} ;;
+    esac
+  done
+  # Compose also asks what options there are, and calls this on `down`.
+  [ "$action" = up ] || exit 0
+  # Compose reads messages from standard output, one JSON object on a line. The rest is for people.
+  failed() {
+    echo "{\"type\":\"error\",\"message\":\"$1\"}"
+    exit 1
+  }
+  [ -n "$tag" ] || failed 'no tag was given for the runner images'
+  docker build --target test-runner --tag "test-runner:$tag" . >&2 || exit 1
+  for manifest in harnesses/*/manifest.json; do
+    [ -f "$manifest" ] || continue
+    echo "{\"type\":\"info\",\"message\":\"building from $manifest\"}"
+    name=$(basename "$(dirname "$manifest")")
+    # Compose does not show what a build prints.
+    build "$tag" "$manifest" >&2 ||
+      failed "no image for $manifest. To see why: python/runner/build-images $tag $name"
+  done
+  exit 0
+fi
+
+tag=${1:?give the tag for the images}
+shift
+if [ $# -eq 0 ]; then
+  docker build --target test-runner --tag "test-runner:$tag" . >&2 || exit 1
+  for manifest in harnesses/*/manifest.json; do
+    [ ! -f "$manifest" ] || build "$tag" "$manifest"
+  done
+else
+  for name; do build "$tag" "harnesses/$name/manifest.json"; done
+fi

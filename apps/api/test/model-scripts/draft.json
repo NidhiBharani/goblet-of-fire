@@ -1,0 +1,11 @@
+{
+  "replies": [
+    {
+      "text": "{\"settings\":{\"temperature\":{\"source\":\"https://93.184.216.34/model\",\"support\":\"yes\",\"type\":\"number\",\"min\":0,\"max\":1,\"quote\":\"Temperature ranges from 0 to 1.\"},\"max_output_tokens\":{\"source\":\"https://93.184.216.34/model\",\"support\":\"yes\",\"type\":\"integer\",\"max\":4096,\"quote\":\"Replies use 4096 tokens.\"},\"thinking_effort\":{\"support\":\"yes\",\"type\":\"enum\",\"values\":[\"high\"],\"quote\":\"Temperature ranges from 0 to 1.\"}}}",
+      "usage": {
+        "prompt_tokens": 750,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

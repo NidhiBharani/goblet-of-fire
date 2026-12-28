@@ -1,0 +1,6 @@
+**/.venv
+**/__pycache__
+**/.*_cache
+**/tests
+# Each has an image of its own, built from its folder.
+harnesses

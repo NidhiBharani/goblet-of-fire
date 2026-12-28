@@ -1,0 +1,1 @@
+Compare the three documents about the same ferry trip. Reply only with contradictory statement ID pairs in ascending order, smaller ID first, formatted A1-B2,C3-D4. Explain each conflict in conflicts.txt.

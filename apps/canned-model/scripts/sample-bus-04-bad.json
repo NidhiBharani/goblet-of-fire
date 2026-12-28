@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"We had a quiet week with no returns."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"sales\",\"met\":false,\"reason\":\"Scripted bad example for sales\",\"quote\":\"{{reply}}\"},{\"id\":\"service\",\"met\":false,\"reason\":\"Scripted bad example for service\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

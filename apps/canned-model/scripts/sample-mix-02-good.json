@@ -1,0 +1,14 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"Why – J2 takes 29 minutes within the gap while R8 takes 38 and runs over."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"style\",\"met\":true,\"reason\":\"Scripted good example for style\",\"quote\":\"{{reply}}\"},{\"id\":\"comparison\",\"met\":true,\"reason\":\"Scripted good example for comparison\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

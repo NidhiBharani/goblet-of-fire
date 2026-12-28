@@ -1,0 +1,12 @@
+.git
+.claude
+docs
+!docs/reference/capability-map/**
+e2e
+**/.env*
+**/node_modules
+**/dist
+apps/api/src/generated
+**/.venv
+**/__pycache__
+**/.*_cache

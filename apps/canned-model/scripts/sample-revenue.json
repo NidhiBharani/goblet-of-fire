@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["Read reed.csv and give total net revenue"],
+  "replies": [
+    {
+      "text": "22500",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

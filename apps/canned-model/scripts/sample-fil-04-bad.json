@@ -1,0 +1,12 @@
+{
+  "when_user_contains": ["\"reply\":\"The capacity is wrong because 59 is less than 70."],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"time\",\"met\":false,\"reason\":\"Scripted bad example for time\",\"quote\":\"{{reply}}\"},{\"id\":\"count\",\"met\":false,\"reason\":\"Scripted bad example for count\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

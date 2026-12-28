@@ -1,0 +1,278 @@
+name: goblet-of-fire
+
+# Third-party images are pinned by version and digest. The tests read them from here.
+
+x-api: &api
+  build: { context: ., target: api }
+  environment: &api-settings
+    DATABASE_URL: postgresql://goblet:${POSTGRES_PASSWORD:?set it in .env, .env.example describes it}@postgres:5432/goblet
+    REDIS_URL: redis://redis:6379
+    GRADING_URL: http://grading:8000
+    TASKS_FOLDER: /tasks
+    GATEWAY_CONTROL_URL: http://gateway-control:3001
+    SECRETS_KEY: ${SECRETS_KEY:-}
+    PROXY_LINK_URL: ${PROXY_LINK_URL:-}
+    PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
+    CANNED_MODEL: ${CANNED_MODEL:-0}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?set it in .env, .env.example describes it}
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:${WEB_PORT:-8080}}
+    # Left out of .env, these keep the values .env.example shows.
+    FIRST_ADMIN_LINK_HOURS: ${FIRST_ADMIN_LINK_HOURS:-}
+    PASSWORD_MIN_LENGTH: ${PASSWORD_MIN_LENGTH:-}
+    SIGN_IN_TRIES_PER_ACCOUNT: ${SIGN_IN_TRIES_PER_ACCOUNT:-}
+    SIGN_IN_TRIES_PER_ADDRESS: ${SIGN_IN_TRIES_PER_ADDRESS:-}
+    SIGN_IN_PAUSE_MINUTES: ${SIGN_IN_PAUSE_MINUTES:-}
+    SESSION_DAYS: ${SESSION_DAYS:-}
+    CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
+    WIDEST_NETWORK_POLICY: ${WIDEST_NETWORK_POLICY:-}
+    PLATFORM_FAULT_RETRIES: ${PLATFORM_FAULT_RETRIES:-}
+    TRIAL_TIME_LIMIT_MINUTES: ${TRIAL_TIME_LIMIT_MINUTES:-}
+    TRIAL_PROCESSORS: ${TRIAL_PROCESSORS:-}
+    TRIAL_MEMORY_GB: ${TRIAL_MEMORY_GB:-}
+    TRIAL_DISK_GB: ${TRIAL_DISK_GB:-}
+    TEST_ACCOUNTS_PASSWORD: ${TEST_ACCOUNTS_PASSWORD:-}
+    CONCURRENT_CHATS: ${CONCURRENT_CHATS:-}
+    CHAT_IDLE_MINUTES: ${CHAT_IDLE_MINUTES:-}
+    TEST_TASKS: ${TEST_TASKS:-0}
+  networks: [control]
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    redis: { condition: service_healthy }
+
+x-health: &health
+  interval: 5s
+  timeout: 3s
+  retries: 12
+  start_period: 30s
+  start_interval: 500ms
+
+services:
+  web:
+    build: { context: ., target: web }
+    # The public interface.
+    ports: ['${WEB_PORT:-8080}:8080']
+    networks: [control]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      <<: *health
+      test: [CMD, wget, --quiet, --spider, http://127.0.0.1:8080/]
+
+  api:
+    volumes: [./tasks:/tasks:ro]
+    <<: *api
+    environment:
+      <<: *api-settings
+      CONFIRM_LINK_HOURS: ${CONFIRM_LINK_HOURS:-}
+      RESET_LINK_HOURS: ${RESET_LINK_HOURS:-}
+      INVITATION_LINK_DAYS: ${INVITATION_LINK_DAYS:-}
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://127.0.0.1:3000/api/health')).ok) process.exit(1)
+
+  # The API's code with a second entry point. It runs the trials, each in a container of its own that
+  # is not in this file.
+  orchestrator:
+    <<: *api
+    command: [node, dist/orchestrator.js]
+    environment:
+      <<: *api-settings
+      # Also in the names of the trial containers and networks, which docker-proxy checks.
+      PLATFORM_NAME: ${COMPOSE_PROJECT_NAME}
+      DOCKER_PROXY_URL: http://docker-proxy:2375
+      EGRESS_CONTROL_URL: http://egress-control:3001
+      # The first joins every trial's network, the second those of trials that may go further.
+      GATEWAY_CONTAINER: ${COMPOSE_PROJECT_NAME}-gateway-1
+      EGRESS_PROXY_CONTAINER: ${COMPOSE_PROJECT_NAME}-egress-proxy-1
+      RUNNER_IMAGE_TAG: ${IMAGE_TAG:-local}
+      # Left out of .env, these keep the values .env.example shows.
+      CONCURRENT_TRIALS: ${CONCURRENT_TRIALS:-}
+      PROXY_FAULTS_BEFORE_PAUSE: ${PROXY_FAULTS_BEFORE_PAUSE:-}
+      PROXY_CHECK_SECONDS: ${PROXY_CHECK_SECONDS:-}
+      TRIAL_STOP_GRACE_SECONDS: ${TRIAL_STOP_GRACE_SECONDS:-}
+      TRIAL_PROCESSES: ${TRIAL_PROCESSES:-}
+    networks: [control, egress-control]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      gateway: { condition: service_healthy }
+      egress-proxy: { condition: service_healthy }
+      docker-proxy: { condition: service_healthy }
+      runner-images: { condition: service_started }
+
+  # Brings the database up to date and makes the first admin account, then exits. Its output is the
+  # setup log, the only place the link to set the admin's password appears.
+  migrate:
+    volumes: [./tasks:/tasks:ro]
+    <<: *api
+    command: [sh, -c, node_modules/.bin/prisma migrate deploy && exec node dist/setup.js]
+    restart: 'no'
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gateway:
+    build: { context: ., target: gateway }
+    environment:
+      # Set on the control network only. The issuing and recording interface listens there alone,
+      # on port 3001. Trials reach the chat interface, on port 3000 (ADR-0007).
+      CONTROL_HOST: gateway-control
+      PROXY_LINK_URL: ${PROXY_LINK_URL:-}
+      PROXY_LINK_KEY: ${PROXY_LINK_KEY:-}
+      CANNED_MODEL: ${CANNED_MODEL:-0}
+      CANNED_MODEL_URL: http://canned-model:3000/v1
+      # Left out of .env, these keep the values .env.example shows.
+      PROVIDER_RETRIES: ${PROVIDER_RETRIES:-}
+      RETRY_WAIT_SECONDS: ${RETRY_WAIT_SECONDS:-}
+      RATE_LIMIT_WAIT_SECONDS: ${RATE_LIMIT_WAIT_SECONDS:-}
+      PROVIDER_SILENCE_SECONDS: ${PROVIDER_SILENCE_SECONDS:-}
+    networks:
+      control: { aliases: [gateway-control] }
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://127.0.0.1:3000/health')).ok) process.exit(1)
+
+  # The only way out of a trial's network, for a trial whose network policy is Limited or Internet
+  # (ADR-0007). It is never on the control network, so nothing here is within its reach. The
+  # orchestrator joins it to such a trial's network and sets the trial's rule.
+  egress-proxy:
+    build: { context: ., target: egress-proxy }
+    environment:
+      # Set on the egress control network only. The interface that sets the rules listens there
+      # alone, on port 3001. Trials reach the proxy, on port 3128.
+      CONTROL_HOST: egress-control
+      # No trial may reach the platform where people do.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      EGRESS_REFUSED_ADDRESSES: ${EGRESS_REFUSED_ADDRESSES:-}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    # It passes on requests, never packets.
+    sysctls: { net.ipv4.ip_forward: 0 }
+    networks:
+      egress:
+      egress-control: { aliases: [egress-control] }
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - node
+        - --eval
+        - if (!(await fetch('http://egress-control:3001/health')).ok) process.exit(1)
+
+  # Test equipment: scripted replies in place of the proxy link. CANNED_MODEL=1 starts it. It holds no
+  # key, and only the model gateway calls it. Never join it to a trial's network.
+  canned-model:
+    build: { context: ., target: canned-model }
+    scale: ${CANNED_MODEL:-0}
+    environment:
+      # Folders of scripts, separated by commas.
+      CANNED_MODEL_SCRIPTS: scripts,harness-scripts
+    networks: [control]
+    restart: unless-stopped
+
+  grading:
+    build: { context: python, target: grading }
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)
+
+  # Builds the runner image of every harness folder in python/harnesses, under the name in its
+  # manifest. This is no container: Compose runs the program itself, as whoever ran Compose, so no
+  # service gets a way to Docker. The orchestrator starts the images, one container per trial.
+  runner-images:
+    provider:
+      type: ./python/runner/build-images
+      options: { tag: '${IMAGE_TAG:-local}' }
+
+  postgres:
+    image: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: goblet
+      POSTGRES_DB: goblet
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: [postgres:/var/lib/postgresql]
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      # Over TCP: the server that first creates the database answers only on its socket.
+      test: [CMD, pg_isready, --host, 127.0.0.1, --username, goblet]
+
+  redis:
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+    # It holds the queue, so it writes to disk and never drops a key to save memory.
+    command: [redis-server, --appendonly, 'yes', --maxmemory-policy, noeviction]
+    volumes: [redis:/data]
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test: [CMD, redis-cli, ping]
+
+  # The only way to Docker (ADR-0002). It answers the orchestrator alone, and refuses every request
+  # not allowed here. Only names of this platform's trials can be touched: never a service, nor another
+  # platform on the machine.
+  docker-proxy:
+    image: wollomatic/socket-proxy:1.14.0@sha256:fead157c4de4092461267092be49c993c2e6dd296a54c89ed04b8c870016b045
+    command:
+      - -listenip=0.0.0.0
+      - -allowfrom=orchestrator
+      - -allowGET=/v1\.44/(containers/(json|${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/(json|logs|archive))|networks|networks/${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}|system/df)
+      - -allowPOST=/v1\.44/(containers/(create|${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/(start|stop|kill))|networks/(create|${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/(connect|disconnect)))
+      - -allowPUT=/v1\.44/containers/${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}/archive
+      - -allowDELETE=/v1\.44/(containers|networks)/${COMPOSE_PROJECT_NAME}-trial-[0-9a-f-]{36}
+      # No container may be given a folder of the machine.
+      - -allowbindmountfrom=/none
+      - -allowhealthcheck
+    # Root owns the socket on every platform. It gets no other privilege.
+    user: '0:0'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges]
+    volumes: [/var/run/docker.sock:/var/run/docker.sock:ro]
+    networks: [control]
+    restart: unless-stopped
+    healthcheck:
+      <<: *health
+      test: [CMD, ./healthcheck]
+
+  # Catches the platform's email until a real mail server is set.
+  mailpit:
+    ports: ['127.0.0.1:${INBOX_PORT:-8025}:8025']
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    networks: [control]
+    restart: unless-stopped
+
+# Each trial's own network is created by the orchestrator (ADR-0007), so it is not listed here.
+networks:
+  # The platform's own services. No trial's traffic is ever passed on to it.
+  control:
+  # The way out for trials, joined by the egress proxy alone.
+  egress:
+  # Where the orchestrator sets the egress proxy's rules. No other service joins it.
+  egress-control:
+    internal: true
+    # The machine has no address on it either, so it passes nothing on from another network.
+    driver_opts: { com.docker.network.bridge.gateway_mode_ipv4: isolated }
+
+volumes:
+  postgres:
+  redis:

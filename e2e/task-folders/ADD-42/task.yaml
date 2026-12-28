@@ -1,0 +1,7 @@
+key: ADD-42
+name: Mark the sum
+tags: { focus: Arithmetic, measures: skill }
+review_mode: none
+criteria:
+  - id: sum
+    text: Gives 42

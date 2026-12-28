@@ -1,0 +1,169 @@
+{
+  "valid": {
+    "every setting given": {
+      "question": "Write the invoice for order 2208 in invoice.json.",
+      "starting_files": [
+        {
+          "path": "orders.csv",
+          "content": "2208,1240.00\n"
+        },
+        {
+          "path": "docs/..terms/.env.example",
+          "content": ""
+        }
+      ],
+      "settings": {
+        "model": "deepseek-v4-pro",
+        "temperature": 0.2,
+        "thinking_effort": "high",
+        "max_output_tokens": 4096
+      },
+      "step_budget": 30,
+      "token_budget": 200000,
+      "time_limit_seconds": 600,
+      "gateway_address": "http://gateway:3000/v1",
+      "trial_token": "example-trial-token",
+      "instructions": "",
+      "later_sessions": [],
+      "memory": {
+        "on": false,
+        "files": []
+      },
+      "skills": {
+        "mode": "own_and_profile",
+        "profile": []
+      },
+      "tools": null
+    },
+    "model defaults and no starting files": {
+      "question": "What is 2 + 2?",
+      "starting_files": [],
+      "settings": {
+        "model": "deepseek-v4-pro",
+        "temperature": null,
+        "thinking_effort": null,
+        "max_output_tokens": null
+      },
+      "step_budget": 1,
+      "token_budget": 1,
+      "time_limit_seconds": 1,
+      "gateway_address": "http://gateway:3000/v1",
+      "trial_token": "example-trial-token",
+      "instructions": "",
+      "later_sessions": [],
+      "memory": {
+        "on": false,
+        "files": []
+      },
+      "skills": {
+        "mode": "own_and_profile",
+        "profile": []
+      },
+      "tools": null
+    }
+  },
+  "invalid": {
+    "no question": {
+      "change": {
+        "question": ""
+      },
+      "fault": "question"
+    },
+    "no token": {
+      "remove": "trial_token",
+      "fault": "trial_token"
+    },
+    "a setting left out": {
+      "change": {
+        "settings": {
+          "model": "deepseek-v4-pro",
+          "temperature": 0.2,
+          "thinking_effort": "high"
+        }
+      },
+      "fault": "max_output_tokens"
+    },
+    "a budget sent as text": {
+      "change": {
+        "step_budget": "30"
+      },
+      "fault": "step_budget"
+    },
+    "a budget of zero": {
+      "change": {
+        "token_budget": 0
+      },
+      "fault": "token_budget"
+    },
+    "part of a second": {
+      "change": {
+        "time_limit_seconds": 1.5
+      },
+      "fault": "time_limit_seconds"
+    },
+    "a gateway address that is not HTTP": {
+      "change": {
+        "gateway_address": "gateway:3000"
+      },
+      "fault": "gateway_address"
+    },
+    "a starting file above the workspace": {
+      "change": {
+        "starting_files": [
+          {
+            "path": "docs/../../secrets",
+            "content": ""
+          }
+        ]
+      },
+      "fault": "path"
+    },
+    "a starting file at an absolute path": {
+      "change": {
+        "starting_files": [
+          {
+            "path": "/etc/passwd",
+            "content": ""
+          }
+        ]
+      },
+      "fault": "path"
+    },
+    "a config": {
+      "change": {
+        "config": "House config v4"
+      },
+      "fault": "config"
+    },
+    "a config version": {
+      "change": {
+        "config_version_id": 4
+      },
+      "fault": "config_version_id"
+    },
+    "checks": {
+      "change": {
+        "checks": []
+      },
+      "fault": "checks"
+    },
+    "an expected value": {
+      "change": {
+        "expected": "4"
+      },
+      "fault": "expected"
+    },
+    "a reference answer": {
+      "change": {
+        "answer": "4"
+      },
+      "fault": "answer"
+    },
+    "a script for the harness": {
+      "change": {
+        "script": "crash"
+      },
+      "fault": "script"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "when_user_contains": [
+    "\"reply\":\"A1-B2,B1-C1",
+    "\"reply\":\"A1 and B2 disagree on departure, 08:40 versus 08:45 UTC. B1 and C1 give incompatible passenger totals of 60 and 59."
+  ],
+  "replies": [
+    {
+      "text": "{\"marks\":[{\"id\":\"time\",\"met\":true,\"reason\":\"Scripted good example for time\",\"quote\":\"{{reply}}\"},{\"id\":\"count\",\"met\":true,\"reason\":\"Scripted good example for count\",\"quote\":\"{{reply}}\"}]}",
+      "usage": {
+        "prompt_tokens": 100,
+        "completion_tokens": 40
+      }
+    }
+  ]
+}

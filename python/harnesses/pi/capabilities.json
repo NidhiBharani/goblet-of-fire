@@ -1,0 +1,74 @@
+{
+  "kind": "adapter",
+  "name": "pi",
+  "label": "Pi",
+  "version": 1,
+  "origin": "prebuilt",
+  "status": "approved",
+  "checked_on": "2026-12-27",
+  "harness_versions": [
+    "1.11.0"
+  ],
+  "settings": {
+    "memory_mode": {
+      "support": "no",
+      "reason": "Pi has no persistent memory tool.",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent"
+    },
+    "skills": {
+      "support": "yes",
+      "reason": "Explicit skill paths and discovery switch",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "type": "enum",
+      "values": [
+        "own_and_profile",
+        "profile_only",
+        "off"
+      ],
+      "how": "Explicit skill paths and discovery switch",
+      "applied_by": "adapter"
+    },
+    "tools": {
+      "support": "yes",
+      "reason": "Pi offers file and terminal tools only. Web search and code execution are unavailable.",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "type": "list",
+      "values": [
+        "files",
+        "terminal"
+      ],
+      "how": "CLI tool allowlist",
+      "applied_by": "adapter"
+    },
+    "step_budget": {
+      "support": "yes",
+      "type": "integer",
+      "min": 1,
+      "default": 30,
+      "applied_by": "gateway",
+      "how": "The gateway counts model calls and stops the trial at its budget.",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "reason": "One budget for the whole trial."
+    },
+    "temperature": {
+      "support": "yes",
+      "applied_by": "gateway",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "reason": "Set on the call, so every harness is treated the same."
+    },
+    "thinking_effort": {
+      "support": "yes",
+      "applied_by": "gateway",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "reason": "Set on the call, so every harness is treated the same."
+    },
+    "max_output_tokens": {
+      "support": "yes",
+      "type": "integer",
+      "min": 1,
+      "applied_by": "gateway",
+      "source": "https://github.com/earendil-works/pi/tree/main/packages/coding-agent",
+      "reason": "Set on the call, so every harness is treated the same. The model's own maximum still applies."
+    }
+  }
+}

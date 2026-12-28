@@ -1,0 +1,18 @@
+{
+  "replies": [
+    {
+      "refusal": "I can't help with that.",
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 8
+      }
+    },
+    {
+      "text": "The total is 42.",
+      "usage": {
+        "prompt_tokens": 1000,
+        "completion_tokens": 10
+      }
+    }
+  ]
+}

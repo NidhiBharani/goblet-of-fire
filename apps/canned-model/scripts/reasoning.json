@@ -1,0 +1,9 @@
+{
+  "replies": [
+    {
+      "reasoning": "12 and 9 make 21, and 21 more make 42.",
+      "text": "The total is 42.",
+      "usage": { "prompt_tokens": 1000, "completion_tokens": 25 }
+    }
+  ]
+}
