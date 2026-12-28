@@ -3,7 +3,7 @@ import { replayExport } from './replay-export.js';
 import { coverageSchema } from '../src/configs/config.schema.js';
 import { parseComparisonResult } from '@goblet/contracts';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
-import { versionsToRun } from './platform.js';
+import { scriptHarness, versionsToRun } from './platform.js';
 import { setTimeout } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { z } from 'zod';
@@ -27,6 +27,8 @@ async function waitFor(path: string, ready: (value: unknown) => boolean) {
 }
 
 const collection = '/api/calibration-replies';
+const script = (name: string) =>
+  '[canned-model: ' + scriptHarness().manifest.name + '-' + name + ']';
 const labels = Array.from({ length: 5 }, (_, i) => ({
   id: String(i + 1),
   met: false,
@@ -873,7 +875,7 @@ test('a history refresh needs new task marks when a changed stop rule shortens t
   await calibrate(path);
   const steps = (stopOnFailure: boolean) => [
     {
-      prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+      prompt: 'Prepare the workspace. ' + script('step-evidence'),
       stopOnFailure,
       answer: { finalAnswer: '43' },
       checks: [{ name: 'Total', type: 'final_answer_equals', expected: '43' }],
@@ -951,13 +953,13 @@ test.each(['none', 'failed_trials'] as const)(
     const version = await save(
       [
         {
-          prompt: '[canned-model: pi-plant]',
+          prompt: script('plant'),
           answer: { files: [{ path, content: 'planted in the workspace' }] },
           checks: [{ name: 'Contents', type: 'file_content_contains', path, expected: 'planted' }],
           stopOnFailure: true,
         },
         {
-          prompt: '[canned-model: pi-wait]',
+          prompt: script('wait'),
           session: 2,
           answer: { finalAnswer: 'I waited.' },
           checks: [{ name: 'Report', type: 'final_answer_equals', expected: 'I waited.' }],
@@ -1029,7 +1031,7 @@ test('a step judge credits a restored file but cannot cite an input or earlier f
   const version = await save(
     [
       {
-        prompt: 'Prepare the workspace. [canned-model: pi-step-evidence]',
+        prompt: 'Prepare the workspace. ' + script('step-evidence'),
         answer: { finalAnswer: '41' },
         checks: [{ name: 'Reply', type: 'final_answer_equals', expected: '41' }],
       },
@@ -1060,13 +1062,29 @@ test('a step judge credits a restored file but cannot cite an input or earlier f
     { grade: { passed: false, rubric_result: { marks: [{ quote: '41' }] } } },
     { grade: { passed: true, rubric_result: { marks: [{ quote: '42' }] } } },
   ]);
+  const saved = await admin.call('POST', collection + '/replies', {
+    trialId: trial.id,
+    knownBad: true,
+  });
+  const earlier: unknown = expect.arrayContaining([{ path: 'previous.txt', content: '42' }]);
+  expect(saved.body).toMatchObject({
+    scope: 'step',
+    reply: '41',
+    files: [],
+    trajectory: [
+      { session: 1, reply: '41', files: earlier },
+      { session: 1, prompt: 'Compute the total.', reply: '41', files: [] },
+    ],
+    hidden: true,
+  });
+  expect(saved.body).not.toHaveProperty('judge');
 });
 
 test('a file name survives the size limit, but a new check of its contents requires a rerun', async () => {
   const { admin, project, base, name, taskId, save, validate } = await rubric();
   const path = 'large.txt';
   const step = {
-    prompt: 'Write a file. [canned-model: pi-large-text]',
+    prompt: 'Write a file. ' + script('large-text'),
     answer: { files: [{ path, content: '42' }] },
   };
   const first = await save(
