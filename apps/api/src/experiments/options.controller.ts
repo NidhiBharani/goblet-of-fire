@@ -20,9 +20,6 @@ import { ExperimentLimitsStore } from '../experiment-limits/experiment-limits.js
 import { projectInAddress } from '../projects/projects.controller.js';
 import { buildMatrix } from './matrix.js';
 import { matrixRequestSchema, type MatrixRequest } from './matrix.schema.js';
-import { buildGrid } from './grid.js';
-import { gridSchema, type Grid } from './options.schema.js';
-
 @Controller('projects/:projectId')
 export class OptionsController {
   constructor(
@@ -61,33 +58,6 @@ export class OptionsController {
     );
   }
 
-  @Post('experiments/:experimentId/grid/preview')
-  @Needs(['experiment.run', 'config.edit', 'experiment.view', 'config.view'], projectInAddress)
-  preview(
-    @Param('projectId') project: string,
-    @Param('experimentId', ParseUUIDPipe) id: string,
-    @Body({ schema: gridSchema }) grid: Grid,
-    @CurrentCaller() caller: Caller,
-  ) {
-    return this.db.$transaction(
-      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller, false),
-      { timeout: 60000 },
-    );
-  }
-
-  @Post('experiments/:experimentId/grid')
-  @Needs(['experiment.run', 'config.edit', 'experiment.view', 'config.view'], projectInAddress)
-  grid(
-    @Param('projectId') project: string,
-    @Param('experimentId', ParseUUIDPipe) id: string,
-    @Body({ schema: gridSchema }) grid: Grid,
-    @CurrentCaller() caller: Caller,
-  ) {
-    return this.db.$transaction(
-      async (db) => buildGrid(db, project, id, grid, await this.limits.read(db), caller, true),
-      { timeout: 60000 },
-    );
-  }
   @Get('budget')
   @Needs('experiment.view', projectInAddress)
   readBudget(@Param('projectId') project: string) {

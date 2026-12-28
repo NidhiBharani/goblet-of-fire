@@ -4,7 +4,7 @@ The observations below use real harnesses with the canned model. Scripted replie
 
 Start with a fresh dataset. [ADR-0016](adr/0016-compose-configs.md) explains why earlier records and links are not converted. A pinned model entry records declared limits and model identity. The proxy can still route an alias to different weights.
 
-A matrix supports 1,000 cells, 10,000 planned comparisons and 20,000 trials. Sample size, follow-up planning and statistical calibration stop at 100 comparisons. Equivalent selections share runs within an experiment. A new experiment always incurs new trials.
+A matrix supports up to 1,000 cells, 10,000 planned comparisons and 20,000 trials. Sample size, follow-up planning and statistical calibration stop at 100 comparisons. Equivalent selections share runs within an experiment. A new experiment always incurs new trials.
 
 ## What can be inferred
 

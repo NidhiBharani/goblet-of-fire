@@ -1,3 +1,8 @@
+import {
+  harnessConfigVersionSchema,
+  modelConfigVersionSchema,
+  type HarnessConfigVersion,
+} from '../src/configs/config.schema.js';
 import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
 import { z } from 'zod';
@@ -88,6 +93,14 @@ test('seed memory is versioned with its reason and keeps earlier text', async ()
     versions: [next, { text: 'Open on Sunday', number: 1 }],
   });
 });
+async function otherLegacyProject() {
+  const other = named
+    .array()
+    .parse(await read(projects))
+    .find((p) => p.name === 'Other project');
+  if (!other) throw new Error('Missing other project');
+  return projects + '/' + other.id;
+}
 test('a profile keeps the skill and seed memory versions it named, all in its project', async () => {
   const skill = saved.parse(await make(sample + '/skills', { files: folder('First'), reason }));
   const seed = saved.parse(
@@ -130,7 +143,7 @@ test('a profile keeps the skill and seed memory versions it named, all in its pr
       { ...content, skills: [{ description: 'First' }], seedMemory: { text: 'Open' } },
     ],
   });
-  const other = projects + '/' + named.parse(await make(projects, { name: 'Outside' })).id;
+  const other = await otherLegacyProject();
   for (const wrong of [
     { skillVersionIds: [skill.versionId] },
     { seedMemoryVersionId: seed.versionId },
@@ -390,7 +403,7 @@ test('a config refuses another harness, incompatible builds, unscoped choices an
       body: { message: matching(/10 characters.*No profile/i) },
     });
   });
-  const other = projects + '/' + named.parse(await make(projects, { name: 'Outside profiles' })).id;
+  const other = await otherLegacyProject();
   expect(await create(profile.versionId, other)).toMatchObject({
     status: 400,
     body: { message: matching(/project/i) },
@@ -698,22 +711,23 @@ test('trials keep the profile version locked by their config after the profile c
   expect(await call('PUT', address, { name: 'Test', plan })).toMatchObject({
     review: { comparisons: [{ finding: 'one difference', differences: ['profiles'] }] },
   });
-  const profiles = [{ mode: 'named', profileVersionId: namedProfile.versionId }];
-  const grid = {
-    baselineId: configVersionId,
-    harnessBuildIds: [setup.harnessBuildId, (await parts()).harnessBuildId],
-    modelEntryIds: [setup.modelEntryId],
-    settings: { profiles },
-  };
-  expect(await make(address + '/grid/preview', grid)).toMatchObject({
-    trials: 2,
-    leftOut: [{ reason: matching(/belongs to hermes.*No profile/) }],
-  });
-  expect(await read(address)).toMatchObject({ plan });
-  await make(address + '/grid', {
-    ...grid,
-    harnessBuildIds: [setup.harnessBuildId],
-    settings: { profiles: [...profiles, { mode: 'none' }] },
+  const plain = config.parse(
+    await make(sample + '/configs', {
+      ...setup,
+      name: 'No profile',
+      settings: { memoryMode: 'off', profiles: { mode: 'none' } },
+      reason,
+    }),
+  );
+  await call('PUT', address, {
+    name: 'Test',
+    plan: {
+      ...plan,
+      compared: [
+        { configVersionId: other.versionId, label: 'Manager v1' },
+        { configVersionId: plain.versionId, label: 'No profile' },
+      ],
+    },
   });
   expect(await read(address)).toMatchObject({
     review: {
@@ -730,7 +744,7 @@ test('trials keep the profile version locked by their config after the profile c
   const trials = await read(address + '/trials');
   expect(trials).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ profileVersionId: null }),
+      expect.objectContaining({ configVersionId: plain.versionId, profileVersionId: null }),
       expect.objectContaining({ configVersionId, profileVersionId: original.versionId }),
       expect.objectContaining({
         configVersionId: other.versionId,
@@ -738,6 +752,55 @@ test('trials keep the profile version locked by their config after the profile c
       }),
     ]),
   );
+});
+test('a matrix explains unsupported memory and labels each selected harness version', async () => {
+  const [model] = modelConfigVersionSchema.array().parse(await read(sample + '/model-configs'));
+  if (!model) throw new Error('Missing model');
+  const harness = async (name: string, harnessBuildId: string, instructions: string) =>
+    harnessConfigVersionSchema.parse(
+      await make(sample + '/harness-configs', {
+        name,
+        reason,
+        harnessBuildId,
+        settings: { instructions },
+      }),
+    );
+  const { harnessBuildId } = await hermesParts();
+  const staff = await harness('Staff', harnessBuildId, 'Check the receipt.');
+  const manager = await harness('Manager', harnessBuildId, 'Review the claim.');
+  const plain = await harness('Plain', harnessBuildId, '');
+  const noMemory = await harness('No memory', (await parts()).harnessBuildId, '');
+  const { id } = z
+    .object({ id: z.guid() })
+    .parse(await make(sample + '/experiments', { name: 'Compare instructions' }));
+  const address = sample + '/experiments/' + id;
+  const before = await read(address);
+  const modelConfigVersionIds = [model.versionId];
+  expect(
+    await make(address + '/matrix/preview', {
+      modelConfigVersionIds,
+      harnessConfigVersionIds: [staff.versionId, manager.versionId, noMemory.versionId],
+      settings: { memoryMode: ['on'] },
+    }),
+  ).toMatchObject({
+    runs: 2,
+    matrix: {
+      cells: [
+        { selected: true },
+        { selected: true },
+        { selected: false, reason: matching(/memory/i) },
+      ],
+    },
+  });
+  expect(await read(address)).toEqual(before);
+  await make(address + '/matrix', {
+    modelConfigVersionIds,
+    harnessConfigVersionIds: [staff.versionId, manager.versionId, plain.versionId],
+  });
+  expect(await read(address)).toMatchObject({
+    review: { comparisons: [{ differences: ['instructions'] }, { differences: ['instructions'] }] },
+    plan: { compared: [{ label: containing('Manager v1') }, { label: containing('Plain v1') }] },
+  });
 });
 /** A capability entry for the installed build, only for testing its settings. No trial runs. */
 async function withMemory(check: (visitor: Visitor) => Promise<void>) {
@@ -911,95 +974,137 @@ test('a build that forces memory off contributes a second difference with its re
     ],
   });
 });
-test('copying a config takes the pinned profile, skill and seed into the destination', async () => {
+test('copies cannot introduce old combined configs or profiles into a new project', async () => {
+  const { id: projectId } = named.parse(await make(projects, { name: 'Independent only' }));
+  const [house] = config.array().parse(await read(sample + '/config-versions'));
+  const [profile] = saved.array().parse(await read(sample + '/profiles'));
+  if (!house || !profile) throw new Error('Missing legacy records');
+  for (const path of ['/configs/' + house.configId, '/profiles/' + profile.id]) {
+    expect((await admin.call('POST', sample + path + '/copy', { projectId })).status).toBe(404);
+  }
+  const root = projects + '/' + projectId;
+  expect(await read(root + '/configs')).toEqual([]);
+  expect(await read(root + '/profiles')).toEqual([]);
+  expect(await read(root + '/skills')).toHaveLength(4);
+  expect(await read(root + '/seed-memories')).toHaveLength(4);
+});
+
+async function starter(name: string) {
+  const source = harnessConfigVersionSchema
+    .array()
+    .parse(await read(sample + '/harness-configs'))
+    .find((h) => h.name === name);
+  if (!source) throw new Error('Missing starter ' + name);
+  return source;
+}
+
+function changeInstructions(root: string, version: HarnessConfigVersion, instructions: string) {
+  return make(root + '/harness-configs/' + version.configId + '/versions', {
+    baseVersionId: version.versionId,
+    harnessBuildId: version.harnessBuildId,
+    settings: { ...version.settings, instructions },
+    reason,
+  });
+}
+
+test('copying an earlier harness version takes its pinned instructions, skill and seed into the destination', async () => {
   const { id: projectId } = named.parse(await make(projects, { name: 'Copy destination' }));
   const there = projects + '/' + projectId;
-  const profile = saved
-    .extend({ skillVersionIds: z.string().array(), seedMemoryVersionId: z.string() })
-    .parse(
-      await make(sample + '/profiles', {
-        name: 'Releases',
-        harnessName: 'hermes',
-        starter: 'Coding',
-        reason,
-      }),
-    );
-  const source = config.parse(
-    await make(sample + '/configs', {
-      name: 'Pinned',
-      ...(await hermesParts()),
-      settings: { profiles: { mode: 'named', profileVersionId: profile.versionId } },
+  const coding = await starter('Coding');
+  const source = harnessConfigVersionSchema.parse(
+    await make(sample + '/harness-configs', {
+      name: 'Releases',
+      harnessBuildId: coding.harnessBuildId,
+      settings: coding.settings,
       reason,
     }),
   );
-  await make(sample + '/profiles/' + profile.id + '/versions', {
-    instructions: 'Changed before copying',
-    reason,
-  });
-  const path = sample + '/configs/' + source.configId + '/copy';
-  expect(await engineer.call('POST', path, { projectId })).toMatchObject({
+  await changeInstructions(sample, source, 'Changed before copying');
+  const path = sample + '/harness-configs/' + source.configId;
+  const body = { projectId, versionId: source.versionId };
+  expect(await engineer.call('POST', path + '/copy', body)).toMatchObject({
     status: 403,
     body: { permission: 'config.edit' },
   });
-  const copy = config.parse(await make(path, { projectId }));
+  const copy = harnessConfigVersionSchema.parse(await make(path + '/copy', body));
   expect(copy.configId).not.toBe(source.configId);
-  expect(copy.settings.profiles).not.toMatchObject({ profileVersionId: profile.versionId });
-  const target = saved
-    .extend({ skillVersionIds: z.string().array(), seedMemoryVersionId: z.string() })
-    .array()
-    .parse(await read(there + '/profiles'))
-    .find((p) => p.name === 'Releases');
-  if (!target) throw new Error('Missing profile copy');
-  expect(copy.settings).toMatchObject({ profiles: { profileVersionId: target.versionId } });
-  expect(target.skillVersionIds).not.toEqual(profile.skillVersionIds);
-  expect(target.seedMemoryVersionId).not.toBe(profile.seedMemoryVersionId);
-  expect(await read(there + '/profiles/' + target.id)).toMatchObject({
-    instructions: containing('codebase'),
-    skills: [{ name: 'prepare-release' }],
-    seedMemory: { text: anyId },
-  });
-  await make(there + '/profiles/' + target.id + '/versions', {
-    instructions: 'Changed copy',
-    reason,
-  });
-  expect(await read(sample + '/profiles/' + profile.id)).toMatchObject({
-    instructions: 'Changed before copying',
+  expect(copy.settings.skillVersionIds).not.toEqual(source.settings.skillVersionIds);
+  expect(copy.settings.seedMemoryVersionId).not.toBe(source.settings.seedMemoryVersionId);
+  expect(copy.settings.instructions).toContain('codebase');
+  expect(await read(there + '/skill-versions')).toEqual(
+    including([
+      expect.objectContaining({
+        name: 'prepare-release',
+        versionId: copy.settings.skillVersionIds[0],
+      }),
+    ]),
+  );
+  expect(await read(there + '/seed-memory-versions')).toEqual(
+    including([
+      expect.objectContaining({ text: anyId, versionId: copy.settings.seedMemoryVersionId }),
+    ]),
+  );
+  await changeInstructions(there, copy, 'Changed copy');
+  expect(await read(path)).toMatchObject({
+    settings: { instructions: 'Changed before copying' },
   });
 });
-test('copying a config with No profile keeps the explicit choice', async () => {
-  const first = config.parse(
-    await make(sample + '/configs', {
+test('copying a harness without instructions or resources keeps the explicit choice', async () => {
+  const settings = { instructions: '', seedMemoryVersionId: null, skillVersionIds: [] };
+  const first = harnessConfigVersionSchema.parse(
+    await make(sample + '/harness-configs', {
       name: 'Without instructions',
-      ...(await parts()),
+      harnessBuildId: (await hermesParts()).harnessBuildId,
       reason,
-      settings: { profiles: { mode: 'none' } },
+      settings,
     }),
   );
   const { id: projectId } = named.parse(await make(projects, { name: 'Claims destination' }));
-  const copy = config.parse(
-    await make(sample + '/configs/' + first.configId + '/copy', { projectId }),
+  const copy = harnessConfigVersionSchema.parse(
+    await make(sample + '/harness-configs/' + first.configId + '/copy', { projectId }),
   );
-  expect(copy.settings.profiles).toEqual({ mode: 'none' });
+  expect(copy.settings).toMatchObject(settings);
 });
-test('profile, seed and skill copies can be edited without affecting the source', async () => {
+test('harness, seed and skill copies can be edited without affecting the source', async () => {
   const { id: projectId } = named.parse(await make(projects, { name: 'Copy parts' }));
   const destination = projects + '/' + projectId;
   const skill = saved.parse(await make(sample + '/skills', { files: folder('Original'), reason }));
   const seed = saved.parse(
     await make(sample + '/seed-memories', { name: 'Return period', text: '30 days', reason }),
   );
-  const profile = saved.parse(
-    await make(sample + '/profiles', {
+  const harness = harnessConfigVersionSchema.parse(
+    await make(sample + '/harness-configs', {
       name: 'Policy',
-      harnessName: 'hermes',
-      instructions: 'Apply',
-      seedMemoryVersionId: seed.versionId,
-      skillVersionIds: [skill.versionId],
+      harnessBuildId: (await hermesParts()).harnessBuildId,
+      settings: {
+        instructions: 'Apply',
+        seedMemoryVersionId: seed.versionId,
+        skillVersionIds: [skill.versionId],
+      },
       reason,
     }),
   );
+  const path = sample + '/harness-configs/' + harness.configId;
+  const before = await read(path);
+  const copy = harnessConfigVersionSchema.parse(await make(path + '/copy', { projectId }));
+  expect(copy.versionId).not.toBe(harness.versionId);
+  expect(copy.name).toBe(harness.name);
+  expect(await read(destination + '/skill-versions')).toEqual(
+    including([
+      expect.objectContaining({
+        description: 'Original',
+        versionId: copy.settings.skillVersionIds[0],
+      }),
+    ]),
+  );
+  expect(await read(destination + '/seed-memory-versions')).toEqual(
+    including([
+      expect.objectContaining({ text: '30 days', versionId: copy.settings.seedMemoryVersionId }),
+    ]),
+  );
+  await changeInstructions(destination, copy, 'Discuss');
+  expect(await read(path)).toEqual(before);
   for (const [kind, item, change] of [
-    ['profiles', profile, { instructions: 'Discuss' }],
     ['skills', skill, { files: folder('New') }],
     ['seed-memories', seed, { text: '60 days' }],
   ] as const) {
@@ -1013,30 +1118,18 @@ test('profile, seed and skill copies can be edited without affecting the source'
     expect(copy.versionId).not.toBe(item.versionId);
     expect(copy.name).toBe(item.name);
     const there = destination + '/' + kind + '/' + copy.id;
-    if (kind === 'profiles')
-      expect(await read(there)).toMatchObject({
-        skills: [{ description: 'Original' }],
-        seedMemory: { text: '30 days' },
-      });
     await make(there + '/versions', { ...change, reason });
     expect(await read(path)).toEqual(before);
   }
 });
-test('a profile copy is independent even when its starter name is in use', async () => {
-  const { id: projectId } = named.parse(await make(projects, { name: 'Profile copies' }));
-  const profile = named
-    .array()
-    .parse(await read(sample + '/profiles'))
-    .find((a) => a.name === 'Focused business');
-  if (!profile) throw new Error('No starter profile');
-  const url = sample + '/profiles/' + profile.id + '/copy';
-  const copy = named.parse(await make(url, { projectId }));
-  expect(copy.id).not.toBe(profile.id);
-  await make(projects + '/' + projectId + '/profiles/' + copy.id + '/versions', {
-    instructions: 'Local',
-    reason,
-  });
-  expect(await read(sample + '/profiles/' + profile.id)).toMatchObject({
-    instructions: containing('online shop'),
+test('a harness copy is independent even when its starter name is in use', async () => {
+  const { id: projectId } = named.parse(await make(projects, { name: 'Starter copies' }));
+  const source = await starter('Focused business');
+  const url = sample + '/harness-configs/' + source.configId;
+  const copy = harnessConfigVersionSchema.parse(await make(url + '/copy', { projectId }));
+  expect(copy.configId).not.toBe(source.configId);
+  await changeInstructions(projects + '/' + projectId, copy, 'Local');
+  expect(await read(url)).toMatchObject({
+    settings: { instructions: containing('online shop') },
   });
 });

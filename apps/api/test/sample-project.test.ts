@@ -1,3 +1,4 @@
+import { configVersionListSchema } from '../src/configs/config.schema.js';
 import { containsRow } from './contains-row.js';
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
@@ -193,6 +194,114 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
     expect(imported.map((d) => d.basedOnVersionId).sort()).toEqual(
       tasks.map((t) => t.versionId).sort(),
     );
+  } finally {
+    await app.close();
+    await platform.stop();
+  }
+});
+
+test('fresh setup and new projects can author only the two independent configs', async () => {
+  const platform = await Platform.start();
+  const { app, origin } = await platform.startApi();
+  try {
+    const admin = new Visitor(origin);
+    await usePasswordLink(admin, await platform.setUp({ samples: true }), newPassword());
+    const projects = '/api/projects';
+    const id = z.object({ id: z.guid() });
+    const sample = id
+      .extend({ name: z.string() })
+      .array()
+      .parse((await admin.call('GET', projects)).body)
+      .find((p) => p.name === 'Sample project');
+    if (!sample) throw new Error('Missing sample project');
+    const empty = id.parse((await admin.call('POST', projects, { name: 'New project' })).body);
+    const [entry] = id
+      .extend({ currentVersion: id })
+      .array()
+      .parse((await admin.call('GET', '/api/model-entries')).body);
+    const [build] = id
+      .extend({ name: z.string() })
+      .array()
+      .parse((await admin.call('GET', '/api/harness-builds')).body);
+    if (!entry || !build) throw new Error('Missing setup model or harness');
+    const reason = 'Review orders';
+    const name = 'Review';
+    const instructions = 'Check the receipt.';
+    const version = z.object({ versionId: z.guid() });
+    for (const project of [sample, empty]) {
+      const root = projects + '/' + project.id;
+      const post = (path: string, body: object) => admin.call('POST', root + path, body);
+      const retired = async () => {
+        expect(
+          await post('/configs', {
+            name,
+            reason,
+            harnessBuildId: build.id,
+            modelEntryId: entry.id,
+          }),
+        ).toMatchObject({ status: 410 });
+        expect(
+          await post('/profiles', { name, reason, harnessName: build.name, instructions }),
+        ).toMatchObject({ status: 410 });
+        expect(
+          await post('/profiles', { name, reason, harnessName: build.name, starter: 'Coding' }),
+        ).toMatchObject({ status: 410 });
+        for (const path of ['/configs', '/config-versions', '/profiles'])
+          expect(await admin.call('GET', root + path)).toMatchObject({ status: 200, body: [] });
+      };
+      await retired();
+      const model = version.parse(
+        (
+          await post('/model-configs', {
+            name,
+            reason,
+            modelEntryVersionId: entry.currentVersion.id,
+          })
+        ).body,
+      );
+      const harness = version.parse(
+        (
+          await post('/harness-configs', {
+            name,
+            reason,
+            harnessBuildId: build.id,
+            settings: { instructions },
+          })
+        ).body,
+      );
+      const draft = id.parse((await post('/experiments', { name })).body);
+      const experiment = '/experiments/' + draft.id;
+      const matrix = await post(experiment + '/matrix', {
+        modelConfigVersionIds: [model.versionId],
+        harnessConfigVersionIds: [harness.versionId],
+        settings: { stepBudget: [5, 10] },
+      });
+      expect(matrix).toMatchObject({ status: 201, body: { runs: 2 } });
+      const snapshots = configVersionListSchema.parse(
+        (await admin.call('GET', root + experiment + '/config-versions')).body,
+      );
+      const [snapshot] = snapshots;
+      if (!snapshot) throw new Error('Missing private snapshot');
+      expect(snapshots).toHaveLength(2);
+      expect(
+        await post('/configs/' + snapshot.configId + '/versions', {
+          configVersionId: snapshot.versionId,
+          harnessBuildId: snapshot.harnessBuildId,
+          modelEntryId: snapshot.modelEntryId,
+          settings: { ...snapshot.settings, stepBudget: 999 },
+          reason,
+        }),
+      ).toMatchObject({ status: 404 });
+      for (const kind of ['config', 'profile']) {
+        expect(await post('/drafts', { kind, fromVersionId: snapshot.versionId })).toMatchObject({
+          status: 400,
+        });
+      }
+      expect((await admin.call('GET', root + experiment + '/config-versions')).body).toEqual(
+        snapshots,
+      );
+      await retired();
+    }
   } finally {
     await app.close();
     await platform.stop();

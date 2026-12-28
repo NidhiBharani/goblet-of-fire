@@ -5,17 +5,17 @@ import type { TaskVersionAnswer } from '../tasks/task.schema.js';
 import { reasonSchema } from '../profiles/profile.schema.js';
 
 export const editable = z.enum([
-  'config',
   'model_config',
   'harness_config',
   'model_entry',
-  'profile',
   'skill',
   'seed_memory',
   'task',
 ]);
 export const kindSchema = z.enum([
   ...editable.options,
+  'config',
+  'profile',
   'harness_build',
   'adapter_map',
   'task_set',
