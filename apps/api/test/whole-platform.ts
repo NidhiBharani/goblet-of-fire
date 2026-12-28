@@ -1,3 +1,4 @@
+import { measure, record } from './test-clock.js';
 import { reusablePlatform } from '../../../tools/platform.js';
 import { execFile } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -51,9 +52,9 @@ export class WholePlatform {
 
   private constructor(env: Record<string, string>) {
     const stack = this.scope
-      ? reusablePlatform('up', env, this.scope)
+      ? reusablePlatform('up', env, this.scope, record)
       : this.reuse
-        ? reusablePlatform('reset', env)
+        ? reusablePlatform('reset', env, '', record)
         : undefined;
     this.name = stack?.COMPOSE_PROJECT_NAME ?? `gof-api-${randomBytes(4).toString('hex')}`;
     this.password = stack?.POSTGRES_PASSWORD ?? newPassword();
@@ -74,7 +75,7 @@ export class WholePlatform {
         await measure('build', () => platform.compose('build'));
         await measure('start', () => platform.compose('up', '--wait', '--wait-timeout', '180'));
       }
-      await measure('sign in', () => platform.signIn());
+      await measure('signIn', () => platform.signIn());
     } catch (error) {
       await platform.stop();
       throw error;
@@ -390,7 +391,7 @@ export class WholePlatform {
     until: (trial: TrialAnswer) => boolean,
     seconds = 90,
   ): Promise<TrialAnswer> {
-    return measure('trial wait', async () => {
+    return measure('wait', async () => {
       const deadline = Date.now() + seconds * 1000;
       for (;;) {
         const trial = await this.readTrial(id);
@@ -559,14 +560,4 @@ export function waitToConnect(host: string, port: string): string {
 
 function lines(text: string): string[] {
   return text.split('\n').filter(Boolean);
-}
-
-async function measure<T>(label: string, run: () => Promise<T>) {
-  const start = performance.now();
-  try {
-    return await run();
-  } finally {
-    if (process.env['GOF_TIMES'])
-      console.log(label + ' (ms)', Math.round(performance.now() - start));
-  }
 }

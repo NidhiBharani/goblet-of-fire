@@ -121,6 +121,7 @@ export function reusablePlatform(
   action: 'up' | 'reset' | 'down',
   settings: Record<string, string> = {},
   scope = '',
+  observe?: (phase: 'build' | 'start', start: number, end: number) => void,
 ) {
   const path = stateFile(scope);
   if (action === 'reset' && !existsSync(path))
@@ -209,7 +210,10 @@ export function reusablePlatform(
   const services = changed.filter((key) => !['runners', 'seed'].includes(key));
   if (services.includes('api')) services.push('migrate', 'orchestrator');
   if (services.includes('web')) services.push('stand-in-sites');
+  const buildStart = performance.now();
   if (services.length) timed('build ' + services.join(' '), () => compose('build', ...services));
+  if (services.length) observe?.('build', buildStart, performance.now());
+  const start = performance.now();
   timed(initialize ? 'start' : 'reset', () => {
     if (initialize) {
       compose('up', '--wait', '--wait-timeout', '180');
@@ -252,6 +256,7 @@ export function reusablePlatform(
       'web',
     );
   });
+  observe?.('start', start, performance.now());
   state.hashes = hashes;
   save();
   return env;

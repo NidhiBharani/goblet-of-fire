@@ -5,7 +5,17 @@ if (!['browser', 'trials'].includes(kind) || !args.length)
 const command =
   kind === 'browser'
     ? ['@goblet/e2e', 'exec', 'playwright', 'test']
-    : ['@goblet/api', 'exec', 'vitest', 'run', '--project', 'trials', '--maxWorkers', '1'];
+    : [
+        '@goblet/api',
+        'exec',
+        'vitest',
+        'run',
+        '--project',
+        'trials',
+        '--maxWorkers',
+        '1',
+        '--reporter=verbose',
+      ];
 const result = spawnSync('pnpm', ['--filter', ...command, ...args], {
   stdio: 'inherit',
   env: { ...process.env, GOF_REUSE: '1', GOF_TIMES: '1' },

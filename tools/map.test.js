@@ -105,3 +105,15 @@ test('the trials project and the named trials parts contain the same API tests',
     expected,
   );
 });
+
+test('workers and shared experiment code select the modules they serve', () => {
+  for (const [file, tags] of [
+    ['apps/api/src/orchestrator/chat-worker.ts', ['chat']],
+    ['apps/api/src/orchestrator/task-work.ts', ['tasks', 'reviews']],
+    ['apps/web/src/tasks/AddedReplies.vue', ['reviews']],
+    ['apps/web/src/experiments/SettingsAppliedCard.vue', ['results']],
+    ['apps/web/src/experiments/SpendingCapField.vue', ['experiments']],
+    ['apps/api/src/judge/score-versions.ts', ['reviews', 'results', 'reports']],
+  ])
+    assert.deepEqual(affected(file, tests), tags);
+});
