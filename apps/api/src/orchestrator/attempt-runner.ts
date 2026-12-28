@@ -154,6 +154,7 @@ export class AttemptRunner {
     const { id } = attempt;
     const { diskBytes } = attempt.limits;
     let delivered = 0;
+    let deliveredAt: number | undefined;
     let stopped: 'at the time limit' | 'at the disk limit' | 'by a cancel' | undefined;
     let printed = this.follow(id, trace);
     try {
@@ -183,7 +184,14 @@ export class AttemptRunner {
           await this.containers.kill(id);
         }
         if (stopped) continue;
-        const timeout = expired(attempt, trace, container.startedAt, Date.now(), record);
+        const timeout = expired(
+          attempt,
+          trace,
+          container.startedAt,
+          Date.now(),
+          record,
+          deliveredAt,
+        );
         if ((await this.containers.diskUse(container)) >= diskBytes) {
           stopped = 'at the disk limit';
           await this.containers.kill(id);
@@ -200,6 +208,7 @@ export class AttemptRunner {
           delivered = position;
           if (reason === 'finished' && position < attempt.steps.length) {
             await this.advance(attempt, position, record, decide);
+            deliveredAt = Date.now();
           }
         }
       }
@@ -328,7 +337,11 @@ export class AttemptRunner {
       hasOutput: current !== null,
     });
     const previous = await this.saved(id);
-    const left = current ?? (await this.readLeftBehind(id, spec, trace));
+    // The runner removes the last output before preparing the next workspace. A kill
+    // during that reset leaves the previous trace position pointing at different files.
+    const nextPosition = (previous?.steps?.length ?? 0) + 1;
+    const left =
+      position === nextPosition ? (current ?? (await this.readLeftBehind(id, spec, trace))) : null;
     const budget = ending.result === 'failed_out_of_budget';
     if (
       budget &&
@@ -338,7 +351,7 @@ export class AttemptRunner {
       ending.reason =
         'TaskStep ' + String(position) + ' reached its ' + (limit ?? 'time') + ' limit.';
     }
-    if (left && !left.steps?.length && position > 0) {
+    if (left && !left.steps?.length) {
       left.steps = [
         {
           final_answer: left.final_answer,
@@ -421,16 +434,15 @@ function goesOut({ networkPolicy }: Reach): boolean {
   return networkPolicy !== 'no_internet';
 }
 
-/** The final state stays at the top level. A repeat of the same boundary replaces only that step. */
+/** A committed step is immutable. Only the next boundary can extend the saved evidence. */
 function combine(previous: TrialOutput | null, current: TrialOutput, budget: boolean): TrialOutput {
   const step = current.steps?.[0];
-  if (!step) return current;
+  const saved = previous?.steps ?? [];
+  if (!step || step.position !== saved.length + 1)
+    throw new PlatformFault('Unexpected TaskStep evidence.');
   return {
     ...current,
-    steps: [
-      ...(previous?.steps ?? []).slice(0, step.position - 1),
-      budget ? { ...step, status: 'budget_reached' } : step,
-    ],
+    steps: [...saved, budget ? { ...step, status: 'budget_reached' } : step],
   };
 }
 
@@ -441,16 +453,20 @@ function expired(
   start: number,
   end: number,
   record: AttemptRecord,
+  deliveredAt?: number,
 ) {
   const local = record.task_step;
-  const resumed = local && local.position > trace.position ? local.started_at : undefined;
+  // Admission can precede delivery by a whole worker outage. Until the runner
+  // reports its actual start, charge only time after sending the decision.
+  const waiting = trace.boundary && local && local.position > trace.position;
+  const resumed = waiting ? deliveredAt : undefined;
   const shared = attempt.limits.timeLimitSeconds;
   if (trace.activeMs(start, end, record.rate_limit_wait_ms, resumed) >= shared * 1000)
     return shared;
-  if (!local) return null;
+  if (!local || (waiting && resumed === undefined)) return null;
   const seconds = attempt.steps[local.position - 1]?.seconds;
   const until = trace.boundary?.position === local.position ? Date.parse(trace.boundary.time) : end;
-  const active =
-    until - Math.max(local.started_at, start) - (record.rate_limit_wait_ms - local.waited_ms);
+  const began = local.position === 1 ? start : (resumed ?? trace.stepStartedAt ?? local.started_at);
+  const active = until - began - (record.rate_limit_wait_ms - local.waited_ms);
   return seconds && active >= seconds * 1000 ? seconds : null;
 }
