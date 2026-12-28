@@ -1,5 +1,7 @@
+import { checkHarness, checkModel } from './component-support.js';
 import { inProject, newest } from '../profiles/versions.js';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { sameRealModel } from '../models/versions.js';
 import { available } from '../adapters/builds.js';
 import { contentHash } from '../content-hash.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -45,6 +47,15 @@ function describe(row: ModelRow | HarnessRow) {
 function describeModel(row: ModelRow): ModelConfigVersion {
   const { modelEntryVersion: version } = row;
   const model = version.modelEntry;
+  const current = model.currentVersion?.realModel;
+  const drift =
+    current && version.realModel && !sameRealModel(version.realModel, current)
+      ? 'The proxy link changed from ' +
+        version.realModel +
+        ' to ' +
+        current +
+        '. The pinned settings may produce different results.'
+      : model.warning;
   return {
     ...describe(row),
     modelEntryId: model.id,
@@ -52,7 +63,10 @@ function describeModel(row: ModelRow): ModelConfigVersion {
     model: model.name,
     modelEntryNumber: version.number,
     realModel: version.realModel,
-    warning: model.warning,
+    warning:
+      model.state === 'approved'
+        ? drift
+        : model.name + ' is ' + model.state + '. Save a new version with an approved model.',
     settings: modelSettingsSchema.parse(row.settings),
   };
 }
@@ -106,6 +120,7 @@ export async function createModelConfig(
     maxOutputTokens: null,
     ...input.settings,
   });
+  await checkModel(tx, modelEntryVersionId, settings);
   const content = { modelEntryVersionId, settings };
   let configId: string;
   let previous;
@@ -162,6 +177,7 @@ export async function createHarnessConfig(
     seedMemoryVersionId: null,
     ...input.settings,
   });
+  await checkHarness(tx, projectId, harnessBuildId, settings);
   const content = { harnessBuildId, settings };
   let configId: string;
   let previous;
@@ -206,6 +222,15 @@ export async function selectedVersions(
   modelId: string,
   harnessId: string,
 ) {
+  // A concurrent archive or model disable must wait for lock or deployment to finish.
+  await tx.$executeRaw`
+    SELECT 1 FROM "ModelConfigVersion" mv JOIN "ModelConfig" m ON m.id=mv."configId"
+    JOIN "ModelEntryVersion" ev ON ev.id=mv."modelEntryVersionId"
+    JOIN "ModelEntry" e ON e.id=ev."modelEntryId"
+    JOIN "HarnessConfig" h ON h."projectId"=m."projectId"
+    JOIN "HarnessConfigVersion" hv ON hv."configId"=h.id
+    WHERE mv.id=${modelId}::uuid AND hv.id=${harnessId}::uuid AND m."projectId"=${projectId}::uuid
+    FOR SHARE OF m,h,e`;
   const config = { projectId, archivedAt: null };
   const [model, harness] = await Promise.all([
     tx.modelConfigVersion.findUnique({ where: { id: modelId, config }, include: withModel }),

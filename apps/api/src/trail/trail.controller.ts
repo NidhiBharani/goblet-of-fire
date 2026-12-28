@@ -138,12 +138,13 @@ export class TrailController {
             v.runs.some((run) => experiments?.has(run.experimentId))
           ))
             continue;
-          e.usedBy.configs.push({
-            configId: v.configId,
-            name: v.config.name,
-            number: v.number,
-            versionId: v.id,
-          });
+          if (!v.modelConfigVersionId)
+            e.usedBy.configs.push({
+              configId: v.configId,
+              name: v.config.name,
+              number: v.number,
+              versionId: v.id,
+            });
           if (held['experiment.view'])
             for (const run of v.runs) {
               if (

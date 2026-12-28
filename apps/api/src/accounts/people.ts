@@ -167,7 +167,13 @@ export async function owned(tx: Tx, ownerId: string): Promise<OwnedAnswer> {
   function add(kind: OwnedItem['kind'], rows: Omit<OwnedItem, 'kind'>[]) {
     for (const row of rows) items.push({ ...row, kind });
   }
-  add('config', await tx.config.findMany(query));
+  add(
+    'config',
+    await tx.config.findMany({
+      ...query,
+      where: { ownerId, versions: { none: { modelConfigVersionId: { not: null } } } },
+    }),
+  );
   add('task', await tx.task.findMany(query));
   add('experiment', await tx.experiment.findMany(query));
   add('profile', await tx.behaviourProfile.findMany(query));
