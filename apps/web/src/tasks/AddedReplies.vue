@@ -22,11 +22,12 @@ import RubricMarks from './RubricMarks.vue';
  */
 const emit = defineEmits<{ finished: [] }>();
 const path = '/calibration-replies/replies';
-const { data: list, readAgain, failure } = useAnswer(() => path, addedReplySchema.array());
+const { data: list, readAgain, failure, retry } = useAnswer(() => path, addedReplySchema.array());
 const {
   data: candidates,
   readAgain: refresh,
   failure: problem,
+  retry: retryCandidates,
 } = useAnswer(() => '/calibration-replies/candidates', replyCandidate.array());
 const { busy, run, notice, failure: error } = useAction();
 
@@ -101,7 +102,9 @@ function save(finish: boolean) {
 </script>
 
 <template>
-  <ErrorNote v-if="failure || problem">{{ failure || problem }}</ErrorNote>
+  <ErrorNote v-if="failure || problem" :retry="[retry, retryCandidates]">{{
+    failure || problem
+  }}</ErrorNote>
   <template v-if="list && candidates">
     <p v-if="list.length">
       {{ counted(list.length, 'reply', 'replies') }} added from trials{{

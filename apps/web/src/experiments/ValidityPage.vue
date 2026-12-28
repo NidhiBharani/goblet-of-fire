@@ -85,9 +85,9 @@ const {
             :plan="experiment.plan"
           />
           <JudgeReliabilityCard :project-id :experiment-id />
+          <ScoreVersions :key="experimentId" :experiment :project-id />
         </div>
       </div>
-      <ScoreVersions :key="experimentId" :experiment :project-id />
     </template>
   </template>
 </template>

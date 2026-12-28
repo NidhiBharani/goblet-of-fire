@@ -8,7 +8,6 @@ export async function readHarnessBuilds(
 ): Promise<HarnessBuildSummary[]> {
   const builds = await database.harnessBuild.findMany({
     select: { id: true, name: true, version: true, status: true },
-    orderBy: [{ name: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   });
   // Setup registers every release at once, so when a build was registered says nothing of its age.
   return builds

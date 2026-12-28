@@ -15,6 +15,34 @@ export const roles = ['admin', 'engineer', 'author', 'reviewer', 'decision-maker
 
 // First matching rule wins. More specific entries precede shared directories.
 const sources = [
+  [/^apps\/api\/src\/orchestrator\/chat-worker\./, 'chat'],
+  [/^apps\/api\/src\/orchestrator\/task-work\./, 'tasks reviews'],
+  [/^apps\/api\/src\/orchestrator\/(rescore|trial-grader)\./, 'results reviews tasks'],
+  [/^apps\/api\/src\/orchestrator\/(statistical-calibrator|results-worker)\./, 'results'],
+  [
+    /^apps\/api\/src\/orchestrator\/(model-gateway|internal-call|dispatcher|orchestrator-settings|heartbeat)\./,
+    'models experiments results tasks reviews chat',
+  ],
+  [
+    /^apps\/api\/src\/orchestrator\/(attempt-|trial-|workspace-|docker-|egress-|ending)/,
+    'experiments results tasks reviews models',
+  ],
+  [/^apps\/api\/src\/trials\/memory-pilots/, 'tasks results'],
+  [/^apps\/api\/src\/judge\/score-versions/, 'reviews results reports'],
+  [/^apps\/api\/src\/models\/assignments/, 'models reviews results'],
+  [/^apps\/api\/src\/experiments\/project-budget\./, 'experiments results reviews chat reports'],
+  [/^apps\/api\/src\/experiments\/(experiment-trials|follow-up|grid)\./, 'experiments results'],
+  [
+    /^apps\/web\/src\/experiments\/(AnalysisConditions|JudgeReliabilityCard|SettingsAppliedCard|settings-applied-words|RescoreJudge)/,
+    'results',
+  ],
+  [/^apps\/web\/src\/experiments\/(SpendingCapField|ExperimentFailure)/, 'experiments'],
+  [
+    /^apps\/web\/src\/experiments\/(ExperimentHead|ExperimentTabs|EarlierExperiments|RepeatPreview)/,
+    'experiments results reports',
+  ],
+  [/^apps\/web\/src\/tasks\/(AddedReplies|may-send|modes)/, 'reviews'],
+  [/^apps\/web\/src\/access\/ExampleResult/, 'platform'],
   [/^apps\/(api|web)\/src\/experiments\/(Report|RunMatrix)/, 'reports'],
   [
     /^apps\/(api|web)\/src\/experiments\/(.*(result|verdict|failure|validity|calibration|diagnosis)|trial|comparison-request|insight|spend|task-groups|CostAndSpend|ScoreVersions|TaskChanges|GroupResults|RateComparison|LowSignalTasks|ExploratoryComparison)/i,
@@ -74,21 +102,21 @@ const rows = [
   ],
   ['api-size', 'experiments', 'sample-size'],
   ['api', 'results', 'trial-progress trials'],
-  ['api', 'configs platform', 'building'],
+  ['api', 'configs', 'building'],
   ['api', 'models', 'adapters models proxy-link'],
   ['api', 'tasks', 'task-imports test-tasks'],
   ['api', 'reviews', 'reviewed'],
   ['api', 'reports', 'trail'],
   ['api', 'accounts', 'access people registration session sign-in-pause email first-admin'],
-  ['api', 'platform', 'demo health sample-project seeded-project start-up status upgrade'],
+  ['api', 'platform', 'projects demo health sample-project seeded-project start-up status upgrade'],
   ['trials-1', 'experiments', 'experiment-run'],
   ['trials-2', 'results reports', 'experiment-results'],
   ['trials-3', 'results', 'orchestrator'],
-  ['trials-4', 'tasks', 'samples'],
-  ['trials-4', 'reviews', 'reviews judge'],
+  ['trials-4', 'tasks', 'samples task-validation'],
+  ['trials-15', 'reviews', 'reviews judge'],
   ['trials-5', 'chat', 'chat'],
   ['trials-5', 'results', 'network-policies model-calls'],
-  ['trials-5', 'platform', 'interrupted record-demo'],
+  ['trials-14', 'platform', 'interrupted record-demo'],
   [
     'browser-1',
     'experiments',
@@ -103,7 +131,7 @@ const rows = [
   ['browser-4', 'tasks', 'tasks'],
   ['browser-5', 'accounts', 'accounts refusals'],
   ['browser-5', 'configs', 'configs house-config'],
-  ['browser-5', 'tasks', 'order-total'],
+  ['browser-4', 'tasks', 'order-total'],
   ['browser-5', 'models', 'models runner-images'],
   ['browser-5', 'chat', 'chat'],
   ['browser-5', 'platform', 'navigation platform project-defaults projects status left-behind'],
@@ -152,4 +180,30 @@ export function isSource(file) {
   return /^(apps|packages)\/[^/]+\/src\/|^python\/[^/]+\/src\/|^python\/harnesses\/[^/]+\//.test(
     file,
   );
+}
+
+export function selectChanges(paths, tests, explain = () => {}) {
+  const tags = new Set();
+  let checks = false;
+  for (const file of paths) {
+    if (!file) continue;
+    const hit = affected(file, tests);
+    explain(
+      file,
+      '→',
+      hit?.includes('*')
+        ? 'shared across ' + modules.join(', ')
+        : (hit?.join(', ') ?? 'unknown, run everything'),
+    );
+    if (!hit || hit.includes('*')) {
+      checks = true;
+      for (const name of modules) tags.add(name);
+    } else for (const name of hit) tags.add(name);
+  }
+  if (modules.filter((name) => tags.has(name)).length > 1) {
+    explain('Crosses modules, include all role journeys');
+    for (const name of roles) tags.add(name);
+  }
+
+  return { tags: [...tags], checks };
 }

@@ -15,11 +15,10 @@ export async function adapterEntry(
   database: Prisma.TransactionClient,
   build: { name: string; version: string },
 ) {
-  const adapters = await database.capabilityEntry.findMany({
-    where: { kind: 'adapter', name: build.name },
+  return database.capabilityEntry.findFirst({
+    where: { kind: 'adapter', name: build.name, harnessVersions: { has: build.version } },
     orderBy: { number: 'desc' },
   });
-  return adapters.find((row) => row.harnessVersions.includes(build.version));
 }
 
 export async function configOptions(
@@ -75,7 +74,7 @@ interface Config extends Selection {
   settings: Record<string, unknown>;
 }
 
-async function inspectConfig(database: Prisma.TransactionClient, config: Config) {
+export async function inspectConfig(database: Prisma.TransactionClient, config: Config) {
   const reasons: Refusal[] = [];
   const selected = await configOptions(database, config);
   const { model, options, adapterEntryId, modelEntryVersionId, pairEntryId } = selected;
@@ -88,11 +87,15 @@ async function inspectConfig(database: Prisma.TransactionClient, config: Config)
   if (!options.toolCalls?.allowed)
     reasons.push({
       setting: 'toolCalls',
-      reason: model.name + ' cannot be used for tool calls with this configuration.',
+      reason: model.name + ' — ' + (options.toolCalls?.reason ?? 'Tool calls are unknown.'),
       instead: 'Choose a model that can call tools on Chat Completions.',
     });
   reasons.push(...refusals(options, config.settings));
-  return { reasons, versions: { adapterEntryId, modelEntryVersionId, pairEntryId } };
+  return {
+    reasons,
+    modelName: model.name,
+    versions: { adapterEntryId, modelEntryVersionId, pairEntryId },
+  };
 }
 
 export async function checkConfig(database: Prisma.TransactionClient, config: Config) {

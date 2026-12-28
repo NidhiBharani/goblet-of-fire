@@ -1,3 +1,4 @@
+import { measure } from './test-clock.js';
 import { readHarnesses } from '../src/setup/harness-folder.js';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -89,7 +90,7 @@ export class Visitor {
   }
 
   async signIn(email: string, password: string): Promise<Answer> {
-    return this.call('POST', '/api/session', { email, password });
+    return measure('signIn', () => this.call('POST', '/api/session', { email, password }));
   }
 }
 
@@ -119,17 +120,19 @@ export class Platform {
     env: Record<string, string> = {},
     prepare?: (databaseUrl: string) => void,
   ): Promise<Platform> {
-    const [postgres, redis] = await Promise.all([startPostgres(), startRedis()]);
-    prepare?.(postgres.url);
-    runPrisma(postgres.url, 'migrate', 'deploy');
-    return new Platform(postgres, redis, {
-      DATABASE_URL: postgres.url,
-      REDIS_URL: redis.url,
-      GRADING_URL: 'http://127.0.0.1:1',
-      GATEWAY_CONTROL_URL: 'http://127.0.0.1:1',
-      ADMIN_EMAIL: adminEmail,
-      HARNESSES_FOLDER: harnessesFolder,
-      ...env,
+    return measure('start', async () => {
+      const [postgres, redis] = await Promise.all([startPostgres(), startRedis()]);
+      prepare?.(postgres.url);
+      runPrisma(postgres.url, 'migrate', 'deploy');
+      return new Platform(postgres, redis, {
+        DATABASE_URL: postgres.url,
+        REDIS_URL: redis.url,
+        GRADING_URL: 'http://127.0.0.1:1',
+        GATEWAY_CONTROL_URL: 'http://127.0.0.1:1',
+        ADMIN_EMAIL: adminEmail,
+        HARNESSES_FOLDER: harnessesFolder,
+        ...env,
+      });
     });
   }
 
@@ -141,21 +144,25 @@ export class Platform {
   async setUp(
     options: { samples?: boolean; newLink?: boolean; env?: Record<string, string> } = {},
   ): Promise<string> {
-    const log: string[] = [];
-    await setUp(this.settings(options.env), {
-      singleTaskFixture: !options.samples,
-      newLink: options.newLink ?? false,
-      write: (line) => log.push(line),
+    return measure('start', async () => {
+      const log: string[] = [];
+      await setUp(this.settings(options.env), {
+        singleTaskFixture: !options.samples,
+        newLink: options.newLink ?? false,
+        write: (line) => log.push(line),
+      });
+      return log.join('\n');
     });
-    return log.join('\n');
   }
 
   async startApi(
     options: { env?: Record<string, string>; controllers?: Type[] } = {},
   ): Promise<{ app: NestExpressApplication; origin: string }> {
-    const app = await createApp(this.settings(options.env), options.controllers);
-    await app.listen(0, '127.0.0.1');
-    return { app, origin: await app.getUrl() };
+    return measure('start', async () => {
+      const app = await createApp(this.settings(options.env), options.controllers);
+      await app.listen(0, '127.0.0.1');
+      return { app, origin: await app.getUrl() };
+    });
   }
 
   async stop(): Promise<void> {
@@ -174,7 +181,9 @@ export async function usePasswordLink(
   setupLog: string,
   password: string,
 ): Promise<Answer> {
-  return visitor.call('POST', '/api/password-link/use', { token: linkToken(setupLog), password });
+  return measure('signIn', () =>
+    visitor.call('POST', '/api/password-link/use', { token: linkToken(setupLog), password }),
+  );
 }
 
 /** The id of the project that setup makes, which is the first a visitor sees. */

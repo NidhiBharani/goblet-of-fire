@@ -2,7 +2,7 @@ import { recordActivity } from '../platform/activity.js';
 import { resultsAffected } from '../email/emails.js';
 import { BadRequestException, Body, Controller, Get, Inject, Param, Put } from '@nestjs/common';
 import type { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { CurrentCaller, usageScope, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -50,14 +50,13 @@ export class AssignmentsController {
   @Get('families-under-test')
   @Needs('model.view')
   async familiesUnderTest(@CurrentCaller() caller: Caller) {
-    const scope = caller.admin ? {} : { projectId: { in: caller.roles.map((r) => r.projectId) } };
     const models = await this.database.modelEntry.findMany({
       where: {
         configVersions: {
           some: {
             runs: {
               some: {
-                ...scope,
+                ...usageScope(caller, 'experiment.view'),
                 experiment: { state: { in: ['running', 'paused'] } },
               },
             },

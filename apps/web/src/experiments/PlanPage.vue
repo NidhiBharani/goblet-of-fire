@@ -77,7 +77,7 @@ function pricedModels(
         savedChecksHold,
         budget,
       }"
-      ><PresetCard v-model:plan="draft.plan" :review="review" />
+      ><PresetCard v-if="mayChange" v-model:plan="draft.plan" :review="review" />
       <div class="columns">
         <div class="column">
           <PlanConfigs

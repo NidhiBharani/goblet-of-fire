@@ -1,85 +1,22 @@
 import { adapterListSchema } from '../src/adapters/adapter.schema.js';
 import { capabilityVersionSchema } from '../src/capabilities/capabilities.schema.js';
-import type { NestExpressApplication } from '@nestjs/platform-express';
-import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { newPassword, Platform, usePasswordLink, Visitor } from './platform.js';
-
-const anyId: unknown = expect.any(String);
+import type { Visitor } from './platform.js';
+import { expect, test } from 'vitest';
+import {
+  admin,
+  anyId,
+  call,
+  engineer,
+  make,
+  named,
+  projects,
+  read,
+  sample,
+} from './project-fixture.js';
 const matching = (words: RegExp): unknown => expect.stringMatching(words);
 const containing = (words: string): unknown => expect.stringContaining(words);
 const including = (items: unknown[]): unknown => expect.arrayContaining(items);
-let platform: Platform;
-let app: NestExpressApplication;
-let admin: Visitor;
-let engineer: Visitor;
-let sample: string;
-const named = z.object({ id: z.string(), name: z.string() });
-
-beforeAll(async () => {
-  const password = newPassword();
-  platform = await Platform.start({ TEST_ACCOUNTS_PASSWORD: password });
-  const started = await platform.startApi();
-  ({ app } = started);
-  admin = new Visitor(started.origin);
-  await usePasswordLink(admin, await platform.setUp(), newPassword());
-  engineer = new Visitor(started.origin);
-  await engineer.signIn('engineer@test.example', password);
-  const { projects } = z
-    .object({ projects: named.array() })
-    .parse((await engineer.call('GET', '/api/session')).body);
-  sample = '/api/projects/' + (projects[0]?.id ?? '');
-});
-
-afterAll(async () => {
-  await app.close();
-  await platform.stop();
-});
-
-async function call(method: string, path: string, body?: unknown, visitor = admin) {
-  const answer = await visitor.call(method, path, body);
-  expect(answer.status, JSON.stringify(answer.body)).toBeLessThan(300);
-  return answer.body;
-}
-
-const projects = '/api/projects';
-const read = (path: string) => call('GET', path);
-const make = (path: string, body: unknown) => call('POST', path, body);
-
-test('an admin makes and renames a project, and only its members see it', async () => {
-  const { id } = named.parse(await make(projects, { name: 'New team' }));
-  expect(await call('PUT', projects + '/' + id, { name: 'Changed team' })).toMatchObject({
-    id,
-    name: 'Changed team',
-  });
-  expect(await read(projects)).toContainEqual(
-    expect.objectContaining({ id, name: 'Changed team' }),
-  );
-  expect(
-    named
-      .array()
-      .parse(await call('GET', projects, undefined, engineer))
-      .map((p) => p.name),
-  ).toEqual(['Sample project']);
-  expect((await admin.call('POST', projects, { name: 'Changed team' })).status).toBe(409);
-  expect((await admin.call('PUT', sample, { name: 'Changed team' })).status).toBe(409);
-});
-test('archive hides a project until restored, keeping its name reserved', async () => {
-  const { id } = named.parse(await make(projects, { name: 'To archive' }));
-  const path = projects + '/' + id;
-  const archived = await make(path + '/archive', {});
-  expect(archived).toMatchObject({
-    id,
-    archivedAt: anyId,
-    archivedById: anyId,
-  });
-  expect(await read(projects)).not.toContainEqual(expect.objectContaining({ id }));
-  expect(await read(projects + '?archived=true')).toContainEqual(archived);
-  expect((await admin.call('POST', projects, { name: 'To archive' })).status).toBe(409);
-  const restored = await make(path + '/restore', {});
-  expect(restored).toMatchObject({ id, archivedAt: null, archivedById: null });
-  expect(await read(projects)).toContainEqual(restored);
-});
 const reason = 'For the returns team';
 const folder = (description: string) => [
   {
@@ -354,6 +291,15 @@ test('a config locks each agent’s current profile and supplies all Settings de
   expect(await read(sample + '/config-coverage')).toMatchObject({
     ownProfiles: { mode: 'each_agents_own', versions },
   });
+  const held = profiles.find((p) => p.versionId === versions[0]?.profileVersionId);
+  if (!held) throw new Error('Missing locked profile');
+  const referenced: unknown = expect.arrayContaining([
+    expect.objectContaining({ kind: 'config', id: configId }),
+  ]);
+  expect(await admin.call('DELETE', sample + '/items/profile/' + held.id)).toMatchObject({
+    status: 409,
+    body: { dependents: referenced },
+  });
   const profileVersionId = profiles[0]?.versionId;
   const settings = {
     temperature: 0.6,
@@ -407,6 +353,13 @@ test('a profile says who saved each version and how many configs have it', async
   await make(sample + '/items/config/' + one.configId + '/archive', {});
   expect(await read(profiles + '/' + first.id)).toMatchObject({
     versions: [{ configCount: 0 }, { configCount: 1 }],
+  });
+  const archived: unknown = expect.arrayContaining([
+    expect.objectContaining({ kind: 'config', id: one.configId, name: 'Counted once' }),
+  ]);
+  expect(await admin.call('DELETE', sample + '/items/profile/' + first.id)).toMatchObject({
+    status: 409,
+    body: { dependents: archived },
   });
 });
 test('a config change needs a reason and records its author and starting version', async () => {

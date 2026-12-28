@@ -9,14 +9,16 @@ import { modes } from '../tasks/modes';
 import AppCard from '../ui/AppCard.vue';
 import ActionNote from '../ui/ActionNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
-import FormRow from '../ui/FormRow.vue';
+import FormField from '../ui/FormField.vue';
+import LoadingState from '../ui/LoadingState.vue';
 const props = defineProps<{ projectId: string }>();
 const path = () => '/projects/' + props.projectId + '/review-policy';
-const { data, failure: readError, readAgain } = useAnswer(path, policySchema);
-const { data: models, failure: modelError } = useAnswer(
-  () => '/model-assignments',
-  assignmentsSchema,
-);
+const { data, failure: readError, readAgain, retry } = useAnswer(path, policySchema);
+const {
+  data: models,
+  failure: modelError,
+  retry: retryModels,
+} = useAnswer(() => '/model-assignments', assignmentsSchema);
 const policy = ref<ReviewPolicy>();
 watch(
   data,
@@ -36,25 +38,31 @@ function save() {
 </script>
 <template>
   <AppCard title="Review">
-    <ErrorNote v-if="readError || modelError">{{ readError || modelError }}</ErrorNote>
+    <ErrorNote v-if="readError || modelError" :retry="[retry, retryModels]">{{
+      readError || modelError
+    }}</ErrorNote>
+    <LoadingState v-if="!policy && !readError" />
     <template v-if="policy">
-      <FormRow v-slot="{ labelledBy }" label="Starting mode"
-        ><select v-model="policy.startingMode" :aria-labelledby="labelledBy" class="input">
-          <option v-for="(label, id) in modes" :key="id" :value="id">{{ label }}</option>
-        </select></FormRow
-      >
-      <FormRow v-slot="{ labelledBy }" label="Incomplete review"
-        ><select v-model="policy.incompleteReview" :aria-labelledby="labelledBy" class="input">
-          <option value="block">Block the experiment</option>
-          <option value="warn">Warn before starting</option>
-          <option value="record">Record only</option>
-        </select></FormRow
-      >
-      <FormRow label="AI reviewer"
-        ><RouterLink class="link" to="/models#assignments">{{
-          models?.ai_reviewer?.name ?? models?.judge?.name ?? 'Model assignments'
-        }}</RouterLink></FormRow
-      >
+      <div class="fields">
+        <FormField v-slot="{ field }" label="Starting mode" hint="Authors can change it for a task">
+          <select v-bind="field" v-model="policy.startingMode">
+            <option v-for="(label, id) in modes" :key="id" :value="id">{{ label }}</option>
+          </select>
+        </FormField>
+        <FormField v-slot="{ field }" label="Incomplete review">
+          <select v-bind="field" v-model="policy.incompleteReview">
+            <option value="block">Block the experiment</option>
+            <option value="warn">Warn before starting</option>
+            <option value="record">Record only</option>
+          </select>
+        </FormField>
+      </div>
+      <p>
+        AI reviewer:
+        <RouterLink class="link" to="/models#assignments">{{
+          models?.ai_reviewer?.name ?? models?.judge?.name ?? 'Not assigned'
+        }}</RouterLink>
+      </p>
       <div class="page-actions">
         <button class="button" :disabled="busy" @click="save">Save review settings</button>
       </div>

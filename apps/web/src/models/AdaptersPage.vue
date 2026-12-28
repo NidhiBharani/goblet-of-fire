@@ -12,6 +12,7 @@ import { holds, useProject, useSession } from '../access/session';
 import { useAction } from '../api/use-action';
 import { useAnswer } from '../api/use-answer';
 import { callApi } from '../api/call-api';
+import { showMoment } from '../experiments/show-moment';
 import AllowedMark from '../ui/AllowedMark.vue';
 import AppNote from '../ui/AppNote.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -23,8 +24,8 @@ import LoadingState from '../ui/LoadingState.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { inWords, plainWords } from '../ui/words';
-import { values } from './setting';
+import { plainWords } from '../ui/words';
+import { settingName, values } from './setting';
 
 const session = useSession();
 const project = useProject();
@@ -167,10 +168,10 @@ function change(id: string, action: 'install' | 'remove') {
           <tr>
             <th scope="col">Setting</th>
             <th v-for="{ entry, current } in columns" :key="entry.name" scope="col">
-              <span class="page-actions">
-                {{ entry.label }}
-                <template v-if="current"
-                  >v{{ current.number }}
+              {{ entry.label }}
+              <template v-if="current">
+                v{{ current.number }}
+                <span class="page-actions">
                   <button
                     class="link"
                     :disabled="pending"
@@ -179,14 +180,14 @@ function change(id: string, action: 'install' | 'remove') {
                     History
                   </button>
                   <button v-if="manage" class="link" @click="edit(current)">Edit JSON</button>
-                </template>
-              </span>
+                </span>
+              </template>
             </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="name in settings" :key="name">
-            <th scope="row">{{ inWords(name) }}</th>
+            <th scope="row">{{ settingName(name) }}</th>
             <td v-for="{ entry } in columns" :key="entry.name">
               <template v-for="(setting, index) in [entry.settings[name]]" :key="index">
                 <template
@@ -208,7 +209,7 @@ function change(id: string, action: 'install' | 'remove') {
       </DataTable>
     </AppCard>
     <AppCard title="Installed versions">
-      <DataTable v-if="installed.length" :min-width="680">
+      <DataTable v-if="installed.length" :min-width="860">
         <thead>
           <tr>
             <th scope="col">Harness</th>
@@ -220,11 +221,11 @@ function change(id: string, action: 'install' | 'remove') {
         </thead>
         <tbody>
           <tr v-for="build in installed" :key="build.id">
-            <th scope="row">{{ build.label }}</th>
-            <td class="mono">{{ build.version }}</td>
+            <th scope="row" class="whole">{{ build.label }}</th>
+            <td class="mono whole">{{ build.version }}</td>
             <td>
               <StateBadge v-if="!build.kit.total" tone="warn">No result</StateBadge>
-              <StateBadge v-else :tone="passed(build.kit) ? 'good' : 'bad'"
+              <StateBadge v-else :tone="passed(build.kit) ? 'good' : 'bad'" class="whole"
                 >{{ build.kit.passed }} of {{ build.kit.total }} checks</StateBadge
               >
               <p v-if="!passed(build.kit)" class="muted">
@@ -312,7 +313,7 @@ function change(id: string, action: 'install' | 'remove') {
       <details v-for="version in history.versions" :key="version.id">
         <summary>
           Version {{ version.number }} · {{ version.savedBy?.name ?? 'Platform' }} ·
-          {{ new Date(version.createdAt).toLocaleDateString('en-GB') }}
+          {{ showMoment(version.createdAt) }}
         </summary>
         <p>{{ version.note }}</p>
         <pre class="mono">{{ JSON.stringify(version.entry, null, 2) }}</pre>
@@ -329,7 +330,7 @@ function change(id: string, action: 'install' | 'remove') {
     </p>
     <ErrorNote v-if="error">{{ error }}</ErrorNote>
     <template #actions="{ close: dismiss }"
-      ><button class="button danger" :disabled="pending" @click="change(removing.id, 'remove')">
+      ><button class="button primary" :disabled="pending" @click="change(removing.id, 'remove')">
         Remove version</button
       ><button class="button" @click="dismiss">Cancel</button></template
     >
@@ -369,5 +370,8 @@ pre {
 td,
 th {
   overflow-wrap: anywhere;
+}
+.whole {
+  white-space: nowrap;
 }
 </style>

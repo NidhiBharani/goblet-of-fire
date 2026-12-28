@@ -18,7 +18,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentCaller, type Caller } from '../access/caller.js';
+import { CurrentCaller, usageScope, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
@@ -42,9 +42,14 @@ export class ModelsController {
 
   @Get()
   @Needs('model.view')
-  async list(): Promise<ModelAnswer[]> {
+  list() {
+    return this.entries();
+  }
+
+  private async entries(id?: string): Promise<ModelAnswer[]> {
     const sync = await this.database.modelSync.findUnique({ where: { id: 1 } });
     const models = await this.database.modelEntry.findMany({
+      where: id ? { id } : {},
       include: withVersion,
       orderBy: { name: 'asc' },
     });
@@ -101,20 +106,20 @@ export class ModelsController {
   @Needs('model.view')
   async detail(@Param('id') id: string, @CurrentCaller() caller: Caller): Promise<ModelDetail> {
     const entry = await this.read(id);
-    const scope = caller.admin ? {} : { projectId: { in: caller.roles.map((r) => r.projectId) } };
     const configs = await this.database.config.findMany({
-      where: { ...scope, versions: { some: { modelEntryId: id } } },
+      where: { ...usageScope(caller, 'config.view'), versions: { some: { modelEntryId: id } } },
       select: { name: true, id: true, projectId: true },
     });
     const runs = await this.database.run.findMany({
-      where: { ...scope, configVersion: { modelEntryId: id } },
+      where: { ...usageScope(caller, 'experiment.view'), configVersion: { modelEntryId: id } },
       select: { id: true, number: true, projectId: true, experimentId: true },
     });
     return { ...entry, configs, runs, requiresRescore: false };
   }
 
   private async read(id: string) {
-    const entry = (await this.list()).find((m) => m.id === id);
+    if (!isId(id)) throw new NotFoundException();
+    const [entry] = await this.entries(id);
     if (!entry) throw new NotFoundException();
     return entry;
   }

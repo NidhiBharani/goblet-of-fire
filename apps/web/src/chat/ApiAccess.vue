@@ -34,9 +34,18 @@ const {
   data: keys,
   failure: keyError,
   readAgain,
+  retry,
 } = useAnswer(() => props.path + '/api-keys', key.array());
-const { data: members, failure: peopleError } = useAnswer(() => props.root + '/people', people);
-const { data: roles, failure: roleError } = useAnswer(() => '/roles', roleAnswer.array());
+const {
+  data: members,
+  failure: peopleError,
+  retry: retryMembers,
+} = useAnswer(() => props.root + '/people', people);
+const {
+  data: roles,
+  failure: roleError,
+  retry: retryRoles,
+} = useAnswer(() => '/roles', roleAnswer.array());
 const custom = computed(() => new Map(roles.value?.map((r) => [r.id, r.grants])));
 const revoking = ref<z.infer<typeof key>>();
 const rows = computed(
@@ -87,9 +96,11 @@ function revoke(id: string) {
 </script>
 <template>
   <AppCard title="Access">
-    <ErrorNote v-if="roleError || peopleError || keyError || (!open && failure)">{{
-      roleError || peopleError || keyError || failure
-    }}</ErrorNote>
+    <ErrorNote
+      v-if="roleError || peopleError || keyError || (!open && failure)"
+      :retry="[retry, retryMembers, retryRoles]"
+      >{{ roleError || peopleError || keyError || failure }}</ErrorNote
+    >
     <DataTable>
       <thead>
         <tr>

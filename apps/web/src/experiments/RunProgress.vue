@@ -12,9 +12,10 @@ import { labelPlan } from './plan-labels';
 const props = defineProps<{ plan: Plan; trials: ExperimentTrial[] }>();
 
 const labels = computed(() => labelPlan(props.plan));
-const most = computed(() =>
-  Math.max(props.plan.trialsPerTask.main, props.plan.trialsPerTask.other),
-);
+const most = computed(() => {
+  const { tasks, trialsPerTask } = props.plan;
+  return Math.max(...tasks.map(({ main }) => (main ? trialsPerTask.main : trialsPerTask.other)), 1);
+});
 const legend = computed(() =>
   [...new Set([0, Math.ceil(most.value / 2), most.value])].map((count) => ({
     title: '',

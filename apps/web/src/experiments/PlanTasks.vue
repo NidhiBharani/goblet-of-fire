@@ -290,7 +290,8 @@ td > input {
   display: block;
 }
 
-tbody > tr > * {
+/* A row has two lines, so only the name may take a second one. */
+tbody td {
   white-space: nowrap;
 }
 </style>

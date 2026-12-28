@@ -12,7 +12,7 @@ import ItemActions from './ItemActions.vue';
 
 const props = defineProps<{ projectId: string }>();
 const show = ref<'archived' | 'unused'>('archived');
-const { data, failure } = useAnswer(
+const { data, failure, retry } = useAnswer(
   () => '/projects/' + props.projectId + '/items?show=' + show.value,
   itemAnswer.array(),
 );
@@ -35,7 +35,7 @@ const { data, failure } = useAnswer(
           : 'No result, chat or other work depends on these.'
       }}
     </p>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <p v-else-if="!data.length">No {{ show }} items</p>
     <DataTable v-else :min-width="490" :max-rows="8">

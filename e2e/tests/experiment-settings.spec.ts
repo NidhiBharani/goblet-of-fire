@@ -275,3 +275,31 @@ test('execution settings stay inside the limits, and a lowered limit marks the d
   await expect(row).not.toContainText('Over a limit');
   await setLimits('30', '');
 });
+
+test('configs that cannot be read are named under the tabs, and a new try brings the settings', async ({
+  page,
+}) => {
+  await signIn(page, 'engineer');
+  await page.getByRole('navigation', { name: 'Main' }).getByText('Experiments').click();
+  await page.getByRole('button', { name: 'New experiment' }).click();
+  await page.getByLabel('Name').fill('Configs away');
+  await page.getByRole('button', { name: 'Create draft' }).click();
+  await expect(page.getByRole('region', { name: 'Configs' })).toBeVisible();
+
+  await page.route('**/api/projects/*/config-versions', (route) => route.fulfill({ status: 503 }));
+  const tabs = page.getByRole('navigation', { name: 'Experiment' });
+  await tabs.getByRole('link', { name: 'Settings' }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.reload();
+  const note = page.getByRole('alert');
+  await expect(note).toContainText('Configs could not be loaded.');
+  await expect(page.getByRole('heading', { level: 1, name: 'Configs away' })).toBeVisible();
+  const [below, above] = await Promise.all([note.boundingBox(), tabs.boundingBox()]);
+  expect(below?.y).toBeGreaterThan(above?.y ?? Infinity);
+  await expect(page.getByRole('button', { name: 'Save draft' })).toBeDisabled();
+
+  await page.unroute('**/api/projects/*/config-versions');
+  await note.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByRole('region', { name: 'Configs under test' })).toBeVisible();
+  await expect(note).toBeHidden();
+});

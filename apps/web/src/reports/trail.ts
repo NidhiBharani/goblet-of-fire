@@ -1,6 +1,7 @@
 import { profilesSchema, settingNames, type ConfigSettings } from '@goblet/api/config';
 import { kindSchema, partSchema, type Trail } from '@goblet/api/trail';
 import { z } from 'zod';
+import { settingName } from '../models/setting';
 import { shown } from '../configs/coverage';
 import { harnessName, inWords } from '../ui/words';
 const value = z.union([z.string(), z.object({ hidden: z.literal(true) })]).nullable();
@@ -113,13 +114,9 @@ const catalogue = z.object({
 });
 function saySupport(from: unknown, to: unknown): SaidChange[] {
   const [old, now] = [catalogue.safeParse(from).data, catalogue.safeParse(to).data];
-  const nameOf = (key: string) => {
-    const camel = key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase());
-    return Object.entries(settingNames).find(([k]) => k === camel)?.[1] ?? inWords(key);
-  };
   const supported = (entry: typeof old) =>
     Object.keys(entry?.settings ?? {}).filter((key) => entry?.settings[key]?.support === 'yes');
-  const list = (keys: string[]) => keys.map(nameOf).join(', ');
+  const list = (keys: string[]) => keys.map(settingName).join(', ');
   const name = 'Supported settings';
   if (!now) return [{ name, words: 'Not recorded' }];
   if (!old) return [{ name, before: null, after: list(supported(now)) || 'None' }];

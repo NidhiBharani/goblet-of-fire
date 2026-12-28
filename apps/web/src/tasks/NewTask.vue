@@ -14,10 +14,11 @@ import ModalDialog from '../ui/ModalDialog.vue';
 const props = defineProps<{ base: string }>();
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
-const { data: agents, failure: agentError } = useAnswer(
-  () => props.base + '/agents',
-  agentListSchema,
-);
+const {
+  data: agents,
+  failure: agentError,
+  retry,
+} = useAnswer(() => props.base + '/agents', agentListSchema);
 const { run, busy, failure } = useAction();
 const key = ref('');
 const name = ref('');
@@ -73,7 +74,7 @@ function create() {
           </select></FormField
         >
       </div>
-      <ErrorNote v-if="failure || agentError">{{ failure || agentError }}</ErrorNote>
+      <ErrorNote v-if="failure || agentError" :retry>{{ failure || agentError }}</ErrorNote>
     </form>
     <template #actions="{ close }">
       <button class="button primary" form="new-task" :disabled="busy">Create draft</button
