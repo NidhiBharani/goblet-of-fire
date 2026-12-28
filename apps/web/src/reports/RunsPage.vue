@@ -99,7 +99,7 @@ const fields = computed(() => {
       key: 'agent',
       options: new Map(
         choices.value.flatMap((r) =>
-          r.taskVersions.map((t) => [t.agent.id, t.agent.name] as const),
+          r.taskVersions.flatMap(({ agent }) => (agent ? [[agent.id, agent.name] as const] : [])),
         ),
       ),
     },

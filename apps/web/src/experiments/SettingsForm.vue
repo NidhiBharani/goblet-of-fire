@@ -58,7 +58,9 @@ const onOrOff = [
 
 /** All tasks of the chosen agents, or those of them that measure one thing. */
 const taskChoices = computed(() => {
-  const covered = props.basis.tasks.filter(({ agent }) => plan.value.agentIds.includes(agent.id));
+  const covered = props.basis.tasks.filter(
+    ({ agent }) => !agent || plan.value.agentIds.includes(agent.id),
+  );
   const some = measureSchema.options
     .map((measure) => ({
       value: measure,

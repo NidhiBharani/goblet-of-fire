@@ -13,7 +13,9 @@ export function useTaskSet(path: () => string) {
     diff: changes.data,
     count: computed(() => {
       const diff = changes.data.value;
-      return diff ? diff.added.length + diff.removed.length + diff.changed.length : 0;
+      return diff
+        ? diff.added.length + diff.removed.length + diff.changed.length + Number(diff.reordered)
+        : 0;
     }),
     failure: computed(() => versions.failure.value ?? changes.failure.value),
     readAgain: () => Promise.all([versions.readAgain(), changes.readAgain()]),
