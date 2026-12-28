@@ -33,6 +33,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import {
   coverageSchema,
   harnessBuildListSchema,
+  modelConfigVersionSchema,
+  harnessConfigVersionSchema,
   configVersionListSchema,
 } from '../src/configs/config.schema.js';
 import { gridAnswerSchema } from '../src/experiments/options.schema.js';
@@ -223,22 +225,32 @@ test('project defaults reject retired task grouping and implicit profile selecti
   expect(problems).toEqual([]);
   for (const update of [
     { analysis: { ...input.analysis, groupBy: 'agent' } },
-    { settings: { ...input.settings, profiles: { mode: 'each_agents_own', versions: [] } } },
+    { settings: { profiles: { mode: 'each_agents_own', versions: [] } } },
   ])
     expect((await admin.call('PUT', url, { ...input, ...update })).status).toBe(400);
 });
 test('project values become reset targets, task review starts there and a disabled model is flagged', async () => {
   const url = path() + '/defaults';
-  const { plan } = await readExperiment(engineer, await makeDraft(engineer, project, small));
-  const base = (await versions()).find((v) => v.versionId === plan.baselineId);
-  if (!base) throw new Error('No baseline');
+  const { problems, ...original } = defaultsSchema.parse((await admin.call('GET', url)).body);
+  expect(problems).toEqual([]);
+  const modelConfig = modelConfigVersionSchema
+    .array()
+    .parse((await admin.call('GET', path() + '/model-config-versions')).body)
+    .find((v) => v.name === 'House model');
+  const harness = harnessConfigVersionSchema
+    .array()
+    .parse((await admin.call('GET', path() + '/harness-config-versions')).body)
+    .find((v) => v.name === 'House harness');
+  if (!modelConfig || !harness) throw new Error('No saved pair');
+  const pair = {
+    modelConfigVersionId: modelConfig.versionId,
+    harnessConfigVersionId: harness.versionId,
+  };
   const input = {
-    harnessBuildId: base.harnessBuildId,
-    modelEntryId: base.modelEntryId,
-    settings: { ...base.settings, stepBudget: 49 },
+    ...pair,
     trialsPerTask: { main: 7, other: 2 },
-    execution: { ...plan.execution, concurrentTrials: 2 },
-    analysis: { ...plan.analysis, confidenceLevel: 90 },
+    execution: { ...original.execution, concurrentTrials: 2 },
+    analysis: { ...original.analysis, confidenceLevel: 90 },
     reviewMode: 'human_only',
   };
   expect((await engineer.call('PUT', url, input)).status).toBe(403);
@@ -265,10 +277,19 @@ test('project values become reset targets, task review starts there and a disabl
   expect(first.review.settings.suggestFailureCauses.source).toBe('platform default');
   const preview = await engineer.call('GET', path() + '/experiments/' + first.id + '/copy-preview');
   expect(preview.body).toMatchObject({ settings: [] });
-  expect((await versions()).find((v) => v.versionId === first.plan.baselineId)).toMatchObject({
-    settings: input.settings,
-  });
-  expect((await create()).plan.baselineId).toBe(first.plan.baselineId);
+  expect(first.plan.baselineId).toBeTruthy();
+  expect(first.plan.matrix?.cells).toMatchObject([
+    {
+      selection: { ...pair, overrides: {} },
+      selected: true,
+      configVersionId: first.plan.baselineId,
+      resolved: { harnessSettings: { memoryMode: 'on' } },
+    },
+  ]);
+  expect((await create()).plan.baselineId).not.toBe(first.plan.baselineId);
+  expect(await versions()).not.toContainEqual(
+    expect.objectContaining({ versionId: first.plan.baselineId }),
+  );
   first.plan.trialsPerTask.main = 8;
   const address = path() + '/experiments/' + first.id;
   await engineer.call('PUT', address, { name: first.name, plan: first.plan });
@@ -288,14 +309,17 @@ test('project values become reset targets, task review starts there and a disabl
     .array(z.object({ key: z.string(), reviewMode: z.string() }))
     .parse((await admin.call('GET', tasks)).body);
   expect(list.find((t) => t.key === 'DEFAULT-1')?.reviewMode).toBe('human_only');
-  const model = '/api/model-entries/' + base.modelEntryId;
+  const model = '/api/model-entries/' + modelConfig.modelEntryId;
   await admin.call('POST', model + '/disable');
   try {
     expect(defaultsSchema.parse((await engineer.call('GET', url)).body).problems).toMatchObject([
-      { field: 'modelEntryId' },
+      { field: 'baseline' },
     ]);
+    expect((await create()).plan.baselineId).toBeNull();
+    expect((await readExperiment(engineer, address)).plan.baselineId).toBe(first.plan.baselineId);
   } finally {
     await admin.call('POST', model + '/approve');
+    await admin.call('PUT', url, original);
   }
 });
 
