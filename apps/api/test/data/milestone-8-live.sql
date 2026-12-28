@@ -69,3 +69,17 @@ SELECT r.id, 1, CASE WHEN c."keyId" IS NULL THEN 'chat' ELSE 'api' END, 'deepsee
        CASE WHEN c."keyId" IS NULL THEN 0.25 ELSE 0.50 END, 1, 0, 0, 'answered'
 FROM "Chat" c JOIN "ChatSession" s ON s."chatId"=c.id JOIN "ChatReply" r ON r."sessionId"=s.id
 WHERE c.id IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
+
+-- A damaged publication contains conflicting choices for the same address.
+INSERT INTO "Agent" (id, "projectId", name, "ownerId", "createdById")
+SELECT '00000000-0000-7000-8000-000000000120', id, 'Ambiguous', "createdById", "createdById"
+FROM "Project" WHERE id='01a2b457-dc1c-74cb-a737-8173c0698069';
+INSERT INTO "ConfigVersion" (id, "configId", number, note, "harnessBuildId", "modelEntryId", settings, "contentHash")
+SELECT '00000000-0000-7000-8000-000000000121', "configId", 4, 'Conflicting choices', "harnessBuildId", "modelEntryId",
+  jsonb_set(settings,'{profiles,versions}','[
+    {"agentId":"00000000-0000-7000-8000-000000000120","profileVersionId":"00000000-0000-7000-8000-000000000091"},
+    {"agentId":"00000000-0000-7000-8000-000000000120","profileVersionId":"00000000-0000-7000-8000-000000000092"}]'), repeat('4',64)
+FROM "ConfigVersion" WHERE id='00000000-0000-7000-8000-000000000093';
+INSERT INTO "LiveConfig" ("agentId", "configVersionId", "changedById")
+SELECT id,'00000000-0000-7000-8000-000000000121',"createdById" FROM "Agent"
+WHERE id='00000000-0000-7000-8000-000000000120';

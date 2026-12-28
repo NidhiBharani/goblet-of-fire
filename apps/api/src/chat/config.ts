@@ -92,6 +92,7 @@ export class ChatConfigs {
     versionId?: string,
     setup?: Setup,
     status = 422,
+    legacyProfile?: { profileVersionId: string | null },
   ) {
     const id = setup
       ? undefined
@@ -110,6 +111,17 @@ export class ChatConfigs {
         modelEntryId: saved?.modelEntryId,
         settings: saved?.settings,
       });
+    if (input.settings.profiles.mode === 'each_agents_own' && !agentId) {
+      if (!legacyProfile)
+        fail(
+          409,
+          'profile_choice_required',
+          'Save a version with one profile or No profile before deploying.',
+        );
+      input.settings.profiles = legacyProfile.profileVersionId
+        ? { mode: 'named', profileVersionId: legacyProfile.profileVersionId }
+        : { mode: 'none' };
+    }
     // Pin the same model and pair versions that passed validation.
     const checked = await this.inspect(tx, input);
     if (checked.reason !== null) fail(status, 'config_cannot_run', checked.reason);

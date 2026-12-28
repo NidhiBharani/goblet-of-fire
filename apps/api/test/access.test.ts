@@ -357,6 +357,33 @@ const routes: Record<string, Access> = {
     at: inProject(() => `chats/:chatId/replies/:replyId/details`),
     refusedWith: 404,
   },
+  'GET /api/projects/:projectId/deployments': {
+    permission: 'agent.view',
+    at: inProject(() => 'deployments'),
+  },
+  'POST /api/projects/:projectId/deployments': {
+    permission: 'config.live',
+    at: inProject(() => 'deployments'),
+    body: ({ configVersionId }) => ({
+      name: randomUUID(),
+      channel: 'chat',
+      configVersionId,
+      enabled: false,
+      confirmed: true,
+    }),
+  },
+  'PUT /api/projects/:projectId/deployments/:deploymentId': {
+    permission: 'config.live',
+    at: inProject(() => 'deployments/' + randomUUID()),
+    body: () => ({ enabled: false, confirmed: true }),
+    refusedWith: 404,
+  },
+  'PUT /api/projects/:projectId/deployments/:deploymentId/limits': {
+    permission: 'api.manage',
+    at: inProject(() => 'deployments/' + randomUUID() + '/limits'),
+    body: () => ({ callsPerMinute: 1, dailySpendUsd: 2, confirmed: true }),
+    refusedWith: 404,
+  },
   'GET /api/projects/:projectId/live-configs': {
     permission: 'agent.view',
     at: inProject(() => `live-configs`),
