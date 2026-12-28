@@ -1,4 +1,4 @@
-import { trialCalls, platformCalls } from './priced-calls.js';
+import { trialCalls, platformCalls, totalCost } from './priced-calls.js';
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
 import type { SpendReport } from './results.schema.js';
@@ -61,12 +61,10 @@ function pricedCalls(ids: string[]) {
   `;
 }
 
-const cost = Prisma.sql`CASE WHEN COUNT(usd) = COUNT(*) THEN COALESCE(SUM(usd), 0)::float8 END`;
-
 export async function attemptFigures(database: Prisma.TransactionClient, id: string) {
   const rows = await database.$queryRaw`
     ${pricedCalls([id])}
-    SELECT attempt, ${cost} AS usd,
+    SELECT attempt, ${totalCost} AS usd,
       CASE WHEN COUNT(i::bigint + o) = COUNT(*) THEN (SUM(i) + SUM(o))::float8 END AS tokens
     FROM priced WHERE purpose = 'agent' GROUP BY attempt
   `;
@@ -86,7 +84,7 @@ export async function trialSpend(
 ) {
   const rows = await database.$queryRaw`
     ${pricedCalls([experimentId])}
-    SELECT attempt, ${cost} AS usd FROM priced
+    SELECT attempt, ${totalCost} AS usd FROM priced
     WHERE purpose = 'agent' AND "trialId" = ${trialId}::uuid GROUP BY GROUPING SETS ((attempt), ())
   `;
   const costs = z
@@ -102,7 +100,7 @@ export async function trialSpend(
 export async function experimentCosts(database: Prisma.TransactionClient, ids: string[]) {
   const rows = await database.$queryRaw`
     ${pricedCalls(ids)}
-    SELECT experiment, ${cost} AS usd FROM priced GROUP BY experiment
+    SELECT experiment, ${totalCost} AS usd FROM priced GROUP BY experiment
   `;
   const costs = z
     .array(z.object({ experiment: z.string(), usd: z.number().nullable() }))
@@ -122,7 +120,7 @@ export async function spendReport(
         SELECT 1 FROM "Attempt" later WHERE later."trialId" = p."trialId" AND later.number > p.number
       ) THEN 'retries' ELSE purpose::text END AS line FROM priced p
     )
-    SELECT line, ${cost} AS usd FROM classified GROUP BY GROUPING SETS ((line), ())
+    SELECT line, ${totalCost} AS usd FROM classified GROUP BY GROUPING SETS ((line), ())
   `;
   const costs = z
     .array(z.object({ line: z.string().nullable(), usd: z.number().nullable() }))
@@ -166,7 +164,7 @@ export async function spendReport(
 export async function trialCosts(database: Prisma.TransactionClient, id: string) {
   const rows = await database.$queryRaw`
  ${pricedCalls([id])}
- SELECT "trialId",purpose::text AS purpose, ${cost} AS usd
+ SELECT "trialId",purpose::text AS purpose, ${totalCost} AS usd
  FROM priced WHERE "trialId" IS NOT NULL GROUP BY "trialId",purpose`;
   const costs = z
     .array(z.object({ trialId: z.string(), purpose: z.string(), usd: z.number().nullable() }))

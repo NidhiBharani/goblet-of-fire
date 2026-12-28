@@ -1,4 +1,4 @@
-import { trialCalls, platformCalls } from './priced-calls.js';
+import { trialCalls, platformCalls, chatCalls } from './priced-calls.js';
 import { recordActivity } from '../platform/activity.js';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
@@ -176,11 +176,8 @@ function projectCharges(projectId: string) {
  SELECT NULL::uuid,COALESCE((
    SELECT (trace.event->>'time')::timestamptz FROM "ChatTraceEvent" trace
    WHERE trace."replyId"=m."replyId" AND trace.position=m.position
- ),r."createdAt"),CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END,
- COALESCE(m."costUsd",(m."inputTokens"*price."inputPricePerMillion"+m."outputTokens"*price."outputPricePerMillion")/1000000)
- FROM "ChatModelCall" m JOIN "ChatReply" r ON r.id=m."replyId" JOIN "ChatSession" s ON s.id=r."sessionId" JOIN "Chat" c ON c.id=s."chatId"
- LEFT JOIN "ModelEntryVersion" price ON price.id=(c.config->>'familyId')::uuid
- WHERE c."projectId"=${projectId}::uuid AND m.ending<>'refused_over_budget'`;
+ ),m."createdAt"),CASE WHEN m.purpose='api' THEN 'api_call' ELSE m.purpose END, m.usd
+ FROM (${chatCalls}) m WHERE m."projectId"=${projectId}::uuid`;
 }
 
 // Only monthly sums survive deletion. No content or trial identifier is retained.
