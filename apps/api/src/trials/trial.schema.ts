@@ -5,7 +5,7 @@ import {
   isOutputFile,
   type OutputFile,
 } from '@goblet/contracts';
-import { versionContent } from '../tasks/task.schema.js';
+import { taskStepSchema, versionContent } from '../tasks/task.schema.js';
 import { diagnosisSchema, labelSchema, categorySchema, leftOutSchema } from './failures.schema.js';
 import { modelContentSchema } from '../models/models.schema.js';
 import { z } from 'zod';
@@ -111,6 +111,31 @@ const callTotalsSchema = z.object({
 });
 export type CallTotals = z.infer<typeof callTotalsSchema>;
 
+export const changedFilesSchema = z.object({
+  leftOutBy: z.string().nullable(),
+  files: z.array(
+    z.object({
+      path: z.string(),
+      change: z.enum(['created', 'changed', 'deleted']),
+      before: z.string().nullable(),
+      after: z.string().nullable(),
+      sizeBefore: z.number().nullable(),
+      sizeAfter: z.number().nullable(),
+      omitted: z.enum(['too_large', 'not_text']).nullable(),
+    }),
+  ),
+});
+export type ChangedFiles = z.infer<typeof changedFilesSchema>;
+
+const stepEvidence = z.object({
+  position: z.int().positive(),
+  prompt: z.string().nullable(),
+  status: z.enum(['completed', 'budget_reached', 'interrupted']),
+  finalAnswer: z.string().nullable(),
+  /** Relative to this step's workspace. Null when the retention policy excludes changes. */
+  changes: changedFilesSchema.nullable(),
+});
+
 const attemptSchema = z.object({
   /** From 1. */
   number: z.number(),
@@ -125,6 +150,7 @@ const attemptSchema = z.object({
   output: z
     .object({
       finalAnswer: z.string().nullable(),
+      steps: z.array(stepEvidence).optional(),
       /** New files, and those that differ from the task's. No content: not text, or too large. */
       changedFiles: z.array(z.custom<OutputFile>(isOutputFile)),
       /** The task's files that are gone. */
@@ -259,7 +285,11 @@ export const trialSchema = z.object({
   /** Absent on older demo pages. Null means the trial ran without a profile. */
   profile: versionSchema.nullable().optional(),
   harness: configSummarySchema.shape.harness.optional(),
-  task: versionSchema,
+  task: versionSchema.extend({
+    steps: z
+      .array(taskStepSchema.pick({ prompt: true, session: true, resetWorkspace: true }))
+      .optional(),
+  }),
   /** Of the model calls of every attempt. Those of all but the last attempt are the trial's retries. */
   totals: callTotalsSchema,
   /** In order. A retry is a new attempt, never a new trial. */

@@ -937,6 +937,9 @@ test.each(['none', 'failed_trials'] as const)(
         ],
         attempts: [{ output: { changedFiles: [], removedFiles: [] } }],
       });
+      const steps = trial.attempts.flatMap((a) => a.output?.steps ?? []);
+      expect(steps[0]).toMatchObject({ position: 1, finalAnswer: 'I wrote a file and a memory.' });
+      expect(steps.every((step) => step.prompt === null && step.changes === null)).toBe(true);
       const events = trial.attempts.flatMap((a) => a.trace).filter((e) => e.type === 'tool_result');
       expect(events.length).toBeGreaterThan(0);
       expect(events.every((event) => event['output'] === '')).toBe(true);
@@ -975,6 +978,18 @@ test('a step judge credits a restored file but cannot cite an input or earlier f
   await release(version);
   // The scripted judge tries to quote 42 before 41. Only a new reply or file can support it.
   const trial = await platform.runTrial(name);
+  const evidence = trial.attempts.at(-1)?.output?.steps;
+  expect(evidence).toMatchObject([
+    { position: 1, status: 'completed', finalAnswer: '41' },
+    { position: 2, finalAnswer: '41', changes: { files: [] } },
+    {
+      position: 3,
+      changes: { files: [{ path: 'total.txt', change: 'changed', before: '41', after: '42' }] },
+    },
+  ]);
+  expect(evidence?.[0]?.changes?.files).toContainEqual(
+    expect.objectContaining({ path: 'total.txt', before: '42', after: '41' }),
+  );
   expect(trial.grade?.assessments).toMatchObject([
     { grade: { passed: true } },
     { grade: { passed: false, rubric_result: { marks: [{ quote: '41' }] } } },

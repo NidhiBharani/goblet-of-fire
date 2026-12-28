@@ -1,5 +1,6 @@
-import { trialSchema } from '../trials/trial.schema.js';
+import { trialSchema, changedFilesSchema } from '../trials/trial.schema.js';
 import { z } from 'zod';
+export { changedFilesSchema, type ChangedFiles } from '../trials/trial.schema.js';
 
 export const lowSignalTasksSchema = z.array(
   z.object({
@@ -19,21 +20,6 @@ export const trialPairQuery = z.strictObject({
 export const trialPairSchema = z.object({ left: z.guid(), right: z.guid() });
 export type TrialPair = z.infer<typeof trialPairSchema>;
 
-export const changedFilesSchema = z.object({
-  leftOutBy: z.string().nullable(),
-  files: z.array(
-    z.object({
-      path: z.string(),
-      change: z.enum(['created', 'changed', 'deleted']),
-      before: z.string().nullable(),
-      after: z.string().nullable(),
-      sizeBefore: z.number().nullable(),
-      sizeAfter: z.number().nullable(),
-      omitted: z.enum(['too_large', 'not_text']).nullable(),
-    }),
-  ),
-});
-export type ChangedFiles = z.infer<typeof changedFilesSchema>;
 const position = z.object({ session: z.number(), step: z.number() });
 const trace = trialSchema.shape.attempts.element.shape.trace;
 export const trialComparisonSchema = z.object({
