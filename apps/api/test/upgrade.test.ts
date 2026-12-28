@@ -314,7 +314,7 @@ test('a migrated Chat deployment keeps its shared daily cap even on replay', asy
   expect(await admin.call('GET', project + '/chats/' + conversation)).toEqual(original);
 });
 
-test('a saved chat keeps its replies and both channels have one shared allowance with no duplicated charges', async () => {
+test('a replay admitted yesterday counts towards today’s shared spend when its model call runs today', async () => {
   const rows = (await deployments()).filter((d) => d.slug === 'file-analyst');
   const chat = rows.find((d) => d.channel === 'chat');
   if (!chat) throw new Error('Missing Chat deployment');
@@ -332,7 +332,7 @@ test('a saved chat keeps its replies and both channels have one shared allowance
     value: 2,
     chats: 1,
     deployments: 2,
-    callsByDay: [0, 0, 0, 0, 0, 0, 2],
+    callsByDay: [0, 0, 0, 0, 0, 1, 1],
   });
   for (const row of rows) {
     const usage = dashboard.deployments.find((d) => d.id === row.id);

@@ -61,8 +61,13 @@ INSERT INTO "ChatReply" (id, "sessionId", "agentId", number, text, answer, files
 SELECT uuidv7(), s.id, c."agentId", 1, 'Currency?', 'USD', '[{"path":"amount.txt","content":"USD"}]', 1
 FROM "Chat" c JOIN "ChatSession" s ON s."chatId"=c.id
 WHERE c.id IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
+-- Chat reserved this replay turn yesterday, but the model call happened today.
+-- The API trace predates event times and must fall back to its reply time.
+UPDATE "ChatReply" SET "createdAt"=now() - interval '25 hours'
+WHERE "sessionId" IN (SELECT id FROM "ChatSession" WHERE "chatId"='00000000-0000-7000-8000-000000000098');
 INSERT INTO "ChatTraceEvent" ("replyId", position, event)
-SELECT r.id, 1, '{"type":"model_call"}' FROM "ChatReply" r JOIN "ChatSession" s ON s.id=r."sessionId"
+SELECT r.id, 1, CASE WHEN s."chatId"='00000000-0000-7000-8000-000000000098'
+  THEN json_build_object('type','model_call','time',now()) ELSE '{"type":"model_call"}'::json END FROM "ChatReply" r JOIN "ChatSession" s ON s.id=r."sessionId"
 WHERE s."chatId" IN ('00000000-0000-7000-8000-000000000098','00000000-0000-7000-8000-000000000099');
 INSERT INTO "ChatModelCall" ("replyId",position,purpose,"modelAskedFor","costUsd","durationMs","rateLimitWaitMs",retries,ending)
 SELECT r.id, 1, CASE WHEN c."keyId" IS NULL THEN 'chat' ELSE 'api' END, 'deepseek-v4-pro',
