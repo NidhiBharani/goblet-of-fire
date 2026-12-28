@@ -889,13 +889,13 @@ const routes: Record<string, Access> = {
   'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required/estimate': {
     permission: 'task.edit',
     at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required/estimate`),
-    body: ({ configVersionId }) => ({ configVersionId }),
+    body: ({ channel }) => channel,
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/validation/memory-required': {
     permission: 'task.edit',
     at: inProject((p) => `task-versions/${p.taskVersionId}/validation/memory-required`),
-    body: ({ configVersionId }) => ({ configVersionId, estimateId: 'stale' }),
+    body: ({ channel }) => ({ ...channel, estimateId: 'stale' }),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/task-versions/:versionId/ready': {
@@ -989,14 +989,14 @@ const routes: Record<string, Access> = {
   'POST /api/projects/:projectId/trials/:trialId/cross-checks/estimate': {
     permission: 'experiment.run',
     at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks/estimate'),
-    body: ({ configVersionId }) => ({ configVersionIds: [configVersionId] }),
+    body: ({ channel }) => ({ pairs: [channel] }),
     refusedWith: 409,
   },
   'POST /api/projects/:projectId/trials/:trialId/cross-checks': {
     permission: 'experiment.run',
     at: inProject(({ trialId }) => 'trials/' + trialId + '/cross-checks'),
-    body: ({ configVersionId }) => ({
-      configVersionIds: [configVersionId],
+    body: ({ channel }) => ({
+      pairs: [channel],
       hypothesis: 'Try again',
     }),
     refusedWith: 409,
@@ -1453,7 +1453,12 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
     channel: (await channelPair(admin, '/api/projects/' + id, 'Channel permission')).pair,
     skillId: await first('skills'),
     seedMemoryId: await first('seed-memories'),
-    profileId: await first('profiles'),
+    profileId: await make('profiles', {
+      name: 'Permission test',
+      harnessName: 'hermes',
+      instructions: 'Hello',
+      reason,
+    }),
     ...z
       .object({
         configId: z.string(),

@@ -195,6 +195,26 @@ export async function sampleProject(visitor: Visitor): Promise<string> {
 
 const versionsSchema = z.array(z.object({ versionId: z.string(), name: z.string() }));
 
+export async function savedPair(
+  visitor: Visitor,
+  root: string,
+  model = 'House model',
+  harness = 'House harness',
+) {
+  const versionId = async (kind: string, name: string) => {
+    const items = versionsSchema.parse(
+      (await visitor.call('GET', root + '/' + kind + '-configs')).body,
+    );
+    const pin = items.find((v) => v.name === name);
+    if (!pin) throw new Error('Missing ' + name);
+    return pin.versionId;
+  };
+  return {
+    modelConfigVersionId: await versionId('model', model),
+    harnessConfigVersionId: await versionId('harness', harness),
+  };
+}
+
 /** The config version and the task version with these names: the seeded ones, unless named. */
 export async function versionsToRun(
   visitor: Visitor,

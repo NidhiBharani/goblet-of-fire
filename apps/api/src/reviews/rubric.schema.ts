@@ -1,3 +1,4 @@
+import { configPairSchema, type ConfigPair } from '../configs/config.schema.js';
 import { isRubricResult, type RubricResult } from '@goblet/contracts';
 import { z } from 'zod';
 import { consistencySchema } from './label.schema.js';
@@ -13,8 +14,7 @@ export const uploads = z.object({
     .min(1),
 });
 export const selection = z.object({ replyIds: z.array(z.guid()).optional() });
-export const pilot = z.object({
-  configVersionId: z.guid(),
+export const pilot = configPairSchema.extend({
   count: z.int().positive().max(20).default(1),
 });
 export const confirm = z.object({ estimateId: text });
@@ -33,11 +33,10 @@ export type RubricEstimate = import('../judge/judge.schema.js').Estimate & {
   estimateId: string;
   judgeCalibrated: boolean;
 };
-export type PilotEstimate = {
+export type PilotEstimate = ConfigPair & {
   costUsd: number | null;
   count: number;
   estimateId: string;
-  configVersionId: string;
 };
 export type PilotStarted = { id: string; pilot: boolean }[];
 export type RubricTestAnswer = {
