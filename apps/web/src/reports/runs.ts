@@ -1,4 +1,3 @@
-import { trialSchema } from '@goblet/api/trial';
 import { configVersionSchema } from '@goblet/api/config';
 import { experimentStateSchema } from '@goblet/api/experiment';
 import { modelVersionSchema } from '@goblet/api/models';
@@ -54,7 +53,6 @@ const task = z.object({
   name: z.string(),
   number: z.number(),
   agent: named.nullable(),
-  profile: trialSchema.shape.profile,
   main: z.boolean(),
 });
 const row = measures.extend({

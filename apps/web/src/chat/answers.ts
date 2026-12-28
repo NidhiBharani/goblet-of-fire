@@ -4,7 +4,7 @@ import {
   harnessSettingsSchema,
   configOverridesSchema,
 } from '@goblet/api/config';
-import { optionsSchema } from '../configs/options';
+import { settingSchema } from '@goblet/api/capabilities';
 import { parseTraceEvent } from '@goblet/contracts';
 import { z } from 'zod';
 
@@ -50,6 +50,21 @@ const config = z.object({
   model: z.string(),
   settings: configSettingsSchema,
 });
+const optionsSchema = z.record(
+  z.string(),
+  z.object({
+    allowed: z.boolean(),
+    reason: z.string().nullable(),
+    type: settingSchema.shape.type.unwrap().nullable(),
+    values: z.string().array().nullable(),
+    min: z.number().nullable(),
+    max: z.number().nullable(),
+    default: settingSchema.shape.default.unwrap(),
+    onlyWhen: settingSchema.shape.only_when.unwrap().nullable(),
+    appliedBy: settingSchema.shape.applied_by.unwrap().nullable(),
+    maxCharacters: z.number().nullable(),
+  }),
+);
 export const chatPreview = config.extend({ options: optionsSchema, warnings: z.string().array() });
 export const conversation = z.object({
   id,

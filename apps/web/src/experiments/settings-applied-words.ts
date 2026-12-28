@@ -1,5 +1,5 @@
 import type { CheckedSetting, MemoryFound, Validity } from '@goblet/api/validity';
-import { memoryNames } from '../configs/coverage';
+import { memoryModes } from '../configs/library';
 import { counted } from '../ui/words';
 
 type CheckedConfig = NonNullable<Validity['settings']>['configs'][number];
@@ -32,7 +32,7 @@ const memoryFound: Record<MemoryFound, string> = {
 };
 
 /** No mode of a config is spelled as something a trace shows. */
-const memoryWords: Record<string, string> = { ...memoryNames, ...memoryFound };
+const memoryWords: Record<string, string> = { ...memoryModes, ...memoryFound };
 
 export function settingRows(config: CheckedConfig): SettingRow[] {
   return config.settings.map((evidence) => {
