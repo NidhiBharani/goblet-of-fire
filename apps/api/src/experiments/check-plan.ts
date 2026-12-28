@@ -1,7 +1,7 @@
 import { judgeChoice, requireJudge } from '../judge/judge-choice.js';
 import { BadRequestException } from '@nestjs/common';
 import type { Database } from '../database/database.js';
-import type { Plan } from './plan.js';
+import { comparisonProblem, type Plan } from './plan.js';
 
 /** Throws the reason a plan cannot be saved in a project. What it only lacks is no reason. */
 export async function checkPlan(database: Database, projectId: string, plan: Plan): Promise<void> {
@@ -16,6 +16,8 @@ export async function checkPlan(database: Database, projectId: string, plan: Pla
     ...(baselineId === null ? [] : [baselineId]),
     ...compared.map(({ configVersionId }) => configVersionId),
   ];
+  const problem = comparisonProblem(plan);
+  if (problem) throw new BadRequestException(problem);
   const taskVersionIds = tasks.map(({ taskVersionId }) => taskVersionId);
   const [storedConfigs, storedTasks] = await Promise.all([
     database.configVersion.findMany({

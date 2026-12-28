@@ -1062,3 +1062,50 @@ test('search includes older matches beyond a full batch of newer drafts', async 
     { id: oldest.split('/').at(-1) },
   ]);
 });
+
+test('three runs support three distinct pairs with differences measured from each reference', async () => {
+  const address = await newDraft(engineer, 'Three pairs');
+  const a = config('House config');
+  const b = config('Other model');
+  const c = config('All settings');
+  const extra = { referenceId: b, configVersionId: c };
+  const compared = [
+    { configVersionId: b, label: 'New model' },
+    { configVersionId: c, label: 'New settings' },
+  ];
+  const plan = planWith({
+    compared,
+    comparisons: [
+      extra,
+      extra,
+      { referenceId: c, configVersionId: b },
+      { referenceId: a, configVersionId: b },
+      { referenceId: c, configVersionId: c },
+    ],
+  });
+  const result = await engineer.call('PUT', address, { name: 'Three pairs', plan });
+  expect(result).toMatchObject({
+    status: 200,
+    body: {
+      plan: { comparisons: [extra] },
+      review: {
+        configCount: 3,
+        trialCount: 21,
+        comparisons: [
+          { referenceId: a, configVersionId: b, differences: ['model'] },
+          { referenceId: a, configVersionId: c },
+          {
+            ...extra,
+            differences: [
+              'temperature',
+              'thinkingEffort',
+              'maxOutputTokens',
+              'stepBudget',
+              'tokenBudget',
+            ],
+          },
+        ],
+      },
+    },
+  });
+});
