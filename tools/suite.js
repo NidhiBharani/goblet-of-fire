@@ -12,7 +12,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { selectChanges, inventory, modules, roles, isTest } from './test-map.js';
+import { harnessParts, selectChanges, inventory, modules, roles, isTest } from './test-map.js';
 
 process.chdir(resolve(import.meta.dirname, '..'));
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
@@ -22,12 +22,16 @@ const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard'
   .split('\0')
   .filter(Boolean);
 const tests = inventory(files);
-const parts = ['checks', ...new Set(Array.from(tests.values(), (t) => t.part))];
+const harnesses = harnessParts(files);
+const entries = [...tests.values()].flatMap((test) =>
+  test.part === 'harness' ? harnesses.map((part) => ({ ...test, part })) : [test],
+);
+const parts = ['checks', ...new Set(entries.map((test) => test.part))];
 const store = join(process.env.GOF_RESULTS ?? '.scratch/results', commit);
 const [mode = 'all', ...args] = process.argv.slice(2);
 const preview = process.env.GOF_PLAN === '1';
 function filesOf(part) {
-  return [...tests.values()].filter((t) => t.part === part).map((t) => t.file);
+  return entries.filter((t) => t.part === part).map((t) => t.file);
 }
 // A focused pass must never clear the failure of a wider selection.
 function resultPath(part, files) {
@@ -47,7 +51,7 @@ function records() {
         !parts.includes(value.part) ||
         value.commit !== commit ||
         !Array.isArray(value.files) ||
-        value.files.some((file) => tests.get(file)?.part !== value.part)
+        value.files.some((file) => !filesOf(value.part).includes(file))
       )
         throw Error('Invalid result ' + name);
       return value;
@@ -85,7 +89,14 @@ function select() {
         files: filesOf(part).filter((file) => failed.some((r) => r.files.includes(file))),
       }));
   } else {
-    const chosen = mode === 'all' ? parts : mode === 'tests' ? parts.slice(1) : [mode, ...args];
+    const chosen =
+      mode === 'all'
+        ? parts
+        : mode === 'tests'
+          ? parts.slice(1)
+          : [mode, ...args].flatMap((part) =>
+              part === 'harness' ? ['harness-kit', ...harnesses] : [part],
+            );
     for (const part of chosen)
       if (!parts.includes(part))
         throw Error('Unknown part ' + part + '. Choose ' + parts.join(', '));
@@ -103,7 +114,7 @@ function select() {
   return parts
     .map((part) => ({
       part,
-      files: [...tests.values()]
+      files: entries
         .filter((t) => t.part === part && t.tags.some((tag) => tags.has(tag)))
         .map((t) => t.file),
     }))
@@ -118,7 +129,7 @@ function commands(part, files) {
       pnpm('-r', 'build'),
     ];
   if (!files.length) throw Error('No files in ' + part);
-  if (['python', 'harness'].includes(part))
+  if (part === 'python' || part.startsWith('harness-'))
     return [
       [
         'uv',
@@ -130,6 +141,7 @@ function commands(part, files) {
         'no:cacheprovider',
         '--durations=0',
         '--durations-min=0',
+        ...(harnesses.includes(part) ? ['--harness', part.slice('harness-'.length)] : []),
         ...files.map((f) => f.slice(7)),
       ],
     ];
