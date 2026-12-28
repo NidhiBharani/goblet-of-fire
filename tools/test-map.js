@@ -159,7 +159,7 @@ export function inventory(files) {
   add('e2e/clean-clone/first-start.spec.ts', 'browser-clean', 'platform');
   for (const file of files) {
     if (/^python\/adapter_kit\/tests\/test_.*\.py$/.test(file))
-      add(file, file === adapterCases ? 'harness' : 'harness-kit', 'models');
+      add(file, isAdapterKit(file) ? 'harness' : 'harness-kit', 'models');
     const specific = /^python\/harnesses\/([^/]+)\/tests\/test_.*\.py$/.exec(file);
     if (specific) add(file, 'harness-' + specific[1], 'models');
     if (/^(python\/harnesses\/[^/]+\/tests|apps\/api\/test)\/trial-api.test.ts$/.test(file))
@@ -212,7 +212,12 @@ export function selectChanges(paths, tests, explain = () => {}) {
 
 // The kit parametrizes these cases over every release of the chosen harness.
 // The install check adds its own real folder and runs separately.
-export const adapterCases = 'python/adapter_kit/tests/test_adapters.py';
+export function isAdapterKit(file) {
+  return file === 'python/adapter_kit/tests/test_adapters.py';
+}
+export function isPythonPart(part) {
+  return part === 'python' || part.startsWith('harness-');
+}
 export function harnessParts(files) {
   return files
     .filter((file) => /^python\/harnesses\/[^/]+\/manifest\.json$/.test(file))
