@@ -1,3 +1,4 @@
+import { describeChanges, stepChanges } from './step-changes.js';
 import { profileSelection, recordedProfile } from '../profiles/versions.js';
 import { platformCost } from '../experiments/priced-calls.js';
 import { adapterSchema } from '../capabilities/capabilities.schema.js';
@@ -275,7 +276,13 @@ export class Trials {
     if (!trial) throw noSuchTrial();
     const { index, state, run, place, configVersion, taskVersion, profileVersion, attempts } =
       trial;
-    const content = readContent(gradedVersion ?? taskVersion);
+    const original = readContent(taskVersion);
+    const content =
+      gradedVersion && gradedVersion.id !== taskVersion.id ? readContent(gradedVersion) : original;
+    const leftOut = leftOutSchema.parse(trial.leftOut);
+    const files = leftOut.some((item) => item.what === 'changed_files')
+      ? null
+      : original.startingFiles;
     const rules = [
       ...content.steps.map((rule, index) => ({ step: index + 1, rule })),
       ...(content.checks.length || content.criteria.length ? [{ step: null, rule: content }] : []),
@@ -334,7 +341,7 @@ export class Trials {
         at: at.toISOString(),
       })),
       crossCheckId: trial.crossCheckId,
-      leftOut: leftOutSchema.parse(trial.leftOut),
+      leftOut,
       grading: {
         checks: checkResults,
         assessments,
@@ -402,6 +409,11 @@ export class Trials {
       task: {
         versionId: taskVersion.id,
         name: taskVersion.task.name,
+        steps: original.steps.map(({ prompt, session, resetWorkspace }) => ({
+          prompt,
+          session,
+          resetWorkspace,
+        })),
         number: taskVersion.number,
       },
       totals: totals.ofTrial,
@@ -411,7 +423,7 @@ export class Trials {
         state: attempt.state,
         ending: attempt.ending,
         reason: attempt.reason,
-        output: attempt.output === null ? null : describeOutput(attempt.output),
+        output: attempt.output === null ? null : describeOutput(attempt.output, files),
         networkUse: networkUseSchema.nullable().parse(attempt.networkUse),
         totals: totals.ofAttempt(attempt.id),
         ...timeline(
@@ -492,9 +504,27 @@ function noSuchTrial(): NotFoundException {
   return new NotFoundException('This project has no such trial.');
 }
 
-function describeOutput(stored: unknown): TrialAnswer['attempts'][number]['output'] {
-  const { final_answer, changed_files, removed_files } = parseTrialOutput(stored);
-  return { finalAnswer: final_answer, changedFiles: changed_files, removedFiles: removed_files };
+function describeOutput(
+  stored: unknown,
+  startingFiles: VersionContent['startingFiles'] | null,
+): TrialAnswer['attempts'][number]['output'] {
+  const { final_answer, changed_files, removed_files, steps } = parseTrialOutput(stored);
+  return {
+    finalAnswer: final_answer,
+    changedFiles: changed_files,
+    removedFiles: removed_files,
+    steps: (steps ?? []).map((step) => {
+      const delta = startingFiles && stepChanges(step, startingFiles);
+      return {
+        position: step.position,
+        status: step.status,
+        prompt: startingFiles ? (step.prompt ?? null) : null,
+        finalAnswer: step.final_answer,
+        changes:
+          delta && describeChanges(step.starting_files, delta.changed_files, delta.removed_files),
+      };
+    }),
+  };
 }
 
 /** Hidden suite output can occur in both the summary and an individual assessment. */

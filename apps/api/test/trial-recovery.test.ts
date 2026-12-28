@@ -128,7 +128,10 @@ describe('with small limits', () => {
     // Killed, so it could not say that its session ended.
     expect(typesIn(lastAttempt(trial)).at(-1)).toBe('limit_reached');
     // Nor could it save its output, so the orchestrator reads what it left behind.
-    expect(lastAttempt(trial).output).toEqual({
+    expect(lastAttempt(trial).output).toMatchObject({
+      steps: [
+        { position: 1, status: 'budget_reached', finalAnswer: 'I will change the files first.' },
+      ],
       finalAnswer: 'I will change the files first.',
       changedFiles: [
         { path: 'binary.dat', content: null, size: 1, omitted: 'not_text' },
