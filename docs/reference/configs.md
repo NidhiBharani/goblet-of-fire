@@ -1,0 +1,39 @@
+# Project config API
+
+These routes use a signed-in project session under `/api/projects/{projectId}`. Deployment keys are for the [external chat endpoint](../../README.md#call-an-api-deployment). A saved pair consists of `modelConfigVersionId` and `harnessConfigVersionId` from the same project. Use each component’s `versionId`, separate from its library identity `configId`.
+
+## Library
+
+- `GET /model-configs` and `GET /harness-configs` return the latest active versions. Use `GET /model-config-versions` and `GET /harness-config-versions` for all selectable versions. Append a version ID to read an exact pin. The corresponding `/model-configs/{configId}` and `/harness-configs/{configId}` include history.
+- To create an entry, POST to its library with `name`, `reason`, optional `settings` and either `modelEntryVersionId` or `harnessBuildId`. To revise an entry, POST to its `/{configId}/versions` with `baseVersionId` in place of `name`, the pin, complete settings and a reason. A stale base returns 409. See [settings and version schemas](../../apps/api/src/configs/config.schema.ts).
+- Use `GET /skill-versions` and `GET /seed-memory-versions` for reusable harness resources. `POST /resolve-config` takes a saved pair and optional flat `overrides`. It checks support and returns the effective settings and warnings without creating a version.
+- Viewing and resolving require `config.view`. Writing a reusable config requires `config.edit`. Running experiments does not grant edit access.
+
+## Experiments
+
+For an existing draft, the following paths are relative to `/experiments/{experimentId}`. The owner or an admin needs `experiment.run`, `experiment.view` and `config.view` to change the matrix.
+
+1. Save the task selection, repetitions and prices for a current estimate. POST to `/matrix/preview` with arrays of saved version IDs. Each field under `settings` is a list of alternatives. Omitted settings keep their saved values.
+2. Inspect `matrix.cells`. A cell carries its source selection, effective values in `resolved`, a reason for incompatibility or an `equivalentTo` key for a shared run. The response counts `runs`, `trials` and `plannedComparisons` separately.
+3. POST the same choices to `/matrix` to replace the draft selection. Supply `selected` and `baseline` as cell keys from that preview. Omit them to use all compatible cells and the first compatible selection as baseline. Add `compareBy` dimensions or explicit `pairs` of `reference` and `candidate` keys. Preview again if choices change. See the [matrix schema](../../apps/api/src/experiments/matrix.schema.ts).
+4. Read the updated experiment before saving any other plan fields. Keep its baseline and compared run IDs. The server retains the matrix and comparisons if omitted on PUT. Use `POST /start` to lock a ready plan.
+5. `GET /config-versions` reads the experiment’s exact snapshots. Their `configVersionId` values are internal to the experiment. To reuse an evaluated setup, an editor can POST to `/results/save-configs` with its `configVersionId`, `reason` and either or both of `modelName` and `harnessName`. Use the saved component IDs for Chat or deployment.
+
+For example, substitute actual project version IDs before previewing this step budget comparison.
+
+```json
+{
+  "modelConfigVersionIds": ["<model version ID>"],
+  "harnessConfigVersionIds": ["<harness version ID>"],
+  "settings": { "stepBudget": [10, 20, 30] },
+  "compareBy": ["stepBudget"]
+}
+```
+
+With all three budgets supported and distinct, this makes three runs. In addition to the two comparisons against the baseline, the remaining two budgets are compared directly. All comparisons use the same trial results.
+
+## Playground and deployments
+
+- `POST /chat-options` previews a saved pair with optional overrides. `POST /chats` accepts that selection for a private Playground conversation, or `deploymentId` for Chat. Include `replayOf` to replay a conversation.
+- `POST /deployments/preview` accepts a saved pair without overrides. Its `evaluated` flag checks the exact effective settings against scored experiment trials in the project.
+- Create a deployment with `POST /deployments`, supplying the pair, `name`, `channel` (`chat` or `api`), `enabled` and `confirmed: true`. To switch, PUT the pair and confirmation to `/deployments/{deploymentId}`. To restore, send `restoreChangeId` from its change history and confirmation instead. Publishing requires `config.live`. Key management requires `api.manage`.

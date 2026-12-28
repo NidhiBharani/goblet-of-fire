@@ -261,7 +261,7 @@ function change(id: string, action: 'install' | 'remove') {
       </DataTable>
       <p v-else class="muted">No installed versions</p>
       <p v-if="manage && installed.some((b) => b.usedBy.length)" class="muted">
-        A version that a config uses cannot be removed.
+        A build used by a harness config cannot be removed.
       </p>
     </AppCard>
     <AppCard title="Default container size and internet access">

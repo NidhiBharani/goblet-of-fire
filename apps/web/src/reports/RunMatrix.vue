@@ -337,8 +337,6 @@ onBeforeUnmount(() => {
                     },
                   }"
                   >Task v{{ cell.version.number }}</RouterLink
-                ><template v-if="cell.version.profile">
-                  · {{ configVersionName(cell.version.profile) }}</template
                 >
               </p>
             </td>
