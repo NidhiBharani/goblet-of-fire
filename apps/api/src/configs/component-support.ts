@@ -11,7 +11,7 @@ import {
 import type { ModelSettings, HarnessSettings } from './config.schema.js';
 
 /** Lock the resource owners, not their immutable files, against concurrent archival. */
-async function checkResources(
+export async function checkResources(
   tx: Prisma.TransactionClient,
   projectId: string,
   settings: HarnessSettings,
