@@ -95,7 +95,11 @@ export async function prepare(db: Db, projectId: string, experimentId: string, i
   await requireReleased(db, input.changes);
   const needsFiles = Array.from(selected)
     .filter(([, version]) => {
-      return requiresFiles(readContent(version), true);
+      // Only the first step and the task assessment are unconditional. The grader
+      // checks later steps if the revised path reaches them.
+      const content = readContent(version);
+      const first = content.steps[0];
+      return requiresFiles(content, true) || (first && requiresFiles(first, true));
     })
     .map(([id]) => id);
   const missing = await db.trial.findFirst({
