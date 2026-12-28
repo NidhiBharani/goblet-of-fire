@@ -39,12 +39,12 @@ test('a preview explains every unavailable combination without changing the draf
   expect(await read(address)).toEqual(before);
 });
 
-async function choices() {
+async function choices(harnessName = 'hermes') {
   const [entry] = modelSchema.array().parse(await read('/api/model-entries'));
   const build = named
     .array()
     .parse(await read('/api/harness-builds'))
-    .find((b) => b.name === 'hermes');
+    .find((b) => b.name === harnessName);
   if (!entry || !build) throw new Error('Missing sample model or harness');
   const saved = z.object({ versionId: z.guid() });
   const reason = 'Compare settings';
@@ -521,3 +521,29 @@ test('private selections require scored evidence before they can enter the libra
     expect.objectContaining({ name: save.modelName }),
   );
 });
+
+test.each(['pi', 'opencode'])(
+  '%s tool order shares repetitions while defaults and no tools stay distinct',
+  async (name) => {
+    const address = await makeDraft(admin, sample.split('/').at(-1) ?? '', {
+      main: ['Order total'],
+      compared: [],
+      trialsPerTask: { main: 2, other: 1 },
+    });
+    const { request } = await choices(name);
+    const tools = [['files', 'terminal'], ['terminal', 'files'], [], null];
+    const answer = matrixAnswerSchema.parse(
+      await make(address + '/matrix', { ...request, settings: { tools } }),
+    );
+    expect(answer).toMatchObject({ runs: 3, trials: 6, plannedComparisons: 2 });
+    expect(answer.matrix.cells.map((c) => c.selection.overrides.tools)).toEqual(tools);
+    const [first, alias] = answer.matrix.cells;
+    expect(alias).toMatchObject({
+      equivalentTo: first?.key,
+      configVersionId: first?.configVersionId,
+    });
+    await make(address + '/start', {});
+    const trials = experimentTrialsSchema.parse(await read(address + '/trials'));
+    expect(trials.filter((t) => t.configVersionId === first?.configVersionId)).toHaveLength(2);
+  },
+);
