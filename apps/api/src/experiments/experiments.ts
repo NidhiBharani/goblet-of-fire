@@ -636,7 +636,7 @@ export class Experiments {
           });
           review.limitations.push(...(locked?.limitations ?? []));
         }
-        const trialAverages = lock ? null : await readTrialAverages(transaction, projectId);
+        const trialAverages = lock ? null : await readTrialAverages(transaction, projectId, plan);
         const estimate = trialAverages
           ? draftEstimate(plan, parts.configVersions, trialAverages, parts)
           : estimateSchema.nullable().parse(original);
@@ -1065,7 +1065,7 @@ export class Experiments {
           original,
         });
         await this.checkReady(transaction, projectId, plan, parts);
-        const averages = await readTrialAverages(transaction, projectId);
+        const averages = await readTrialAverages(transaction, projectId, plan);
         await lockPlan(transaction, {
           projectId,
           experimentId: id,
