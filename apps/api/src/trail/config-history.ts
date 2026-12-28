@@ -15,7 +15,7 @@ export async function configHistory(
   query: z.infer<typeof runQuery>,
   configId?: string,
 ) {
-  const filter = configId ? { configId } : {};
+  const filter = { modelConfigVersionId: null, ...(configId ? { configId } : {}) };
   const [versions, experiments] = await Promise.all([
     readConfigVersions(db, { ...filter, config: { projectId } }),
     visible
