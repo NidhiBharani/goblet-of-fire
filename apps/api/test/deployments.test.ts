@@ -170,3 +170,83 @@ test('an enabled deployment prevents archive, and an archived or foreign target 
   ).toBe(404);
   expect(await read(target)).toEqual(before);
 });
+
+test('signed-in Chat serves only the selected Chat deployment and retains its version after a switch', async () => {
+  const deploymentId = await create('Support', 'chat');
+  const api = await create('Support', 'api');
+  const start = (body: object) => admin.call('POST', project + '/chats', body);
+  expect((await start({ deploymentId: api })).status).toBe(404);
+  expect((await start({ deploymentId, configVersionId })).status).toBe(400);
+  const first = await start({ deploymentId });
+  expect(first).toMatchObject({ status: 201, body: { deploymentId, configVersionId } });
+  const conversation = project + '/chats/' + id.parse(first.body).id;
+  const { versionId } = await otherConfig('Support update');
+  const switchTo = (configVersionId: string) =>
+    admin.call('PUT', path + '/' + deploymentId, { configVersionId, confirmed: true });
+  expect((await switchTo(versionId)).status).toBe(200);
+  expect(await admin.call('POST', conversation + '/messages', { text: 'Continue' })).toMatchObject({
+    status: 409,
+    body: { code: 'deployment_changed' },
+  });
+  expect((await admin.call('GET', conversation)).body).toMatchObject({
+    deploymentId,
+    configVersionId,
+  });
+  const second = await start({ deploymentId });
+  expect(second).toMatchObject({ status: 201, body: { deploymentId, configVersionId: versionId } });
+  await admin.call('POST', conversation + '/end');
+  await admin.call('POST', project + '/chats/' + id.parse(second.body).id + '/end');
+});
+
+test('disabling Chat blocks starts, sessions, messages and replay while preserving history and limits', async () => {
+  const deploymentId = await create('Retention', 'chat');
+  const other = await create('Independent', 'chat');
+  const chats = project + '/chats';
+  const start = (body: object) => admin.call('POST', chats, body);
+  const update = (body: object, tail = '') =>
+    admin.call('PUT', path + '/' + deploymentId + tail, { ...body, confirmed: true });
+  const open = async (deploymentId: string) => id.parse((await start({ deploymentId })).body).id;
+  const first = await open(deploymentId);
+  const second = await open(deploymentId);
+  const message = (id: string) =>
+    admin.call('POST', chats + '/' + id + '/messages', { text: 'Hello' });
+  await update({ callsPerMinute: 1, dailySpendUsd: 1 }, '/limits');
+  expect((await message(first)).status).toBe(202);
+  const before = await admin.call('GET', chats + '/' + first);
+  await update({ enabled: false });
+  const blocked = { status: 409, body: { code: 'deployment_disabled' } };
+  expect(await start({ deploymentId })).toMatchObject(blocked);
+  expect(await start({ deploymentId, replayOf: first })).toMatchObject(blocked);
+  expect(await message(second)).toMatchObject(blocked);
+  expect(await admin.call('POST', chats + '/' + second + '/sessions')).toMatchObject(blocked);
+  expect(await admin.call('GET', chats + '/' + first)).toEqual(before);
+  expect((await start({ deploymentId: other, replayOf: first })).status).toBe(404);
+  expect((await start({ configVersionId, replayOf: first })).status).toBe(404);
+  const independent = await open(other);
+  expect((await message(independent)).status).toBe(202);
+  await update({ enabled: true });
+  expect(await message(second)).toMatchObject({
+    status: 429,
+    body: { code: 'calls_per_minute_reached' },
+  });
+  await update({ callsPerMinute: 2, dailySpendUsd: 1 }, '/limits');
+  expect((await message(second)).status).toBe(202);
+  for (const chat of [first, second, independent])
+    await admin.call('POST', chats + '/' + chat + '/end');
+});
+
+test('Chat choices include paused deployments and omit API access and management data', async () => {
+  const deploymentId = await create('Visible', 'chat');
+  const api = await create('Hidden', 'api');
+  await admin.call('PUT', path + '/' + deploymentId, { enabled: false, confirmed: true });
+  const options = z
+    .object({ deployments: z.array(z.looseObject({ id: z.guid() })) })
+    .parse((await admin.call('GET', project + '/chat-options')).body);
+  expect(options.deployments.find((d) => d.id === deploymentId)).toEqual({
+    id: deploymentId,
+    name: 'Visible',
+    configVersionId,
+    enabled: false,
+  });
+  expect(options.deployments.some((d) => d.id === api)).toBe(false);
+});
