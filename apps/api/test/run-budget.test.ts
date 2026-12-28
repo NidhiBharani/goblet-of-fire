@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
 import { z } from 'zod';
+import { matrixAnswerSchema } from '../src/experiments/matrix.schema.js';
+import { channelPair } from './channel-pair.js';
 import { makeDraft, readExperiment } from './experiment-drafts.js';
 import { oneAttempt, outcome } from './trial-answers.js';
 import {
@@ -15,6 +17,47 @@ import {
   stateInList,
   waitForCounts,
 } from './run-fixture.js';
+
+test('a matrix estimates matching settings from earlier trials without sharing their private IDs', async () => {
+  const { admin, engineer, project } = platform;
+  const root = '/api/projects/' + project;
+  const { pair, model } = await channelPair(admin, root, 'Estimate from use');
+  for (const task of ['Priced calls', 'Order total']) {
+    const { versionId: taskVersionId } = await platform.readTask(task);
+    const started = await engineer.call('POST', root + '/trials', { ...pair, taskVersionId });
+    expect(started.status).toBe(202);
+    await platform.waitForEnd(z.object({ id: z.guid() }).parse(started.body).id);
+  }
+  const address = await makeDraft(admin, project, { main: ['Order total'] });
+  const { name, plan } = await readExperiment(admin, address);
+  plan.prices[model.modelEntryVersionId] = { inputUsdPerMillion: 1, outputUsdPerMillion: 5 };
+  expect((await admin.call('PUT', address, { name, plan })).status).toBe(200);
+  const request = {
+    modelConfigVersionIds: [pair.modelConfigVersionId],
+    harnessConfigVersionIds: [pair.harnessConfigVersionId],
+    settings: { stepBudget: [30, 20] },
+  };
+  // (2100 + 1000)/2 input and (30 + 10)/2 output at $1 and $5 per million.
+  const expected = [
+    {
+      source: 'earlier trials',
+      averages: { inputTokens: 1550, outputTokens: 20 },
+      costUsd: 0.00165,
+    },
+    { source: 'platform default', tokens: 60000, costUsd: 0.1 },
+  ];
+  for (const path of ['/matrix/preview', '/matrix']) {
+    const result = matrixAnswerSchema.parse(
+      (await admin.call('POST', address + path, request)).body,
+    );
+    expect(result.estimate.configs).toMatchObject(expected);
+  }
+  const draft = await readExperiment(admin, address);
+  expect(draft.estimate?.configs).toMatchObject(expected);
+  expect(Object.keys(draft.trialAverages ?? {})).toEqual([draft.plan.baselineId]);
+  expect((await admin.call('POST', address + '/start')).status).toBe(202);
+  expect((await follow(address)).at(-1)?.estimate).toEqual(draft.estimate);
+});
 
 test('the estimate uses earlier trials of the config version and stays fixed at the lock', async () => {
   await platform.runTrial('Priced calls', 'Fewer steps');
