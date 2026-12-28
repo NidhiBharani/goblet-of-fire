@@ -30,16 +30,19 @@ const all = Symbol('all');
 
 <style scoped>
 .filter {
+  --pill-height: 28px;
+
   display: flex;
   align-items: flex-start;
   gap: 12px;
   min-width: 0;
 }
 
+/* Level with the first row of pills, whatever stands first in them. */
 .muted {
   flex: none;
+  line-height: var(--pill-height);
   min-width: var(--label-width, 0);
-  line-height: 28px;
 }
 
 /* Pills that wrap stay in their own column beside the label. */
@@ -54,7 +57,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-height: 28px;
+  min-height: var(--pill-height);
   padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
@@ -99,12 +102,11 @@ button[aria-pressed='true'] .count {
 }
 
 @media (max-width: 860px) {
-  .muted {
-    line-height: 44px;
+  .filter {
+    --pill-height: 44px;
   }
 
   button {
-    min-height: 44px;
     padding: 0 12px 0 14px;
   }
 }

@@ -18,7 +18,12 @@ const schema = z.object({
   spentTodayUsd: z.number(),
   unknownReplies: z.number(),
 });
-const { data, failure: loadError, readAgain } = useAnswer(() => props.path + '/api-limits', schema);
+const {
+  data,
+  failure: loadError,
+  readAgain,
+  retry,
+} = useAnswer(() => props.path + '/api-limits', schema);
 const { run, busy, notice, failure } = useAction();
 const calls = ref(0);
 const spend = ref(0);
@@ -45,7 +50,7 @@ function save() {
 </script>
 <template>
   <AppCard title="Limits">
-    <ErrorNote v-if="failure || loadError">{{ failure || loadError }}</ErrorNote>
+    <ErrorNote v-if="failure || loadError" :retry>{{ failure || loadError }}</ErrorNote>
     <LoadingState v-if="!data && !loadError" />
     <form v-if="data" class="stack" @submit.prevent="save">
       <div class="fields">

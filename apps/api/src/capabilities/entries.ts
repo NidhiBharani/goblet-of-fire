@@ -74,13 +74,21 @@ export async function importCapabilities(
   });
   await database.capabilityEntry.createMany({ data, skipDuplicates: true });
   for (const adapter of data.filter((row) => row.kind === 'adapter')) {
-    const previous = await database.capabilityEntry.findMany({
-      where: { kind: 'adapter', name: adapter.name },
+    const where = { kind: 'adapter', name: adapter.name } as const;
+    const latest = await database.capabilityEntry.findFirst({
+      where,
       orderBy: { number: 'desc' },
+      select: { id: true, number: true, harnessVersions: true },
     });
-    const known = new Set(previous.flatMap((v) => v.harnessVersions));
-    const added = adapter.harnessVersions.filter((version) => !known.has(version));
-    const latest = previous[0];
+    const added: string[] = [];
+    for (const version of adapter.harnessVersions) {
+      if (latest?.harnessVersions.includes(version)) continue;
+      const known = await database.capabilityEntry.findFirst({
+        where: { ...where, harnessVersions: { has: version } },
+        select: { id: true },
+      });
+      if (!known) added.push(version);
+    }
     if (!added.length || !latest) continue;
     // The shipped map can also list older releases. Keep their saved corrections.
     const entry = checkedEntry({

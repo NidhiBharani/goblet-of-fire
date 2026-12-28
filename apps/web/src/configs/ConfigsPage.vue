@@ -76,7 +76,7 @@ const nameOf = (version: CoverageVersion) => harnessBuild(version.harness) + ' '
 </script>
 <template>
   <PageHead title="Configs"
-    ><span class="muted">A config combines one harness, one model and its settings.</span>
+    ><span class="muted">A config combines one harness, one model and its settings</span>
     <template #actions
       ><RouterLink
         v-if="holds(session, 'config.edit', projectId)"

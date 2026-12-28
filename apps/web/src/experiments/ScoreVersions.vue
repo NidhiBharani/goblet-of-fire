@@ -27,6 +27,7 @@ const {
   data: versions,
   failure,
   readAgain,
+  retry,
 } = useAnswer(
   path,
   z.array(
@@ -44,10 +45,11 @@ const {
   ),
   (vs) => (vs?.some((v) => pending(v.state)) ? 1200 : false),
 );
-const { data: tasks, failure: taskError } = useAnswer(
-  () => '/projects/' + props.projectId + '/task-versions',
-  taskVersionListSchema,
-);
+const {
+  data: tasks,
+  failure: taskError,
+  retry: retryTasks,
+} = useAnswer(() => '/projects/' + props.projectId + '/task-versions', taskVersionListSchema);
 const originals = computed(
   () =>
     tasks.value?.filter((t) =>
@@ -115,7 +117,7 @@ const mayRescore = computed(
 </script>
 <template>
   <AppCard title="Score versions">
-    <ErrorNote v-if="failure || taskError || problem">{{
+    <ErrorNote v-if="failure || taskError || problem" :retry="[retry, retryTasks]">{{
       failure || taskError || problem
     }}</ErrorNote>
     <LoadingState v-else-if="!versions" />

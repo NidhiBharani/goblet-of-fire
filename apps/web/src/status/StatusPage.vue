@@ -286,7 +286,7 @@ async function linked() {
 }
 
 .state-column {
-  width: 23%;
+  width: 147px;
 }
 
 .fix-column {

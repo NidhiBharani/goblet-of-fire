@@ -55,7 +55,7 @@ export class ChatErrors implements ExceptionFilter {
       .safeParse(body);
     if (result.success && result.data.retryAfter)
       response.setHeader('Retry-After', String(result.data.retryAfter));
-    const external = http.getRequest<Request>().path.startsWith('/v1/');
+    const external = http.getRequest<Request>().path.startsWith('/api/v1/');
     const detail = result.success
       ? { code: result.data.code, message: result.data.message }
       : { code: 'config_cannot_run', message: 'Invalid request.' };

@@ -31,10 +31,11 @@ export function useTaskTrials(which: Which) {
     }
     return params.toString();
   });
-  const { data: experiment, failure } = useAnswer(address, experimentSchema);
+  const { data: experiment, failure, retry } = useAnswer(address, experimentSchema);
   const {
     data: trials,
     failure: missing,
+    retry: retryTrials,
     readAgain,
   } = useAnswer(() => `${address()}/trials?${parameters.value}`, experimentTrialsSchema);
 
@@ -64,6 +65,7 @@ export function useTaskTrials(which: Which) {
     experiment,
     configs,
     failure: computed(() => failure.value ?? missing.value),
+    retry: computed(() => [retry.value, retryTrials.value]),
     readAgain,
   };
 }

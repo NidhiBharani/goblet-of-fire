@@ -1,4 +1,5 @@
-import { scriptHarness } from './platform.js';
+import { z } from 'zod';
+import { sampleProject, scriptHarness } from './platform.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import {
   copyFileSync,
@@ -196,6 +197,10 @@ test('adding a release imports its map once and keeps earlier releases on their 
       JSON.stringify({
         ...capabilities,
         label: 'Updated adapter',
+        settings: {
+          ...capabilities.settings,
+          memory_mode: { ...capabilities.settings.memory_mode, max_characters: 5000 },
+        },
         harness_versions: [version, ...capabilities.harness_versions],
       }),
     );
@@ -214,6 +219,22 @@ test('adding a release imports its map once and keeps earlier releases on their 
         entry: { label: capabilities.label },
       },
     ]);
+    const profiles = '/api/projects/' + (await sampleProject(admin)) + '/profiles';
+    const [profile] = z
+      .array(z.object({ id: z.string() }))
+      .parse((await admin.call('GET', profiles)).body);
+    if (!profile) throw new Error('Missing sample profile');
+    const { harnessSupport } = z
+      .object({
+        harnessSupport: z.array(
+          z.object({ name: z.string(), version: z.string(), maxCharacters: z.number().nullable() }),
+        ),
+      })
+      .parse((await admin.call('GET', profiles + '/' + profile.id)).body);
+    const limit = (release: string) =>
+      harnessSupport.find((b) => b.name === manifest.name && b.version === release)?.maxCharacters;
+    expect(limit(version)).toBe(5000);
+    expect(limit(manifest.version)).toBe(2200);
   } finally {
     rmSync(folder, { recursive: true, force: true });
     await platform.setUp();

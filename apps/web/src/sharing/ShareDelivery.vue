@@ -4,14 +4,18 @@ import { useAnswer } from '../api/use-answer';
 import AppNote from '../ui/AppNote.vue';
 import ErrorNote from '../ui/ErrorNote.vue';
 const props = defineProps<{ path: string }>();
-const { data, failure } = useAnswer(
+const {
+  data,
+  failure,
+  retry: retryData,
+} = useAnswer(
   () => props.path,
   z.object({ state: z.enum(['waiting', 'failed', 'sent']), tries: z.number() }),
   (status) => (status?.state === 'waiting' ? 1500 : false),
 );
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry="retryData">{{ failure }}</ErrorNote>
   <ErrorNote v-else-if="data?.state === 'failed'"
     >Email delivery failed. Ask an admin to send it again from Setup.</ErrorNote
   >

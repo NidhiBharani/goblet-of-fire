@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { experimentListSchema } from '@goblet/api/experiment';
 import { useAnswer } from '../api/use-answer';
-import ErrorNote from '../ui/ErrorNote.vue';
+/** Opens the results of the demo, or the list it is in when the demo itself could not be found. */
 const props = defineProps<{ projectId: string }>();
 const { data, failure } = useAnswer(
   () => '/projects/' + props.projectId + '/experiments',
@@ -11,11 +11,14 @@ const { data, failure } = useAnswer(
 const demo = computed(() => data.value?.find((experiment) => experiment.demo));
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
   <RouterLink
-    v-else-if="demo"
+    v-if="demo || failure"
     class="button"
-    :to="{ name: 'experiment-results', params: { projectId, experimentId: demo.id } }"
+    :to="
+      demo
+        ? { name: 'experiment-results', params: { projectId, experimentId: demo.id } }
+        : `/projects/${projectId}/experiments`
+    "
     >Open demo experiment</RouterLink
   >
 </template>

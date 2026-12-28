@@ -28,11 +28,13 @@ const {
   data: assignments,
   failure,
   readAgain,
+  retry,
 } = useAnswer(() => '/model-assignments', assignmentsSchema);
 const {
   data: families,
   failure: familyError,
   readAgain: refreshFamilies,
+  retry: retryFamilies,
 } = useAnswer(() => '/model-assignments/families-under-test', z.array(z.string()));
 const { failure: error, busy: pending, run } = useAction();
 const judge = computed(() => assignments.value?.judge?.family);
@@ -64,7 +66,7 @@ function assign(job: ModelJob, body: { modelEntryId: string; reason?: string }) 
 </script>
 <template>
   <AppCard id="assignments" title="Model assignments">
-    <ErrorNote v-if="failure || error || familyError">{{
+    <ErrorNote v-if="failure || error || familyError" :retry="[retry, retryFamilies]">{{
       failure || error || familyError
     }}</ErrorNote>
     <LoadingState v-if="!assignments && !failure" />

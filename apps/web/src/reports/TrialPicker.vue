@@ -16,7 +16,10 @@ import { MOST_TRIALS } from './report';
 const props = defineProps<{ labels: PlanLabels; address: string }>();
 const selected = defineModel<string[]>({ required: true });
 const next = ref('');
-const { data, failure } = useAnswer(() => props.address + '/results/tasks', taskResultsSchema);
+const { data, failure, retry } = useAnswer(
+  () => props.address + '/results/tasks',
+  taskResultsSchema,
+);
 const tasks = computed(() =>
   (data.value ?? []).map((t) => ({
     id: t.taskVersionId,
@@ -55,7 +58,7 @@ function add() {
   <EmptyState v-if="data && !offered.length && !chosen.length" title="No trials available" />
   <AppCard v-else title="Selected trials">
     <template #aside>Two or three, or all if there are fewer</template>
-    <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+    <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
     <LoadingState v-else-if="!data" />
     <template v-else>
       <ul v-if="chosen.length" class="rows">
