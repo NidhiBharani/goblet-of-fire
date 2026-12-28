@@ -113,7 +113,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   await openExperiments(page);
   const build = primaryBuild.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const name = 'Decision evidence';
-  const { address } = await startExperiment(page, name, {
+  const { address, comparedId } = await startExperiment(page, name, {
     main: Array.from(
       { length: 10 },
       (_, i) => 'Recall ' + String(i + 1).padStart(2, '0') + ', second model only',
@@ -167,18 +167,25 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   await expect(decide).toBeDisabled();
   await page.getByLabel('Reason', { exact: true }).fill('Consistent recall');
   await decide.click();
-  await expect(page.getByRole('link', { name: /in chat and make live/ }).first()).toHaveAttribute(
+  await expect(page.getByRole('link', { name: /in Playground/ }).first()).toHaveAttribute(
     'href',
-    /config=/,
+    /playground\?version=/,
   );
   await page.emulateMedia({ media: 'print' });
   await expect(
     page
       .locator('a')
-      .filter({ hasText: /in chat and make live/ })
+      .filter({ hasText: /in Playground/ })
       .first(),
   ).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
+  await page.getByRole('link', { name: /Second model v1 in Playground/ }).click();
+  await expect(page.getByRole('heading', { name: 'Playground' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Saved config' })).toHaveValue(comparedId);
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
+    'Second model v1',
+  );
+  await page.goBack();
   await page.getByRole('button', { name: 'Change decision' }).click();
   await page.getByRole('button', { name: /^Request more evidence/ }).click();
   await page.getByLabel('Reason', { exact: true }).fill('Check other agents');
@@ -188,7 +195,7 @@ test('a Decision maker records and revises a decision and reads the earlier evid
   await expect(region(page, 'Decision')).toContainText(
     /Check other agents.*Earlier decisions.*Consistent recall/s,
   );
-  await expect(page.getByRole('link', { name: /in chat and make live/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /in Playground/ }).first()).toBeVisible();
   await page.goto(url.pathname + url.search);
   await expect(region(page, 'Hypothesis and setup')).toContainText(
     new RegExp(build + ' × \\S+ × memory on'),
