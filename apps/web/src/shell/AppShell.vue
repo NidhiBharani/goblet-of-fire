@@ -77,7 +77,7 @@ watch(
     await nextTick();
     menu.value
       ?.querySelector('[aria-current]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' });
   },
   { immediate: true },
 );
