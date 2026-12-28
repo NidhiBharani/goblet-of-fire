@@ -70,6 +70,7 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
     .uncheck();
   await expect(dialog).toContainText('2 distinct runs · 20 trials · 1 planned comparison');
   await button('Apply matrix').click();
+  await expect(dialog).toBeHidden();
   await expect(configs.getByLabel('Label')).toHaveValue(/Matrix model v1/);
   await tabs.getByRole('link', { name: 'Settings' }).click();
   await page.getByLabel('Setup name').fill('Step budgets');
@@ -224,4 +225,35 @@ test('skill combinations, instructions, tools and seed memory remain private and
   await expect(button('Remove pair')).toBeVisible();
   await button('Cancel').click();
   expect(await library()).toEqual(before);
+});
+
+test('large comparison lists page through the saved choices and keep private overrides', async ({
+  page,
+}) => {
+  await openExperiments(page);
+  const choices = await matrixChoices(page, 'Many pairs');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('New experiment').click();
+  await page.getByLabel('Name', { exact: true }).fill('Many comparisons');
+  await button('Create draft').click();
+  const dialog = await openMatrix(page, [choices.model], [choices.harness]);
+  await dialog.getByText('Settings to vary').click();
+  await dialog.getByLabel('Step budget').fill('10,11,12,13,14,15,16,17,18,19,20,21,22,23,24');
+  await button('Preview matrix').click();
+  await dialog.getByLabel('Compare by step budget').check();
+  await expect(dialog).toContainText('15 distinct runs · 0 trials · 105 planned comparisons');
+  await button('Apply matrix').click();
+  const comparisons = region(page, 'Planned comparisons');
+  await expect(comparisons).toContainText('105 comparisons across 15 runs');
+  await expect(comparisons).toContainText('1 to 50 of 105');
+  await comparisons.getByRole('button', { name: 'Next' }).click();
+  await expect(comparisons).toContainText('51 to 100 of 105');
+  await comparisons.getByRole('button', { name: 'Next' }).click();
+  await expect(comparisons).toContainText('101 to 105 of 105');
+  await expect(comparisons.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.getByLabel('Expected outcome').fill('An extra step may help.');
+  await button('Save draft').click();
+  await expect(page.getByRole('status')).toHaveText('Saved');
+  await page.reload();
+  await expect(comparisons).toContainText('105 comparisons across 15 runs');
 });
