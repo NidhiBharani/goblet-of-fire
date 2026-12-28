@@ -1572,6 +1572,10 @@ class TaskStepInput(Contract):
     position: Annotated[int, Field(ge=1)]
     session: Annotated[int, Field(ge=1)]
     prompt: Annotated[str, Field(min_length=1)]
+    await_decision: bool = True
+    """
+    Pause after saving evidence for a private decision. The last step can exit without waiting.
+    """
     reset_workspace: bool = False
     files: Annotated[list[StartingFile], Field(validate_default=True)] = []
     step_budget: Annotated[int | None, Field(ge=1)] = None

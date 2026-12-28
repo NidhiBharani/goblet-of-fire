@@ -53,11 +53,13 @@ describe('with the default limits', () => {
     // The model call comes from the gateway, and stands before the reply it led to.
     expect(lastAttempt(trial).trace.map((event) => event['sender'] ?? event.type)).toEqual([
       'session_started',
+      'task_step_started',
       'system',
       'skill_offered',
       'user',
       'model_call',
       'assistant',
+      'task_step_ended',
       'session_ended',
     ]);
     await platform.waitUntilClean();
@@ -246,11 +248,13 @@ describe('with the default limits', () => {
 
     expect(typesIn(lastAttempt(await platform.readTrial(id)))).toEqual([
       'session_started',
+      'task_step_started',
       'message',
       'skill_offered',
       'message',
       'model_call',
       'message',
+      'task_step_ended',
       'session_ended',
     ]);
   });
@@ -473,10 +477,10 @@ describe('with the default limits', () => {
     const trial = await platform.waitForEnd(id);
 
     expect(typesIn(lastAttempt(trial))).toEqual([
-      ...['session_started', 'message', 'skill_offered', 'message'],
+      ...['session_started', 'task_step_started', 'message', 'skill_offered', 'message'],
       ...['model_call', 'tool_call', 'tool_result'],
       ...['model_call', 'tool_call', 'tool_result'],
-      ...['model_call', 'message', 'session_ended'],
+      ...['model_call', 'message', 'task_step_ended', 'session_ended'],
     ]);
   });
 
@@ -668,3 +672,129 @@ function gaps(events: { at: number }[]): number[] {
 const stopListening =
   'for process in /proc/[0-9]*; do ' +
   'if grep -q "http[.]server" "$process/cmdline"; then kill "${process#/proc/}"; fi; done';
+
+describe('ordered TaskSteps', () => {
+  async function run(
+    name: string,
+    inputs: {
+      limits?: { tokens?: number; steps?: number };
+      stopOnFailure?: boolean;
+      expected?: string;
+      first?: string;
+      firstLimit?: number;
+    },
+    calls?: number,
+  ) {
+    const project = '/api/projects/' + platform.project;
+    const { taskId } = z.object({ taskId: z.guid() }).parse(
+      (
+        await platform.admin.call('POST', project + '/tasks', {
+          key: name,
+          name,
+          taskSetId: platform.project,
+          reviewMode: 'none',
+          tags: { focus: 'History', measures: 'control' },
+        })
+      ).body,
+    );
+    const task = project + '/tasks/' + taskId;
+    const step = (prompt: string, expected: string) => ({
+      prompt,
+      session: 1,
+      answer: { finalAnswer: expected },
+      checks: [{ type: 'final_answer_equals', name: 'Reply', expected }],
+    });
+    await platform.admin.call('PUT', task + '/draft', {
+      limits: { steps: calls },
+      steps: [
+        {
+          ...step(inputs.first ?? '[canned-model: chat-turns]', 'First reply.'),
+          limits: { steps: inputs.firstLimit },
+        },
+        {
+          ...step('Continue.', inputs.expected ?? 'Second reply.'),
+          limits: inputs.limits,
+          stopOnFailure: inputs.stopOnFailure,
+        },
+        step('Withheld prompt.', 'Third reply.'),
+      ],
+    });
+    const { versionId } = z.object({ versionId: z.guid() }).parse(
+      (
+        await platform.admin.call('POST', task + '/versions', {
+          note: 'First version',
+          basedOnVersionId: null,
+        })
+      ).body,
+    );
+    const version = project + '/task-versions/' + versionId;
+    await platform.admin.call('POST', version + '/validation');
+    await expect
+      .poll(async () => (await platform.admin.call('GET', version + '/validation')).body, {
+        timeout: 30000,
+      })
+      .toMatchObject({ state: 'passed' });
+    expect((await platform.admin.call('POST', version + '/ready')).status).toBe(201);
+    return platform.runTrial(name);
+  }
+  test('a local token limit fails the trial and skips later instructions, retaining the last reply', async () => {
+    const trial = await run('LIMIT-TOKENS', { limits: { tokens: 20 } });
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    const { output, trace } = lastAttempt(trial);
+    expect(output?.finalAnswer).toBe('Second reply.');
+    expect(trace).toContainEqual(
+      expect.objectContaining({ type: 'limit_reached', limit: 'tokens', value: 20 }),
+    );
+    expect(trace).toContainEqual(
+      expect.objectContaining({ type: 'task_step_skipped', position: 3 }),
+    );
+    expect(JSON.stringify(trace)).not.toContain('Withheld prompt.');
+  });
+
+  test('a TaskStep can spend several model calls but cannot pass its own limit', async () => {
+    const trial = await run('LIMIT-CALLS', {
+      first: (await platform.readTask('Endless loop')).question,
+      firstLimit: 1,
+    });
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    const { trace } = lastAttempt(trial);
+    expect(trace).toContainEqual(
+      expect.objectContaining({ type: 'limit_reached', limit: 'steps', value: 1 }),
+    );
+    expect(trace.filter((e) => e.type === 'task_step_skipped').map((e) => e['position'])).toEqual([
+      2, 3,
+    ]);
+  });
+
+  test('the shared call budget is cumulative across TaskSteps', async () => {
+    const trial = await run('LIMIT-SHARED', {}, 2);
+    expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_out_of_budget'));
+    const { trace } = lastAttempt(trial);
+    expect(trace.filter((e) => e.type === 'model_call').map((e) => e['ending'])).toEqual([
+      'answered',
+      'answered',
+      'refused_over_budget',
+    ]);
+  });
+
+  test.each([true, false])(
+    'a failed private assessment follows stopOnFailure=%s',
+    async (stopOnFailure) => {
+      const trial = await run(stopOnFailure ? 'STOP-EARLY' : 'CARRY-ON', {
+        expected: 'Private reference.',
+        stopOnFailure,
+      });
+      expect(outcome(trial)).toEqual(oneAttempt('graded', 'failed_wrong_result'));
+      const { output, trace } = lastAttempt(trial);
+      expect(output?.finalAnswer).toBe(stopOnFailure ? 'Second reply.' : 'Third reply.');
+      expect(JSON.stringify(trace)).not.toContain('Private reference.');
+      expect(trace.filter((e) => e.type === 'task_step_skipped').map((e) => e['position'])).toEqual(
+        stopOnFailure ? [3] : [],
+      );
+      expect(trace.filter((e) => e.type === 'session_started')).toHaveLength(1);
+      expect(trace.filter((e) => e.type === 'task_step_started')).toHaveLength(
+        stopOnFailure ? 2 : 3,
+      );
+    },
+  );
+});

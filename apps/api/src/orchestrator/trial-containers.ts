@@ -5,6 +5,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   parseTrialOutput,
   type StartingFile,
+  type StepDecision,
   type TrialOutput,
   type TrialSpec,
 } from '@goblet/contracts';
@@ -173,6 +174,16 @@ export class TrialContainers {
       'PUT',
       `/containers/${this.nameOf(id)}/archive?path=${HOME}`,
       await packFile(SPEC_FILE, JSON.stringify(spec)),
+    );
+  }
+
+  /** Replaying the decision for N can never release the runner waiting on N+1. */
+  async decide(id: string, decision: StepDecision) {
+    const name = 'decision-' + String(decision.position) + '.json';
+    await this.expect(
+      'PUT',
+      '/containers/' + this.nameOf(id) + '/archive?path=' + HOME,
+      await packFile(name, JSON.stringify(decision)),
     );
   }
 
