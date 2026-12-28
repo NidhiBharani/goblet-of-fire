@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { useAnswer } from '../api/use-answer';
@@ -13,23 +13,39 @@ import ErrorNote from '../ui/ErrorNote.vue';
 import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { configVersionName, inWords } from '../ui/words';
+import { inWords } from '../ui/words';
 import ChatTabs from './ChatTabs.vue';
 import DeploymentDialog from './DeploymentDialog.vue';
 import { deployments, selection, channelName, type Edit } from './deployments';
 
-const props = defineProps<{ projectId: string }>();
+const props = defineProps<{ projectId: string; channel: 'chat' | 'api' }>();
 const root = '/projects/' + props.projectId;
 const route = useRoute();
 const session = useSession();
 const publish = computed(() => holds(session.value, 'config.live', props.projectId));
 const manage = computed(() => holds(session.value, 'api.manage', props.projectId));
 const { data, failure, retry, readAgain } = useAnswer(() => root + '/deployments', deployments);
-const rows = computed(() => data.value?.map((d) => ({ ...d, current: selection(d) })));
+const rows = computed(() =>
+  data.value
+    ?.filter((d) => d.channel === props.channel)
+    .map((d) => ({ ...d, current: selection(d) })),
+);
 const selectedId = ref(route.query['deployment']);
 const selected = computed(() => rows.value?.find((d) => d.id === selectedId.value));
 const edit = ref<Edit>();
 const notice = ref('');
+watch(
+  () => route.fullPath,
+  () => {
+    edit.value =
+      publish.value && route.query['modelConfigVersionId'] && route.query['harnessConfigVersionId']
+        ? { kind: 'New deployment' }
+        : undefined;
+    selectedId.value = route.query['deployment'];
+    notice.value = '';
+  },
+  { immediate: true },
+);
 async function saved(id: string) {
   edit.value = undefined;
   await readAgain();
@@ -38,7 +54,7 @@ async function saved(id: string) {
 }
 </script>
 <template>
-  <PageHead title="Deployments">
+  <PageHead :title="channelName(channel) + ' Deployments'">
     <template #actions
       ><button v-if="publish" class="button primary" @click="edit = { kind: 'New deployment' }">
         New deployment
@@ -49,7 +65,7 @@ async function saved(id: string) {
   <ErrorNote v-if="failure" what="Deployments" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!rows" />
   <EmptyState v-else-if="!rows.length" title="No deployments">
-    Each Chat or API deployment uses one saved config version.
+    Select a saved model and harness to create a {{ channelName(channel) }} deployment.
   </EmptyState>
   <template v-else>
     <AppNote v-if="notice" tone="good" announce>{{ notice }}</AppNote>
@@ -59,7 +75,7 @@ async function saved(id: string) {
           <tr>
             <th scope="col">Deployment</th>
             <th scope="col">Status</th>
-            <th scope="col">Config version</th>
+            <th scope="col">Model and harness</th>
             <th scope="col">Limits</th>
             <th scope="col">Actions</th>
           </tr>
@@ -90,17 +106,11 @@ async function saved(id: string) {
             </td>
             <td>
               <template v-if="d.current?.version">
-                <RouterLink
-                  v-if="holds(session, 'config.view', projectId)"
-                  class="name"
-                  :to="root + '/configs/' + d.configVersionId"
-                  >{{ configVersionName(d.current.version) }}</RouterLink
-                >
-                <span v-else>{{ configVersionName(d.current.version) }}</span>
-                <p v-if="d.current?.version?.archived" class="muted">Archived config</p>
-                <p v-if="d.current?.unresolved" class="muted">
-                  Choose a version with a single profile or No profile.
+                <span>{{ d.current.version.name }}</span>
+                <p v-if="d.current.version.archived" class="muted">
+                  Archived. Switch to available versions.
                 </p>
+                <p v-else-if="!d.evaluated"><StateBadge tone="warn">Not evaluated</StateBadge></p>
               </template>
               <span v-else class="muted">No version selected</span>
             </td>
@@ -116,9 +126,9 @@ async function saved(id: string) {
                 <button
                   v-if="publish"
                   class="link"
-                  @click="edit = { kind: 'Switch version', row: d }"
+                  @click="edit = { kind: 'Switch versions', row: d }"
                 >
-                  Switch version
+                  Switch versions
                 </button>
                 <button
                   v-if="publish && d.enabled"
@@ -162,7 +172,7 @@ async function saved(id: string) {
         <thead>
           <tr>
             <th scope="col">Change</th>
-            <th scope="col">Config version</th>
+            <th scope="col">Model and harness</th>
             <th scope="col">Changed by</th>
             <th scope="col">Time</th>
             <th scope="col"><span class="hidden-text">Restore</span></th>
@@ -177,7 +187,7 @@ async function saved(id: string) {
               </p>
             </th>
             <td>
-              {{ c.version ? configVersionName(c.version) : 'No version' }}
+              {{ c.version?.name ?? 'No versions' }}
               <p v-if="c.version?.archived" class="muted">Archived</p>
             </td>
             <td>{{ c.changedBy }}</td>
@@ -193,7 +203,7 @@ async function saved(id: string) {
                   ['published', 'created', 'switched', 'restored'].includes(c.action)
                 "
                 class="link"
-                @click="edit = { kind: 'Restore version', row: selected, change: c }"
+                @click="edit = { kind: 'Restore versions', row: selected, change: c }"
               >
                 Restore
               </button>
@@ -203,5 +213,13 @@ async function saved(id: string) {
       </DataTable>
     </AppCard>
   </template>
-  <DeploymentDialog v-if="edit" :root :edit @close="edit = undefined" @saved="saved" />
+  <DeploymentDialog
+    v-if="edit"
+    :project-id
+    :root
+    :edit
+    :channel
+    @close="edit = undefined"
+    @saved="saved"
+  />
 </template>

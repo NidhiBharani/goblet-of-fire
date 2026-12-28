@@ -10,7 +10,7 @@ import { showCost } from '../trials/trace-figures';
 import AppCard from '../ui/AppCard.vue';
 import DataTable from '../ui/DataTable.vue';
 import StateBadge from '../ui/StateBadge.vue';
-import { counted, configVersionName } from '../ui/words';
+import { counted } from '../ui/words';
 
 type Deployment = Dashboard['deployments'][number];
 const props = defineProps<{
@@ -37,9 +37,8 @@ function limit(d: Deployment) {
 <template>
   <AppCard title="Deployment usage">
     <template #aside
-      ><RouterLink class="link" :to="root + '/deployments'"
-        >Deployment settings</RouterLink
-      ></template
+      ><RouterLink class="link" :to="root + '/chat-deployments'">Chat settings</RouterLink
+      ><RouterLink class="link" :to="root + '/api-deployments'">API settings</RouterLink></template
     >
     <p v-if="!deployments.length" class="muted">No deployments yet.</p>
     <DataTable v-else :min-width="730">
@@ -47,7 +46,7 @@ function limit(d: Deployment) {
         <tr>
           <th scope="col">Deployment</th>
           <th scope="col">Status</th>
-          <th scope="col">Config version</th>
+          <th scope="col">Model and harness</th>
           <th scope="col" class="number">Last 7 days</th>
           <th scope="col" class="number">Last minute</th>
           <th scope="col" class="number">Today, UTC</th>
@@ -58,7 +57,7 @@ function limit(d: Deployment) {
           <th scope="row">
             <RouterLink
               class="name"
-              :to="{ path: root + '/deployments', query: { deployment: d.id } }"
+              :to="{ path: root + '/' + d.channel + '-deployments', query: { deployment: d.id } }"
               >{{ d.name }}</RouterLink
             >
             <p>
@@ -84,7 +83,7 @@ function limit(d: Deployment) {
               <StateBadge tone="warn">{{ limit(d) }}</StateBadge>
             </p>
           </td>
-          <td>{{ d.version ? configVersionName(d.version) : 'No version selected' }}</td>
+          <td>{{ d.version?.name ?? 'No versions selected' }}</td>
           <td class="number">
             {{ counted(d.calls, 'call') }}
             <p v-if="d.channel === 'chat'" class="muted">{{ counted(d.chats, 'chat') }}</p>

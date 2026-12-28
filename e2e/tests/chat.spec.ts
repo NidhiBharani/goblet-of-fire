@@ -1,3 +1,4 @@
+import { channels } from '../channel-pair.js';
 import { scriptAdapter } from '../adapter-fixtures.js';
 import { test, expect, type Page } from '@playwright/test';
 import { signIn } from '../sign-in.js';
@@ -5,31 +6,22 @@ import { signIn } from '../sign-in.js';
 // A key is shown once. Keep it out of browser traces and request logs.
 test.use({ trace: 'off' });
 test.setTimeout(180000);
+test.use({ actionTimeout: 15000 });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-async function configId(page: Page, name: string) {
-  const href = await link(page, name).getAttribute('href');
-  const id = href?.split('/').at(-1);
-  if (!id) throw new Error('Missing config version');
-  return id;
-}
-
 test('an Engineer issues scoped keys and calls the selected API version', async ({ page }) => {
-  await signIn(page, 'engineer');
-  await link(page, 'Configs').click();
-  const house = await configId(page, 'House config');
-  const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
+  const { root, pair } = await channels(page, 'Order assistants');
   const created = await page.request.post('/api' + root + '/deployments', {
     data: {
       name: 'Orders API',
       channel: 'api',
-      configVersionId: house,
+      ...pair,
       enabled: true,
       confirmed: true,
     },
   });
   expect(created.ok()).toBe(true);
-  await page.goto(root + '/deployments');
+  await page.goto(root + '/api-deployments');
   const deployment = page.getByRole('row').filter({ hasText: 'Orders API' });
   const accessLink = deployment.getByRole('link', { name: 'API access' });
   const path = await accessLink.getAttribute('href');
@@ -132,7 +124,7 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
     );
     expect(result).toMatchObject({
       reply: 'First reply.',
-      config: { name: 'House config', version: 1 },
+      config: { name: 'Order assistants v1 / Order assistants v1', ...pair },
     });
     if (detailed) expect(result).toHaveProperty('usage');
     else expect(result).not.toHaveProperty('steps');
@@ -154,7 +146,7 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
     await expect(row.getByRole('cell')).toHaveText(['No', 'No', 'No', 'Revoked']);
   }
   await link(page, 'Deployment settings').click();
-  await expect(deployment).toContainText('House config v1');
+  await expect(deployment).toContainText('Order assistants v1 / Order assistants v1');
   await deployment.getByRole('button', { name: 'Disable' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(deployment).toContainText('Disabled');
@@ -177,23 +169,21 @@ test('an Engineer issues scoped keys and calls the selected API version', async 
 });
 
 const message = (page: Page) => page.getByRole('textbox', { name: 'Message' });
-const saved = (page: Page) => page.getByRole('combobox', { name: 'Saved config' });
+const saved = (page: Page) => page.getByRole('combobox', { name: 'Harness config version' });
 const waitForReply = { timeout: 60000 };
 
 test('a Decision maker tries a saved config privately and replays under unsaved settings', async ({
   page,
 }) => {
+  const { root, playground, pair, model } = await channels(page, 'Playground script');
+  const other = await model('qwen4-max', 'Alternate');
   await signIn(page, 'decision maker');
-  await link(page, 'Configs').click();
-  const version = await configId(page, 'Script tools');
-  const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
-  await page.goto(root + '/playground?version=' + version);
-  await expect(saved(page)).toHaveValue(version);
-  await expect(link(page, 'Deploy this version')).toHaveAttribute(
+  await page.goto(playground);
+  await expect(saved(page)).toHaveValue(pair.harnessConfigVersionId);
+  await expect(link(page, 'Deploy to Chat')).toHaveAttribute(
     'href',
-    root + '/deployments?version=' + version,
+    root + '/chat-deployments?' + new URLSearchParams(pair).toString(),
   );
-  await expect(page.getByText(scriptAdapter.memory)).toBeVisible();
   await message(page).fill('[canned-model: chat-turns]');
   await message(page).press('Enter');
   await expect(page.getByText('Reply in progress…')).toBeVisible();
@@ -212,19 +202,23 @@ test('a Decision maker tries a saved config privately and replays under unsaved 
   await expect(details).toContainText('Reply 1 of 2');
   await button(page, 'New session').click();
   await expect(page.getByText(/Session 2/)).toBeVisible();
-  await page.locator('summary').filter({ hasText: 'More settings' }).click();
+  await page.locator('summary').filter({ hasText: 'Harness settings' }).click();
+  await expect(page.getByText(scriptAdapter.memory)).toBeVisible();
   await page.getByLabel('Step budget', { exact: true }).fill('19');
-  await expect(link(page, 'Deploy this version')).toHaveCount(0);
+  await expect(link(page, 'Deploy to Chat')).toHaveCount(0);
+  await expect(button(page, 'Save harness version')).toHaveCount(0);
   await button(page, 'Apply and replay').click();
-  await expect(page.getByRole('region', { name: 'Active config' })).toContainText('Unsaved');
+  await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
+    'Private changes',
+  );
   await expect(details).toContainText('Reply 2 of 2', waitForReply);
   await expect(page.getByRole('log')).toContainText('Second reply.');
   await expect(page.getByRole('log')).toContainText('Session 2');
   await page
-    .getByRole('combobox', { name: 'Model', exact: true })
-    .selectOption({ label: 'qwen4-max' });
+    .getByRole('combobox', { name: 'Model config version', exact: true })
+    .selectOption(other);
   await expect(page.getByText(/× qwen4-max × memory off/)).toBeVisible();
-  await expect(page.getByText(/resets custom settings/)).toBeVisible();
+  await expect(page.getByLabel('Step budget', { exact: true })).toHaveValue('19');
   await expect(page.getByRole('region', { name: 'Active config' })).toContainText(
     'deepseek-v4-pro',
   );
@@ -234,7 +228,7 @@ test('a Decision maker tries a saved config privately and replays under unsaved 
   await expect(page.getByRole('log')).not.toContainText('First reply.');
   await page.reload();
   const previous = page.getByLabel('Previous conversation');
-  const original = previous.locator('option').filter({ hasText: 'Script tools v1' }).first();
+  const original = previous.locator('option').filter({ hasText: 'Playground script v1' }).last();
   await expect(original).toBeAttached();
   await previous.selectOption({ label: (await original.innerText()).trim() });
   await expect(page.getByRole('log')).toContainText('Second reply.');
@@ -245,18 +239,17 @@ test('a Decision maker tries a saved config privately and replays under unsaved 
 test('a Reviewer chats, sees the config, requests access and sees refusals without reply details', async ({
   page,
 }) => {
+  const { playground } = await channels(page, 'Review script');
   await signIn(page, 'reviewer');
   let detailsRead = false;
   page.on('request', (request) => {
     if (request.url().endsWith('/details')) detailsRead = true;
   });
-  await link(page, 'Chat and API').click();
-  await link(page, 'Playground').click();
-  await saved(page).selectOption({ label: 'Script tools v1' });
+  await page.goto(playground);
   const config = page.getByRole('region', { name: 'Active config' });
   for (const name of ['Harness', 'deepseek-v4-pro', 'Step budget'])
     await expect(config).toContainText(name);
-  await expect(link(page, 'Deploy this version')).toHaveCount(0);
+  await expect(link(page, 'Deploy to Chat')).toHaveCount(0);
   await expect(link(page, 'API')).toHaveCount(0);
   await page.route(
     '**/chats/*/messages',
@@ -285,12 +278,11 @@ test('a Reviewer chats, sees the config, requests access and sees refusals witho
 });
 
 test('Playground keeps its heading and tabs and retries an options failure', async ({ page }) => {
-  await signIn(page, 'engineer');
+  const { playground } = await channels(page, 'Retry script');
   await page.route('**/chat-options', (route) => route.fulfill({ status: 500 }));
-  await link(page, 'Chat and API').click();
-  await link(page, 'Playground').click();
+  await page.goto(playground);
   await expect(page.getByRole('heading', { name: 'Playground', exact: true })).toBeVisible();
-  await expect(link(page, 'Chat')).toBeVisible();
+  await expect(link(page, 'Chat').first()).toBeVisible();
   await expect(button(page, 'Try again')).toBeVisible();
   await page.unroute('**/chat-options');
   await button(page, 'Try again').click();
@@ -300,15 +292,12 @@ test('Playground keeps its heading and tabs and retries an options failure', asy
 test('Chat shows the deployment, preserves the original version and keeps history readable while disabled', async ({
   page,
 }) => {
-  await signIn(page, 'engineer');
-  await link(page, 'Configs').click();
-  const first = await configId(page, 'Script tools');
-  const second = await configId(page, 'House config');
-  const root = new URL(page.url()).pathname.replace(/\/configs$/, '');
+  const { root, pair, harness } = await channels(page, 'History script');
+  const second = await harness('Updated script', 15);
   const deployments = '/api' + root + '/deployments';
   const name = 'Chat history';
   const response = await page.request.post(deployments, {
-    data: { name, channel: 'chat', configVersionId: first, enabled: true, confirmed: true },
+    data: { name, channel: 'chat', ...pair, enabled: true, confirmed: true },
   });
   expect(response.ok()).toBe(true);
   await page.goto(root + '/chat');
@@ -323,17 +312,17 @@ test('Chat shows the deployment, preserves the original version and keeps histor
     await expect(choice).toHaveValue(id);
   };
   const active = page.getByRole('region', { name: 'Active config' });
-  await expect(active).toContainText('Script tools v1');
+  await expect(active).toContainText('History script v1 / History script v1');
   await expect(saved(page)).toHaveCount(0);
   await message(page).fill('[canned-model: chat-turns]');
   await button(page, 'Send').click();
   await expect(page.getByRole('log')).toContainText('First reply.', waitForReply);
-  await change({ configVersionId: second });
-  await expect(active).toContainText('House config v1');
+  await change({ ...pair, harnessConfigVersionId: second });
+  await expect(active).toContainText('History script v1 / Updated script v1');
   const history = page.getByLabel('Previous conversation');
   await history.selectOption({ index: 1 });
   await expect(page.getByRole('log')).toContainText('First reply.');
-  await expect(active).toContainText('Script tools v1');
+  await expect(active).toContainText('History script v1 / History script v1');
   await expect(button(page, 'Replay with current version')).toBeVisible();
   await expect(message(page)).toBeDisabled();
   await change({ enabled: false });
@@ -344,4 +333,45 @@ test('Chat shows the deployment, preserves the original version and keeps histor
   await expect(message(page)).toBeDisabled();
   await button(page, 'End chat').click();
   await expect(page.getByText(/Chat ended by you/)).toBeVisible();
+});
+
+test('an engineer saves each private change without altering a pinned deployment', async ({
+  page,
+}) => {
+  const { root, playground, pair } = await channels(page, 'Edit script');
+  const live = await page.request.post('/api' + root + '/deployments', {
+    data: { ...pair, name: 'Original', channel: 'chat', confirmed: true, enabled: true },
+  });
+  expect(live.ok()).toBe(true);
+  await page.goto(playground);
+  for (const [side, label, amount] of [
+    ['Model', 'Max output tokens', '500'],
+    ['Harness', 'Step budget', '12'],
+  ] as const) {
+    await page
+      .locator('summary')
+      .filter({ hasText: side + ' settings' })
+      .click();
+    await page.getByLabel(label, { exact: true }).fill(amount);
+    await button(page, 'Save ' + side.toLowerCase() + ' version').click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Change note').fill('Reduce calls');
+    await dialog.getByRole('button', { name: 'Save version', exact: true }).click();
+    await expect(page.getByLabel(side + ' config version').locator('option:checked')).toContainText(
+      'Edit script · v2',
+    );
+  }
+  await link(page, 'Deploy to API').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Model config version').locator('option:checked')).toContainText(
+    'Edit script · v2',
+  );
+  await expect(dialog.getByLabel('Harness config version').locator('option:checked')).toContainText(
+    'Edit script · v2',
+  );
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await page.goto(root + '/chat-deployments');
+  await expect(page.getByRole('row').filter({ hasText: 'Original' })).toContainText(
+    'Edit script v1 / Edit script v1',
+  );
 });
