@@ -62,10 +62,19 @@ export class TrailController {
     @Query({ schema: trailQuery }) q: z.infer<typeof trailQuery>,
   ): Promise<Trail> {
     const held = grants(caller, projectId);
-    const kinds = kindSchema.options.filter((k) => (!q.kind || q.kind === k) && held[view[k]]);
-    const rows = (await Promise.all(kinds.map((k) => source(this.db, projectId, k))))
-      .flat()
-      .filter((v) => !q.itemId || v.itemId === q.itemId);
+    const kinds = kindSchema.options.filter(
+      (k) => held[view[k]] && (q.kind ? q.kind === k : k !== 'config' && k !== 'profile'),
+    );
+    // When filtering by a dependency, its saved consumers still belong in "Used by".
+    const sources = new Set(kinds);
+    if (held['config.view'] && kinds.includes('model_entry')) sources.add('model_config');
+    if (
+      held['config.view'] &&
+      kinds.some((k) => ['harness_build', 'skill', 'seed_memory'].includes(k))
+    )
+      sources.add('harness_config');
+    const all = (await Promise.all([...sources].map((k) => source(this.db, projectId, k)))).flat();
+    const rows = all.filter((v) => kinds.includes(v.kind) && (!q.itemId || v.itemId === q.itemId));
     const authors = await this.db.account.findMany({
       where: { id: { in: rows.flatMap((v) => (v.savedById ? [v.savedById] : [])) } },
       select: { id: true, name: true },
@@ -108,10 +117,33 @@ export class TrailController {
     if (q.cursor && !start) throw new NotFoundException();
     const page = matches.slice(start, start + pageSize);
     if (held['config.view']) {
+      const displayed = new Map(page.map((e) => [e.versionId, e]));
+      for (const v of all) {
+        if (!v.pins || !v.number || (v.kind !== 'model_config' && v.kind !== 'harness_config'))
+          continue;
+        for (const { versions } of Object.values(v.pins))
+          for (const { id } of versions)
+            displayed.get(id)?.usedBy.configs.push({
+              kind: v.kind,
+              configId: v.itemId,
+              name: v.itemName,
+              versionId: v.versionId,
+              number: v.number,
+            });
+      }
+    }
+    if (held['config.view'] && held['experiment.view']) {
       const configs = await this.db.configVersion.findMany({
-        where: { config: { projectId } },
-        include: {
-          config: true,
+        where: { config: { projectId }, runs: { some: {} } },
+        select: {
+          config: { select: { name: true } },
+          id: true,
+          configId: true,
+          number: true,
+          modelConfigVersionId: true,
+          harnessConfigVersionId: true,
+          modelEntryId: true,
+          harnessBuildId: true,
           runs: {
             select: {
               id: true,
@@ -133,37 +165,39 @@ export class TrailController {
           if (!(
             (e.kind === 'adapter_map' &&
               v.runs.some((run) => run.trials.some((t) => t.adapterEntryId === e.versionId))) ||
+            (e.kind === 'model_config' && e.versionId === v.modelConfigVersionId) ||
+            (e.kind === 'harness_config' && e.versionId === v.harnessConfigVersionId) ||
             (e.kind === 'model_entry' && e.itemId === v.modelEntryId) ||
             (e.kind === 'harness_build' && e.versionId === v.harnessBuildId) ||
             v.runs.some((run) => experiments?.has(run.experimentId))
           ))
             continue;
-          if (!v.modelConfigVersionId)
+          if (e.kind === 'judge' && !v.modelConfigVersionId)
             e.usedBy.configs.push({
+              kind: 'config',
               configId: v.configId,
               name: v.config.name,
               number: v.number,
               versionId: v.id,
             });
-          if (held['experiment.view'])
-            for (const run of v.runs) {
-              if (
-                e.kind === 'model_entry' &&
-                !run.trials.some((t) => t.modelEntryVersionId === e.versionId)
-              )
-                continue;
-              if (
-                e.kind === 'adapter_map' &&
-                !run.trials.some((t) => t.adapterEntryId === e.versionId)
-              )
-                continue;
-              if (experiments && !experiments.has(run.experimentId)) continue;
-              e.usedBy.runs.push({
-                runId: run.id,
-                number: run.number,
-                experimentId: run.experimentId,
-              });
-            }
+          for (const run of v.runs) {
+            if (
+              e.kind === 'model_entry' &&
+              !run.trials.some((t) => t.modelEntryVersionId === e.versionId)
+            )
+              continue;
+            if (
+              e.kind === 'adapter_map' &&
+              !run.trials.some((t) => t.adapterEntryId === e.versionId)
+            )
+              continue;
+            if (experiments && !experiments.has(run.experimentId)) continue;
+            e.usedBy.runs.push({
+              runId: run.id,
+              number: run.number,
+              experimentId: run.experimentId,
+            });
+          }
         }
       }
     }

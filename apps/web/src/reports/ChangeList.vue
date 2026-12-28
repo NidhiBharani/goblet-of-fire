@@ -3,7 +3,6 @@ import { computed } from 'vue';
 import type { z } from 'zod';
 import ValueChange from '../ui/ValueChange.vue';
 import { counted } from '../ui/words';
-import ProfileChange from './ProfileChange.vue';
 import { sayChanges, type differences } from './trail';
 
 /** What changed between two versions: the name of each part, its old value and the new one. */
@@ -32,7 +31,6 @@ const rows = computed(() => sayChanges(props.changes, props.first));
         <dt class="muted">{{ row.name }}</dt>
         <dd>
           <template v-if="row.words">{{ row.words }}</template>
-          <ProfileChange v-else-if="row.profiles" :project-id v-bind="row.profiles" />
           <ValueChange v-else :before="row.before" :after="row.after" />
         </dd>
       </template>
