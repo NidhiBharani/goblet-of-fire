@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { RouterLink } from 'vue-router';
+import { useMatrixLibrary } from '../experiments/matrix';
 import { useAwaitingDiagnosis } from '../experiments/awaiting-diagnosis';
 import VerdictBadge from '../experiments/VerdictBadge.vue';
 import AppCard from '../ui/AppCard.vue';
@@ -27,6 +28,25 @@ const props = defineProps<{
   /** The two runs were never planned as a comparison, so neither column has a verdict. */
   unplanned: boolean;
 }>();
+const { library } = useMatrixLibrary(props.projectId);
+const sources = computed(() => {
+  const versions = [...(library.value?.models ?? []), ...(library.value?.harnesses ?? [])];
+  const pins = new Map(versions.map((v) => [v.versionId, v]));
+  return props.runs.map(({ configVersion: v }) =>
+    [v.modelConfigVersionId, v.harnessConfigVersionId].flatMap((id) => {
+      const pin = id && pins.get(id);
+      if (!pin) return [];
+      const kind = 'model' in pin ? 'model-configs' : 'harness-configs';
+      return [
+        {
+          name: configVersionName(pin),
+          path:
+            '/projects/' + props.projectId + '/' + kind + '/' + pin.configId + '/' + pin.versionId,
+        },
+      ];
+    }),
+  );
+});
 const MOST = 2;
 const { query } = useAwaitingDiagnosis();
 const selected = ref<string[]>([]);
@@ -163,7 +183,7 @@ onBeforeUnmount(() => {
               {{ selectable ? 'Select two runs' : '' }}
             </td>
             <th
-              v-for="r in runs"
+              v-for="(r, index) in runs"
               :key="r.id"
               scope="col"
               :class="{ chosen: selected.includes(r.id) }"
@@ -189,7 +209,14 @@ onBeforeUnmount(() => {
                   >Run {{ r.number }}</RouterLink
                 >
               </span>
+              <template v-if="sources[index]?.length === 2">
+                <template v-for="(source, i) in sources[index]" :key="source.path">
+                  <template v-if="i"> / </template>
+                  <RouterLink class="name" :to="source.path">{{ source.name }}</RouterLink>
+                </template>
+              </template>
               <RouterLink
+                v-else
                 class="name"
                 :to="{
                   name: 'experiment-results',
@@ -250,7 +277,11 @@ onBeforeUnmount(() => {
                 <VerdictBadge v-if="unplanned && isOver(r.state)" verdict="no_verdict" narrow />
                 <VerdictBadge v-else-if="r.verdict" :verdict="r.verdict" narrow />
                 <span v-else class="muted">{{
-                  r.role === 'baseline' ? 'Baseline' : 'Pending'
+                  r.role === 'reference'
+                    ? 'Reference'
+                    : r.role === 'baseline'
+                      ? 'Baseline'
+                      : 'Pending'
                 }}</span>
                 <p
                   v-if="!unplanned && r.revised && r.revised.verdict !== r.verdict"
@@ -293,8 +324,20 @@ onBeforeUnmount(() => {
               >
               <span v-else class="muted">{{ cell.words }}</span>
               <p v-if="cell.version" class="muted">
-                Task v{{ cell.version.number
-                }}<template v-if="cell.version.profile">
+                <RouterLink
+                  v-if="runs[i]"
+                  class="name"
+                  :to="{
+                    name: 'experiment-results',
+                    params: { projectId, experimentId: runs[i].experiment.id },
+                    query: {
+                      ...query,
+                      config: runs[i].configVersion.versionId,
+                      task: cell.version.versionId,
+                    },
+                  }"
+                  >Task v{{ cell.version.number }}</RouterLink
+                ><template v-if="cell.version.profile">
                   · {{ configVersionName(cell.version.profile) }}</template
                 >
               </p>

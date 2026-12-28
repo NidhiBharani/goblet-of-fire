@@ -392,8 +392,8 @@ const scored = computed(() => {
         :labels="labels"
       />
       <TaskChanges
-        :matrix="experiment.plan.matrix"
         v-if="experiment.state === 'completed' && experiment.plan.baselineId"
+        :matrix="experiment.plan.matrix"
         :address="address()"
         :project-id="projectId"
         :outcome="outcome"
