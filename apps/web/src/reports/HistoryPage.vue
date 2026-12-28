@@ -69,8 +69,14 @@ const effects = {
 const showTime = (at: string) =>
   new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 /** The page of a version, for the kinds that have one. */
+function configPage(kind: string, configId: string, versionId: string) {
+  const library = kind === 'model_config' ? 'model-configs' : 'harness-configs';
+  return `${root.value}/${library}/${configId}/${versionId}`;
+}
 function pageOf(e: TrailEntry) {
-  if (e.kind === 'config' || e.kind === 'task') return `${root.value}/${e.kind}s/${e.versionId}`;
+  if (e.kind === 'model_config' || e.kind === 'harness_config')
+    return configPage(e.kind, e.itemId, e.versionId);
+  if (e.kind === 'task') return `${root.value}/tasks/${e.versionId}`;
   if (e.kind === 'adapter_map') return '/adapters';
   return e.kind === 'model_entry' ? '/models/' + e.itemId : undefined;
 }
@@ -126,7 +132,7 @@ const isFirst = (e: TrailEntry) =>
     {{
       by || changed
         ? 'No version was saved by this author with this kind of change.'
-        : 'Every saved version of a config, model entry, task or check is listed here.'
+        : 'Saved versions of model configs, harness configs, tasks and checks appear here.'
     }}
     <template v-if="by || changed" #actions
       ><button type="button" class="button" @click="clear">Clear filters</button></template
@@ -191,13 +197,27 @@ const isFirst = (e: TrailEntry) =>
               </p>
               <details v-if="e.usedBy.configs.length || e.usedBy.runs.length">
                 <summary>
-                  Used by {{ counted(e.usedBy.configs.length, 'config') }},
+                  <template v-if="e.kind === 'model_config' || e.kind === 'harness_config'"
+                    >Source for</template
+                  >
+                  <template v-else
+                    >Used by {{ counted(e.usedBy.configs.length, 'config') }},</template
+                  >
                   {{ counted(e.usedBy.runs.length, 'run') }}
                 </summary>
                 <p v-for="c in e.usedBy.configs" :key="c.versionId">
-                  <RouterLink class="name" :to="root + '/configs/' + c.versionId"
+                  <RouterLink class="name" :to="configPage(c.kind, c.configId, c.versionId)"
                     >{{ c.name }} v{{ c.number }}</RouterLink
                   >
+                </p>
+                <p
+                  v-if="
+                    (e.kind === 'model_config' || e.kind === 'harness_config') &&
+                    e.usedBy.runs.length
+                  "
+                  class="muted"
+                >
+                  Open a run to check its overrides.
                 </p>
                 <p v-if="e.usedBy.runs.length" class="runs">
                   <RouterLink

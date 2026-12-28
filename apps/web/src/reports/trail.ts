@@ -1,23 +1,19 @@
-import { profilesSchema, settingNames, type ConfigSettings } from '@goblet/api/config';
+import { memoryModes, skillModes } from '../configs/library';
 import { kindSchema, partSchema, type Trail } from '@goblet/api/trail';
 import { z } from 'zod';
 import { settingName } from '../models/setting';
-import { shown } from '../configs/coverage';
-import { harnessName, inWords } from '../ui/words';
+import { harnessName, harnessText, inWords } from '../ui/words';
 const value = z.union([z.string(), z.object({ hidden: z.literal(true) })]).nullable();
 export const differences = z.array(
   z.object({ part: partSchema, name: z.string(), before: value, after: value }),
 );
 type Differences = z.infer<typeof differences>;
-type Profiles = ConfigSettings['profiles'];
 /** A change in words: an old value and a new one, or one sentence where the values say nothing. */
 export interface SaidChange {
   name: string;
   before?: string | null;
   after?: string | null;
   words?: string;
-  /** The behaviour profiles of a config, which are known by the names of their versions. */
-  profiles?: { before: Profiles | null; after: Profiles | null };
 }
 
 const LONGEST = 180;
@@ -104,9 +100,15 @@ function sayDifferences(from: unknown, to: unknown, place: string[]): SaidChange
   ];
 }
 
-const settingKeys = new Map<string, string>(
-  Object.entries(settingNames).map(([key, name]) => [name, key]),
-);
+const emptySettings: Record<string, string> = {
+  Temperature: 'Model default',
+  'Max output tokens': 'Model default',
+  'Thinking effort': 'Model default',
+  Instructions: 'None',
+  Skills: 'None',
+  'Seed memory': 'None',
+  Tools: 'Harness defaults without web',
+};
 
 /** What a harness build supports, from the catalogue entry it was registered with. */
 const catalogue = z.object({
@@ -143,16 +145,21 @@ function sayChange({ part, name, before, after }: Differences[number]): SaidChan
   // A build is known by its version. Its image is only where the platform keeps it.
   if (part === 'harness' && name === 'image') return [];
   if (part === 'harness' && name === 'settings') return saySupport(from, to);
-  if (name === settingNames.profiles)
+  if (name === 'Harness build')
+    return [{ name, before: before && harnessText(before), after: after && harnessText(after) }];
+  if (name === 'skills' || name === 'memory mode') {
+    const modes = new Map(Object.entries(name === 'skills' ? skillModes : memoryModes));
+    const mode = (value: string | null) => value && (modes.get(value) ?? inWords(value));
     return [
       {
-        name,
-        profiles: {
-          before: from === null ? null : profilesSchema.parse(from),
-          after: to === null ? null : profilesSchema.parse(to),
-        },
+        name: name === 'skills' ? 'Skill mode' : 'Memory',
+        before: mode(before),
+        after: mode(after),
       },
     ];
+  }
+  if (name === 'instructions')
+    return [{ name: label, before: before || null, after: after || null }];
   const [some, others] = [ids.safeParse(from).data, ids.safeParse(to).data];
   if (some ?? others) {
     const added = others?.filter((one) => !some?.includes(one)).length ?? 0;
@@ -194,10 +201,9 @@ export function sayChanges(changes: Differences, first: boolean): SaidChange[] {
   return changes
     .filter(({ before, after }) => before !== null || after !== null)
     .flatMap((change) => {
-      const setting = change.part === 'settings' ? settingKeys.get(change.name) : undefined;
-      const nothing = setting && shown(setting, null, []);
+      const nothing = change.part === 'settings' ? emptySettings[inWords(change.name)] : undefined;
       return sayChange(change).map((said) =>
-        first || said.words || said.profiles
+        first || said.words
           ? said
           : {
               ...said,
@@ -228,14 +234,17 @@ export const trail = z.object({
         free: z.boolean(),
       }),
       usedBy: z.object({
-        configs: z.array(
-          z.object({
-            configId: z.string(),
-            name: z.string(),
-            versionId: z.string(),
-            number: z.number(),
-          }),
-        ),
+        configs: z
+          .array(
+            z.object({
+              kind: z.enum(['model_config', 'harness_config', 'config']),
+              configId: z.string(),
+              name: z.string(),
+              versionId: z.string(),
+              number: z.number(),
+            }),
+          )
+          .transform((configs) => configs.filter((c) => c.kind !== 'config')),
         runs: z.array(
           z.object({ runId: z.string(), number: z.number(), experimentId: z.string() }),
         ),

@@ -1,5 +1,5 @@
 import { recordActivity } from '../platform/activity.js';
-import { readDefaults, storedDefaults } from './defaults.js';
+import { checkBaseline, readDefaults, storedDefaults } from './defaults.js';
 import { setDefaultsSchema, type SetDefaults } from './options.schema.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { emptyPlan } from './plan.js';
@@ -131,14 +131,11 @@ export class OptionsController {
     const { reviewMode, ...plan } = input;
     if (plan.analysis.groupBy === 'agent')
       throw new BadRequestException('Group by measure, grader or turn grouping off.');
-    if (plan.settings.profiles.mode === 'each_agents_own')
-      throw new BadRequestException(
-        'Choose one profile version or No profile for the default config.',
-      );
     await this.db.$transaction(async (tx) => {
       const before = await storedDefaults(tx, projectId);
       if (before.reviewMode !== reviewMode && !platformGrants(caller)['policy.edit'])
         throw new ForbiddenException();
+      await checkBaseline(tx, projectId, plan);
       await recordActivity(tx, {
         accountId: caller.id,
         action: 'setting_changed',
