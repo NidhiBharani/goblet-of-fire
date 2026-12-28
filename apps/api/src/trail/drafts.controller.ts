@@ -15,7 +15,11 @@ import { z } from 'zod';
 import { canViewAnswers, CurrentCaller, type Caller } from '../access/caller.js';
 import { Needs } from '../access/needs.js';
 import { checkTarget } from '../access/access.guard.js';
-import { createModelConfig, createHarnessConfig } from '../configs/components.js';
+import {
+  createModelConfig,
+  createHarnessConfig,
+  modelAvailabilityWarning,
+} from '../configs/components.js';
 import { modelConfigChangeSchema, harnessConfigChangeSchema } from '../configs/config.schema.js';
 import { Database } from '../database/database.js';
 import { isId } from '../is-id.js';
@@ -71,17 +75,18 @@ export class DraftsController {
       kind === 'model_config' && isId(content.modelEntryVersionId)
         ? await this.db.modelEntryVersion.findUnique({
             where: { id: content.modelEntryVersionId },
-            select: { modelEntryId: true },
+            select: { modelEntryId: true, modelEntry: { select: { name: true, state: true } } },
           })
         : null;
+    const warning = entry && modelAvailabilityWarning(entry.modelEntry);
     return {
       id: row.id,
-      ...entry,
+      ...(entry && { modelEntryId: entry.modelEntryId }),
       kind,
       itemId: 'taskId' in row ? row.taskId : row.itemId,
       basedOnVersionId: row.basedOnVersionId,
       content,
-      warnings: [],
+      warnings: warning ? [warning] : [],
     };
   }
   private checkEdit(caller: Caller, projectId: string, kind: Draft['kind']) {
