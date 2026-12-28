@@ -71,6 +71,10 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       ]);
       return;
     }
+    expect(await get('/model-configs')).toMatchObject([{ name: 'House model', number: 1 }]);
+    expect(await get('/harness-configs')).toHaveLength(5);
+    expect(await get('/profiles')).toEqual([]);
+    expect(await get('/configs')).toEqual([]);
     const earlierFacts: Record<string, string[]> = {
       'COD-04': ['dune_', 'test_dry'],
       'COD-07': ['K7|'],

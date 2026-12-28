@@ -1,6 +1,12 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { readConfigVersions, versionParts } from '../configs/config-versions.js';
-import { configSettingsSchema } from '../configs/config.schema.js';
+import type { ConfigDestination } from './project.schema.js';
+import { createHarnessConfig, createModelConfig } from '../configs/components.js';
+import {
+  harnessSettingsSchema,
+  modelSettingsSchema,
+  configSettingsSchema,
+} from '../configs/config.schema.js';
 import { lockProfiles } from '../configs/lock-profiles.js';
 import { storeLockedConfig } from '../configs/create-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -85,24 +91,82 @@ export class ProjectCopy {
     });
   }
 
-  async skill(id: string) {
-    const item = await this.database.skill.findUnique({
-      where: inProject(this.source, id),
-      include: { versions: newest },
-    });
-    const version = item?.versions[0];
-    if (!item || !version) throw new NotFoundException();
-    return this.copySkill(describeSkill(item, version));
+  private sourceItem(id: string | undefined) {
+    return {
+      ...(id ? inProject(this.source, id) : { projectId: this.source }),
+      archivedAt: null,
+    };
   }
 
-  async seedMemory(id: string) {
-    const item = await this.database.seedMemory.findUnique({
-      where: inProject(this.source, id),
-      include: { versions: newest },
+  async skill(id: string | undefined, versionId?: string) {
+    const version = await this.database.skillVersion.findFirst({
+      where: { skill: this.sourceItem(id), ...(versionId ? { id: versionId } : {}) },
+      orderBy: newest.orderBy,
+      include: { skill: true },
     });
-    const version = item?.versions[0];
-    if (!item || !version) throw new NotFoundException();
-    return this.copySeed(describeSeedMemory(item, version));
+    if (!version) throw new NotFoundException();
+    return this.copySkill(describeSkill(version.skill, version));
+  }
+
+  async seedMemory(id: string | undefined, versionId?: string) {
+    const version = await this.database.seedMemoryVersion.findFirst({
+      where: { seedMemory: this.sourceItem(id), ...(versionId ? { id: versionId } : {}) },
+      orderBy: newest.orderBy,
+      include: { seedMemory: true },
+    });
+    if (!version) throw new NotFoundException();
+    return this.copySeed(describeSeedMemory(version.seedMemory, version));
+  }
+
+  async modelConfig(id: string, { name, versionId }: ConfigDestination) {
+    const version = await this.database.modelConfigVersion.findFirst({
+      where: { config: this.sourceItem(id), ...(versionId ? { id: versionId } : {}) },
+      orderBy: newest.orderBy,
+      include: { config: true },
+    });
+    if (!version) throw new NotFoundException();
+    return createModelConfig(this.database, this.destination, this.savedById, {
+      reason,
+      name: name ?? version.config.name,
+      modelEntryVersionId: version.modelEntryVersionId,
+      settings: modelSettingsSchema.parse(version.settings),
+    });
+  }
+
+  async harnessConfig(
+    id: string,
+    { name, versionId }: ConfigDestination,
+    requireResourceEdit: () => void,
+  ) {
+    const version = await this.database.harnessConfigVersion.findFirst({
+      where: { config: this.sourceItem(id), ...(versionId ? { id: versionId } : {}) },
+      orderBy: newest.orderBy,
+      include: { config: true },
+    });
+    if (!version) throw new NotFoundException();
+    const settings = harnessSettingsSchema.parse(version.settings);
+    // Within the same library the exact pins are already immutable. Other
+    // projects need new histories for the referenced versions, including files.
+    if (
+      this.source !== this.destination &&
+      (settings.skillVersionIds.length || settings.seedMemoryVersionId)
+    ) {
+      requireResourceEdit();
+      const ids: string[] = [];
+      for (const pin of settings.skillVersionIds)
+        ids.push((await this.skill(undefined, pin)).versionId);
+      settings.skillVersionIds = ids;
+      if (settings.seedMemoryVersionId)
+        settings.seedMemoryVersionId = (
+          await this.seedMemory(undefined, settings.seedMemoryVersionId)
+        ).versionId;
+    }
+    return createHarnessConfig(this.database, this.destination, this.savedById, {
+      reason,
+      name: name ?? version.config.name,
+      harnessBuildId: version.harnessBuildId,
+      settings,
+    });
   }
 
   async profile(id: string) {

@@ -26,7 +26,7 @@ export async function saveSeedMemory(
           include: { versions: newest },
         })
       : await database.seedMemory.findUnique({
-          where: inProject(projectId, id ?? ''),
+          where: { ...inProject(projectId, id ?? ''), archivedAt: null },
           include: { versions: newest },
         });
   if (!item) throw new NotFoundException();
