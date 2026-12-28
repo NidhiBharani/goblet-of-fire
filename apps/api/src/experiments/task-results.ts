@@ -32,7 +32,14 @@ export async function readTaskResults(
       index: true,
       place: true,
       configVersionId: true,
-      configVersion: { select: { number: true, config: { select: { name: true } } } },
+      configVersion: {
+        select: {
+          number: true,
+          modelConfigVersionId: true,
+          harnessConfigVersionId: true,
+          config: { select: { name: true } },
+        },
+      },
       profileVersion: profileSelection,
       taskVersionId: true,
       taskVersion: { select: { task: { select: { name: true } } } },
@@ -93,6 +100,11 @@ export async function readTaskResults(
             versionId: configVersionId,
             name: configVersion.config.name,
             number: configVersion.number,
+            ...(configVersion.modelConfigVersionId &&
+              configVersion.harnessConfigVersionId && {
+                modelConfigVersionId: configVersion.modelConfigVersionId,
+                harnessConfigVersionId: configVersion.harnessConfigVersionId,
+              }),
           },
           profile: recordedProfile(profileVersion),
           countedAsFailures,
