@@ -93,6 +93,12 @@ export class ExperimentsController {
     return this.experiments.read(projectId, id);
   }
 
+  @Get(':experimentId/config-versions')
+  @Needs('experiment.view', projectInAddress)
+  configVersions(@Param('projectId') projectId: string, @Param('experimentId') id: string) {
+    return this.experiments.configVersions(projectId, id);
+  }
+
   /**
    * A draft holds its hypothesis and can carry changes to its configs, so it is changed only by
    * those who may write the one and edit the other.

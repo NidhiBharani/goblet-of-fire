@@ -144,3 +144,89 @@ test('a selected baseline and all step comparisons share three runs with two tri
     expect(run.map((t) => t.index).sort()).toEqual([1, 2]);
   }
 });
+
+import { configVersionListSchema } from '../src/configs/config.schema.js';
+
+test('100 variations stay private to the draft and never enter the config or resource libraries', async () => {
+  const address = await draft();
+  const { request } = await choices();
+  const libraries = () =>
+    Promise.all(
+      [
+        'model-configs',
+        'harness-configs',
+        'model-config-versions',
+        'harness-config-versions',
+        'skills',
+        'seed-memories',
+        'profiles',
+        'configs',
+        'config-versions',
+      ].map((kind) => read(sample + '/' + kind)),
+    );
+  const before = await libraries();
+  const steps = Array.from({ length: 100 }, (_, index) => index + 1);
+  const options = { ...request, settings: { stepBudget: [...steps, 0] } };
+  const answer = matrixAnswerSchema.parse(await make(address + '/matrix', options));
+  expect(answer).toMatchObject({ runs: 100, plannedComparisons: 99 });
+  expect(answer.matrix.cells.at(-1)).toMatchObject({ selected: false, configVersionId: null });
+  const versions = configVersionListSchema.parse(await read(address + '/config-versions'));
+  expect(versions).toHaveLength(100);
+  expect(versions.map((v) => v.settings.stepBudget).sort((a, b) => a - b)).toEqual(steps);
+  const { name, plan } = await readExperiment(admin, address);
+  delete plan.matrix;
+  const saved = await admin.call('PUT', address, { name, plan });
+  expect(saved.status).toBe(200);
+  expect((await readExperiment(admin, address)).plan.matrix).toEqual(answer.matrix);
+  expect(await libraries()).toEqual(before);
+}, 60000);
+
+test('a private version cannot be edited, forged, shared as a setup or supplied to another plan', async () => {
+  const address = await draft();
+  const { request } = await choices();
+  await make(address + '/matrix', { ...request, settings: { stepBudget: [4, 7] } });
+  const { id, name, plan } = await readExperiment(admin, address);
+  const first = plan.matrix?.cells[0];
+  const settings = first?.resolved;
+  if (!first || !settings || !plan.baselineId) throw new Error('Missing baseline');
+  const other = await draft();
+  const configChanges = [
+    {
+      configVersionId: plan.baselineId,
+      settings: settings.settings,
+      harnessBuildId: settings.harnessBuildId,
+      modelEntryId: settings.modelEntryId,
+      reason: 'Overwrite',
+    },
+  ];
+  expect((await admin.call('PUT', other, { name, plan })).status).toBe(400);
+  expect(
+    (await admin.call('PUT', other, { name, plan: { ...plan, matrix: undefined }, configChanges }))
+      .status,
+  ).toBe(400);
+  expect((await admin.call('PUT', address, { name, plan, configChanges })).status).toBe(400);
+  expect(
+    (
+      await admin.call('POST', other + '/grid', {
+        baselineId: plan.baselineId,
+        modelEntryIds: [settings.modelEntryId],
+        harnessBuildIds: [settings.harnessBuildId],
+        settings: {},
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (await admin.call('POST', sample + '/saved-setups', { name, experimentId: id })).status,
+  ).toBe(409);
+  first.selection.overrides.stepBudget = 999;
+  expect((await admin.call('PUT', address, { name, plan })).status).toBe(400);
+  expect(
+    (await admin.call('PUT', address, { name, plan: { ...plan, matrix: undefined, compared: [] } }))
+      .status,
+  ).toBe(400);
+  expect(
+    (await readExperiment(admin, address)).plan.matrix?.cells[0]?.selection.overrides.stepBudget,
+  ).toBe(4);
+  expect(JSON.stringify(await read(other))).not.toContain(plan.baselineId);
+  expect(await read(other + '/config-versions')).toEqual([]);
+});

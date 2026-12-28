@@ -1,3 +1,4 @@
+import { retainMatrix } from './matrix.js';
 import { configPartNames, differencesBetween } from '../configs/config-difference.js';
 import { currentJudge } from '../judge/judge-choice.js';
 import { registryPrices } from './registry-prices.js';
@@ -282,7 +283,7 @@ export class Experiments {
       });
       const limits = await this.limits.read();
       const parts = {
-        ...(await readParts(this.database, projectId, false)),
+        ...(await readParts(this.database, projectId, false, plan)),
         executionDefaults: this.executionDefaults,
         limits,
       };
@@ -339,7 +340,7 @@ export class Experiments {
     const { name } = source;
     const plan = editablePlan({ ...effectivePlan(source, this.executionDefaults), hypothesis: '' });
     const [parts, { defaults }, limits] = await Promise.all([
-      readParts(this.database, projectId, false),
+      readParts(this.database, projectId, false, plan),
       storedDefaults(this.database, projectId),
       this.limits.read(),
     ]);
@@ -640,6 +641,11 @@ export class Experiments {
     );
   }
 
+  async configVersions(projectId: string, id: string) {
+    const { plan } = await this.findExperiment(projectId, id);
+    return readPlannedConfigs(this.database, this.readPlan(plan));
+  }
+
   async readTrials(
     projectId: string,
     id: string,
@@ -851,7 +857,7 @@ export class Experiments {
     { isDraft, original }: { isDraft: boolean; original?: Plan },
   ): Promise<PlanParts> {
     const [{ taskVersions, ...parts }, limits] = await Promise.all([
-      readParts(database, projectId, isDraft),
+      readParts(database, projectId, isDraft, plan),
       isDraft ? this.limits.read(database) : null,
     ]);
     const set = plan.taskSetVersionId
@@ -899,18 +905,19 @@ export class Experiments {
       : null;
     if (!stored) throw noSuchExperiment();
     if (stored.state !== 'draft') throw await this.reasonNotDraft(this.database, projectId, id);
+    const original = this.readPlan(stored.plan);
+    retainMatrix(original, { name, plan, configChanges });
     plan.prices = await registryPrices(this.database, plan.prices);
     await checkPlan(this.database, projectId, plan);
     await checkCap(this.database, projectId, plan.execution.spendingCap);
     const limits = await this.limits.read();
     await checkConfigChanges(this.database, plan, configChanges, limits);
-    const original = this.readPlan(stored.plan);
     await this.checkLimits(original, { name, plan, configChanges }, limits);
     await this.database.$transaction(async (transaction) => {
-      const ids = [
-        ...(plan.baselineId ? [plan.baselineId] : []),
-        ...plan.compared.map((c) => c.configVersionId),
-      ];
+      const locked = await this.lockRow(transaction, projectId, id);
+      if (locked.state !== 'draft') throw await this.reasonNotDraft(transaction, projectId, id);
+      retainMatrix(this.readPlan(locked.plan), { name, plan, configChanges });
+      const ids = plannedIds(plan);
       const configs = await readConfigVersions(transaction, {
         id: { in: ids },
         config: { projectId },
@@ -1108,10 +1115,18 @@ function countReviews(reviews: ReviewLabel[]): ReadinessItem {
 }
 
 /** All that a plan of a project can name, with every version of every task. */
-async function readParts(database: Prisma.TransactionClient, projectId: string, active = true) {
+async function readParts(
+  database: Prisma.TransactionClient,
+  projectId: string,
+  active: boolean,
+  plan: Plan,
+) {
   const scope = { projectId, ...(active ? { archivedAt: null } : {}) };
   const [configVersions, harnessBuilds, modelEntries, taskVersions] = await Promise.all([
-    readConfigVersions(database, { config: scope }),
+    readConfigVersions(database, {
+      config: scope,
+      OR: [{ modelConfigVersionId: null }, { id: { in: plannedIds(plan) } }],
+    }),
     readHarnessBuilds(database),
     readModelEntries(database),
     readTaskVersions(database, { task: scope }),
@@ -1119,12 +1134,16 @@ async function readParts(database: Prisma.TransactionClient, projectId: string, 
   return { configVersions, harnessBuilds, modelEntries, taskVersions };
 }
 
-/** The config versions that any of the plans name. */
-async function readPlannedConfigs(database: Prisma.TransactionClient, ...plans: Plan[]) {
-  const ids = plans.flatMap(({ baselineId, compared }) => [
+function plannedIds({ baselineId, compared }: Plan) {
+  return [
     ...(baselineId === null ? [] : [baselineId]),
     ...compared.map(({ configVersionId }) => configVersionId),
-  ]);
+  ];
+}
+
+/** The config versions that any of the plans name. */
+async function readPlannedConfigs(database: Prisma.TransactionClient, ...plans: Plan[]) {
+  const ids = plans.flatMap(plannedIds);
   return readConfigVersions(database, { id: { in: ids } });
 }
 

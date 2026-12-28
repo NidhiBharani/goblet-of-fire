@@ -42,7 +42,7 @@ export async function prepareConfig(
   const version = { harnessBuild, modelEntry, settings, note: 'Created from experiment settings.' };
   const { contentHash } = versionContent(version);
   const existing = await db.configVersion.findFirst({
-    where: { contentHash, config: { projectId, archivedAt: null } },
+    where: { contentHash, modelConfigVersionId: null, config: { projectId, archivedAt: null } },
     orderBy: { id: 'asc' },
   });
   return {
@@ -94,7 +94,11 @@ export async function buildGrid(
   if (!draft) throw noSuchExperiment();
   if (draft.state !== 'draft') throw new ConflictException('Only a draft can use a grid.');
   const base = await db.configVersion.findUnique({
-    where: { id: grid.baselineId, config: { projectId, archivedAt: null } },
+    where: {
+      id: grid.baselineId,
+      modelConfigVersionId: null,
+      config: { projectId, archivedAt: null },
+    },
     include: { harnessBuild: true },
   });
   if (!base) throw new BadRequestException('Choose a baseline in this project.');
@@ -102,6 +106,8 @@ export async function buildGrid(
   await lockProfiles(db, projectId, settings.profiles, base.harnessBuild);
   refuseInvalid(await checkConfig(db, { ...base, settings }));
   const plan = editablePlan(planSchema.parse(draft.plan));
+  if (plan.matrix) throw new BadRequestException('Change these choices in the matrix.');
+  delete plan.comparisons;
   plan.baselineId = base.id;
   plan.compared = [];
   plan.presets = [];

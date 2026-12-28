@@ -52,6 +52,10 @@ export class SetupsController {
     const plan = storedSetupSchema.shape.plan
       .strip()
       .parse(await reusedPlan(this.db, projectId, effectivePlan(experiment)));
+    if (plan.matrix)
+      throw new ConflictException(
+        'A matrix belongs to its experiment. Copy the experiment to reuse it.',
+      );
     const [row] = await this.db.savedSetup.createManyAndReturn({
       data: [{ projectId, ownerId: caller.id, name: input.name, plan: toJson(plan) }],
       skipDuplicates: true,
