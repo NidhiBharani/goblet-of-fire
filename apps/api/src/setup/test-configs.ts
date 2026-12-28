@@ -1,3 +1,6 @@
+import { createHarnessConfig } from '../configs/components.js';
+import { harnessSettingsSchema } from '../configs/config.schema.js';
+import { saveProfile } from '../profiles/profiles.js';
 import { configSettingsSchema } from '../configs/config.schema.js';
 import { createConfig } from '../configs/create-config.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -19,6 +22,12 @@ export async function prepareTestConfigs(
     include: { harnessBuild: true, modelEntry: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
+  await createHarnessConfig(database, projectId, adminId, {
+    name: NAME,
+    harnessBuildId: harnessBuild.id,
+    reason: 'Made by setup for tests',
+    settings: { memoryMode: 'on', stepBudget: 20 },
+  });
   await createConfig(database, {
     projectId,
     createdById: adminId,
@@ -28,4 +37,27 @@ export async function prepareTestConfigs(
     modelEntry,
     settings: { ...configSettingsSchema.parse(settings), stepBudget: 20 },
   });
+}
+
+/** Isolated compatibility fixtures for old profile tests. Never installed by normal setup. */
+export async function prepareTestProfiles(tx: Prisma.TransactionClient, projectId: string) {
+  if (await tx.behaviourProfile.findFirst({ where: { projectId } })) return;
+  const versions = await tx.harnessConfigVersion.findMany({
+    where: { number: 1, config: { projectId } },
+    include: { config: true, harnessBuild: true },
+  });
+  for (const v of versions) {
+    const { instructions, skillVersionIds, seedMemoryVersionId } = harnessSettingsSchema.parse(
+      v.settings,
+    );
+    if (!seedMemoryVersionId) continue;
+    await saveProfile(tx, projectId, null, {
+      name: v.config.name,
+      harnessName: v.harnessBuild.name,
+      instructions,
+      skillVersionIds,
+      seedMemoryVersionId,
+      reason: 'Made by setup',
+    });
+  }
 }

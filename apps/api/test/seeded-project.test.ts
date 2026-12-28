@@ -106,6 +106,59 @@ test('the first start seeds one project with one config, on the harness its mani
   });
 });
 
+test('setup pins a runnable House pair and four starter harnesses with independent resources', async () => {
+  const model = await read('model-configs');
+  expect(model).toMatchObject([
+    {
+      name: 'House model',
+      number: 1,
+      model: 'deepseek-v4-pro',
+      modelEntryNumber: 1,
+      settings: { temperature: null, thinkingEffort: null, maxOutputTokens: null },
+    },
+  ]);
+  const pin = z.object({ name: z.string(), versionId: z.guid() });
+  const [house] = pin.array().parse(model);
+  const harnesses = await read('harness-configs');
+  const saved = pin.array().parse(harnesses);
+  expect(saved.map((v) => v.name).sort()).toEqual([
+    'Coding',
+    'File analysis',
+    'Focused business',
+    'House harness',
+    'Mixed use',
+  ]);
+  for (const v of saved.filter((v) => v.name !== 'House harness')) {
+    expect(await read('harness-config-versions/' + v.versionId)).toMatchObject({
+      number: 1,
+      settings: {
+        instructions: anyId,
+        skillVersionIds: [anyId],
+        seedMemoryVersionId: anyId,
+        memoryMode: 'on_from_seed',
+      },
+    });
+  }
+  const pair = {
+    modelConfigVersionId: house?.versionId,
+    harnessConfigVersionId: saved.find((v) => v.name === 'House harness')?.versionId,
+  };
+  const resolved = await admin.call('POST', project + '/resolve-config', pair);
+  expect(resolved.status).toBe(201);
+  expect(resolved.body).toMatchObject({
+    ...pair,
+    name: 'House model v1 / House harness v1',
+    harness: z.object({ name: z.string(), version: z.string() }).parse(firstManifest()),
+    harnessSettings: {
+      instructions: '',
+      memoryMode: 'on',
+      stepBudget: 30,
+      tokenBudget: 200000,
+      skillVersionIds: [],
+    },
+  });
+});
+
 test('the sample project starts without agents or deployments', async () => {
   expect(await readAgents()).toEqual([]);
   expect(await read('deployments')).toEqual([]);
@@ -157,6 +210,8 @@ test('starting again changes nothing', async () => {
   const readAll = async () => [
     await projects(),
     await list('configs'),
+    await read('model-config-versions'),
+    await read('harness-config-versions'),
     await readAgents(),
     await list('tasks'),
   ];

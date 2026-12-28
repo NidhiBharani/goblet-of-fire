@@ -1,3 +1,4 @@
+import { createHarnessConfig } from '../configs/components.js';
 import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { createTask, taskContentSchema, type NewTaskContent } from '../tasks/task-content.js';
@@ -66,6 +67,12 @@ export async function prepareTestTasks(
       ['Script comparison', await modelEntryNamed(database, 'qwen4-max')],
     ] as const) {
       if (await database.config.findFirst({ where: { projectId, name: title } })) continue;
+      if (title === 'Script tools')
+        await createHarnessConfig(database, projectId, adminId, {
+          name: title,
+          harnessBuildId: harnessBuild.id,
+          reason: 'For harness scripts',
+        });
       await createConfig(database, {
         projectId,
         createdById: adminId,
