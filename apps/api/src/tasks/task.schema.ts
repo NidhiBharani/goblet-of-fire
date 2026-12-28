@@ -157,6 +157,7 @@ export const privateDraftSchema = z.object({
 });
 export type TaskDraftAnswer = z.infer<typeof privateDraftSchema>;
 const taskSummarySchema = z.object({
+  taskSetId: z.guid(),
   ownerId: z.guid().optional(),
   archivedAt: z.iso.datetime().optional(),
   review: labelSchema,
@@ -188,6 +189,7 @@ export const taskListSchema = z.array(taskSummarySchema);
 /** A task version as a plan can name it. */
 const taskVersionSummarySchema = taskSummarySchema
   .pick({
+    taskSetId: true,
     review: true,
     versionId: true,
     number: true,
