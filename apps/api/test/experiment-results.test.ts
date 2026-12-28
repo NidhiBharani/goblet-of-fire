@@ -290,6 +290,13 @@ test('three planned pairs share the same three runs, with exact trial links and 
       { reference, config, main_tasks: { points: -100 } },
     ]);
   }
+  expect((await listed(address))?.verdicts[2]).toMatchObject({
+    referenceId: reference,
+    configVersionId: config,
+    label: 'Second build against Second model',
+  });
+  const report = await platform.admin.call('GET', address + '/report');
+  expect(report.body).toMatchObject({ findings: [{}, {}, { reference, config }] });
   for (const [from, to] of [
     [reference, config],
     [config, reference],

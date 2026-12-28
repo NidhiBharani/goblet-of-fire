@@ -5,9 +5,9 @@ import { toJson } from '../database/to-json.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { LONGEST_NAME, type ExperimentAnswer } from './experiment.schema.js';
 import { noSuchExperiment } from './no-such-experiment.js';
-import type { FollowUpAnswer } from './options.schema.js';
+import type { FollowUp, FollowUpAnswer } from './options.schema.js';
 import { reusedPlan } from './draft-profile.js';
-import { effectivePlan, plannedComparisons, planSchema } from './plan.js';
+import { comparisonLabel, effectivePlan, plannedComparisons, planSchema } from './plan.js';
 import type { SampleSizePlanner } from './sample-size-planner.js';
 
 async function verdicts(
@@ -45,7 +45,7 @@ export async function followUp(
   projectId: string,
   id: string,
   ownerId: string,
-  gapPoints: number,
+  { gapPoints, comparison: selected }: FollowUp,
 ): Promise<FollowUpAnswer> {
   const first = await db.experiment.findUnique({
     where: { id, projectId },
@@ -54,7 +54,12 @@ export async function followUp(
   if (!first) throw noSuchExperiment();
   const comparison =
     first.state === 'completed' && first.results
-      ? (await verdicts(db, first)).find((c) => c.verdict === 'inconclusive')
+      ? (await verdicts(db, first)).find(
+          (c) =>
+            c.verdict === 'inconclusive' &&
+            (!selected ||
+              (selected.referenceId === c.reference && selected.configVersionId === c.config)),
+        )
       : null;
   if (!comparison?.main_tasks)
     throw new ConflictException(
@@ -68,16 +73,23 @@ export async function followUp(
   const fell = comparison.main_tasks.config_pass_rate < baselinePassRate;
   const expectedPassRate = (fell && down >= 0) || up > 1 ? down : up;
   const mainTasks = plan.tasks.filter((t) => t.main).length;
-  const comparedConfigs = plannedComparisons(plan);
+  const comparisons = plannedComparisons(plan);
   if (
     expectedPassRate < 0 ||
     mainTasks > 2000 ||
-    comparedConfigs > 100 ||
+    comparisons > 100 ||
     plan.trialsPerTask.main > 1000
   )
     throw new BadRequestException('The gap or design is outside the sample size planner’s range.');
   const ask = (trials: number) =>
-    planner.plan({ trials, baselinePassRate, expectedPassRate, mainTasks, comparedConfigs });
+    planner.plan({
+      trials,
+      baselinePassRate,
+      expectedPassRate,
+      mainTasks,
+      comparedConfigs: plan.compared.length,
+      plannedComparisons: comparisons,
+    });
   let size = await ask(plan.trialsPerTask.main);
   if (size.result.simulated.main_tasks === 'too_few' && size.request.trials < 1000) {
     // Search within the planner's range. When repetitions cannot suffice, report the shortfall.
@@ -123,8 +135,9 @@ export function describeEarlier(
     id: attempt.id,
     name: attempt.name,
     verdicts: comparisons.map((c) => ({
+      referenceId: c.reference,
       configVersionId: c.config,
-      label: plan.compared.find((v) => v.configVersionId === c.config)?.label ?? c.config,
+      label: comparisonLabel(plan, c.reference, c.config),
       verdict: c.verdict,
       mainTasks: c.main_tasks?.tasks ?? null,
     })),
