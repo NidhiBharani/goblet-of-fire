@@ -103,6 +103,8 @@ test('an engineer locks a plan and runs it, and its Run tab counts the trials', 
     await expect(page.getByLabel('Expected outcome')).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeHidden();
     await expect(start).toBeHidden();
+    await expect(region(page, 'Preset comparison')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Add config' })).toBeHidden();
     // A setting that was changed has no reset any more.
     await tabs.getByRole('link', { name: 'Settings' }).click();
     const trialsPerTask = page.getByRole('group', { name: 'Trials per main task', exact: true });
@@ -174,7 +176,7 @@ test('the Run tab lists what happened in the run, the newest first', async ({ pa
   });
   await page.getByRole('button', { name: 'Lock plan and run' }).click();
   const rows = region(page, 'Event log').getByRole('row');
-  await expect(rows.last()).toContainText('Started');
+  await expect(rows.last()).toContainText(/\d+ \w+ \d{4}, \d\d:\d\d\s*Started/);
 
   await waitUntilCompleted(page);
 

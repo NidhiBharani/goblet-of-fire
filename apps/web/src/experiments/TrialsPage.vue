@@ -51,7 +51,6 @@ const matching = computed(() => {
   const place = (id: string) => labels.value?.place(id) ?? 0;
   return data.value
     ?.filter((t) => {
-      if (t.state === 'cancelled') return false;
       const { pair, only, category, task, config } = route.query;
       // The recorded pages of the demo answer without the filters of the address.
       if (
@@ -79,10 +78,14 @@ const kind = computed(() => {
   return typeof value === 'string' ? value : undefined;
 });
 const rows = computed(() =>
-  matching.value?.filter(({ countsAs }) => {
+  matching.value?.filter(({ countsAs, state }) => {
+    if (kind.value === 'cancelled') return state === 'cancelled';
     if (kind.value === 'scored') return countsAs === 'passed' || countsAs === 'failed';
     return kind.value === undefined || countsAs === kind.value;
   }),
+);
+const cancelled = computed(
+  () => matching.value?.filter(({ state }) => state === 'cancelled').length ?? 0,
 );
 const choices = computed(() => [
   {
@@ -97,6 +100,17 @@ const choices = computed(() => [
     count: matching.value?.filter(({ countsAs }) => countsAs === id).length ?? 0,
     pressed: kind.value === id,
   })),
+  // Only a run that was cancelled has these, and they count as nothing.
+  ...(cancelled.value
+    ? [
+        {
+          id: 'cancelled',
+          name: 'Cancelled',
+          count: cancelled.value,
+          pressed: kind.value === 'cancelled',
+        },
+      ]
+    : []),
 ]);
 function choose(value: string | undefined) {
   return router.replace({ query: { ...route.query, [COUNTS]: value } });

@@ -52,7 +52,11 @@ const canReview = computed(
 const returned = computed(
   () => manage.value && r.value?.outcome === 'changes_requested' && r.value.mode !== 'ai_only',
 );
-const { data: queue, failure: queueError } = useAnswer(
+const {
+  data: queue,
+  failure: queueError,
+  retry: retryQueue,
+} = useAnswer(
   () => base.value + '/reviews',
   summarySchema.array(),
   () => (canReview.value ? 10000 : false),
@@ -205,7 +209,7 @@ function edit({ path: part, method, body, success }: Edit) {
         <ReturnedChanges v-if="returned" :review="r" :base="base" :pending="busy" @edit="edit" />
         <ReviewTask v-else :review="r" :base="base" />
         <AppCard v-if="canReview && r.mode === 'ai_and_human'" title="Other assigned reviews">
-          <ErrorNote v-if="queueError">{{ queueError }}</ErrorNote>
+          <ErrorNote v-if="queueError" :retry="retryQueue">{{ queueError }}</ErrorNote>
           <DataTable v-else-if="others?.length">
             <thead>
               <tr>

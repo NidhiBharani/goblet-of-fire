@@ -21,7 +21,7 @@ const props = defineProps<{ projectId: string; trialId: string }>();
 const emit = defineEmits<{ saved: [] }>();
 const session = useSession();
 const path = () => `/projects/${props.projectId}/trials/${props.trialId}/suggestions`;
-const { data, failure, readAgain } = useAnswer(path, suggestionsSchema);
+const { data, failure, readAgain, retry } = useAnswer(path, suggestionsSchema);
 const mayAnswer = computed(() => holds(session.value, 'trial.label', props.projectId));
 const { busy, run, failure: problem } = useAction();
 /** The one being answered, and how. */
@@ -54,7 +54,7 @@ function save() {
 </script>
 
 <template>
-  <ErrorNote v-if="failure">Suggestions could not be read. {{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>Suggestions could not be read. {{ failure }}</ErrorNote>
   <AppCard v-else-if="data?.length" title="Suggested causes and fixes">
     <p class="muted">
       From past diagnoses of like failures. Nothing changes until one is accepted.

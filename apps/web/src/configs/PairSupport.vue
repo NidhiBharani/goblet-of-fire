@@ -7,7 +7,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import { optionPath, optionsSchema, supportedChanges, type Pair } from './options';
 const props = defineProps<{ pair: Pair }>();
 const emit = defineEmits<{ loaded: [options: Options | undefined] }>();
-const { data, failure } = useAnswer(() => optionPath(props.pair), optionsSchema);
+const { data, failure, retry } = useAnswer(() => optionPath(props.pair), optionsSchema);
 const report = ref('');
 let previous: Options | undefined;
 let build: string | undefined;
@@ -30,7 +30,7 @@ watch(
 );
 </script>
 <template>
-  <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
+  <ErrorNote v-if="failure" :retry>{{ failure }}</ErrorNote>
   <LoadingState v-else-if="!data" />
   <template v-else
     ><p v-if="report" class="muted">{{ report }}</p>

@@ -24,6 +24,7 @@ const {
   data,
   failure: loadError,
   readAgain,
+  retry,
 } = useAnswer(() => '/account-settings', accountSettingsSchema);
 const id = useId();
 const draft = ref<AccountSettings>();
@@ -52,7 +53,7 @@ function save() {
 </script>
 <template>
   <AppCard title="Sign-up policy">
-    <ErrorNote v-if="loadError">{{ loadError }}</ErrorNote>
+    <ErrorNote v-if="loadError" :retry>{{ loadError }}</ErrorNote>
     <LoadingState v-else-if="!draft" />
     <form v-if="draft" class="stack" @submit.prevent="save">
       <FormField v-slot="{ field }" label="Allowed sign-ups">
