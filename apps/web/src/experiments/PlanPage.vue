@@ -77,6 +77,7 @@ function pricedModels(
         changed,
         savedChecksHold,
         refreshMatrix,
+        attempt,
         budget,
       }"
       ><PresetCard
@@ -84,6 +85,7 @@ function pricedModels(
         v-model:plan="draft.plan"
         :review="review"
         :refresh="refreshMatrix"
+        :attempt
         :builds="parts.harnessBuilds"
         :project-id
         :experiment-id

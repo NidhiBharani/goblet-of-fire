@@ -372,6 +372,7 @@ const unreadNames = computed(() =>
           :estimate
           :may-change
           :refresh-matrix
+          :attempt
           :changed
           :saved-checks-hold
           :budget="isDraft ? budget : undefined"
