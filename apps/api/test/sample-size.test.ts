@@ -198,3 +198,9 @@ test('without the grading service only the planner fails, and says so', async ()
     await cutOff.close();
   }
 });
+
+test('three pairs over three runs need 480 trials at five trials on each of 32 tasks', async () => {
+  const { request, result } = await sizeOf({ comparedConfigs: '2', plannedComparisons: '3' });
+  expect(request).toMatchObject({ configs: 3, comparisons: 3 });
+  expect(result).toMatchObject({ trials_to_run: 480, approximation: { tasks_required: 337 } });
+});

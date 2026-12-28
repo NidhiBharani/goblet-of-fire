@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComparisonOutcome } from '@goblet/contracts';
 import { experimentSchema } from '@goblet/api/experiment';
 import { resultsSchema, exploratoryPairSchema } from '@goblet/api/results';
 import { taskVersionListSchema } from '@goblet/api/task';
@@ -79,9 +80,14 @@ const route = useRoute();
 const router = useRouter();
 const outcome = computed(
   () =>
-    shown.value?.comparisons.find(({ config }) => config === route.query.config) ??
-    shown.value?.comparisons[0],
+    shown.value?.comparisons.find(
+      ({ reference, config }) =>
+        config === route.query.config &&
+        (!route.query.reference || reference === route.query.reference),
+    ) ?? shown.value?.comparisons[0],
 );
+const selectedPair = ({ reference, config }: ComparisonOutcome) =>
+  reference === outcome.value?.reference && config === outcome.value.config;
 /** What the sample size planner takes to say what the observed gap would have needed. */
 const observed = computed(() => {
   const main = outcome.value?.main_tasks;
@@ -92,13 +98,12 @@ const observed = computed(() => {
     expectedPassRate: main.config_pass_rate,
     trials: plan.trialsPerTask.main,
     mainTasks: plan.tasks.filter((task) => task.main).length,
-    comparedConfigs: shown.value.method.comparisons,
+    comparedConfigs: plan.compared.length,
+    plannedComparisons: shown.value.method.comparisons,
   };
 });
 const leftOut = computed(() => {
-  const counted = current.value?.countedAsFailures.comparisons.find(
-    ({ config }) => config === outcome.value?.config,
-  );
+  const counted = current.value?.countedAsFailures.comparisons.find(selectedPair);
   return leavesOut.value && current.value && counted
     ? { trials: current.value.awaitingDiagnosis, recorded: counted.verdict }
     : undefined;
@@ -114,10 +119,10 @@ const revisions = computed(() => {
       number: scoreVersion,
       comparisons: recordedAtScore.countedAsFailures.comparisons,
     });
-  const pairs = [experiment.value?.plan.baselineId, outcome.value.config].join(',');
+  const pairs = [outcome.value.reference, outcome.value.config].join(',');
   return [
     ...forms.flatMap(({ number, comparisons }) => {
-      const comparison = comparisons.find(({ config }) => config === outcome.value?.config);
+      const comparison = comparisons.find(selectedPair);
       if (!comparison) return [];
       return [
         {
@@ -144,7 +149,9 @@ const revisions = computed(() => {
 });
 
 const axis = computed(() =>
-  experiment.value?.review.comparisons.find((c) => c.configVersionId === outcome.value?.config),
+  experiment.value?.review.comparisons.find(
+    (c) => c.referenceId === outcome.value?.reference && c.configVersionId === outcome.value.config,
+  ),
 );
 const pair = computed(() => {
   const parsed = exploratoryPairSchema.safeParse({
@@ -159,11 +166,32 @@ provide(
 );
 const first = ref<string>();
 const second = ref<string>();
+/** Offer only pairs outside the locked plan, in either direction. */
+const choices = computed(() => {
+  const configs = experiment.value?.plan.compared ?? [];
+  const key = (a: string, b: string) => [a, b].sort().join('/');
+  const planned = new Set(
+    experiment.value?.plan.comparisons?.map((p) => key(p.referenceId, p.configVersionId)),
+  );
+  const canCompare = (a: string, b: string) => a !== b && !planned.has(key(a, b));
+  return {
+    references: configs.filter((a) =>
+      configs.some((b) => canCompare(a.configVersionId, b.configVersionId)),
+    ),
+    others: (id: string | undefined) =>
+      configs.filter((b) => id && canCompare(id, b.configVersionId)),
+  };
+});
 const fromConfig = computed(
-  () => first.value ?? experiment.value?.plan.compared[0]?.configVersionId,
+  () =>
+    choices.value.references.find((c) => c.configVersionId === first.value)?.configVersionId ??
+    choices.value.references[0]?.configVersionId,
 );
+const others = computed(() => choices.value.others(fromConfig.value));
 const toConfig = computed(
-  () => second.value ?? experiment.value?.plan.compared[1]?.configVersionId,
+  () =>
+    others.value.find((c) => c.configVersionId === second.value)?.configVersionId ??
+    others.value[0]?.configVersionId,
 );
 function selectedConfig(event: Event) {
   return event.target instanceof HTMLSelectElement ? event.target.value : undefined;
@@ -262,13 +290,20 @@ const scored = computed(() => {
         label="Compared config"
         :items="shown.comparisons"
         :selected="outcome"
-        :item-key="(item) => item.config"
-        @choose="router.replace({ query: { ...route.query, config: $event.config } })"
+        :item-key="(item) => item.reference + '/' + item.config"
+        @choose="
+          router.replace({
+            query: { ...route.query, reference: $event.reference, config: $event.config },
+          })
+        "
       >
         <template #item="{ item: one }"
           ><b class="label"
-            ><ConfigName :name="labels.name(one.config)" :place="labels.place(one.config)"
-          /></b>
+            ><ConfigName :name="labels.name(one.config)" :place="labels.place(one.config)" />
+            <span v-if="experiment.plan.comparisons?.length" class="muted">
+              against {{ labels.inSentence(one.reference) }}</span
+            >
+          </b>
           <VerdictBadge :verdict="one.verdict" />
           <span v-if="one.main_tasks" class="change">
             <b>{{ showPoints(one.main_tasks.points) }}</b>
@@ -318,8 +353,6 @@ const scored = computed(() => {
           </p>
         </AppCard>
         <VerdictCard
-          v-if="experiment.plan.baselineId"
-          :baseline="experiment.plan.baselineId"
           :outcome="outcome"
           :method="shown.method"
           :labels="labels"
@@ -334,13 +367,14 @@ const scored = computed(() => {
             experiment.state === 'completed' &&
             outcome.verdict === 'inconclusive' &&
             current?.countedAsFailures.comparisons.some(
-              (c) => c.config === outcome?.config && c.verdict === 'inconclusive',
+              (c) => selectedPair(c) && c.verdict === 'inconclusive',
             ) &&
             holds(session, 'experiment.run', projectId)
           "
           :address="address()"
           :project-id
           :observed
+          :comparison="{ referenceId: outcome.reference, configVersionId: outcome.config }"
         />
       </ListDetail>
       <AnalysisConditions
@@ -361,7 +395,6 @@ const scored = computed(() => {
         v-if="experiment.state === 'completed' && experiment.plan.baselineId"
         :address="address()"
         :project-id="projectId"
-        :baseline="experiment.plan.baselineId"
         :outcome="outcome"
         :labels="labels"
         :leaves-out="leavesOut"
@@ -369,14 +402,14 @@ const scored = computed(() => {
       <LowSignalTasks v-if="!experiment.demo" :project-id :experiment-id />
       <CostAndSpend :address="address()" :configs="shown.configs" :labels="labels" />
       <AppCard
-        v-if="experiment.state === 'completed' && experiment.plan.compared.length > 1"
+        v-if="experiment.state === 'completed' && choices.references.length"
         title="Compare other configs"
       >
         <form class="toolbar" @submit.prevent="explore">
           <FormField v-slot="{ field }" label="Baseline">
             <select v-bind="field" :value="fromConfig" @change="first = selectedConfig($event)">
               <option
-                v-for="c in experiment.plan.compared"
+                v-for="c in choices.references"
                 :key="c.configVersionId"
                 :value="c.configVersionId"
               >
@@ -386,11 +419,7 @@ const scored = computed(() => {
           </FormField>
           <FormField v-slot="{ field }" label="Compared config">
             <select v-bind="field" :value="toConfig" @change="second = selectedConfig($event)">
-              <option
-                v-for="c in experiment.plan.compared"
-                :key="c.configVersionId"
-                :value="c.configVersionId"
-              >
+              <option v-for="c in others" :key="c.configVersionId" :value="c.configVersionId">
                 {{ c.label }}
               </option>
             </select>

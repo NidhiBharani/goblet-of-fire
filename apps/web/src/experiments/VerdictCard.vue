@@ -19,7 +19,6 @@ import VerdictBadge from './VerdictBadge.vue';
 
 /** The verdict of one planned comparison and what it rests on, as the grading service gave it. */
 const props = defineProps<{
-  baseline: string;
   outcome: ComparisonOutcome;
   method: ComparisonMethod;
   labels: PlanLabels;
@@ -31,7 +30,7 @@ const props = defineProps<{
   leftOut: { trials: number; recorded: Verdict } | undefined;
 }>();
 
-const pair = computed(() => [props.baseline, props.outcome.config].join(','));
+const pair = computed(() => [props.outcome.reference, props.outcome.config].join(','));
 /** The trials behind the figures of this comparison. */
 const evidence = computed(() => ({ pair: pair.value, main: 'true', 'counts-as': 'scored' }));
 const main = computed(() => props.outcome.main_tasks);
@@ -60,7 +59,7 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
   <section class="card verdict" :class="verdictTones[outcome.verdict]" aria-label="Verdict">
     <div class="finding stack">
       <h2>
-        {{ labels.name(outcome.config) }} against the baseline
+        {{ labels.name(outcome.config) }} against {{ labels.inSentence(outcome.reference) }}
         <VerdictBadge :verdict="outcome.verdict" />
       </h2>
       <AppNote v-for="rule in outcome.stopped_by" :key="JSON.stringify(rule)">
@@ -140,7 +139,7 @@ const threshold = computed(() => showPValue((100 - props.confidenceLevel) / 100)
     </div>
     <div v-if="main" class="stack">
       <RateComparison
-        :baseline="baseline"
+        :baseline="outcome.reference"
         :compared="outcome.config"
         :main="main"
         :labels="labels"

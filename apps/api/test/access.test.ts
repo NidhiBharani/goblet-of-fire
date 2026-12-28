@@ -94,6 +94,40 @@ const files = [
     content: '---\nname: monthly-report\ndescription: Produce a report\n---\nCount the rows.',
   },
 ];
+function componentRoutes(kind: 'model' | 'harness'): Record<string, Access> {
+  const path = kind + '-configs';
+  const versions = kind + '-config-versions';
+  const project = '/api/projects/:projectId/';
+  const view = 'config.view';
+  const edit = 'config.edit';
+  return {
+    ['GET ' + project + path]: { permission: view, at: inProject(() => path) },
+    ['GET ' + project + versions]: { permission: view, at: inProject(() => versions) },
+    ['GET ' + project + path + '/:configId']: {
+      permission: view,
+      at: inProject(() => path + '/' + randomUUID()),
+      refusedWith: 404,
+    },
+    ['GET ' + project + versions + '/:versionId']: {
+      permission: view,
+      at: inProject(() => versions + '/' + randomUUID()),
+      refusedWith: 404,
+    },
+    ['POST ' + project + path]: {
+      permission: edit,
+      at: inProject(() => path),
+      body: () => ({}),
+      refusedWith: 400,
+    },
+    ['POST ' + project + path + '/:configId/versions']: {
+      permission: edit,
+      at: inProject(() => path + '/' + randomUUID() + '/versions'),
+      body: () => ({}),
+      refusedWith: 400,
+    },
+  };
+}
+
 /** Every route the API has. A new route fails the test until it is listed here with its row. */
 const routes: Record<string, Access> = {
   'GET /api/projects/:projectId/dashboard': {
@@ -487,6 +521,14 @@ const routes: Record<string, Access> = {
     permission: 'project.view',
     at: ({ id }: Project) => `/api/projects/${id}`,
   },
+  'POST /api/projects/:projectId/resolve-config': {
+    permission: 'config.view',
+    at: inProject(() => 'resolve-config'),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  ...componentRoutes('model'),
+  ...componentRoutes('harness'),
   'GET /api/projects/:projectId/configs/:configId': {
     permission: 'config.view',
     at: inProject(({ configId }) => 'configs/' + configId),
@@ -1017,8 +1059,11 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}`),
   },
-  // It also needs `config.edit`, which the same roles hold, and `report.edit`, which
-  // experiments.test.ts tries.
+  'GET /api/projects/:projectId/experiments/:experimentId/config-versions': {
+    permission: 'experiment.view',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/config-versions'),
+  },
+  // The owner may save a draft without config or report editing grants.
   'PUT /api/projects/:projectId/experiments/:experimentId': {
     also: 'report.edit',
     permission: 'experiment.run',
@@ -1048,7 +1093,7 @@ const routes: Record<string, Access> = {
     permission: 'experiment.view',
     at: inProject(({ experimentId }) => `experiments/${experimentId}/copies`),
   },
-  // It also needs `experiment.control`, which start-experiment.test.ts tries. The draft is empty, so
+  // Starting a draft also checks ownership. The draft is empty, so
   // nobody can start it.
   'POST /api/projects/:projectId/experiments/:experimentId/start': {
     also: 'experiment.control',
@@ -1202,6 +1247,18 @@ const routes: Record<string, Access> = {
     at: () => '/api/capability-tests/' + randomUUID() + '/approve',
     body: () => ({ settings: ['tool_calls'] }),
     refusedWith: 404,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/matrix': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix'),
+    body: () => ({}),
+    refusedWith: 400,
+  },
+  'POST /api/projects/:projectId/experiments/:experimentId/matrix/preview': {
+    permission: 'experiment.run',
+    at: inProject(({ experimentId }) => 'experiments/' + experimentId + '/matrix/preview'),
+    body: () => ({}),
+    refusedWith: 400,
   },
   'POST /api/projects/:projectId/experiments/:experimentId/grid': {
     permission: 'experiment.run',
