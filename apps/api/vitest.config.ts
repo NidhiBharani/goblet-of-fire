@@ -13,6 +13,13 @@ const wholePlatform = [
   'test/model-calls.test.ts',
   'test/experiment-run.test.ts',
   'test/experiment-results.test.ts',
+  'test/report-history.test.ts',
+  'test/report-sharing.test.ts',
+  'test/report-decisions.test.ts',
+  'test/result-grid.test.ts',
+  'test/result-figures.test.ts',
+  'test/result-corrections.test.ts',
+  'test/failure-diagnosis.test.ts',
   'test/interrupted.test.ts',
 ];
 
