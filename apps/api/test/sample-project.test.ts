@@ -135,7 +135,7 @@ test.each([false, true])('setup publishes the samples once, upgrade=%s', async (
       }
     }
     for (const agent of ['File analyst', 'Shop assistant', 'Code helper', 'Office assistant'])
-      expect(tasks.filter((t) => t.agent.name === agent)).toHaveLength(8);
+      expect(tasks.filter((t) => t.agent?.name === agent)).toHaveLength(8);
     expect(tasks.filter((t) => t.graderTypes.includes('rubric'))).toHaveLength(10);
     for (const [measure, count] of Object.entries({ memory: 12, skill: 4, control: 16 }))
       expect(tasks.filter((t) => t.tags.measures === measure)).toHaveLength(count);

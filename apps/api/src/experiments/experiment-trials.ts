@@ -199,7 +199,7 @@ export async function readRunOrder(
       taskName: row.taskVersion.task.name,
       configName: row.configVersion.config.name,
       suggestion: advice ? labelSchema.parse({ ...advice, at: advice.at.toISOString() }) : null,
-      agentId,
+      ...(agentId ? { agentId } : {}),
       taskId,
       main: isMain,
       result,

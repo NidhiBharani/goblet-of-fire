@@ -201,12 +201,15 @@ function pickTasks(
   presets: Preset[],
   { tasks }: PresetParts,
 ): Pick<Plan, 'agentIds' | 'tasks'> {
-  const agentIds = chosen.length > 0 ? chosen : [...new Set(tasks.map(({ agent }) => agent.id))];
+  const agentIds =
+    chosen.length > 0
+      ? chosen
+      : [...new Set(tasks.flatMap(({ agent }) => (agent ? [agent.id] : [])))];
   const measures = presets.flatMap((preset) => definitions[preset].measures ?? []);
   return {
     agentIds,
     tasks: tasks
-      .filter(({ agent }) => agentIds.includes(agent.id))
+      .filter(({ agent }) => !agent || agentIds.includes(agent.id))
       .map(({ versionId, tags }) => ({
         taskVersionId: versionId,
         main: measures.length === 0 || measures.includes(tags.measures),

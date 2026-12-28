@@ -1,28 +1,25 @@
 <script setup lang="ts">
-import { agentListSchema } from '@goblet/api/agent';
 import { measureNames, privateDraftSchema, type Measure } from '@goblet/api/task';
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { callApi } from '../api/call-api';
 import { useAction } from '../api/use-action';
-import { useAnswer } from '../api/use-answer';
 import ErrorNote from '../ui/ErrorNote.vue';
 import FormField from '../ui/FormField.vue';
 import ModalDialog from '../ui/ModalDialog.vue';
 
-/** Names a task and gives it to an agent. Its content is written in the editor. */
-const props = defineProps<{ base: string }>();
+/** The set owns the first draft as soon as it is created. */
+const props = defineProps<{
+  base: string;
+  sets: { id: string; name: string }[];
+  selected: string;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
-const {
-  data: agents,
-  failure: agentError,
-  retry,
-} = useAnswer(() => props.base + '/agents', agentListSchema);
 const { run, busy, failure } = useAction();
 const key = ref('');
 const name = ref('');
-const agentId = ref('');
+const taskSetId = ref(props.selected);
 const focus = ref('');
 const measures = ref<Measure>('control');
 function create() {
@@ -31,7 +28,7 @@ function create() {
       body: {
         key: key.value,
         name: name.value,
-        agentId: agentId.value,
+        taskSetId: taskSetId.value,
         tags: { focus: focus.value, measures: measures.value },
       },
       answer: privateDraftSchema,
@@ -54,10 +51,10 @@ function create() {
             pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,99}"
             title="Letters, digits, dashes and underscores"
         /></FormField>
-        <FormField v-slot="{ field }" label="Agent"
-          ><select v-bind="field" v-model="agentId" required>
-            <option value="">Choose agent</option>
-            <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
+        <FormField v-slot="{ field }" label="Task set"
+          ><select v-bind="field" v-model="taskSetId" required>
+            <option value="">Choose task set</option>
+            <option v-for="a in sets" :key="a.id" :value="a.id">{{ a.name }}</option>
           </select></FormField
         >
       </div>
@@ -74,7 +71,7 @@ function create() {
           </select></FormField
         >
       </div>
-      <ErrorNote v-if="failure || agentError" :retry>{{ failure || agentError }}</ErrorNote>
+      <ErrorNote v-if="failure">{{ failure }}</ErrorNote>
     </form>
     <template #actions="{ close }">
       <button class="button primary" form="new-task" :disabled="busy">Create draft</button

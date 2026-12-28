@@ -362,7 +362,8 @@ export async function listRuns(
               q['awaiting-diagnosis'] === 'left-out' ? 'leave_out' : 'count_as_failures',
             tasks: sharedTasks.map(({ taskId, agent }) => ({
               task: taskId,
-              agent: agent.id,
+              // Older grading servers still require a group on every row.
+              agent: agent?.id ?? 'unknown',
               trials: r.trials.flatMap((t) =>
                 t.taskVersionId === tasks.get(taskId)?.id ? (trials.get(t.id) ?? []) : [],
               ),
@@ -379,7 +380,10 @@ export async function listRuns(
       endedAt: e.runEvents[0]?.at.toISOString() ?? null,
       verdict,
       ...measures(result?.overall),
-      byAgent: result?.by_agent.map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
+      byAgent:
+        result?.by_agent
+          .filter((m) => m.id !== 'unknown')
+          .map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
       byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
       scoreVersion: number,
       revised: revised ?? null,

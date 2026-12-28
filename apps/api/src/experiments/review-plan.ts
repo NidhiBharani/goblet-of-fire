@@ -120,7 +120,7 @@ export function eligibleAgents(
   const main = new Set(plan.tasks.filter((task) => task.main).map((task) => task.taskVersionId));
   const counts = new Map<string, number>();
   for (const { versionId, agent } of tasks) {
-    if (main.has(versionId)) counts.set(agent.id, (counts.get(agent.id) ?? 0) + 1);
+    if (agent && main.has(versionId)) counts.set(agent.id, (counts.get(agent.id) ?? 0) + 1);
   }
   return plan.agentIds.filter((id) => (counts.get(id) ?? 0) >= MAIN_TASKS_FOR_A_VERDICT);
 }
@@ -162,7 +162,9 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   const planned = new Set(plan.tasks.map(({ taskVersionId }) => taskVersionId));
   const availableTasks = new Set(parts.tasks.map((t) => t.versionId));
   const withTasks = new Set(
-    parts.tasks.filter(({ versionId }) => planned.has(versionId)).map(({ agent }) => agent.id),
+    parts.tasks
+      .filter(({ versionId }) => planned.has(versionId))
+      .flatMap(({ agent }) => (agent ? [agent.id] : [])),
   );
   const withoutTasks = parts.agents.filter(
     ({ id }) => plan.agentIds.includes(id) && !withTasks.has(id),

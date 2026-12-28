@@ -26,7 +26,8 @@ export async function taskGroups(database: Prisma.TransactionClient, plan: Plan)
   const byTask = new Map<string, TaskGroup[]>();
   for (const { id, task, checks, criteria } of versions) {
     const groups: TaskGroup[] = [];
-    if (groupBy === 'agent' || planned.has(task.agentId)) groups.push(agentGroup(task.agentId));
+    if (task.agentId && (groupBy === 'agent' || planned.has(task.agentId)))
+      groups.push(agentGroup(task.agentId));
     if (groupBy === 'measure') groups.push({ grouping: groupBy, group: task.measures });
     if (groupBy === 'grader') {
       if (Array.isArray(criteria) && criteria.length)
