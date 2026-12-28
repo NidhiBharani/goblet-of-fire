@@ -13,7 +13,7 @@ test('an engineer fills in a plan from a preset, and one that misses something c
   await page.getByRole('button', { name: 'Create draft' }).click();
   const publication = page.getByLabel('Task set version', { exact: true });
   await publication.selectOption({ label: 'Project tasks v56' });
-  await expect(region(page, 'Tasks')).toContainText('56 shown');
+  await expect(region(page, 'Tasks')).toContainText('56 tasks shown, 0 used, 0 main');
 
   const card = region(page, 'Preset comparison');
   const preset = (name: string) => card.getByRole('button', { name });

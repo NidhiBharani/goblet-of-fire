@@ -81,6 +81,7 @@ test('an engineer copies an experiment, looks at what has changed, and lands on 
   const duplicate = page.getByRole('button', { name: 'Duplicate Memory pilot' });
   await expect(duplicate).toBeFocused();
   await duplicate.press('Enter');
+  await expect(dialog).toBeVisible();
   const row = (name: string) =>
     dialog.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
   await expect(row('Baseline')).toContainText('House config v1');
