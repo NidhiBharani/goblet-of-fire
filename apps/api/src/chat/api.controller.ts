@@ -101,22 +101,14 @@ export class ApiController {
     if (!parsed.success)
       fail(422, 'config_cannot_run', 'Choose a valid message, session and config.');
     const input = parsed.data;
-    const { projectId, id: agentId } = agent;
-    let configVersionId: string | undefined;
-    if (input.config) {
-      const [name, version] = input.config.split('@');
-      if (!name) missing();
-      configVersionId =
-        (
-          await this.db.configVersion.findFirst({
-            where: { config: { projectId, slug: name }, number: Number(version) },
-          })
-        )?.id ?? missing();
-    }
+    const { projectId } = agent;
+    if (input.config)
+      fail(422, 'config_override', 'Remove config. The deployment selects the version.');
+    if (!key.deploymentId) invalidKey();
     const { id, session, replyId } = await this.chats.start(
       projectId,
       null,
-      { agentId, configVersionId },
+      { deploymentId: key.deploymentId },
       { keyId: key.id, session: input.session, message: input.message },
     );
     if (!replyId) missing();

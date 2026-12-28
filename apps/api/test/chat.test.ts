@@ -24,6 +24,7 @@ let controls: string;
 let api: string;
 let saved: string;
 let house: string;
+let chatDeploymentId: string;
 const id = z.object({ id: z.string() });
 const conversation = id.extend({
   state: z.string(),
@@ -48,14 +49,40 @@ beforeAll(async () => {
   saved = (await versionsToRun(admin, platform.project, 'Order total', 'Script tools'))
     .configVersionId;
   house = (await versionsToRun(admin, platform.project)).configVersionId;
+  const chat = await admin.call('POST', root + '/deployments', {
+    name: 'Chat support',
+    channel: 'chat',
+    configVersionId: saved,
+    enabled: true,
+    confirmed: true,
+  });
+  chatDeploymentId = id.parse(chat.body).id;
 });
 afterAll(async () => {
   await platform.stop();
 });
 
-async function start(input: object, who = admin) {
-  const result = await who.call('POST', root + '/chats', { agentId, ...input });
-  expect(result.status).toBe(201);
+async function chatSpend() {
+  const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+  return budget.byPurpose.find((p) => p.purpose === 'chat')?.spentUsd ?? 0;
+}
+async function chatLimits(callsPerMinute: number, dailySpendUsd: number) {
+  const result = await admin.call('PUT', root + '/deployments/' + chatDeploymentId + '/limits', {
+    callsPerMinute,
+    dailySpendUsd,
+    confirmed: true,
+  });
+  expect(result.status).toBe(200);
+}
+async function start(input: object = {}, who = admin) {
+  const result = await who.call('POST', root + '/chats', {
+    deploymentId: chatDeploymentId,
+    ...input,
+  });
+  expect(result).toMatchObject({
+    status: 201,
+    body: { deploymentId: chatDeploymentId, configVersionId: saved },
+  });
   return root + '/chats/' + id.parse(result.body).id;
 }
 async function playground(input: object, who = admin) {
@@ -142,38 +169,29 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
       outputPricePerMillion,
       priceDate: '2026-12-01',
     });
-  const url = controls + '/api-limits';
-  const limit = (dailySpendUsd: number) =>
-    admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd });
+  const limit = (dailySpendUsd: number) => chatLimits(20, dailySpendUsd);
   const plant = '[canned-model: ' + scriptHarness().manifest.name + '-plant]';
-  const app = await issue(true);
-  const ask = () => send(app.key, { config: 'script-tools@1', message: plant });
+  const ask = () => admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId });
   try {
     await prices(100, 250);
     await limit(0.22);
-    const path = await start({ configVersionId: saved });
+    const path = await start();
     const details = await message(path, plant);
     await close(path);
     // 2,100 input tokens at $100 and 40 output tokens at $250 per million.
-    expect((await admin.call('GET', url)).body).toMatchObject({
-      spentTodayUsd: 0.22,
-      unknownReplies: 0,
-    });
+    expect(await chatSpend()).toBeCloseTo(0.22);
     expect(await ask()).toMatchObject({
       status: 429,
-      body: { error: { code: 'daily_spend_reached' } },
+      body: { code: 'daily_spend_reached' },
     });
     await limit(2);
     await prices(0, 0);
-    const free = await start({ configVersionId: saved });
+    const free = await start();
     const freeDetails = await message(free, plant);
     await close(free);
     expect((await admin.call('GET', freeDetails)).body).toMatchObject({ cost: 0, tokens: 2140 });
     expect((await admin.call('GET', details)).body).toMatchObject({ cost: 0.22 });
-    expect((await admin.call('GET', url)).body).toMatchObject({
-      spentTodayUsd: 0.22,
-      unknownReplies: 0,
-    });
+    expect(await chatSpend()).toBeCloseTo(0.22);
     const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
     expect(budget.byPurpose).toContainEqual({
       purpose: 'chat',
@@ -399,31 +417,22 @@ test('a details key gets steps, usage and files, and chat limits leave trials al
   await close(path);
 });
 
-test('a replay longer than the calls per minute waits for a free minute and stops at the daily spend', async () => {
-  const url = controls + '/api-limits';
-  const old = await start({ configVersionId: saved });
+test('a replay reserves every turn and stops when an earlier turn reaches daily spend', async () => {
+  const old = await start();
   for (const text of ['[canned-model: chat-turns]', 'Continue', 'Go on']) await message(old, text);
   expect((await ready(old)).sessions[0]?.replies[2]?.reply).toBe('Third reply.');
   await close(old);
-  const { spentTodayUsd } = z
-    .object({ spentTodayUsd: z.number() })
-    .parse((await admin.call('GET', url)).body);
-  // The first reply of this script costs 0.1.
-  await admin.call('PUT', url, { callsPerMinute: 2, dailySpendUsd: spentTodayUsd + 0.05 });
-  const replay = { agentId, configVersionId: saved, replayOf: old.split('/').at(-1) };
-  const ask = () => admin.call('POST', root + '/chats', replay);
-  expect((await ask()).status).toBe(429);
-  let path = '';
-  await expect
-    .poll(
-      async () => {
-        const { status, body } = await ask();
-        if (status === 201) path = root + '/chats/' + id.parse(body).id;
-        return status;
-      },
-      { timeout: 70000, interval: 2000 },
-    )
-    .toBe(201);
+  const before = await chatSpend();
+  const replay = { replayOf: old.split('/').at(-1) };
+  await chatLimits(2, before + 0.05);
+  expect(
+    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId, ...replay }),
+  ).toMatchObject({
+    status: 429,
+    body: { code: 'calls_per_minute_reached' },
+  });
+  await chatLimits(20, before + 0.05);
+  const path = await start(replay);
   const read = async () => (await admin.call('GET', path)).body;
   await expect.poll(read, { timeout: 60000 }).toMatchObject({
     state: 'ended',
@@ -438,13 +447,13 @@ test('a replay longer than the calls per minute waits for a free minute and stop
       },
     ],
   });
-  await admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd: 20 });
+  await chatLimits(20, 20);
 });
 
 test('the project budget covers chat and keyed calls including new replies', async () => {
   await live(saved);
   const key = await issue(false);
-  const chat = await start({ configVersionId: saved });
+  const chat = await start();
   await ready(chat);
   const read = async () =>
     projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
@@ -463,7 +472,7 @@ test('the project budget covers chat and keyed calls including new replies', asy
     expect((await send(key.key)).body).toMatchObject({ error: { code: 'project_budget' } });
     expect((await admin.call('POST', chat + '/messages', { text: 'Hello' })).status).toBe(409);
     expect(
-      (await admin.call('POST', root + '/chats', { agentId, configVersionId: saved })).status,
+      (await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId })).status,
     ).toBe(409);
   } finally {
     await set(null);
@@ -472,9 +481,10 @@ test('the project budget covers chat and keyed calls including new replies', asy
 });
 
 test('the fifth concurrent chat is refused until a place opens', async () => {
-  expect((await live(saved)).status).toBe(201);
-  const paths = await Promise.all(Array.from({ length: 4 }, () => start({})));
-  expect(await admin.call('POST', root + '/chats', { agentId })).toMatchObject({
+  const paths = await Promise.all(Array.from({ length: 4 }, () => start()));
+  expect(
+    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
+  ).toMatchObject({
     status: 503,
     body: { code: 'chats_busy' },
   });
@@ -539,10 +549,43 @@ test('revoking a key during a reply keeps its spend and refuses the next call', 
   await expect.poll(spend, { timeout: 20000 }).toBeCloseTo(before + 0.1);
 });
 
+test('a paused deployment finishes an accepted reply and the reviewer retains private history', async () => {
+  const who = await platform.reviewer();
+  const path = await start({}, who);
+  const enable = async (enabled: boolean) => {
+    const result = await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+      enabled,
+      confirmed: true,
+    });
+    expect(result.status).toBe(200);
+  };
+  const send = (text: string) => who.call('POST', path + '/messages', { text });
+  try {
+    expect((await send('[canned-model: chat-turns]')).status).toBe(202);
+    await enable(false);
+    const first = (await ready(path, who)).sessions[0]?.replies[0];
+    expect(first?.reply).toBe('First reply.');
+    expect(
+      (await who.call('GET', path + '/replies/' + String(first?.id) + '/details')).status,
+    ).toBe(403);
+    expect((await admin.call('GET', path)).status).toBe(404);
+    expect(await send('Continue')).toMatchObject({
+      status: 409,
+      body: { code: 'deployment_disabled' },
+    });
+    await enable(true);
+    await message(path, 'Continue', who);
+    expect((await ready(path, who)).sessions[0]?.replies[1]?.reply).toBe('Second reply.');
+  } finally {
+    await enable(true);
+    await who.call('POST', path + '/end');
+  }
+});
+
 for (const interrupt of ['End', 'Restart']) {
   test(interrupt + ' during a reply marks it failed and keeps its spend', async () => {
-    const before = await spend();
-    const path = await start({ configVersionId: saved });
+    const before = await chatSpend();
+    const path = await start();
     const { id } = await ready(path);
     const ask = () => admin.call('POST', path + '/messages', { text: slow });
     expect((await ask()).status).toBe(202);
@@ -561,7 +604,7 @@ for (const interrupt of ['End', 'Restart']) {
         reason: interrupt === 'End' ? 'Ended by owner' : 'Orchestrator restarted',
         sessions: [{ replies: [{ failed: true, reply: null }] }],
       });
-    expect(await spend()).toBeCloseTo(before + 0.1);
+    expect(await chatSpend()).toBeCloseTo(before + 0.1);
   });
 }
 
@@ -593,7 +636,7 @@ test('memory survives a new session in its chat alone, and restart and idle time
   await platform.waitUntilClean();
 });
 
-test('a locked option and a refused restore give the same reason', async () => {
+test('a locked option and a refused deployment switch give the same reason', async () => {
   const v = configVersionSchema.parse(
     (await admin.call('GET', root + '/config-versions/' + saved)).body,
   );
@@ -606,9 +649,14 @@ test('a locked option and a refused restore give the same reason', async () => {
   const reason = options.configs.find((c) => c.configVersionId === saved)?.reason;
   expect(reason).toContain('disabled');
   expect(
-    await admin.call('POST', root + '/chats', { agentId, configVersionId: saved }),
-  ).toMatchObject({ status: 422, body: { code: 'config_cannot_run', message: reason } });
-  expect(await live(house)).toMatchObject({
+    await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
+  ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
+  expect(
+    await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+      configVersionId: house,
+      confirmed: true,
+    }),
+  ).toMatchObject({
     status: 409,
     body: { code: 'config_cannot_run', message: reason },
   });
