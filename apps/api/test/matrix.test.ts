@@ -34,3 +34,52 @@ test('a preview explains every unavailable combination without changing the draf
   expect((await admin.call('POST', address + '/matrix', request)).status).toBe(400);
   expect(await read(address)).toEqual(before);
 });
+
+import { modelSchema } from '../src/models/models.schema.js';
+import { named } from './project-fixture.js';
+import { readExperiment } from './experiment-drafts.js';
+
+async function choices() {
+  const [entry] = modelSchema.array().parse(await read('/api/model-entries'));
+  const build = named
+    .array()
+    .parse(await read('/api/harness-builds'))
+    .find((b) => b.name === 'hermes');
+  if (!entry || !build) throw new Error('Missing sample model or harness');
+  const saved = z.object({ versionId: z.guid() });
+  const reason = 'Compare settings';
+  const model = saved.parse(
+    await make(sample + '/model-configs', {
+      name: 'Brief ' + randomUUID(),
+      modelEntryVersionId: entry.currentVersion.id,
+      reason,
+    }),
+  );
+  const harness = saved.parse(
+    await make(sample + '/harness-configs', {
+      name: 'Shop ' + randomUUID(),
+      harnessBuildId: build.id,
+      reason,
+    }),
+  );
+  return {
+    modelEntryId: entry.id,
+    request: {
+      modelConfigVersionIds: [model.versionId],
+      harnessConfigVersionIds: [harness.versionId],
+    },
+  };
+}
+
+test('the review distinguishes runs where only the instructions changed', async () => {
+  const address = await draft();
+  const { request } = await choices();
+  await make(address + '/matrix', {
+    ...request,
+    settings: { instructions: ['Check stock', 'Ask a manager'] },
+  });
+  const { review } = await readExperiment(admin, address);
+  expect(review.comparisons).toMatchObject([
+    { finding: 'one difference', differences: ['instructions'] },
+  ]);
+});
