@@ -1,3 +1,4 @@
+import { channelPair } from './channel-pair.js';
 import { containsRow } from './contains-row.js';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -67,6 +68,7 @@ type Access =
 
 /** A project with something in it to call each route about. */
 interface Project {
+  channel: Awaited<ReturnType<typeof channelPair>>['pair'];
   taskId: string;
   configId: string;
   harnessBuildId: string;
@@ -353,6 +355,12 @@ const routes: Record<string, Access> = {
     permission: 'chat.use',
     at: inProject(() => `chat-options`),
   },
+  'POST /api/projects/:projectId/chat-options': {
+    permission: 'chat.use',
+    at: inProject(() => 'chat-options'),
+    refusedWith: 400,
+    body: () => ({}),
+  },
   'GET /api/projects/:projectId/chats': { permission: 'chat.use', at: inProject(() => `chats`) },
   'POST /api/projects/:projectId/chats': {
     permission: 'chat.use',
@@ -395,13 +403,19 @@ const routes: Record<string, Access> = {
     permission: 'deployment.view',
     at: inProject(() => 'deployments'),
   },
+  'POST /api/projects/:projectId/deployments/preview': {
+    permission: 'config.live',
+    at: inProject(() => 'deployments/preview'),
+    body: () => ({}),
+    refusedWith: 400,
+  },
   'POST /api/projects/:projectId/deployments': {
     permission: 'config.live',
     at: inProject(() => 'deployments'),
-    body: ({ configVersionId }) => ({
+    body: ({ channel }) => ({
       name: randomUUID(),
       channel: 'chat',
-      configVersionId,
+      ...channel,
       enabled: false,
       confirmed: true,
     }),
@@ -1401,6 +1415,7 @@ async function projectToCall(id: string, owner: Visitor): Promise<Project> {
   };
   return {
     id,
+    channel: (await channelPair(admin, '/api/projects/' + id, 'Channel permission')).pair,
     skillId: await first('skills'),
     seedMemoryId: await first('seed-memories'),
     profileId: await first('profiles'),
@@ -2167,7 +2182,7 @@ test('a key cannot grant reply details its creator cannot see', async () => {
   const api = await admin.call('POST', root + '/deployments', {
     name: 'Integration',
     channel: 'api',
-    configVersionId: engineersProject.configVersionId,
+    ...engineersProject.channel,
     enabled: false,
     confirmed: true,
   });
@@ -2195,26 +2210,16 @@ test('a key cannot grant reply details its creator cannot see', async () => {
 });
 
 test('publishing and archiving the same config cannot both succeed', async () => {
-  const { id, modelEntryId, harnessBuildId, settings } = engineersProject;
-  const root = '/api/projects/' + id;
+  const root = '/api/projects/' + engineersProject.id;
   const live = root + '/deployments';
-  const created = await admin.call('POST', root + '/configs', {
-    name: 'Concurrent deployment',
-    modelEntryId,
-    harnessBuildId,
-    settings,
-    reason,
-  });
-  const { configId, versionId } = z
-    .object({ configId: z.guid(), versionId: z.guid() })
-    .parse(created.body);
-  const item = root + '/items/config/' + configId;
+  const { pair, model } = await channelPair(admin, root, 'Concurrent deployment');
+  const item = root + '/model-configs/' + model.configId;
   const [published, archived] = await Promise.all([
     admin.call('POST', live, {
       name: 'Concurrent publication',
       channel: 'chat',
       enabled: true,
-      configVersionId: versionId,
+      ...pair,
       confirmed: true,
     }),
     admin.call('POST', item + '/archive'),
@@ -2222,7 +2227,7 @@ test('publishing and archiving the same config cannot both succeed', async () =>
   if (published.status === 201) {
     expect(archived.status).toBe(409);
     expect((await admin.call('GET', live)).body).toContainEqual(
-      expect.objectContaining({ enabled: true, configVersionId: versionId }),
+      expect.objectContaining({ enabled: true, ...pair }),
     );
   } else {
     expect(archived.status).toBe(201);

@@ -8,9 +8,10 @@ import { projectBudgetSchema } from '../src/experiments/options.schema.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
-import { configVersionSchema } from '../src/configs/config.schema.js';
+import { type ConfigPair } from '../src/configs/config.schema.js';
+import { channelPair } from './channel-pair.js';
 import { WholePlatform } from './whole-platform.js';
-import { versionsToRun, type Visitor } from './platform.js';
+import { type Visitor } from './platform.js';
 import { readMail } from './inbox.js';
 
 const numberValue: unknown = expect.any(Number),
@@ -23,8 +24,9 @@ let apiDeploymentId: string;
 let admin: Visitor;
 let apiControls: string;
 let api: string;
-let saved: string;
-let house: string;
+let saved: ConfigPair;
+let savedEntry: string;
+let house: ConfigPair;
 let chatDeploymentId: string;
 const id = z.object({ id: z.string() });
 const conversation = id.extend({
@@ -39,13 +41,25 @@ beforeAll(async () => {
   platform = await WholePlatform.start();
   admin = platform.admin;
   root = '/api/projects/' + platform.project;
-  saved = (await versionsToRun(admin, platform.project, 'Order total', 'Script tools'))
-    .configVersionId;
-  house = (await versionsToRun(admin, platform.project)).configVersionId;
+  const script = scriptHarness().manifest;
+  const first = readFirstHarness(harnessesFolder).manifest;
+  const setup = await channelPair(admin, root, 'Tools release', script.name, {}, script.version);
+  saved = setup.pair;
+  savedEntry = setup.model.modelEntryId;
+  house = (
+    await channelPair(
+      admin,
+      root,
+      'Memory release',
+      first.name,
+      { memoryMode: 'on' },
+      first.version,
+    )
+  ).pair;
   const chat = await admin.call('POST', root + '/deployments', {
     name: 'Chat support',
     channel: 'chat',
-    configVersionId: saved,
+    ...saved,
     enabled: true,
     confirmed: true,
   });
@@ -53,7 +67,7 @@ beforeAll(async () => {
   const deployed = await admin.call('POST', root + '/deployments', {
     name: 'Order service',
     channel: 'api',
-    configVersionId: saved,
+    ...saved,
     enabled: true,
     confirmed: true,
   });
@@ -85,7 +99,7 @@ async function start(input: object = {}, who = admin) {
   });
   expect(result).toMatchObject({
     status: 201,
-    body: { deploymentId: chatDeploymentId, configVersionId: saved },
+    body: { deploymentId: chatDeploymentId, config: saved },
   });
   return root + '/chats/' + id.parse(result.body).id;
 }
@@ -141,19 +155,28 @@ test('the config API returns its error format even when JSON parsing fails', asy
   }
 });
 
-async function unsaved() {
-  const version = configVersionSchema.parse(
-    (await admin.call('GET', root + '/config-versions/' + saved)).body,
-  );
-  return {
-    harnessBuildId: version.harnessBuildId,
-    modelEntryId: version.modelEntryId,
-    settings: { ...version.settings, stepBudget: 19 },
-  };
-}
-
 test('chat prices stay pinned and priced calls alone reach the daily spend limit', async () => {
-  const model = '/api/model-entries/' + (await unsaved()).modelEntryId;
+  const model = '/api/model-entries/' + savedEntry;
+  const first = (await admin.call('GET', root + '/deployments')).body;
+  const release = z
+    .array(id.extend({ changes: z.array(z.object({ id: z.int() })) }))
+    .parse(first)
+    .find((d) => d.id === chatDeploymentId);
+  const restoreChangeId = release?.changes[0]?.id;
+  const switchTo = async (body: object) => {
+    expect(
+      (
+        await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
+          ...body,
+          confirmed: true,
+        })
+      ).status,
+    ).toBe(200);
+  };
+  const pinPrice = async (name: string) => {
+    const { model } = await channelPair(admin, root, name);
+    await switchTo({ ...saved, modelConfigVersionId: model.versionId });
+  };
   const version = async () =>
     modelSchema.parse((await admin.call('GET', model)).body).currentVersion;
   const original = await version();
@@ -178,10 +201,14 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
   const limit = (dailySpendUsd: number) => chatLimits(20, dailySpendUsd);
   const plant = '[canned-model: ' + scriptHarness().manifest.name + '-plant]';
   const ask = () => admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId });
+  const priced = async () => root + '/chats/' + id.parse((await ask()).body).id;
   try {
     await prices(100, 250);
+    await pinPrice('Metered');
+    // A catalog edit alone must leave the deployment on its original price.
+    await prices(0, 0);
     await limit(0.22);
-    const path = await start();
+    const path = await priced();
     const details = await message(path, plant);
     await close(path);
     // 2,100 input tokens at $100 and 40 output tokens at $250 per million.
@@ -191,8 +218,8 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
       body: { code: 'daily_spend_reached' },
     });
     await limit(2);
-    await prices(0, 0);
-    const free = await start();
+    await pinPrice('Free');
+    const free = await priced();
     const freeDetails = await message(free, plant);
     await close(free);
     expect((await admin.call('GET', freeDetails)).body).toMatchObject({ cost: 0, tokens: 2140 });
@@ -207,6 +234,7 @@ test('chat prices stay pinned and priced calls alone reach the daily spend limit
   } finally {
     await limit(2);
     await set(original.content);
+    await switchTo({ restoreChangeId });
   }
 });
 
@@ -216,9 +244,9 @@ test('saved and unsaved Playground conversations have isolated workspaces, priva
   const cost = async () =>
     (await budget()).byPurpose.find((p) => p.purpose === 'playground')?.spentUsd ?? 0;
   const before = await cost();
-  const a = await playground({ configVersionId: saved });
-  const setup = await unsaved();
-  const b = await playground({ setup });
+  const a = await playground(saved);
+  const setup = { ...saved, overrides: { stepBudget: 19 } };
+  const b = await playground(setup);
   const details = await message(a, '[canned-model: ' + scriptHarness().manifest.name + '-plant]');
   expect((await admin.call('GET', details)).body).toMatchObject({
     seconds: numberValue,
@@ -238,7 +266,7 @@ test('saved and unsaved Playground conversations have isolated workspaces, priva
   expect((await ready(a)).sessions[1]?.replies).toMatchObject([
     { reply: 'The total is 42.', files: [] },
   ]);
-  const replay = await playground({ configVersionId: saved, replayOf: (await ready(b)).id });
+  const replay = await playground({ ...saved, replayOf: (await ready(b)).id });
   expect((await ready(replay)).sessions[0]?.replies.map((r) => r.reply)).toEqual([
     'First reply.',
     'Second reply.',
@@ -255,7 +283,7 @@ test('saved and unsaved Playground conversations have isolated workspaces, priva
 
 test('a reviewer can chat without seeing details or credentials on any route', async () => {
   const who = await platform.reviewer();
-  const path = await playground({ configVersionId: saved }, who);
+  const path = await playground(saved, who);
   const secret = 'sk-' + randomUUID();
   const code = 'function f(token: string) { return token == null; } // The bearer of news';
   const details = await message(path, code + ' ' + secret, who);
@@ -287,7 +315,7 @@ test('API version changes and restores keep Chat and open application sessions s
   const first = await send(app.key, { session: 'repeat' });
   expect(first.body).toMatchObject({
     reply: 'First reply.',
-    config: { name: 'Script tools', version: 1 },
+    config: { name: 'Tools release v1 / Tools release v1', ...saved },
   });
   expect(first.body).not.toHaveProperty('steps');
   expect(first.body).not.toHaveProperty('usage');
@@ -301,13 +329,15 @@ test('API version changes and restores keep Chat and open application sessions s
   expect((await send(app.key, { session: 'repeat', message: 'Continue' })).body).toMatchObject({
     reply: 'Second reply.',
   });
-  await updateApi({ configVersionId: house });
+  await updateApi(house);
   const mail = 'http://' + (await platform.address('mailpit', 8025));
   for (const role of ['engineer', 'decision-maker']) {
-    const notice = await readMail(mail, role + '@test.example', 'Live config changed', 2);
+    const latest = () => readMail(mail, role + '@test.example', 'Live config changed');
+    await expect.poll(latest, { timeout: 20000 }).toContain('Memory release v1');
+    const notice = await latest();
     expect(notice).toContain('API · Order service');
     expect(notice).not.toContain('Chat and the API');
-    expect(notice).toContain('/deployments?deployment=' + apiDeploymentId);
+    expect(notice).toContain('/api-deployments?deployment=' + apiDeploymentId);
   }
   expect(await send(app.key, { session: 'repeat' })).toMatchObject({
     status: 409,
@@ -315,7 +345,7 @@ test('API version changes and restores keep Chat and open application sessions s
   });
   expect((await send(app.key)).body).toMatchObject({
     reply: 'First reply.',
-    config: { name: 'House config', version: 1 },
+    config: { name: 'Memory release v1 / Memory release v1', ...house },
   });
   const chat = await start();
   await close(chat);
@@ -324,7 +354,7 @@ test('API version changes and restores keep Chat and open application sessions s
   expect((await send(second.key)).status).toBe(401);
   expect((await send(app.key, { session: 'repeat', message: 'Next' })).body).toMatchObject({
     reply: 'Third reply.',
-    config: { name: 'Script tools', version: 1 },
+    config: { name: 'Tools release v1 / Tools release v1', ...saved },
   });
   expect((await admin.call('GET', '/api/activity?action=config_made_live')).body).toMatchObject({
     entries: containsRow({ action: 'config_made_live' }),
@@ -438,7 +468,7 @@ test('the project budget covers chat and keyed calls including new replies', asy
   const set = (amountUsd: number | null) => admin.call('PUT', root + '/budget', { amountUsd });
   try {
     await set(0);
-    expect(await admin.call('POST', root + '/chats', { configVersionId: saved })).toMatchObject({
+    expect(await admin.call('POST', root + '/chats', saved)).toMatchObject({
       status: 409,
       body: { code: 'project_budget' },
     });
@@ -466,8 +496,8 @@ test('the fifth concurrent chat is refused until a place opens', async () => {
 });
 
 test('Playground settings cannot serve as a deployment version', async () => {
-  const setup = await unsaved();
-  const path = await playground({ setup });
+  const setup = { ...saved, overrides: { stepBudget: 19 } };
+  const path = await playground(setup);
   const configVersionId = (await ready(path)).id;
   const create = (body: object) =>
     admin.call('POST', root + '/deployments', {
@@ -478,7 +508,8 @@ test('Playground settings cannot serve as a deployment version', async () => {
       ...body,
     });
   expect((await create({ setup })).status).toBe(400);
-  expect((await create({ configVersionId })).status).toBe(404);
+  expect((await create(setup)).status).toBe(400);
+  expect((await create({ configVersionId })).status).toBe(400);
   await close(path);
 });
 
@@ -510,14 +541,14 @@ test('disabling the API stops follow-ups while an accepted reply completes on it
         body: { error: { code: 'deployment_disabled' } },
       });
     }
-    await updateApi({ configVersionId: house });
+    await updateApi(house);
     expect(await reply).toMatchObject({
       status: 200,
-      body: { reply: 'Done.', config: { name: 'Script tools', version: 1 } },
+      body: { reply: 'Done.', config: { name: 'Tools release v1 / Tools release v1', ...saved } },
     });
     expect(await apiSpend()).toBeCloseTo(before + 0.1);
   } finally {
-    await updateApi({ configVersionId: saved });
+    await updateApi(saved);
     await updateApi({ enabled: true });
     await admin.call('DELETE', apiControls + '/api-keys/' + app.id);
   }
@@ -606,7 +637,7 @@ for (const interrupt of ['End', 'Restart']) {
 }
 
 test('memory survives a new session in its chat alone, and restart and idle timeout release resources', async () => {
-  const path = await playground({ configVersionId: house });
+  const path = await playground(house);
   await message(
     path,
     '[canned-model: ' + readFirstHarness(harnessesFolder).manifest.name + '-save-reference]',
@@ -614,7 +645,7 @@ test('memory survives a new session in its chat alone, and restart and idle time
   await admin.call('POST', path + '/sessions');
   const details = await message(path, 'Read memory');
   expect(JSON.stringify((await admin.call('GET', details)).body)).toContain('Reference is blue.');
-  const other = await playground({ configVersionId: house });
+  const other = await playground(house);
   const isolated = await message(other, 'Read memory');
   expect(JSON.stringify((await admin.call('GET', isolated)).body)).not.toContain(
     'Reference is blue.',
@@ -626,7 +657,7 @@ test('memory survives a new session in its chat alone, and restart and idle time
     state: 'ended',
     sessions: [{ replies: [{ reply: 'Saved.' }] }, { replies: [{ reply: 'The total is 42.' }] }],
   });
-  const idle = await playground({ configVersionId: saved });
+  const idle = await playground(saved);
   await expect
     .poll(async () => (await admin.call('GET', idle)).body, { timeout: 20000 })
     .toMatchObject({ state: 'ended', reason: 'Idle timeout' });
@@ -634,23 +665,16 @@ test('memory survives a new session in its chat alone, and restart and idle time
 });
 
 test('a locked option and a refused deployment switch give the same reason', async () => {
-  const v = configVersionSchema.parse(
-    (await admin.call('GET', root + '/config-versions/' + saved)).body,
-  );
-  await admin.call('POST', '/api/model-entries/' + v.modelEntryId + '/disable', {});
-  const options = z
-    .object({
-      configs: z.array(z.object({ configVersionId: z.string(), reason: z.string().nullable() })),
-    })
-    .parse((await admin.call('GET', root + '/chat-options')).body);
-  const reason = options.configs.find((c) => c.configVersionId === saved)?.reason;
+  await admin.call('POST', '/api/model-entries/' + savedEntry + '/disable', {});
+  const preview = await admin.call('POST', root + '/chat-options', saved);
+  const reason = z.object({ message: z.string() }).parse(preview.body).message;
   expect(reason).toContain('disabled');
   expect(
     await admin.call('POST', root + '/chats', { deploymentId: chatDeploymentId }),
   ).toMatchObject({ status: 409, body: { code: 'config_cannot_run', message: reason } });
   expect(
     await admin.call('PUT', root + '/deployments/' + chatDeploymentId, {
-      configVersionId: house,
+      ...house,
       confirmed: true,
     }),
   ).toMatchObject({

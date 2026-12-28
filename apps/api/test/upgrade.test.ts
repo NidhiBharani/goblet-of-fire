@@ -756,7 +756,8 @@ test('an old profile shared across harnesses runs only in its compatible frozen 
     enabled: true,
     confirmed: true,
   });
-  expect(refusal.parse(create).body.message).toMatch(/no single harness/i);
+  // Fresh publications accept only saved model and harness versions.
+  expect(create.status).toBe(400);
 });
 
 test('archived keys cannot recover their files on either address, while ordinary pauses preserve access', async () => {

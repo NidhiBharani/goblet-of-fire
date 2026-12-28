@@ -8,19 +8,27 @@ import { SETTINGS, type Settings } from '../settings.js';
 import { isId } from '../is-id.js';
 import { typedText } from '../typed-text.js';
 import { chatCalls, totalCost } from '../experiments/priced-calls.js';
-import { ChatConfigs, fail, missing, setupSchema, visible, type Tx } from './config.js';
+import {
+  ChatConfigs,
+  eligible,
+  checkConversation,
+  fail,
+  missing,
+  conversationConfig,
+  visible,
+  type Tx,
+} from './config.js';
 import { admitDeployment, requireDeployment, resolveDeployment } from './deployments.js';
 import type { Deployment } from '../generated/prisma/client.js';
 import { invalidKey } from './api-key-auth.js';
 
-export const startSchema = z
-  .strictObject({
-    deploymentId: z.guid().optional(),
-    setup: setupSchema.optional(),
-    configVersionId: z.guid().optional(),
-    replayOf: z.guid().optional(),
-  })
-  .refine((x) => [x.deploymentId, x.setup, x.configVersionId].filter(Boolean).length === 1);
+import { configSelectionSchema } from '../configs/config.schema.js';
+
+const replayOf = z.guid().optional();
+export const startSchema = z.union([
+  z.strictObject({ deploymentId: z.guid(), replayOf }),
+  configSelectionSchema.extend({ replayOf }),
+]);
 export const messageSchema = z.strictObject({ text: typedText.pipe(z.string().min(1)) });
 export const files = z.array(z.object({ path: z.string(), content: z.string().nullable() }));
 export async function usage(db: Tx, { id, seconds }: { id: string; seconds: number | null }) {
@@ -67,6 +75,7 @@ export async function continuing(tx: Tx, chat: Conversation, api?: Deployment) {
         ? 'The deployment changed version. Use a new session.'
         : 'The deployment changed version. Start a new chat or replay these messages.',
     );
+  if (!api) await checkConversation(tx, chat.projectId, chat.config);
   return deployment;
 }
 /** Removes what can only be a key. Other text is left alone: people chat about code and passwords. */
@@ -93,7 +102,8 @@ export class Chats {
     return this.db.$transaction(async (tx) => {
       // Serialize admission only. A slow harness never holds this lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
-      const { deploymentId = null, configVersionId, setup, replayOf } = input;
+      const deploymentId = 'deploymentId' in input ? input.deploymentId : null;
+      const { replayOf } = input;
       if (app && !deploymentId) invalidKey();
       const deployment = deploymentId
         ? await requireDeployment(tx, projectId, deploymentId, app ? 'api' : 'chat')
@@ -107,9 +117,10 @@ export class Chats {
         if (!active.length) invalidKey();
       }
       await admitSpend(tx, projectId);
-      const selected = deployment
-        ? await resolveDeployment(tx, this.configs, deployment)
-        : await this.configs.resolve(tx, projectId, { configVersionId, setup });
+      const selected =
+        'deploymentId' in input
+          ? await resolveDeployment(tx, this.configs, deployment ?? missing())
+          : conversationConfig(await eligible(tx, projectId, input, 422), null, input.overrides);
       if (app?.session && deployment) {
         const open = await tx.chat.findFirst({
           where: {
@@ -192,7 +203,7 @@ export class Chats {
     });
     return { id, replyId: reply.id, session: chat.session };
   }
-  async read(projectId: string, accountId: string, id: string) {
+  async read(projectId: string, accountId: string, id: string, showHarness: boolean) {
     const chat = await owned(this.db, projectId, accountId, id);
     return {
       id,
@@ -200,7 +211,7 @@ export class Chats {
       deploymentId: chat.deploymentId,
       deploymentName: chat.deployment?.name ?? null,
       configVersionId: chat.configVersionId,
-      config: visible(chat.config),
+      config: visible(chat.config, showHarness),
       state: chat.state,
       reason: chat.reason,
       sessions: chat.sessions.map((s) => ({

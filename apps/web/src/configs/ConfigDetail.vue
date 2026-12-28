@@ -1,0 +1,128 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { holds, useSession } from '../access/session';
+import { showMoment } from '../experiments/show-moment';
+import AppCard from '../ui/AppCard.vue';
+import AppNote from '../ui/AppNote.vue';
+import DataTable from '../ui/DataTable.vue';
+import PageHead from '../ui/PageHead.vue';
+import StateBadge from '../ui/StateBadge.vue';
+import { harnessName } from '../ui/words';
+import { harnessValues, modelValues, pin, titles, type Version, type Library } from './library';
+
+const props = defineProps<{
+  projectId: string;
+  kind: Library;
+  version: Version;
+  versions: Version[];
+}>();
+const session = useSession();
+const project = '/projects/' + props.projectId;
+const root = project + '/' + props.kind;
+const path = root + '/' + props.version.configId + '/';
+const selection = computed(() =>
+  'model' in props.version
+    ? { modelConfigVersionId: props.version.versionId }
+    : { harnessConfigVersionId: props.version.versionId },
+);
+</script>
+<template>
+  <PageHead :title="version.name">
+    <template #breadcrumb
+      ><RouterLink :to="root">{{ titles[kind] }}</RouterLink></template
+    >
+    <template #state
+      ><StateBadge v-if="version.archivedAt" tone="neutral" sign="over"
+        >Archived</StateBadge
+      ></template
+    >
+    <span class="muted">Version {{ version.number }}</span>
+    <template #actions
+      ><div class="page-actions">
+        <RouterLink
+          v-if="!version.archivedAt && holds(session, 'chat.use', projectId)"
+          class="button"
+          :to="{ path: project + '/playground', query: selection }"
+          >Open in Playground</RouterLink
+        >
+        <RouterLink
+          v-if="!version.archivedAt && holds(session, 'config.edit', projectId)"
+          class="button primary"
+          :to="path + version.versionId + '/edit'"
+          >New version</RouterLink
+        >
+      </div></template
+    >
+  </PageHead>
+  <AppNote v-if="version.warning" tone="warn">{{ version.warning }}</AppNote>
+  <div class="columns">
+    <AppCard v-if="'model' in version" title="Model settings">
+      <dl class="values">
+        <dt>Model</dt>
+        <dd>{{ version.model }}</dd>
+        <dt>Model entry</dt>
+        <dd>Version {{ version.modelEntryNumber }}</dd>
+        <dt>Real model</dt>
+        <dd>{{ version.realModel ?? 'Unknown' }}</dd>
+        <template v-for="(value, label) in modelValues(version.settings)" :key="label"
+          ><dt>{{ label }}</dt>
+          <dd>{{ value }}</dd></template
+        >
+      </dl>
+    </AppCard>
+    <AppCard v-else title="Harness settings">
+      <dl class="values">
+        <dt>Harness</dt>
+        <dd>{{ harnessName(version.harness.name) }}</dd>
+        <dt>Harness version</dt>
+        <dd>{{ version.harness.version }}</dd>
+        <template
+          v-for="(value, label) in harnessValues(version.settings, () => 'Unavailable')"
+          :key="label"
+          ><dt>{{ label }}</dt>
+          <dd>{{ value }}</dd></template
+        >
+      </dl>
+    </AppCard>
+    <AppCard title="This version">
+      <dl class="values">
+        <dt>Change note</dt>
+        <dd>{{ version.note }}</dd>
+        <dt>Saved</dt>
+        <dd>{{ showMoment(version.createdAt) }}</dd>
+      </dl>
+    </AppCard>
+  </div>
+  <AppCard title="Version history" flush>
+    <DataTable :min-width="550">
+      <thead>
+        <tr>
+          <th scope="col">Version</th>
+          <th scope="col">{{ kind === 'model-configs' ? 'Model entry' : 'Harness build' }}</th>
+          <th scope="col">Change note</th>
+          <th scope="col">Saved</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="v in versions" :key="v.versionId">
+          <th scope="row">
+            <StateBadge v-if="v.versionId === version.versionId" tone="good"
+              >Version {{ v.number }}</StateBadge
+            >
+            <RouterLink v-else class="name" :to="path + v.versionId"
+              >Version {{ v.number }}</RouterLink
+            >
+          </th>
+          <td>{{ pin(v) }}</td>
+          <td>{{ v.note }}</td>
+          <td>{{ showMoment(v.createdAt) }}</td>
+        </tr>
+      </tbody>
+    </DataTable>
+  </AppCard>
+</template>
+<style scoped>
+.values {
+  --label-width: 134px;
+}
+</style>
