@@ -9,7 +9,7 @@ import { redact } from '../chat/chats.js';
 import { replayStop } from '../chat/deployments.js';
 import { Database } from '../database/database.js';
 import { Prisma, type Chat, type ChatReply } from '../generated/prisma/client.js';
-import { filesSchema } from '../profiles/profile.schema.js';
+import { harnessInput } from './harness-input.js';
 import { SETTINGS, type Settings } from '../settings.js';
 import { limitsUnder } from './attempt-limits.js';
 import { describeCall, inOrder, readEvent } from './attempt-trace.js';
@@ -191,19 +191,6 @@ export class ChatWorker implements OnApplicationBootstrap {
   }
   private async prepare(config: Config) {
     const { profileVersionId, settings } = config;
-    const profile = profileVersionId
-      ? await this.db.behaviourProfileVersion.findUniqueOrThrow({
-          where: { id: profileVersionId },
-          include: { seedMemoryVersion: true },
-        })
-      : null;
-    const skillIds = settings.skills === 'off' ? [] : (profile?.skillVersionIds ?? []);
-    const skills = await this.db.skillVersion.findMany({
-      where: { id: { in: skillIds } },
-      include: { skill: true },
-    });
-    const seed =
-      ['shared', 'on_from_seed'].includes(settings.memoryMode) && profile?.seedMemoryVersion?.text;
     const family = await this.db.modelEntryVersion.findUniqueOrThrow({
       where: { id: config.familyId },
     });
@@ -224,20 +211,7 @@ export class ChatWorker implements OnApplicationBootstrap {
       },
       step_budget: settings.stepBudget,
       token_budget: settings.tokenBudget,
-      instructions: profile?.instructions ?? '',
-      tools: settings.tools,
-      memory: {
-        on: settings.memoryMode !== 'off',
-        files: seed ? [{ path: 'MEMORY.md', content: seed }] : [],
-      },
-      skills: {
-        mode: settings.skills,
-        profile: skillIds.map((id) => {
-          const v = skills.find((s) => s.id === id);
-          if (!v) throw new Error('Missing skill');
-          return { name: v.skill.name, version: v.number, files: filesSchema.parse(v.files) };
-        }),
-      },
+      ...(await harnessInput(this.db, settings, config.harnessSettings, profileVersionId)),
     };
   }
   private async reply(chat: Chat, config: Config, network: string, reply: ChatReply, skip: number) {

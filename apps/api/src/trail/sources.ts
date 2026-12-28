@@ -67,7 +67,9 @@ export function configRow(v: ConfigVersionAnswer): SourceVersion {
 export async function source(db: Db, projectId: string, kind: Kind): Promise<SourceVersion[]> {
   switch (kind) {
     case 'config':
-      return (await readConfigVersions(db, { config: { projectId } })).map(configRow);
+      return (
+        await readConfigVersions(db, { modelConfigVersionId: null, config: { projectId } })
+      ).map(configRow);
     case 'task':
       return (
         await db.taskVersion.findMany({ where: { task: { projectId } }, include: { task: true } })

@@ -1,6 +1,9 @@
+import { BadRequestException } from '@nestjs/common';
+import { requireBuild } from '../adapters/builds.js';
+import { checkHarness } from './component-support.js';
 import { inspectConfig, refuseInvalid } from '../capabilities/check-config.js';
 import { contentHash } from '../content-hash.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Prisma, ConfigVersion } from '../generated/prisma/client.js';
 import { selectedVersions } from './components.js';
 import {
   configSettingsSchema,
@@ -29,12 +32,18 @@ export async function resolveConfig(
   const harnessSettings = harnessSettingsSchema
     .strip()
     .parse({ ...harness.settings, ...overrides });
+  await checkHarness(tx, projectId, harnessBuildId, harnessSettings);
   // Inactive resources must not turn one execution into several paid runs.
   if (harnessSettings.skills === 'off') harnessSettings.skillVersionIds = [];
   if (!['on_from_seed', 'shared'].includes(harnessSettings.memoryMode))
     harnessSettings.seedMemoryVersionId = null;
   const settings = configSettingsSchema.strip().parse({ ...modelSettings, ...harnessSettings });
-  const checked = await inspectConfig(tx, { harnessBuildId, modelEntryId, settings });
+  const checked = await inspectConfig(tx, {
+    harnessBuildId,
+    modelEntryId,
+    modelEntryVersionId,
+    settings,
+  });
   refuseInvalid(checked.reasons);
   return {
     modelConfigVersionId,
@@ -42,7 +51,14 @@ export async function resolveConfig(
     modelEntryId,
     modelEntryVersionId,
     harnessBuildId,
-    name: model.name + ' v' + model.number + ' / ' + harness.name + ' v' + harness.number,
+    name:
+      model.name +
+      ' v' +
+      String(model.number) +
+      ' / ' +
+      harness.name +
+      ' v' +
+      String(harness.number),
     model: model.model,
     harness: harness.harness,
     image,
@@ -99,4 +115,44 @@ export function materializeConfig(
     },
     include: { config: true },
   });
+}
+
+/** Lock and validate the original choices, preserving private overrides even on a repeat. */
+export async function resolveSnapshot(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  config: ConfigVersion,
+) {
+  const { modelConfigVersionId, harnessConfigVersionId } = config;
+  if (!modelConfigVersionId || !harnessConfigVersionId)
+    throw new BadRequestException('Select a model config version and a harness config version.');
+  const resolved = await resolveConfig(tx, projectId, {
+    modelConfigVersionId,
+    harnessConfigVersionId,
+    overrides: {
+      ...modelSettingsSchema.strip().parse(config.settings),
+      ...harnessSettingsSchema.parse(config.harnessSettings),
+    },
+  });
+  if (resolved.contentHash !== config.contentHash)
+    throw new BadRequestException(
+      'The selected versions no longer reproduce the saved settings. Choose new versions.',
+    );
+  return resolved;
+}
+
+export async function trialVersions(database: Prisma.TransactionClient, configVersionId: string) {
+  const config = await database.configVersion.findUniqueOrThrow({
+    where: { id: configVersionId },
+    include: { config: { select: { projectId: true } } },
+  });
+  if (config.modelConfigVersionId)
+    return (await resolveSnapshot(database, config.config.projectId, config)).versions;
+  await requireBuild(database, config.harnessBuildId);
+  const checked = await inspectConfig(database, {
+    ...config,
+    settings: configSettingsSchema.parse(config.settings),
+  });
+  refuseInvalid(checked.reasons);
+  return checked.versions;
 }
