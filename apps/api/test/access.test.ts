@@ -1658,8 +1658,12 @@ test('a default start makes no test account and only the sample project', async 
 });
 
 function readSheet(): Row[] {
-  const file = resolve(import.meta.dirname, '../../../docs/prd/permissions.md');
-  const [table = ''] = readFileSync(file, 'utf8').split('| Additional rules');
+  const prd = resolve(import.meta.dirname, '../../../docs/prd');
+  const [sheet = ''] = readFileSync(resolve(prd, 'permissions.md'), 'utf8').split(
+    '| Additional rules',
+  );
+  const overrides = readFileSync(resolve(prd, 'decisions-after-lock.md'), 'utf8');
+  const table = [sheet, overrides].join('\n');
   const grants: Record<string, Grant> = { Yes: 'yes', Own: 'own', 'Not own': 'not-own' };
   return table.split('\n').flatMap((line) => {
     const [
@@ -1675,12 +1679,12 @@ function readSheet(): Row[] {
       decision = '',
     ] = line.split('|').map((cell) => cell.trim());
     if (!/^[a-z]+\.[a-z]+$/.test(permission)) return [];
-    // ADR-0015 supersedes the two standalone Agent permissions in the exported workbook.
-    if (permission === 'agent.edit') return [];
+    // The override retires the two standalone Agent permissions.
+    if (permission === 'agent.edit' || permission === 'agent.view') return [];
     const everywhere = applies === 'Everywhere';
     return [
       {
-        permission: permission === 'agent.view' ? 'deployment.view' : permission,
+        permission,
         everywhere,
         admin: grants[admin],
         engineer: grants[engineer],
