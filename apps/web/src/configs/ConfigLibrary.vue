@@ -12,6 +12,7 @@ import LoadingState from '../ui/LoadingState.vue';
 import PageHead from '../ui/PageHead.vue';
 import StateLine from '../ui/StateLine.vue';
 import { counted } from '../ui/words';
+import LibraryArchive from './LibraryArchive.vue';
 import { pin, singular, titles, versionSchema, type Library } from './library';
 const props = defineProps<{ projectId: string; kind: Library }>();
 const session = useSession();
@@ -35,6 +36,7 @@ const found = computed(() =>
         : 'Harness builds, instructions and trial budgets'
     }}</span>
     <template #actions>
+      <LibraryArchive :key="path" :project-id :kind />
       <RouterLink
         v-if="holds(session, 'config.edit', projectId)"
         class="button primary"

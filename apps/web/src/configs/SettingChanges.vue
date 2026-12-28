@@ -11,7 +11,7 @@ const props = defineProps<{
   from: Version;
   to: { settings: HarnessSettings | ModelSettings; pin: string; number?: number };
 }>();
-const { resourceName } = useResources(props.projectId ?? '', 'harness' in props.from);
+const { resourceName } = useResources(props.projectId ?? '', 'harness' in props.from, true);
 function rows(label: string, settings: ModelSettings | HarnessSettings): Record<string, string> {
   return 'stepBudget' in settings
     ? { 'Harness build': label, ...harnessValues(settings, resourceName) }
