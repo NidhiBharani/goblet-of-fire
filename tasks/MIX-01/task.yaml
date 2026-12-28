@@ -1,6 +1,5 @@
 key: MIX-01
 name: Plan a day within limits
-agent: Office assistant
 tags:
   focus: Mixed use
   measures: control

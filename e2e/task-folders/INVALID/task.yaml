@@ -1,5 +1,4 @@
 key: INVALID
 name: Missing prompt
-agent: File analyst
 tags: { focus: Arithmetic, measures: skill }
 limits: { minutes: ten }

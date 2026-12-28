@@ -1,6 +1,5 @@
 key: FIL-04
 name: Find contradictions in three documents
-agent: File analyst
 tags:
   focus: File analysis
   measures: control

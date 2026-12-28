@@ -722,10 +722,9 @@ const routes: Record<string, Access> = {
     at: inProject(() => 'agents'),
     body: ({ profileId }) => ({ name: randomUUID(), profileId }),
   },
-  // Shipped tasks refer to File analyst by name. Import before renaming the agent.
   'POST /api/projects/:projectId/task-imports/shipped': {
     permission: 'task.edit',
-    at: inProject(() => `task-imports/shipped`),
+    at: inProject((p) => `task-imports/shipped?taskSetId=${p.id}`),
   },
   'PUT /api/projects/:projectId/agents/:id': {
     permission: 'agent.edit',
@@ -866,7 +865,7 @@ const routes: Record<string, Access> = {
   },
   'POST /api/projects/:projectId/task-imports': {
     permission: 'task.edit',
-    at: inProject(() => `task-imports`),
+    at: inProject((p) => `task-imports?taskSetId=${p.id}`),
     refusedWith: 422,
   },
   'GET /api/projects/:projectId/tasks': {
