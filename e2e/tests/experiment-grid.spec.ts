@@ -205,6 +205,14 @@ test('skill combinations, instructions, tools and seed memory remain private and
   await expect(
     dialog.getByRole('rowheader', { name: 'matrix-credit v1 + matrix-refund v1' }),
   ).toBeVisible();
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const headers = dialog.getByRole('columnheader');
+  await headers.first().scrollIntoViewIfNeeded();
+  await expect(headers.nth(1)).toBeInViewport({ ratio: 1 });
+  await headers.last().scrollIntoViewIfNeeded();
+  await expect(headers.last()).toBeInViewport({ ratio: 1 });
+  if (viewport) await page.setViewportSize(viewport);
   await dialog.getByText('Individual pairs').click();
   await dialog.getByLabel('Reference', { exact: true }).selectOption({ index: 1 });
   await dialog.getByLabel('Compared run', { exact: true }).selectOption({ index: 2 });

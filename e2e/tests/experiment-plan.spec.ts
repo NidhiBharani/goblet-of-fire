@@ -220,8 +220,9 @@ test('an experiment runner without library editing or catalogue access can plan 
   if (!role || typeof role !== 'object' || !('id' in role) || typeof role.id !== 'string')
     throw new Error('Missing role');
   const membership = '/api' + project + '/people/' + runner.id;
-  const assign = async (id: string) =>
+  const assign = async (id: string) => {
     expect((await admin.request.put(membership, { data: { roles: [id] } })).ok()).toBe(true);
+  };
   try {
     await assign(role.id);
     await signIn(page, 'second engineer');
