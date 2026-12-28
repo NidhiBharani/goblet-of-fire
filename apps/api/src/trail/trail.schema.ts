@@ -97,7 +97,13 @@ export interface TrailEntry extends Version {
   differences: PartDifference[];
   effect: Effect;
   usedBy: {
-    configs: { configId: string; name: string; versionId: string; number: number }[];
+    configs: {
+      kind: 'model_config' | 'harness_config' | 'config';
+      configId: string;
+      name: string;
+      versionId: string;
+      number: number;
+    }[];
     runs: { runId: string; number: number; experimentId: string }[];
   };
 }

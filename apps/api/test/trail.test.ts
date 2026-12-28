@@ -4,6 +4,11 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { z } from 'zod';
 import { newPassword, Platform, sampleProject, usePasswordLink, Visitor } from './platform.js';
+import { containsRow } from './contains-row.js';
+import {
+  modelConfigVersionSchema,
+  harnessConfigVersionSchema,
+} from '../src/configs/config.schema.js';
 import { draftBody } from '../src/trail/trail.schema.js';
 
 let platform: Platform,
@@ -48,6 +53,8 @@ async function entries(kind: string) {
 }
 test('only visible sources appear, including usage and empty filters', async () => {
   for (const kind of [
+    'model_config',
+    'harness_config',
     'config',
     'profile',
     'skill',
@@ -58,6 +65,8 @@ test('only visible sources appear, including usage and empty filters', async () 
   ])
     expect(await get('trail?kind=' + kind, reviewer)).toMatchObject({ total: 0, entries: [] });
   for (const kind of [
+    'model_config',
+    'harness_config',
     'config',
     'model_entry',
     'harness_build',
@@ -135,6 +144,10 @@ test('an engineer reads the whole trail, with the versions of model entries in i
     cursor = page.cursor;
   } while (cursor);
   expect(seen).toContain('model_entry');
+  expect(seen).toContain('model_config');
+  expect(seen).toContain('harness_config');
+  expect(seen).not.toContain('config');
+  expect(seen).not.toContain('profile');
 });
 test('the five parts track their last change and redact only protected values', async () => {
   const [v] = await entries('task');
@@ -326,4 +339,87 @@ test('a config needs new runs and compares one or several settings', async () =>
       await get('versions/compare?kind=config&a=' + house.versionId + '&b=' + latest),
     ).toMatchObject({ oneThingChanged: stepBudget === 21 });
   }
+});
+
+test('a pin change names both catalog versions and lists only the config versions using each entry', async () => {
+  const models = modelConfigVersionSchema.array().parse(await get('model-configs'));
+  const base = models.find((m) => m.name === 'House model');
+  const second = models.find((m) => m.name === 'Second model');
+  if (!base || !second) throw new Error('Missing saved models');
+  const next = modelConfigVersionSchema.parse(
+    (
+      await engineer.call('POST', root + 'model-configs/' + base.configId + '/versions', {
+        baseVersionId: base.versionId,
+        settings: base.settings,
+        modelEntryVersionId: second.modelEntryVersionId,
+        reason: 'Use a different model',
+      })
+    ).body,
+  );
+  expect(
+    await get('versions/compare?kind=model_config&a=' + base.versionId + '&b=' + next.versionId),
+  ).toMatchObject({
+    oneThingChanged: true,
+    differences: [
+      { part: 'model', name: 'Model entry', before: 'deepseek-v4-pro v1', after: 'qwen4-max v1' },
+    ],
+  });
+  expect(await get('trail?kind=model_entry&itemId=' + base.modelEntryId)).toMatchObject({
+    entries: [
+      { usedBy: { configs: [{ kind: 'model_config', versionId: base.versionId, number: 1 }] } },
+    ],
+  });
+});
+
+test('a harness change names exact build, skill and memory pins and keeps both versions in history', async () => {
+  const versions = harnessConfigVersionSchema.array().parse(await get('harness-configs'));
+  const first = versions.find((v) => v.name === 'File analysis');
+  const other = versions.find((v) => v.name === 'Coding');
+  const build = versions.find((v) => v.name === 'Second build');
+  if (!first || !other || !build) throw new Error('Missing saved harnesses');
+  const next = harnessConfigVersionSchema.parse(
+    (
+      await engineer.call('POST', root + 'harness-configs/' + first.configId + '/versions', {
+        baseVersionId: first.versionId,
+        harnessBuildId: build.harnessBuildId,
+        settings: {
+          ...first.settings,
+          skillVersionIds: other.settings.skillVersionIds,
+          seedMemoryVersionId: other.settings.seedMemoryVersionId,
+          stepBudget: 21,
+        },
+        reason: 'Prepare releases',
+      })
+    ).body,
+  );
+  expect(await get('trail?kind=harness_config&itemId=' + first.configId)).toMatchObject({
+    entries: [
+      {
+        versionId: next.versionId,
+        startedFromId: first.versionId,
+        effect: { kind: 'new_runs' },
+        differences: expect.arrayContaining([
+          { part: 'harness', name: 'Harness build', before: 'hermes 1.1.1', after: 'hermes 1.1.0' },
+          {
+            part: 'settings',
+            name: 'Skills',
+            before: 'monthly-report v1',
+            after: 'prepare-release v1',
+          },
+          { part: 'settings', name: 'Seed memory', before: 'File analysis v1', after: 'Coding v1' },
+          { part: 'settings', name: 'step budget', before: '30', after: '21' },
+        ]),
+      },
+      { versionId: first.versionId, effect: { kind: 'none' } },
+    ],
+  });
+  const skill = first.settings.skillVersionIds[0];
+  const usage = z
+    .object({
+      entries: z.array(entry.extend({ usedBy: z.object({ configs: z.unknown().array() }) })),
+    })
+    .parse(await get('trail?kind=skill'));
+  expect(usage.entries.find((v) => v.versionId === skill)?.usedBy.configs).toEqual(
+    containsRow({ kind: 'harness_config', versionId: first.versionId }),
+  );
 });
