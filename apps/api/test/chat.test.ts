@@ -1,3 +1,4 @@
+import { modelSchema } from '../src/models/models.schema.js';
 import { scriptHarness } from './platform.js';
 import { readFirstHarness } from '../src/setup/harness-folder.js';
 import { harnessesFolder } from './platform.js';
@@ -111,6 +112,73 @@ async function unsaved() {
     settings: { ...version.settings, stepBudget: 19 },
   };
 }
+
+test('chat prices stay pinned and priced calls alone reach the daily spend limit', async () => {
+  const model = '/api/model-entries/' + (await unsaved()).modelEntryId;
+  const version = async () =>
+    modelSchema.parse((await admin.call('GET', model)).body).currentVersion;
+  const original = await version();
+  const set = async (content: typeof original.content) => {
+    expect(
+      (
+        await admin.call('POST', model + '/versions', {
+          baseVersionId: (await version()).id,
+          content,
+          reason: 'Chat prices',
+        })
+      ).status,
+    ).toBe(201);
+  };
+  const prices = (inputPricePerMillion: number, outputPricePerMillion: number) =>
+    set({
+      ...original.content,
+      inputPricePerMillion,
+      outputPricePerMillion,
+      priceDate: '2026-12-01',
+    });
+  const url = controls + '/api-limits';
+  const limit = (dailySpendUsd: number) =>
+    admin.call('PUT', url, { callsPerMinute: 20, dailySpendUsd });
+  const plant = '[canned-model: ' + scriptHarness().manifest.name + '-plant]';
+  const app = await issue(true);
+  const ask = () => send(app.key, { config: 'script-tools@1', message: plant });
+  try {
+    await prices(100, 250);
+    await limit(0.22);
+    const path = await start({ configVersionId: saved });
+    const details = await message(path, plant);
+    await close(path);
+    // 2,100 input tokens at $100 and 40 output tokens at $250 per million.
+    expect((await admin.call('GET', url)).body).toMatchObject({
+      spentTodayUsd: 0.22,
+      unknownReplies: 0,
+    });
+    expect(await ask()).toMatchObject({
+      status: 429,
+      body: { error: { code: 'daily_spend_reached' } },
+    });
+    await limit(2);
+    await prices(0, 0);
+    const free = await start({ configVersionId: saved });
+    const freeDetails = await message(free, plant);
+    await close(free);
+    expect((await admin.call('GET', freeDetails)).body).toMatchObject({ cost: 0, tokens: 2140 });
+    expect((await admin.call('GET', details)).body).toMatchObject({ cost: 0.22 });
+    expect((await admin.call('GET', url)).body).toMatchObject({
+      spentTodayUsd: 0.22,
+      unknownReplies: 0,
+    });
+    const budget = projectBudgetSchema.parse((await admin.call('GET', root + '/budget')).body);
+    expect(budget.byPurpose).toContainEqual({
+      purpose: 'chat',
+      spentUsd: 0.22,
+      unknownPriceCalls: 0,
+    });
+  } finally {
+    await limit(2);
+    await set(original.content);
+  }
+});
 
 test('saved and unsaved chats have isolated workspaces, private replies and replayable sessions', async () => {
   const before = await platform.chatEvidence(agentId);

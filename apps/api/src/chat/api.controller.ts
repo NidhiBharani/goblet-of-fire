@@ -127,7 +127,10 @@ export class ApiController {
       reply: row.answer,
       files: files.parse(row.files).map((f) => f.path),
       config: { name, version, harness, model, memory },
-      ...(key.details && { steps: row.events.map((e) => e.event), usage: usage(row) }),
+      ...(key.details && {
+        steps: row.events.map((e) => e.event),
+        usage: await usage(this.db, row),
+      }),
     };
   }
   @Get('sessions/:session/files/*path')

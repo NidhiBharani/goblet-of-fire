@@ -194,7 +194,7 @@ export class ChatController {
     const row =
       (await this.db.chatReply.findFirst({
         where: { id: a.replyId, session: { chatId: a.chatId } },
-        include: { calls: true, events: { orderBy: { position: 'asc' } } },
+        include: { events: { orderBy: { position: 'asc' } } },
       })) ?? missing();
     const steps = row.events.map((e) => e.event);
     const select = (prefix: string) =>
@@ -206,7 +206,7 @@ export class ChatController {
       memory: select('memory_'),
       tools: select('tool_'),
       skills: select('skill_'),
-      ...usage(row),
+      ...(await usage(this.db, row)),
     };
   }
 }
