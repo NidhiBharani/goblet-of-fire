@@ -53,6 +53,95 @@ export const configSettingsSchema = z.strictObject({
 });
 export type ConfigSettings = z.infer<typeof configSettingsSchema>;
 
+/** Settings are independent of the other component. Null delegates to the model or harness. */
+const fields = configSettingsSchema.shape;
+export const modelSettingsSchema = configSettingsSchema.pick({
+  temperature: true,
+  thinkingEffort: true,
+  maxOutputTokens: true,
+});
+export type ModelSettings = z.infer<typeof modelSettingsSchema>;
+export const harnessSettingsSchema = z.strictObject({
+  stepBudget: fields.stepBudget,
+  tokenBudget: fields.tokenBudget,
+  memoryMode: fields.memoryMode.unwrap(),
+  tools: fields.tools.unwrap(),
+  skills: fields.skills.unwrap(),
+  instructions: typedText,
+  skillVersionIds: id.array(),
+  seedMemoryVersionId: id.nullable(),
+});
+export type HarnessSettings = z.infer<typeof harnessSettingsSchema>;
+
+export const configOverridesSchema = modelSettingsSchema
+  .extend(harnessSettingsSchema.shape)
+  .partial();
+export type ConfigOverrides = z.infer<typeof configOverridesSchema>;
+export const configPairSchema = z.strictObject({
+  modelConfigVersionId: id,
+  harnessConfigVersionId: id,
+});
+export type ConfigPair = z.infer<typeof configPairSchema>;
+export const configSelectionSchema = configPairSchema.extend({
+  overrides: configOverridesSchema.optional(),
+});
+export type ConfigSelection = z.infer<typeof configSelectionSchema>;
+
+const versionInfo = z.object({
+  configId: id,
+  versionId: id,
+  ownerId: id,
+  name: z.string(),
+  archivedAt: z.iso.datetime().nullable(),
+  number: z.int(),
+  note: z.string(),
+  savedById: id,
+  startedFromId: id.nullable(),
+  createdAt: z.iso.datetime(),
+  contentHash: z.string(),
+  warning: z.string().nullable(),
+});
+const buildLabel = z.object({ name: z.string(), version: z.string() });
+export const modelConfigVersionSchema = versionInfo.extend({
+  modelEntryId: id,
+  modelEntryVersionId: id,
+  model: z.string(),
+  modelEntryNumber: z.int(),
+  realModel: z.string().nullable(),
+  settings: modelSettingsSchema,
+});
+export type ModelConfigVersion = z.infer<typeof modelConfigVersionSchema>;
+export const harnessConfigVersionSchema = versionInfo.extend({
+  harnessBuildId: id,
+  harness: buildLabel,
+  settings: harnessSettingsSchema,
+});
+export type HarnessConfigVersion = z.infer<typeof harnessConfigVersionSchema>;
+export const modelConfigDetailSchema = modelConfigVersionSchema.extend({
+  versions: modelConfigVersionSchema.array(),
+});
+export const harnessConfigDetailSchema = harnessConfigVersionSchema.extend({
+  versions: harnessConfigVersionSchema.array(),
+});
+
+export const resolvedConfigSchema = configPairSchema.extend({
+  modelEntryId: id,
+  modelEntryVersionId: id,
+  harnessBuildId: id,
+  name: z.string(),
+  model: z.string(),
+  harness: buildLabel,
+  settings: configSettingsSchema,
+  modelSettings: modelSettingsSchema,
+  harnessSettings: harnessSettingsSchema,
+  contentHash: z.string(),
+  warnings: z.string().array(),
+  versions: z.object({ adapterEntryId: id, modelEntryVersionId: id, pairEntryId: id.nullable() }),
+  image: z.string(),
+});
+
+export type ResolvedConfig = z.infer<typeof resolvedConfigSchema>;
+
 /**
  * Every level a model family has (docs/prd/model-families.md), lowest first. Which of them one
  * model takes is for the capability map to say.
@@ -76,6 +165,10 @@ export const configListSchema = z.array(configSummarySchema);
 
 /** What `GET /api/projects/:projectId/config-versions/:versionId` answers. */
 export const configVersionSchema = configSummarySchema.extend({
+  modelConfigVersionId: id.nullish(),
+  harnessConfigVersionId: id.nullish(),
+  modelEntryVersionId: id.nullish(),
+  harnessSettings: harnessSettingsSchema.nullish(),
   /** Why the version was made. */
   note: z.string(),
   warning: z.string().nullable(),
@@ -178,3 +271,28 @@ export const coverageSchema = z.object({
   ),
 });
 export type CoverageVersion = z.infer<typeof coverageSchema>['versions'][number];
+
+const component = z.strictObject({
+  name: newConfigSchema.shape.name,
+  reason: configChangeSchema.shape.reason,
+});
+export const newModelConfigSchema = component.extend({
+  modelEntryVersionId: id,
+  settings: modelSettingsSchema.partial().optional(),
+});
+export const newHarnessConfigSchema = component.extend({
+  harnessBuildId: id,
+  settings: harnessSettingsSchema.partial().optional(),
+});
+export const modelConfigChangeSchema = newModelConfigSchema.omit({ name: true }).extend({
+  baseVersionId: id,
+  settings: modelSettingsSchema,
+});
+export const harnessConfigChangeSchema = newHarnessConfigSchema.omit({ name: true }).extend({
+  baseVersionId: id,
+  settings: harnessSettingsSchema,
+});
+export type NewModelConfig = z.infer<typeof newModelConfigSchema>;
+export type NewHarnessConfig = z.infer<typeof newHarnessConfigSchema>;
+export type ModelConfigChange = z.infer<typeof modelConfigChangeSchema>;
+export type HarnessConfigChange = z.infer<typeof harnessConfigChangeSchema>;
