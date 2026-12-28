@@ -28,6 +28,7 @@ export class AttemptTrace {
   private pausedMs = 0;
   private limit: LimitReached | undefined;
   position = 0;
+  stepStartedAt: number | undefined;
   boundary: TaskStepEnded | undefined;
 
   private observe(events: TraceEvent[]) {
@@ -37,6 +38,7 @@ export class AttemptTrace {
           this.pausedMs += Math.max(0, Date.parse(event.time) - Date.parse(this.boundary.time));
         this.boundary = undefined;
         this.position = event.position;
+        this.stepStartedAt = Date.parse(event.time);
       }
       if (event.type === 'task_step_ended') this.boundary = event;
       if (event.type === 'task_step_skipped') this.skipped++;
