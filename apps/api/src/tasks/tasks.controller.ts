@@ -41,6 +41,7 @@ import {
   taskListSchema,
   validationSchema,
   type TaskSummary,
+  type VersionContent,
 } from './task.schema.js';
 import { inspect, lockTask, readContent, refuse, snapshot, type Problem } from './versions.js';
 
@@ -61,7 +62,15 @@ const include = {
 type Row = Prisma.TaskGetPayload<{ include: typeof include }>;
 /** What a task list says of a draft, which may be unfinished in any part. */
 const draftOutline = z.object({
-  sessions: z.array(z.unknown()).catch([]),
+  steps: z
+    .array(
+      z.object({
+        session: z.number().catch(1),
+        checks: z.array(z.object({ type: checkTypeSchema })).catch([]),
+        criteria: z.array(z.unknown()).catch([]),
+      }),
+    )
+    .catch([]),
   checks: z.array(z.object({ type: checkTypeSchema })).catch([]),
   criteria: z.array(z.unknown()).catch([]),
   networkPolicy: networkPolicySchema.catch('no_internet'),
@@ -74,7 +83,8 @@ function summary(
   draft?: Prisma.JsonValue,
 ): TaskSummary {
   const c = v ? readContent(v) : draftOutline.parse(draft ?? {});
-  const checkTypes = c.checks.map((x) => x.type);
+  const assessments = [...c.steps, c];
+  const checkTypes = assessments.flatMap((a) => a.checks.map((x) => x.type));
   return taskListSchema.element.parse({
     taskId: t.id,
     taskSetId: t.taskSetId,
@@ -91,9 +101,14 @@ function summary(
     versionId: v?.id ?? '',
     number: v?.number ?? 0,
     state: v?.state?.state ?? 'draft',
-    sessionCount: c.sessions.length,
+    sessionCount: new Set(c.steps.map((s) => s.session)).size,
     checkTypes,
-    graderTypes: [...new Set([...checkTypes, ...(c.criteria.length ? ['rubric'] : [])])],
+    graderTypes: [
+      ...new Set([
+        ...checkTypes,
+        ...(assessments.some((a) => a.criteria.length) ? ['rubric'] : []),
+      ]),
+    ],
     networkPolicy: c.networkPolicy,
     allowedDomains: v?.allowedDomains ?? [],
     inUseVersionId: t.versions.find((x) => inUseStates.includes(x.state?.state ?? ''))?.id ?? null,
@@ -105,6 +120,25 @@ function hidden(caller: Caller, projectId: string) {
 }
 function missing(): never {
   throw new NotFoundException('No such task, version or private draft in this project.');
+}
+function visibleAssessment(
+  c: Pick<VersionContent, 'answer' | 'criteria' | 'checks'>,
+  answersHidden: boolean,
+) {
+  return {
+    answer: answersHidden ? undefined : c.answer,
+    criteria: c.criteria.map((x) =>
+      answersHidden ? { id: x.id, text: x.text, weight: x.weight, required: x.required } : x,
+    ),
+    checks: c.checks.map((x) => ({
+      weight: 1,
+      required: false,
+      path: null,
+      expected: 'pattern' in x ? x.pattern : null,
+      ...x,
+      ...(answersHidden ? { test_files: undefined } : {}),
+    })),
+  };
 }
 function show(t: Row, v: Row['versions'][number], caller: Caller, hasMyDraft: boolean) {
   const answersHidden = hidden(caller, t.projectId);
@@ -121,18 +155,8 @@ function show(t: Row, v: Row['versions'][number], caller: Caller, hasMyDraft: bo
     question,
     partHashes: snapshot(c).partHashes,
     answersHidden,
-    answer: answersHidden ? undefined : c.answer,
-    criteria: c.criteria.map((x) =>
-      answersHidden ? { id: x.id, text: x.text, weight: x.weight, required: x.required } : x,
-    ),
-    checks: c.checks.map((x) => ({
-      weight: 1,
-      required: false,
-      path: null,
-      expected: 'pattern' in x ? x.pattern : null,
-      ...x,
-      ...(answersHidden ? { test_files: undefined } : {}),
-    })),
+    ...visibleAssessment(c, answersHidden),
+    steps: c.steps.map((step) => ({ ...step, ...visibleAssessment(step, answersHidden) })),
   });
 }
 export async function makeTask(
@@ -339,6 +363,19 @@ export class TasksController {
       if (input.reviewMode && t.versions.some((v) => v.state?.state === 'in_review'))
         throw new ConflictException('Review in progress.');
       const { tags, name, reviewMode } = input;
+      if (
+        tags?.measures === 'memory' &&
+        t.measures !== 'memory' &&
+        t.versions.some((v) => {
+          const { steps } = readContent(v);
+          return steps.some(
+            (s, i) => i > 0 && s.session !== steps[i - 1]?.session && !s.resetWorkspace,
+          );
+        })
+      )
+        throw new ConflictException(
+          'A saved version retains files across sessions. Memory tasks require a reset.',
+        );
       return tx.task.update({
         where: { id: t.id },
         data: {
@@ -413,10 +450,9 @@ export class TasksController {
   async validation(@Param() p: VersionAddress, @CurrentCaller() caller: Caller) {
     const version = await this.version(p);
     const v = version.validation;
-    const memory =
-      Array.isArray(version.sessions) && version.sessions.length > 1
-        ? await memoryCheck(this.db, p.versionId)
-        : null;
+    const memory = readContent(version).steps.some((s) => s.session > 1)
+      ? await memoryCheck(this.db, p.versionId)
+      : null;
     if (!v && !memory?.trialIds?.length) return null;
     const result = validationSchema.parse(
       v ?? { versionId: p.versionId, state: 'waiting', checks: [] },
@@ -436,7 +472,9 @@ export class TasksController {
   async validate(@Param() p: VersionAddress) {
     const version = await this.version(p);
     const versionId = version.id;
-    if (readContent(version).criteria.length) await admitSpend(this.db, p.projectId);
+    const content = readContent(version);
+    if ([...content.steps, content].some((a) => a.criteria.length))
+      await admitSpend(this.db, p.projectId);
     return this.db.taskValidation.upsert({
       where: { versionId },
       create: { versionId },
@@ -493,13 +531,19 @@ export async function saveTaskDraft(
   draft: import('../generated/prisma/client.js').TaskDraft,
 ) {
   const problems: Problem[] = [];
-  const c = await inspect(draft.content, gradingUrl, problems);
+  const { measures } = await db.task.findUniqueOrThrow({
+    where: { id: p.taskId },
+    select: { measures: true },
+  });
+  const c = await inspect(draft.content, gradingUrl, problems, measureSchema.parse(measures));
   if (!c || problems.length) refuse(problems);
   return db.$transaction(async (tx) => {
     await lockTask(tx, p.taskId);
     const t =
       (await tx.task.findUnique({ where: { id: p.taskId, projectId: p.projectId }, include })) ??
       missing();
+    if (t.measures !== measures)
+      throw new ConflictException('Task tags changed. Review the draft.');
     const latest = t.versions[0];
     if ((latest?.id ?? null) !== input.basedOnVersionId)
       throw new ConflictException({

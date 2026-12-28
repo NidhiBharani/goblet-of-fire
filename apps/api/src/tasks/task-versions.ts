@@ -14,6 +14,7 @@ export async function readTaskVersions(
       taskId: true,
       state: true,
       criteria: true,
+      steps: { select: { criteria: true } },
       source: true,
       number: true,
       networkPolicy: true,
@@ -36,18 +37,25 @@ export async function readTaskVersions(
       id,
       state,
       criteria,
+      steps,
       source,
       task: { taskSetId, reviewMode, name, agent, focus, measures },
       ...version
-    }) => ({
-      ...version,
-      taskSetId,
-      hasRubric: Array.isArray(criteria) && criteria.length > 0,
-      review: versionLabel(source, reviewMode, state),
-      versionId: id,
-      name,
-      agent,
-      tags: { focus, measures },
-    }),
+    }) => {
+      const rubricCount = [...steps, { criteria }].filter(
+        (a) => Array.isArray(a.criteria) && a.criteria.length > 0,
+      ).length;
+      return {
+        ...version,
+        taskSetId,
+        hasRubric: rubricCount > 0,
+        rubricCount,
+        review: versionLabel(source, reviewMode, state),
+        versionId: id,
+        name,
+        agent,
+        tags: { focus, measures },
+      };
+    },
   );
 }
