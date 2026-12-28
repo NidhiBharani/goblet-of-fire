@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { configVersionName } from '../ui/words';
 import AppCard from '../ui/AppCard.vue';
 import { crossCheckSchema } from '@goblet/api/cross-check';
 import { configPartNames } from '@goblet/api/config-difference';
@@ -56,6 +57,7 @@ const original = computed(() => ({
         >Started by {{ grid.startedBy.name }}. Spend
         {{ grid.spendUsd === null ? 'unknown' : showCost(grid.spendUsd) }}.</template
       >
+      <p>Original task · {{ configVersionName(grid.task) }}</p>
       <DataTable v-if="grid.rows.length" :min-width="560">
         <thead>
           <tr>
@@ -69,6 +71,11 @@ const original = computed(() => ({
             <th scope="row">
               {{ grid.original.config.name }}
               <span class="muted">v{{ grid.original.config.number }}</span>
+              <p class="muted">
+                {{
+                  grid.original.profile ? configVersionName(grid.original.profile) : 'No profile'
+                }}
+              </p>
             </th>
             <td class="muted">Original</td>
             <td :colspan="grid.rows[0]?.trials.length">
@@ -80,6 +87,11 @@ const original = computed(() => ({
           <tr v-for="row in grid.rows" :key="row.config.versionId">
             <th scope="row">
               {{ row.config.name }} <span class="muted">v{{ row.config.number }}</span>
+              <p class="muted">
+                {{
+                  row.trials[0]?.profile ? configVersionName(row.trials[0].profile) : 'No profile'
+                }}
+              </p>
             </th>
             <td>
               {{ row.differsIn.map((part) => configPartNames[part]).join(', ') || 'No difference' }}

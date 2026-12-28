@@ -69,7 +69,12 @@ export class ReportController {
     });
     if (!row) throw new NotFoundException();
     const snapshot = snapshotSchema.parse(row.snapshot);
-    snapshot.taskVersions ??= await reportVersions(this.db, p.projectId, p.experimentId, snapshot.setup);
+    snapshot.taskVersions ??= await reportVersions(
+      this.db,
+      p.projectId,
+      p.experimentId,
+      snapshot.setup,
+    );
     return present(
       snapshot,
       row.number,

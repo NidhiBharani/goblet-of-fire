@@ -414,9 +414,14 @@ test('an earlier run still opens and a saved plan starts with the same config ve
 });
 
 test('a run from before profiles keeps No profile on its task after the upgrade', async () => {
-  const history = await admin.call('GET', project + '/runs?config-version=01a2b457-dc28-736c-b3ce-d30c7acc33bb');
-  const first = z.object({ runs: z.array(z.looseObject({ number: z.number() })) })
-    .parse(history.body).runs.find((r) => r.number === 1);
+  const history = await admin.call(
+    'GET',
+    project + '/runs?config-version=01a2b457-dc28-736c-b3ce-d30c7acc33bb',
+  );
+  const first = z
+    .object({ runs: z.array(z.looseObject({ number: z.number() })) })
+    .parse(history.body)
+    .runs.find((r) => r.number === 1);
   expect(first).toMatchObject({
     taskVersions: [{ versionId: sampleProject.taskVersionId, profile: null }],
   });
@@ -649,4 +654,38 @@ test('an archived publication stays readable but cannot supply a new plan', asyn
     for (const item of items.reverse())
       await admin.call('POST', base + '/items/' + item + '/restore');
   }
+});
+
+test('reports and run comparisons distinguish the profile recorded for each historical task', async () => {
+  const get = async (path: string) => (await admin.call('GET', path)).body;
+  const versions = [
+    {
+      versionId: sampleProject.taskVersionId,
+      profile: { versionId: firstProfile, number: 1, name: 'Saved instructions' },
+    },
+    {
+      versionId: '00000000-0000-7000-8000-000000000130',
+      profile: {
+        versionId: '00000000-0000-7000-8000-000000000092',
+        number: 2,
+        name: 'Saved instructions',
+      },
+    },
+  ];
+  expect(await get(oldPlan + '1/report')).toMatchObject({
+    taskVersions: versions.map(({ versionId, profile }) => ({
+      versionId,
+      configs: [{ configVersionId: mappedConfig, profile }, { profile: null }],
+    })),
+  });
+  const { runs } = z
+    .object({ runs: z.array(z.object({ number: z.number(), id: z.guid() })) })
+    .parse(await get(project + '/runs'));
+  const a = runs.find((r) => r.number === 3);
+  const b = runs.find((r) => r.number === 4);
+  if (!a || !b) throw new Error('Missing pre-upgrade runs');
+  expect(await get(project + '/runs/compare?a=' + a.id + '&b=' + b.id)).toMatchObject({
+    a: { taskSet: { number: 2 }, taskVersions: versions },
+    b: { taskSet: { number: 2 }, taskVersions: [{ profile: null }, { profile: null }] },
+  });
 });

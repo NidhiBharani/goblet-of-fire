@@ -17,7 +17,13 @@ export class ExportController {
     @Query({ schema: exportQuery }) q: ExportQuery,
     @Res({ passthrough: true }) response: Response,
   ) {
-    const data = await download(this.db, projectId, id, q['awaiting-diagnosis'] === 'left-out');
+    const data = await download(
+      this.db,
+      projectId,
+      id,
+      q['awaiting-diagnosis'] === 'left-out',
+      q.scoring,
+    );
     response.attachment('experiment-' + id + '.' + q.format);
     return q.format === 'json' ? data : csv(data);
   }

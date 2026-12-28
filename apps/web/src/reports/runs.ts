@@ -1,3 +1,4 @@
+import { trialSchema } from '@goblet/api/trial';
 import { configVersionSchema } from '@goblet/api/config';
 import { experimentStateSchema } from '@goblet/api/experiment';
 import { modelVersionSchema } from '@goblet/api/models';
@@ -53,6 +54,7 @@ const task = z.object({
   name: z.string(),
   number: z.number(),
   agent: named.nullable(),
+  profile: trialSchema.shape.profile,
   main: z.boolean(),
 });
 const row = measures.extend({
@@ -68,6 +70,7 @@ const row = measures.extend({
   byAgent: z.array(measures.extend({ agentId: id })),
   byTask: z.array(measures.extend({ taskId: id })),
   taskVersions: z.array(task),
+  taskSet: named.extend({ number: z.number() }).nullable().optional(),
   scoreVersion: z.number(),
   judge: z
     .object({ scoreVersionId: id, modelEntryId: id, realModel: z.string().nullable() })
@@ -144,6 +147,7 @@ export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
             id,
             name,
             reason: undefined,
+            versions: undefined,
             values: runs.map((r) => r.byAgent.find((a) => a.agentId === id)),
           })),
       },
@@ -160,6 +164,7 @@ export function splits(runs: Run[], leftOutTasks: Detail['leftOutTasks']) {
             id,
             name,
             reason: reasons.get(id),
+            versions: runs.map((r) => r.taskVersions.find((t) => t.taskId === id)),
             values: runs.map((r) => r.byTask.find((t) => t.taskId === id)),
           })),
       },

@@ -340,7 +340,11 @@ export async function listRuns(
     }
     sharedTasks.push({ taskId, name, agent, rescored: pending.length > 0 });
   }
-  const sets = await taskSets(db, projectId, prepared.flatMap(({ plan }) => plan.taskSetVersionId ?? []));
+  const sets = await taskSets(
+    db,
+    projectId,
+    prepared.flatMap(({ plan }) => plan.taskSetVersionId ?? []),
+  );
   const runs = [];
   for (const {
     r,
@@ -373,7 +377,9 @@ export async function listRuns(
             })),
           })
         : null;
-    const profiles = new Map(r.trials.map((t) => [t.taskVersionId, recordedProfile(t.profileVersion)]));
+    const profiles = new Map(
+      r.trials.map((t) => [t.taskVersionId, recordedProfile(t.profileVersion)]),
+    );
     runs.push({
       id: r.id,
       number: r.number,
@@ -384,10 +390,11 @@ export async function listRuns(
       endedAt: e.runEvents[0]?.at.toISOString() ?? null,
       verdict,
       ...measures(result?.overall),
-      byAgent: !plan.agentIds ? [] :
-        result?.by_agent
-          .filter((m) => m.id !== 'unknown')
-          .map((m) => ({ agentId: m.id, ...measures(m) })) ?? [],
+      byAgent: !plan.agentIds
+        ? []
+        : (result?.by_agent
+            .filter((m) => m.id !== 'unknown')
+            .map((m) => ({ agentId: m.id, ...measures(m) })) ?? []),
       byTask: result?.by_task.map((m) => ({ taskId: m.id, ...measures(m) })) ?? [],
       scoreVersion: number,
       revised: revised ?? null,

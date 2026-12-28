@@ -184,15 +184,24 @@ export class CrossCheckController {
     const config = configs.find((c) => c.versionId === check.original.configVersionId);
     if (!config) throw new NotFoundException();
     const source = await this.trials.read(projectId, trialId);
-    const original = { config, trialId, state: source.state, result: source.result };
+    const original = {
+      config,
+      trialId,
+      state: source.state,
+      result: source.result,
+      profile: source.profile,
+    };
     let spend: number | null = 0;
     const rows: CrossCheck['rows'] = [];
     for (const other of configs) {
       if (other.versionId === config.versionId) continue;
       const trials = [];
       for (const t of check.trials.filter((t) => t.configVersionId === other.versionId)) {
-        const { result, state, totals, judgeCostUsd } = await this.trials.read(projectId, t.id);
-        trials.push({ trialId: t.id, result, state });
+        const { result, state, totals, judgeCostUsd, profile } = await this.trials.read(
+          projectId,
+          t.id,
+        );
+        trials.push({ trialId: t.id, result, state, profile });
         if (totals.costUsd === null || judgeCostUsd === null) spend = null;
         else if (spend !== null) spend += totals.costUsd + (judgeCostUsd ?? 0);
       }
@@ -219,6 +228,15 @@ export class CrossCheckController {
                 .join(', '),
           )
           .join('. ');
-    return { id, hypothesis: check.hypothesis, startedBy, original, spendUsd: spend, rows, hint };
+    return {
+      id,
+      task: source.task,
+      hypothesis: check.hypothesis,
+      startedBy,
+      original,
+      spendUsd: spend,
+      rows,
+      hint,
+    };
   }
 }

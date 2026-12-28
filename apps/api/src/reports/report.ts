@@ -45,9 +45,10 @@ export async function makeReport(
   const taskVersions = await reportVersions(db, projectId, id, plan);
   // Published comparisons are the original verdicts. Follow their recorded trials
   // even after a different score version becomes official.
-  const trials = e.state === 'completed'
-    ? await experiments.readTrials(projectId, id, { scoring: 'recorded', scoreVersion: 1 })
-    : [];
+  const trials =
+    e.state === 'completed'
+      ? await experiments.readTrials(projectId, id, { scoring: 'recorded', scoreVersion: 1 })
+      : [];
   const chosenTrials = text.chosenTrialIds.flatMap((id) => {
     const trial = trials.find((t) => t.id === id);
     return trial ? [{ ...trial, name: trial.taskName }] : [];
@@ -57,10 +58,10 @@ export async function makeReport(
   const byAgent: ReportSnapshot['byAgent'] = { countedAsFailures: [], leftOut: [] };
   if (results.state === 'worked out') {
     const otherGrouping = plan.analysis.groupBy !== 'agent';
-    const request = agents.length && otherGrouping
-      ? await readComparisonRequest(db, id, undefined,
-          await db.scoreVersion.findFirst({where: { experimentId: id, number: 1 }}) ?? undefined, true)
-      : null;
+    const request =
+      agents.length && otherGrouping
+        ? await readComparisonRequest(db, id, undefined, null, true)
+        : null;
     const versions = request
       ? await db.taskVersion.findMany({
           where: { id: { in: request.tasks.map((t) => t.task) } },
