@@ -18,6 +18,7 @@ import { Database } from '../database/database.js';
 import { projectInAddress } from '../projects/projects.controller.js';
 import { isId } from '../is-id.js';
 import { emptyPlan, planSchema } from '../experiments/plan.js';
+import { registryPrices } from '../experiments/registry-prices.js';
 import { estimatePlan } from '../experiments/estimate.js';
 import { judgeChoice, judgingCost, requireJudge } from '../judge/judge-choice.js';
 import { readConfigVersions } from '../configs/config-versions.js';
@@ -67,17 +68,11 @@ export class CrossCheckController {
       versions.push({ ...v, versionId: v.contentHash });
     }
     const plan = experiment ? planSchema.parse(experiment.plan) : structuredClone(emptyPlan);
-    const models = await tx.modelEntryVersion.findMany({
-      where: { id: { in: versions.map((v) => v.modelEntryVersionId) } },
-    });
-    for (const v of models) {
-      const id = v.modelEntryId;
-      if (!plan.prices[id] && v.inputPricePerMillion && v.outputPricePerMillion)
-        plan.prices[id] = {
-          inputUsdPerMillion: v.inputPricePerMillion.toNumber(),
-          outputUsdPerMillion: v.outputPricePerMillion.toNumber(),
-        };
-    }
+    plan.prices = await registryPrices(
+      tx,
+      plan.prices,
+      versions.map((v) => v.modelEntryVersionId),
+    );
     const estimate = estimatePlan(
       {
         ...plan,

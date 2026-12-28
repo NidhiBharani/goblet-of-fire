@@ -61,6 +61,7 @@ export const estimateSchema = z.object({
     z.object({
       configVersionId: z.string(),
       modelEntryId: z.string(),
+      modelEntryVersionId: z.string().optional(),
       trials: z.number(),
       averages: averagesSchema,
       source: z.enum(['platform default', 'earlier trials']),
@@ -83,10 +84,20 @@ export function draftEstimate(...args: Parameters<typeof estimatePlan>): Estimat
   return estimate.configs.length === selected ? estimate : null;
 }
 
+type ModelPin = Pick<ConfigVersionAnswer, 'modelEntryId' | 'modelEntryVersionId'>;
+
+/** A manual pin price overrides a shared manual rate, then the exact catalog version applies. */
+export function priceFor(prices: Plan['prices'], { modelEntryId, modelEntryVersionId }: ModelPin) {
+  const shared = prices[modelEntryId];
+  if (!modelEntryVersionId) return shared;
+  const pin = prices[modelEntryVersionId];
+  return pin && !pin.catalog ? pin : shared && !shared.catalog ? shared : pin;
+}
+
 /** The same calculation for an unsaved change, a saved draft and the lock. */
 export function estimatePlan(
   plan: Plan,
-  versions: Pick<ConfigVersionAnswer, 'versionId' | 'modelEntryId'>[],
+  versions: (ModelPin & { versionId: string })[],
   earlier: Record<string, TrialAverages> = {},
   basis: EstimateBasis = { tasks: [] },
 ): Estimate {
@@ -102,8 +113,8 @@ export function estimatePlan(
     if (!configVersionId) continue;
     const version = byId.get(configVersionId);
     if (!version) continue;
-    const { modelEntryId } = version;
-    const price = plan.prices[modelEntryId];
+    const { modelEntryId, modelEntryVersionId } = version;
+    const price = priceFor(plan.prices, version);
     const averages = earlier[configVersionId] ?? DEFAULT_TRIAL_AVERAGES;
     const { inputTokens, outputTokens, seconds } = averages;
     const tokens = trials * (inputTokens + outputTokens);
@@ -118,6 +129,7 @@ export function estimatePlan(
     configs.push({
       configVersionId,
       modelEntryId,
+      ...(modelEntryVersionId && { modelEntryVersionId }),
       trials,
       averages,
       source: earlier[configVersionId] ? 'earlier trials' : 'platform default',
