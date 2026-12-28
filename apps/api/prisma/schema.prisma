@@ -1565,9 +1565,12 @@ model TaskReview {
 model TestReply {
   id String @id @default(uuid(7)) @db.Uuid
   taskId String @db.Uuid
-  trialId String? @unique @db.Uuid
+  trialId String? @db.Uuid
+  /// Null denotes the whole task. A pilot may supply one reply per assessment.
+  step Int?
   reply String
   good Boolean
+  @@unique([trialId, step])
   @@index([taskId])
 }
 

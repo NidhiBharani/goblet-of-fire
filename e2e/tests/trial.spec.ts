@@ -486,8 +486,9 @@ test('task step evidence survives a reset and explains a stopped trial above its
   const first = card('Task step 1');
   await expect(first).toContainText('First total');
   await expect(first).toContainText('Score 100 of 100');
-  await first.locator('summary').filter({ hasText: 'total.txt' }).click();
-  await expect(first.locator('pre')).toHaveText(['42', '41']);
+  const total = first.locator('details').filter({ hasText: 'total.txt' });
+  await total.locator('summary').click();
+  await expect(total.locator('pre')).toHaveText(['42', '41']);
   const second = card('Task step 2');
   await expect(second).toContainText('Workspace reset');
   await expect(second).toContainText('No changes');
@@ -495,8 +496,9 @@ test('task step evidence survives a reset and explains a stopped trial above its
   await expect(second).toContainText('Score 0 of 100');
   await expect(second).toContainText('Required');
   await expect(second).toContainText('Stop on failure');
-  await second.locator('summary').filter({ hasText: 'Reference solution' }).click();
-  await expect(second.locator('details')).toContainText('42');
+  const reference = second.locator('details').filter({ hasText: 'Reference solution' });
+  await reference.locator('summary').click();
+  await expect(reference).toContainText('42');
   await expect(card('Task step 3')).toContainText('Skipped');
   await expect(card('Task step 3')).toContainText('Explain the result.');
   await expect(card('Task assessment')).toContainText('Final total');

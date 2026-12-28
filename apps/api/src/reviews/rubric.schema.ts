@@ -3,7 +3,9 @@ import { isRubricResult, type RubricResult } from '@goblet/contracts';
 import { z } from 'zod';
 import { consistencySchema } from './label.schema.js';
 import { text } from './review.schema.js';
-export const uploads = z.object({
+const scope = z.object({ step: z.int().positive().optional() });
+export const replyQuery = z.object({ step: z.coerce.number().int().positive().optional() });
+export const uploads = scope.extend({
   replies: z
     .array(
       z.union([
@@ -13,8 +15,7 @@ export const uploads = z.object({
     )
     .min(1),
 });
-export const selection = z.object({
-  step: z.int().positive().optional(),
+export const selection = scope.extend({
   replyIds: z.array(z.guid()).optional(),
 });
 export const pilot = configPairSchema.extend({
