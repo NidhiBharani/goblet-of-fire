@@ -740,3 +740,48 @@ test('a locked option and a refused deployment switch give the same reason', asy
     body: { code: 'config_cannot_run', message: reason },
   });
 });
+
+test('Playground replay stops before the next turn when its selected harness is archived', async () => {
+  const manifest = scriptHarness().manifest;
+  const { pair, harness } = await channelPair(
+    admin,
+    root,
+    'Private replay',
+    manifest.name,
+    {},
+    manifest.version,
+  );
+  const original = await playground(saved);
+  await message(original, '[canned-model: chat-turns]');
+  await message(original, 'Continue');
+  await close(original);
+  const before = (await admin.call('GET', original)).body;
+  const replay = await playground({
+    ...pair,
+    replayOf: id.parse(before).id,
+    overrides: { stepBudget: 12 },
+  });
+  const path = root + '/harness-configs/' + harness.configId;
+  try {
+    // Admission reserves the first reply only. The next one must check the same pair again.
+    expect((await admin.call('POST', path + '/archive')).status).toBe(201);
+    const read = async () => (await admin.call('GET', replay)).body;
+    const reason: unknown = expect.stringMatching(/choose an available harness config version/i);
+    await expect.poll(read, { timeout: 60000 }).toMatchObject({
+      state: 'ended',
+      reason,
+      sessions: [
+        {
+          replies: [
+            { reply: 'First reply.', failed: false },
+            { reply: null, failed: true },
+          ],
+        },
+      ],
+    });
+    expect((await admin.call('GET', original)).body).toEqual(before);
+  } finally {
+    await admin.call('POST', path + '/restore');
+    await close(replay);
+  }
+});
