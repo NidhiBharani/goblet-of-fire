@@ -13,12 +13,11 @@ import { admit, invalidKey } from './limits.js';
 
 export const startSchema = z
   .strictObject({
-    agentId: z.guid(),
     setup: setupSchema.optional(),
     configVersionId: z.guid().optional(),
     replayOf: z.guid().optional(),
   })
-  .refine((x) => !(x.setup && x.configVersionId));
+  .refine((x) => !!x.setup !== !!x.configVersionId);
 export const messageSchema = z.strictObject({ text: typedText.pipe(z.string().min(1)) });
 export const files = z.array(z.object({ path: z.string(), content: z.string().nullable() }));
 export async function usage(db: Tx, { id, seconds }: { id: string; seconds: number | null }) {
@@ -65,13 +64,13 @@ export class Chats {
   async start(
     projectId: string,
     accountId: string | null,
-    input: z.infer<typeof startSchema>,
+    input: z.infer<typeof startSchema> & { agentId?: string },
     app?: AppCall,
   ) {
     return this.db.$transaction(async (tx) => {
       // Serialize admission only. A slow harness never holds this lock.
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(63301)`;
-      const { agentId, configVersionId, setup, replayOf } = input;
+      const { agentId = null, configVersionId, setup, replayOf } = input;
       // Revocation ends every open chat for the key. It must either see
       // this chat or commit before admission checks the key again.
       if (app) {
@@ -81,8 +80,7 @@ export class Chats {
         if (!active.length) invalidKey();
       }
       await admitSpend(tx, projectId);
-      const chosen = await agent(tx, projectId, agentId);
-      if (chosen.archivedAt) missing();
+      if (agentId && (await agent(tx, projectId, agentId)).archivedAt) missing();
       const selected = await this.configs.resolve(tx, projectId, agentId, configVersionId, setup);
       if (app?.session) {
         const open = await tx.chat.findFirst({
@@ -103,11 +101,12 @@ export class Chats {
         fail(503, 'chats_busy', 'All chat containers are busy. End a chat or try again later.');
       const previous =
         replayOf && accountId ? await owned(tx, projectId, accountId, replayOf) : null;
+      if (previous?.deploymentId) missing();
       const groups = previous
         ? previous.sessions.map((s) => s.replies.map((r) => r.text))
         : [app ? [app.message] : []];
       const count = groups.flat().length;
-      if (count) await admit(tx, agentId, count);
+      if (count && agentId) await admit(tx, agentId, count);
       const chat = await tx.chat.create({
         data: {
           projectId,
@@ -144,8 +143,7 @@ export class Chats {
     const chat = await tx.chat.findUniqueOrThrow({ where: { id }, include: { sessions } });
     available(chat.state);
     const s = chat.sessions.at(-1) ?? missing();
-    if (!chat.agentId) missing();
-    await admit(tx, chat.agentId, 1);
+    if (chat.agentId) await admit(tx, chat.agentId, 1);
     if (
       !(
         await tx.chat.updateMany({
