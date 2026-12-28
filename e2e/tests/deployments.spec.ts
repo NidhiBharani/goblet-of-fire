@@ -45,4 +45,14 @@ test('an Engineer changes and restores Chat independently of the API deployment'
   await expect(api.getByText('Disabled', { exact: true })).toBeVisible();
   await expect(chat.getByText('Enabled', { exact: true })).toBeVisible();
   await expect(chat).toContainText('7/min');
+  const root = new URL(page.url()).pathname.replace(/\/deployments$/, '');
+  await page.goto(root + '/dashboard');
+  await expect(chat).toContainText('0 of 7');
+  await expect(api).toContainText('Disabled');
+  await chat.getByRole('link', { name: 'Refunds Chat' }).click();
+  await expect(history).toContainText('Refunds Chat · Chat');
+  await signIn(page, 'decision maker');
+  await page.goto(root + '/dashboard');
+  await expect(api).toContainText('House config v1');
+  await expect(api.getByRole('link', { name: 'API access' })).toHaveCount(0);
 });

@@ -4,6 +4,8 @@ import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { holds, useSession } from '../access/session';
 import { callApi } from '../api/call-api';
+import { useAnswer } from '../api/use-answer';
+import { deployments, channelName } from '../chat/deployments';
 import { useAction } from '../api/use-action';
 import type { PlanLabels } from '../experiments/plan-labels';
 import { showMoment } from '../experiments/show-moment';
@@ -38,6 +40,22 @@ const configs = computed(() =>
   props.report.configs.toSorted(
     (a, b) => props.labels.place(a.versionId) - props.labels.place(b.versionId),
   ),
+);
+// Current availability is separate from the published evidence and never printed.
+const { data: available } = useAnswer(
+  () =>
+    holds(session.value, 'agent.view', props.projectId)
+      ? '/projects/' + props.projectId + '/deployments'
+      : undefined,
+  deployments,
+);
+const serving = computed(() =>
+  available.value?.flatMap((d) => {
+    const config = configs.value.find((c) => c.versionId === d.configVersionId);
+    return config && d.enabled
+      ? [{ ...d, config: configName(props.report, config.versionId) }]
+      : [];
+  }),
 );
 const current = computed(() => props.report.decisions[0]);
 const earlier = computed(() => props.report.decisions.slice(1));
@@ -82,6 +100,17 @@ function save() {
         }"
         >Try {{ configName(report, c.versionId) }} in Playground</RouterLink
       >
+    </div>
+    <div v-if="serving?.length" class="next screen-only">
+      <b>Live now</b>
+      <p v-for="d in serving" :key="d.id">
+        <RouterLink
+          class="link"
+          :to="{ path: '/projects/' + projectId + '/deployments', query: { deployment: d.id } }"
+          >{{ channelName(d.channel) }} · {{ d.name }}</RouterLink
+        >
+        <span class="muted"> · {{ d.config }}</span>
+      </p>
     </div>
     <button
       v-if="current && mayDecide && !changing"
