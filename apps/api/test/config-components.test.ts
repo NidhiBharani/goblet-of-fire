@@ -380,3 +380,37 @@ test('catalog and adapter usage name saved components independently', async () =
     adapters.flatMap((a) => a.builds).find((b) => b.id === harnessBuildId)?.usedBy,
   ).toContainEqual({ configId: harness.configId, name: 'Build usage' });
 });
+
+test('harness choices include earlier skill and seed versions only in their own project', async () => {
+  const root = projects + '/' + named.parse(await make(projects, { name: 'Private resources' })).id;
+  for (const [list, resource, content] of [
+    [
+      'skill-versions',
+      'skills',
+      {
+        files: [
+          {
+            path: 'SKILL.md',
+            content: '---\nname: closing\ndescription: Store\n---\nCheck the time.',
+          },
+        ],
+      },
+    ],
+    ['seed-memory-versions', 'seed-memories', { text: 'We close at six.' }],
+  ] as const) {
+    const path = root + '/' + resource;
+    const first = await make(path, {
+      reason,
+      ...content,
+      ...(resource === 'skills' ? {} : { name: 'Closing time' }),
+    });
+    const second = await make(path + '/' + named.parse(first).id + '/versions', {
+      reason: 'Confirm',
+      ...content,
+    });
+    expect(await read(root + '/' + list)).toEqual(expect.arrayContaining([first, second]));
+    expect(await read(sample + '/' + list)).not.toContainEqual(first);
+    expect((await engineer.call('GET', root + '/' + list)).status).toBe(403);
+    expect((await engineer.call('GET', sample + '/' + list)).status).toBe(200);
+  }
+});
