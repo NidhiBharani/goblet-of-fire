@@ -7,7 +7,7 @@ import { opens } from '../experiment-limits/tidy-address.js';
 import type { TaskVersionSummary } from '../tasks/task.schema.js';
 import { reasonTooWide } from '../tasks/widest-policy.js';
 import { findOverLimits, overLimitSchema } from './over-limits.js';
-import { MAIN_TASKS_FOR_A_VERDICT, type Plan } from './plan.js';
+import { MAIN_TASKS_FOR_A_VERDICT, comparisonProblem, plannedPairs, type Plan } from './plan.js';
 import {
   unavailableConfig,
   offerPresets,
@@ -18,10 +18,11 @@ import {
 import { reviewSettings, settingsReviewSchema, type SettingsBasis } from './settings.js';
 
 export const comparisonSchema = z.object({
+  referenceId: z.string(),
   configVersionId: z.string(),
   /** Only one difference lets a result be put down to its cause. */
   finding: z.enum(['matches', 'one difference', 'several differences']),
-  /** What the config changes from the baseline. */
+  /** What the config changes from its reference. */
   differences: z.array(z.enum(configParts)),
   heldConstant: z.array(z.enum(configParts)),
   warning: z.string().nullable(),
@@ -106,11 +107,10 @@ export function reviewPlan(plan: Plan, parts: PlanParts): PlanReview {
 
 function comparePlanned(plan: Plan, versions: ConfigVersionAnswer[]): PlannedComparison[] {
   const byId = new Map(versions.map((version) => [version.versionId, version]));
-  const baseline = byId.get(plan.baselineId ?? '');
-  if (!baseline) return [];
-  return plan.compared.flatMap(({ configVersionId }) => {
+  return plannedPairs(plan).flatMap(({ referenceId, configVersionId }) => {
+    const reference = byId.get(referenceId);
     const version = byId.get(configVersionId);
-    return version ? [describeComparison(baseline, version)] : [];
+    return reference && version ? [describeComparison(reference, version)] : [];
   });
 }
 
@@ -126,6 +126,7 @@ export function describeComparison(
       !(part === 'harnessVersion' && differences.includes('harness')),
   );
   return {
+    referenceId: baseline.versionId,
     configVersionId: version.versionId,
     finding: findingFor(differences),
     differences,
@@ -154,7 +155,9 @@ function checkReadiness(plan: Plan, parts: PlanParts, mainTaskCount: number): Re
   if (judgeId && rubricCalls(plan, parts) && !plan.prices[judgeId])
     unknown.push(parts.modelEntries.find((m) => m.id === judgeId)?.name ?? 'the judge');
   const models = new Intl.ListFormat('en').format([...new Set(unknown)].sort());
+  const problem = comparisonProblem(plan);
   return [
+    ...(problem ? [{ state: 'blocked' as const, text: problem }] : []),
     item(plan.hypothesis.trim() !== '', 'Hypothesis recorded', 'No hypothesis'),
     plan.baselineId && !available.has(plan.baselineId)
       ? unavailable('The baseline')
