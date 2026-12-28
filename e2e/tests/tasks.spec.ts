@@ -98,6 +98,11 @@ test('the task list filters by set and tags and keeps the selection in the addre
   await expect(tasks.filter({ hasText: 'Wrong answer' })).toBeVisible();
 });
 
+const hiddenTest = {
+  path: 'test_numbers.py',
+  content: 'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
+};
+
 async function savedTask(page: Page, base: string, publish: boolean) {
   const api = '/api' + base;
   const created = await page.request.post(api + '/tasks', {
@@ -127,12 +132,7 @@ async function savedTask(page: Page, base: string, publish: boolean) {
             type: 'unit_tests',
             name: 'Inputs',
             command: 'pytest',
-            test_files: [
-              {
-                path: 'test_numbers.py',
-                content: 'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
-              },
-            ],
+            test_files: [hiddenTest],
             weight: 1,
             required: false,
           },
@@ -297,10 +297,8 @@ authorTest(
     await button('Add check').click();
     await field('Check name').last().fill('Inputs');
     await button('Add file').last().click();
-    await field('Hidden tests path').fill('test_numbers.py');
-    await field('Hidden tests content').fill(
-      'def test_inputs():\n    assert open("numbers.txt").read() == "40 2"',
-    );
+    await field('Hidden tests path').fill(hiddenTest.path);
+    await field('Hidden tests content').fill(hiddenTest.content);
     await button('Weighted score').click();
     await field('Task pass mark (%)').fill('90');
     await button('Add step').click();
@@ -363,7 +361,7 @@ authorTest(
     await expect(field('Step token limit')).toHaveValue('800');
     await button('Step 1').click();
     await expect(field('Starting files content')).toHaveValue('40 2');
-    await expect(field('Hidden tests path')).toHaveValue('test_numbers.py');
+    await expect(field('Hidden tests path')).toHaveValue(hiddenTest.path);
     await expect(field('Task pass mark (%)')).toHaveValue('90');
     await field('Step prompt').fill('Multiply 40 by 2.');
     await field('Reason for version').fill('Different operation');
