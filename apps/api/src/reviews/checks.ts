@@ -89,13 +89,17 @@ export function rubricProblems(c: Pick<VersionContent, 'criteria'>) {
 }
 export async function scoring(db: Prisma.TransactionClient, versionId: string, c: VersionContent) {
   const issues = [...c.steps, c].flatMap(rubricProblems);
-  if (c.criteria.length) {
+  if ([...c.steps, c].some((a) => a.criteria.length)) {
     const tests = await db.rubricTest.findMany({
       where: { versionId, state: 'completed' },
-      select: { consistency: true },
+      select: { consistency: true, step: true },
     });
     const inconsistent = new Set(
-      tests.flatMap((t) => consistencySchema.parse(t.consistency).inconsistent),
+      tests.flatMap((t) =>
+        consistencySchema
+          .parse(t.consistency)
+          .inconsistent.map((id) => (t.step ? 'Step ' + String(t.step) + ' / ' + id : id)),
+      ),
     );
     for (const id of inconsistent) issues.push(id + ' was marked both ways on the same reply.');
   }
