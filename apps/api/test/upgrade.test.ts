@@ -270,9 +270,9 @@ test('historical profile mappings stay readable until an Engineer chooses one fo
     taskVersionId: sampleProject.taskVersionId,
   });
   expect(trial.status).toBe(400);
-  expect(trial.body).toMatchObject({
-    message: expect.stringMatching(/one profile version or No profile/i),
-  });
+  expect(z.object({ message: z.string() }).parse(trial.body).message).toMatch(
+    /one profile version or No profile/i,
+  );
   const save = (profiles: unknown) =>
     admin.call('POST', project + '/configs/' + configId + '/versions', {
       configVersionId,
