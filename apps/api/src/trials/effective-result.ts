@@ -41,3 +41,19 @@ export function countsAs(result: TrialResult | null, leaveOut = false) {
     return 'not-scored';
   return 'failed';
 }
+
+/** A scored experiment trial is evidence for saving a run or deploying the same settings. */
+export const scoredTrial = {
+  scores: {
+    some: {
+      ending: {
+        notIn: [
+          'not_scored_container_fault',
+          'not_scored_judge_fault',
+          'not_scored_provider_fault',
+          'not_scored_settings_mismatch',
+        ],
+      },
+    },
+  },
+} satisfies Prisma.TrialWhereInput;

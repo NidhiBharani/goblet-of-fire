@@ -89,11 +89,12 @@ import {
 import { endedStates, readComparisonRequest } from './comparison-request.js';
 import { workOutResults } from './work-out-results.js';
 import { taskGroups } from './task-groups.js';
-import { readTaskResults } from './task-results.js';
+import { readTaskResults, saveEvaluatedConfigs } from './task-results.js';
 import type {
   ExploratoryPair,
   ExploratoryResults,
   Results,
+  SaveEvaluated,
   TaskResults,
 } from './results.schema.js';
 import { readValidity } from './validity.js';
@@ -796,6 +797,17 @@ export class Experiments {
   async taskResults(projectId: string, id: string): Promise<TaskResults> {
     const plan = await this.completedPlan(projectId, id);
     return readTaskResults(this.database, id, plan);
+  }
+
+  async saveEvaluated(projectId: string, id: string, actorId: string, input: SaveEvaluated) {
+    const { matrix } = await this.completedPlan(projectId, id);
+    const resolved = matrix?.cells.find(
+      (c) => c.selected && c.configVersionId === input.configVersionId,
+    )?.resolved;
+    if (!resolved) throw new BadRequestException('Choose a run from this experiment.');
+    return this.database.$transaction((tx) =>
+      saveEvaluatedConfigs(tx, projectId, id, actorId, input, resolved.contentHash),
+    );
   }
 
   async explore(projectId: string, id: string, pair: ExploratoryPair): Promise<ExploratoryResults> {
