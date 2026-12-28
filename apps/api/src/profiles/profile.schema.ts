@@ -64,10 +64,11 @@ export const profileChangeSchema = z.strictObject({
   skillVersionIds: id.array().default([]),
   reason: reasonSchema,
 });
-export const newProfileSchema = profileChangeSchema.extend({ name });
+export const newProfileSchema = profileChangeSchema.extend({ name, harnessName: name });
 export type ProfileChange = z.infer<typeof profileChangeSchema>;
 export type NewProfile = z.infer<typeof newProfileSchema>;
 export const profileSchema = versionSchema.extend({
+  harnessName: z.string().nullable(),
   ownerId: z.guid().optional(),
   archivedAt: z.iso.datetime().optional(),
   instructions: z.string(),
@@ -93,6 +94,6 @@ export const profileDetailSchema = profileSchema.extend({
 export const starterNames = ['Focused business', 'Mixed use', 'Coding', 'File analysis'] as const;
 export const createProfileSchema = z.union([
   newProfileSchema,
-  z.strictObject({ name, starter: z.enum(starterNames), reason: reasonSchema }),
+  z.strictObject({ name, harnessName: name, starter: z.enum(starterNames), reason: reasonSchema }),
 ]);
 export type CreateProfile = z.infer<typeof createProfileSchema>;

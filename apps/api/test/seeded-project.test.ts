@@ -101,13 +101,7 @@ test('the first start seeds one project with one config, on the harness its mani
       memoryMode: 'on',
       tools: null,
       skills: 'own_and_profile',
-      profiles: {
-        mode: 'each_agents_own',
-        versions: Array.from({ length: 4 }, () => ({
-          agentId: anyId,
-          profileVersionId: anyId,
-        })),
-      },
+      profiles: { mode: 'none' },
     },
   });
 });

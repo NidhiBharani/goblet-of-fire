@@ -706,7 +706,7 @@ const routes: Record<string, Access> = {
   'POST /api/projects/:projectId/profiles': {
     permission: 'profile.edit',
     at: inProject(() => 'profiles'),
-    body: () => ({ name: 'Test', instructions: 'Help', reason }),
+    body: () => ({ name: 'Test', harnessName: 'hermes', instructions: 'Help', reason }),
   },
   'POST /api/projects/:projectId/profiles/:id/versions': {
     permission: 'profile.edit',
@@ -2020,8 +2020,13 @@ test('deleting an unused profile removes every version and an author cannot dele
   const { id } = z
     .object({ id: z.guid() })
     .parse(
-      (await engineer.call('POST', root + '/profiles', { ...input, name: 'Temporary profile' }))
-        .body,
+      (
+        await engineer.call('POST', root + '/profiles', {
+          ...input,
+          name: 'Temporary profile',
+          harnessName: 'hermes',
+        })
+      ).body,
     );
   const path = root + '/profiles/' + id;
   expect(

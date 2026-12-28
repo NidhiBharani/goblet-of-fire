@@ -29,9 +29,9 @@ test('first start without keys serves one read-only recorded verdict and trace a
     if (!experiment) throw new Error('Missing demo experiment.');
     expect(experiment.demo).toBe(true);
     expect(experiment.variable).toBe('Model');
-    expect(coverageSchema.parse(await get('/config-coverage')).ownProfiles.mode).toBe(
-      'each_agents_own',
-    );
+    expect(
+      coverageSchema.parse(await get('/config-coverage')).versions[0]?.settings.profiles.mode,
+    ).toBe('each_agents_own');
     const path = '/experiments/' + experiment.id;
     // The recording is older than some fields of the page, which has to open without them.
     expect(experimentSchema.parse(await get(path))).toMatchObject({ savedChecks: [] });

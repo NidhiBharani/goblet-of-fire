@@ -25,6 +25,7 @@ async function prepareMemory() {
     text: 'Reference is blue.',
   });
   const profileVersionId = await make('profiles', {
+    harnessName: house.harness.name,
     name: 'Reference',
     instructions: 'Check the reference.',
     seedMemoryVersionId,
@@ -49,6 +50,7 @@ async function prepareMemory() {
   await config('Disabled', 'off');
   const initial = await make('seed-memories', { name: 'Initial', text: 'Customer reference.' });
   const sharedProfile = await make('profiles', {
+    harnessName: house.harness.name,
     name: 'Shared notes',
     instructions: 'Check the reference.',
     seedMemoryVersionId: initial,
@@ -99,7 +101,7 @@ test('linked sessions grade the last answer and respect the step budget', async 
 });
 
 test('seeded, disabled and isolated memory respect the selected profile', async () => {
-  const { recallTask, memory, make, config, seedMemoryVersionId } = await memoryPlan();
+  const { house, recallTask, memory, make, config, seedMemoryVersionId } = await memoryPlan();
   expect((await platform.runTrial(recallTask, 'House config')).result).toBe('failed_wrong_result');
   const seeded = await platform.runTrial(recallTask, 'Seeded');
   expect(seeded.result).toBe('passed');
@@ -108,6 +110,7 @@ test('seeded, disabled and isolated memory respect the selected profile', async 
   expect(memory(off)).toEqual([]);
   expect(lastAttempt(off).output?.finalAnswer).toBe('Unknown.');
   const other = await make('profiles', {
+    harnessName: house.harness.name,
     name: 'Other instructions',
     instructions: 'Check the label.',
     seedMemoryVersionId,
@@ -201,6 +204,7 @@ test('memory and the step budget are checked by what each harness loaded and whe
   };
   const seedMemoryVersionId = await make('seed-memories', { name: 'Red', text: 'Orders are red.' });
   const profileVersionId = await make('profiles', {
+    harnessName: house.harness.name,
     name: 'Evidence',
     instructions: 'Check the reference.',
     seedMemoryVersionId,
