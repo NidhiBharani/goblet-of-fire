@@ -8,7 +8,8 @@ import { holds, useSession } from '../access/session';
 import DataTable from '../ui/DataTable.vue';
 import { counted, madeOfVersion, configVersionName } from '../ui/words';
 import EvidenceLink from './EvidenceLink.vue';
-import { configName, type Report } from './report';
+import EvaluatedSettings from '../experiments/EvaluatedSettings.vue';
+import { type Report } from './report';
 
 /** What was asked and how it was tested. */
 const props = defineProps<{ report: Report; labels: PlanLabels; projectId: string }>();
@@ -29,20 +30,19 @@ const results = computed(() =>
     <dl class="values">
       <dt>Compared</dt>
       <dd>
-        <p v-for="c in configs" :key="c.versionId">
+        <div v-for="c in configs" :key="c.versionId" class="setup">
           <ConfigName :name="labels.name(c.versionId)" :place="labels.place(c.versionId)" />
-          <span class="muted">
-            ·
-            <RouterLink
-              v-if="holds(session, 'config.view', projectId)"
-              class="link"
-              :to="{ name: 'config', params: { projectId, versionId: c.versionId } }"
-              >{{ configName(report, c.versionId) }}</RouterLink><template v-else>{{
-              configName(report, c.versionId)
-            }}</template
-            >, {{ madeOfVersion(c) }}</span
-          >
-        </p>
+          <p class="muted">{{ madeOfVersion(c) }}</p>
+          <EvaluatedSettings
+            v-if="c.modelConfigVersionId && c.harnessConfigVersionId && c.harnessSettings"
+            :project-id
+            :model-id="c.modelConfigVersionId"
+            :harness-id="c.harnessConfigVersionId"
+            :model="c.settings"
+            :harness="c.harnessSettings"
+          />
+          <template v-else>{{ configVersionName(c) }}</template>
+        </div>
       </dd>
       <dt>Tasks</dt>
       <dd>
@@ -83,14 +83,12 @@ const results = computed(() =>
       </template>
     </dl>
     <details v-if="report.taskVersions?.length">
-      <summary>Task and profile versions</summary>
-      <DataTable :min-width="220 + 140 * configs.length">
+      <summary>Task versions</summary>
+      <DataTable :min-width="280">
         <thead>
           <tr>
             <th scope="col">Task</th>
-            <th v-for="c in configs" :key="c.versionId" scope="col">
-              {{ configName(report, c.versionId) }} · Profile
-            </th>
+            <th scope="col">Trial evidence</th>
           </tr>
         </thead>
         <tbody>
@@ -104,8 +102,10 @@ const results = computed(() =>
               >
               <template v-else>{{ configVersionName(t) }}</template>
             </th>
-            <td v-for="c in t.configs" :key="c.configVersionId">
-              {{ c.profile ? configVersionName(c.profile) : 'No profile' }}
+            <td>
+              <EvidenceLink :filters="{ task: t.versionId }">{{
+                counted(t.configs.length, 'config')
+              }}</EvidenceLink>
             </td>
           </tr>
         </tbody>
@@ -115,6 +115,9 @@ const results = computed(() =>
 </template>
 
 <style scoped>
+.setup + .setup {
+  margin-top: 12px;
+}
 .hypothesis {
   max-width: 90ch;
   overflow-wrap: anywhere;

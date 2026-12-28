@@ -192,10 +192,11 @@ onBeforeUnmount(() => {
               <RouterLink
                 class="name"
                 :to="{
-                  name: 'config',
-                  params: { projectId, versionId: r.configVersion.versionId },
+                  name: 'experiment-results',
+                  params: { projectId, experimentId: r.experiment.id },
+                  query: { ...query, config: r.configVersion.versionId },
                 }"
-                >{{ r.configVersion.name }} v{{ r.configVersion.number }}</RouterLink
+                >{{ r.configVersion.name }}</RouterLink
               >
             </th>
           </tr>
@@ -293,11 +294,8 @@ onBeforeUnmount(() => {
               <span v-else class="muted">{{ cell.words }}</span>
               <p v-if="cell.version" class="muted">
                 Task v{{ cell.version.number
-                }}<template v-if="cell.version.profile !== undefined">
-                  ·
-                  {{
-                    cell.version.profile ? configVersionName(cell.version.profile) : 'No profile'
-                  }}</template
+                }}<template v-if="cell.version.profile">
+                  · {{ configVersionName(cell.version.profile) }}</template
                 >
               </p>
             </td>
