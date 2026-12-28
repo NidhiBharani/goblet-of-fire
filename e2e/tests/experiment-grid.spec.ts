@@ -41,6 +41,7 @@ test('an engineer chooses a matrix and reuses its setup for the same ten tasks',
   await page.emulateMedia({ media: 'print' });
   await expect(dialog.getByText('Harness config = ' + choices.fewer)).toBeVisible();
   await expect(dialog.getByText(/4 combinations omitted/)).toBeVisible();
+  await expect(dialog.getByLabel('Filter harness config')).toBeHidden();
   await expect(button('Clear filters')).toBeHidden();
   await page.emulateMedia({ media: 'screen' });
   await dialog.getByRole('checkbox', { name: 'Select all shown' }).uncheck();
