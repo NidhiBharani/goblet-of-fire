@@ -9,7 +9,8 @@ import { harnessSettingsSchema, type ConfigVersionAnswer } from '../configs/conf
 import { planSchema } from '../experiments/plan.js';
 import type { Prisma, TaskVersion } from '../generated/prisma/client.js';
 import { describeVersion, withSaver } from '../models/versions.js';
-import { readContent } from '../tasks/versions.js';
+import { partsOfTask, readContent } from '../tasks/versions.js';
+import { versionContent } from '../tasks/task.schema.js';
 import { comparedConfig, type SourceVersion } from './differences.js';
 import type { Kind, NamedItem, Version } from './trail.schema.js';
 
@@ -323,13 +324,7 @@ export function replyCount(
   before?: string,
 ) {
   const question = (v: SourceVersion) =>
-    contentHash([
-      v.content.sessions,
-      v.content.startingFiles,
-      v.content.networkPolicy,
-      v.content.allowedDomains,
-      v.content.limits,
-    ]);
+    contentHash(partsOfTask(versionContent.parse(v.content)).question);
   const ids = new Set(
     rows
       .filter(
