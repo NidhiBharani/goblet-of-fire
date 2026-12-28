@@ -1,5 +1,6 @@
 import nock from 'nock';
 import { z } from 'zod';
+import { modelConfigVersionSchema } from '../src/configs/config.schema.js';
 import { modelSchema } from '../src/models/models.schema.js';
 import { resolve } from 'node:path';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -123,18 +124,42 @@ test('sync matches families, applies reported prices, retires missing names and 
     match: 'retired',
   });
   const project = '/api/projects/' + (await sampleProject(admin)) + '/';
-  const house = z
-    .array(z.object({ versionId: z.string() }))
-    .parse((await admin.call('GET', project + 'configs')).body)[0];
+  const house = modelConfigVersionSchema
+    .array()
+    .parse((await admin.call('GET', project + 'model-configs')).body)
+    .find((config) => config.model === 'deepseek-v4-pro');
+  if (!house) throw new Error('Missing saved model config');
   const position = catalogue.models.findIndex((m) => m.model_name === 'deepseek-v4-pro');
+  expect(position).toBeGreaterThanOrEqual(0);
   const removed = catalogue.models.splice(position, 1);
   try {
-    await sync();
+    expect((await sync()).status).toBe(201);
     const draft = await admin.call('POST', project + 'drafts', {
-      kind: 'config',
-      fromVersionId: house?.versionId,
+      kind: 'model_config',
+      fromVersionId: house.versionId,
     });
-    expect(JSON.stringify(draft.body)).toContain('retired');
+    const warning: unknown = expect.stringMatching(/deepseek-v4-pro is retired.*approved model/i);
+    expect(draft).toMatchObject({
+      status: 201,
+      body: {
+        modelEntryId: house.modelEntryId,
+        content: { modelEntryVersionId: house.modelEntryVersionId },
+        warnings: [warning],
+      },
+    });
+    const { id } = z.object({ id: z.guid() }).parse(draft.body);
+    const url = project + 'drafts/' + id;
+    expect((await admin.call('GET', url + '/review')).body).toMatchObject({ warnings: [warning] });
+    expect(
+      await admin.call('POST', url + '/save', {
+        reason: 'Keep the same model',
+        seenVersionId: house.versionId,
+      }),
+    ).toMatchObject({
+      status: 400,
+      body: { message: 'Choose a version of an approved model entry.' },
+    });
+    expect((await admin.call('GET', url)).body).toEqual(draft.body);
   } finally {
     catalogue.models.splice(position, 0, ...removed);
     await sync();
