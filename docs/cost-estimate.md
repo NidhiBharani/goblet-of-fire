@@ -4,18 +4,18 @@
 
 ## What the plan estimates
 
-For each selected config version, [estimatePlan](../apps/api/src/experiments/estimate.ts) uses the same count T of trials. Let I and O be average input and output tokens per trial and S average seconds. Let P and Q be the model entry's input and output USD per million tokens in the plan.
+For each distinct selected config, [estimatePlan](../apps/api/src/experiments/estimate.ts) uses the same count T of trials. Let I and O be average input and output tokens per trial and S average seconds. Let P and Q be the plan's input and output USD per million tokens. A manual price for the pinned model entry version takes priority over a shared manual price. Otherwise the plan uses the catalog price of that exact version.
 
 - T = main tasks × trials per main task + other tasks × trials per other task.
 - Tokens = sum over configs of T × (I + O).
 - USD = sum over configs of T × (I × P + O × Q) / 1,000,000.
 - Seconds = sum over configs of T × S, divided by concurrent trials.
 
-[Earlier trials](../apps/api/src/experiments/trial-averages.ts) contribute each config version's own averages, including attempts, excluding pilots and subtracting rate-limit waits. Trials need usable timing and usage. Otherwise the defaults are 50,000 input tokens, 10,000 output tokens and 71.25 seconds. These are planning assumptions from [#34](https://github.com/NidhiBharani/goblet-of-fire/issues/34). A missing price leaves the USD total unknown.
+[Earlier trials](../apps/api/src/experiments/trial-averages.ts) in the same project contribute to the averages when the pinned model entry version, harness build and effective settings match after overrides. The estimate counts all attempts, excludes pilots and subtracts rate-limit waits. Trials need usable timing and usage. Otherwise the defaults are 50,000 input tokens, 10,000 output tokens and 71.25 seconds. These are planning assumptions from [#34](https://github.com/NidhiBharani/goblet-of-fire/issues/34). A missing price leaves the USD total unknown.
 
 ## Worked estimate, before running
 
-Use two Hermes configs on the same DeepSeek model entry and profile. Vary only memory. Keep the [sample set](prd/sample-tasks.md) of 12 main memory tasks and 20 other tasks, with five trials each and concurrency four. Assume no earlier trials.
+Use one Hermes harness config and one DeepSeek model config. Vary only memory. Keep the [sample set](prd/sample-tasks.md) of 12 main memory tasks and 20 other tasks, with five trials each and concurrency four. Assume no earlier trials.
 
 | Quantity | Calculation | Estimate |
 | --- | --- | --- |
