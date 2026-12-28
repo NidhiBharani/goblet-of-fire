@@ -496,6 +496,7 @@ summary {
 /* What a page of paper has no use for: a filter, a button, a way to other versions. */
 @media print {
   .screen-only,
+  button.screen-only,
   .page-actions {
     display: none;
   }
